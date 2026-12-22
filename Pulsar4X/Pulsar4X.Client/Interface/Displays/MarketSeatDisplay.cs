@@ -35,17 +35,17 @@ public static class MarketSeatDisplay
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.MarketHeadLabel);
+        PlainText.Colored(Styles.DescriptiveColor, ColonyStaffingUi.MarketHeadLabel);
 
         ImGui.TableNextColumn();
         ImGui.AlignTextToFramePadding();
         if (ColonyStaffingUi.IsVacant(view.MarketHeadId, view.MarketHeadName))
-            ImGui.TextDisabled(ColonyStaffingUi.VacantLabel);
+            PlainText.Disabled(ColonyStaffingUi.VacantLabel);
         else
             ImGui.TextUnformatted(view.MarketHeadName);
         if (ImGui.IsItemHovered())
-            ImGui.SetTooltip(ColonyStaffingUi.HolderTip(
-                ColonyStaffingUi.MarketHeadRole, view.MarketHeadId, ColonyStaffingUi.FindPerson(view.MarketHeadId, galaxy.Commanders)).Replace("%", "%%"));
+            PlainText.Tooltip(ColonyStaffingUi.HolderTip(
+                ColonyStaffingUi.MarketHeadRole, view.MarketHeadId, ColonyStaffingUi.FindPerson(view.MarketHeadId, galaxy.Commanders)));
         DrawRefusal(refusal);
 
         ImGui.TableNextColumn();

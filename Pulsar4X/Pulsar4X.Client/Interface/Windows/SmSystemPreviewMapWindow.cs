@@ -144,7 +144,7 @@ namespace Pulsar4X.Client
             {
                 double mx = io.MousePos.X - origin.X, my = io.MousePos.Y - origin.Y;
                 if (SmPreviewMapModel.Nearest(view.ScreenPoints(), mx, my, 12) is int id)
-                    ImGui.SetTooltip(SmPreviewMapModel.Describe(view.Entity(id)));
+                    PlainText.Tooltip(SmPreviewMapModel.Describe(view.Entity(id)));
             }
         }
 

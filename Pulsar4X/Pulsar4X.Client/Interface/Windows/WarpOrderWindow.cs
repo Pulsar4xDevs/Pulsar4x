@@ -413,69 +413,69 @@ namespace Pulsar4X.Client
                     }
 
 
-                    ImGui.SetTooltip(_tooltipText);
+                    PlainText.Tooltip(_tooltipText);
                     ImGui.Text("Target: ");
                     if (TargetEntity != null)
                     {
                         ImGui.SameLine();
-                        ImGui.Text(TargetEntity.GetView<NameView>()?.Name ?? "Unknown");
+                        ImGui.TextUnformatted(TargetEntity.GetView<NameView>()?.Name ?? "Unknown");
                     }
 
                     if (ImGui.CollapsingHeader("Orbit Data"))
                     {
 
                         ImGui.Text("InsertionSpeed: ");
-                        ImGui.Text("Initial: "+Stringify.Distance(_endpointInitalSpeed_m) + "/s");
-                        ImGui.Text("Target: " + Stringify.Distance(_endpointTargetSpeed_m) + "/s");
+                        ImGui.TextUnformatted("Initial: "+Stringify.Distance(_endpointInitalSpeed_m) + "/s");
+                        ImGui.TextUnformatted("Target: " + Stringify.Distance(_endpointTargetSpeed_m) + "/s");
 
                         ImGui.Text("Eccentricity: ");
-                        ImGui.Text("Initial: "+Stringify.Quantity(_endpointInitialOrbit.Eccentricity));
-                        ImGui.Text("Target: "+Stringify.Quantity(_endpointTargetOrbit.Eccentricity));
+                        ImGui.TextUnformatted("Initial: "+Stringify.Quantity(_endpointInitialOrbit.Eccentricity));
+                        ImGui.TextUnformatted("Target: "+Stringify.Quantity(_endpointTargetOrbit.Eccentricity));
 
 
                         ImGui.Text("Apoapsis: ");
                         ImGui.SameLine();
-                        ImGui.Text(Stringify.Distance(_endpointTargetOrbit.Apoapsis) + " (Alt: " + Stringify.Distance(_apAlt) + ")");
+                        ImGui.TextUnformatted(Stringify.Distance(_endpointTargetOrbit.Apoapsis) + " (Alt: " + Stringify.Distance(_apAlt) + ")");
 
                         ImGui.Text("Periapsis: ");
                         ImGui.SameLine();
-                        ImGui.Text(Stringify.Distance(_endpointTargetOrbit.Periapsis) + " (Alt: " + Stringify.Distance(_peAlt) + ")");
+                        ImGui.TextUnformatted(Stringify.Distance(_endpointTargetOrbit.Periapsis) + " (Alt: " + Stringify.Distance(_peAlt) + ")");
 
                         ImGui.Text("DepartureSpeed: ");
-                        ImGui.Text( Stringify.Distance( _departureOrbitalSpeed_m) + "/s");
+                        ImGui.TextUnformatted( Stringify.Distance( _departureOrbitalSpeed_m) + "/s");
 
                         ImGui.Text("Departure Vector: ");
-                        ImGui.Text("X: " + Stringify.Distance(_departureState.vel.X)+ "/s");
-                        ImGui.Text("Y: " + Stringify.Distance(_departureState.vel.Y)+ "/s");
+                        ImGui.TextUnformatted("X: " + Stringify.Distance(_departureState.vel.X)+ "/s");
+                        ImGui.TextUnformatted("Y: " + Stringify.Distance(_departureState.vel.Y)+ "/s");
 
                         ImGui.Text("Departure Angle: ");
                         ImGui.SameLine();
-                        ImGui.Text(_departureProgradeAngle.ToString("g3") + " radians or " + Angle.ToDegrees(_departureProgradeAngle).ToString("F") + " deg ");
+                        ImGui.TextUnformatted(_departureProgradeAngle.ToString("g3") + " radians or " + Angle.ToDegrees(_departureProgradeAngle).ToString("F") + " deg ");
 
                         ImGui.Text("Insertion Vector: ");
-                        ImGui.Text("X: " + Stringify.Distance(_endpointInitalVelocity_m.X)+ "/s");
-                        ImGui.Text("Y: " + Stringify.Distance(_endpointInitalVelocity_m.Y)+ "/s");
-                        ImGui.Text("Z: " + Stringify.Distance(_endpointInitalVelocity_m.Z)+ "/s");
+                        ImGui.TextUnformatted("X: " + Stringify.Distance(_endpointInitalVelocity_m.X)+ "/s");
+                        ImGui.TextUnformatted("Y: " + Stringify.Distance(_endpointInitalVelocity_m.Y)+ "/s");
+                        ImGui.TextUnformatted("Z: " + Stringify.Distance(_endpointInitalVelocity_m.Z)+ "/s");
 
                         ImGui.Text("Insertion RelativePosition: ");
-                        ImGui.Text("X: " + Stringify.Distance(_endpointInsertionPoint_m.X));
-                        ImGui.Text("Y: " + Stringify.Distance(_endpointInsertionPoint_m.Y));
-                        ImGui.Text("Z: " + Stringify.Distance(_endpointInsertionPoint_m.Z));
+                        ImGui.TextUnformatted("X: " + Stringify.Distance(_endpointInsertionPoint_m.X));
+                        ImGui.TextUnformatted("Y: " + Stringify.Distance(_endpointInsertionPoint_m.Y));
+                        ImGui.TextUnformatted("Z: " + Stringify.Distance(_endpointInsertionPoint_m.Z));
 
                         ImGui.Text("LoAN: ");
                         ImGui.SameLine();
-                        ImGui.Text(_endpointTargetOrbit.LoAN.ToString("g3"));
+                        ImGui.TextUnformatted(_endpointTargetOrbit.LoAN.ToString("g3"));
 
                         ImGui.Text("AoP: ");
                         ImGui.SameLine();
-                        ImGui.Text(_endpointTargetOrbit.AoP.ToString("g3"));
+                        ImGui.TextUnformatted(_endpointTargetOrbit.AoP.ToString("g3"));
 
                         ImGui.Text("LoP Angle: ");
                         ImGui.SameLine();
-                        ImGui.Text((_endpointTargetOrbit.LoAN + _endpointTargetOrbit.AoP).ToString("g3") + " radians or " + Angle.ToDegrees(_endpointTargetOrbit.LoAN + _endpointTargetOrbit.AoP).ToString("F") + " deg ");
+                        ImGui.TextUnformatted((_endpointTargetOrbit.LoAN + _endpointTargetOrbit.AoP).ToString("g3") + " radians or " + Angle.ToDegrees(_endpointTargetOrbit.LoAN + _endpointTargetOrbit.AoP).ToString("F") + " deg ");
 
                         if (_endpointTargetOrbitWidget != null)
-                            ImGui.Text("Is Retrograde " + _endpointTargetOrbitWidget.IsRetrogradeOrbit.ToString());
+                            ImGui.TextUnformatted("Is Retrograde " + _endpointTargetOrbitWidget.IsRetrogradeOrbit.ToString());
 
                     }
 

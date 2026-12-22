@@ -508,7 +508,7 @@ namespace Pulsar4X.Client
                             ImGui.SameLine();
                             ImGui.Text(attribute.Name);
                             if(ImGui.IsItemHovered())
-                                ImGui.SetTooltip(attribute.Description);
+                                PlainText.Tooltip(attribute.Description);
                             ImGui.TableNextColumn();
 
                             double value;
@@ -541,7 +541,7 @@ namespace Pulsar4X.Client
                             ImGui.TableNextColumn();
                             ImGui.Text(cargo?.Name ?? attribute.ValueString);
                             if(cargo is ProcessedMaterial fuel && ImGui.IsItemHovered())
-                                ImGui.SetTooltip(fuel.Description);
+                                PlainText.Tooltip(fuel.Description);
                         }
                     }
 
@@ -1053,7 +1053,7 @@ namespace Pulsar4X.Client
             if (ImGui.Checkbox(property.Name + "##check" + property.Name, ref on))
                 property.SetValueFromInput(on ? 1 : 0);
             if (ImGui.IsItemHovered() && !string.IsNullOrEmpty(property.Description))
-                ImGui.SetTooltip(property.Description);
+                PlainText.Tooltip(property.Description);
         }
 
         private void GuiHintMaxMinInt(ComponentDesignProperty property)
@@ -1759,7 +1759,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.Text("[?]");
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip(tooltip);
+                PlainText.Tooltip(tooltip);
         }
     }
 }

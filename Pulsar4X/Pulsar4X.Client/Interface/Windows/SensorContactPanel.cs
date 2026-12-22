@@ -52,7 +52,7 @@ namespace Pulsar4X.Client
             {
                 bool warn = contact.PaintingUs && i == lines.Count - 1;
                 if (warn)
-                    ImGui.TextColored(Styles.BadColor, lines[i]);
+                    PlainText.Colored(Styles.BadColor, lines[i]);
                 else
                     ImGui.TextUnformatted(lines[i]);
             }
@@ -84,24 +84,24 @@ namespace Pulsar4X.Client
                 if (ImGui.RadioButton(Labels[i] + "##emcon", on))
                     submit(new SetEmconCommand(entityId, (EmconSetting)i));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(Help[i]);
+                    PlainText.Tooltip(Help[i]);
                 if (i < Labels.Length - 1)
                     ImGui.SameLine();
             }
             if (view.Mixed)
                 ImGui.TextColored(Styles.DescriptiveColor, "Ships in this fleet differ.");
             if (view.LastPaintedAt is { } at)
-                ImGui.TextColored(Styles.BadColor, "Last painted " + at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " by " + view.LastPaintedBy + ".");
+                PlainText.Colored(Styles.BadColor, "Last painted " + at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) + " by " + view.LastPaintedBy + ".");
 
             if (view.ActiveSensors.Count == 0)
                 return;
-            DisplayHelpers.Header("Active sensors", "A sweep lights the whole sky each scan and everyone hears it. A lock holds the beam on one contact: more echo gain from the longer dwell, and others hear only the 2 % sidelobes.");
+            DisplayHelpers.Header("Active sensors", "Sweep: lights the whole sky each scan; everyone hears it. Lock: more echo on one contact; others hear only its 2 % sidelobes.");
             foreach (var row in view.ActiveSensors)
             {
                 ImGui.PushID(row.ComponentInstanceId);
                 ImGui.TextUnformatted(row.Name + (row.TorchOn ? " (torch on)" : " (torch off)"));
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(string.Format(CultureInfo.InvariantCulture, "Torch {0:N0} W. A full sweep takes {1:N0} beam positions, {2:0.###} s on each.", row.TorchPower_W, row.SweepPointings, row.SweepDwell_s));
+                    PlainText.Tooltip(string.Format(CultureInfo.InvariantCulture, "Torch {0:N0} W. A full sweep takes {1:N0} beam positions, {2:0.###} s on each.", row.TorchPower_W, row.SweepPointings, row.SweepDwell_s));
                 ImGui.SameLine();
                 string current = row.Pointing == SensorPointingSetting.Lock ? "Lock: " + row.LockTargetName : row.Pointing.ToString();
                 ImGui.SetNextItemWidth(200);

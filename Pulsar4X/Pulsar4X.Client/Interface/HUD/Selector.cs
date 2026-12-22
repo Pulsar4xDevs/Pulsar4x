@@ -402,7 +402,7 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemHovered())
                 {
                     var tip = UserOrbitSettings.OrbitBodyTypeTooltips[(int)orbitType];
-                    ImGui.SetTooltip($"{NameOf(body)} ({tip})");
+                    PlainText.Tooltip($"{NameOf(body)} ({tip})");
                 }
 
                 if (indent > 0) ImGui.Unindent(indent);
@@ -482,7 +482,7 @@ namespace Pulsar4X.Client
                     {
                         ImGui.Text("Orders:");
                         foreach (var order in fleet.Orders)
-                            ImGui.Text(order.Name);
+                            ImGui.TextUnformatted(order.Name);
                     }
                     else
                     {
@@ -531,7 +531,7 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleColor();
 
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(isFlagship ? $"{ship.Name} (Flagship)" : ship.Name);
+                PlainText.Tooltip(isFlagship ? $"{ship.Name} (Flagship)" : ship.Name);
 
             if (indent > 0) ImGui.Unindent(indent);
         }

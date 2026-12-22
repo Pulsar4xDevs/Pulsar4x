@@ -612,7 +612,7 @@ namespace Pulsar4X.Client
             if (!hasPost)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(hasPost ? ImGuiHoveredFlags.None : ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(hasPost
+                PlainText.Tooltip(hasPost
                     ? "Seats a civilian as this colony's administrator."
                     : "This colony has no administrative post.");
         }
@@ -683,7 +683,7 @@ namespace Pulsar4X.Client
                             PersonAssignmentWindow.GetInstance().Dismiss();
                         }
                         if (ImGui.IsItemHovered())
-                            ImGui.SetTooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
+                            PlainText.Tooltip("Hire " + candidate.Name + " and seat them as this colony's administrator.");
                     }
                     ImGui.EndTable();
                 });
@@ -763,7 +763,7 @@ namespace Pulsar4X.Client
         {
             if (view.Candidates.Count == 0)
             {
-                ImGui.TextDisabled(view.EmptyReason ?? "No candidates right now.");
+                PlainText.Disabled(view.EmptyReason ?? "No candidates right now.");
                 return;
             }
             if (!ImGui.BeginTable("##staffing-candidates", 5, Styles.TableFlags))
@@ -787,7 +787,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(ColonyStaffingUi.LabSkillText(candidate));
                 if (!string.IsNullOrEmpty(candidate.LabCategory) && ImGui.IsItemHovered())
-                    ImGui.SetTooltip("As a lab technician this person can run up to " + candidate.MaxLabs + " " + candidate.LabCategory + " labs.");
+                    PlainText.Tooltip("As a lab technician this person can run up to " + candidate.MaxLabs + " " + candidate.LabCategory + " labs.");
                 ImGui.TableNextColumn();
                 ImGui.TextUnformatted(CandidateWageText(candidate));
                 ImGui.TableNextColumn();
@@ -817,7 +817,7 @@ namespace Pulsar4X.Client
         {
             ImGui.TextUnformatted(ColonyStaffingUi.CrewPoolText(colonyView.CrewPool));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Academy crew courses graduate into this pool. Launches here draw crew from it,\nand ships scrapped here return theirs.");
+                ImGui.SetTooltip("Crew courses fill this pool; launches here draw from it, scrapped ships return theirs.");
             if (colonyView.CrewPool <= 0 || colonyView.CrewPoolBySpecies.Count == 0)
             {
                 ImGui.TextDisabled("Train crew at a naval academy.");
@@ -858,7 +858,7 @@ namespace Pulsar4X.Client
             }
             ImGui.TextUnformatted("Academy " + (index + 1));
             ImGui.SameLine();
-            ImGui.TextColored(Styles.DescriptiveColor, ColonyStaffingUi.AcademySummary(row));
+            PlainText.Colored(Styles.DescriptiveColor, ColonyStaffingUi.AcademySummary(row));
 
             foreach (var cohort in row.Cohorts)
             {
@@ -919,7 +919,7 @@ namespace Pulsar4X.Client
 
             ImGui.SeparatorText("Officer training");
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("A class of recruits graduates as ensigns; a command course raises one officer's cap.\nPick recruits or an officer, then press Run class / Run command course.");
+                ImGui.SetTooltip("A class turns recruits into ensigns; a command course raises one officer's cap.");
             if (max == 0)
                 ImGui.BeginDisabled();
             if (DotSlider.SliderInt("Recruits###recruits-" + row.ComponentId, ref recruits, 0, Math.Max(max, 0)) && recruits > 0)
@@ -932,12 +932,12 @@ namespace Pulsar4X.Client
                     string why = free <= 0
                         ? "This academy has no free seats."
                         : "The colony has " + Stringify.Quantity(academy.Population) + " people. A recruit needs " + Stringify.Quantity(academy.PeoplePerEnsign) + ".";
-                    ImGui.SetTooltip(why);
+                    PlainText.Tooltip(why);
                 }
             }
 
             long need = (long)recruits * academy.PeoplePerEnsign;
-            ImGui.TextColored(Styles.DescriptiveColor,
+            PlainText.Colored(Styles.DescriptiveColor,
                 "Uses " + Stringify.Quantity(academy.PeoplePerEnsign) + " people per recruit. This run needs " + Stringify.Quantity(need) + ".");
 
             if (ready.Count == 0)
@@ -1032,7 +1032,7 @@ namespace Pulsar4X.Client
             if (refusal != null)
                 ImGui.EndDisabled();
             if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip((refusal ?? "Trainees, 1 to " + max.ToString("N0") + ". One colonist per seat.").Replace("%", "%%"));
+                PlainText.Tooltip((refusal ?? "Trainees, 1 to " + max.ToString("N0") + ". One colonist per seat."));
             ImGui.SameLine();
             string tip = "Enrol " + count.ToString("N0") + " colonists. They graduate into the crew pool in "
                 + row.CrewCourseLengthMonths.ToString("N0") + " months.";

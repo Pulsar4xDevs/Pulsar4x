@@ -83,7 +83,7 @@ public class EntityFilterBar : UniquePulsarGuiWindow<EntityFilterBar>
                     if (ImGui.IsItemHovered())
                     {
                         var tip = UserOrbitSettings.OrbitBodyTypeTooltips[idx];
-                        ImGui.SetTooltip(isVisible ? $"Hide {tip}" : $"Show {tip}");
+                        PlainText.Tooltip(isVisible ? $"Hide {tip}" : $"Show {tip}");
                     }
                 }
         

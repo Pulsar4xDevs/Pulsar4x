@@ -404,7 +404,7 @@ namespace Pulsar4X.Client
             float btnY = startLocalY + (titleLineHeight - btnTotalHeight) * 0.5f;
 
             ImGui.PushFont(Styles.MediumFont, 16f);
-            ImGui.Text(Title.ToUpper());
+            ImGui.TextUnformatted(Title.ToUpper());
             ImGui.PopFont();
 
             // Zoom-to-this, then pin, then close (right-aligned on row 1)
@@ -464,7 +464,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.PushStyleColor(ImGuiCol.Text,
                     new Vector4(accentColor.X * 0.8f, accentColor.Y * 0.8f, accentColor.Z * 0.8f, 0.6f));
-                ImGui.Text(subtitle);
+                ImGui.TextUnformatted(subtitle);
                 ImGui.PopStyleColor();
             }
 
@@ -682,21 +682,21 @@ namespace Pulsar4X.Client
                     for (int i = 0; i < orders.Count; i++)
                     {
                         ImGui.TableNextColumn();
-                        ImGui.Text((i + 1).ToString());
+                        ImGui.TextUnformatted((i + 1).ToString());
                         ImGui.TableNextColumn();
                         OrderRowProgress.DrawBehindLabel(orders[i].Progress, OrderRowProgress.LabelLines(orders[i]));
                         ImGui.TextUnformatted(WaitOrderUi.OrderLabel(orders[i]));
                         if (ImGui.IsItemHovered())
                         {
                             ImGui.BeginTooltip();
-                            ImGui.Text("IsRunning: " + orders[i].IsRunning);
-                            ImGui.Text("IsFinished: " + orders[i].IsFinished);
+                            ImGui.TextUnformatted("IsRunning: " + orders[i].IsRunning);
+                            ImGui.TextUnformatted("IsFinished: " + orders[i].IsFinished);
                             ImGui.EndTooltip();
                         }
                         if (!string.IsNullOrEmpty(orders[i].PhaseText))
                             OrderRowProgress.PhaseLine(orders[i].PhaseText, orders[i].PhaseProgress);
                         ImGui.TableNextColumn();
-                        ImGui.Text(orders[i].Details);
+                        ImGui.TextUnformatted(orders[i].Details);
                     }
 
                     ImGui.EndTable();
@@ -992,7 +992,7 @@ namespace Pulsar4X.Client
                     ImGui.PopStyleColor();
                 }
                 if (hoverLine && message.Length > 0)
-                    ImGui.SetTooltip(message);
+                    PlainText.Tooltip(message);
 
                 if (current != null)
                 {
@@ -1057,7 +1057,7 @@ namespace Pulsar4X.Client
                         Removing = refit.Removing,
                         Mounting = refit.Mounting,
                     };
-                    ImGui.SetTooltip(RefitJobDisplay.PartsText(info));
+                    PlainText.Tooltip(RefitJobDisplay.PartsText(info));
                 }
             }
             else if (RecycleUi.FindShipLock(_entity.Id, _uiState.GameClient?.Galaxy) is { } recycling)
@@ -1072,7 +1072,7 @@ namespace Pulsar4X.Client
                     var tip = RecycleUi.ReturnsText(recycling.Returns);
                     if (!string.IsNullOrEmpty(recycling.WaitReason))
                         tip = tip + "\n" + RecycleUi.WaitReasonText(recycling.WaitReason);
-                    ImGui.SetTooltip(tip);
+                    PlainText.Tooltip(tip);
                 }
             }
 

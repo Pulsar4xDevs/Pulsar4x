@@ -16,10 +16,10 @@ namespace Pulsar4X.Client
                 foreach(var species in colony.SpeciesPopulations)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.Text(species.SpeciesName);
+                    ImGui.TextUnformatted(species.SpeciesName);
                     ImGui.PopStyleColor();
                     ImGui.NextColumn();
-                    ImGui.Text(Stringify.Quantity(species.Population, "0.##", true));
+                    ImGui.TextUnformatted(Stringify.Quantity(species.Population, "0.##", true));
                     ImGui.NextColumn();
                 }
 

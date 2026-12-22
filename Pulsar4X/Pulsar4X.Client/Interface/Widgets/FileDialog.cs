@@ -174,7 +174,7 @@ public static class FileDialog
             {
                 string? tip = ok ? location.Tooltip : unavailable;
                 if (!string.IsNullOrEmpty(tip))
-                    ImGui.SetTooltip(tip);
+                    PlainText.Tooltip(tip);
             }
         }
         ImGui.PopItemWidth();
@@ -311,7 +311,7 @@ public static class FileDialog
             _confirm.RequestDelete(_selection.SelectedNames);
         ImGui.EndDisabled();
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-            ImGui.SetTooltip(canDelete
+            PlainText.Tooltip(canDelete
                 ? (_selection.Count == 1
                     ? "Delete the selected file from this folder"
                     : "Delete the " + _selection.Count + " selected files")

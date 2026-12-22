@@ -26,7 +26,7 @@ namespace Pulsar4X.Client
                     ImGui.SetTooltip("You can build more mines on this colony using the Production tab.");
                 ImGui.SameLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.HighlightColor);
-                ImGui.Text(mining.NumberOfMines.ToString());
+                ImGui.TextUnformatted(mining.NumberOfMines.ToString());
                 ImGui.PopStyleColor();
             }
             ImGui.EndChild();
@@ -123,27 +123,27 @@ namespace Pulsar4X.Client
             if(ImGui.IsItemHovered())
                 DisplayHelpers.DescriptiveTooltip(mineral.Name, "Mineral", mineral.Description);
             ImGui.TableNextColumn();
-            ImGui.Text(mineral.Stockpile?.ToString("#,###,###,###,###,###,##0") ?? "Unavailable");
+            ImGui.TextUnformatted(mineral.Stockpile?.ToString("#,###,###,###,###,###,##0") ?? "Unavailable");
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip("Amount of " + mineral.Name + " available for use in the colony stockpile.");
+                PlainText.Tooltip("Amount of " + mineral.Name + " available for use in the colony stockpile.");
 
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(GeoSurveyUi.AvailableToMineText(mineral));
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip("Amount of " + mineral.Name + " available that can be mined from this colony.");
+                PlainText.Tooltip("Amount of " + mineral.Name + " available that can be mined from this colony.");
             ImGui.TableNextColumn();
-            ImGui.Text(mineral.Accessibility.ToString("0.00"));
+            ImGui.TextUnformatted(mineral.Accessibility.ToString("0.00"));
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip("How easy it is to mine " + mineral.Name + " from this colony.\n\n1.0 = easiest\n0.0 = hardest");
+                PlainText.Tooltip("How easy it is to mine " + mineral.Name + " from this colony.\n\n1.0 = easiest\n0.0 = hardest");
             ImGui.TableNextColumn();
-            ImGui.Text(FormatAnnualProduction(mineral));
+            ImGui.TextUnformatted(FormatAnnualProduction(mineral));
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip(ProductionTooltip(mineral));
+                PlainText.Tooltip(ProductionTooltip(mineral));
             ImGui.TableNextColumn();
             var years = FormatYearsToDepletion(mineral.YearsToDepletion);
-            ImGui.Text(years);
+            ImGui.TextUnformatted(years);
             if(mineral.YearsToDepletion != null && ImGui.IsItemHovered())
-                ImGui.SetTooltip("Every colony on this body will exhaust the available " + mineral.Name + " in " + years + " years.");
+                PlainText.Tooltip("Every colony on this body will exhaust the available " + mineral.Name + " in " + years + " years.");
         }
 
         static void DrawLayerHeading(DepositGroup<MineralMiningRow> group, GeoSurveyView geo)
@@ -155,7 +155,7 @@ namespace Pulsar4X.Client
             ImGui.TextUnformatted(group.Title);
             ImGui.PopStyleColor();
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip(group.Rows.Count > 0 ? group.Title + " layer" : group.Note);
+                PlainText.Tooltip(group.Rows.Count > 0 ? group.Title + " layer" : group.Note);
             if(group.Rows.Count > 0)
                 return;
             ImGui.TableNextColumn();
@@ -165,7 +165,7 @@ namespace Pulsar4X.Client
             ImGui.TextUnformatted(group.Locked ? "Locked" : "None");
             ImGui.PopStyleColor();
             if(ImGui.IsItemHovered())
-                ImGui.SetTooltip(group.Note);
+                PlainText.Tooltip(group.Note);
         }
 
         /// <summary>This colony's annual production and the body's total, or "-" when nobody mines it.</summary>
