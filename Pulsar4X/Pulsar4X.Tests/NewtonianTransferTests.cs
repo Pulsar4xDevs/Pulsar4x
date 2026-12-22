@@ -67,7 +67,7 @@ public class NewtonianTransferTests
         Assert.That(result, Is.Not.Null);
         _game = result!.Value.game;
         _faction = result.Value.faction;
-        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _earth = _starship.GetSOIParentEntity();
         _now = _starship.StarSysDateTime;
         _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];

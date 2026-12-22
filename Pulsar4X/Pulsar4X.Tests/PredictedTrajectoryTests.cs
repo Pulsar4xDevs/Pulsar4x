@@ -70,7 +70,7 @@ public class PredictedTrajectoryTests
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
-        var starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _earth = starship.GetSOIParentEntity();
         _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetName(_faction.Id) == "Luna");
         _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];

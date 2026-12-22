@@ -433,7 +433,13 @@ namespace Pulsar4X.Engine
             }
             else
             {
+                // Seconds from periapsis to the outbound crossing, less the epoch's own seconds
+                // from periapsis (Mh0 / n: negative while inbound). An orbit built on entering a
+                // sphere has its epoch at the entry, and the crossing used to come half a pass
+                // early, so ChangeSOIProcessor dropped it as stale and a flyby never left.
                 t_s = TimeFromTrueAnomalyHyperbolic(orbitDB.GravitationalParameter_m3S2, a, e, ta);
+                if (orbitDB.MeanMotion > 0 && double.IsFinite(orbitDB.MeanAnomalyAtEpoch))
+                    t_s -= orbitDB.MeanAnomalyAtEpoch / orbitDB.MeanMotion;
             }
             return orbitDB.Epoch + TimeSpan.FromSeconds(t_s);
         }
