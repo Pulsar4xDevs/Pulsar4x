@@ -486,6 +486,17 @@ namespace Pulsar4X.Client
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
         }
 
+        /// <summary>Counts the player's pans (<see cref="WorldOffset_m"/>, a drag of the map); the traffic follow lets go when it
+        /// changes (<see cref="Rendering.TrafficFollowController"/>).</summary>
+        internal int ManualPans { get; private set; }
+
+        /// <summary>Puts the camera's point on <paramref name="worldM"/> (metres) keeping its pin: the point is held from the
+        /// pinned entity as before. Not a pan (no <see cref="PanOccured"/>); the traffic follow moves the camera with it.</summary>
+        internal void PlaceAt(Orbital.Vector3 worldM)
+        {
+            _camWorldPos_m = IsPinnedToEntity && _entityPosDB != null ? worldM - _entityPosDB.AbsolutePosition : worldM;
+        }
+
         /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
         /// <see cref="MaxZoomLevel"/>, and notifies listeners so map labels refresh.
         /// There is no smooth-zoom animation; this is instant, matching <see cref="ZoomIn"/> /
@@ -724,6 +735,7 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
+            ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
             _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
             _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;

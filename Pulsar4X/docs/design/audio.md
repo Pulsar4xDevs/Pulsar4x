@@ -61,6 +61,8 @@ The map's animations make sounds when we are zoomed in on them. The drawing code
 - **On screen.** Off the map (past a tenth of its size beyond an edge) is silent. The middle of the screen is loudest, easing to 0.55 in the corners, so what we look at leads.
 - **In view.** A pod or launch behind the planet's disc is silent, as it is not drawn. A pod coasting in vacuum, a pod on the ground, or a launch after cutoff makes no continuous sound and takes no voice.
 
+The camera follow (`TrafficFollowController`, the map's "Follow Drop Pod / Launch / Shuttle" pill) needs nothing of its own here: it watches pods and launches with the planet 1600 px in radius (full loudness) and holds the followed one in the middle of the screen (weight 1), so it is the loudest and takes a slot. If the player zooms in past the planetary hand-over (150,000 px) the sound fades with the drawing, as before. A followed shuttle is heard through its ship's summed shuttle voice, placed at the ship, which stays on screen while its shuttles are drawn.
+
 ### Many at once
 
 - The loudest **3 drop pods** and **2 launches** each get a voice slot (`AnimationAudioPlan.MaxPods`, `MaxLaunches`). An emitter keeps its slot from frame to frame, so a louder newcomer does not make it jump. Each slot is turned down by `1 / (1 + 0.3·(n − 1))` for the n heard, and the ones left over thicken the slots (up to 35 % louder, pods a little hotter).

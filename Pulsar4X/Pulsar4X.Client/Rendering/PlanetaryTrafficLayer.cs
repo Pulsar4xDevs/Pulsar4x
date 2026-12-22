@@ -38,6 +38,14 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Pods and launches drawn last frame (for the dev view and tests).</summary>
         public int LastDrawn { get; private set; }
 
+        readonly List<TrafficVehicle> _vehicles = new();
+
+        /// <summary>
+        /// Camera follow 1222: every drop pod and launch in flight this frame, drawn at this zoom or not, and every cargo shuttle the
+        /// ships drew (<see cref="ShipIcon.ShuttlesShown"/>), for the follow button and the camera (<see cref="TrafficFollowController"/>).
+        /// </summary>
+        public IReadOnlyList<TrafficVehicle> Vehicles => _vehicles;
+
         /// <summary>
         /// Builds this frame's traffic from the ships' icons (<paramref name="entityIcons"/>) round the planets' icons
         /// (<paramref name="bodyIcons"/>), at map time <paramref name="now"/>. Planets in <paramref name="culled"/> or behind the camera
@@ -49,6 +57,7 @@ namespace Pulsar4X.Client.Rendering
             _smoke.Clear();
             _light.Clear();
             _solid.Clear();
+            _vehicles.Clear();
             LastDrawn = 0;
             double wall = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
             foreach (var (shipId, icon) in entityIcons)
@@ -60,17 +69,88 @@ namespace Pulsar4X.Client.Rendering
                     for (int k = 0; k < pods.Streams.Count; k++)
                     {
                         var stream = pods.Streams[k];
-                        if (Planet(stream.PlanetId, bodyIcons, culled, camera) is not { } body)
-                            continue;
-                        AddDrop(system, camera, now, wall, shipId, k, ship, stream, body);
+                        var body = Planet(stream.PlanetId, bodyIcons, culled, camera);
+                        if (bodyIcons.TryGetValue(stream.PlanetId, out var any) && any is SysBodyIcon anyBody)
+                            CollectDrop(system, camera, now, shipId, k, ship, stream, anyBody, body != null);
+                        if (body != null)
+                            AddDrop(system, camera, now, wall, shipId, k, ship, stream, body);
                     }
                 }
                 if (ship.ShuttleRun is { View: { } shuttles } run && shuttles.PartnerPositionId != shuttles.PartnerId
-                    && shuttles.RateKgPerSec - shuttles.OwnRateKgPerSec > 0
-                    && Planet(shuttles.PartnerPositionId, bodyIcons, culled, camera) is { } planet)
+                    && shuttles.RateKgPerSec - shuttles.OwnRateKgPerSec > 0)
                 {
-                    AddLaunches(system, camera, now, wall, shipId, ship, shuttles, run.Since, planet);
+                    var planet = Planet(shuttles.PartnerPositionId, bodyIcons, culled, camera);
+                    if (bodyIcons.TryGetValue(shuttles.PartnerPositionId, out var any) && any is SysBodyIcon anyBody)
+                        CollectLaunches(system, camera, now, shipId, ship, shuttles, run.Since, anyBody, planet != null);
+                    if (planet != null)
+                        AddLaunches(system, camera, now, wall, shipId, ship, shuttles, run.Since, planet);
                 }
+                if (ship.ShuttleRun.View is { } view)
+                {
+                    int planetId = view.PartnerPositionId != view.PartnerId ? view.PartnerPositionId : -1;
+                    foreach (var (group, index, offset, phase) in ship.ShuttlesShown)
+                        _vehicles.Add(new TrafficVehicle(new TrafficVehicleKey(TrafficVehicleKind.Shuttle, shipId, group, index), shipId,
+                            offset, phase, phase >= CargoShuttle.VisitorArriveShare, true, view.PartnerId, planetId, 0));
+                }
+            }
+        }
+
+        // ---- camera follow ----
+
+        /// <summary>
+        /// Where to put the camera's point, map-plane metres from the planet's centre, to have the planet view frame point
+        /// <paramref name="v"/> (radii, on a planet of <paramref name="radiusM"/>) in the middle of the screen: its screen offset from
+        /// the planet's centre, back onto the plane (<see cref="Camera.ScreenToPlane"/>; the same at any zoom).
+        /// </summary>
+        public static Vector3 PlaneOffset(Camera camera, Vector3 v, double radiusM)
+        {
+            var (x, y) = camera.ScreenToPlane(v.X * radiusM, -v.Y * radiusM);
+            return new Vector3(x, y, 0);
+        }
+
+        /// <summary>The zoom (pixels per AU) at which a planet of <paramref name="radiusM"/> is
+        /// <see cref="TrafficFollowController.FollowBodyRadiusPx"/> in radius on screen.</summary>
+        public static double FollowZoom(double radiusM)
+            => radiusM > 0 ? Math.Clamp(TrafficFollowController.FollowBodyRadiusPx / Distance.MToAU(radiusM), Camera.MinZoomLevel, Camera.MaxZoomLevel) : 0;
+
+        void CollectDrop(IClientSystem system, Camera camera, DateTime now, int shipId, int streamIndex, ShipIcon ship,
+            DropPodStreamView stream, SysBodyIcon body, bool shown)
+        {
+            var frame = body.Frame(camera);
+            if (!(frame.RadiusPx > 0))
+                return;
+            var (start, site) = DropEnds(system, camera, ship, stream, body, frame);
+            double since = (now - stream.StartedAt).TotalSeconds;
+            double zoom = FollowZoom(body.WorldRadiusM);
+            for (int i = 0; i < stream.Drawn; i++)
+            {
+                if (DropPodCapsule.Fall(i, since, stream.GapS, stream.FlightS) is not { } fall)
+                    continue;
+                var state = DropPodDescent.At(fall, start, PlanetaryTraffic.Scatter(site, i, DropPodDescent.ScatterShare), stream.Atmosphere);
+                _vehicles.Add(new TrafficVehicle(new TrafficVehicleKey(TrafficVehicleKind.DropPod, shipId, streamIndex, i), stream.PlanetId,
+                    PlaneOffset(camera, state.At, body.WorldRadiusM), fall, state.Phase == DescentPhase.Touchdown, shown,
+                    stream.ColonyId, stream.PlanetId, zoom));
+            }
+        }
+
+        void CollectLaunches(IClientSystem system, Camera camera, DateTime now, int shipId, ShipIcon ship, CargoShuttleView view,
+            DateTime? since, SysBodyIcon body, bool shown)
+        {
+            var frame = body.Frame(camera);
+            if (!(frame.RadiusPx > 0) || Site(system, view.PartnerId, frame) is not { } site)
+                return;
+            bool atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm;
+            var target = ShipInFrame(camera, ship, body, frame);
+            var (count, trips, progress) = LaunchRun(view, since, now);
+            double zoom = FollowZoom(body.WorldRadiusM);
+            for (int i = 0; i < count; i++)
+            {
+                if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase || CargoAscent.Climb(phase) is not { } along)
+                    continue;
+                var state = CargoAscent.At(along, PlanetaryTraffic.Scatter(site, i, 0.004), target, atmosphere);
+                _vehicles.Add(new TrafficVehicle(new TrafficVehicleKey(TrafficVehicleKind.Launch, shipId, 0, i), view.PartnerPositionId,
+                    PlaneOffset(camera, state.At, body.WorldRadiusM), along, along >= CargoAscent.ArriveShare, shown,
+                    view.PartnerId, view.PartnerPositionId, zoom));
             }
         }
 
@@ -129,9 +209,7 @@ namespace Pulsar4X.Client.Rendering
         {
             var frame = body.Frame(camera);
             double vis = PlanetaryTraffic.Visibility(frame.RadiusPx);
-            var start = ShipInFrame(camera, ship, body, frame);
-            // A colony with no site on record: the pods come down under the ship.
-            var site = Site(system, stream.ColonyId, frame) ?? PlanetaryTraffic.Unit(start, new Vector3(0, 0, 1));
+            var (start, site) = DropEnds(system, camera, ship, stream, body, frame);
             double since = (now - stream.StartedAt).TotalSeconds;
             double podPx = PodPx(frame.RadiusPx);
             for (int i = 0; i < stream.Drawn; i++)
@@ -161,6 +239,15 @@ namespace Pulsar4X.Client.Rendering
                 DrawPod(frame, state, at, podPx, vis, wall + i * 0.37);
                 LastDrawn++;
             }
+        }
+
+        // The ship (planet view frame, radii) and the colony's site (unit) a drop's pods fly between.
+        static (Vector3 Start, Vector3 Site) DropEnds(IClientSystem system, Camera camera, ShipIcon ship, DropPodStreamView stream,
+            SysBodyIcon body, PlanetFrame frame)
+        {
+            var start = ShipInFrame(camera, ship, body, frame);
+            // A colony with no site on record: the pods come down under the ship.
+            return (start, Site(system, stream.ColonyId, frame) ?? PlanetaryTraffic.Unit(start, new Vector3(0, 0, 1)));
         }
 
         static long Key(int shipId, int stream, int item, int kind) => ((long)shipId << 24) ^ ((long)stream << 16) ^ ((long)item << 2) ^ kind;
@@ -293,13 +380,7 @@ namespace Pulsar4X.Client.Rendering
             double vis = PlanetaryTraffic.Visibility(frame.RadiusPx);
             bool atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm;
             var target = ShipInFrame(camera, ship, body, frame);
-            // The same timeline the ship-scale Spaceport shuttles fly (ShipIcon.WithShuttles).
-            double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
-            int count = CargoShuttle.VisitorCount(partnerRate);
-            double elapsed = since.HasValue ? (now - since.Value).TotalSeconds : 0;
-            var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
-            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
-            double progress = measured ?? CargoShuttle.Looping(now.Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+            var (count, trips, progress) = LaunchRun(view, since, now);
             double rocketPx = RocketPx(frame.RadiusPx);
             for (int i = 0; i < count; i++)
             {
@@ -327,6 +408,19 @@ namespace Pulsar4X.Client.Rendering
                 DrawRocket(frame, state, at, rocketPx, vis, wall + i * 0.53);
                 LastDrawn++;
             }
+        }
+
+        // The Spaceport's launches: how many, the round trips each flies and the transfer's progress now; the same timeline the
+        // ship-scale Spaceport shuttles fly (ShipIcon.WithShuttles).
+        static (int Count, int Trips, double Progress) LaunchRun(CargoShuttleView view, DateTime? since, DateTime now)
+        {
+            double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
+            int count = CargoShuttle.VisitorCount(partnerRate);
+            double elapsed = since.HasValue ? (now - since.Value).TotalSeconds : 0;
+            var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
+            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
+            double progress = measured ?? CargoShuttle.Looping(now.Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+            return (count, trips, progress);
         }
 
         void DrawPadCloud(PlanetFrame frame, Vector3 pad, double along, bool atmosphere, double px, double vis)
