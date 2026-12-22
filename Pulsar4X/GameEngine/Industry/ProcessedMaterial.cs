@@ -36,6 +36,7 @@ namespace Pulsar4X.Industry
             SiftReturnFraction = blueprint.SiftReturnFraction;
             Blend = blueprint.Blend;
             ScrapRecoveryYield = blueprint.ScrapRecoveryYield;
+            ScrapLeavesResidue = blueprint.ScrapLeavesResidue;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -56,14 +57,11 @@ namespace Pulsar4X.Industry
             if (Sifting.IsSifting(material))
                 Sifting.AddReturns(industryEntity, storage, material);
             else if (ScrapRecycling.IsRecycling(material))
-                ScrapRecycling.AddReturns(industryEntity, storage, material);
+                ScrapRecycling.AddReturns(industryEntity, storage, material, batchJob);
             else if (material.UniqueID == BlendMath.LuxuryId)
                 Blends.Add(storage, material, (long)OutputAmount, new Dictionary<string, double> { [Blends.LuxuryOrigin(industryEntity)] = 1 });
             else
                 storage.AddCargoByUnit(material, (long)OutputAmount);
-            // Water-using industry gives back part of its process water dirty (industry-water slice 1: 50 %).
-            if (Pulsar4X.Colonies.WaterSector.IndustryWaste(industryEntity, material.ResourceCosts) is long waste and > 0)
-                Pulsar4X.Colonies.WaterSector.AddWaste(industryEntity, waste);
 
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(material.ResourceCosts);
             batchJob.ProductionPointsLeft = batchJob.ProductionPointsCost; //and reset the points left for the next job in the batch.

@@ -264,8 +264,12 @@ namespace Pulsar4X.Industry
 
                         var totalResourceReq = resourceCosts.Sum(item => item.Value);
 
+                        // A scrap recipe keeps the blend of what it takes, as it takes it (not the pile's blend at the end).
+                        var blendTake = ScrapRecycling.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
+
                         //Note: this is editing batchjob.ResourcesRequired variable (as ref resourceCosts).
                         ConsumeResources(stockpile, ref resourceCosts);
+                        ScrapRecycling.AfterTake(batchJob, blendTake, resourceCosts);
                         //we calculate the difference between the design resources and the amount of resources we've squirreled away.
 
                         // this is the total of the resources that we don't have access to for this item.

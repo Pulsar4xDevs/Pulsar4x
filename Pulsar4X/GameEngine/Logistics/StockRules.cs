@@ -78,10 +78,12 @@ public static class StockRules
     /// <summary>
     /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
     /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (the colony's
-    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>).
+    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>), waste water (its buffer cap:
+    /// <see cref="Pulsar4X.Colonies.WaterSector.WasteCap"/>), or scrap and residue (above it they go to the dump: <see cref="Dumps"/>).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
-        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId)
+           || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0;
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its

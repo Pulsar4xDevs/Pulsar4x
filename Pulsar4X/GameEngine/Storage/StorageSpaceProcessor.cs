@@ -28,6 +28,8 @@ namespace Pulsar4X.Storage
                     cargoStorageDB.ChangeMaxVolume(kvp.Key, dif, cargoLibrary);
                 }
             }
+            if (cargoStorageDB.TypeStores.TryGetValue(FluidTanks.StoreTypeId, out var tanks))
+                tanks.TankSizes = FluidTanks.WorkingTanks(instancesDB);
             
             cargoStorageDB.SetTransferBays(WorkingBays(instancesDB));
         }

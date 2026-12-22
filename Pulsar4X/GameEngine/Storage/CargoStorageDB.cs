@@ -160,6 +160,12 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         internal double FreeVolume;
         /// <summary>
+        /// The fluid tanks making up this store, m³ each (<see cref="FluidTanks"/>): null for an ordinary store. A store with
+        /// tanks holds one fluid per tank.
+        /// </summary>
+        [JsonProperty]
+        public List<double>? TankSizes;
+        /// <summary>
         /// Key is ICargoable.ID
         /// </summary>
         [JsonProperty]
@@ -189,6 +195,7 @@ namespace Pulsar4X.Storage
         {
             TypeStore clone = new TypeStore(MaxVolume);
             clone.FreeVolume = FreeVolume;
+            clone.TankSizes = TankSizes == null ? null : new List<double>(TankSizes);
             clone.CurrentStoreInUnits = new SafeDictionary<int, long>(CurrentStoreInUnits);
             clone.Cargoables = new SafeDictionary<int, ICargoable>(Cargoables);
             return clone;

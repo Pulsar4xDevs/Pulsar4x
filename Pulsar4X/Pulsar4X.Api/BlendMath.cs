@@ -8,13 +8,15 @@ namespace Pulsar4X.Api;
 /// </summary>
 public static class BlendMath
 {
-    /// <summary>Entries kept in a blend (by share); the rest fold into <see cref="Other"/>.</summary>
+    /// <summary>Entries kept in a blend (by share; exotic scrap constituents are kept on top); the rest fold into <see cref="Other"/>.</summary>
     public const int MaxEntries = 8;
     /// <summary>A share below this folds into <see cref="Other"/>.</summary>
     public const double MinShare = 0.015;
     public const string Other = "Other";
 
     public const string ScrapId = "scrap";
+    /// <summary>Recycler residue: what an early recycler cannot recover, a blended good like scrap.</summary>
+    public const string ResidueId = "residue";
     public const string FoodId = "food";
     public const string LuxuryId = "luxury-goods";
 
@@ -61,17 +63,25 @@ public static class BlendMath
 
     /// <summary>
     /// Keeps the <see cref="MaxEntries"/> largest shares (ties by key) of at least <see cref="MinShare"/>; everything else
-    /// folds into <see cref="Other"/>. Renormalised.
+    /// folds into <see cref="Other"/>. Exotic scrap constituents (<see cref="ExoticConstituents"/>) are always kept, however
+    /// small their share and on top of the eight, so trace electronics or rare earths survive mixing for a later recycler.
+    /// Renormalised.
     /// </summary>
     public static Dictionary<string, double> Cap(IReadOnlyDictionary<string, double> mix)
     {
         var norm = Normalise(mix);
         double other = norm.GetValueOrDefault(Other);
         var kept = new Dictionary<string, double>();
+        int counted = 0;
         foreach (var (key, share) in norm.Where(kv => kv.Key != Other).OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.Ordinal))
         {
-            if (kept.Count < MaxEntries && share >= MinShare)
+            if (ExoticConstituents.Contains(key))
                 kept[key] = share;
+            else if (counted < MaxEntries && share >= MinShare)
+            {
+                kept[key] = share;
+                counted++;
+            }
             else
                 other += share;
         }
@@ -98,6 +108,12 @@ public static class BlendMath
     /// <summary>Scrap constituents that make a pile Bulk: iron, steel and construction materials.</summary>
     public static readonly HashSet<string> BulkConstituents = new(StringComparer.Ordinal)
         { "iron", "stainless-steel", "space-crete", "regolith" };
+
+    /// <summary>
+    /// Constituents an early recycler (a recipe with ScrapLeavesResidue) cannot recover: the exotic ones plus titanium. They go
+    /// to residue at full mass for a specialist recycler.
+    /// </summary>
+    public static readonly HashSet<string> HardConstituents = new(ExoticConstituents.Append("titanium"), StringComparer.Ordinal);
 
     public static readonly string[] ScrapGrades = { "Bulk", "Industrial", "High-Grade", "Exotic" };
     public static readonly string[] FoodGrades = { "Basic", "Fresh", "Gourmet" };
@@ -237,7 +253,7 @@ public static class BlendMath
     /// <summary>The grade names of a blended good, in order; empty for any other good.</summary>
     public static IReadOnlyList<string> GradesOf(string cargoId) => cargoId switch
     {
-        ScrapId => ScrapGrades,
+        ScrapId or ResidueId => ScrapGrades,
         FoodId => FoodGrades,
         LuxuryId => LuxuryGrades,
         _ => Array.Empty<string>(),

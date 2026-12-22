@@ -83,7 +83,7 @@ namespace Pulsar4X.Storage
                 return 0;
             long added = Add(to, cargo, taken, mix);
             if (added < taken)
-                from.AddCargoByUnit(cargo, taken - added);
+                Add(from, cargo, taken - added, mix);
             return added;
         }
     

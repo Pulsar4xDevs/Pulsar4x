@@ -65,6 +65,13 @@ namespace Pulsar4X.Blueprints
         /// scrap blend comes back as input mass x its share x this yield (<see cref="Pulsar4X.Industry.ScrapRecycling"/>).
         /// </summary>
         public double? ScrapRecoveryYield { get; set; }
+
+        /// <summary>
+        /// Optional, with <see cref="ScrapRecoveryYield"/>. An early recycler: it recovers only the easy constituents (iron,
+        /// steel, aluminium, copper and the like) and leaves the hard ones (<see cref="Pulsar4X.Api.BlendMath.HardConstituents"/>)
+        /// at full mass as blended residue, for a later specialist recycler (industry progression plan §4.2).
+        /// </summary>
+        public bool ScrapLeavesResidue { get; set; }
     }
 
     /// <summary>How a blended good keeps its share map.</summary>

@@ -2,6 +2,94 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "fluid-tank",
+      "Name": "Fluid Tank",
+      "Formulas": {
+        "Description": "A generic stainless fluid tank for ships and colonies. It holds one fluid at a time (waste water today; the same tank takes any fluid-tank good): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Ship fuel tanks are separate.",
+        "Mass": "PropertyValue('Tank Volume') * 20 + 50",
+        "Volume": "PropertyValue('Tank Volume') * 1.1",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "stainless-steel": "[Mass] * 0.75",
+        "aluminium": "[Mass] * 0.10",
+        "plastic": "[Mass] * 0.10",
+        "copper": "[Mass] * 0.05"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "fuel",
+          "Albedo": 0.5,
+          "Hardness": "Medium",
+          "HeightM": 8
+        },
+        "Zones": [
+          {
+            "Id": "tank-shell",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Resources": {
+              "stainless-steel": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "contents",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.1,
+            "W": 0.8,
+            "H": 0.8,
+            "Resources": {},
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Tank Volume",
+          "Units": "m^3",
+          "DescriptionFormula": "'Fluid the tank holds, m^3 (a tonne of water a m^3).'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "100000",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fluid-storage', PropertyValue('Tank Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "warehouse-facility",
       "Name": "Prefab Warehouse",
       "Formulas": {

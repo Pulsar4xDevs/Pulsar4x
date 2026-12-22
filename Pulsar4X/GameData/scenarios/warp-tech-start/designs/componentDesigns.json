@@ -1521,6 +1521,28 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-landfill",
+      "Name": "Dump 50 kt",
+      "TemplateId": "landfill",
+      "Properties": [
+        { "Key": "Capacity", "Value": 50000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank",
+      "Name": "Fluid Tank 100",
+      "TemplateId": "fluid-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-recycler",
       "Name": "Recycler",
       "TemplateId": "recycler",

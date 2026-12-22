@@ -20,6 +20,8 @@ public class CargoStorageAtb : IComponentDesignAttribute
         if (!parentEntity.HasDataBlob<CargoStorageDB>())
         {
             var newdb = new CargoStorageDB(StoreTypeID, MaxVolume);
+            if (FluidTanks.IsTankStore(StoreTypeID))
+                newdb.TypeStores[StoreTypeID].TankSizes = new() { MaxVolume };
             parentEntity.SetDataBlob(newdb);
         }
         else
@@ -34,6 +36,8 @@ public class CargoStorageAtb : IComponentDesignAttribute
             {
                 db.TypeStores.Add(StoreTypeID, new TypeStore(MaxVolume));
             }
+            if (FluidTanks.IsTankStore(StoreTypeID))
+                (db.TypeStores[StoreTypeID].TankSizes ??= new()).Add(MaxVolume);
         }
     }
 

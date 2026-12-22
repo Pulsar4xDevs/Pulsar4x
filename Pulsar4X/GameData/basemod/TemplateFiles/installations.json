@@ -5920,7 +5920,7 @@
       "UniqueID": "waste-water-treatment",
       "Name": "Waste Water Treatment Plant",
       "Formulas": {
-        "Description": "Treats the colony's stored waste water back into clean water: 2 kg a day per size (10 t a day at size 5000). Recovers 80 % of what it treats, rising to 95 % with Closed-Loop Life Support; the rest is lost as sludge and brine. A little power (0.6 Wh a kg). Clean water above the colony's water ceiling is discharged. Freightable, no Concrete.",
+        "Description": "Treats the colony's stored waste water back into clean water: 2 kg a day per size (10 t a day at size 5000). Recovers 80 % of what it treats, rising to 95 % with Closed-Loop Life Support; the rest is lost as sludge and brine. A little power (0.6 Wh a kg). Clean water above the colony's water ceiling is discharged. Its holding basin keeps 30 days of waste water (a fluid tank); more than that is lost unless Fluid Tanks are built. Freightable, no Concrete.",
         "Mass": "PropertyValue('Size') * 0.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -6087,6 +6087,19 @@
           "AttributeType": "Pulsar4X.Colonies.WaterPlantAtb"
         },
         {
+          "Name": "Holding Basin",
+          "Units": "m^3",
+          "DescriptionFormula": "'Waste water held for treatment: 30 days of the plant capacity. It is a fluid tank (one fluid at a time); waste water above it is lost.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Treatment Per Day') * 30 * 0.001"
+        },
+        {
+          "Name": "DBargsBasin",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fluid-storage', PropertyValue('Holding Basin'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        },
+        {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
@@ -6102,11 +6115,11 @@
       "UniqueID": "recycler",
       "Name": "Recycler",
       "Formulas": {
-        "Description": "A freightable scrap recycler: sorts, shreds and smelts scrap and returns 60 % of it as the materials in the colony's scrap mix (Scrap Recycling). The generalist Refinery only gets 25 % (Scrap Smelting).",
+        "Description": "A freightable scrap recycler, available from the start: sorts, shreds and smelts scrap and returns 60 % of its easy constituents (iron, steel, aluminium, copper) in proportion to the mix (Scrap Recycling). The hard constituents are left as Recycler Residue for an Advanced Recycler. Labour- and power-hungry: about 2.8 kWh and a twelfth of a worker-day per kg recovered, against about 1 kWh and a thirtieth for a fresh-ore mine, so it pays where ore is short or scrap piles up. The generalist Refinery only gets 25 % (Scrap Smelting).",
         "Mass": "PropertyValue('Size') * 0.4",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "[Mass] * 0.02 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "CrewReq": "[Mass] * 0.25 * Pow(PropertyValue('Size') / 1000, -0.25)",
         "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1000, 0.15)"
@@ -6267,14 +6280,14 @@
           "Units": "kW",
           "DescriptionFormula": "'Installed load: 144 kWh per recycling point per day (shredders, furnaces, sorting), drawn in full while a batch runs; idle it draws 20 %.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Process Capacity') * 144 / 7"
+          "PropertyFormula": "(PropertyValue('Recycling Points') * 144 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
         },
         {
           "Name": "Process Capacity",
           "Units": "kW",
           "DescriptionFormula": "'Energy the recycler can turn into work: 7 kWh per recycling point. It caps the energy a day can spend.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(PropertyValue('Recycling Points') * 7 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+          "PropertyFormula": "(PropertyValue('Recycling Points') * 30 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
         },
         {
           "Name": "DBargsPower",
@@ -6315,6 +6328,92 @@
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 1.5"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "landfill",
+      "Name": "Dump",
+      "Formulas": {
+        "Description": "A lined dump / landfill: stockpiles scrap above the warehouse cap and Recycler Residue outside the warehouse, each pile keeping its mix, so it can be dug out and re-processed later (an Advanced Recycler recovers the hard constituents). When a queued recycling job is short, the dump gives back what it needs. Site-built; a cell of liner, berms and a weighbridge.",
+        "Mass": "PropertyValue('Capacity') * 2",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "Max(2, PropertyValue('Capacity') / 10000)",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.02",
+        "BuildPointCost": "[Mass] * 0.5"
+      },
+      "ResourceCost": {
+        "space-crete": "[Mass] * 0.60",
+        "iron": "[Mass] * 0.25",
+        "plastic": "[Mass] * 0.15"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "storage",
+          "Albedo": 0.3,
+          "Hardness": "Light",
+          "HeightM": 6,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "cell",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Resources": {
+              "space-crete": 1.0,
+              "plastic": 0.3
+            },
+            "Contents": "cargo",
+            "Rise": { "Form": "Block", "Top": 0.3 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Capacity",
+          "Units": "t",
+          "DescriptionFormula": "'Scrap and residue the dump holds, tonnes.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000000",
+          "MinFormula": "1000",
+          "StepFormula": "1000",
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "DBargsDump",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Capacity') * 1000)",
+          "AttributeType": "Pulsar4X.Industry.DumpAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Capacity') * 0.2"
         }
       ]
     }

@@ -19,7 +19,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Industry-water slice 1: the Water &amp; Waste Water sector. Water buildings in place of the free Earth water, waste water
-/// from people, farms and industry, and the Waste Water Treatment Plant; Earth, Luna and Ceres water loops.
+/// from people and farms, the capped waste-water buffer in fluid tanks, and the Waste Water Treatment Plant; Earth, Luna and Ceres water loops.
 /// </summary>
 [TestFixture]
 public class WaterSectorTests
@@ -172,13 +172,14 @@ public class WaterSectorTests
     }
 
     [Test]
-    public void Concrete_GivesBackHalfItsWaterAsWasteWater()
+    public void Concrete_GivesNoWasteWater_SoTheRecipeConservesMass()
     {
         Start(EarlyTech);
         var earth = EarthOf(Colonies(), _player);
         var info = Info(earth);
         var concrete = (ProcessedMaterial)info.IndustryDesigns["space-crete"];
-        Assert.That(WaterSector.IndustryWaste(earth, concrete.ResourceCosts), Is.EqualTo(2), "5 water per 100 Concrete, 50 % back (rounded down)");
+        long inputs = concrete.ResourceCosts.Values.Sum();
+        Assert.That(inputs, Is.GreaterThanOrEqualTo((long)concrete.OutputAmount), "input mass covers the product");
 
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
         var (lineId, line) = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey(concrete.IndustryTypeID));
@@ -189,7 +190,96 @@ public class WaterSectorTests
         long crete = Stock(earth, "space-crete");
         concrete.OnConstructionComplete(earth, earth.GetDataBlob<CargoStorageDB>(), lineId, job, concrete);
         Assert.That(Stock(earth, "space-crete"), Is.EqualTo(crete + 100));
-        Assert.That(Stock(earth, WaterSector.WasteWaterId), Is.EqualTo(2));
+        Assert.That(Stock(earth, WaterSector.WasteWaterId), Is.EqualTo(0), "the process water is in the Concrete");
+    }
+
+    // ---- waste-water buffer and fluid tanks ----
+
+    [Test]
+    public void WasteWater_IsKeptInFluidTanks_NeverInGeneralStorage()
+    {
+        Start(WarpTechStart);
+        var luna = Named("Luna Concord");
+        var waste = Good(luna, WaterSector.WasteWaterId);
+        Assert.That(waste.CargoTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
+        var storage = luna.GetDataBlob<CargoStorageDB>();
+        double general = storage.TypeStores["general-storage"].FreeVolume;
+        SetStock(luna, WaterSector.WasteWaterId, 0);
+        WaterSector.AddWaste(luna, 5_000);
+        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(5_000));
+        Assert.That(storage.TypeStores["general-storage"].FreeVolume, Is.EqualTo(general), "general storage is untouched");
+        Assert.That(storage.TypeStores[FluidTanks.StoreTypeId].TankSizes, Is.Not.Empty, "the treatment plant's holding basin");
+    }
+
+    [Test]
+    public void TheWasteWaterBuffer_Is30DaysOfTreatment_AndTheRestIsLost()
+    {
+        Start(WarpTechStart);
+        var luna = Named("Luna Concord");
+        SetStock(luna, WaterSector.WasteWaterId, 0);
+        long cap = WaterSector.WasteCap(luna);
+        double days = WaterSector.Capacity(luna, WaterPlantKind.Treatment) * WaterSector.WasteBufferDays;
+        Assert.That(cap, Is.EqualTo((long)days).Within(1), "Luna's plant basin: 14 t a day x 30 days");
+        long stored = WaterSector.AddWaste(luna, cap + 50_000);
+        Assert.That(stored, Is.EqualTo(cap));
+        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(cap), "above the cap it is lost");
+        Assert.That(WaterSector.AddWaste(luna, 1_000), Is.EqualTo(0));
+    }
+
+    [Test]
+    public void AWasteWaterIndustryMax_CapsTheBuffer()
+    {
+        Start(WarpTechStart);
+        var luna = Named("Luna Concord");
+        SetStock(luna, WaterSector.WasteWaterId, 0);
+        Assert.That(Pulsar4X.Logistics.StockRules.SetRange(luna, WaterSector.WasteWaterId, null, null, 2_000, null), Is.Null);
+        Assert.That(WaterSector.AddWaste(luna, 5_000), Is.EqualTo(2_000));
+    }
+
+    [Test]
+    public void AFluidTank_HoldsOneFluidAtATime()
+    {
+        var store = new TypeStore(200) { TankSizes = new() { 100, 100 } };
+        var waste = new ProcessedMaterial { UniqueID = "test-waste", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
+        var oil = new ProcessedMaterial { UniqueID = "test-oil", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
+        var db = new CargoStorageDB(FluidTanks.StoreTypeId, 0);
+        db.TypeStores[FluidTanks.StoreTypeId] = store;
+
+        Assert.That(db.AddCargoByUnit(waste, 10_000), Is.EqualTo(10_000), "10 m3 of waste water: one tank");
+        Assert.That(FluidTanks.Room(store, oil), Is.EqualTo(100).Within(1e-9), "the other fluid only gets the empty tank");
+        Assert.That(FluidTanks.Room(store, waste), Is.EqualTo(190).Within(1e-9), "waste water tops up its own tank and the empty one");
+        Assert.That(db.AddCargoByUnit(oil, 150_000), Is.EqualTo(100_000), "one tank of 100 m3");
+        Assert.That(db.AddCargoByUnit(waste, 100_000), Is.EqualTo(90_000), "only its own tank's room is left");
+
+        db.RemoveCargoByUnit(oil, 100_000);
+        Assert.That(FluidTanks.Room(store, waste), Is.EqualTo(100).Within(1e-9), "an emptied tank takes any fluid again");
+    }
+
+    [Test]
+    public void FluidTanksOfDifferentSizes_EachHoldOneFluid()
+    {
+        var store = new TypeStore(700) { TankSizes = new() { 600, 100 } };
+        var waste = new ProcessedMaterial { UniqueID = "test-waste", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
+        var oxygen = new ProcessedMaterial { UniqueID = "test-oxygen", CargoTypeID = FluidTanks.StoreTypeId, MassPerUnit = 1, VolumePerUnit = 0.001 };
+        var db = new CargoStorageDB(FluidTanks.StoreTypeId, 0);
+        db.TypeStores[FluidTanks.StoreTypeId] = store;
+
+        Assert.That(db.AddCargoByUnit(oxygen, 50_000), Is.EqualTo(50_000), "50 m3 sits in the small tank");
+        Assert.That(FluidTanks.Room(store, waste), Is.EqualTo(600).Within(1e-9), "the big basin is left whole for waste water");
+        Assert.That(db.AddCargoByUnit(waste, 650_000), Is.EqualTo(600_000));
+    }
+
+    [Test]
+    public void TheFluidTank_MountsOnShipsAndColonies_SoWasteWaterCanBeHauled()
+    {
+        Start(WarpTechStart);
+        var design = _player.GetDataBlob<FactionInfoDB>().ComponentDesigns["default-design-fluid-tank"];
+        Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipCargo), Is.True);
+        Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent), Is.True);
+        Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation), Is.True);
+        var atb = design.GetAttribute<CargoStorageAtb>();
+        Assert.That(atb.StoreTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
+        Assert.That(atb.MaxVolume, Is.EqualTo(100));
     }
 
     [Test]

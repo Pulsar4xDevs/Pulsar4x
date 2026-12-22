@@ -60,7 +60,7 @@ namespace Pulsar4X.Colonies
     /// <summary>
     /// The Water &amp; Waste Water sector (industry-water plan slice 1). Replaces the interim free Earth water: every kilogram of
     /// stock water now comes from a building (Water Works, Ice Harvester or Ice Mine, Moisture Harvester, Treatment Plant), the
-    /// market or a freighter. People, farms and water-using industry turn used water into <see cref="WasteWaterId"/>, which a
+    /// market or a freighter. People and farms turn used water into <see cref="WasteWaterId"/>, which a
     /// Waste Water Treatment Plant recovers at 80 % (95 % with Closed-Loop Life Support 8).
     /// Water buildings stop at the colony's water ceiling (<see cref="Ceiling"/>).
     /// </summary>
@@ -71,8 +71,6 @@ namespace Pulsar4X.Colonies
         public const double DrinkingWasteShare = 0.9;
         /// <summary>Share of a farm's water that becomes waste water (the rest is in the food or evaporates).</summary>
         public const double FarmWasteShare = 0.6;
-        /// <summary>Share of a refining recipe's water input that comes back as waste water (Concrete 5 per 100 gives 2.5).</summary>
-        public const double IndustryWasteShare = 0.5;
         /// <summary>Waste water a person on a self-supplied world (Earth) makes from municipal supply, kg a day.</summary>
         public const double MunicipalWastePerPersonPerDay = 2.0;
         /// <summary>Treatment recovery at Closed-Loop Life Support level 0 and at its top level.</summary>
@@ -219,21 +217,35 @@ namespace Pulsar4X.Colonies
             return treat;
         }
 
-        /// <summary>Adds waste water to the colony's store. What does not fit is lost. Returns kg stored.</summary>
+        /// <summary>Days of treatment capacity a treatment plant's holding basin keeps (its fluid-tank volume in the data).</summary>
+        public const double WasteBufferDays = 30;
+
+        /// <summary>
+        /// The colony's waste-water buffer, kg: the waste-water IndustryMax when set, else the fluid-tank room waste water can
+        /// take (each treatment plant's 30-day holding basin plus any Fluid Tanks, one fluid per tank) on top of what is held.
+        /// </summary>
+        public static long WasteCap(Entity colony)
+        {
+            if (Cargo(colony, WasteWaterId) is not { } waste || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
+                return 0;
+            long held = storage.GetUnitsStored(waste, false);
+            long room = held + Math.Max(0, storage.GetFreeUnitSpace(waste, false));
+            if (Pulsar4X.Logistics.StockRules.Get(colony, WasteWaterId)?.IndustryMax is long max)
+                return Math.Min(room, max);
+            return room;
+        }
+
+        /// <summary>
+        /// Adds waste water to the colony's buffer (fluid tanks, never general storage), up to <see cref="WasteCap"/>.
+        /// What does not fit is lost water. Returns kg stored.
+        /// </summary>
         public static long AddWaste(Entity colony, double kg)
         {
             long units = (long)Math.Floor(kg);
             if (units <= 0 || Cargo(colony, WasteWaterId) is not { } waste || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
-            return storage.AddCargoByUnit(waste, units);
-        }
-
-        /// <summary>Waste water a refining batch gives back: <see cref="IndustryWasteShare"/> of its water input.</summary>
-        public static long IndustryWaste(Entity colony, IReadOnlyDictionary<string, long>? resourceCosts)
-        {
-            if (resourceCosts == null || !resourceCosts.TryGetValue(ColonyNeeds.Good(colony, ColonyNeeds.WaterId), out var water))
-                return 0;
-            return (long)Math.Floor(water * IndustryWasteShare);
+            units = Math.Min(units, WasteCap(colony) - storage.GetUnitsStored(waste, false));
+            return units <= 0 ? 0 : storage.AddCargoByUnit(waste, units);
         }
 
         /// <summary>

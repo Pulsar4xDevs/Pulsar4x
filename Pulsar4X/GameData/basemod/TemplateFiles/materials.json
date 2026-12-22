@@ -427,9 +427,27 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
+      "UniqueID": "residue",
+      "Name": "Recycler Residue",
+      "Description": "What an early recycler cannot recover: the hard constituents of scrap (electronics, rare earths, titanium, tungsten, carbon fibre and the like) at their full mass, with the pile's mix kept like scrap. Above a small warehouse cap it goes to a Dump; an Advanced Recycler gets the hard constituents back.",
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+      },
+      "WealthCost": 0,
+      "Blend": {
+        "Kind": "Composition",
+        "Default": { "titanium": 0.5, "electronics": 0.2, "rare-earth-elements": 0.1, "tungsten": 0.1, "carbon-fibre": 0.1 }
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
       "UniqueID": "scrap-smelting",
       "Name": "Scrap Smelting",
-      "Description": "The refinery's low-yield scrap recipe: a tonne of scrap gives back 25 % of its mass as the materials in the colony's scrap mix (each constituent in proportion to its share). The rest is slag. A Recycler does better.",
+      "Description": "The refinery's low-yield scrap recipe: a tonne of scrap gives back 25 % of its easy constituents (iron, steel, aluminium, copper and the like), each in proportion to its share; the rest of them is slag. The hard constituents (electronics, rare earths, titanium, tungsten, carbon fibre) are left at full mass as Recycler Residue. A Recycler does better.",
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
@@ -437,11 +455,12 @@
         "scrap": 1000
       },
       "IndustryPointCosts": 50,
-      "EnergyCost": 400,
+      "EnergyCost": 800,
       "IndustryTypeID": "refining",
       "WealthCost": 0,
       "OutputAmount": 0,
-      "ScrapRecoveryYield": 0.25
+      "ScrapRecoveryYield": 0.25,
+      "ScrapLeavesResidue": true
     }
   },
   {
@@ -449,7 +468,7 @@
     "Payload": {
       "UniqueID": "scrap-recycling",
       "Name": "Scrap Recycling",
-      "Description": "The Recycler's scrap recipe: sorts, shreds and smelts a tonne of scrap and gives back 60 % of its mass as the materials in the colony's scrap mix, each in proportion to its share. Electronics come back as electronics.",
+      "Description": "The Recycler's scrap recipe: sorts, shreds and smelts a tonne of scrap and gives back 60 % of its easy constituents (iron, steel, aluminium, copper and the like), each in proportion to its share. The hard constituents (electronics, rare earths, titanium, tungsten, carbon fibre) are left at full mass as Recycler Residue for an Advanced Recycler. Fresh ore is cheaper to mine than scrap is to recycle; recycling pays where there is no ore or scrap piles up.",
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
@@ -457,11 +476,12 @@
         "scrap": 1000
       },
       "IndustryPointCosts": 50,
-      "EnergyCost": 300,
+      "EnergyCost": 1500,
       "IndustryTypeID": "recycling",
       "WealthCost": 0,
       "OutputAmount": 0,
-      "ScrapRecoveryYield": 0.6
+      "ScrapRecoveryYield": 0.6,
+      "ScrapLeavesResidue": true
     }
   },
   {
@@ -469,8 +489,8 @@
     "Payload": {
       "UniqueID": "waste-water",
       "Name": "Waste Water",
-      "Description": "Used water from people, farms and industry. It can be stored, hauled and sold like water, but not drunk, farmed with or made into Concrete. A Waste Water Treatment Plant turns it back into clean water (80-95 %).",
-      "CargoTypeID": "general-storage",
+      "Description": "Used water from people and farms. It is kept in fluid tanks, never in the warehouse: each Waste Water Treatment Plant has a holding basin of 30 days of its capacity, and Fluid Tanks add more. What does not fit is lost. It can be hauled in a ship's Fluid Tank and sold, but not drunk, farmed with or made into Concrete. A Waste Water Treatment Plant turns it back into clean water (80-95 %).",
+      "CargoTypeID": "fluid-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.001,
       "ResourceCosts": {

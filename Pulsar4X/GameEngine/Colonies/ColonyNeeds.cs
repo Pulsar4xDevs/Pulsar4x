@@ -321,6 +321,8 @@ namespace Pulsar4X.Colonies
             else if (WaterSector.Capacity(colony, WaterPlantKind.Treatment) > 0)
                 WaterSector.AddWaste(colony, people * WaterSector.MunicipalWastePerPersonPerDay * days);
             WaterSector.TreatDays(colony, days);
+            // Scrap and residue above their warehouse cap go to the colony's dumps (industry progression plan §4.2).
+            Pulsar4X.Industry.Dumps.RunDay(colony);
             bool foodShort = gotFood + 0.5 < needFood;
             bool waterShort = gotWater + 0.5 < needWater;
 
