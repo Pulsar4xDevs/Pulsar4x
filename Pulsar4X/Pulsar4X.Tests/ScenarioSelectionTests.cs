@@ -38,7 +38,7 @@ public class ScenarioSelectionTests
         {
             WarpTechStart, EarlyTech, "Pulsar4x.Scenario.Testing",
             "Pulsar4x.Scenario.ExpanseFlashpoint", "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN", "Pulsar4x.Scenario.ExpanseFlashpoint.OPA",
-            "Pulsar4x.Scenario.OrbitalStrikeQA", "Pulsar4x.Scenario.SolEmpire"
+            "Pulsar4x.Scenario.OrbitalStrikeQA"
         }));
         Assert.That(discovered["Pulsar4x.Scenario.Testing"].DefaultEnabled, Is.False);
         Assert.That(discovered[WarpTechStart].RequiredMods, Is.EqualTo(new[] { BaseMod }));
