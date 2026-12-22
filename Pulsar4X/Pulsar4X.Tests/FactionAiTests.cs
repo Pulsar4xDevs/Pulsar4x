@@ -61,7 +61,7 @@ public class FactionAiTests
     {
         Assert.That(typeof(FactionGoalType), Is.Not.EqualTo(typeof(GoalType)));
         Assert.That(Enum.GetNames(typeof(FactionGoalType)),
-            Is.EquivalentTo(new[] { "Survive", "Economy", "Research", "Explore", "Expand", "Defend", "Raid" }));
+            Is.EquivalentTo(new[] { "Survive", "Economy", "Research", "Explore", "Expand", "Defend", "Raid", "Prospect" }));
         // The brain's own record holds faction goals only; ship goals stay on GoalsDB.
         Assert.That(typeof(FactionAiDB).GetFields().Select(f => f.FieldType)
             .Any(t => t == typeof(GoalType) || t.GenericTypeArguments.Contains(typeof(GoalType))), Is.False);

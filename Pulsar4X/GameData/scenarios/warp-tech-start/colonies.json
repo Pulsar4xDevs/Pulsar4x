@@ -491,7 +491,14 @@
         "default-design-jump-drive-1k",
         "default-design-battery-2t",
         "default-design-reactor-5t",
-        "default-design-raptor"
+        "default-design-raptor",
+        "default-design-shipyard",
+        "default-design-asteroid-miner",
+        "default-design-thermal-sensor-t10",
+        "default-design-cargo-hold-1t",
+        "default-design-fuel-tank-1000",
+        "default-design-alcubierre-500",
+        "default-design-reactor-3t"
       ],
       "ShipDesigns": [
         "default-ship-design-freighter"

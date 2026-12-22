@@ -21,6 +21,11 @@ namespace Pulsar4X.Factions.Ai
         Defend,
         /// <summary>Pirates only: harass other factions' colonies and shipping.</summary>
         Raid,
+        /// <summary>
+        /// Build a belt miner with a passive sensor (a shipyard first if there is none) and send it prospecting the asteroid belt
+        /// (<see cref="ProspectPlanner"/>).
+        /// </summary>
+        Prospect,
     }
 
     /// <summary>The goal profile a faction's brain plays (Q12). Appended values only.</summary>
@@ -55,5 +60,7 @@ namespace Pulsar4X.Factions.Ai
         Freighter,
         ColonyShip,
         Warship,
+        /// <summary>A prospector: a passive sensor and an asteroid miner (<see cref="ProspectPlanner"/>).</summary>
+        BeltMiner,
     }
 }

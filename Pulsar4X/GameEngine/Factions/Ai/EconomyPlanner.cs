@@ -87,6 +87,11 @@ namespace Pulsar4X.Factions.Ai
                 && FactionAiTools.DesignOfTemplate(info, "farm-site") is { } farm)
                 options.Add((farm, $"{cs.FoodDays:0} days of food: another farm"));
 
+            // Prospect: no yard can build the belt miner yet, so a shipyard comes before another lab.
+            if (ctx.Profile.Has(FactionGoalType.Prospect) && ProspectPlanner.NeedsYard(ctx)
+                && FactionAiTools.DesignOfTemplate(info, "shipyard") is { } yard)
+                options.Add((yard, "a shipyard to build a belt miner"));
+
             if (ctx.Profile.Has(FactionGoalType.Research) && ctx.Situation.Labs.Count < ctx.Profile.MaxLabs
                 && ctx.Situation.RunwayWithLabs >= ctx.Profile.LabRunwayMonths * 2
                 && FactionAiTools.DesignOfTemplate(info, "research-lab") is { } lab)

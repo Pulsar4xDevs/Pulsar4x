@@ -42,6 +42,7 @@ namespace Pulsar4X.Factions.Ai
             new ExpandPlanner(),
             new DefendPlanner(),
             new RaidPlanner(),
+            new ProspectPlanner(),
         };
 
         /// <summary>The faction runs a brain (and so <see cref="NpcGeoPlan"/> leaves its research and building alone).</summary>
