@@ -82,7 +82,7 @@ public static class TutorialDirector
 
     /// <summary>
     /// The template the colony-design step has the player design from: the Prefab Warehouse. Its research cost is 0, so a
-    /// new design is buildable at once (unlike Prefab Infrastructure for Luna, which needs Low-Gravity Habitat Engineering).
+    /// new design is buildable at once.
     /// </summary>
     public const string TutorialPrefabTemplateId = "warehouse-facility";
 
