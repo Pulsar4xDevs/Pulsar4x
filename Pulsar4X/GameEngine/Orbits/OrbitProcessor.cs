@@ -276,7 +276,7 @@ namespace Pulsar4X.Orbits
 
             var soievent = Event.Create(EventType.SOIChanged, atDateTime,
                 "Exited SOI of " + parent.GetDefaultName(),
-                entity.FactionOwnerID, entity.Manager.ManagerID);
+                entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
             EventManager.Instance.Publish(soievent);
             EnterSOIProcessor.WakeTransfer(entity, atDateTime);
         }
@@ -380,7 +380,7 @@ namespace Pulsar4X.Orbits
 
             var soievent = Event.Create(EventType.SOIChanged, atDateTime,
                 "Entered SOI of " + targetChild.GetDefaultName(),
-                entity.FactionOwnerID, entity.Manager.ManagerID);
+                entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
             EventManager.Instance.Publish(soievent);
             WakeTransfer(entity, atDateTime);
         }

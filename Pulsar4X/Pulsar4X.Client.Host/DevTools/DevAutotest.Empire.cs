@@ -215,6 +215,20 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("17-comms-after-running");
             yield return 3;
+            OfficerCommsWindow.GetInstance().SetActive(false);
+
+            // The log after those days: everything, then only what needs the player.
+            Log($"Log rows: {galaxy.EventLog.Count}");
+            GameLogWindow.GetInstance().SetActive(true);
+            yield return 30;
+            Shot("18-log");
+            yield return 3;
+            GameLogWindow.GetInstance().SetTopicForTest(needsYou: true);
+            yield return 20;
+            Shot("18b-log-needs-you");
+            yield return 3;
+            GameLogWindow.GetInstance().SetTopicForTest(needsYou: false);
+            GameLogWindow.GetInstance().SetActive(false);
 
             _state.GameSettings.ShowTutorial = showTutorial;
             Log("empire done");

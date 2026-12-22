@@ -68,6 +68,14 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open on Workforce &amp; welfare at one colony.</summary>
+        internal void OpenWorkforce(int colonyId)
+        {
+            _section = Section.Workforce;
+            _workforceColonyId = colonyId;
+            SetActive(true);
+        }
+
         /// <summary>Open on the Roster (for the dev autotest).</summary>
         internal void OpenRoster()
         {
