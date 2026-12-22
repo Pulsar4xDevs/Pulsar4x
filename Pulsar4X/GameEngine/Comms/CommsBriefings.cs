@@ -23,14 +23,17 @@ public static class CommsBriefings
     /// it public (<see cref="DoomAsteroidComms.CheckLateDiscovery"/>); null when the faction's own sensors found it.
     /// </summary>
     public static CommsMessage AsteroidAlert(Entity faction, Entity asteroid, DateTime now, Entity? colony = null, string? dedupeKey = null,
-        Entity? announcedBy = null)
+        Entity? announcedBy = null, Entity? sightedBy = null)
     {
         string rock = asteroid.GetName(faction.Id);
         string home = colony?.GetName(faction.Id) ?? HomeColonyName(faction);
-        string found = announcedBy != null
-            ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: one of their observatories caught {rock} by chance "
-              + "while looking for something else, and their tracking puts it on a collision course with "
-            : $"Our tracking stations have plotted {rock} on a collision course with ";
+        string found = announcedBy == null
+            ? $"Our tracking stations have plotted {rock} on a collision course with "
+            : sightedBy != null
+                ? $"{announcedBy.GetName(faction.Id)} has gone public with a find: their belt prospector {sightedBy.GetName(faction.Id)} picked up "
+                  + $"{rock} on its passive sensor out in the asteroid belt, and their tracking puts it on a collision course with "
+                : $"{announcedBy.GetName(faction.Id)} has gone public with a find: one of their observatories caught {rock} by chance "
+                  + "while looking for something else, and their tracking puts it on a collision course with ";
         string course = asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)
             ? $"{found}{doom.TargetName}. "
               + (announcedBy != null ? "We had missed it. Our stations have it now. " : "")

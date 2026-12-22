@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
@@ -11,6 +12,10 @@ namespace Pulsar4X.Client
     /// deposits, stockpile and production (all pre-joined server-side in <see cref="ColonyMiningView"/>).</summary>
     public static class ColonyMiningDisplay
     {
+        /// <summary>The column the mineral table is sorted by (see <see cref="SortRows"/>), kept between frames.</summary>
+        static int _sortColumn;
+        static bool _sortDescending;
+
         public static void Display(this ColonyMiningView mining, GeoSurveyView? geo = null)
         {
             Vector2 topSize = ImGui.GetContentRegionAvail();
@@ -29,19 +34,20 @@ namespace Pulsar4X.Client
             if(geo != null && ImGui.CollapsingHeader("Survey", ImGuiTreeNodeFlags.DefaultOpen))
                 GeoSurveyDisplay.DrawLayerRows(geo, showAbsent: false);
 
-            if(ImGui.BeginTable("###MineralTable", 6, ImGuiTableFlags.BordersV | ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp))
+            if(ImGui.BeginTable("###MineralTable", 6, ImGuiTableFlags.BordersV | ImGuiTableFlags.BordersOuterH | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.Sortable))
             {
-                ImGui.TableSetupColumn("Mineral");
+                ImGui.TableSetupColumn("Mineral", ImGuiTableColumnFlags.DefaultSort);
                 ImGui.TableSetupColumn("Stockpile");
                 ImGui.TableSetupColumn("Available to Mine");
                 ImGui.TableSetupColumn("Accessibility");
                 ImGui.TableSetupColumn("Yours / Body");
                 ImGui.TableSetupColumn("Years to Depletion");
                 ImGui.TableHeadersRow();
+                ReadSort();
 
                 if(geo == null)
                 {
-                    foreach(var mineral in mining.Minerals)
+                    foreach(var mineral in SortRows(mining.Minerals, _sortColumn, _sortDescending))
                         DrawMineralRow(mineral);
                 }
                 else
@@ -53,7 +59,8 @@ namespace Pulsar4X.Client
                             continue;
                         if(showHeadings || group.Rows.Count == 0)
                             DrawLayerHeading(group, geo);
-                        foreach(var mineral in group.Rows)
+                        // Sorted inside each layer, so the layer headings keep their rows.
+                        foreach(var mineral in SortRows(group.Rows, _sortColumn, _sortDescending))
                             DrawMineralRow(mineral);
                     }
                 }
@@ -65,6 +72,47 @@ namespace Pulsar4X.Client
                     ImGui.Text("No minerals available.");
                 }
             }
+        }
+
+        static unsafe void ReadSort()
+        {
+            var specs = ImGui.TableGetSortSpecs();
+            if(specs.NativePtr == null || !specs.SpecsDirty)
+                return;
+            if(specs.SpecsCount > 0)
+            {
+                _sortColumn = specs.Specs.ColumnIndex;
+                _sortDescending = specs.Specs.SortDirection == ImGuiSortDirection.Descending;
+            }
+            specs.SpecsDirty = false;
+        }
+
+        /// <summary>
+        /// The rows ordered by a table column: 0 mineral name, 1 stockpile, 2 available to mine, 3 accessibility, 4 this colony's
+        /// annual production, 5 years to depletion. Unknown values (no storage, not surveyed, not mined) go last either way; ties keep
+        /// name order.
+        /// </summary>
+        public static List<MineralMiningRow> SortRows(IEnumerable<MineralMiningRow> rows, int column, bool descending)
+        {
+            var list = rows.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            if(column == 0)
+            {
+                if(descending)
+                    list.Reverse();
+                return list;
+            }
+            Func<MineralMiningRow, double?> key = column switch
+            {
+                1 => r => r.Stockpile,
+                2 => r => r.AvailableToMine,
+                3 => r => r.Accessibility,
+                4 => r => r.CanMine || r.BodyAnnualProduction > 0 ? r.AnnualProduction : null,
+                5 => r => r.YearsToDepletion,
+                _ => r => null,
+            };
+            var known = list.Where(r => key(r) != null);
+            var ordered = descending ? known.OrderByDescending(r => key(r)) : known.OrderBy(r => key(r));
+            return ordered.Concat(list.Where(r => key(r) == null)).ToList();
         }
 
         static void DrawMineralRow(MineralMiningRow mineral)

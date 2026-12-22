@@ -1,6 +1,7 @@
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface;
 using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client;
@@ -84,10 +85,17 @@ public sealed class HeadCardWindow : UniquePulsarGuiWindow<HeadCardWindow>
             ImGui.NewLine();
             DisplayHelpers.Header("Chatter");
             PriceIntelView? intel = null;
+            ProfitHintsView? hints = null;
             var client = _uiState.GameClient;
             if (target.Seat == HeadSeat.MarketHead && person != null && client != null)
+            {
                 intel = PriceIntelDisplay.Cache.Get(client, target.ColonyId, client.GetPriceIntel);
+                hints = ProfitHintsDisplay.Cache.Get(client, target.ColonyId, client.GetProfitHints);
+            }
             ImGui.PushTextWrapPos(0f);
+            string hintLine = ProfitHintsUi.HeadLine(hints);
+            if (hintLine.Length > 0)
+                ImGui.TextUnformatted(hintLine);
             foreach (var line in HeadCardUi.Chatter(target.Seat, target.ColonyId, intel, galaxy.EventLog))
                 ImGui.TextUnformatted(line);
             ImGui.PopTextWrapPos();

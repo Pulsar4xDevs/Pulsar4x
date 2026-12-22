@@ -148,6 +148,19 @@ public class CrewBerthTests
         }
     }
 
+    [Test]
+    public void WarpTechCrewBunks_NameTheirBerths()
+    {
+        // Two designs both named "Crew Bunk" read as duplicate rows in the designer; the name carries the berths.
+        var store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
+        Assert.That(store.ComponentDesigns["default-design-crew-quarters-1"].Name, Is.EqualTo("Crew Bunk 1"));
+        Assert.That(store.ComponentDesigns["default-design-crew-quarters-7"].Name, Is.EqualTo("Crew Bunk 7"));
+        var quarters = store.ComponentDesigns.Values.Where(d => d.UniqueID.StartsWith("default-design-crew-quarters")).ToList();
+        Assert.That(quarters.Select(d => d.Name), Is.Unique);
+    }
+
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
     [TestCase("Pulsar4x.Scenario.EarlyTech")]
     [NonParallelizable]
@@ -208,8 +221,9 @@ public class CrewBerthTests
         else
         {
             Assert.That(stock["Newton Tug"], Is.EqualTo((2, 2, 2)));
-            // Mk0 geo surveyor (crew 4) plus four extra bunks: 7 crew, 7 bunks, still 2 officer slots.
-            Assert.That(stock["Starship"], Is.EqualTo((7, 7, 2)));
+            // Mk0 geo surveyor (crew 4) and no shuttle bay since the Early Tech tutorial 1219 (the player adds a hold or shuttle bay):
+            // 6 crew, 8 bunks, still 2 officer slots.
+            Assert.That(stock["Starship"], Is.EqualTo((6, 8, 2)));
         }
     }
 

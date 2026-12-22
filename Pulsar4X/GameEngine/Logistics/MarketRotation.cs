@@ -86,7 +86,11 @@ public static class MarketRotation
             || !book.PriceHistory.TryGetValue(cargoId, out var history) || history?.Daily == null)
             return 0;
         var from = now.Date.AddDays(-FillWindowDays);
-        return history.Daily.Where(b => b.Day >= from).Sum(b => b.Volume);
+        long volume = 0;
+        foreach (var b in history.Daily)
+            if (b.Day >= from)
+                volume += b.Volume;
+        return volume;
     }
 
     /// <summary>Units of the item the colony's queued jobs still need.</summary>

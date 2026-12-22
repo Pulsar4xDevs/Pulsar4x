@@ -44,7 +44,7 @@ namespace Pulsar4X.Weapons
             Vector3 there = position.AbsolutePosition;
             var signal = SensorTools.AttenuatedForDistance(profile, there, here);
             if (torchOn && receiver.IsActive)
-                SensorTools.AddEcho(signal, receiver, FireControlTracking.EchoSigmaRho(target), (there - here).Length());
+                SensorTools.AddEcho(signal, receiver, FireControlTracking.EchoSigmaRho(target, 0, 0, receiver.RecevingWaveformCapabilty.WavelengthAverage_nm), (there - here).Length());
             var seen = SensorTools.DetectonQuality(receiver, signal);
             if (seen.SignalStrength_W <= 0)
                 return false;

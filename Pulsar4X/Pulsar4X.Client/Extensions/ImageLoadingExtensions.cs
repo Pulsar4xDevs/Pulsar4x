@@ -31,6 +31,7 @@ namespace Pulsar4X.Client
                 Console.WriteLine($"Loading image: {path}");
 #endif
                 IntPtr texture = Image.LoadTexture(_uiState.ViewPort.Renderer, path);
+                Rendering.SdlTextureTracker.TrackCreate(texture, "Images");
                 if (texture == IntPtr.Zero)
                 {
                     Console.WriteLine($"Failed to load image: {SDL.GetError()}");

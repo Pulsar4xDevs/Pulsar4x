@@ -207,25 +207,45 @@ namespace Pulsar4X.Client.Rendering
         };
     }
 
-    /// <summary>Which way an entity's nose points on the map: its thrust direction while burning, else its velocity.</summary>
+    /// <summary>
+    /// Which way an entity's nose points on the map: along its thrust (the burn's Δv; the engines and plume aft) while burning or
+    /// about to burn, else along its velocity. A ship turns to the burn <see cref="BurnLeadSeconds"/> game seconds before its
+    /// engines light (ShipAttitude slews the drawn nose there).
+    /// </summary>
     internal static class MapHeading
     {
+        /// <summary>How long before a burn (game seconds) the nose already points along it.</summary>
+        internal const double BurnLeadSeconds = 10;
+
         /// <summary>The nose heading in radians (world frame, from +X), or null when the entity has no usable direction.</summary>
         internal static double? Of(EntitySnapshot e, DateTime now)
         {
             if (e.GetView<NewtonMoveView>() is { } nm)
             {
                 var dv = nm.ManeuverDeltaVMps;
-                if (nm.ThrustNewtons > 0 && dv.X * dv.X + dv.Y * dv.Y > 0)
-                    return Math.Atan2(dv.Y, dv.X);
+                if (nm.ThrustNewtons > 0 && BurnHeading(dv, nm.BurnStartsAt, now) is { } burn)
+                    return burn;
                 var v = nm.CurrentVectorMps;
                 if (v.X * v.X + v.Y * v.Y > 0)
                     return Math.Atan2(v.Y, v.X);
             }
+            if (e.GetView<NewtonSimpleMoveView>() is { } simple && BurnHeading(simple.BurnDeltaVMps, simple.BurnStartsAt, now) is { } simpleBurn)
+                return simpleBurn;
             var (_, vel) = MissileInterceptOverlay.RelativeStateOf(e, now);
             if (vel.X * vel.X + vel.Y * vel.Y > 0)
                 return Math.Atan2(vel.Y, vel.X);
             return null;
+        }
+
+        /// <summary>The heading along a burn's Δv (the thrust; the nose leads, the exhaust trails) when the burn is set and lights
+        /// within <see cref="BurnLeadSeconds"/> (or has lit); null when there is no burn or it is further off.</summary>
+        internal static double? BurnHeading(Vec3 deltaV, DateTime startsAt, DateTime now)
+        {
+            if (!(deltaV.X * deltaV.X + deltaV.Y * deltaV.Y > 0))
+                return null;
+            if ((startsAt - now).TotalSeconds > BurnLeadSeconds)
+                return null;
+            return Math.Atan2(deltaV.Y, deltaV.X);
         }
     }
 }

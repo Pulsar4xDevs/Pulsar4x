@@ -169,7 +169,7 @@ public class CargoInDropPodsTests
             classes[id] = ShuttlebayPack.Of(design)!.Class;
         }
         Assert.That(classes["default-design-shuttlebay"], Is.EqualTo(ShuttleClass.Standard));
-        Assert.That(classes["default-design-shuttlebay-light-2"], Is.EqualTo(ShuttleClass.Light));
+        Assert.That(classes["default-design-shuttlebay-light-1"], Is.EqualTo(ShuttleClass.Light));
 
         var light = Design("cargo-Shuttlebay", ("Shuttle Count", 1), ("Shuttle Class", 1)).GetAttribute<CargoTransferAtb>();
         Assert.That(light.TransferRange_ms, Is.EqualTo(500).Within(1e-6), "Light: 500 m/s, as before");
@@ -184,7 +184,7 @@ public class CargoInDropPodsTests
         var iron = new PackedCargo(Iron);
         Assert.That(iron.UnitsPerPack, Is.EqualTo(10));
         Assert.That(iron.MassPerUnit, Is.EqualTo(11), "10 kg of iron and 1 kg of shell");
-        Assert.That(iron.VolumePerUnit, Is.EqualTo(10 * 0.001 * 1.1).Within(1e-12));
+        Assert.That(iron.VolumePerUnit, Is.EqualTo(10 * 0.001 * 1.25 + 1 / 1500.0).Within(1e-12), "the goods, a quarter for padding, the shell's own");
         Assert.That(iron.CargoTypeID, Is.EqualTo(CoreIds.GeneralStorage));
         Assert.That(DropPods.IsDropPod(iron));
         Assert.That(DropPods.PodsFor(iron, 100), Is.EqualTo(2), "1000 kg of goods: two 750 kg pods");
@@ -205,6 +205,31 @@ public class CargoInDropPodsTests
     }
 
     [Test]
+    public void PackVolume_IsTheGoodsWithPaddingAndTheShell_AndNeverNone()
+    {
+        // A heavy part, one to a pack: 1 m³ of goods, a quarter more for padding, 200 kg of shell at 1500 kg/m³.
+        var heavy = new TestCargoItem { ID = 9204, UniqueID = "pod-heavy", Name = "Heavy", CargoTypeID = "general-storage", MassPerUnit = 2000, VolumePerUnit = 1 };
+        var part = new PackedCargo(heavy);
+        Assert.That(part.MassPerUnit, Is.EqualTo(2000 + 200), "the goods and the shell, no free mass");
+        Assert.That(part.VolumePerUnit, Is.EqualTo(1.25 + 200 / 1500.0).Within(1e-12));
+
+        // Goods listed with no volume still fill a pack: their mass at 20 t/m³.
+        var weightless = new TestCargoItem { ID = 9205, UniqueID = "pod-dense", Name = "Dense", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0 };
+        var dense = new PackedCargo(weightless);
+        Assert.That(dense.VolumePerUnit, Is.EqualTo(10 / 20000.0 * 1.25 + 1 / 1500.0).Within(1e-12));
+        Assert.That(dense.VolumePerUnit, Is.GreaterThan(0));
+        Assert.That(DropPodPacking.PackVolumeM3(1, 0), Is.EqualTo(dense.VolumePerUnit), "the client's preview counts the same");
+
+        // Packing never takes less room than the goods.
+        foreach (var goods in new ICargoable[] { Iron, Fuel, heavy })
+        {
+            var packed = new PackedCargo(goods);
+            Assert.That(packed.VolumePerUnit, Is.GreaterThan(packed.UnitsPerPack * goods.VolumePerUnit), goods.Name);
+            Assert.That(packed.MassPerUnit, Is.GreaterThan(packed.ContentKgPerPack), goods.Name);
+        }
+    }
+
+    [Test]
     public void PackInDropPods_OnLoad_PacksTheGoodsIntoTheHold_WithTheShellOverhead()
     {
         var (earth, ship) = ColonyAndFreighter("Earth", 400_000, warehouse: 1e6, spaceport: true);
@@ -212,6 +237,9 @@ public class CargoInDropPodsTests
         ground.AddCargoByUnit(Iron, 1005);
         ground.TypeStores.Add("fuel-storage", new TypeStore(1e6));
         ground.AddCargoByUnit(Fuel, 300);
+        // ADA-352: the Spaceport burns RP-1 to lift the packs.
+        var rp1 = (Data.CargoGoods.GetAny("rp-1") ?? Data.LockedCargoGoods.GetAny("rp-1"))!;
+        CargoTransferProcessor.AddRemoveCargoMass(earth, rp1, 100_000);
 
         var result = Transfer(earth, ship, Iron, 1005, pack: true);
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
@@ -231,8 +259,9 @@ public class CargoInDropPodsTests
         Assert.That(hold.GetUnitsStored(fuel, false), Is.EqualTo(30));
         Assert.That(hold.TotalStoredMass, Is.EqualTo(1100 + 330).Within(1e-6), "the goods and a tenth more for the shells");
         Assert.That(hold.TypeStores.ContainsKey("fuel-storage"), Is.False, "packed fuel rides in the general hold");
-        Assert.That(hold.TypeStores[CoreIds.GeneralStorage].FreeVolume, Is.EqualTo(1e6 - 1.1 * (1000 * 0.001 + 300 * 0.0012)).Within(1e-6));
-        Assert.That(ground.TotalStoredMass, Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
+        Assert.That(hold.TypeStores[CoreIds.GeneralStorage].FreeVolume, Is.EqualTo(1e6 - 100 * iron.VolumePerUnit - 30 * fuel.VolumePerUnit).Within(1e-6));
+        Assert.That(100 * iron.VolumePerUnit + 30 * fuel.VolumePerUnit, Is.GreaterThan(1.25 * (1000 * 0.001 + 300 * 0.0012)), "more room than the goods alone");
+        Assert.That(ground.TotalStoredMass - ground.GetMassStored(rp1, false), Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
 
         // Packing again adds to the same packs.
         ground.AddCargoByUnit(Iron, 95);
@@ -350,12 +379,13 @@ public class CargoInDropPodsTests
     // ---- task 4: the tutorial ----
 
     [Test]
-    public void Tutorial_HasACargoDropPodsStep_AfterTheSurvey_SaidByTheCaptain()
+    public void Tutorial_HasACargoDropPodsStep_AfterTheRefuel_SaidByTheCaptain()
     {
         var ids = TutorialDirector.Steps.Select(s => s.Id).ToList();
         int step = ids.IndexOf("cargo-drop-pods");
-        Assert.That(step, Is.EqualTo(ids.IndexOf("survey") + 1));
-        Assert.That(ids.IndexOf("time"), Is.EqualTo(step + 1));
+        Assert.That(ids.IndexOf("prefabs"), Is.LessThan(step), "the note follows the prefabs");
+        Assert.That(step, Is.EqualTo(ids.IndexOf("refuel") + 1), "the refuel is the last action step");
+        Assert.That(ids.IndexOf("migration"), Is.EqualTo(step + 1), "the migration note follows it");
         var pods = TutorialDirector.Steps[step];
         Assert.That(pods.Speaker, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(pods.Body, Does.Contain("Pack in drop pods").And.Contain("Prefab Spaceport"));

@@ -742,9 +742,11 @@ namespace Pulsar4X.Energy
         {
             if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 return 0;
-            double kgPerDay = power.Plants
-                .Where(p => p.Kind == ColonyPowerPlantKind.Fuel && p.FuelId == cargoId && p.FuelKgPerKJ > 0)
-                .Sum(p => p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay);
+            // Plain loop: the market pass asks this for every policy row (twice), and the LINQ form allocated per call.
+            double kgPerDay = 0;
+            foreach (var p in power.Plants)
+                if (p.Kind == ColonyPowerPlantKind.Fuel && p.FuelId == cargoId && p.FuelKgPerKJ > 0)
+                    kgPerDay += p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay;
             if (kgPerDay <= 0)
                 return 0;
             var cargo = FuelCargo(colonyEntity, cargoId);

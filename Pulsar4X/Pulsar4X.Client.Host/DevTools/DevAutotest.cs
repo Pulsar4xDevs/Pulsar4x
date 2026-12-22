@@ -328,10 +328,17 @@ namespace Pulsar4X.Client
                 Snap("tab"), Click("colony-tab:Warehouse"), Snap("sliders"), Next("warehouse-market"),
                 OpenFleetsOnAnotherFleet(), Snap("fleet-window-before"), Click("selector-ship"),
                 Snap("fleet-window-jumped"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
-                Snap("geo-survey"), Click("fleet-order:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
+                Snap("geo-survey"), Click("fleet-plot:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
                 Snap("luna"), Click("geosurvey-button:"),
-                Snap("comms"), Next("cargo-drop-pods"),
                 Snap("comms"), Next("time"),
+                Snap("captain"), Click("captain-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
+                Snap("comms"), Next("design"),
+                Snap("comms"), Next("build"),
+                Snap("comms"), Next("colonise"),
+                Snap("comms"), Next("colony-design"),
+                Snap("comms"), Next("prefabs"),
+                Snap("comms"), Next("refuel"),
+                Snap("comms"), Next("cargo-drop-pods"),
                 Snap("comms"), Next("done")))
                 yield return wait;
             Log($"tutorial ended on step '{Step()}', state {_state.GameClient?.Galaxy.Comms.TutorialState}");

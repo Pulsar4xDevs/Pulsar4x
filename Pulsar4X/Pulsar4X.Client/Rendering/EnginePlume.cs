@@ -31,8 +31,161 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The plume's gas starts this share of the nozzle lip's radius across (the lip is the bell's outer rim).</summary>
         public const double LipShare = 0.8;
 
-        /// <summary>True for a self-lit plume triangle.</summary>
-        public static bool IsPlume(byte part) => part is PlumeCore or PlumeOuter;
+        /// <summary>True for a self-lit plume triangle (a missile's two parts, or a ship's vacuum plume layer bands).</summary>
+        public static bool IsPlume(byte part) => part is PlumeCore or PlumeOuter || IsVacuumBand(part);
+
+        // ---- The ship's vacuum plume (plume upgrade 1222) ----
+        // In space there is no ambient pressure to shock the exhaust, so no Mach diamonds: an under-expanded plume leaves the nozzle
+        // white-hot and fans out smoothly into a wide, soft veil that fades both outward and downstream. It is drawn as three nested
+        // see-through layers (white-hot core, luminous plume, faint outer veil), each in three bands along the exhaust (near, middle,
+        // far), every layer and band its own part so the renderer fades them separately.
+
+        /// <summary>The layers of a ship's vacuum plume, inside out.</summary>
+        public const int CoreLayer = 0, PlumeLayer = 1, VeilLayer = 2;
+        /// <summary>Layers, and bands along the exhaust per layer.</summary>
+        public const int Layers = 3, Bands = 3;
+        /// <summary>The first vacuum band part; the parts run <see cref="VacuumBandFirst"/> .. +8 (layer * 3 + band).</summary>
+        public const byte VacuumBandFirst = 224;
+
+        /// <summary>The part of <paramref name="layer"/>'s <paramref name="band"/> (0 at the nozzle, 2 farthest).</summary>
+        public static byte VacuumBand(int layer, int band) => (byte)(VacuumBandFirst + Bands * layer + band);
+
+        /// <summary>True for a ship vacuum plume part.</summary>
+        public static bool IsVacuumBand(byte part) => part >= VacuumBandFirst && part < VacuumBandFirst + Layers * Bands;
+
+        /// <summary>A vacuum band part's layer and band.</summary>
+        public static (int Layer, int Band) LayerBandOf(byte part) => ((part - VacuumBandFirst) / Bands, (part - VacuumBandFirst) % Bands);
+
+        /// <summary>
+        /// Each layer's stations along the exhaust (share of the plume's length) and radii (share of the gas's radius at the nozzle):
+        /// the core short and closing to a point, the plume and the veil widening all the way (no waist, no shock rings). Four
+        /// stations make three bands.
+        /// </summary>
+        static readonly double[][] LayerStations =
+        {
+            new[] { 0, 0.05, 0.13, 0.24 },
+            new[] { 0, 0.1, 0.32, 0.62 },
+            new[] { 0, 0.18, 0.5, 1.0 },
+        };
+
+        static readonly double[][] LayerRadii =
+        {
+            new[] { 0.9, 0.8, 0.5, 0 },
+            new[] { 0.95, 1.4, 1.75, 1.9 },
+            new[] { 1.0, 1.9, 2.6, VeilSpread },
+        };
+
+        /// <summary>The veil's widest radius, at the plume's far end, as a share of the gas's radius at the nozzle.</summary>
+        public const double VeilSpread = 3.0;
+
+        /// <summary>Each layer band's opacity at full glow (before the flicker): fading outward (layer) and downstream (band).</summary>
+        static readonly float[][] BandAlpha =
+        {
+            new[] { 0.95f, 0.8f, 0.55f },
+            new[] { 0.55f, 0.38f, 0.2f },
+            new[] { 0.22f, 0.12f, 0.045f },
+        };
+
+        /// <summary>A vacuum layer band's opacity at full glow, before <see cref="Shimmer"/>.</summary>
+        public static float BandOpacity(int layer, int band) => BandAlpha[layer][band];
+
+        /// <summary>
+        /// Adds a ship's vacuum plume to <paramref name="b"/>: <see cref="Layers"/> nested layers, each <see cref="Bands"/> bands
+        /// along the exhaust (<see cref="VacuumBand"/>), leaving (<paramref name="ox"/>, <paramref name="oy"/>, <paramref name="oz"/>)
+        /// along the unit exhaust direction (<paramref name="dx"/>, <paramref name="dy"/>, <paramref name="dz"/>), its gas
+        /// <paramref name="nozzleRadiusM"/> across at the nozzle, the veil <paramref name="lengthM"/> long. Nothing for a length of 0.
+        /// </summary>
+        public static void AddVacuum(ModelMeshBuilder b, double ox, double oy, double oz, double dx, double dy, double dz, double nozzleRadiusM, double lengthM)
+        {
+            if (!(lengthM > 0) || !(nozzleRadiusM > 0))
+                return;
+            double l = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(l > 0))
+                return;
+            (dx, dy, dz) = (dx / l, dy / l, dz / l);
+            // Outer layer first, so a renderer that keeps draw order for equal depths lays the core over it.
+            for (int layer = Layers - 1; layer >= 0; layer--)
+            {
+                var s = LayerStations[layer];
+                var r = LayerRadii[layer];
+                for (int band = 0; band < Bands; band++)
+                    b.RevolveAlong(ox, oy, oz, dx, dy, dz, new[] { s[band] * lengthM, s[band + 1] * lengthM },
+                        new[] { r[band] * nozzleRadiusM, r[band + 1] * nozzleRadiusM }, VacuumBand(layer, band));
+            }
+        }
+
+        /// <summary>How far the flicker moves a band's brightness either way (a share).</summary>
+        public const double ShimmerAmplitude = 0.12;
+
+        /// <summary>
+        /// The plume's smooth flicker at <paramref name="timeSeconds"/> for <paramref name="layer"/>'s <paramref name="band"/>: a
+        /// factor within 1 ± <see cref="ShimmerAmplitude"/>, from two slow sines (under 3 Hz, so it shimmers and never strobes)
+        /// whose phase runs downstream band to band. The same time and band always give the same factor.
+        /// </summary>
+        public static double Shimmer(double timeSeconds, int layer, int band)
+        {
+            double phase = 1.1 * band + 0.7 * layer;
+            double wave = 0.6 * Math.Sin(2 * Math.PI * 1.7 * timeSeconds - phase) + 0.4 * Math.Sin(2 * Math.PI * 2.9 * timeSeconds - 1.3 * phase + 0.5);
+            return 1 + ShimmerAmplitude * wave;
+        }
+
+        /// <summary>What an engine burns, for the plume's tint.</summary>
+        public enum Propellant { Default, Hydrolox, Methalox, Kerolox, Solid, Electric }
+
+        /// <summary>
+        /// The propellant named by a fuel's id or name (<paramref name="fuel"/>; the engine's fuel cargo id): methalox, hydrolox
+        /// (hydrogen), kerolox (kerosene, RP-1), solid, or electric (xenon, argon, krypton, ion); <see cref="Propellant.Default"/>
+        /// for anything else or none.
+        /// </summary>
+        public static Propellant PropellantOf(string? fuel)
+        {
+            if (string.IsNullOrWhiteSpace(fuel))
+                return Propellant.Default;
+            string f = fuel.ToLowerInvariant();
+            if (f.Contains("methalox") || f.Contains("methane"))
+                return Propellant.Methalox;
+            if (f.Contains("hydrolox") || f.Contains("hydrogen"))
+                return Propellant.Hydrolox;
+            if (f.Contains("kerolox") || f.Contains("kerosene") || f.Contains("rp-1") || f.Contains("rp1"))
+                return Propellant.Kerolox;
+            if (f.Contains("solid"))
+                return Propellant.Solid;
+            if (f.Contains("xenon") || f.Contains("argon") || f.Contains("krypton") || f.Contains("ion") || f.Contains("electric"))
+                return Propellant.Electric;
+            return Propellant.Default;
+        }
+
+        /// <summary>
+        /// The luminous plume's colour (0..1) for <paramref name="propellant"/>: blue-violet for methalox, white-blue for hydrolox,
+        /// warm amber-white for kerolox and solid, cyan-blue for electric, a hot pale blue-white by default.
+        /// </summary>
+        public static (float R, float G, float B) Tint(Propellant propellant) => propellant switch
+        {
+            Propellant.Methalox => (0.62f, 0.6f, 1f),
+            Propellant.Hydrolox => (0.78f, 0.86f, 1f),
+            Propellant.Kerolox => (1f, 0.72f, 0.4f),
+            Propellant.Solid => (1f, 0.78f, 0.5f),
+            Propellant.Electric => (0.4f, 0.85f, 1f),
+            _ => (0.82f, 0.86f, 1f),
+        };
+
+        /// <summary>The white-hot core's colour: near white, leaning a little toward the tint.</summary>
+        public static (float R, float G, float B) CoreColour((float R, float G, float B) tint)
+            => (0.85f + 0.15f * tint.R, 0.85f + 0.15f * tint.G, 0.85f + 0.15f * tint.B);
+
+        /// <summary>
+        /// The colour and opacity (0..1) of a vacuum plume part <paramref name="part"/> at <paramref name="glow"/> (<see cref="Glow"/>)
+        /// and time <paramref name="timeSeconds"/> for <paramref name="propellant"/>: the core white-hot, the plume and veil the tint,
+        /// the opacity <see cref="BandOpacity"/> times the glow and the <see cref="Shimmer"/>, never above 1.
+        /// </summary>
+        public static (float R, float G, float B, float A) VacuumColour(byte part, double glow, double timeSeconds, Propellant propellant)
+        {
+            var (layer, band) = LayerBandOf(part);
+            var tint = Tint(propellant);
+            var (r, g, b) = layer == CoreLayer ? CoreColour(tint) : tint;
+            double a = BandOpacity(layer, band) * Math.Clamp(glow, 0, 1) * Shimmer(timeSeconds, layer, band);
+            return (r, g, b, (float)Math.Clamp(a, 0, 1));
+        }
 
         /// <summary>
         /// A ship's plume length (m) from a nozzle lip <paramref name="lipRadiusM"/> across at <paramref name="throttle"/> (share of full
@@ -80,7 +233,7 @@ namespace Pulsar4X.Client.Rendering
             var b = new ModelMeshBuilder();
             b.Add(model);
             foreach (var n in nozzles)
-                Add(b, n.X, n.Y, n.Z, n.AftX, n.AftY, n.AftZ, LipShare * n.RadiusM, ShipLengthM(n.RadiusM, throttle));
+                AddVacuum(b, n.X, n.Y, n.Z, n.AftX, n.AftY, n.AftZ, LipShare * n.RadiusM, ShipLengthM(n.RadiusM, throttle));
             return b.ToMesh();
         }
 
@@ -91,7 +244,7 @@ namespace Pulsar4X.Client.Rendering
                 return null;
             var b = new ModelMeshBuilder();
             foreach (var n in nozzles)
-                Add(b, n.X, n.Y, n.Z, n.AftX, n.AftY, n.AftZ, LipShare * n.RadiusM, ShipLengthM(n.RadiusM, throttle));
+                AddVacuum(b, n.X, n.Y, n.Z, n.AftX, n.AftY, n.AftZ, LipShare * n.RadiusM, ShipLengthM(n.RadiusM, throttle));
             return b.ToMesh();
         }
 

@@ -149,17 +149,18 @@ public class MultiFactionEarthPhase6Tests
         Assert.That(MarketBook.TryGet(spc, "stainless-steel", out var sell) && sell.SellQuantity > 0, Is.True, "still selling");
     }
 
+    /// <summary>AI faction goals Q5: Luna and Ceres run the NPC economy (tax and wages) and pay their staff like any bloc.</summary>
     [Test]
-    public void LunaAndCeres_AreExempt_AndDoNotGoBroke()
+    public void LunaAndCeres_RunTheNpcEconomy_AndPayTheirStaff()
     {
         foreach (var name in new[] { "Luna Concord", "Ceres Depot" })
         {
             var c = Named(name);
-            Assert.That(FactionSpending.PaysWages(_game, c.FactionOwnerID), Is.False, name);
-            decimal before = Info(c).Money.GetCurrentFunds();
+            Assert.That(Info(c).NpcEconomy, Is.True, name);
+            Assert.That(FactionSpending.PaysWages(_game, c.FactionOwnerID), Is.True, name);
             var t0 = c.StarSysDateTime.Date;
             PayDaily(t0, NextFirst(t0));
-            Assert.That(Info(c).Money.GetCurrentFunds(), Is.EqualTo(before), name);
+            Assert.That(Info(c).Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.StaffWages), Is.True, name + " pays staff wages");
         }
     }
 

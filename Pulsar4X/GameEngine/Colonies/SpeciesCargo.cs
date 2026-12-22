@@ -76,6 +76,60 @@ namespace Pulsar4X.Colonies
                 Register(info.Data, info.Species);
         }
 
+        /// <summary>
+        /// Make <paramref name="cargoId"/> resolvable for a faction when it names a species entity.
+        /// A carrier faction hauling another faction's migrants never owned that species, so its cargo
+        /// library would otherwise not know the id and every pickup, delivery or route check would fail.
+        /// Returns true when the faction's library now holds the id. Ids that are not a species are left
+        /// alone and return false. Idempotent.
+        /// </summary>
+        public static bool EnsureKnown(Game? game, int factionId, string cargoId)
+        {
+            if (game == null || string.IsNullOrEmpty(cargoId))
+                return false;
+            if (!game.Factions.TryGetValue(factionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || info.Data == null)
+                return false;
+            if (info.Data.CargoGoods.Contains(cargoId))
+                return true;
+            if (!int.TryParse(cargoId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int speciesId))
+                return false;
+            var manager = game.GlobalManager;
+            if (manager == null || !manager.TryGetGlobalEntityById(speciesId, out var species))
+                return false;
+            if (species == null || !species.IsValid || !species.HasDataBlob<SpeciesDB>())
+                return false;
+            Register(info.Data, new[] { species });
+            return info.Data.CargoGoods.Contains(cargoId);
+        }
+
+        /// <summary>
+        /// The instance a hold already keeps these people under, else <paramref name="good"/> itself.
+        /// Every faction registers its own <see cref="SpeciesCargo"/> with its own cargo id, and a hold keys
+        /// by that id. A carrier boarding another faction's migrants stores them under the origin faction's
+        /// instance, so a later look-up with the carrier's own instance must find them by species.
+        /// Anything that is not passenger cargo is returned unchanged.
+        /// </summary>
+        public static ICargoable AsStoredIn(CargoStorageDB? store, ICargoable good)
+        {
+            if (good is not SpeciesCargo people || store == null)
+                return good;
+            if (!store.TypeStores.TryGetValue(people.CargoTypeID, out var type))
+                return good;
+            if (type.CurrentStoreInUnits.TryGetValue(people.ID, out var own) && own > 0)
+                return good;
+            foreach (var (id, stored) in type.Cargoables)
+            {
+                if (stored is SpeciesCargo other
+                    && other.SpeciesId == people.SpeciesId
+                    && type.CurrentStoreInUnits.TryGetValue(id, out var units)
+                    && units > 0)
+                    return other;
+            }
+            return good;
+        }
+
         public static void Register(FactionDataStore data, IEnumerable<Entity> species)
         {
             if (data == null || species == null)

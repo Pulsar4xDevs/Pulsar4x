@@ -155,6 +155,90 @@ public class DotSliderMathTests
         }
     }
 
+    // The time widget's "every x time" slider: 0.001 to 60 for seconds and longer units, 1 to 1000 ms.
+    static readonly double[] SecondsLadder =
+    {
+        0.001, 0.002, 0.0025, 0.005, 0.01, 0.02, 0.025, 0.05, 0.1, 0.2, 0.25, 0.5,
+        1, 2, 2.5, 5, 10, 20, 25, 50, 60,
+    };
+    static readonly double[] MillisecondLadder = { 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000 };
+
+    [Test]
+    public void LadderDrag_EndsGiveMinAndMax_AndTheMiddleIsTheGeometricMean()
+    {
+        Assert.That(DotSliderMath.LadderDrag(100, 0.001, 60, false, 100, 80), Is.EqualTo(0.001));
+        Assert.That(DotSliderMath.LadderDrag(-20, 0.001, 60, false, 100, 80), Is.EqualTo(0.001));
+        Assert.That(DotSliderMath.LadderDrag(180, 0.001, 60, false, 100, 80), Is.EqualTo(60));
+        Assert.That(DotSliderMath.LadderDrag(999, 0.001, 60, false, 100, 80), Is.EqualTo(60));
+        Assert.That(DotSliderMath.LadderDrag(100, 1, 1000, true, 100, 80), Is.EqualTo(1));
+        Assert.That(DotSliderMath.LadderDrag(180, 1, 1000, true, 100, 80), Is.EqualTo(1000));
+        // The float min the time widget passes (0.001f is a little above 0.001) still comes back as itself.
+        Assert.That((float)DotSliderMath.LadderDrag(100, 0.001f, 60f, false, 100, 80), Is.EqualTo(0.001f));
+
+        // Unsnapped, the track middle is sqrt(min * max); snapped, it is the rung nearest to that.
+        Assert.That(DotSliderMath.LogPxToValue(140, 0.001, 60, 100, 80), Is.EqualTo(Math.Sqrt(0.001 * 60)).Within(1e-12));
+        Assert.That(DotSliderMath.LogPxToValue(140, 1, 1000, 100, 80), Is.EqualTo(Math.Sqrt(1000)).Within(1e-9));
+        Assert.That(DotSliderMath.LadderDrag(140, 0.001, 60, false, 100, 80), Is.EqualTo(0.25)); // sqrt 0.06 = 0.245
+        Assert.That(DotSliderMath.LadderDrag(140, 1, 1000, true, 100, 80), Is.EqualTo(25)); // sqrt 1000 = 31.6
+    }
+
+    [Test]
+    public void LadderDrag_OnlyGivesLadderValues_RisesMonotonically_AndReachesEveryRung()
+    {
+        foreach (var (min, max, whole, ladder) in new[] { (0.001, 60.0, false, SecondsLadder), (1.0, 1000.0, true, MillisecondLadder) })
+        {
+            double last = double.MinValue;
+            var seen = new System.Collections.Generic.HashSet<double>();
+            for (int i = 0; i <= 1600; i++)
+            {
+                float x = 100 + i * 0.05f;
+                double v = DotSliderMath.LadderDrag(x, min, max, whole, 100, 80);
+                Assert.That(ladder, Does.Contain(v), "x " + x);
+                Assert.That(v, Is.GreaterThanOrEqualTo(last), "x " + x);
+                seen.Add(v);
+                last = v;
+            }
+            Assert.That(seen, Is.EquivalentTo(ladder));
+        }
+    }
+
+    [Test]
+    public void SnapToLadder_LadderValuesSnapToThemselves_AndNearbyValuesSnapToTheCleanOne()
+    {
+        foreach (double v in SecondsLadder)
+            Assert.That(DotSliderMath.SnapToLadder(v, 0.001, 60, false), Is.EqualTo(v));
+        foreach (double v in MillisecondLadder)
+            Assert.That(DotSliderMath.SnapToLadder(v, 1, 1000, true), Is.EqualTo(v));
+        Assert.That(DotSliderMath.SnapToLadder(0.987, 0.001, 60, false), Is.EqualTo(1));
+        Assert.That(DotSliderMath.SnapToLadder(1.034, 0.001, 60, false), Is.EqualTo(1));
+        Assert.That(DotSliderMath.SnapToLadder(2.4, 1, 1000, true), Is.EqualTo(2)); // no 2.5 ms
+        Assert.That(DotSliderMath.SnapToLadder(0.5, 1, 1000, true), Is.EqualTo(1));
+        // Widened ends (the widget widens the range to hold a typed value) are rungs too.
+        Assert.That(DotSliderMath.SnapToLadder(85, 0.001, 90, false), Is.EqualTo(90));
+        Assert.That(DotSliderMath.SnapToLadder(0.00032, 0.0003, 60, false), Is.EqualTo(0.0003));
+        Assert.That(DotSliderMath.LadderDrag(179.9f, 0.001, 90, false, 100, 80), Is.EqualTo(90));
+        // No log range: only a clamp.
+        Assert.That(DotSliderMath.SnapToLadder(0.987, 0, 60, false), Is.EqualTo(0.987));
+    }
+
+    [Test]
+    public void LadderDrag_OneSecondHasAComfortablePixelSpan()
+    {
+        // On an 80 px track from 0.001 to 60 the stretch that gives 1.0 runs from sqrt 0.5 to
+        // sqrt 2 (log10 2 = 0.301 of the 4.78 decades): 5.04 px. Every rung gets at least 3 px.
+        int Span(double rung, float width)
+        {
+            int n = 0;
+            for (int i = 0; i <= width * 100; i++)
+                if (DotSliderMath.LadderDrag(100 + i * 0.01f, 0.001, 60, false, 100, width) == rung)
+                    n++;
+            return n;
+        }
+        Assert.That(Span(1, 80) * 0.01, Is.EqualTo(5.04).Within(0.05));
+        foreach (double rung in SecondsLadder.Where(r => r > 0.001 && r < 50))
+            Assert.That(Span(rung, 80) * 0.01, Is.GreaterThanOrEqualTo(3.0), "rung " + rung);
+    }
+
     [Test]
     public void DecimalLogDrag_EndsGiveMinAndMaxExactly_EvenWhenNeitherIsOnTheStep()
     {

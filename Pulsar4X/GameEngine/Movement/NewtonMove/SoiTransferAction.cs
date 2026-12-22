@@ -8,6 +8,8 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
 using Pulsar4X.Orbits;
+using Pulsar4X.Factions;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Movement;
 
@@ -41,13 +43,192 @@ public class SoiTransferAction : EntityAction
     public double ArrivalApoapsis { get; private set; }
 
     // Append only. Newtonsoft stores the integer, and an old save is Depart, Coast, or Capture.
-    enum Phase { Depart, Coast, Capture, Escape, Cruise, Correct, Approach }
+    internal enum Phase { Depart, Coast, Capture, Escape, Cruise, Correct, Approach }
 
     [JsonProperty]
     Phase _phase = Phase.Depart;
 
     /// <summary>Phase name for tests. Save/load keeps the same word.</summary>
     internal string PhaseText => _phase.ToString();
+
+    /// <summary>Short step name for the orders list, under the order name. Empty before the plan.</summary>
+    public string SubstepText => SubstepLabel(_phase, _planned, _isFinished, Status == ActionStatus.Failed, IsBurning);
+
+    /// <summary>
+    /// Time from the start of the wait for the window to the end of the capture burn.
+    /// Null before the plan and after a failure. 1 when arrived.
+    /// </summary>
+    public double? TryGetProgress(DateTime now)
+    {
+        DateTime arrive = _arriveAt != default ? _arriveAt : _deadline;
+        return ProgressFor(
+            _planned, _isFinished, Status == ActionStatus.Failed,
+            _plannedAt, now, PlannedEnd(_departAt, arrive),
+            _phase == Phase.Capture && IsBurning ? _burnEndAt : default);
+    }
+
+    // A burn that completed is still counted until the next wake moves the phase on.
+    bool IsBurning => _db != null && !_db.IsFailed;
+
+    /// <summary>
+    /// Progress of the current step alone, for the slim bar under the step label.
+    /// A running burn uses fuel burned over fuel needed. Other steps use elapsed time
+    /// over the step's window (see <see cref="SubstepWindow"/>). Null before the plan,
+    /// after a failure, or when the step has no known end. 1 when arrived.
+    /// </summary>
+    public double? TryGetSubstepProgress(DateTime now)
+    {
+        double? burn = IsBurning ? OrderProgress.Fraction(_db!.FuelBurned, _db.FuelTotal) : null;
+        var (start, end) = SubstepWindow(
+            _phase, IsBurning, _stepStartAt, _plannedAt, _departAt, _exitAt, _escapeDeadline,
+            _correctAt, _arriveAt, _deadline, _burnEndAt, _wakeAt);
+        return SubstepProgressFor(_planned, _isFinished, Status == ActionStatus.Failed, start, now, end, burn);
+    }
+
+    /// <summary>
+    /// Start and end of the current step's bar. The start is when the step began
+    /// (<paramref name="stepStart"/>), else the planned time the step should begin.
+    /// Ends: the window opening, the expected burn end, the planned SOI exit, the
+    /// mid-course time, the planned SOI entry, and for "Nearing capture" the next
+    /// wake (the periapsis or parking-altitude crossing where the capture burn starts).
+    /// </summary>
+    internal static (DateTime start, DateTime end) SubstepWindow(
+        Phase phase, bool burning, DateTime stepStart,
+        DateTime plannedAt, DateTime departAt, DateTime exitAt, DateTime escapeDeadline,
+        DateTime correctAt, DateTime arriveAt, DateTime deadline, DateTime burnEndAt, DateTime wakeAt)
+    {
+        DateTime Start(DateTime planned) => stepStart != default ? stepStart : planned;
+        return phase switch
+        {
+            Phase.Depart when !burning => (plannedAt, departAt),
+            Phase.Depart => (Start(departAt), burnEndAt),
+            Phase.Escape => (Start(departAt), exitAt != default ? exitAt : escapeDeadline),
+            Phase.Coast => (Start(departAt), arriveAt != default ? arriveAt : deadline),
+            Phase.Cruise => (Start(exitAt), correctAt),
+            Phase.Correct => (Start(correctAt), burning ? burnEndAt : correctAt),
+            Phase.Approach => (Start(correctAt), arriveAt),
+            Phase.Capture when !burning => (Start(arriveAt), wakeAt),
+            Phase.Capture => (Start(arriveAt), burnEndAt),
+            _ => (default, default),
+        };
+    }
+
+    /// <summary>
+    /// 0..1 for one step. <paramref name="burnFraction"/>, when known, wins over time.
+    /// A step past its end shows full. A zero-length or inverted window is 0 before
+    /// its end and 1 after. An unknown start or end gives null.
+    /// </summary>
+    internal static double? SubstepProgressFor(
+        bool planned, bool finished, bool failed,
+        DateTime start, DateTime now, DateTime end, double? burnFraction)
+    {
+        if (failed)
+            return null;
+        if (finished)
+            return 1.0;
+        if (!planned)
+            return null;
+        if (burnFraction is double burned)
+            return OrderProgress.Clamp01(burned);
+        if (start == default || end == default)
+            return null;
+        if (end <= start)
+            return now >= end ? 1.0 : 0.0;
+        return OrderProgress.Elapsed(start, now, end);
+    }
+
+    internal static string SubstepLabel(Phase phase, bool planned, bool finished, bool failed, bool burning)
+    {
+        if (failed)
+            return "Failed";
+        if (finished)
+            return "Arrived";
+        if (!planned)
+            return "";
+        return phase switch
+        {
+            Phase.Depart => burning ? "Injection burn" : "Awaiting window",
+            Phase.Escape => "Leaving SOI",
+            Phase.Coast => "Coasting",
+            Phase.Cruise => "Cruise",
+            Phase.Correct => "Midcourse burn",
+            Phase.Approach => "Approach",
+            Phase.Capture => burning ? "Capture burn" : "Nearing capture",
+            _ => "",
+        };
+    }
+
+    /// <summary>
+    /// Planned end of the capture burn: the arrival plus an allowance for reaching
+    /// periapsis and burning there, 2% of the trip, from 10 minutes to 2 days.
+    /// </summary>
+    internal static DateTime PlannedEnd(DateTime departAt, DateTime arriveAt)
+    {
+        if (arriveAt == default)
+            return default;
+        double trip = (arriveAt - departAt).TotalSeconds;
+        double allowance = double.IsFinite(trip) && trip > 0 ? trip * 0.02 : 0;
+        return After(arriveAt, Math.Clamp(allowance, 600, 86400 * 2));
+    }
+
+    /// <summary>
+    /// Elapsed share of <paramref name="start"/>..end. The end is the running capture
+    /// burn's end when there is one, else <paramref name="plannedEnd"/>. An unfinished
+    /// transfer always has a minute left, so a late one creeps toward 1 and never reaches it.
+    /// </summary>
+    internal static double? ProgressFor(
+        bool planned, bool finished, bool failed,
+        DateTime start, DateTime now, DateTime plannedEnd, DateTime captureBurnEnd)
+    {
+        if (failed)
+            return null;
+        if (finished)
+            return 1.0;
+        if (!planned || start == default || plannedEnd <= start)
+            return null;
+        if (now < start)
+            return 0.0;
+        DateTime end = captureBurnEnd > start ? captureBurnEnd : plannedEnd;
+        DateTime floor = After(now, 60);
+        if (end < floor)
+            end = floor;
+        return OrderProgress.Elapsed(start, now, end);
+    }
+
+    /// <summary>
+    /// The plan as the map's predicted path reads it. False before the plan, once it has
+    /// failed or arrived, and once the capture burn has lit. While the ship nears capture
+    /// (in the target's sphere, burn not lit) it is true, so the path names the target and
+    /// shows the capture burn ahead.
+    /// <paramref name="beforeDeparture"/> is true while the ship still waits for its window:
+    /// <paramref name="departure"/> from <paramref name="departAt"/> is then the conic it will fly.
+    /// <paramref name="arriveAt"/> is the planned arrival, or the deadline when there is none.
+    /// </summary>
+    internal bool TryGetPredictionPlan(
+        out bool beforeDeparture, out KeplerElements departure, out DateTime departAt, out DateTime arriveAt)
+    {
+        beforeDeparture = _phase == Phase.Depart && _db == null;
+        departure = _departEnd;
+        departAt = _departAt;
+        arriveAt = _arriveAt != default ? _arriveAt : _deadline;
+        return _planned && !_isFinished && Status != ActionStatus.Failed && (_phase != Phase.Capture || _db == null);
+    }
+
+    /// <summary>The planned departure burn for the map's predicted path: its Δv (3D) and when it lights. False once it has lit.</summary>
+    internal bool TryGetPlannedDeparture(out Vector3 deltaV, out DateTime at)
+    {
+        deltaV = Vector3.Zero;
+        at = _departAt;
+        if (!_planned || _isFinished || _phase != Phase.Depart || _db != null || _departEnd.Epoch == default)
+            return false;
+        deltaV = OrbitalMath.GetStateVectors3D(_departEnd, _departAt).velocity
+            - OrbitalMath.GetStateVectors3D(_departStart, _departAt).velocity;
+        return double.IsFinite(deltaV.X) && double.IsFinite(deltaV.Y) && double.IsFinite(deltaV.Z);
+    }
+
+    /// <summary>When the interplanetary mid-course correction is due, for the map's predicted path; default when there is none ahead.</summary>
+    internal DateTime PlannedCorrectionAt
+        => _interplanetary && !_isFinished && _phase is Phase.Depart or Phase.Escape or Phase.Cruise ? _correctAt : default;
 
     /// <summary>Mid-course Δv actually burned, in m/s. Zero when it was skipped.</summary>
     internal double CorrectionDeltaV => _correctionDv;
@@ -87,6 +268,18 @@ public class SoiTransferAction : EntityAction
 
     [JsonProperty]
     DateTime _escapeDeadline;
+
+    /// <summary>When the plan was made and the wait for the window began. Start of the progress bar.</summary>
+    [JsonProperty]
+    DateTime _plannedAt;
+
+    /// <summary>Expected end of the burn now running, from the fuel it needs.</summary>
+    [JsonProperty]
+    DateTime _burnEndAt;
+
+    /// <summary>When the step named by <see cref="SubstepText"/> began. Start of the step bar.</summary>
+    [JsonProperty]
+    DateTime _stepStartAt;
 
     [JsonProperty]
     DateTime _approachDeadline;
@@ -185,6 +378,7 @@ public class SoiTransferAction : EntityAction
         if (atDateTime < ActionOnDate || _entityCommanding == null)
             return;
 
+        string step = SubstepText;
         if (!_planned)
         {
             if (!TryPlan(atDateTime))
@@ -206,6 +400,8 @@ public class SoiTransferAction : EntityAction
         if (_phase == Phase.Capture && !_isFinished)
             TryCapture(atDateTime);
         UpdateDetailString();
+        if (SubstepText != step)
+            _stepStartAt = atDateTime;
     }
 
     bool TryPlan(DateTime now)
@@ -249,6 +445,8 @@ public class SoiTransferAction : EntityAction
         _departEnd = plan.End;
         _departAt = plan.DepartAt;
         _deadline = plan.Deadline;
+        _arriveAt = After(now, plan.EtaSeconds);
+        _plannedAt = now;
         _phase = Phase.Depart;
         _planned = true;
         IsRunning = true;
@@ -345,7 +543,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     bool PlanPatched(Entity target, DateTime now, double budget)
@@ -397,6 +596,7 @@ public class SoiTransferAction : EntityAction
             trip = 86400 * 260;
         _approachDeadline = After(_departAt, trip * 1.5);
         _deadline = _approachDeadline;
+        _plannedAt = now;
 
         _phase = Phase.Depart;
         _planned = true;
@@ -569,7 +769,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     void BeginApproach(DateTime at)
@@ -686,24 +887,46 @@ public class SoiTransferAction : EntityAction
             rHere = pos.Length();
         }
 
+        double budget = _entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
+            ? thrust.DeltaV
+            : 0;
+
         if (rHere < parking && parking > 1 && rHere > 1)
         {
             // A time step landed us below parking (a lithobrake periapsis). Snap
-            // to a circular parking orbit rather than burning between two radii.
+            // to a circular parking orbit rather than burning between two radii,
+            // and pay the capture from the tank: the change from the arrival
+            // velocity to circular at parking.
             pos = Vector3.Normalise(pos) * parking;
             double sgpLift = OrbitMath.SGP(parent, _entityCommanding);
-            double myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassDry;
-            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
             Vector3 circ = ProgradeCircular(pos, vel, sgpLift);
-            _entityCommanding.SetDataBlob(OrbitDB.FromVector(parent, myMass, parentMass, pos, circ, at));
+            double captureDv = (vel - circ).Length();
+            if (captureDv > budget)
+            {
+                Fail($"needs {captureDv:N0} m/s Δv, have {budget:N0} m/s");
+                _isFinished = true;
+                return;
+            }
+            var massDb = _entityCommanding.GetDataBlob<MassVolumeDB>();
+            if (thrust != null && thrust.ExhaustVelocity > 0)
+            {
+                var fuelType = _entityCommanding.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+                double fuel = OrbitMath.TsiolkovskyFuelUse(massDb.MassTotal, thrust.ExhaustVelocity, captureDv);
+                CargoTransferProcessor.AddRemoveCargoMass(_entityCommanding, fuelType, -fuel);
+            }
+            NoteBurn(at, "Capture burn", captureDv);
+            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            var parked = OrbitDB.FromVector(parent, massDb.MassDry, parentMass, pos, circ, at);
+            _entityCommanding.SetDataBlob(parked);
+            // The position only follows the orbit every few minutes; a range check before then
+            // would still see the old, deeper point.
+            MoveStateProcessor.ProcessForType(parked, at);
+            _entityCommanding.GetDataBlob<PositionDB>().RelativePosition = pos;
             _isFinished = true;
             _details = "Arrived at " + parent.GetName(_entityCommanding.FactionOwnerID) + ".";
             return;
         }
 
-        double budget = _entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
-            ? thrust.DeltaV
-            : 0;
         if (!MovePlanner.TryArrivalBurn(
                 _entityCommanding, parent, pos, vel, budget, at,
                 out bool circular, out bool hold, out Vector3 slowed, out double shortfall))
@@ -770,7 +993,9 @@ public class SoiTransferAction : EntityAction
 
         _entityCommanding.SetDataBlob(_db);
         NewtonSimpleProcessor.ProcessEntity(_entityCommanding, at);
-        double dv = (vel - (Vector3)OrbitalMath.GetStateVectors(targetKE, at).velocity).Length();
+        // The same flat difference the burn charges. The arrival velocity against the
+        // flat target velocity read a retrograde capture as several km/s.
+        double dv = DvBetween(startKE, targetKE, at);
         if (_db.IsFailed)
         {
             Fail("not enough ΔV");
@@ -792,7 +1017,8 @@ public class SoiTransferAction : EntityAction
             double fuel = OrbitMath.TsiolkovskyFuelUse(mass.MassTotal, thrust.ExhaustVelocity, dv);
             seconds = fuel / thrust.FuelBurnRate + 5;
         }
-        Wake(at.AddSeconds(Math.Clamp(seconds, 5, 86400)));
+        _burnEndAt = at.AddSeconds(Math.Clamp(seconds, 5, 86400));
+        Wake(_burnEndAt);
     }
 
     /// <summary>
@@ -904,8 +1130,8 @@ public class SoiTransferAction : EntityAction
 
     static double DvBetween(KeplerElements start, KeplerElements end, DateTime at)
     {
-        var v0 = (Vector3)OrbitalMath.GetStateVectors(start, at).velocity;
-        var v1 = (Vector3)OrbitalMath.GetStateVectors(end, at).velocity;
+        var v0 = OrbitalMath.GetStateVectors3D(start, at).velocity;
+        var v1 = OrbitalMath.GetStateVectors3D(end, at).velocity;
         return (v1 - v0).Length();
     }
 

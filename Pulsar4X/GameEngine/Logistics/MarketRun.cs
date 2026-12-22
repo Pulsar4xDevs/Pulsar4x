@@ -13,7 +13,7 @@ namespace Pulsar4X.Logistics;
 
 /// <summary>
 /// Markets in the ship's system and in systems the faction knows, and the current buy or sell leg.
-/// Trade and Freighter each score their own pairs.
+/// Trade and Freighter each score their own pairs. Neither carries colonists (<see cref="PassengerPlan"/> does).
 /// </summary>
 static class MarketRun
 {
@@ -62,14 +62,18 @@ static class MarketRun
     {
         good = null!;
         var library = ship.GetFactionCargoDefinitions();
-        if (library == null || !library.Contains(cargoId))
+        if (library == null)
+            return false;
+        // A carrier faction hauling another faction's migrants learns the species on first sight.
+        if (!library.Contains(cargoId) && !SpeciesCargo.EnsureKnown(ship.Manager?.Game, ship.FactionOwnerID, cargoId))
             return false;
         var found = library.GetAny(cargoId);
         if (found == null || !ship.TryGetDataBlob<CargoStorageDB>(out var store))
             return false;
         if (!store.TypeStores.ContainsKey(found.CargoTypeID))
             return false;
-        good = found;
+        // People boarded at another faction's colony sit in the hold under that faction's instance.
+        good = SpeciesCargo.AsStoredIn(store, found);
         return true;
     }
 
@@ -91,18 +95,11 @@ static class MarketRun
             return PlanResult.Done("share delivered");
 
         if (!MarketBook.TryGet(source, cargoId, out var sell) || !MarketBook.TryGet(dest, cargoId, out var buy))
-        {
-            // People already aboard still need to land. A mid-route market refresh
-            // retires relocation listings, so do not fail a player haul or close a
-            // handed share while the hold is not empty.
-            if (held > 0 && good is SpeciesCargo)
-                return NextLeg(ship, source, dest, cargoId, good, capBuyAtRequest, handed ? share : 0, goal);
             return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
-        }
 
         if (handed && held == 0 && (sell.SellQuantity <= 0 || buy.BuyQuantity <= 0))
             return PlanResult.Done("share closed");
-        if (handed && held > 0 && buy.BuyQuantity <= 0 && good is not SpeciesCargo)
+        if (handed && held > 0 && buy.BuyQuantity <= 0)
             return PlanResult.Done("share closed");
 
         var leg = NextLeg(ship, source, dest, cargoId, good, capBuyAtRequest, handed ? share : 0, goal);
@@ -121,12 +118,12 @@ static class MarketRun
     }
 
     /// <summary>
-    /// Cargo drop pods 1219: the captain packs the goods in drop pods for this trip when the destination is the faction's own colony and
-    /// unpacked cargo cannot go down there from this ship (no Spaceport, the shuttles do not reach). Decided at each load, so a
-    /// Spaceport built later is used from the next trip on.
+    /// Cargo drop pods 1219: the captain packs the goods in drop pods for this trip when unpacked cargo cannot go down onto the
+    /// destination from this ship (no Spaceport, the shuttles do not reach), whoever's colony it is: a sale to another faction's
+    /// market unpacks there as that faction's goods. Decided at each load, so a Spaceport built later is used from the next trip on.
     /// </summary>
     static bool PacksForTrip(Entity ship, Entity dest, ICargoable good)
-        => dest.FactionOwnerID == ship.FactionOwnerID && PackedCargo.CanPack(good) && !SurfaceLaunch.ReceivesUnpacked(ship, dest);
+        => PackedCargo.CanPack(good) && DropPods.PacksFor(ship, dest);
 
     public static PlanResult NextLeg(Entity ship, Entity source, Entity dest, string cargoId, ICargoable good, bool capBuyAtRequest = false, long unitShare = 0, Goal goal = null)
     {
@@ -143,11 +140,6 @@ static class MarketRun
         long held = store.GetUnitsStored(good, includeEscro: false);
         if (held > 0)
         {
-            // Passengers already loaded are delivered to the goal destination even
-            // if MigrationBook retired the relocation listings while en route.
-            if (good is SpeciesCargo)
-                return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket, held, goal);
-
             if (!MarketBook.TryGet(dest, cargoId, out var buyHeld))
                 return PlanResult.Fail("listing gone");
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket, Math.Min(held, buyHeld.BuyQuantity), goal);

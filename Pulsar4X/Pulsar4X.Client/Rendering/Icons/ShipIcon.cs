@@ -20,6 +20,29 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Initialize the ship icon texture. Call this once during startup.
         /// </summary>
+        /// <summary>
+        /// Carries on the shuttle run of the icon this one replaces when the ship's snapshot was re-pushed (every clock advance
+        /// for a ship with power generation): the same progress base and the same start time, so the shuttles keep flying from
+        /// where they were instead of restarting from the new snapshot's progress at the drawn time, which is ahead of the
+        /// snapshot's time between ticks. Only for the same transfer (same partner, fuel or cargo).
+        /// </summary>
+        internal void KeepShuttleRunFrom(ShipIcon old)
+        {
+            if (_shuttles == null || old._shuttles == null || old._shuttleSince == null)
+                return;
+            if (_shuttles.PartnerId != old._shuttles.PartnerId || _shuttles.PartnerPositionId != old._shuttles.PartnerPositionId
+                || _shuttles.Fuel != old._shuttles.Fuel || _shuttles.Progress.HasValue != old._shuttles.Progress.HasValue)
+                return;
+            _shuttles = old._shuttles;
+            _shuttleSince = old._shuttleSince;
+        }
+
+        /// <summary>The shuttle progress base and start time the shuttles are drawn from; for the tests.</summary>
+        internal (CargoShuttleView? View, DateTime? Since) ShuttleRun => (_shuttles, _shuttleSince);
+
+        /// <summary>Planetary traffic 1222: the drop pods this ship has in the air, drawn at the planet zoom by the planetary layer.</summary>
+        internal DropPodExitView? DropPods => _dropPods;
+
         public static void InitializeTexture(IntPtr renderer)
         {
             if (_textureInitialized) return;
@@ -28,6 +51,7 @@ namespace Pulsar4X.Client
             if (File.Exists(path))
             {
                 _shipTexture = Image.LoadTexture(renderer, path);
+                SdlTextureTracker.TrackCreate(_shipTexture, "ShipIcon");
                 if (_shipTexture != IntPtr.Zero)
                 {
                     SDL.GetTextureSize(_shipTexture, out float w, out float h);
@@ -95,10 +119,12 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
-        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView.ThrottleFraction), a plume from each nozzle, as long
+        // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView or NewtonSimpleMoveView.ThrottleFraction), a plume from each nozzle, as long
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
         double _throttle;
+        // Plume upgrade 1222: what the engines burn, for the plume's tint (EnginePlume.Tint).
+        EnginePlume.Propellant _propellant;
         double[][]? _flames;
         (Api.Mesh3D Source, Api.Mesh3D Plumed)? _plumedCoarse, _plumedFine;
         // Shuttle job: while the ship moves cargo, its shuttles fly between its bays and the other end (CargoShuttle), added to the
@@ -115,20 +141,31 @@ namespace Pulsar4X.Client
         IReadOnlyList<IPosition>? _dropPodPlanets;
         ShipModelRenderer? _pods3D;
         bool _podsShown;
+        // Burn orientation 1220: the drawn nose turns toward the heading source's heading at a limited rate (ShipAttitude, kept
+        // per ship across rebuilds), and while it turns the RCS jets puff near the nose and the tail (RcsPuffs).
+        ShipAttitude? _attitude;
+        RcsPuff[]? _puffsAnticlockwise, _puffsClockwise;
+        SDL.Vertex[]? _puffVertices;
+        bool _puffsShown;
+        static readonly int[] PuffIndices = { 0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7 };
 
         /// <summary>
         /// Snapshot constructor with the design's hull outline (flat x,y metres, +X nose, +Y port), tint and a nose-heading source,
         /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
-        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>).
+        /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
+        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
             Func<ShipMapModel?>? modelSource = null, MapLight? light = null, double engineThrottle = 0,
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
-            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null) : this(position)
+            DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
+            ShipAttitude? attitude = null, string? propellant = null) : this(position)
         {
+            _attitude = attitude;
+            _propellant = EnginePlume.PropellantOf(propellant);
             _clock = clock;
             if (dropPods != null && dropPodPlanets != null && dropPodPlanets.Count == dropPods.Streams.Count)
             {
@@ -182,13 +219,16 @@ namespace Pulsar4X.Client
             _blend = 0;
             _detail = 0;
             _blend3D = 0;
+            _puffsShown = false;
             if (_hull == null)
                 return;
-            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
             _blend = TrueScaleOutline.Blend(_hullLengthM, ppm, TrueScaleOutline.ShipMinLengthPx);
             if (_blend <= 0)
                 return;
             var h = _headingSource?.Invoke();
+            if (_attitude != null)
+                h = _attitude.Update(h, WallSeconds()) ?? h;
             if (h.HasValue)
                 _lastHeading = h.Value;
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
@@ -218,8 +258,15 @@ namespace Pulsar4X.Client
 
             if (_flames != null)
             {
-                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in.
-                var flameColour = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha((byte)(90 + 130 * EnginePlume.Glow(_throttle)), _blend) };
+                // The flat flames, behind the engines, fading in with the hull and out as the 3D model (with its plumes) comes in;
+                // the luminous plume's tint, shimmering as the 3D plume does.
+                var (fr, fg, fb) = EnginePlume.Tint(_propellant);
+                double flicker = EnginePlume.Shimmer(WallSeconds(), EnginePlume.PlumeLayer, 0);
+                var flameColour = new SDL.Color
+                {
+                    R = (byte)(255 * fr), G = (byte)(255 * fg), B = (byte)(255 * fb),
+                    A = TrueScaleOutline.ScaleAlpha((byte)Math.Clamp((90 + 130 * EnginePlume.Glow(_throttle)) * flicker, 0, 255), _blend),
+                };
                 var shapes = new Shape[_outlineShapes.Length + _flames.Length];
                 _outlineShapes.CopyTo(shapes, 0);
                 for (int f = 0; f < _flames.Length; f++)
@@ -239,6 +286,7 @@ namespace Pulsar4X.Client
             _cy = centre.Y;
             double lengthPx = _hullLengthM * ppm;
             _detail = HullDetail.Blend(lengthPx);
+            UpdatePuffs();
 
             _mesh ??= HullMesh.For(_hull);
             _meshVertices ??= new SDL.Vertex[_mesh.VertexCount];
@@ -262,13 +310,19 @@ namespace Pulsar4X.Client
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
                 var mesh = lengthPx >= MapLod.ShipFineMinPx
-                    ? Plumed(model.Fine, model.Nozzles, ref _plumedFine)
-                    : Plumed(model.Coarse, model.Nozzles, ref _plumedCoarse);
-                mesh = WithShuttles(mesh, model.ShuttleBays);
+                    ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
+                    : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
+                var size = camera.ViewPortSize;
+                mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
+                    camera.TiltRad, size.X, size.Y));
+                // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
+                if (_shuttlesOut > 0)
+                    Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
+                        centre.X, centre.Y, lengthPx) { Count = _shuttlesOut, Visibility = _blend3D });
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -323,6 +377,43 @@ namespace Pulsar4X.Client
             }
         }
 
+        static double WallSeconds() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+
+        // The RCS puffs while the ship turns: a short soft cone from each jet (RcsPuffs.For), as long as a tenth of the hull and
+        // flickering, fading with the jets (ShipAttitude.Puff) and with the hull's blend.
+        void UpdatePuffs()
+        {
+            _puffsShown = false;
+            if (_attitude is not { Puff: > 0.02 } attitude || _hull == null || attitude.TorqueSign == 0)
+                return;
+            var puffs = attitude.TorqueSign > 0
+                ? _puffsAnticlockwise ??= RcsPuffs.For(_hull, 1)
+                : _puffsClockwise ??= RcsPuffs.For(_hull, -1);
+            if (puffs.Length != 2)
+                return;
+            _puffVertices ??= new SDL.Vertex[8];
+            double t = WallSeconds();
+            float alpha = (float)(0.8 * attitude.Puff * _blend);
+            for (int k = 0; k < 2; k++)
+            {
+                var p = puffs[k];
+                double flicker = 0.75 + 0.25 * Math.Sin(t * 47.0 + k * 2.1) * Math.Sin(t * 31.0 + k);
+                double length = 0.1 * _hullLengthM * (0.6 + 0.4 * attitude.Puff) * flicker;
+                double spread = 0.4 * length;
+                // Across the exhaust (a quarter turn from its direction).
+                double ax = -p.DirY, ay = p.DirX;
+                double mx = p.X + p.DirX * 0.65 * length, my = p.Y + p.DirY * 0.65 * length;
+                var core = new SDL.FColor { R = 0.92f, G = 0.95f, B = 1f, A = alpha };
+                var edge = new SDL.FColor { R = 0.85f, G = 0.9f, B = 1f, A = 0.35f * alpha };
+                var tip = new SDL.FColor { R = 0.85f, G = 0.9f, B = 1f, A = 0 };
+                _puffVertices[4 * k] = new SDL.Vertex { Position = ToScreen(p.X, p.Y), Color = core };
+                _puffVertices[4 * k + 1] = new SDL.Vertex { Position = ToScreen(mx + ax * spread, my + ay * spread), Color = edge };
+                _puffVertices[4 * k + 2] = new SDL.Vertex { Position = ToScreen(p.X + p.DirX * length, p.Y + p.DirY * length), Color = tip };
+                _puffVertices[4 * k + 3] = new SDL.Vertex { Position = ToScreen(mx - ax * spread, my - ay * spread), Color = edge };
+            }
+            _puffsShown = true;
+        }
+
         // A ship-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
         SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
         {
@@ -342,52 +433,73 @@ namespace Pulsar4X.Client
             return plumed;
         }
 
-        // The model's mesh with the shuttles out of their bays now, or the mesh itself when none are out (or it moves no cargo).
-        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, IReadOnlyList<ShuttleBay> bays)
+        // The model's mesh with the shuttles out now, or the mesh itself when none are out (or it moves no cargo): its own shuttles
+        // out of its bays for its share of the transfer, and a colony Spaceport's shuttles visiting its docking points for the
+        // colony's share (cargo lifted off Earth: only the Spaceport flies it). Shuttle travel 1220: a far end off screen (the
+        // planet hundreds of km away) is brought in to just off the screen's edge (screen), so the trips are seen.
+        Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
         {
-            if (_shuttles is not { } view || _shuttlePartner == null || bays.Count == 0 || !(view.OwnRateKgPerSec > 0))
+            _shuttlesOut = 0;
+            if (_shuttles is not { } view || _shuttlePartner == null)
+                return mesh;
+            var bays = model.ShuttleBays;
+            bool lands = view.PartnerPositionId != view.PartnerId;
+            bool own = bays.Count > 0 && view.OwnRateKgPerSec > 0;
+            double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
+            bool visitors = lands && partnerRate > 0;
+            if (!own && !visitors)
                 return mesh;
             var now = _clock?.Invoke();
             double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
-            double totalBay = 0;
-            foreach (var bay in bays)
-                totalBay += bay.VolumeM3;
+            var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
+            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
+            // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
+            double ProgressFor(int count) => measured
+                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
             // The other end in the ship's frame (+X nose, +Y port).
             var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
-            bool lands = view.PartnerPositionId != view.PartnerId;
-            // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
-            IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
-            double relativeHeading = 0;
-            if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
-            {
-                dock = partnerModel.DockingPoints;
-                relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
-            }
             var b = new ModelMeshBuilder();
             b.Add(mesh);
             int added = 0;
-            foreach (var bay in bays)
+            if (own)
             {
-                int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
-                if (count == 0)
-                    continue;
-                int trips = CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec);
-                double progress;
-                if (CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg) is { } p)
-                    progress = p;
-                else
+                // A partner ship: its docking points (cargo hatch, fuel tank) in this ship's frame.
+                IReadOnlyList<DockingPoint> dock = Array.Empty<DockingPoint>();
+                double relativeHeading = 0;
+                if (!lands && _partnerDock?.Invoke() is { Model: { } partnerModel, Heading: var partnerHeading })
                 {
-                    // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
-                    progress = CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
-                    trips = 1;
+                    dock = partnerModel.DockingPoints;
+                    relativeHeading = (partnerHeading ?? _lastHeading) - _lastHeading;
                 }
-                var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM);
-                added += CargoShuttle.AddFleet(b, bay, progress, count, trips, target, lands);
+                double totalBay = 0;
+                foreach (var bay in bays)
+                    totalBay += bay.VolumeM3;
+                foreach (var bay in bays)
+                {
+                    int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
+                    if (count == 0)
+                        continue;
+                    var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
+                    // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
+                    var refuel = view.Fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel);
+                }
             }
+            if (visitors)
+            {
+                int count = CargoShuttle.VisitorCount(partnerRate);
+                double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
+                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
+                    view.PartnerRadiusM, halfWidth, screen);
+            }
+            _shuttlesOut = added;
             return added > 0 ? b.ToMesh() : mesh;
         }
+
+        // Shuttles drawn out this frame (for the sound).
+        int _shuttlesOut;
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
         void DrawTrueScale(IntPtr renderer, Camera camera)
@@ -412,6 +524,8 @@ namespace Pulsar4X.Client
             DrawBreaches(renderer, camera);
             if (flat && _detail > 0)
                 DrawParts(renderer, camera, overHull: true);
+            if (_puffsShown)
+                SDL.RenderGeometry(renderer, IntPtr.Zero, _puffVertices!, _puffVertices!.Length, PuffIndices, PuffIndices.Length);
             SDL.SetRenderDrawBlendMode(renderer, oldMode);
         }
 
@@ -693,6 +807,7 @@ namespace Pulsar4X.Client
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             var b = new ModelMeshBuilder();
             int added = 0;
+            double share = 0;
             for (int k = 0; k < _dropPods.Streams.Count; k++)
             {
                 var stream = _dropPods.Streams[k];
@@ -700,6 +815,12 @@ namespace Pulsar4X.Client
                 double distance = Math.Sqrt(offset.X * offset.X + offset.Y * offset.Y + offset.Z * offset.Z);
                 if ((distance - stream.PlanetRadiusM) * ppm < DropPodCapsule.MinFallPx)
                     continue;
+                // Planetary traffic 1222: at the planet zoom the pods are drawn coming down to the colony on the planet
+                // (PlanetaryTrafficLayer); out of the hatch here only zoomed in past it, crossfading.
+                double streamShare = PlanetaryTraffic.ShipScaleShare(stream.PlanetRadiusM * ppm);
+                if (streamShare <= 0)
+                    continue;
+                share = Math.Max(share, streamShare);
                 var (hatch, outward) = DropPodCapsule.Hatch(model, -offset.X * s + offset.Y * c);
                 var hatchW = (hatch.X * c - hatch.Y * s, hatch.X * s + hatch.Y * c, hatch.Z);
                 var outwardW = (outward.X * c - outward.Y * s, outward.X * s + outward.Y * c, outward.Z);
@@ -711,7 +832,7 @@ namespace Pulsar4X.Client
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
             _pods3D ??= new ShipModelRenderer();
-            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, 1f);
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, (float)share);
             _podsShown = true;
         }
 
@@ -933,7 +1054,7 @@ namespace Pulsar4X.Client
             _blend3D = 0;
             if (_body == null)
                 return;
-            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel);
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
             double blend = TrueScaleOutline.Blend(_bodyLengthM, ppm, TrueScaleOutline.MissileMinLengthPx);
             if (blend <= 0)
                 return;

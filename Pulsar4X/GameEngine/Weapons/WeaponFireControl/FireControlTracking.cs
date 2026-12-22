@@ -117,7 +117,12 @@ namespace Pulsar4X.Weapons
                 track.Reset(target, now);
 
             var torch = instance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
-            SensorTools.SetTorch(owner, TorchKey(fc), torch.Band, torch.Power_W, torch.Beam_sr);
+            // EMCON Silent keeps the fire control dark too: no echo, so no active lock (Emcon).
+            bool torchAllowed = Emcon.AllowsFireControlTorch(owner);
+            if (torchAllowed)
+                SensorTools.SetTorch(owner, TorchKey(fc), torch.Band, torch.Power_W, torch.Beam_sr);
+            else
+                SensorTools.ClearTorch(owner, TorchKey(fc));
 
             var contacts = owner.Manager.GetSensorContacts(owner.FactionOwnerID);
             track.HasContact = contacts.TryGetSensorContact(target.Id, out var contact);
@@ -133,14 +138,14 @@ namespace Pulsar4X.Weapons
             {
                 // A colony stands out of its own ground in the torch's spot: signal to clutter and noise (ColonyEcho).
                 var site = ColonyEcho.SiteOf(target);
-                snr = ColonyEcho.SignalToClutterAndNoise(torch, site, range);
+                snr = torchAllowed ? ColonyEcho.SignalToClutterAndNoise(torch, site, range) : 0;
                 track.ClutterToNoise = torch.SignalToNoise(site.ClutterIn(torch.Beam_sr * range * range), range);
                 track.LockRange_m = ColonyEcho.LockRange_m(torch, site);
             }
             else
             {
-                double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr);
-                snr = torch.SignalToNoise(sigmaRho, range);
+                double sigmaRho = EchoSigmaRho(target, range, torch.Beam_sr, torch.Band.WavelengthAverage_nm);
+                snr = torchAllowed ? torch.SignalToNoise(sigmaRho, range) : 0;
                 track.ClutterToNoise = 0;
                 track.LockRange_m = torch.LockRange_m(sigmaRho);
             }
@@ -186,11 +191,14 @@ namespace Pulsar4X.Weapons
         /// Albedo × cross section, m², the torch sees. A colony's is its own installations and the bare ground between them
         /// (<see cref="ColonyEcho"/>), only the share inside the torch's spot of <paramref name="beam_sr"/> at <paramref name="range_m"/>.
         /// </summary>
-        public static double EchoSigmaRho(Entity target, double range_m = 0, double beam_sr = 0)
+        /// <param name="wavelength_nm">The torch's wavelength: a hull's albedo depends on it (<see cref="SensorProfileDB.GetAlbedoAt"/>). 0: the one-number albedo.</param>
+        public static double EchoSigmaRho(Entity target, double range_m = 0, double beam_sr = 0, double wavelength_nm = 0)
         {
             if (GroundStrike.IsGroundTarget(target))
                 return ColonyEcho.SigmaRho(target, range_m, beam_sr);
-            return target.TryGetDataBlob<SensorProfileDB>(out var profile) ? profile.ReflectionCoefficent : 0;
+            if (!target.TryGetDataBlob<SensorProfileDB>(out var profile))
+                return 0;
+            return wavelength_nm > 0 ? profile.ReflectionCoefficentAt(wavelength_nm) : profile.ReflectionCoefficent;
         }
 
         /// <summary>Absolute position of a ship, or of a colony's planet.</summary>

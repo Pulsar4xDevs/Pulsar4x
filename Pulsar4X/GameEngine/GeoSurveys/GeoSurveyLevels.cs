@@ -321,7 +321,7 @@ public static class GeoSurveyLevels
 
     /// <summary>
     /// True when this faction may found a colony on the body: bodies with a survey
-    /// record need at least L1 recon. Earth (no record, or an on-demand record marked
+    /// record need at least L1 recon, or a passive-sensor scan (<see cref="IsSensorScanned"/>). Earth (no record, or an on-demand record marked
     /// <see cref="GeoSurveyableDB.ReconExempt"/>) is exempt for every faction.
     /// </summary>
     public static bool CanFoundColony(Entity body, int factionId)
@@ -333,8 +333,16 @@ public static class GeoSurveyLevels
         // Earth gets a record on demand (a survey station); that must not impose the gate on later factions.
         if (geo.ReconExempt)
             return true;
-        return HasLevel(geo, factionId, ReconLevel);
+        // The first planet scan by passive sensor (docs/plans/sensor-rework.md) opens a body as the Surface survey does.
+        return HasLevel(geo, factionId, ReconLevel) || IsSensorScanned(geo, factionId);
     }
+
+    /// <summary>
+    /// True when one of the faction's passive sensors has resolved the body to <see cref="Pulsar4X.Sensors.PlanetScan.GateElements"/>
+    /// elements (<see cref="Pulsar4X.Sensors.PlanetScan"/>). Sensor-scanned is the founding half of L1; the large-deposit reveal
+    /// stays with the Surface (or Crust) survey.
+    /// </summary>
+    public static bool IsSensorScanned(GeoSurveyableDB? geo, int factionId) => Pulsar4X.Sensors.PlanetScan.IsScanned(geo, factionId);
 
     /// <summary>
     /// The crust level a faction should be shown for a body. The stored level, raised for start knowledge that never ran a

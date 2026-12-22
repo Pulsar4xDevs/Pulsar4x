@@ -38,7 +38,7 @@ public class ServeyBodyPlanner : IGoalPlanner
 
         if (!ship.HasOrChildHasAbility<GeoSurveyAbilityDB>())
         {
-            plan = PlanResult.Fail("no geo-survey capability");
+            plan = HasPassiveSensor(ship) ? PlanSensorPass(ship, goal) : PlanResult.Fail("no geo-survey capability");
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
@@ -83,6 +83,53 @@ public class ServeyBodyPlanner : IGoalPlanner
         }
 
         return plan;
+    }
+
+    /// <summary>A ship with a passive sensor (not a solar array): it can make the first scan of a body (<see cref="Pulsar4X.Sensors.PlanetScan"/>).</summary>
+    internal static bool HasPassiveSensor(Entity ship)
+    {
+        if (!ship.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var sensors))
+            return false;
+        foreach (var receiver in sensors.InstanceAtributes)
+            if (!receiver.IsEnergyGen)
+                return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The first scan of a body by a ship with no geo-survey scanner (docs/plans/sensor-rework.md): fly to the body and
+    /// let its passive sensors resolve the disc (<see cref="Pulsar4X.Sensors.PlanetScan.GateElements"/>) on their next
+    /// scans. Done once the faction may found a colony there; fails if the ship arrives and still cannot resolve it.
+    /// </summary>
+    PlanResult PlanSensorPass(Entity ship, Goal goal)
+    {
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
+            return PlanResult.Fail("no action queue");
+        if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var body) || !body.HasDataBlob<GeoSurveyableDB>())
+            return PlanResult.Fail("Not a valid target");
+        if (GeoSurveyLevels.CanFoundColony(body, ship.FactionOwnerID))
+            return PlanResult.Done();
+
+        var actionsForGoal = actionQueue.ActionsFor(goal);
+        if (actionsForGoal.Count > 0)
+        {
+            if (actionsForGoal.Exists(a => a.Status == ActionStatus.Failed))
+                return PlanResult.Fail("the move for a sensor pass failed");
+            if (!actionsForGoal.TrueForAll(a => a.Status == ActionStatus.Succeeded))
+                return PlanResult.Continue(new List<EntityAction>());
+            // Arrived: the scan runs on the sensors' own schedule. Wait while the body is inside the gate range.
+            double range = ship.GetDataBlob<PositionDB>().GetDistanceTo_m(body.GetDataBlob<PositionDB>());
+            double gate = 0;
+            foreach (var receiver in ship.GetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>().InstanceAtributes)
+                if (!receiver.IsEnergyGen)
+                    gate = Math.Max(gate, Pulsar4X.Sensors.PlanetScan.GateRange_m(receiver, body));
+            return range <= gate
+                ? PlanResult.Continue(new List<EntityAction>())
+                : PlanResult.Fail("its sensors cannot resolve the body from here");
+        }
+        if (MovePlanner.TryBuildMoveActions(ship, body, out var moveActions, out var moveReason, goal))
+            return PlanResult.Continue(moveActions);
+        return PlanResult.Fail(moveReason);
     }
 
     /// <summary>

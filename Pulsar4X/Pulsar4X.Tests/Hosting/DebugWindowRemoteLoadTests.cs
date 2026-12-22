@@ -74,8 +74,10 @@ namespace Pulsar4X.Tests.Hosting
             public TripPreview PreviewMove(int shipId, int bodyId, MoveOrderOptions? options = null) => throw new NotSupportedException();
             public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
             public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
+            public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
             public ShipMapModel? GetShipModel(int shipId) => null;
             public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
+            public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
             public Task SetTimeControlAsync(TimeControlRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
             public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
             public void Update() { }

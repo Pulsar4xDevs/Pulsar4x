@@ -92,7 +92,7 @@ namespace Pulsar4X.Client.Rendering
             if (target == null || target.Id == missile.Id)
                 return;
 
-            var now = galaxy.Time.GameDateTime;
+            var now = MapDisplayClock.Shared.Now(galaxy.Time);
             _missilePos = missile.AbsolutePositionM(system, now);
             _targetPos = target.AbsolutePositionM(system, now);
 

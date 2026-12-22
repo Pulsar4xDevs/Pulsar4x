@@ -23,9 +23,6 @@ public static class WreckRules
     /// <summary>A hull at or above this integrity can be claimed (spec item 5).</summary>
     public const double ClaimHullIntegrity = 0.6;
 
-    /// <summary>Research a studied foreign part gives: this share of its tech's cost (spec item 6).</summary>
-    public const double ReverseEngineerShare = 0.25;
-
     /// <summary>A dumped cargo crate is removed this many days after it was thrown clear (spec item 5).</summary>
     public const double CrateLifetimeDays = 365;
 

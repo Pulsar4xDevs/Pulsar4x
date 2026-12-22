@@ -97,7 +97,7 @@ public static class PriceIntel
         return new PriceIntelView(colony.Id, true, goods, null);
     }
 
-    static List<Entity> SameBodyPartners(Game game, Entity colony)
+    internal static List<Entity> SameBodyPartners(Game game, Entity colony)
     {
         var partners = new List<Entity>();
         foreach (var other in colony.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())

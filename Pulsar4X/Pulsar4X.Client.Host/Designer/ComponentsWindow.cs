@@ -5,6 +5,7 @@ using Pulsar4X.Client.Interface.Widgets;
 using Pulsar4X.Components;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 using System;
 using System.Collections.Generic;
@@ -21,6 +22,8 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
     private bool _showDesigns = true;
     private string _searchFilter = "";
     private bool _hideObsolete = true;
+    // Prefab audit 1219: list only prefab facilities (freightable crates that pack as drop pods, DropPods.IsPrefab).
+    private bool _prefabOnly;
 
     public static ComponentsWindow GetInstance()
     {
@@ -167,6 +170,11 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                 if(ImGui.Button("Clear##search"))
                     _searchFilter = "";
 
+                ImGui.SameLine();
+                ImGui.Checkbox("Prefab##prefab-only", ref _prefabOnly);
+                if(ImGui.IsItemHovered())
+                    ImGui.SetTooltip("Only prefab facilities: freightable crates that drop by drop pod onto a colony.");
+
                 // Only offered when the faction has an obsolete design, so the window looks as before without one.
                 if(ObsoleteDesignUi.AnyObsolete(factionInfoDB.ComponentDesigns.Values, d => d.IsObsolete))
                 {
@@ -194,6 +202,12 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
                         {
                             templates = templates.Where(id => factionInfoDB.Data.ComponentTemplates[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
                             designs = designs.Where(id => factionInfoDB.ComponentDesigns[id].Name.Contains(_searchFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+                        }
+
+                        if(_prefabOnly)
+                        {
+                            templates = templates.Where(id => DropPods.IsPrefab(factionInfoDB.Data.ComponentTemplates[id])).ToList();
+                            designs = designs.Where(id => DropPods.IsPrefab(factionInfoDB.ComponentDesigns[id])).ToList();
                         }
 
                         if(templates.Count > 0 || designs.Count > 0)

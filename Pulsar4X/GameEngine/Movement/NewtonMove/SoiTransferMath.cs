@@ -121,6 +121,30 @@ internal static class SoiTransferMath
             }
         }
 
+        // The radial offset is a closed-form guess: it leaves out the parent's pull inside the
+        // sphere and the moon's turn during the approach, so the real hyperbola can dip under the
+        // surface. Coast the planned ellipse to the sphere edge and move the offset until the
+        // moon-frame periapsis is the arrival periapsis.
+        double peri = ArrivalPeriapsisOf(window, tgtKE, mu, muTarget, sphere);
+        double bPrev = double.NaN, periPrev = double.NaN;
+        for (int i = 0; i < 8 && double.IsFinite(peri) && Math.Abs(peri - rp) > 0.002 * rp; i++)
+        {
+            double bNext = double.IsFinite(bPrev) && Math.Abs(peri - periPrev) > 1
+                ? b + (rp - peri) * (b - bPrev) / (peri - periPrev)
+                : b * Math.Sqrt(rp / Math.Max(peri, 1));
+            if (!double.IsFinite(bNext) || bNext <= 0
+                || !TryWindow(shipKE, tgtKE, mu, rPark, bNext, now, out var next))
+                break;
+            double periNext = ArrivalPeriapsisOf(next, tgtKE, mu, muTarget, sphere);
+            if (!double.IsFinite(periNext))
+                break;
+            bPrev = b;
+            periPrev = peri;
+            b = bNext;
+            peri = periNext;
+            window = next;
+        }
+
         double soi = sphere;
         if (soi <= 0 || window.Miss > soi * SphereAimFraction)
             return Refuse("no launch window into the target sphere");
@@ -157,8 +181,9 @@ internal static class SoiTransferMath
 
         // One lunar orbit is enough: the excess direction barely moves in two hours.
         // Leaving the sphere tens of thousands of kilometres from the moon pulls the
-        // Earth periapsis down, so raise the aim until the predicted periapsis is
-        // clear of the planet.
+        // Earth periapsis down, so the aim is raised until the predicted periapsis is
+        // clear of the planet, then narrowed between an aim that falls short and one
+        // that clears it, so the arrival lands just above the asked orbit.
         double period = 2 * Math.PI / nShip;
         double floorRp = rEarth;
         double aim = floorRp;
@@ -169,7 +194,12 @@ internal static class SoiTransferMath
         bool found = false;
         bool any = false;
         double chosenDv = 0;
-        for (int lift = 0; lift < 6; lift++)
+        double chosenRp = double.NegativeInfinity;
+        double lowAim = double.NaN;
+        double lowRp = 0;
+        double highAim = double.NaN;
+        double highRp = 0;
+        for (int step = 0; step < 16; step++)
         {
             found = false;
             bestDv = double.PositiveInfinity;
@@ -229,21 +259,65 @@ internal static class SoiTransferMath
 
             if (!found)
                 break;
-            chosen = best;
-            chosenDv = bestDv;
-            any = true;
             double predicted = EarthPeriapsis(moonKE, muEarth, muMoon, soi, best.DepartAt, best.ShipPos, best.DepartVel);
-            if (!double.IsFinite(predicted) || predicted >= floorRp || aim > 8.0 * floorRp)
+            if (!double.IsFinite(predicted))
+            {
+                // A window with no readable arrival is kept only when nothing else turned up.
+                if (!any)
+                {
+                    chosen = best;
+                    chosenDv = bestDv;
+                    any = true;
+                }
                 break;
-            double scale = predicted > 1 ? floorRp / predicted : 1.5;
-            aim *= Math.Max(1.2, scale);
+            }
+
+            // Keep the lowest arrival at or above the floor. Until one exists, keep the highest.
+            bool clear = predicted >= floorRp;
+            bool chosenClear = chosenRp >= floorRp;
+            if (!any || (clear && (!chosenClear || predicted < chosenRp)) || (!clear && !chosenClear && predicted > chosenRp))
+            {
+                chosen = best;
+                chosenDv = bestDv;
+                chosenRp = predicted;
+                any = true;
+            }
+
+            if (clear)
+            {
+                // Close enough above the floor, or the first aim already clears it: keep it.
+                if (predicted <= 1.03 * floorRp || double.IsNaN(lowAim))
+                    break;
+                highAim = aim;
+                highRp = predicted;
+            }
+            else
+            {
+                lowAim = aim;
+                lowRp = predicted;
+            }
+
+            if (double.IsNaN(highAim))
+            {
+                if (aim > 8.0 * floorRp)
+                    break;
+                double scale = predicted > 1 ? floorRp / predicted : 1.5;
+                aim *= Math.Max(1.2, scale);
+                continue;
+            }
+
+            // Interpolate toward a periapsis just above the floor, kept off the bracket ends.
+            double span = highAim - lowAim;
+            if (span < 1e-4 * floorRp)
+                break;
+            double f = highRp > lowRp ? (1.01 * floorRp - lowRp) / (highRp - lowRp) : 0.5;
+            aim = lowAim + span * Math.Clamp(f, 0.1, 0.9);
         }
 
         if (!any)
             return Refuse("no launch window into the target sphere");
 
-        // The burn the processor will charge is the flat velocity difference of the
-        // two element sets. The 3D length is the real burn; the fuel test follows the processor.
+        // The burn the processor will charge: the 3D velocity difference of the two element sets.
         var endKE = OrbitalMath.KeplerFromPositionAndVelocity(
             muMoon, chosen.ShipPos, chosen.DepartVel, chosen.DepartAt);
         double charged = ProcessorDv(shipKE, endKE, chosen.DepartAt);
@@ -653,6 +727,50 @@ internal static class SoiTransferMath
         return double.IsFinite(window.VInf) && double.IsFinite(window.Miss);
     }
 
+    /// <summary>
+    /// Periapsis about the moon of the window's transfer ellipse: coast it in the parent's frame
+    /// until it enters the moon's sphere, then read the moon-frame conic there. NaN when the
+    /// ellipse does not enter the sphere within one and a half transfer times.
+    /// </summary>
+    static double ArrivalPeriapsisOf(Window window, KeplerElements tgtKE, double mu, double muTarget, double soi)
+    {
+        var transfer = OrbitalMath.KeplerFromPositionAndVelocity(mu, window.ShipPos, window.DepartVel, window.DepartAt);
+        if (!double.IsFinite(transfer.SemiMajorAxis) || !(window.TTrans > 0))
+            return double.NaN;
+
+        double Gap(double t) => (At3(transfer, window.DepartAt.AddSeconds(t)).pos
+            - At3(tgtKE, window.DepartAt.AddSeconds(t)).pos).Length();
+
+        double step = Math.Max(60, window.TTrans / 2000);
+        double lo = 0, hi = double.NaN;
+        for (double t = step; t <= window.TTrans * 1.5; t += step)
+        {
+            if (Gap(t) < soi)
+            {
+                hi = t;
+                break;
+            }
+            lo = t;
+        }
+        if (double.IsNaN(hi))
+            return double.NaN;
+        for (int i = 0; i < 40; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Gap(mid) < soi)
+                hi = mid;
+            else
+                lo = mid;
+        }
+
+        var at = window.DepartAt.AddSeconds(hi);
+        var ship = At3(transfer, at);
+        var moon = At3(tgtKE, at);
+        var rel = OrbitalMath.KeplerFromPositionAndVelocity(muTarget, ship.pos - moon.pos, ship.vel - moon.vel, at);
+        double peri = rel.SemiMajorAxis * (1.0 - rel.Eccentricity);
+        return double.IsFinite(peri) && peri > 0 ? peri : double.NaN;
+    }
+
     static double AimingOffset(double muParent, double muTarget, double rPark, double rMoon, double rp)
     {
         double a = (rPark + rMoon) / 2.0;
@@ -694,29 +812,22 @@ internal static class SoiTransferMath
 
     /// <summary>
     /// Position and velocity in the parent frame, inclination included.
-    /// <see cref="At"/> drops the velocity's out-of-plane part. The fuel burn uses that
-    /// flat difference, but a sphere exit adds the real velocity.
+    /// <see cref="At"/> drops the velocity's out-of-plane part; a sphere exit adds the real velocity.
     /// </summary>
     static (Vector3 pos, Vector3 vel) At3(KeplerElements ke, DateTime t)
     {
-        Vector3 pos = OrbitalMath.GetPosition(ke, t);
-        double seconds = (t - ke.Epoch).TotalSeconds;
-        double ta = OrbitalMath.TrueAnomalyFromTime(
-            ke.StandardGravParameter, ke.SemiMajorAxis, ke.Eccentricity, ke.MeanAnomalyAtEpoch, seconds);
-        Vector3 vel = OrbitalMath.ParentLocalVeclocityVector(
-            ke.StandardGravParameter, pos, ke.SemiMajorAxis, ke.Eccentricity,
-            ta, ke.AoP, ke.Inclination, ke.LoAN);
-        return (pos, vel);
+        var state = OrbitalMath.GetStateVectors3D(ke, t);
+        return (state.position, state.velocity);
     }
 
     /// <summary>What <c>NewtonSimpleProcessor</c> will charge for a burn between these elements.</summary>
     static double ProcessorDv(KeplerElements start, KeplerElements end, DateTime at)
     {
-        var a = OrbitalMath.GetStateVectors(start, at);
-        var b = OrbitalMath.GetStateVectors(end, at);
+        var a = OrbitalMath.GetStateVectors3D(start, at);
+        var b = OrbitalMath.GetStateVectors3D(end, at);
         if (!double.IsFinite(a.velocity.X) || !double.IsFinite(b.velocity.X))
             return double.NaN;
-        return ((Vector3)b.velocity - (Vector3)a.velocity).Length();
+        return (b.velocity - a.velocity).Length();
     }
 
     static Plan Refuse(string reason) => new Plan { Kind = Kind.Refused, Reason = reason };

@@ -23,7 +23,7 @@ namespace Pulsar4X.Damage
         public static DamageReplay ReplayOf(ReplayModel3D model) =>
             new(Array.Empty<ReplayMoment>(), Array.Empty<ReplayKeyframe>(), Array.Empty<ReplayFrame>(), Array.Empty<ReplayTrack>()) { Model = model };
 
-        /// <summary>The design's model, each hull station an ellipse of <paramref name="segments"/> sides.</summary>
+        /// <summary>The design's model, each hull station its section (<see cref="HullSection"/>) drawn with <paramref name="segments"/> sides.</summary>
         public static ReplayModel3D From(ShipScene scene, int segments = Segments)
         {
             var vertices = new List<Vec3d>();
@@ -166,9 +166,16 @@ namespace Pulsar4X.Damage
             foreach (double x in new[] { Math.Max(min.X, st[0].XM), (min.X + max.X) / 2, Math.Min(max.X, st[^1].XM) })
                 foreach (double z in new[] { min.Z, max.Z })
                 {
+                    if (hull.Mould is { Count: > 0 })
+                    {
+                        // A moulded hull (lateral moulding): its section there as drawn, on the part's side.
+                        skin = Math.Min(skin, HullSection.SideReach(HullSection.Ring(hull, x), z, side));
+                        continue;
+                    }
                     var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, x);
                     double f = hh > 1e-9 ? z / hh : 1;
-                    skin = Math.Min(skin, f >= 1 || f <= -1 ? 0 : hw * Math.Sqrt(1 - f * f) * Math.Cos(Math.PI / Segments));
+                    double across = hull.Section == HullSectionShape.Oval ? Math.Sqrt(1 - f * f) * Math.Cos(Math.PI / Segments) : HullSection.Across(hull, f, 1);
+                    skin = Math.Min(skin, f >= 1 || f <= -1 ? 0 : hw * Math.Max(0, across));
                 }
             double from = skin - PlateSinkM;
             if (inner <= skin)
@@ -203,7 +210,8 @@ namespace Pulsar4X.Damage
                 return result;
             var first = rods[0].Solid;
             double ax = first.AxisM.X, ay = first.AxisM.Y, alen = Math.Sqrt(ax * ax + ay * ay);
-            if (alen < 1e-9)
+            // A ring's spoke (ShipSupports, ship designer 1222b) runs out of the plan, up or down to its member: no truss round it.
+            if (alen < 1e-9 || Math.Abs(first.AxisM.Z) > 1e-6)
                 return result;
             (ax, ay) = (ax / alen, ay / alen);
             double ux = -ay, uy = ax;
@@ -261,7 +269,7 @@ namespace Pulsar4X.Damage
         };
 
         /// <summary>
-        /// An ellipse at each station, joined to the next by quads (two triangles), and a fan at each end. Each ring has
+        /// The section at each station (<see cref="HullSection"/>: an ellipse, or the style's blocky or chamfered shape), joined to the next by quads (two triangles), and a fan at each end. Each ring has
         /// <paramref name="segments"/> even sides, and a corner more at each edge of each opening (<see cref="HullBody3D.Openings"/>:
         /// a bay door through the armour, job bay-doors-1218), so the skin is left out cleanly over the door, between those edges and
         /// over its span, round the oval section.
@@ -271,7 +279,9 @@ namespace Pulsar4X.Damage
             var stations = hull.Stations;
             double minX = stations[0].XM, lengthM = Math.Max(stations[^1].XM - minX, 1e-9);
             double mm = thicknessM * 1000;
-            var angles = Enumerable.Range(0, segments).Select(k => 2 * Math.PI * k / segments).ToList();
+            // A moulded hull (lateral moulding) is drawn at its mould's own angles.
+            int sides = HullSection.Sides(hull, segments);
+            var angles = Enumerable.Range(0, sides).Select(k => 2 * Math.PI * k / sides).ToList();
             var cuts = Cuts(hull);
             foreach (var cut in cuts)
             {
@@ -283,11 +293,14 @@ namespace Pulsar4X.Damage
                 if (angles[k] - angles[k - 1] < 1e-6)
                     angles.RemoveAt(k);
             int n = angles.Count;
-            int Ring(HullStation s)
+            int Ring(int station)
             {
                 int first = vertices.Count;
                 foreach (double a in angles)
-                    vertices.Add(new Vec3d(s.XM, s.HalfWidthM * Math.Cos(a), s.HalfHeightM * Math.Sin(a)));
+                {
+                    var (y, z) = HullSection.Point(hull, station, a);
+                    vertices.Add(new Vec3d(stations[station].XM, y, z));
+                }
                 return first;
             }
             void Tri(int a, int b, int c, string zone)
@@ -313,10 +326,10 @@ namespace Pulsar4X.Damage
                 return z > 0.7 ? "Dorsal" : z < -0.7 ? "Ventral" : "Broadside";
             }
 
-            int previous = Ring(stations[0]);
+            int previous = Ring(0);
             for (int i = 1; i < stations.Count; i++)
             {
-                int ring = Ring(stations[i]);
+                int ring = Ring(i);
                 double x0 = stations[i - 1].XM, x1 = stations[i].XM, x = (x0 + x1) / 2;
                 for (int k = 0; k < n; k++)
                 {
@@ -412,7 +425,8 @@ namespace Pulsar4X.Damage
                 {
                     var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, x);
                     double sw = Math.Max(0, hw - inset), sh = Math.Max(0, hh - inset);
-                    return new Vec3d(x, sw * Math.Cos(angle), sh * Math.Sin(angle));
+                    var (u, v) = HullSection.Unit(hull, angle);
+                    return new Vec3d(x, sw * u, sh * v);
                 }
                 // The pieces bottom to top: (lower z, upper z, hinged at the top).
                 var pieces = new List<(double Za, double Zb, bool TopHinge)>();
@@ -482,7 +496,7 @@ namespace Pulsar4X.Damage
 
         /// <summary>
         /// Each opening of the hull (<see cref="HullBody3D.Openings"/>) as its span along the ship and the angles round the section
-        /// (as the loft's rings run: Y = half-width × cos, Z = half-height × sin) between its lower and upper edge, through its side;
+        /// (as the loft's rings run, <see cref="HullSection.Unit(HullBody3D, double)"/>) between its lower and upper edge, through its side;
         /// the section's size at the opening's middle sets the angles.
         /// </summary>
         internal static List<(double MinX, double MaxX, double From, double To)> Cuts(HullBody3D hull)
@@ -500,7 +514,7 @@ namespace Pulsar4X.Damage
             var (hw, hh) = ShipSceneBuilder.HullHalvesAt(hull, (o.MinXM + o.MaxXM) / 2);
             if (!(hw > 1e-9) || !(hh > 1e-9) || !(o.MaxXM > o.MinXM))
                 return null;
-            double lower = Math.Atan2(o.Lower.Y / hh, o.Lower.X / hw), upper = Math.Atan2(o.Upper.Y / hh, o.Upper.X / hw);
+            double lower = HullSection.AngleOf(hull, o.Lower.X / hw, o.Lower.Y / hh), upper = HullSection.AngleOf(hull, o.Upper.X / hw, o.Upper.Y / hh);
             // To port the opening runs up from its lower edge through 0; to starboard down from its upper edge through π.
             double from = o.Side > 0 ? lower : upper, to = o.Side > 0 ? upper : lower;
             double span = Turn(to - from);

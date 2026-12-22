@@ -19,6 +19,7 @@ public class OfferStockPlan : IGoalPlanner
 
     public PlanResult Plan(Entity managedEntity, Goal goal, DateTime atDateTime)
     {
+        using var roleScope = Pulsar4X.Modding.CoreRoles.BeginLookupScope();
         var notes = new List<string>();
         var actions = new List<EntityAction>();
 
@@ -200,7 +201,7 @@ public class OfferStockPlan : IGoalPlanner
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var store in storage.TypeStores.Values)
         {
-            foreach (var cargo in store.GetCargoables().Values)
+            foreach (var cargo in store.Cargoables.Values)
             {
                 if (string.IsNullOrEmpty(cargo.UniqueID) || !seen.Add(cargo.UniqueID))
                     continue;

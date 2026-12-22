@@ -112,12 +112,19 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
     public PriceIntelView GetPriceIntel(PlayerSession session, int colonyId)
         => Reply<PriceIntelView>(Request(WireOp.PriceIntel, new ColonyBody(colonyId))) ?? PriceIntelView.Locked(colonyId, "No reply from server.");
 
+    public ProfitHintsView GetProfitHints(PlayerSession session, int colonyId)
+        => Reply<ProfitHintsView>(Request(WireOp.ProfitHints, new ColonyBody(colonyId))) ?? ProfitHintsView.Locked(colonyId, "No reply from server.");
+
     public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         => Reply<ShipMapModel>(Request(WireOp.ShipModel, new ShipBody(shipId)));
 
     public TransferWindowTable PreviewTransferWindows(PlayerSession session, string systemId, int? originBodyId = null)
         => Reply<TransferWindowTable>(Request(WireOp.TransferWindows, new TransferBody(systemId, originBodyId)))
            ?? TransferWindowTable.None(systemId ?? "", originBodyId ?? -1, "No reply from server.");
+
+    public DeltaVMapView PreviewDeltaVMap(PlayerSession session, string systemId)
+        => Reply<DeltaVMapView>(Request(WireOp.DeltaVMap, new SystemBody(systemId)))
+           ?? DeltaVMapView.None(systemId ?? "", "No reply from server.");
 
     /// <summary>The faction's designer data (projected on the server; see <see cref="DesignDataSnapshot"/>). Null if refused.</summary>
     public DesignDataSnapshot? GetDesignDataSnapshot(PlayerSession session)

@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using GameEngine.Engine.Orders;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.Industry;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// ADA-352: a colony's Spaceport burns its launch fuel for the cargo it moves between the ground and orbit, by the rocket equation at
+/// the fuel's exhaust velocity: the climb and the Hohmann up; down, only the deorbit burn where the air brakes (Earth), a powered
+/// landing where there is none (Luna). The fuel is picked for the colony (the Production tab's command) and its pads follow.
+/// </summary>
+[TestFixture]
+public class SpaceportFuelTests
+{
+    Game _game = null!;
+    ModDataStore _store = null!;
+    Entity _faction = null!;
+    StarSystem _sol = null!;
+
+    static readonly TestCargoItem Iron = new() { ID = 9301, UniqueID = "port-iron", Name = "Iron", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0.001 };
+
+    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+
+    ICargoable Fuel(string id) => (Data.CargoGoods.GetAny(id) ?? Data.LockedCargoGoods.GetAny(id))!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        _store = new ModDataStore();
+        new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
+        new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
+        _game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
+        _game.Settings.EnforceSingleThread = true;
+        _faction = FactionFactory.CreateBasicFaction(_game, "Port", "PRT", 0);
+        _faction.FactionOwnerID = _faction.Id;
+        StarSystemFactory.LoadFromBlueprint(_game, _store.Systems["system-sol"]);
+        _sol = _game.Systems.Single(s => s.ID == "system-sol");
+    }
+
+    /// <summary>A colony on <paramref name="bodyName"/> with a Spaceport (55 kg/s to 14 km/s) and <paramref name="fuelKg"/> of each launch fuel, and a ship 300 km up.</summary>
+    (Entity colony, Entity ship) ColonyAndShip(string bodyName, double fuelKg)
+    {
+        var body = NameLookup.GetFirstEntityWithName(_sol, bodyName);
+        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+
+        var ground = new CargoStorageDB("general-storage", 1e6);
+        ground.TypeStores.Add("fuel-storage", new TypeStore(1e7));
+        ground.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        var colony = Entity.Create();
+        _sol.AddEntity(colony, new BaseDataBlob[]
+        {
+            new ColonyInfoDB(new Dictionary<int, long>(), body), ground, new PositionDB(new Vector3(radius, 0, 0), body),
+            new NameDB(bodyName + " Port"), new ComponentInstancesDB(), new MassVolumeDB(), new ActionQueueDB(),
+        });
+        colony.FactionOwnerID = _faction.Id;
+        foreach (var id in LaunchComplexAtb.AllowedLaunchFuels)
+            if (fuelKg > 0)
+                CargoTransferProcessor.AddRemoveCargoMass(colony, Fuel(id), fuelKg);
+
+        var hold = new CargoStorageDB("general-storage", 1e6);
+        hold.SetTransferBays(new List<(double, double)> { (0.001, 1.0) });
+        var ship = Entity.Create();
+        _sol.AddEntity(ship, new BaseDataBlob[]
+        {
+            hold, new PositionDB(new Vector3(radius + 300_000, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),
+            new ActionQueueDB(),
+        });
+        ship.FactionOwnerID = _faction.Id;
+        return (colony, ship);
+    }
+
+    double FuelKg(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetMassStored(Fuel(id), false);
+
+    /// <summary>Moves <paramref name="units"/> of iron from <paramref name="from"/> to <paramref name="to"/> through the processor on both ends.</summary>
+    static void Transfer(Entity from, Entity to, long units, int seconds)
+    {
+        var data = new CargoTransferDataDB(from, to, new List<(ICargoable, long)> { (Iron, -units) });
+        var ends = new[] { from, to };
+        foreach (var end in ends)
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        var processor = new CargoTransferProcessor();
+        for (int t = 0; t < seconds; t += 60)
+            foreach (var end in ends)
+                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
+    }
+
+    [Test]
+    public void FuelPerKg_IsTheRocketEquation()
+    {
+        Assert.That(SpaceportFuel.FuelPerKg(0, 3510), Is.EqualTo(0));
+        Assert.That(SpaceportFuel.FuelPerKg(3510 * Math.Log(2), 3510), Is.EqualTo(1).Within(1e-9), "a mass ratio of 2: a kg of fuel a kg");
+        Assert.That(SpaceportFuel.FuelPerKg(9400, 3510), Is.EqualTo(Math.Exp(9400 / 3510.0) - 1).Within(1e-9));
+        Assert.That(SpaceportFuel.FuelPerKg(9400, 4462), Is.LessThan(SpaceportFuel.FuelPerKg(9400, 3510)), "hydrolox burns less than RP-1");
+    }
+
+    [Test]
+    public void ExhaustVelocity_ComesFromTheFuelsMaterial()
+    {
+        var (colony, _) = ColonyAndShip("Earth", 0);
+        Assert.That(SpaceportFuel.ExhaustVelocity_mps(colony, "rp-1"), Is.EqualTo(3510));
+        Assert.That(SpaceportFuel.ExhaustVelocity_mps(colony, "methalox"), Is.EqualTo(3615));
+        Assert.That(SpaceportFuel.ExhaustVelocity_mps(colony, "hydrolox"), Is.EqualTo(4462));
+    }
+
+    [Test]
+    public void LowOrbitLegs_EarthAerobrakesDown_LunaLandsPowered()
+    {
+        var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
+        var luna = NameLookup.GetFirstEntityWithName(_sol, "Luna");
+        var (earthUp, earthDown) = SpaceportFuel.LowOrbitDv_mps(earth);
+        var (lunaUp, lunaDown) = SpaceportFuel.LowOrbitDv_mps(luna);
+        Assert.That(earthUp, Is.InRange(9000, 11000), "the climb through the air and the Hohmann to low orbit");
+        Assert.That(earthDown, Is.LessThan(500), "only the deorbit burn: the air brakes the rest");
+        Assert.That(SpaceportFuel.LandingDv_mps(earth), Is.EqualTo(0));
+        Assert.That(lunaUp, Is.InRange(1500, 2500));
+        Assert.That(lunaDown, Is.EqualTo(lunaUp).Within(1e-6), "no air: a powered landing, the climb backwards");
+    }
+
+    [Test]
+    public void LiftingCargoOffEarth_BurnsLaunchFuel_ByTheRocketEquation()
+    {
+        var (earth, ship) = ColonyAndShip("Earth", 1e6);
+        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        double rp1 = FuelKg(earth, "rp-1"), methalox = FuelKg(earth, "methalox");
+
+        Transfer(earth, ship, 1000, 3600);
+
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(1000), "the iron went up");
+        var leg = SurfaceLaunch.LegOf(earth, ship);
+        double expected = 1000 * SpaceportFuel.FuelPerKg(SpaceportFuel.UpDv_mps(leg), 3510);
+        Assert.That(expected, Is.GreaterThan(10_000), "over ten kg of RP-1 a kg off Earth");
+        Assert.That(rp1 - FuelKg(earth, "rp-1"), Is.EqualTo(expected).Within(1), "RP-1, the colony's default launch fuel, paid for the climb");
+        Assert.That(FuelKg(earth, "methalox"), Is.EqualTo(methalox), "no other fuel");
+    }
+
+    [Test]
+    public void WithoutLaunchFuel_CargoWaitsOnTheGround_AndGoesWhenFuelComes()
+    {
+        var (earth, ship) = ColonyAndShip("Earth", 0);
+        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 100);
+        Transfer(earth, ship, 100, 3600);
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(0), "nothing to burn: nothing goes up");
+
+        CargoTransferProcessor.AddRemoveCargoMass(earth, Fuel("rp-1"), 1e5);
+        var processor = new CargoTransferProcessor();
+        for (int t = 0; t < 600; t += 60)
+            foreach (var end in new[] { earth, ship })
+                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(100));
+    }
+
+    [Test]
+    public void LandingOnEarth_IsCheap_LandingOnLuna_PaysAPoweredLanding()
+    {
+        var (earth, earthShip) = ColonyAndShip("Earth", 1e6);
+        earthShip.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        double before = FuelKg(earth, "rp-1");
+        Transfer(earthShip, earth, 1000, 3600);
+        Assert.That(earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(1000));
+        var earthLeg = SurfaceLaunch.LegOf(earthShip, earth);
+        double earthBurn = before - FuelKg(earth, "rp-1");
+        Assert.That(earthBurn, Is.EqualTo(1000 * SpaceportFuel.FuelPerKg(earthLeg.DeorbitDv_mps, 3510)).Within(1), "the deorbit burn only");
+        Assert.That(earthBurn, Is.LessThan(100), "aerobraking: under a tenth of a kg a kg");
+
+        var (luna, lunaShip) = ColonyAndShip("Luna", 1e6);
+        lunaShip.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        before = FuelKg(luna, "rp-1");
+        Transfer(lunaShip, luna, 1000, 3600);
+        var lunaLeg = SurfaceLaunch.LegOf(lunaShip, luna);
+        double lunaBurn = before - FuelKg(luna, "rp-1");
+        Assert.That(lunaBurn, Is.EqualTo(1000 * SpaceportFuel.FuelPerKg(lunaLeg.Dv_mps, 3510)).Within(1), "a powered landing");
+        Assert.That(lunaBurn, Is.GreaterThan(10 * earthBurn));
+    }
+
+    [Test]
+    public void TheProductionTabsCommand_PicksTheFuel_ForCargoAndPads()
+    {
+        var (earth, ship) = ColonyAndShip("Earth", 1e6);
+        var pad = new LaunchPad { MaxTonnage = 100_000, LaunchFuelId = "rp-1" };
+        earth.SetDataBlob(new LaunchComplexDB("pad", pad));
+        Assert.That(SpaceportFuel.FuelIdOf(earth), Is.EqualTo("rp-1"), "the pad's design fuel until one is picked");
+
+        var translator = new CommandTranslator(_game);
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportFuelCommand(earth.Id, "ntp")).Accepted, Is.False, "not a launch fuel");
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportFuelCommand(earth.Id, "hydrolox")).Accepted, Is.True);
+        Assert.That(SpaceportFuel.FuelIdOf(earth), Is.EqualTo("hydrolox"));
+        Assert.That(pad.LaunchFuel, Is.EqualTo("hydrolox"), "the pads follow");
+
+        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        double rp1 = FuelKg(earth, "rp-1"), hydrolox = FuelKg(earth, "hydrolox");
+        Transfer(earth, ship, 1000, 3600);
+        var leg = SurfaceLaunch.LegOf(earth, ship);
+        Assert.That(FuelKg(earth, "rp-1"), Is.EqualTo(rp1));
+        Assert.That(hydrolox - FuelKg(earth, "hydrolox"), Is.EqualTo(1000 * SpaceportFuel.FuelPerKg(leg.Dv_mps, 4462)).Within(1));
+
+        earth.SetDataBlob(new IndustryAbilityDB(new Dictionary<string, IndustryAbilityDB.ProductionLine>()));
+        var view = new GameProjector(_game).ProjectEntity(earth, _faction.Id).GetView<IndustryView>();
+        Assert.That(view?.SpaceportFuel, Is.Not.Null);
+        Assert.That(view!.SpaceportFuel!.FuelId, Is.EqualTo("hydrolox"));
+        Assert.That(view.SpaceportFuel.Aerobraking, Is.True);
+        Assert.That(view.SpaceportFuel.Options.Select(o => o.FuelId), Is.EquivalentTo(LaunchComplexAtb.AllowedLaunchFuels));
+    }
+}

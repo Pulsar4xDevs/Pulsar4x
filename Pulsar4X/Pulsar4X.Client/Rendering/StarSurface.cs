@@ -181,6 +181,7 @@ namespace Pulsar4X.Client.Rendering
             if (e.Texture == IntPtr.Zero && e.Loaded)
             {
                 e.Texture = SDL.CreateTextureFromSurface(renderer, e.Surface);
+                SdlTextureTracker.TrackCreate(e.Texture, "StarSurface");
                 var s = System.Runtime.InteropServices.Marshal.PtrToStructure<SDL.Surface>(e.Surface);
                 e.Width = s.Width;
                 SDL.DestroySurface(e.Surface);
@@ -200,6 +201,7 @@ namespace Pulsar4X.Client.Rendering
         static unsafe IntPtr Create(IntPtr renderer, byte[] pixels, int width, int height)
         {
             var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, width, height);
+            SdlTextureTracker.TrackCreate(texture, "StarSurface", width, height);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)

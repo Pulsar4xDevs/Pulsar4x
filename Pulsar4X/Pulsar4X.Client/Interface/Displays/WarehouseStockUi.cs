@@ -25,6 +25,12 @@ public readonly record struct WarehouseStockRow(
     public long? MaxAllowedMin { get; init; }
     /// <summary>Mass of one unit in kg; exactly 1 means the figures are kilograms (compact kg/t/kt labels).</summary>
     public long MassPerUnitKg { get; init; }
+    /// <summary>Prefab audit 1219: a prefab facility crate (packs as drop pods); the warehouse's Prefab filter keeps these.</summary>
+    public bool IsPrefab { get; init; }
+    /// <summary>One of the five colony population needs; the warehouse's Colony Needs filter keeps these.</summary>
+    public bool IsColonyNeed { get; init; }
+    /// <summary>Units the colony made of it last calendar month, as the industry head reports it (0 when none or no head).</summary>
+    public long ProducedLastMonth { get; init; }
 }
 
 /// <summary>
@@ -41,7 +47,23 @@ public static class WarehouseStockUi
     public const string AutoPricingOffHint =
         "Auto-pricing is off without a market head. Auto-priced listings are withdrawn; only prices you set stay listed.";
 
+    public const string ProducedHiddenHint =
+        "An industry head would also report what the colony produced of each item last month.";
+    public const string ProducedTooltip =
+        "Reported by the industry head: units the colony's industry finished in the previous calendar month.";
+
     public static bool ShowMin(bool industrySeatFilled) => industrySeatFilled;
+
+    /// <summary>The note under the Make hint when the industry seat is empty; null when it is filled.</summary>
+    public static string? ProducedHint(bool industrySeatFilled)
+        => industrySeatFilled ? null : ProducedHiddenHint;
+
+    /// <summary>
+    /// The row's "Produced last month" figure: only with the industry head seated, and only for an item the colony
+    /// made (nothing is shown for 0, so goods it never makes stay uncluttered).
+    /// </summary>
+    public static string? ProducedLastMonthText(bool industrySeatFilled, long produced)
+        => industrySeatFilled && produced > 0 ? "Produced last month: " + produced.ToString("N0") : null;
 
     public static bool ShowMax(bool marketSeatFilled) => marketSeatFilled;
 
@@ -128,6 +150,7 @@ public static class WarehouseStockUi
                     ItemKind = kind ?? "",
                     TypeName = "",
                     IsRecyclable = rule.IsRecyclable,
+                    IsColonyNeed = rule.IsColonyNeed,
                     ListingState = rule.ListingState,
                     AdminSet = rule.AdminSet,
                     MaxAllowedMin = rule.MaxAllowedMin,
@@ -145,7 +168,8 @@ public static class WarehouseStockUi
                     if (byId.TryGetValue(id, out var existing))
                     {
                         if (string.IsNullOrEmpty(existing.TypeName) && typeName.Length > 0)
-                            byId[id] = existing with { TypeName = typeName };
+                            existing = existing with { TypeName = typeName };
+                        byId[id] = existing with { IsPrefab = existing.IsPrefab || item.IsPrefab, IsColonyNeed = existing.IsColonyNeed || item.IsColonyNeed };
                         continue;
                     }
                     byId[id] = new WarehouseStockRow(id, item.Name, null, null, item.Units, 0, false)
@@ -154,6 +178,8 @@ public static class WarehouseStockUi
                         TypeName = typeName,
                         IsRecyclable = WarehouseRangeUi.CanRecycle(item.ItemKind),
                         MassPerUnitKg = (long)Math.Round(item.MassPerUnitKg),
+                        IsPrefab = item.IsPrefab,
+                        IsColonyNeed = item.IsColonyNeed,
                     };
                 }
             }
@@ -171,7 +197,14 @@ public static class WarehouseStockUi
             }
         }
 
-        var rows = new List<WarehouseStockRow>(byId.Values);
+        var rows = new List<WarehouseStockRow>(byId.Count);
+        foreach (var row in byId.Values)
+        {
+            if (storage != null && storage.ProducedLastMonth.TryGetValue(row.CargoId, out long produced))
+                rows.Add(row with { ProducedLastMonth = produced });
+            else
+                rows.Add(row);
+        }
         rows.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
         return rows;
     }

@@ -101,26 +101,34 @@ public class SaveRoundTripTests
     {
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
-        var colony = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Single();
+        // Earth's Spaceport pads (one per Spaceport launch pad).
+        var colony = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.LaunchComplexDB>()
+            .First(c => c.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().LaunchQueue.Count > 0);
         int colonyId = colony.Id;
-        colony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values.Single().LaunchFuelId = "methalox";
+        var pads = colony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads;
+        Assert.That(pads.Count, Is.EqualTo(4), "the default Spaceport's 4 launch pads");
+        foreach (var pad in pads.Values)
+            pad.LaunchFuelId = "methalox";
 
         string json = Game.Save(game);
         Assert.That(json, Does.Contain("\"LaunchFuelId\""));
+        Assert.That(json, Does.Contain("\"PadCount\""), "the Spaceport design's pad count is saved");
         var loaded = Game.Load(json);
         var loadedColony = SolEntity(loaded, colonyId);
-        Assert.That(loadedColony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values.Single().LaunchFuel, Is.EqualTo("methalox"));
+        var loadedPads = loadedColony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads;
+        Assert.That(loadedPads.Keys, Is.EquivalentTo(pads.Keys));
+        Assert.That(loadedPads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("methalox"));
 
-        // A save from before the launch fuel choice has no LaunchFuelId on pads or designs.
+        // A save with no LaunchFuelId on pads or designs falls back to RP-1.
         string old = System.Text.RegularExpressions.Regex.Replace(json, @",\s*""LaunchFuelId""\s*:\s*(""[^""]*""|null)", "");
         Assert.That(old, Does.Not.Contain("LaunchFuelId"));
         var oldLoaded = Game.Load(old);
-        var oldPad = SolEntity(oldLoaded, colonyId).GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values.Single();
-        Assert.That(oldPad.LaunchFuelId, Is.Null);
-        Assert.That(oldPad.LaunchFuel, Is.EqualTo(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel));
+        var oldPads = SolEntity(oldLoaded, colonyId).GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values;
+        Assert.That(oldPads.Select(p => p.LaunchFuelId), Is.All.Null);
+        Assert.That(oldPads.Select(p => p.LaunchFuel), Is.All.EqualTo(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel));
         Assert.That(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel, Is.EqualTo("rp-1"));
         var faction = oldLoaded.Factions[oldLoaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
-        if (faction.ComponentDesigns.TryGetValue("default-design-launch-complex", out var design))
+        if (faction.ComponentDesigns.TryGetValue("default-design-spaceport", out var design))
             Assert.That(design.GetAttribute<Pulsar4X.Ships.LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
     }
 

@@ -22,6 +22,8 @@ namespace Pulsar4X.Extensions
             if (bodyEntity.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
                 bodyPressureAtm = atmosphere.Pressure;
 
+            double bodyTemperatureC = TemperatureToleranceAtb.BodyTemperature(bodyEntity);
+
             long popSupportValue = 0;
             foreach (var design in infrustructureDesigns)
             {
@@ -31,6 +33,10 @@ namespace Pulsar4X.Extensions
 
                 if (design.TryGetAttribute<PressureToleranceAtb>(out var pressTol)
                     && !pressTol.SupportsBodyPressure(bodyPressureAtm))
+                    continue;
+
+                if (design.TryGetAttribute<TemperatureToleranceAtb>(out var tempTol)
+                    && !tempTol.SupportsBodyTemperature(bodyTemperatureC))
                     continue;
 
                 var componentCapacity = design.GetAttribute<PopulationSupportAtbDB>().PopulationCapacity;

@@ -186,6 +186,25 @@ public class SpaceportShuttlebayTests
         Assert.That(prefab.TransferRange_ms, Is.LessThan(SurfaceLaunch.LaunchDv_mps(Body(sol, "Earth"))));
     }
 
+    [Test]
+    public void PrefabSpaceport_TransferRange_IsAWholeNumber()
+    {
+        var designer = Designer("planetary-spaceport-crate");
+        var range = designer.ComponentDesignProperties["Transfer Range"];
+        Assert.That(range.GuiHint, Is.EqualTo(GuiHint.GuiSelectionMaxMinInt));
+        Assert.That(range.Value, Is.EqualTo(7000));
+        Assert.That(Design("planetary-spaceport-crate").GetAttribute<CargoTransferAtb>().TransferRange_ms, Is.EqualTo(7000));
+
+        // The designer's slider and typed input both go through SetValueFromInput.
+        range.SetValueFromInput(7342.61);
+        Assert.That(range.Value, Is.EqualTo(7343));
+        Assert.That(designer.GetAttribute<CargoTransferAtb>().TransferRange_ms, Is.EqualTo(7343));
+        Assert.That(designer.CreateDesign(_faction).GetAttribute<CargoTransferAtb>().TransferRange_ms, Is.EqualTo(7343));
+
+        // A design file with a fractional range loads as a whole number too.
+        Assert.That(Design("planetary-spaceport-crate", ("Transfer Range", 7342.4)).GetAttribute<CargoTransferAtb>().TransferRange_ms, Is.EqualTo(7342));
+    }
+
     // ---- ground to orbit ----
 
     StarSystem? _sol;

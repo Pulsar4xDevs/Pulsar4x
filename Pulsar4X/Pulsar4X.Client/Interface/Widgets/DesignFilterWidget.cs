@@ -52,6 +52,16 @@ public sealed class DesignFilterWidget
         return categories;
     }
 
+    /// <summary>
+    /// Prefab audit 1219: the category of genuine prefab facilities (freightable crates that pack as drop pods), listed beside their
+    /// mount categories. Set from the engine's flag, not the name, so a site-built "Farm" is never in it.
+    /// </summary>
+    public const string Prefab = "Prefab";
+
+    /// <summary><paramref name="categories"/>, plus <see cref="Prefab"/> when <paramref name="isPrefab"/>.</summary>
+    public static IReadOnlyList<string> WithPrefab(IReadOnlyList<string> categories, bool isPrefab)
+        => isPrefab ? categories.Append(Prefab).ToList() : categories;
+
     /// <summary>Categories for an industry-line constructible (ship design, material, or component).</summary>
     public static IReadOnlyList<string> ConstructibleCategories(ConstructibleItemView item)
     {
@@ -59,11 +69,15 @@ public sealed class DesignFilterWidget
             return new[] { "Ship Design" };
         if (item.IsMaterial)
             return new[] { "Material" };
-        return MountCategories(item.MountFlags);
+        return WithPrefab(MountCategories(item.MountFlags), item.IsPrefab);
     }
 
+    /// <summary>Categories for a component template: its mount categories, and <see cref="Prefab"/> for a prefab template.</summary>
+    public static IReadOnlyList<string> TemplateCategories(ComponentTemplateSummary template)
+        => WithPrefab(MountCategories(template.MountFlags), template.IsPrefab);
+
     public static DesignFilterEntry DescribeTemplate(ComponentTemplateSummary template)
-        => new(template.Name, MountCategories(template.MountFlags), template.ComponentType, template.Description);
+        => new(template.Name, TemplateCategories(template), template.ComponentType, template.Description);
 
     public static DesignFilterEntry DescribeConstructible(ConstructibleItemView item)
         => new(item.Name, ConstructibleCategories(item), item.ComponentType,

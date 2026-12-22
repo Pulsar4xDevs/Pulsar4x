@@ -407,24 +407,37 @@ namespace Pulsar4X.Ships
             return perCrew * CrewTech.LifeSupportFactor(ship);
         }
 
-        /// <summary>Life support the crew aboard need now, kW. 0 without crew tracking.</summary>
+        /// <summary>People in transit in the ship's passenger store (Passenger Quarters), not counted in the crew aboard.</summary>
+        public static long PassengersAboard(Entity ship)
+        {
+            if (ship == null || !ship.TryGetDataBlob<CargoStorageDB>(out var cargo)
+                || !cargo.TypeStores.TryGetValue(SpeciesCargo.CargoType, out var store))
+                return 0;
+            long people = 0;
+            foreach (var (_, units) in store.CurrentStoreInUnits)
+                people += Math.Max(0, units);
+            return people;
+        }
+
+        /// <summary>Life support the crew and passengers aboard need now, kW. 0 without crew tracking.</summary>
         public static double LifeSupportNeed(Entity ship)
-            => ship.TryGetDataBlob<ShipCrewDB>(out var db) ? db.Aboard * KWPerCrew(ship) : 0;
+            => ship.TryGetDataBlob<ShipCrewDB>(out var db) ? (db.Aboard + PassengersAboard(ship)) * KWPerCrew(ship) : 0;
 
         /// <summary>Life support booked into the ship's must-run demand, kW (0 for a ship with no plant).</summary>
         public static double LifeSupport(Entity ship)
             => ship != null && ship.TryGetDataBlob<ShipCrewDB>(out var db) ? db.LifeSupport_kW : 0;
 
         /// <summary>
-        /// Books the crew's life support into the plant's must-run demand: aboard × kW per crew. Called whenever
-        /// crew aboard change and when the life-support tech levels up. A ship with no plant books nothing.
+        /// Books the life support of everyone aboard into the plant's must-run demand: (crew aboard + passengers) × kW per crew.
+        /// Called whenever crew aboard change, when passengers board or leave (CargoMath, cargo transfers) and when the
+        /// life-support tech levels up. A ship with no plant books nothing.
         /// </summary>
         public static void RefreshLifeSupport(Entity ship)
         {
             if (ship == null || !ship.TryGetDataBlob<ShipCrewDB>(out var db)
                 || !ship.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var energy) || ship.Manager == null)
                 return;
-            double target = db.Aboard * KWPerCrew(ship);
+            double target = (db.Aboard + PassengersAboard(ship)) * KWPerCrew(ship);
             double delta = target - db.LifeSupport_kW;
             if (Math.Abs(delta) < 1e-12)
                 return;

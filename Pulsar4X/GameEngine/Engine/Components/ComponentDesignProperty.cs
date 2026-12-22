@@ -241,6 +241,9 @@ namespace Pulsar4X.Components
                 else if (input > MaxValue)
                     input = MaxValue;
             }
+            // A whole-number slider stores a whole number, whoever sets it.
+            if (GuiHint == GuiHint.GuiSelectionMaxMinInt)
+                input = Math.Round(input, MidpointRounding.AwayFromZero);
             // One of a linked pair becomes the input: it stops following its partner (the stale dependency
             // would make the two formulas update each other forever) and the partner follows it.
             ComponentDesignProperty? partner = null;

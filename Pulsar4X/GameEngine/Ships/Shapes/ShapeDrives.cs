@@ -64,7 +64,20 @@ namespace Pulsar4X.Ships.Shapes
         }
 
         public static bool HasDrives(ComponentShapeSpec spec)
-            => spec.Zones.Any(z => z.DriveW != null || z.DriveH != null || z.DriveThickness != null);
+            => spec.Envelope.AspectProperty != null || spec.Zones.Any(z => z.DriveW != null || z.DriveH != null || z.DriveThickness != null);
+
+        /// <summary>
+        /// The envelope aspect <paramref name="spec"/> takes for the property values in <paramref name="lookup"/>: its
+        /// <see cref="ShapeEnvelope.AspectProperty"/>'s value held to its bounds, or the written aspect when it has none or the value
+        /// is missing or not a positive number.
+        /// </summary>
+        public static double AspectOf(ComponentShapeSpec spec, Func<string, double?>? lookup)
+        {
+            var envelope = spec.Envelope;
+            if (envelope.AspectProperty == null || lookup?.Invoke(envelope.AspectProperty) is not double value || !(value > 0) || !double.IsFinite(value))
+                return envelope.Aspect;
+            return Math.Clamp(value, Math.Min(envelope.AspectMin, envelope.AspectMax), Math.Max(envelope.AspectMin, envelope.AspectMax));
+        }
 
         /// <summary>The drive's multiplier for a property value; 1 when the value is not a finite number.</summary>
         public static double Multiplier(ShapeDrive drive, double value)
@@ -108,6 +121,8 @@ namespace Pulsar4X.Ships.Shapes
             var copy = ComponentShapeEditorLogic.DeepCopy(spec);
             if (lookup != null)
                 ApplyDrives(copy, lookup);
+            copy.Envelope.Aspect = AspectOf(spec, lookup);
+            copy.Envelope.AspectProperty = null;
             foreach (var zone in copy.Zones)
             {
                 zone.DriveW = null;

@@ -29,6 +29,7 @@ public static class EntityActionProgress
             GeoSurveyOrder geo => geo.TryGetProgress(),
             JPSurveyOrder jp => jp.TryGetProgress(),
             LowThrustTransferAction low => low.TryGetProgress(now),
+            SoiTransferAction soi => soi.TryGetProgress(now),
             NewtonSimpleAction simple => simple.TryGetProgress(),
             NewtonThrustAction thrust => BurnTimeProgress(thrust, now),
             CirculariseAction circularise => circularise.TryGetProgress(),

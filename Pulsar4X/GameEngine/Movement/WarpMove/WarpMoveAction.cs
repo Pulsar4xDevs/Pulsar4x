@@ -222,10 +222,10 @@ namespace Pulsar4X.Movement
                         orderEntity, targetEntity, departureState.vel);
                     (Vector3 pos, DateTime eti) targetIntercept  = WarpMath.GetInterceptPosition(orderEntity, targetEntity, transitStartDatetime, lowOrbitPos);
                     var lowOrbit = OrbitMath.KeplerCircularFromPosition(sgp, lowOrbitPos, targetIntercept.eti);
-                    var lowOrbitState = OrbitMath.GetStateVectors(lowOrbit, targetIntercept.eti);
+                    var lowOrbitState = OrbitMath.GetStateVectors3D(lowOrbit, targetIntercept.eti);
                     var targetEntityOrbitDb = targetEntity.GetDataBlob<OrbitDB>();
                     Vector3 insertionVector = OrbitProcessor.GetOrbitalInsertionVector(departureState.vel, targetEntityOrbitDb, targetIntercept.eti);
-                    var deltaV = insertionVector - (Vector3)lowOrbitState.velocity;
+                    var deltaV = insertionVector - lowOrbitState.velocity;
 
                     cmd.EndpointRelitivePosition = lowOrbitPos;
                     cmd.EndpointTargetOrbit = lowOrbit;

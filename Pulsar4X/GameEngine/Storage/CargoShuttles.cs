@@ -84,6 +84,7 @@ public static class CargoShuttles
     /// <summary>
     /// Shuttlebay rework 1219: where a visiting shuttle unloads, ship frame: outside each cargo hold's hatch (an opening of the scene's
     /// hull that is not a shuttlebay's door) and beside each fuel tank (a store of the fuel type), on both sides, at the hull's face.
+    /// A fuel point's <see cref="DockingPoint.HullY"/> is its refuelling node on the skin.
     /// </summary>
     public static IReadOnlyList<DockingPoint> DockingPointsOf(ShipDesign design, Pulsar4X.Damage.Abstractions.ShipScene scene, Pulsar4X.Modding.ModDataStore data)
     {
@@ -109,11 +110,23 @@ public static class CargoShuttles
                     var placement = layout.Find(ShipFactory.SlotIdFor(design.Components, row, n));
                     if (placement == null)
                         continue;
-                    double x = placement.RectM.Centre.X;
-                    var (hw, _) = Pulsar4X.Damage.ShipSceneBuilder.HullHalvesAt(hull, x);
-                    double y = Math.Max(hw, Math.Max(Math.Abs(placement.RectM.MinY), Math.Abs(placement.RectM.MaxY)));
+                    // Refuelling job: the refuelling node sits on the hull's skin as drawn beside the tank, at the tank's height (at the
+                    // hull's middle height when the skin does not reach the tank's), or on the tank's face where it stands out.
+                    double x = Math.Clamp(placement.RectM.Centre.X, hull.Stations[0].XM, hull.Stations[^1].XM);
+                    var ring = Pulsar4X.Damage.HullSection.Ring(hull, x);
+                    double tankY = Math.Max(Math.Abs(placement.RectM.MinY), Math.Abs(placement.RectM.MaxY));
                     foreach (int side in new[] { 1, -1 })
-                        points.Add(new DockingPoint(x, side * (y + DockStandOffM), placement.ZM, side, true));
+                    {
+                        double z = placement.ZM;
+                        double skin = Pulsar4X.Damage.HullSection.SideReach(ring, z, side);
+                        if (!(skin > 0))
+                        {
+                            z = 0;
+                            skin = Pulsar4X.Damage.HullSection.SideReach(ring, z, side);
+                        }
+                        double y = Math.Max(skin, tankY);
+                        points.Add(new DockingPoint(x, side * (y + DockStandOffM), z, side, true) { HullY = side * y });
+                    }
                 }
             }
         }

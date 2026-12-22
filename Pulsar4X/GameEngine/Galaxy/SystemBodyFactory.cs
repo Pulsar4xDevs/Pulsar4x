@@ -149,7 +149,8 @@ namespace Pulsar4X.Galaxy
                 break;
             }
 
-            systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, orbitDB);
+            // A moon is as far from the sun as its planet: use the planet's orbit, not the moon's orbit around it.
+            systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, SolarOrbit(sun, parentBody, orbitDB));
 
             // Calculate day length from orbital period if not provided in the blueprint.
             if (systemBodyInfoDB.LengthOfDay == TimeSpan.Zero)
@@ -375,7 +376,8 @@ namespace Pulsar4X.Galaxy
                 break;
             }
 
-            systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, orbitDB);
+            // A moon is as far from the sun as its planet: use the planet's orbit, not the moon's orbit around it.
+            systemBodyInfoDB.BaseTemperature = (float)SystemBodyFactory.CalculateBaseTemperatureOfBody(sun, SolarOrbit(sun, parentBody, orbitDB));
 
             // Calculate day length from orbital period if not provided in the JSON data.
             if (systemBodyInfoDB.LengthOfDay == TimeSpan.Zero)
@@ -1460,6 +1462,39 @@ namespace Pulsar4X.Galaxy
             double averageDistanceFromStar = orbit.SemiMajorAxis * (1 + Math.Pow(orbit.Eccentricity, 2) / 2);
             return CalculateBaseTemperatureOfBody(star, starInfoDB, averageDistanceFromStar);
 
+        }
+
+        /// <summary>
+        /// The orbit around the star of a body whose own orbit is <paramref name="orbit"/> around <paramref name="orbitParent"/>:
+        /// that orbit for a planet, the planet's orbit for a moon, and the planet's for a moon of a moon.
+        /// </summary>
+        public static OrbitDB SolarOrbit(Entity star, Entity? orbitParent, OrbitDB orbit)
+        {
+            var parent = orbitParent;
+            while (parent != null && parent.Id != star.Id && !parent.HasDataBlob<StarInfoDB>()
+                && parent.TryGetDataBlob<OrbitDB>(out var parentOrbit))
+            {
+                orbit = parentOrbit;
+                parent = parentOrbit.Parent;
+            }
+            return orbit;
+        }
+
+        /// <summary>
+        /// Recomputes a body's base temperature from its distance to the star at the top of its orbits (a moon uses its
+        /// planet's orbit). False, and nothing changed, for a body with no orbit or no star above it.
+        /// </summary>
+        public static bool RecalculateBaseTemperature(Entity body)
+        {
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info) || !body.TryGetDataBlob<OrbitDB>(out var orbit))
+                return false;
+            var star = orbit.Parent;
+            while (star != null && !star.HasDataBlob<StarInfoDB>())
+                star = star.TryGetDataBlob<OrbitDB>(out var up) ? up.Parent : null;
+            if (star == null)
+                return false;
+            info.BaseTemperature = (float)CalculateBaseTemperatureOfBody(star, SolarOrbit(star, orbit.Parent, orbit));
+            return true;
         }
 
         /// <summary>

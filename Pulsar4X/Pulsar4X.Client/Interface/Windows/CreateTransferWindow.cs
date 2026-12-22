@@ -26,6 +26,10 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
     // Cargo drop pods 1219: the "Pack in drop pods" box, for goods loaded from a colony onto a ship.
     private bool _packInDropPods;
 
+    // Move goods cargo picker 1220: each side's search, category and in-stock filter over its store lists.
+    private readonly CargoPickFilter _leftFilter = new();
+    private readonly CargoPickFilter _rightFilter = new();
+
     /// <summary>The drop pods' colour: a warm orange, the colour of their reentry trail.</summary>
     internal static readonly Vector4 DropPodColour = new(1.0f, 0.62f, 0.25f, 1f);
 
@@ -358,14 +362,15 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             ImGui.SetTooltip("Pack the goods loaded from " + GetName(from) + " into expendable drop pods.\n"
                 + $"Packed cargo can be dropped from low orbit one way down onto a colony with no Spaceport (parachutes in air,\n"
                 + "retro-rockets on low-gravity airless worlds), where it unpacks into the colony's stores.\n"
-                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent for its shell, in mass and in hold space.");
+                + $"Each {DropPodPacking.KgPerPod:0} kg drop pod adds about {DropPodPacking.ShellShare * 100:0} per cent mass for its shell; in the hold\n"
+                + $"the goods take {DropPodPacking.PackingVoidShare * 100:0} per cent more room for padding, plus the shells' own.");
         if (!_packInDropPods)
             return;
         var (lines, goodsKg, pods, shellKg, others) = SelectedPacking(from, to, selected);
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
             ImGui.TextWrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass and hold space). "
+                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass, and more hold space for padding and shells). "
                 + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
         else
             ImGui.TextWrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
@@ -456,22 +461,54 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         if (entity is null)
             return;
 
-        DisplayStorageList(entity, isLeft ? _leftSelected : _rightSelected);
+        DisplayStorageList(entity, isLeft ? _leftSelected : _rightSelected, isLeft ? _leftFilter : _rightFilter);
     }
 
-    private void DisplayStorageList(EntitySnapshot entity, Dictionary<int, long> selected)
+    /// <summary>Move goods cargo picker 1220: the search box, category combo and "In stock only" box over a store list.</summary>
+    private static void DisplayFilterBar(CargoPickFilter filter, CargoStorageView storage)
+    {
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##transfer-search", "Search cargo...", ref filter.Search, 64);
+        var categories = MoveGoodsCargoUi.Categories(MoveGoodsCargoUi.Rows(storage));
+        string shown = string.IsNullOrEmpty(filter.Category) ? MoveGoodsCargoUi.AllCategories : filter.Category;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.5f);
+        if(ImGui.BeginCombo("##transfer-category", shown))
+        {
+            foreach(var category in categories)
+            {
+                if(ImGui.Selectable(category, string.Equals(category, shown, System.StringComparison.OrdinalIgnoreCase)))
+                    filter.Category = category == MoveGoodsCargoUi.AllCategories ? "" : category;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.Checkbox("In stock only", ref filter.InStockOnly);
+        ImGui.Separator();
+    }
+
+    private void DisplayStorageList(EntitySnapshot entity, Dictionary<int, long> selected, CargoPickFilter filter)
     {
         if(entity.GetView<CargoStorageView>() is not { } storage)
             return;
 
+        DisplayFilterBar(filter, storage);
+        bool any = false;
         foreach(var store in storage.Stores)
         {
+            // Move goods cargo picker 1220: only the lines the filter keeps; a store with none left is not shown.
+            // Lines already picked stay in the "Items to Transfer" list whatever the filter.
+            var items = store.Items
+                .Where(item => MoveGoodsCargoUi.Matches(MoveGoodsCargoUi.RowOf(item, store.TypeId, store.TypeName), filter))
+                .ToList();
+            if(items.Count == 0)
+                continue;
+            any = true;
             string header = store.TypeName + " Storage";
             if(ImGui.CollapsingHeader(header + "###" + store.TypeId, ImGuiTreeNodeFlags.DefaultOpen))
             {
                 var contentSize = ImGui.GetContentRegionAvail();
 
-                foreach(var item in store.Items)
+                foreach(var item in items)
                 {
                     if(ImGui.SmallButton("+###add" + item.Id))
                     {
@@ -508,6 +545,8 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
                 }
             }
         }
+        if(!any)
+            ImGui.TextDisabled(storage.Stores.Count == 0 ? "No cargo." : "Nothing matches the filter.");
     }
 
     private void DisplayTradeList(Dictionary<int, long> selected, EntitySnapshot entity)

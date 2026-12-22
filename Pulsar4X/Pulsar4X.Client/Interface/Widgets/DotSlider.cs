@@ -90,6 +90,25 @@ public static class DotSlider
         return true;
     }
 
+    /// <summary>
+    /// A float slider on a log scale, value = min * (max/min)^t, where a drag snaps to the nearest
+    /// nice number in log space (1, 2, 2.5, 5 times a power of ten; with wholeNumbers only whole ones,
+    /// 1, 2, 5, 10, 20, 25 ...), and the track ends give min and max (see
+    /// <see cref="DotSliderMath.LadderDrag"/>). A min of 0 or less, or a max not above min, gives a
+    /// linear track that only clamps. Ctrl-click typing is as in <see cref="SliderFloat"/> and is
+    /// not snapped.
+    /// </summary>
+    public static bool SliderFloatLadder(string label, ref float v, float min, float max, bool wholeNumbers, string format = "%.3f", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
+    {
+        double value = v;
+        Draw(label, ref value, min, max, format, flags, isInt: false, ladderWholeNumbers: wholeNumbers);
+        float next = (float)value;
+        if (next == v)
+            return false;
+        v = next;
+        return true;
+    }
+
     /// <summary>The ImGui.SliderScalar(Double) form. ImGui's default double format is "%f".</summary>
     public static bool SliderDouble(string label, ref double v, double min, double max, string format = "%f", ImGuiSliderFlags flags = ImGuiSliderFlags.None)
     {
@@ -113,8 +132,12 @@ public static class DotSlider
         _nextGapTooltip = tooltip;
     }
 
-    /// <summary>A null <paramref name="logStep"/> is the plain linear slider.</summary>
-    static void Draw(string label, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, double? logStep = null)
+    /// <summary>
+    /// A null <paramref name="logStep"/> and <paramref name="ladderWholeNumbers"/> is the plain linear
+    /// slider; a logStep is a log track snapped to the step, a ladderWholeNumbers a log track snapped
+    /// to nice numbers.
+    /// </summary>
+    static void Draw(string label, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, double? logStep = null, bool? ladderWholeNumbers = null)
     {
         double gapMin = _nextGapMin, gapMax = _nextGapMax;
         string? gapTooltip = _nextGapTooltip;
@@ -130,7 +153,7 @@ public static class DotSlider
         if (_editId != 0 && _editId == id)
             DrawEditor(label, ref value, min, max, flags, isInt, width);
         else
-            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep, gapMin, gapMax, gapTooltip);
+            DrawTrack(label, id, ref value, min, max, format, flags, isInt, width, height, logStep, ladderWholeNumbers, gapMin, gapMax, gapTooltip);
 
         if (visible.Length > 0)
         {
@@ -141,7 +164,7 @@ public static class DotSlider
     }
 
     static void DrawTrack(string label, uint id, ref double value, double min, double max, string format, ImGuiSliderFlags flags, bool isInt, float width, float height, double? logStep,
-        double gapMin, double gapMax, string? gapTooltip)
+        bool? ladderWholeNumbers, double gapMin, double gapMax, string? gapTooltip)
     {
         var io = ImGui.GetIO();
         var origin = ImGui.GetCursorScreenPos();
@@ -166,6 +189,10 @@ public static class DotSlider
             _editText = DotSliderMath.EditText(value, format, isInt);
             _editFocus = true;
             _editFrames = 0;
+        }
+        else if (active && _editId != id && ladderWholeNumbers != null)
+        {
+            value = DotSliderMath.LadderDrag(io.MousePos.X, min, max, ladderWholeNumbers.Value, trackLeft, trackWidth);
         }
         else if (active && _editId != id && logStep != null && !isInt)
         {
@@ -193,7 +220,8 @@ public static class DotSlider
         // GetColorU32 applies the style alpha, so a slider inside BeginDisabled draws faded.
         var draw = ImGui.GetWindowDrawList();
         float trackY = origin.Y + height * 0.5f;
-        float dotX = logStep != null
+        bool logTrack = logStep != null || ladderWholeNumbers != null;
+        float dotX = logTrack
             ? DotSliderMath.LogValueToPx(value, min, max, trackLeft, trackWidth)
             : DotSliderMath.ValueToPx(value, min, max, trackLeft, trackWidth);
         draw.AddRectFilled(
@@ -209,10 +237,10 @@ public static class DotSlider
         }
         if (gapMax > gapMin && gapMax > min && gapMin < max)
         {
-            float gapLeft = logStep != null
+            float gapLeft = logTrack
                 ? DotSliderMath.LogValueToPx(Math.Max(gapMin, min), min, max, trackLeft, trackWidth)
                 : DotSliderMath.ValueToPx(Math.Max(gapMin, min), min, max, trackLeft, trackWidth);
-            float gapRight = logStep != null
+            float gapRight = logTrack
                 ? DotSliderMath.LogValueToPx(Math.Min(gapMax, max), min, max, trackLeft, trackWidth)
                 : DotSliderMath.ValueToPx(Math.Min(gapMax, max), min, max, trackLeft, trackWidth);
             var gapTopLeft = new Vector2(gapLeft, trackY - trackHeight * 0.5f - 2f);

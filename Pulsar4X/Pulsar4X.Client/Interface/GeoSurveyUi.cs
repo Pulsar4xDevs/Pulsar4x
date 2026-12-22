@@ -85,8 +85,28 @@ namespace Pulsar4X.Client
         /// <summary>Mineral info is shown from Surface on.</summary>
         public static bool ShowMinerals(GeoSurveyView? view) => HasRecon(view);
 
-        /// <summary>A colony can be founded from Surface on.</summary>
-        public static bool CanFoundColony(GeoSurveyView? view) => HasRecon(view);
+        /// <summary>A colony can be founded from Surface on, or once the faction's passive sensors have scanned the body.</summary>
+        public static bool CanFoundColony(GeoSurveyView? view) => HasRecon(view) || (view?.SensorScanned ?? false);
+
+        /// <summary>Resolution elements a first sensor scan needs across a body's disc (the engine's PlanetScan.GateElements).</summary>
+        public const double SensorGateElements = 100;
+
+        /// <summary>
+        /// The first-scan line (docs/plans/sensor-rework.md): "Sensor-scanned: body type, …" once done, else
+        /// "Needs a sensor scan: best n = 12 of 100 resolution elements, quality 80 %" so the player knows how close a
+        /// ship with a passive sensor must come. Empty for a body that cannot be surveyed.
+        /// </summary>
+        public static string SensorScanText(GeoSurveyView? view)
+        {
+            if (view == null)
+                return "";
+            if (view.SensorScanned)
+                return "Sensor-scanned" + (view.SensorKnown.Length > 0 ? ": " + view.SensorKnown : "");
+            string best = view.SensorElements > 0
+                ? string.Format(CultureInfo.InvariantCulture, "best n = {0:0.#} of {1:0} resolution elements, quality {2:0} %", view.SensorElements, SensorGateElements, view.SensorQuality * 100)
+                : "no sensor has resolved it yet";
+            return "Needs a sensor scan: " + best + ". Bring a ship with a passive sensor close enough to resolve its disc.";
+        }
 
         // ---- ship orders ---------------------------------------------------------------
 
@@ -184,6 +204,8 @@ namespace Pulsar4X.Client
                 "Geological survey: " + LevelName(EffectiveLevel(view)),
                 "Best survey scanner you can field: " + LevelName(ShipCap(view)) + (ShipCap(view) >= CrustLevel ? " (needs a Crust Surveyor)" : " (Surface Surveyor)"),
             };
+            if (EffectiveLevel(view) < ReconLevel)
+                lines.Add(SensorScanText(view));
             foreach (var row in LayerRows(view))
                 lines.Add(row.Name + ": " + row.State);
             if (IsCappedBelowCrust(view))

@@ -109,15 +109,16 @@ public static class BootstrapPicker
             .ToList();
     }
 
-    /// <summary>The destination's planet as the infrastructure check sees it.</summary>
-    public sealed record BootstrapClimate(string PlanetName, double GravityMetresPerSec2, double PressureAtm);
+    /// <summary>The destination's planet as the infrastructure check sees it. A NaN temperature is unknown and not checked.</summary>
+    public sealed record BootstrapClimate(string PlanetName, double GravityMetresPerSec2, double PressureAtm,
+        double TemperatureC = double.NaN);
 
     /// <summary>One infrastructure design the source holds a crate of, and its window.</summary>
     public sealed record InfrastructureOption(string DesignId, string Name, InfrastructureWindow Window);
 
     /// <summary>
-    /// The destination colony's planet: gravity from its body and pressure from its atmosphere (none is 0).
-    /// Null when the colony or its planet is not known yet.
+    /// The destination colony's planet: gravity from its body, pressure from its atmosphere (none is 0), and temperature
+    /// from the atmosphere's surface, else the body's base temperature. Null when the colony or its planet is not known yet.
     /// </summary>
     public static BootstrapClimate? ClimateOf(EntitySnapshot? colony, Func<int, EntitySnapshot?> find)
     {
@@ -126,7 +127,9 @@ public static class BootstrapPicker
         var body = planet.GetView<BodyView>();
         if (body == null)
             return null;
-        return new BootstrapClimate(planet.GetView<NameView>()?.Name ?? "", body.GravityMetresPerSec2, planet.GetView<AtmosphereView>()?.PressureAtm ?? 0);
+        var air = planet.GetView<AtmosphereView>();
+        return new BootstrapClimate(planet.GetView<NameView>()?.Name ?? "", body.GravityMetresPerSec2, air?.PressureAtm ?? 0,
+            air?.SurfaceTemperatureC ?? body.SurfaceTemperatureC);
     }
 
     /// <summary>
@@ -158,7 +161,7 @@ public static class BootstrapPicker
         IReadOnlyList<InfrastructureOption> atSource, BootstrapClimate climate)
     {
         var ranked = InfrastructureFit.Rank(
-            atSource.Select(o => (o.DesignId, o.Window)), climate.GravityMetresPerSec2, climate.PressureAtm);
+            atSource.Select(o => (o.DesignId, o.Window)), climate.GravityMetresPerSec2, climate.PressureAtm, climate.TemperatureC);
         return ranked.Select(id => atSource.First(o => o.DesignId == id)).ToList();
     }
 

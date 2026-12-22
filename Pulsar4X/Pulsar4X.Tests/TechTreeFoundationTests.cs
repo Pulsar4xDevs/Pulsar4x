@@ -121,7 +121,8 @@ public class TechTreeFoundationTests
             "tech-academy-larger-classes", "tech-construction-automation", "tech-factory-max-size", "tech-industrial-energy-efficiency", "tech-composite-materials",
             "tech-mining-production", "tech-shipyard-slip-max-size");
         Under("tech-life-sciences", "tech-life-support-efficiency", "tech-infra-pressure-max-extension", "tech-infra-gravity-range",
-            "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension");
+            "tech-infra-pressure-range", "tech-infra-gravity-max-extension", "tech-infra-gravity-min-extension",
+            "tech-infra-temperature-range", "tech-infra-temperature-min-extension", "tech-infra-temperature-max-extension");
         Under("tech-electromagnetic-sensors", "tech-antenna-sensitivity", "tech-antenna-efficiency", "tech-antenna-bandwidth", "tech-geo-surveyor",
             "tech-detector-uv", "tech-detector-ingaas", "tech-detector-radio", "tech-coherent-processing");
         // The infrared detectors are a chain up to Bolometers (1 mm); radio branches off Electromagnetic Sensors, and

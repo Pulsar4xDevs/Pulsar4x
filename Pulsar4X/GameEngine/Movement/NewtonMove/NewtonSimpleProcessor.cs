@@ -74,9 +74,9 @@ public class NewtonSimpleProcessor : IHotloopProcessor
 
         if (db.FuelTotal < 0)
         {
-            var startState = OrbitalMath.GetStateVectors(db.StartTrajectory, db.ActionOnDateTime);
-            var targetState = OrbitalMath.GetStateVectors(db.TargetTrajectory, db.ActionOnDateTime);
-            double dvTotal = ((Vector3)targetState.velocity - (Vector3)startState.velocity).Length();
+            var startState = OrbitalMath.GetStateVectors3D(db.StartTrajectory, db.ActionOnDateTime);
+            var targetState = OrbitalMath.GetStateVectors3D(db.TargetTrajectory, db.ActionOnDateTime);
+            double dvTotal = (targetState.velocity - startState.velocity).Length();
             if (!double.IsFinite(dvTotal) || dvTotal < 0.01)
             {
                 Complete(db, entity, mass, toDateTime);
@@ -154,10 +154,10 @@ public class NewtonSimpleProcessor : IHotloopProcessor
     static KeplerElements InterpolateOrbit(
         KeplerElements start, KeplerElements target, DateTime nodeTime, double f, double sgp)
     {
-        var a = OrbitalMath.GetStateVectors(start, nodeTime);
-        var b = OrbitalMath.GetStateVectors(target, nodeTime);
+        var a = OrbitalMath.GetStateVectors3D(start, nodeTime);
+        var b = OrbitalMath.GetStateVectors3D(target, nodeTime);
         var r = a.position + f * (b.position - a.position);
-        var v = (Vector3)a.velocity + f * ((Vector3)b.velocity - (Vector3)a.velocity);
+        var v = a.velocity + f * (b.velocity - a.velocity);
         return OrbitMath.KeplerFromPositionAndVelocity(sgp, r, v, nodeTime);
     }
 
@@ -167,15 +167,15 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         {
             if (entity.TryGetDataBlob<OrbitDB>(out var orbit))
             {
-                var os = OrbitMath.GetStateVectors(orbit.GetElements(), atDateTime);
-                return (os.position, (Vector3)os.velocity);
+                var os = OrbitMath.GetStateVectors3D(orbit.GetElements(), atDateTime);
+                return (os.position, os.velocity);
             }
             return (Vector3.Zero, Vector3.Zero);
         }
-        var state = OrbitMath.GetStateVectors(db.CurrentTrajectory, atDateTime);
+        var state = OrbitMath.GetStateVectors3D(db.CurrentTrajectory, atDateTime);
         if (!IsFiniteState(state) && db.ActionOnDateTime != atDateTime)
-            state = OrbitMath.GetStateVectors(db.CurrentTrajectory, db.ActionOnDateTime);
-        return (state.position, (Vector3)state.velocity);
+            state = OrbitMath.GetStateVectors3D(db.CurrentTrajectory, db.ActionOnDateTime);
+        return (state.position, state.velocity);
     }
     public static (Vector3 pos, Vector3 vel) GetAbsoluteState(Entity entity, DateTime atDateTime)
     {
@@ -188,11 +188,11 @@ public class NewtonSimpleProcessor : IHotloopProcessor
         return (pos, vel);
     }
 
-    static bool IsFiniteState((Vector3 position, Vector2 velocity) state)
+    static bool IsFiniteState((Vector3 position, Vector3 velocity) state)
     {
         var r = state.position;
         if (!double.IsFinite(r.X) || !double.IsFinite(r.Y) || !double.IsFinite(r.Z)
-            || !double.IsFinite(state.velocity.X) || !double.IsFinite(state.velocity.Y))
+            || !double.IsFinite(state.velocity.X) || !double.IsFinite(state.velocity.Y) || !double.IsFinite(state.velocity.Z))
             return false;
         double len = r.Length();
         return len >= 1 && len <= 1e14;

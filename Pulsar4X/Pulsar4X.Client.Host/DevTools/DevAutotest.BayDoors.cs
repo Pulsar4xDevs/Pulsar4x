@@ -60,7 +60,7 @@ namespace Pulsar4X.Client
                 design.Recalculate(info);
                 design.GetOrCreateLayout(data);
                 string name = $"{ship.ToLowerInvariant()}-{tag}";
-                var doors = BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).BulkheadGapM);
+                var doors = BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design).ArmorClearanceM);
                 foreach (var d in doors)
                     Log(FormattableString.Invariant($"{name}: door {d.SlotId} {d.ZoneId} x {d.MinX:0.00}..{d.MaxX:0.00} side {d.Side} door {d.DoorY:0.00} armour {d.ArmourY:0.00}"));
                 var scene = ShipSceneBuilder.BuildForDesign(design, data)!;

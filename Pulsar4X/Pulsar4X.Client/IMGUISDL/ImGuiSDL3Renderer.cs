@@ -80,9 +80,11 @@ public class ImGuiSDL3Renderer : IDisposable
                 else
                 {
                     var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.RGBA8888, (IntPtr)pixels, width * 4);
+                    Rendering.SdlTextureTracker.TrackSurfaceCreate(surface, "ImGui", width, height);
                     if (surface != IntPtr.Zero)
                     {
                         var texture = SDL.CreateTextureFromSurface(Renderer, surface);
+                        Rendering.SdlTextureTracker.TrackCreate(texture, "ImGui", width, height);
                         if (texture != IntPtr.Zero)
                         {
                             SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)pixels, width * 4);
@@ -100,6 +102,7 @@ public class ImGuiSDL3Renderer : IDisposable
                         {
                             Console.WriteLine($"ImGuiSDL3Renderer: could not create a {width}x{height} texture: {SDL.GetError()}");
                         }
+                        Rendering.SdlTextureTracker.TrackSurfaceDestroy(surface);
                         SDL.DestroySurface(surface);
                     }
                 }
@@ -356,7 +359,10 @@ public class ImGuiSDL3Renderer : IDisposable
         foreach (var texture in _textures)
         {
             if (texture != IntPtr.Zero)
+            {
+                Rendering.SdlTextureTracker.TrackDestroy(texture);
                 SDL.DestroyTexture(texture);
+            }
         }
         _textures.Clear();
         _fontTexture = IntPtr.Zero;
@@ -366,6 +372,7 @@ public class ImGuiSDL3Renderer : IDisposable
     {
         if (texture == IntPtr.Zero)
             return;
+        Rendering.SdlTextureTracker.TrackDestroy(texture);
         SDL.DestroyTexture(texture);
         _textures.Remove(texture);
         if (_fontTexture == texture)

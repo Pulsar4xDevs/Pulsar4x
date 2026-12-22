@@ -196,7 +196,8 @@ public class FuelTankMergeTests
         });
 
         var inputs = DesignerInputs.Extract(designer);
-        Assert.That(inputs.Select(i => i.PropertyName), Is.EquivalentTo(new[] { "Shell Material", "Tank Radius" }));
+        // Ship designer 1222b: the aspect ratio slider is an input of its own (not part of the volume / radius pair).
+        Assert.That(inputs.Select(i => i.PropertyName), Is.EquivalentTo(new[] { "Shell Material", "Tank Radius", "Tank Aspect Ratio" }));
         Assert.That(inputs.Single(i => i.PropertyName == "Shell Material").StringValue, Is.EqualTo("aluminium"));
 
         var rebuilt = DesignerInputs.Build(data, techs, template, inputs);

@@ -12,7 +12,8 @@ namespace Pulsar4X.Storage;
 /// <summary>
 /// Cargo drop pods 1219: ordinary cargo packed into expendable drop pods while it was loaded onto a ship (the "Pack in drop pods" box of
 /// Create Transfer). One unit is a pack of <see cref="UnitsPerPack"/> units of <see cref="Contents"/> and its share of the pod shell
-/// (<see cref="DropPodPacking"/>): it weighs and fills about a tenth more than the goods. It always rides in the general cargo hold,
+/// (<see cref="DropPodPacking"/>): it weighs about a tenth more than the goods, and takes their hold space plus padding and the
+/// shell's own (<see cref="DropPodPacking.PackVolumeM3"/>), never none. It always rides in the general cargo hold,
 /// whatever hold the goods themselves need (fuel in drop pods is crates, not tankage).
 /// <para>
 /// It goes down like any drop pod (<see cref="DropPods"/>): from low orbit, one way, onto a colony with no Spaceport. Wherever it
@@ -53,7 +54,7 @@ public sealed class PackedCargo : ICargoable
         Contents = contents;
         UnitsPerPack = DropPodPacking.UnitsPerPack(contents.MassPerUnit);
         MassPerUnit = ContentKgPerPack + DropPodPacking.ShellKgPerPack(contents.MassPerUnit);
-        VolumePerUnit = UnitsPerPack * contents.VolumePerUnit * (1 + DropPodPacking.ShellShare);
+        VolumePerUnit = DropPodPacking.PackVolumeM3(contents.MassPerUnit, contents.VolumePerUnit);
         Name = contents.Name + " (packed)";
     }
 

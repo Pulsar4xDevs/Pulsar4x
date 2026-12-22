@@ -53,6 +53,13 @@ namespace Pulsar4X.Client
                                 ImGui.SameLine();
                                 ImGui.TextColored(CreateTransferWindow.DropPodColour, "[Drop pod]");
                             }
+                            if(Pulsar4X.Api.MigrationLabels.IsColonists(item))
+                            {
+                                ImGui.SameLine();
+                                ImGui.TextDisabled(Pulsar4X.Api.MigrationLabels.Badge);
+                                if(ImGui.IsItemHovered())
+                                    ImGui.SetTooltip(Pulsar4X.Api.MigrationLabels.CargoDescription);
+                            }
                             if(item.ShowInstall && !readOnly)
                             {
                                 AddContextMenu(item, holderId, storage.InstallColonyIds, uiState);

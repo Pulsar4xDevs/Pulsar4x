@@ -101,6 +101,8 @@ namespace Pulsar4X.Client
             {
                 case "ContactGained":
                 case "DoomAsteroidDetected":
+                case "BeingPainted":
+                case "SensorScanCompleted":
                     return LogCategory.Detections;
                 case "MissileShotDown":
                     return LogCategory.PointDefence;

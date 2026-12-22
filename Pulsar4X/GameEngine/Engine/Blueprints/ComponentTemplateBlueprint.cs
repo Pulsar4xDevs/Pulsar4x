@@ -29,6 +29,10 @@ namespace Pulsar4X.Blueprints
         /// <summary>Optional parametric shape for the damage engine; null uses <see cref="Pulsar4X.Ships.Shapes.ComponentShapes.Default"/>.</summary>
         public Pulsar4X.Ships.Shapes.ComponentShapeSpec? Shape { get; set; }
 
+        /// <summary>Optional main-thruster sound for an engine template (the client synthesizes it); null uses
+        /// <see cref="Pulsar4X.Api.ThrusterSoundProfile.Default"/>, and a field left out of the block keeps its default.</summary>
+        public Pulsar4X.Api.ThrusterSoundProfile? ThrusterSound { get; set; }
+
         /// <summary>
         /// Inputs this template no longer has and nothing replaced (e.g. the missile launcher's old "Max Mass").
         /// Design JSON that still sets one loads without it.

@@ -222,9 +222,9 @@
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime)'",
+          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double apertureArea_m2)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Antenna Size'))",
           "AttributeType": "Pulsar4X.Sensors.SensorReceiverAtb"
         }
       ]
@@ -504,9 +504,9 @@
         },
         {
           "Name": "DatablobArguments",
-          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double torchPower_W, double beamSolidAngle_sr, double processingGain)'",
+          "DescriptionFormula": "'(double peakWaveLength, double bandwidth, double bestSensitivity, double worstSensitivity, double resolution, double scanTime, double torchPower_W, double beamSolidAngle_sr, double processingGain, double apertureArea_m2)'",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Torch Power') * 1000, PropertyValue('Beam Solid Angle'), PropertyValue('Processing Gain'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Detection Wavelength'), PropertyValue('Detection Bandwidth'), PropertyValue('Sensitivity at Ideal Wavelength'), PropertyValue('Sensitivity at Worst Wavelength'), PropertyValue('Resolution'), PropertyValue('Scan Time'), PropertyValue('Torch Power') * 1000, PropertyValue('Beam Solid Angle'), PropertyValue('Processing Gain'), PropertyValue('Antenna Size'))",
           "AttributeType": "Pulsar4X.Sensors.SensorReceiverAtb"
         }
       ]

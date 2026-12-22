@@ -21,6 +21,7 @@ namespace Pulsar4X.Client
         private bool _newJobAutoInstall = QueueConstructionOnCompletion.Default;
         private bool _rightPaneIsRefit;
         private bool _rightPaneIsUpgrade;
+        private bool _rightPaneIsRecycle;
         private string? _upgradeDesignId;
         // Why the last facility upgrade was refused (the selection clears on click, so this draws above it).
         private readonly CommandRefusalNotice _upgradeNotice = new();
@@ -49,6 +50,30 @@ namespace Pulsar4X.Client
         /// <summary>"Have 5, need 12" for a missing-resource tooltip.</summary>
         public static string HaveNeedText(long have, long need)
             => "Have " + have.ToString("N0") + ", need " + need.ToString("N0");
+
+        /// <summary>How well stock covers a need: enough, some but short, or none at all.</summary>
+        public enum HaveNeedStatus { Enough, Partial, Missing }
+
+        /// <summary>A need of 0 or less is always enough; a negative stock counts as none.</summary>
+        public static HaveNeedStatus ClassifyHaveNeed(long have, long need)
+        {
+            if (need <= 0 || have >= need)
+                return HaveNeedStatus.Enough;
+            if (have > 0)
+                return HaveNeedStatus.Partial;
+            return HaveNeedStatus.Missing;
+        }
+
+        /// <summary>Green for enough, amber for short, red for none.</summary>
+        private static Vector4 HaveNeedColor(HaveNeedStatus status)
+        {
+            switch (status)
+            {
+                case HaveNeedStatus.Enough: return Styles.GoodColor;
+                case HaveNeedStatus.Partial: return Styles.MediocreColor;
+                default: return Styles.BadColor;
+            }
+        }
 
         /// <summary>Units on hand matching <paramref name="name"/>, or 0 when there is no store.</summary>
         public static long StockOnHand(CargoStorageView? storage, string name)
@@ -86,9 +111,6 @@ namespace Pulsar4X.Client
 
             IndustrySeatDisplay.DrawProduction(entityId, industry, galaxy, uiState, ref industrySeatRefusal);
 
-            if (RecycleDisplay.HasRows(industry))
-                RecycleDisplay.Draw(entityId, industry, uiState, ref _recycleRefusal);
-
             _missingInputsPins.Prune(entityId, industry);
             var pinnedJobs = MissingInputsUi.Enabled
                 ? _missingInputsPins.PinnedJobs(entityId, industry)
@@ -113,6 +135,11 @@ namespace Pulsar4X.Client
                     {
                         DisplayHelpers.Header("Upgrade " + selectedLine.Name);
                         UpgradeSection(entityId, selectedLine, uiState);
+                    }
+                    else if (_rightPaneIsRecycle)
+                    {
+                        DisplayHelpers.Header("Recycle with: " + selectedLine.Name);
+                        RecycleDisplay.Draw(entityId, industry, selectedLine, uiState, ref _recycleRefusal);
                     }
                     else if (_rightPaneIsRefit && selectedLine.IsShipyard)
                     {
@@ -172,6 +199,7 @@ namespace Pulsar4X.Client
                             _selectedProdLine = line.Id;
                             _rightPaneIsRefit = false;
                             _rightPaneIsUpgrade = false;
+                            _rightPaneIsRecycle = false;
                             _newJobDesignId = null;
                             _newJobBatchCount = 1;
                         }
@@ -179,11 +207,28 @@ namespace Pulsar4X.Client
                         if (line.IsShipyard)
                         {
                             ImGui.SameLine();
-                            if (ImGui.Button("+ New Refit"))
+                            bool newRefit = ImGui.Button("+ New Refit");
+                            if (TutorialHighlight.On)
+                                TutorialHighlight.Item("production-new-refit:" + line.Id);
+                            if (newRefit)
                             {
                                 _selectedProdLine = line.Id;
                                 _rightPaneIsRefit = true;
                                 _rightPaneIsUpgrade = false;
+                                _rightPaneIsRecycle = false;
+                            }
+                        }
+
+                        if (RecycleUi.HasRecycleButton(industry, line))
+                        {
+                            ImGui.SameLine();
+                            if (ImGui.Button("Recycle"))
+                            {
+                                _selectedProdLine = line.Id;
+                                _rightPaneIsRefit = false;
+                                _rightPaneIsUpgrade = false;
+                                _rightPaneIsRecycle = true;
+                                _recycleRefusal = null;
                             }
                         }
 
@@ -197,6 +242,7 @@ namespace Pulsar4X.Client
                             _selectedProdLine = line.Id;
                             _rightPaneIsRefit = false;
                             _rightPaneIsUpgrade = true;
+                            _rightPaneIsRecycle = false;
                             _upgradeDesignId = null;
                         }
                         if (noUpgrade)
@@ -229,17 +275,46 @@ namespace Pulsar4X.Client
                 }
 
                 LaunchPads(industry.Pads);
+                SpaceportFuel(entityId, industry.SpaceportFuel, uiState);
             }
             ImGui.EndChild();
         }
 
         /// <summary>
-        /// One compact row per launch pad: tonnage, what holds it and, for a ship that will go short of
+        /// ADA-352: the Spaceport's launch fuel picker, and what it burns per tonne of cargo to and from low orbit.
+        /// </summary>
+        private static void SpaceportFuel(int colonyId, SpaceportFuelView? fuel, GlobalUIState uiState)
+        {
+            if (fuel == null || !ImGui.CollapsingHeader("Spaceport launch fuel", ImGuiTreeNodeFlags.DefaultOpen))
+                return;
+            ImGui.SetNextItemWidth(160);
+            if (ImGui.BeginCombo("Launch fuel##spaceportFuel", fuel.FuelName))
+            {
+                foreach (var option in fuel.Options)
+                {
+                    string label = option.Name + "  (" + option.ExhaustVelocity_mps.ToString("N0") + " m/s, "
+                                   + (option.UpKgPerKg * 1000).ToString("N0") + " kg/t up)";
+                    if (ImGui.Selectable(label, option.FuelId == fuel.FuelId) && option.FuelId != fuel.FuelId)
+                        uiState.GameClient?.SubmitCommandAsync(new SetSpaceportFuelCommand(colonyId, option.FuelId));
+                }
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("The propellant the Spaceport burns to lift cargo and ships to orbit, and to land cargo. "
+                                 + "A higher exhaust velocity burns less per tonne (the rocket equation).");
+            ImGui.Text("Up to low orbit: " + fuel.UpDv_mps.ToString("N0") + " m/s, " + (fuel.UpKgPerKg * 1000).ToString("N0") + " kg " + fuel.FuelName + " per t of cargo");
+            ImGui.Text("Down from low orbit: " + fuel.DownDv_mps.ToString("N0") + " m/s, " + (fuel.DownKgPerKg * 1000).ToString("N0") + " kg per t"
+                       + (fuel.Aerobraking ? " (aerobraking)" : " (powered landing)"));
+            ImGui.Text("On hand: " + (fuel.Available_kg / 1000).ToString("N0") + " t " + fuel.FuelName);
+        }
+
+        /// <summary>
+        /// One compact row per Spaceport launch pad: the heaviest ship it lifts, what holds it and, for a ship that will go short of
         /// crew, the boarding share as a thin amber bar plus the crew warning under the rows.
         /// </summary>
         private static void LaunchPads(IReadOnlyList<LaunchPadStateView> pads)
         {
-            if (pads.Count == 0 || !ImGui.CollapsingHeader("Launch pads", ImGuiTreeNodeFlags.DefaultOpen))
+            if (pads.Count == 0 || !ImGui.CollapsingHeader("Spaceport pads", ImGuiTreeNodeFlags.DefaultOpen))
                 return;
             var rows = new List<PowerRow>();
             for (int i = 0; i < pads.Count; i++)
@@ -260,7 +335,7 @@ namespace Pulsar4X.Client
                 {
                     Id = "pad-" + i,
                     Chip = pad.Free ? PowerBars.UnservedColour : held ? CrewBars.ShortColour : PowerRing.FullColour,
-                    Name = "Pad " + (i + 1) + "  " + pad.MaxTonnage.ToString("N0") + " t",
+                    Name = "Pad " + (i + 1) + "  " + (pad.MaxTonnage / 1000.0).ToString("N0") + " t",
                     Value = pad.Free ? "" : crewKnown
                         ? pad.CrewToBoard.ToString("N0") + "/" + pad.CrewRequired.ToString("N0") + " crew"
                         : pad.CrewRequired.ToString("N0") + " crew",
@@ -403,10 +478,14 @@ namespace Pulsar4X.Client
 
                             foreach (var requirement in job.RemainingRequirements)
                             {
+                                long have = StockOnHand(cargo, requirement.Name);
+                                var color = HaveNeedColor(ClassifyHaveNeed(have, requirement.Amount));
+                                ImGui.PushStyleColor(ImGuiCol.Text, color);
                                 ImGui.TableNextColumn();
                                 ImGui.TextUnformatted(requirement.Name);
                                 ImGui.TableNextColumn();
-                                ImGui.TextUnformatted(HaveNeedText(StockOnHand(cargo, requirement.Name), requirement.Amount));
+                                ImGui.TextUnformatted(HaveNeedText(have, requirement.Amount));
+                                ImGui.PopStyleColor();
                             }
                             if (job.CrewRequired > 0)
                             {
@@ -941,7 +1020,8 @@ namespace Pulsar4X.Client
             }
             ImGui.EndChild();
 
-            long cost = 0;
+            // Same sum as ShipRefitJob.RefitCost: setup once, then each part off, on, or still to be built.
+            long cost = line.RefitSetupCost;
             var removeIds = new List<int>();
             var mountIds = new List<int>();
             foreach (var part in selected.Parts)
@@ -959,13 +1039,19 @@ namespace Pulsar4X.Client
                 mountIds.Add(part.ComponentId);
             }
 
-            ImGui.Text("Cost " + cost);
             var missingParts = diff?.Missing;
+            foreach (var part in missingParts ?? Array.Empty<RefitMissingPartView>())
+                cost += part.Cost * Math.Max(0, part.Count);
+            string? eta = RefitJobDisplay.Eta(cost, line.RefitPointsPerDay);
+            ImGui.Text("Cost " + cost + (eta == null ? "" : "  (" + eta.ToLowerInvariant() + ")"));
             bool targetObsolete = target != null && target.IsObsolete;
             bool blocked = selected.OverSlip || targetObsolete || !RefitJobDisplay.HasWork(removeIds, mountIds, missingParts);
             if (blocked)
                 ImGui.BeginDisabled();
-            if (ImGui.Button("Queue refit"))
+            bool queueRefit = ImGui.Button("Queue refit");
+            if (TutorialHighlight.On)
+                TutorialHighlight.Item("refit-queue");
+            if (queueRefit)
             {
                 uiState.GameClient?.SubmitCommandAsync(new QueueShipRefitCommand(
                     entityId, line.Id, selected.EntityId, removeIds, mountIds, target?.DesignId,
@@ -1067,15 +1153,16 @@ namespace Pulsar4X.Client
 
                     if (short_)
                     {
+                        ImGui.PopStyleColor();
+
                         if (ImGui.IsItemHovered())
                         {
-                            if (cost.CanProduce)
-                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". Import or produce some!");
-                            else
-                                ImGui.SetTooltip(HaveNeedText(cost.Available, totalCost) + ". This colony cannot produce it.");
+                            ImGui.BeginTooltip();
+                            ImGui.TextColored(HaveNeedColor(ClassifyHaveNeed(cost.Available, totalCost)), HaveNeedText(cost.Available, totalCost));
+                            ImGui.SameLine(0, 0);
+                            ImGui.TextUnformatted(cost.CanProduce ? ". Import or produce some!" : ". This colony cannot produce it.");
+                            ImGui.EndTooltip();
                         }
-
-                        ImGui.PopStyleColor();
                     }
                     ImGui.TableNextRow();
                 }

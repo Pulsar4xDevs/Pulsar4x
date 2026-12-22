@@ -49,6 +49,12 @@ namespace Pulsar4X.Colonies
 
 
         /// <summary>
+        /// ADA-352: the launch fuel the colony's Spaceport burns for cargo and ships, picked in the Production tab. Null until picked:
+        /// then the first Spaceport pad's design fuel, else rp-1 (<see cref="Pulsar4X.Storage.SpaceportFuel.FuelIdOf"/>).
+        /// </summary>
+        public string? SpaceportFuelId { get; internal set; }
+
+        /// <summary>
         /// Installation list for damage calculations. Colony installations are considered components.
         /// </summary>
         public Dictionary<Entity, double> ColonyComponentDictionary { get; set; }
@@ -83,6 +89,7 @@ namespace Pulsar4X.Colonies
             PlanetEntity = colonyInfoDB.PlanetEntity;
             SiteLatitudeDeg = colonyInfoDB.SiteLatitudeDeg;
             SiteLongitudeDeg = colonyInfoDB.SiteLongitudeDeg;
+            SpaceportFuelId = colonyInfoDB.SpaceportFuelId;
             ComponentStockpile = new Dictionary<string, int>(colonyInfoDB.ComponentStockpile);
             OrdinanceStockpile = new Dictionary<string, float>(colonyInfoDB.OrdinanceStockpile);
             FighterStockpile = new List<Entity>(colonyInfoDB.FighterStockpile);

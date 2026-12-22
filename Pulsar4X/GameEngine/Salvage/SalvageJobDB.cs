@@ -12,6 +12,9 @@ public class SalvageJobDB : BaseDataBlob
 {
     [JsonProperty] public int WreckId { get; set; }
 
+    /// <summary>ADA-354: <see cref="WreckId"/> is a body whose precursor ruins the ship digs out (<see cref="Artefacts.Work"/>).</summary>
+    [JsonProperty] public bool Artefact { get; set; }
+
     /// <summary>Cutting done towards the next part, kg: a part heavier than a day's rate takes several days.</summary>
     [JsonProperty] public double CarryKg { get; set; }
 
@@ -24,6 +27,7 @@ public class SalvageJobDB : BaseDataBlob
     public SalvageJobDB(SalvageJobDB other)
     {
         WreckId = other.WreckId;
+        Artefact = other.Artefact;
         CarryKg = other.CarryKg;
         WaitReason = other.WaitReason;
     }

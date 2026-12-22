@@ -295,49 +295,38 @@ public class SalvageTests : SalvageTestBase
     // ---------------- reverse engineering ----------------
 
     [Test]
-    public void StudyingAForeignPart_GivesAQuarterOfItsTech_OncePerDesign_AndDestroysThePart()
+    public void StudyingAForeignPart_UnlocksBuildingThatDesignOnly_OncePerDesign_AndDestroysThePart()
     {
+        // ADA-350: the faction learns to build the salvaged design itself; no tech moves, and a sibling design on the same
+        // template stays the other faction's.
         var rival = Rival();
         var lab = NewShip(rival, "Lab", 100);
         AddHold(lab, 5_000);
         var surveyorDesign = _design.Components.Select(c => c.design).Single(d => d.HasAttribute<Pulsar4X.GeoSurveys.GeoSurveyAtb>());
+        var sibling = DesignFrom(_faction, surveyorDesign.TemplateID, "Other Surveyor");
         var hold = lab.GetDataBlob<CargoStorageDB>();
         var first = new ComponentInstance(surveyorDesign);
         var second = new ComponentInstance(surveyorDesign);
         hold.AddCargoByUnit(first, 1);
         hold.AddCargoByUnit(second, 1);
         var info = rival.GetDataBlob<FactionInfoDB>();
-        var tech = ReverseEngineering.TechFor(info, surveyorDesign);
-        Assert.That(tech, Is.Not.Null);
-        int before = tech!.ResearchProgress, level = tech.Level;
+        Assert.That(info.ComponentDesigns.ContainsKey(surveyorDesign.UniqueID), Is.False);
+        Assert.That(info.IndustryDesigns.ContainsKey(surveyorDesign.UniqueID), Is.False);
+        var techs = info.Data.Techs.Values.Concat(info.Data.LockedTechs.Values).ToDictionary(t => t.UniqueID, t => (t.Level, t.ResearchProgress));
 
         Assert.That(SalvageOrder.Give(_game, rival.Id, lab, SalvageOrder.Kinds.Study, first.ID), Is.Null);
 
-        Assert.That(tech.ResearchProgress - before, Is.EqualTo((int)Math.Round(tech.ResearchCost * 0.25)));
-        Assert.That(tech.Level, Is.EqualTo(level));
         Assert.That(hold.GetUnitsStored(first, false), Is.EqualTo(0), "studying destroys the part");
+        Assert.That(info.ComponentDesigns[surveyorDesign.UniqueID], Is.SameAs(surveyorDesign), "the design is the faction's now");
+        Assert.That(info.IndustryDesigns[surveyorDesign.UniqueID], Is.SameAs(surveyorDesign), "its industry can build it");
+        Assert.That(info.Data.CargoGoods.Contains(surveyorDesign.ID), Is.True);
+        Assert.That(info.ComponentDesigns.ContainsKey(sibling.UniqueID), Is.False, "only the salvaged design, not its template");
+        Assert.That(info.IndustryDesigns.ContainsKey(sibling.UniqueID), Is.False);
+        Assert.That(info.Data.Techs.Values.Concat(info.Data.LockedTechs.Values).ToDictionary(t => t.UniqueID, t => (t.Level, t.ResearchProgress)),
+            Is.EquivalentTo(techs), "no tech gains anything");
+
         Assert.That(SalvageOrder.Give(_game, rival.Id, lab, SalvageOrder.Kinds.Study, second.ID), Is.EqualTo(ReverseEngineering.AlreadyStudied));
         Assert.That(hold.GetUnitsStored(second, false), Is.EqualTo(1), "a refused study keeps the part (it can still be installed)");
-    }
-
-    [Test]
-    public void StudyingAPart_NeverCompletesItsTech()
-    {
-        var rival = Rival();
-        var lab = NewShip(rival, "Lab", 100);
-        AddHold(lab, 5_000);
-        var surveyor = _design.Components.Select(c => c.design).Single(d => d.HasAttribute<Pulsar4X.GeoSurveys.GeoSurveyAtb>());
-        var part = new ComponentInstance(surveyor);
-        lab.GetDataBlob<CargoStorageDB>().AddCargoByUnit(part, 1);
-        var tech = ReverseEngineering.TechFor(rival.GetDataBlob<FactionInfoDB>(), surveyor);
-        Assert.That(tech, Is.Not.Null);
-        tech!.ResearchProgress = tech.ResearchCost - 2;
-        int level = tech.Level;
-
-        Assert.That(ReverseEngineering.Study(lab, part), Is.EqualTo(1));
-
-        Assert.That(tech.ResearchProgress, Is.EqualTo(tech.ResearchCost - 1), "one point short: a lab finishes it");
-        Assert.That(tech.Level, Is.EqualTo(level));
     }
 
     [Test]

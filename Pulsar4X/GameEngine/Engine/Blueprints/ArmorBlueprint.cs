@@ -32,6 +32,13 @@ namespace Pulsar4X.Blueprints
         /// </summary>
         public float Albedo = 0.5f;
         /// <summary>
+        /// Albedo in the thermal infrared (10 µm) and in radio and radar (1 mm and up), for the ship's albedo curve
+        /// (<see cref="Pulsar4X.Sensors.SensorProfileTools.AlbedoCurveFor"/>). Below 0: derived from the laser
+        /// reflectivity (metal or not).
+        /// </summary>
+        public float InfraredAlbedo = -1f;
+        public float RadarAlbedo = -1f;
+        /// <summary>
         /// The hull's colour on the system map's 3D ship model, "#RRGGBB", before the owner's tint. Empty: a grey as light as
         /// <see cref="Albedo"/>.
         /// </summary>

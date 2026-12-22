@@ -41,13 +41,17 @@ namespace Pulsar4X.Ships
                     continue;
                 var mount = LayoutRules.ClassifyKind(input);
                 // A ventral solar panel (job solar-mounts-layout-1219) hangs under the hull, hidden in the top-down drawing; a dorsal
-                // one shows from above as the thin strip it is edge-on.
-                if (mount == LayoutMountKind.Internal || slot.Spine == SpineMount.Ventral)
+                // one shows from above as the thin strip it is edge-on. So for a ventral sensor or scanner, under the hull, and a
+                // dorsal one, on top of it.
+                // A panel of a ring at an angle (job mount-roll-thirds-1220) reaches out past the hull's side: it shows, by the box it
+                // covers from above.
+                if (mount == LayoutMountKind.Internal || (slot.Spine == SpineMount.Ventral && slot.RadialDeg == null))
                     continue;
                 var kind = KindOf(input.Category);
                 var spec = ShipDesignLayout.ShapeOf(component, data);
                 var aft = ZonePlacement.Turn(slot, -1, 0);
-                if (mount == LayoutMountKind.Straddle)
+                // A dorsal sensor or scanner (job dorsal-ventral-sensors-1219) sits wholly on top of the hull: all of it shows.
+                if (mount == LayoutMountKind.Straddle && !slot.OnSpine)
                 {
                     var face = LayoutRules.FaceOf(slot.RectM, layout.ArmorOutlineM);
                     double cut = ArmorCut(layout.ArmorOutlineM, slot.RectM, face);
@@ -56,6 +60,30 @@ namespace Pulsar4X.Ships
                         var outside = ClipOutside(ZonePolygon(slot, zone), face, cut);
                         if (outside != null)
                             parts.Add(new ExternalPartShape(kind, false, outside, aft.X, aft.Y, slot.SlotId));
+                    }
+                }
+                else if (slot.OnSpine && !SpineMounts.IsFin(input.Category))
+                {
+                    // Job mount-roll-thirds-1220: a dorsal sensor or scanner looks straight up, so from above it shows end on: each
+                    // zone's section (its share of the part's width across, the part's own height along the ship), its sensing face last.
+                    var r = slot.RectM;
+                    foreach (var zone in spec.Zones)
+                    {
+                        double rx = r.Length / 2, ry = r.Width * Math.Clamp(zone.H, 0, 1) / 2;
+                        double[] flat;
+                        if (zone.Op == ZoneOp.Disc)
+                        {
+                            flat = new double[DiscSegments * 2];
+                            for (int i = 0; i < DiscSegments; i++)
+                            {
+                                double a = 2 * Math.PI * i / DiscSegments;
+                                flat[2 * i] = r.Centre.X + rx * Math.Cos(a);
+                                flat[2 * i + 1] = r.Centre.Y + ry * Math.Sin(a);
+                            }
+                        }
+                        else
+                            flat = new[] { r.Centre.X - rx, r.Centre.Y - ry, r.Centre.X + rx, r.Centre.Y - ry, r.Centre.X + rx, r.Centre.Y + ry, r.Centre.X - rx, r.Centre.Y + ry };
+                        parts.Add(new ExternalPartShape(kind, true, flat, aft.X, aft.Y, slot.SlotId));
                     }
                 }
                 else

@@ -44,6 +44,10 @@ public class LoadGoodsAction : EntityAction
     [JsonProperty]
     CargoTransferOrder _shipOrder;
 
+    /// <summary>Concurrent transfers 1222: the ship's half of a fuel top-off run beside the load (<see cref="FuelTopOff"/>).</summary>
+    [JsonProperty]
+    CargoTransferOrder _fuelOrder;
+
     /// <summary>The second IsFinished in one processor pass must not insert the flight twice.</summary>
     [JsonProperty]
     bool _followOn;
@@ -69,6 +73,9 @@ public class LoadGoodsAction : EntityAction
         Entity ship, int colonyId, int destId, IReadOnlyList<MoveGoodsLine> lines, bool plotDestination, bool packInDropPods = false)
     {
         var now = ship.StarSysDateTime;
+        // Cargo drop pods 1222: with a destination named, goods it cannot otherwise land on go packed, asked or not.
+        if (destId != 0 && ship.Manager?.Game.GlobalManager.TryGetGlobalEntityById(destId, out var dest) == true)
+            packInDropPods |= DropPods.PacksFor(ship, dest);
         return new LoadGoodsAction
         {
             RequestingFactionGuid = ship.FactionOwnerID,
@@ -87,6 +94,7 @@ public class LoadGoodsAction : EntityAction
     {
         base.Rehydrate(game);
         _shipOrder?.Rehydrate(game);
+        _fuelOrder?.Rehydrate(game);
     }
 
     internal override bool IsValidCommand(Game game)
@@ -95,6 +103,25 @@ public class LoadGoodsAction : EntityAction
             return false;
         _entityCommanding = entity;
         return true;
+    }
+
+    /// <summary>
+    /// Concurrent transfers 1222: starts a fuel top-off at <paramref name="colony"/> beside the cargo, once per stop. The ship's half runs
+    /// here, as <paramref name="ship"/>'s cargo half does; the colony's half is queued on the colony.
+    /// </summary>
+    internal static CargoTransferOrder StartTopOff(Entity ship, Entity colony, List<(ICargoable item, long amount)> items, DateTime atDateTime, Game game)
+    {
+        var fuel = FuelTopOff.Start(ship, colony, FuelTopOff.ItemsOf(items));
+        if (fuel == null)
+            return null;
+        if (!fuel.IsValidCommand(game))
+        {
+            fuel.Stop(atDateTime);
+            return null;
+        }
+        fuel.Execute(atDateTime);
+        fuel.Status = ActionStatus.Running;
+        return fuel;
     }
 
     internal override void Execute(DateTime atDateTime)
@@ -193,6 +220,14 @@ public class LoadGoodsAction : EntityAction
             return false;
         if (!IsRunning)
             return false;
+
+        // Concurrent transfers 1222: the ship leaves once the top-off beside the load is done too.
+        if (_fuelOrder != null)
+        {
+            if (!_fuelOrder.IsFinished())
+                return false;
+            _fuelOrder = null;
+        }
 
         return DecideAfterBatch();
     }
@@ -408,6 +443,7 @@ public class LoadGoodsAction : EntityAction
     public override void Stop(DateTime at)
     {
         _shipOrder?.Stop(at);
+        _fuelOrder?.Stop(at);
     }
 
     public override EntityAction Clone()
@@ -544,6 +580,7 @@ public class LoadGoodsAction : EntityAction
         }
 
         _shipOrder = shipOrder;
+        _fuelOrder ??= StartTopOff(_entityCommanding, colony, clamped, atDateTime, game);
         IsRunning = true;
         Status = ActionStatus.Running;
         ClearWait();
@@ -592,6 +629,8 @@ public class LoadGoodsAction : EntityAction
         var at = _entityCommanding?.Manager != null ? _entityCommanding.StarSysDateTime : CreatedDate;
         _shipOrder?.Stop(at);
         _shipOrder = null;
+        _fuelOrder?.Stop(at);
+        _fuelOrder = null;
         ClearWait();
         Fail(message);
         _isFinished = true;
@@ -630,6 +669,10 @@ public class UnloadGoodsAction : EntityAction
     [JsonProperty]
     CargoTransferOrder _shipOrder;
 
+    /// <summary>Concurrent transfers 1222: the ship's half of a fuel top-off run beside the unload (<see cref="FuelTopOff"/>).</summary>
+    [JsonProperty]
+    CargoTransferOrder _fuelOrder;
+
     [JsonConstructor]
     UnloadGoodsAction() { }
 
@@ -651,6 +694,7 @@ public class UnloadGoodsAction : EntityAction
     {
         base.Rehydrate(game);
         _shipOrder?.Rehydrate(game);
+        _fuelOrder?.Rehydrate(game);
     }
 
     internal override bool IsValidCommand(Game game)
@@ -730,6 +774,7 @@ public class UnloadGoodsAction : EntityAction
         }
 
         _shipOrder = shipOrder;
+        _fuelOrder = LoadGoodsAction.StartTopOff(_entityCommanding, colony, signed, atDateTime, game);
         IsRunning = true;
         Status = ActionStatus.Running;
     }
@@ -744,10 +789,14 @@ public class UnloadGoodsAction : EntityAction
             return false;
         if (_shipOrder.Status == ActionStatus.Failed)
         {
+            _fuelOrder?.Stop(_entityCommanding?.Manager != null ? _entityCommanding.StarSysDateTime : CreatedDate);
             Fail(string.IsNullOrEmpty(_shipOrder.FailureMessage) ? "no place to unload" : _shipOrder.FailureMessage);
             return _isFinished = true;
         }
         if (!_shipOrder.IsFinished())
+            return false;
+        // Concurrent transfers 1222: the ship leaves once the top-off beside the unload is done too.
+        if (_fuelOrder != null && !_fuelOrder.IsFinished())
             return false;
 
         _isFinished = true;
@@ -822,6 +871,7 @@ public class UnloadGoodsAction : EntityAction
     public override void Stop(DateTime at)
     {
         _shipOrder?.Stop(at);
+        _fuelOrder?.Stop(at);
     }
 
     public override EntityAction Clone()

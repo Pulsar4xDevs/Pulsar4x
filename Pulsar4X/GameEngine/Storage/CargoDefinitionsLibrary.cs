@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
 using Pulsar4X.DataStructures;
@@ -86,17 +87,20 @@ namespace Pulsar4X.Storage
 
         public void Add(ICargoable cargoable)
         {
+            _definitionsVersion++;
             _definitions[cargoable.ID] = cargoable;
         }
 
         public void Add(Mineral mineral)
         {
+            _definitionsVersion++;
             _definitions[mineral.ID] = mineral;
             _minerals[mineral.ID] = mineral;
         }
 
         public void Add(ProcessedMaterial material)
         {
+            _definitionsVersion++;
             _definitions[material.ID] = material;
             _processedMaterials[material.ID] = material;
             // material.MineralsRequired?.ToList().ForEach(x => material.ResourceCosts[x.Key] = x.Value);
@@ -105,16 +109,19 @@ namespace Pulsar4X.Storage
 
         public bool Remove(ICargoable cargoable)
         {
+            _definitionsVersion++;
             return _definitions.Remove(cargoable.ID);
         }
 
         public bool Remove(Mineral mineral)
         {
+            _definitionsVersion++;
             return _definitions.Remove(mineral.ID) && _minerals.Remove(mineral.ID);
         }
 
         public bool Remove(ProcessedMaterial material)
         {
+            _definitionsVersion++;
             return _definitions.Remove(material.ID) && _processedMaterials.Remove(material.ID);
         }
 
@@ -129,10 +136,39 @@ namespace Pulsar4X.Storage
         }
 
         public ICargoable GetAny(int id) => _definitions[id];
-        public ICargoable? GetAny(string id) => _definitions.Values.FirstOrDefault(d => d.UniqueID.Equals(id));
+        public ICargoable? GetAny(string id) => ByUniqueId(id, out var found) ? found : null;
+
+        // UniqueID -> definition, built on first use and rebuilt when the library's count changes (definitions are
+        // added or removed only through Add/Remove, which bump a version). The scan it replaces walked every definition and allocated a
+        // closure per call, and the market pass asks for stock by id thousands of times.
+        private Dictionary<string, ICargoable>? _byUniqueId;
+        private int _byUniqueIdVersion = -1;
+        private int _definitionsVersion;
+        private int _byUniqueIdCount = -1;
+
+        private bool ByUniqueId(string id, out ICargoable? found)
+        {
+            found = null;
+            if (id == null)
+                return false;
+            lock (_definitions)
+            {
+                if (_byUniqueId == null || _byUniqueIdVersion != _definitionsVersion || _byUniqueIdCount != _definitions.Count)
+                {
+                    var map = new Dictionary<string, ICargoable>(StringComparer.Ordinal);
+                    foreach (var d in _definitions.Values)
+                        if (d.UniqueID != null && !map.ContainsKey(d.UniqueID))
+                            map[d.UniqueID] = d; // first in enumeration order, as FirstOrDefault returned
+                    _byUniqueId = map;
+                    _byUniqueIdVersion = _definitionsVersion;
+                    _byUniqueIdCount = _definitions.Count;
+                }
+                return _byUniqueId.TryGetValue(id, out found);
+            }
+        }
 
         public bool Contains(int id) => _definitions.ContainsKey(id);
-        public bool Contains(string uniqueID) => _definitions.Any(d => d.Value.UniqueID.Equals(uniqueID));
+        public bool Contains(string uniqueID) => ByUniqueId(uniqueID, out _);
 
         public SafeDictionary<int, ICargoable> GetAll() => _definitions;
 

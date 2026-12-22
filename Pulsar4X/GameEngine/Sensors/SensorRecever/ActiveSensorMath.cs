@@ -14,11 +14,41 @@ namespace Pulsar4X.Sensors
     /// </list>
     /// The beam is the aperture's diffraction limit, θ = 1.22 λ / D with D = √(4A/π), but no narrower than
     /// <see cref="PointingFloor_sr"/>: a ship cannot hold a beam steadier than that, and the floor is what makes torch
-    /// power cost something. The torch is heard where the sweep puts it (everyone in the system, at main-beam strength):
-    /// there are no sidelobes or pointing yet.
+    /// power cost something. A sweeping torch (the default) passes over everyone once a scan and is heard at main-beam
+    /// strength; one held on a sector or a target (<see cref="SensorPointing"/>) is heard at main-beam strength inside it
+    /// and at <see cref="SidelobeShare"/> outside, and its dwell gives its echoes <see cref="PointedGain"/>.
     /// </summary>
     public static class ActiveSensorMath
     {
+        /// <summary>
+        /// Share of the main-beam flux a pointed torch leaks outside its beam (sidelobes), heard by anyone off its axis. 2 %
+        /// (-17 dB), a plain unshaped dish.
+        /// </summary>
+        public const double SidelobeShare = 0.02;
+
+        /// <summary>Most extra echo gain a torch held on a sector or a target gets from its longer dwell.</summary>
+        public const double MaxPointedGain = 1000;
+
+        /// <summary>Half-angle, rad, of a beam of solid angle <paramref name="beam_sr"/>: √Ω / 2.</summary>
+        public static double BeamHalfAngle_rad(double beam_sr) => beam_sr > 0 ? Math.Sqrt(beam_sr) / 2 : Math.PI;
+
+        /// <summary>Solid angle, sr, of a cone of half-angle <paramref name="halfAngle_rad"/>: 2π (1 - cos θ).</summary>
+        public static double ConeSolidAngle_sr(double halfAngle_rad)
+            => 2 * Math.PI * (1 - Math.Cos(Math.Clamp(halfAngle_rad, 0, Math.PI)));
+
+        /// <summary>Beam pointings a sweep of the whole sky takes: 4π / Ω.</summary>
+        public static double SweepPointings(double beam_sr) => beam_sr > 0 ? Math.Max(1, 4 * Math.PI / beam_sr) : 1;
+
+        /// <summary>Time, s, a full-sky sweep spends on any one target in a scan of <paramref name="scanTime_s"/>: T Ω / 4π.</summary>
+        public static double SweepDwell_s(double scanTime_s, double beam_sr) => scanTime_s / SweepPointings(beam_sr);
+
+        /// <summary>
+        /// Extra echo gain for a torch that covers only <paramref name="covered_sr"/> instead of the whole sky in the same
+        /// scan time: its dwell on each target grows by 4π / covered, capped at <see cref="MaxPointedGain"/>.
+        /// </summary>
+        public static double PointedGain(double covered_sr)
+            => covered_sr > 0 ? Math.Clamp(4 * Math.PI / covered_sr, 1, MaxPointedGain) : 1;
+
         /// <summary>Narrowest beam, sr: about 1 mrad across (0.06°).</summary>
         public const double PointingFloor_sr = 1e-6;
 

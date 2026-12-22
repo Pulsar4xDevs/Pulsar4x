@@ -33,6 +33,14 @@ namespace Pulsar4X.Client
 
         public RectangleF Rect = new ();
 
+        /// <summary>Set each frame by the map when the tilted view hides this label behind a nearer planet's disc
+        /// (<see cref="Rendering.MapDistanceCull.HiddenBehindDisc"/>): it is not drawn and cannot be clicked.</summary>
+        internal bool Occluded;
+
+        /// <summary>The entity's position, metres, and where it was on screen at the last frame update (the leader's start).</summary>
+        internal Orbital.Vector3 WorldPosition_m => _position.AbsolutePosition;
+        internal Orbital.Vector2 AnchorScreen { get; private set; }
+
         // Start of the diagonal leader (just outside the body) and the elbow
         // where the 45° leader meets the horizontal underline beneath the label.
         private float _lineStartX;
@@ -121,6 +129,7 @@ namespace Pulsar4X.Client
 
             var p = _nameTexture;
             _nameTexture = IntPtr.Zero;
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackDestroy(p);
             SDL.DestroyTexture(p);
         }
 
@@ -145,6 +154,7 @@ namespace Pulsar4X.Client
         }
 
         private bool _pressed = false;
+        private bool _behindCamera = false;
         public virtual bool OnPointerDown(SDL.Event sevent)
         {
             _pressed = true;
@@ -163,6 +173,8 @@ namespace Pulsar4X.Client
 
         public virtual bool Contains(System.Drawing.PointF point)
         {
+            if (Occluded)
+                return false;
             return Rect.Contains(point);
         }
 
@@ -175,7 +187,12 @@ namespace Pulsar4X.Client
                 MeasureName();
             }
 
-            var point = camera.ViewCoordinateV2_m(_position.AbsolutePosition);
+            var worldPos = _position.AbsolutePosition;
+            _behindCamera = _radiusAU > 0
+                ? camera.IsBehindCamera(worldPos, Distance.AuToMt(_radiusAU))
+                : camera.IsPointBehindCamera(worldPos);
+            var point = camera.ViewCoordinateV2_m(worldPos);
+            AnchorScreen = point;
 
             float anchorX = (float)point.X;
             float anchorY = (float)point.Y;
@@ -183,7 +200,7 @@ namespace Pulsar4X.Client
             // Diagonal distance from body center to the elbow must clear the
             // body's on-screen radius. The leader rises by `offset` in both X
             // and Y, so its length along the diagonal is offset*sqrt(2).
-            float viewRadius = camera.ViewDistance(_radiusAU);
+            float viewRadius = camera.ViewDistanceAt(_radiusAU, worldPos);
             const float invSqrt2 = 0.70710678f;
             float offset = MathF.Max(MinLeaderOffset, (viewRadius + BodyEdgeGap) * invSqrt2);
 
@@ -211,6 +228,7 @@ namespace Pulsar4X.Client
                     _name,
                     0,
                     _color);
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceCreate(textSurface, "EntityLabel");
 
             if (textSurface == IntPtr.Zero) {
                 Trace.WriteLine("EntityLabel: failed to create surface");
@@ -218,14 +236,17 @@ namespace Pulsar4X.Client
             }
 
             _nameTexture = SDL.CreateTextureFromSurface(rendererPtr, textSurface);
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackCreate(_nameTexture, "EntityLabel");
 
             if (_nameTexture == IntPtr.Zero) {
+                Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceDestroy(textSurface);
                 SDL.DestroySurface(textSurface);
 
                 Trace.WriteLine("EntityLabel: failed to create texture from surface");
                 return false;
             }
 
+            Pulsar4X.Client.Rendering.SdlTextureTracker.TrackSurfaceDestroy(textSurface);
             SDL.DestroySurface(textSurface);
 
             return true;
@@ -233,7 +254,7 @@ namespace Pulsar4X.Client
 
         public void Draw(IntPtr rendererPtr, Camera camera)
         {
-            if (rendererPtr == IntPtr.Zero ||
+            if (_behindCamera || Occluded || rendererPtr == IntPtr.Zero ||
                     ! camera.IsOnScreen(Rect.X, Rect.Y, Rect.Width, Rect.Height))
                 return;
 

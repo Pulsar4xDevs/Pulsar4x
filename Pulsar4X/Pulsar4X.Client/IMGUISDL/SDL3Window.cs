@@ -251,6 +251,7 @@ namespace Pulsar4X.Client
 
                 long stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 Update();
+                Rendering.SdlTextureTracker.SampleMemory();
                 FrameStages.Add("frame.update", stage);
                 stage = System.Diagnostics.Stopwatch.GetTimestamp();
                 BeginFrame();

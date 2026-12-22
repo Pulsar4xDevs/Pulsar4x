@@ -36,9 +36,15 @@ public interface IGameClient
 
     /// <summary>Same-body trade-partner price snapshot for this colony. See <see cref="PriceIntelView"/> for locked vs empty.</summary>
     PriceIntelView GetPriceIntel(int colonyId);
+
+    /// <summary>The market head's Profit hints for this colony. See <see cref="ProfitHintsView"/> for locked vs empty.</summary>
+    ProfitHintsView GetProfitHints(int colonyId);
     /// <summary>Transfer windows from one body to every other body in this system, for the System window column.
     /// A null <paramref name="originBodyId"/> uses the start colony body; the table's OriginId says which body was used.</summary>
     TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null);
+
+    /// <summary>ADA-284: the system's delta-v map (see <see cref="IGameServer.PreviewDeltaVMap"/>).</summary>
+    DeltaVMapView PreviewDeltaVMap(string systemId);
 
     /// <summary>The 3D model of a ship's design for the system map (see <see cref="IGameServer.GetShipModel"/>). Null when the
     /// ship is unknown or has no layout. Slow the first time for a design: call it off the frame.</summary>

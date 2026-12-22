@@ -20,7 +20,8 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// True when the edit changes the design itself: name, the ordered component list, armor type or thickness, or
-        /// the tanker role. The obsolete flag is not a design change.
+        /// the tanker role. The obsolete flag is not a design change, and neither is a row with a count of 0 (ADA-340: the
+        /// designer drops such rows, which hold no part).
         /// </summary>
         public static bool IsDesignChange(ShipDesign stored, string name, IReadOnlyList<(ComponentDesign design, int count)> components,
             ArmorBlueprint armor, float armorThickness, bool tanker)
@@ -29,12 +30,14 @@ namespace Pulsar4X.Ships
                 return true;
             if (stored.Armor.type.UniqueID != armor.UniqueID || stored.Armor.thickness != armorThickness)
                 return true;
-            if (stored.Components.Count != components.Count)
+            var before = stored.Components.Where(c => c.count > 0).ToList();
+            var after = components.Where(c => c.count > 0).ToList();
+            if (before.Count != after.Count)
                 return true;
-            for (int i = 0; i < components.Count; i++)
+            for (int i = 0; i < after.Count; i++)
             {
-                if (stored.Components[i].design.UniqueID != components[i].design.UniqueID
-                    || stored.Components[i].count != components[i].count)
+                if (before[i].design.UniqueID != after[i].design.UniqueID
+                    || before[i].count != after[i].count)
                     return true;
             }
             return false;

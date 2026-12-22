@@ -112,6 +112,7 @@ namespace Pulsar4X.Client.Rendering
         static unsafe IntPtr CreateStrip(IntPtr renderer, byte[] row, int width)
         {
             var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, width, 1);
+            SdlTextureTracker.TrackCreate(texture, "RingDrawer", width, 1);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = row)

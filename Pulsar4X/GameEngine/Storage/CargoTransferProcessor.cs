@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Datablobs;
@@ -39,16 +40,21 @@ namespace Pulsar4X.Storage
             DateTime now = manager.ManagerSubpulses.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
             foreach(var db in dblist)
             {
-                int seconds = deltaSeconds;
-                if (db.PaidUpTo == default)
-                    db.PaidUpTo = now;
-                else
+                var seconds = new int[db.Lines.Count];
+                for (int i = 0; i < db.Lines.Count; i++)
                 {
-                    // Whole seconds; the part of a second left over stays owed to the next pass.
-                    seconds = Math.Max(0, (int)(now - db.PaidUpTo).TotalSeconds);
-                    db.PaidUpTo = db.PaidUpTo.AddSeconds(seconds);
+                    var line = db.Lines[i];
+                    seconds[i] = deltaSeconds;
+                    if (line.PaidUpTo == default)
+                        line.PaidUpTo = now;
+                    else
+                    {
+                        // Whole seconds; the part of a second left over stays owed to the next pass.
+                        seconds[i] = Math.Max(0, (int)(now - line.PaidUpTo).TotalSeconds);
+                        line.PaidUpTo = line.PaidUpTo.AddSeconds(seconds[i]);
+                    }
                 }
-                ProcessEntity(db, seconds);
+                ProcessLines(db, i => seconds[i]);
             }
             return dblist.Count;
         }
@@ -57,10 +63,53 @@ namespace Pulsar4X.Storage
             ProcessEntity(entity.GetDataBlob<CargoTransferDB>(), deltaSeconds);
         }
 
-
+        /// <summary>Every line of <paramref name="transferDB"/> for <paramref name="deltaSeconds"/>, the end's rate shared between them.</summary>
         public void ProcessEntity(CargoTransferDB transferDB, int deltaSeconds)
+            => ProcessLines(transferDB, _ => deltaSeconds);
+
+        /// <summary>
+        /// Concurrent transfers 1222: an end moves at its own rate however many transfers it runs, so each line still moving gets an
+        /// even share of it (fuel beside cargo on one ship; a colony loading two ships). A line with nothing left in escrow takes no
+        /// share, so the end's total never goes over its rate.
+        /// </summary>
+        void ProcessLines(CargoTransferDB transferDB, Func<int, int> secondsOf)
         {
-            var transferData = transferDB.TransferData;
+            var lines = transferDB.Lines.ToArray();
+            double share = ShareOf(transferDB);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (!StillMoving(lines[i].TransferData))
+                    continue;
+                ProcessLine(transferDB, lines[i], secondsOf(i), share);
+            }
+        }
+
+        /// <summary>Concurrent transfers 1222: the share of an end's rate each of its moving lines gets (1 for one line).</summary>
+        internal static double ShareOf(CargoTransferDB transferDB)
+        {
+            int moving = 0;
+            foreach (var line in transferDB.Lines)
+                if (StillMoving(line.TransferData))
+                    moving++;
+            return 1.0 / Math.Max(1, moving);
+        }
+
+        static bool StillMoving(CargoTransferDataDB data)
+        {
+            if (data == null)
+                return false;
+            foreach (var held in data.EscroHeldInPrimary)
+                if (held.count > 0)
+                    return true;
+            foreach (var held in data.EscroHeldInSecondary)
+                if (held.count > 0)
+                    return true;
+            return false;
+        }
+
+        void ProcessLine(CargoTransferDB transferDB, CargoTransferLine line, int deltaSeconds, double share)
+        {
+            var transferData = line.TransferData;
             var primary = transferData.PrimaryEntity;
             var secondary = transferData.SecondaryEntity;
             var store = transferDB.ParentStorageDB;
@@ -68,10 +117,38 @@ namespace Pulsar4X.Storage
             // Shuttlebay rework 1219: only this end's bays whose own range covers the delta-v work the transfer.
             // Spaceport rework 1219: between a colony on the ground and orbit each way has its own rate (SurfaceLaunch).
             // Crew plan phase 3: a ship's shuttlebays short of crew move cargo at F² (rate only, not range).
+            // Concurrent transfers 1222: times this line's share of the end's rate.
             var leg = SurfaceLaunch.LegOf(primary, secondary);
-            double crew = self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1;
+            double crew = (self is { } owner ? Pulsar4X.Ships.ShipCrew.WorkRate(owner) : 1) * share;
             double toSecondary = SurfaceLaunch.EndRate(self!, store, primary, secondary, leg) * crew;
             double toPrimary = leg.Surface == null ? toSecondary : SurfaceLaunch.EndRate(self!, store, secondary, primary, leg) * crew;
+            // ADA-352: a colony's own Spaceport burns its launch fuel for what it moves, per kg (SpaceportFuel); what the fuel left
+            // cannot pay for waits. The way up is paid first.
+            string? launchFuel = null;
+            double fuelPerKgToSecondary = 0, fuelPerKgToPrimary = 0, fuelLeft = 0;
+            if (SpaceportFuel.Burns(self, store, leg))
+            {
+                launchFuel = SpaceportFuel.FuelIdOf(self!);
+                double ve = SpaceportFuel.ExhaustVelocity_mps(self!, launchFuel);
+                double up = SpaceportFuel.FuelPerKg(SpaceportFuel.UpDv_mps(leg), ve);
+                double down = SpaceportFuel.FuelPerKg(SpaceportFuel.DownDv_mps(leg), ve);
+                bool upIsToSecondary = primary == self;
+                fuelPerKgToSecondary = upIsToSecondary ? up : down;
+                fuelPerKgToPrimary = upIsToSecondary ? down : up;
+                fuelLeft = SpaceportFuel.Available_kg(self!, launchFuel);
+                double seconds = Math.Max(1, deltaSeconds);
+                double upRate = upIsToSecondary ? toSecondary : toPrimary;
+                if (up > 0)
+                    upRate = Math.Min(upRate, fuelLeft / up / seconds);
+                double afterUp = Math.Max(0, fuelLeft - upRate * seconds * up);
+                double downRate = upIsToSecondary ? toPrimary : toSecondary;
+                if (down > 0)
+                    downRate = Math.Min(downRate, afterUp / down / seconds);
+                toSecondary = upIsToSecondary ? upRate : downRate;
+                toPrimary = upIsToSecondary ? downRate : upRate;
+            }
+            double escrowToSecondary = launchFuel != null ? EscrowMass(transferData.EscroHeldInPrimary) : 0;
+            double escrowToPrimary = launchFuel != null ? EscrowMass(transferData.EscroHeldInSecondary) : 0;
             // Prefab drop pods 1219: drop pods going down from orbit also have their own way (DropPods), and take the better one.
             double podsToSecondary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, primary, secondary, leg) * crew;
             double podsToPrimary = leg.Surface == null ? 0 : DropPods.EndRate(self!, store, secondary, primary, leg) * crew;
@@ -92,8 +169,8 @@ namespace Pulsar4X.Storage
                 // Each way its own budget at the better of its two rates; drop pods spend it first, other cargo only up to the
                 // ordinary rate. The carried work goes with the way that moves (down first).
                 double outRate = Math.Max(toSecondary, podsToSecondary), inRate = Math.Max(toPrimary, podsToPrimary);
-                double outward = outRate > 0 ? outRate * deltaSeconds + transferDB.CarriedWork_kg : 0;
-                double inward = inRate > 0 ? inRate * deltaSeconds + (outRate > 0 ? 0 : transferDB.CarriedWork_kg) : 0;
+                double outward = outRate > 0 ? outRate * deltaSeconds + line.CarriedWork_kg : 0;
+                double inward = inRate > 0 ? inRate * deltaSeconds + (outRate > 0 ? 0 : line.CarriedWork_kg) : 0;
                 if (outward > 0)
                     outward -= MoveWay(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, outward,
                         toSecondary * deltaSeconds, podsToSecondary > 0, leg, transferData.PackingIds);
@@ -106,7 +183,7 @@ namespace Pulsar4X.Storage
             }
             else if (toSecondary == toPrimary)
             {
-                double massTransferable = toSecondary * deltaSeconds + transferDB.CarriedWork_kg;
+                double massTransferable = toSecondary * deltaSeconds + line.CarriedWork_kg;
                 massTransferable -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, massTransferable, transferData.PackingIds);
                 massTransferable -= MoveFromEscro(transferData.EscroHeldInSecondary, transferData.PrimaryStorageDB, transferData.SecondaryStorageDB, massTransferable, transferData.PackingIds);
                 heaviestPending = Math.Max(HeaviestPendingUnit(transferData.EscroHeldInPrimary), HeaviestPendingUnit(transferData.EscroHeldInSecondary));
@@ -115,8 +192,8 @@ namespace Pulsar4X.Storage
             else
             {
                 // Each way its own budget; the carried work goes with the way that moves (down first).
-                double outward = toSecondary > 0 ? toSecondary * deltaSeconds + transferDB.CarriedWork_kg : 0;
-                double inward = toPrimary > 0 ? toPrimary * deltaSeconds + (toSecondary > 0 ? 0 : transferDB.CarriedWork_kg) : 0;
+                double outward = toSecondary > 0 ? toSecondary * deltaSeconds + line.CarriedWork_kg : 0;
+                double inward = toPrimary > 0 ? toPrimary * deltaSeconds + (toSecondary > 0 ? 0 : line.CarriedWork_kg) : 0;
                 if (outward > 0)
                     outward -= MoveFromEscro(transferData.EscroHeldInPrimary, transferData.SecondaryStorageDB, transferData.PrimaryStorageDB, outward, transferData.PackingIds);
                 if (inward > 0)
@@ -127,17 +204,36 @@ namespace Pulsar4X.Storage
             }
 
             // Carry only what could still be part-way into one unit of what is left in escrow.
-            transferDB.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
+            line.CarriedWork_kg = heaviestPending > 0 ? Math.Clamp(leftover, 0, heaviestPending) : 0;
+
+            if (launchFuel != null)
+            {
+                double movedToSecondary = Math.Max(0, escrowToSecondary - EscrowMass(transferData.EscroHeldInPrimary));
+                double movedToPrimary = Math.Max(0, escrowToPrimary - EscrowMass(transferData.EscroHeldInSecondary));
+                double burn = movedToSecondary * fuelPerKgToSecondary + movedToPrimary * fuelPerKgToPrimary;
+                SpaceportFuel.Burn(self!, launchFuel, Math.Min(burn, fuelLeft));
+            }
 
             // Prefab drop pods exit 1219: a pass of a drop, noted on the end that drops for the map's drop pods (visual only).
             if (podsToSecondary > 0 && self == primary)
-                DropPodExits.Note(primary, secondary, transferDB, leg, podsToSecondary);
+                DropPodExits.Note(primary, secondary, line, leg, podsToSecondary);
             else if (podsToPrimary > 0 && self == secondary)
-                DropPodExits.Note(secondary, primary, transferDB, leg, podsToPrimary);
+                DropPodExits.Note(secondary, primary, line, leg, podsToPrimary);
 
             UpdateMassFuelAndDeltaV(primary);
             UpdateMassFuelAndDeltaV(secondary);
+            // Passengers the colony could not take were put back in the hold (PutUnitsBack): rebook their life support.
+            Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(primary);
+            Pulsar4X.Ships.ShipCrew.RefreshLifeSupport(secondary);
+        }
 
+        /// <summary>ADA-352: the mass (kg) still waiting in <paramref name="escroList"/>.</summary>
+        private static double EscrowMass(SafeList<(ICargoable item, long count, double mass)> escroList)
+        {
+            double mass = 0;
+            for (int index = 0; index < escroList.Count; index++)
+                mass += escroList[index].mass;
+            return mass;
         }
 
         /// <summary>
@@ -300,6 +396,10 @@ namespace Pulsar4X.Storage
                     moveFrom.TotalStoredMass -= moved * sourcePerUnit * sourceItem.MassPerUnit;
                     if (moveFrom.TotalStoredMass < 0 && moveFrom.TotalStoredMass > -1e-6)
                         moveFrom.TotalStoredMass = 0;
+                    // Escrow left the source's entry at 0 while the units were in transit. Once the last of them
+                    // has gone, drop the emptied entry as RemoveCargoByUnit would; until then it shows what is in transit.
+                    if (CargoMath.GetUnitCountInEscro(moveFrom, sourceItem) == 0)
+                        CargoMath.DropIfEmpty(store, sourceItem.ID);
                 }
 
                 double massAccounted = countToXfer * itemMassPerUnit;

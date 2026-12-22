@@ -26,6 +26,45 @@ namespace Pulsar4X.Modding
         {
             if (data == null || string.IsNullOrEmpty(role))
                 return role;
+            // Inside a lookup scope (one agent planning pass) each answer is worked out once: the market pass asks for
+            // the food and water ids twice per policy row. Outside a scope every call scans, so a role edited in the
+            // data (mods, tests) is always read fresh.
+            var memo = _scopeMemo;
+            (ModDataStore, CoreIdKind, string) key = (data, kind, role);
+            if (memo != null && memo.TryGetValue(key, out var known))
+                return known;
+            string result = Scan(data, kind, role);
+            memo?[key] = result;
+            return result;
+        }
+
+        [ThreadStatic] static Dictionary<(ModDataStore Data, CoreIdKind Kind, string Role), string>? _scopeMemo;
+
+        /// <summary>
+        /// Remembers role lookups on this thread until the returned scope is disposed. Scopes nest; the outermost one
+        /// starts and ends the memo. Only use it around code that does not change mod data.
+        /// </summary>
+        public static LookupScope BeginLookupScope() => new LookupScope(true);
+
+        public readonly struct LookupScope : IDisposable
+        {
+            readonly bool _outer;
+            internal LookupScope(bool enter)
+            {
+                _outer = enter && _scopeMemo == null;
+                if (_outer)
+                    _scopeMemo = new Dictionary<(ModDataStore, CoreIdKind, string), string>();
+            }
+
+            public void Dispose()
+            {
+                if (_outer)
+                    _scopeMemo = null;
+            }
+        }
+
+        static string Scan(ModDataStore data, CoreIdKind kind, string role)
+        {
             string? tagged = null;
             foreach (var (id, roles, _) in Entries(data, kind))
             {

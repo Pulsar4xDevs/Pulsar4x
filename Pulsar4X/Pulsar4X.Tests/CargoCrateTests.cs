@@ -57,7 +57,13 @@ public class CargoCrateTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         var info = _faction.GetDataBlob<FactionInfoDB>();
-        _design = info.ShipDesigns["early-ship-design-starship"];
+        // Since the Early Tech tutorial 1219 the Starship starts with no hold or shuttle bay; these tests fly the cargo
+        // Starship the tutorial has the player design.
+        var starship = info.ShipDesigns["early-ship-design-starship"];
+        var parts = starship.Components.ToList();
+        parts.Add((info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
+        parts.Add((info.ComponentDesigns["default-design-shuttlebay-light-1"], 1));
+        _design = new ShipDesign(info, "Starship Cargo", parts, starship.Armor);
         _shuttlebay = info.ComponentDesigns["default-design-shuttlebay"];
         _goods = info.Data.CargoGoods.GetAll().Values
             .Where(c => c.CargoTypeID == General && c.MassPerUnit > 0 && c.VolumePerUnit > 0)

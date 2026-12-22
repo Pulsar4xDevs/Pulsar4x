@@ -17,6 +17,8 @@ public static class WireOp
     public const string AppraiseGood = "appraise";
     public const string PriceIntel = "priceIntel";
     public const string TransferWindows = "transferWindows";
+    public const string ProfitHints = "profitHints";
+    public const string DeltaVMap = "deltaVMap";
     public const string Disconnect = "disconnect";
     public const string DesignData = "designData";
     public const string ShipModel = "shipModel";
@@ -44,6 +46,7 @@ public sealed record AppraiseBody(int ColonyId, string CargoId, long Quantity);
 public sealed record ColonyBody(int ColonyId);
 public sealed record ShipBody(int ShipId);
 public sealed record TransferBody(string SystemId, int? OriginBodyId);
+public sealed record SystemBody(string SystemId);
 
 /// <summary>What an unauthenticated visitor may learn: slots a player can claim. No game state.</summary>
 /// <param name="PlayerName">The connected player's own display name (ConnectRequest.PlayerName, trimmed, at most 32 characters), null when free.</param>

@@ -1,6 +1,6 @@
 # Sensor rework
 
-Status: phases 1, 2, 3 and 3b built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Jon's answers to the phase 3b questions (band gaps refused, process heat from energy, a ship IR sensor) built 2026-12-15: see "Phase 3c, as built". Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. Active sensors, the first planet scan, the star-dependence designer hook and missile guidance have write-ups below, no code. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
+Status: phases 1, 2, 3 and 3b built 2026-12-14 on `sensor-rework` (from `space-ground`), focused tests pass, **not played**. Jon's answers to the phase 3b questions (band gaps refused, process heat from energy, a ship IR sensor) built 2026-12-15: see "Phase 3c, as built". Phase 2b (IR signatures and IR sensors) and phases 4-6 are proposals: do not build until asked. The first planet scan, ship IR and albedo by wavelength, the contact identification ladder, beams/sweeps/EMCON, the designer star hook and the scan performance work were built 2026-12-20 on `sensor-rework-1220`: see "As built (2026-12-20)" at the end. A game restart is needed; old saves are not migrated (Jon, 2026-12-14).
 
 The trigger: the doom asteroid was never a sensor contact. It was only "seen" through a 0.5 AU proximity rule in `DoomAsteroidComms.CanSee`. Phase 1 makes passive sensors see rocks and hulls by the starlight they reflect. The doom asteroid is now found by a normal sensor contact.
 
@@ -662,3 +662,84 @@ Answered ones are above. Still open, or new (2026-12-15):
 15. **Pass cost when nothing is seen** (14 ms for 300 missiles × 40 receivers) could be cut by checking unseen missiles every other second. Not done. (new)
 16. **Log filter categories.** A missile's hit on a ship is under Missiles (both the launcher's report and the faction event), but the target's own "Hit by a missile" line is under Hits. Weapon misses are Weapons fire. Is that the split you want? (new, sensor-rework-8)
 17. **Log filters are not saved** with the game or the client settings, and one setting serves every Log tab. Save them, or keep one per window? (new)
+
+## As built (2026-12-20)
+
+Branch `sensor-rework-1220`. The six remaining plan items are built. The solution builds with 0 errors and the focused tests pass (see "Tests" below). **Not played.** No save migration.
+
+### 1. First planet scan
+- `SensorResolution`: θ = max(floor, 1.22 λ / D), D = √(4A/π), λ the band's middle. The floor is **2.5e-7 rad**, a Hubble-class pointing limit. A sensor's aperture is `SensorReceiverAtb.ApertureArea_m2`, set from the template's `Antenna Size` (`electronics.json`, passive and active). A receiver with no aperture (the ordnance seeker, older attributes) falls back on 8e-12 W / best sensitivity.
+- Gate **n = diameter / (R θ) ≥ 100** (`PlanetScan.GateElements`). With the floor that is generous, as the plan said it would be. The S50 resolves Luna to about 0.93 AU and Mars to about 1.8 AU, so Earth's scanner reads the inner system at the start. The floor is the dial if this should need a ship nearby: 1e-6 rad makes every range four times shorter.
+- The scan also needs a detection: the body's reflected light and blackbody glow on the receiver's triangle. Sol bodies loaded from JSON have no profile, so `PlanetScan.BodySignal` works this out.
+- Quality ladder (`PlanetScanFields`), all at n ≥ 100:
+
+  | Quality | Fields revealed |
+  |---|---|
+  | 0.2 | body type, and temperature if the band takes in its thermal glow |
+  | 0.4 | radius and mass |
+  | 0.5 | gravity and albedo |
+  | 0.8 | atmosphere, only with a band of Δλ/λ ≤ 0.5 |
+
+- Records are per faction, in `GeoSurveyableDB.SensorScans` (`PlanetScanRecord`). The first pass of the gate logs `SensorScanCompleted`.
+- **The geo-surveyor is kept.** The `geo-surveyor` template is used by the tutorial and by many tests, so it stays. `GeoSurveyLevels.CanFoundColony` is now "L1 survey **or** sensor-scanned". Minerals (the L1 reveal) still need a geo survey.
+- UI: the survey tree's Colonize node is locked until a scan, with the text "Needs a sensor scan: best n = X of 100 resolution elements, quality Y %…". The Surface node tooltips carry the same line, and read "Sensor-scanned: …" once scanned. `GeoSurveyView` gained `SensorScanned`, `SensorElements`, `SensorQuality` and `SensorKnown`.
+- Planner: a ship with a passive sensor but no geo-survey gear, given a survey goal, plans a **sensor pass** (`PlanSensorPass`). It flies to the body and waits inside its own gate range until the faction may found a colony there.
+
+### 2. Ship IR and albedo by wavelength
+- Each emission now has a kind (`EmissionKind`):
+  - **Drive** plumes scale with `EngineThrottle.Of`. A coasting ship shows no plume. Missiles are exempt.
+  - **Reactors** scale with output / max output, never below 0.1, and use a blackbody-wide waveform.
+  - Every ship has **hull heat**: ε 0.9, 300 K, σT⁴ × 4πr², with a blackbody triangle from 0.5 × to 3 × Wien's peak.
+- Planet thermal emission now uses the same blackbody-wide triangle.
+- Albedo curve (`SensorProfileDB.AlbedoCurve`), built from the armour: the armour's `Albedo` at 550 nm; at 10 µm, max(Albedo, reflectivity peak) for a metal (reflectivity peak ≥ 0.5), otherwise 0.1; at 1 mm, 0.95 for a metal, otherwise 0.3. Values in between are interpolated linearly in log λ. `ArmorBlueprint` can override the 10 µm and 1 mm values with `InfraredAlbedo` and `RadarAlbedo` (-1 = derived).
+- Reflection is computed at each star waveform's peak. An echo is computed at the torch's band middle; this covers active sensors, fire control and the missile seeker.
+
+### 3. Contact quality and identification
+- `ContactIdLevel`: Blip, Size, Class, Identified. The level is the lower of the level by quality (0.2 / 0.5 / 0.8) and the level by resolution elements (1 / 3 / 30). An SNR of 100 or more raises the resolution level by one step. The level only rises over a contact's life.
+- Error bars (`ContactIdentification.RelativeError`) shrink with quality and with n.
+- **Range known**: from an echo, from a second scanner within 1 h (triangulation), or from brightness at SNR ≥ 1000. Range knowledge lapses after 6 h. Without it the contact is bearing-only, and `RangeRelativeError` stays high.
+- **Fade hold**: a missed contact is kept for 1.5 × the sensor's scan time (at least 60 s) after its last detection before it is dropped. `ActiveSensorTests` was moved to this rule.
+- Labels: "Unknown object", "Object, ~43 m", "Ship, Frigate class", then the name. These are used by the projector's `NameView` and `ShipView`. A design name is shown only from Class up.
+- UI: `ContactView` (level, label, quality, SNR, n, range, mass and speed estimates with error bars, spectrum, best sensor) is projected for non-owners. The entity card shows `SensorContactPanel` with the triangle view.
+
+### 4. Beams, sweeps, EMCON
+- Torch pointing (`SensorReceiverAbility.Pointing`):
+  - **Sweep** is the default: the whole sky, no gain.
+  - **Sector** points an axis and half-angle.
+  - **Lock** points at a contact, and falls back to a sweep when the contact is gone.
+- Pointed gain is 4π / covered solid angle, capped at 1000. Outside the beam a listener hears the **2 % sidelobe share**. Echoes outside the cone are not computed.
+- `SetSensorPointingCommand` sets the pointing.
+- **Fire-control torches stay unpointed.** They are short-range, and a lock already aims them.
+- EMCON (`EmconDB`, `SetEmconCommand`; applying it to a fleet applies it to its ships):
+
+  | Level | Sensor torches | Fire-control torches |
+  |---|---|---|
+  | Active | yes | yes |
+  | PassiveOnly | no | yes |
+  | Silent | no | no |
+
+- **Being painted**: a torch reaching one of our scanners at main-beam strength marks the painter's contact `PaintingUsAt`, and logs `BeingPainted` (at most once per painter per hour). **AI factions go dark when painted**: they switch to PassiveOnly. The player does not, unless `GoDarkWhenPainted` is set.
+- UI: the fleet window has a Sensors tab with EMCON radio buttons and a pointing combo for each active sensor (Sweep, or Lock on a contact). The log has labels and filters for both new event types.
+
+### 5. Designer star hook
+- The TargetBodyPreview "Preview at" dropdown now works for passive and active sensors. `SensorDesignPreview.Rows` lists:
+  - "Lit by" (the body's star, or a preset: G2 5772 K, M5 3050 K, A0 9600 K, each at 1 AU-equivalent flux);
+  - detection ranges for the reference targets: a 1 km rock (albedo 0.1), a 300 m² hull, a 1,000-person colony's lights, a 1 MW drive plume, and a 300 K hull. These use the same `DetectonQuality` with a bisection between 1 m and 1e16 m;
+  - the echo range on the reference hull for an active sensor;
+  - "First scan of X" (the gate range).
+- **Tune to star** centres the band on the star's peak. **Tune to thermal** centres it on the previewed body's thermal peak, or a 1,000 K plume's when there is no body. The band is as wide as the tech allows, shifted onto the track rather than shrunk.
+- The triangle view (`SensorTriangleView`, log-log) draws the sensor's V and the signals. It appears in the designer and on the contact panel.
+
+### 6. Performance
+- **Early-out**: a target whose peak total (emissions plus reflection, × 1/(4πd²), plus an echo bound) cannot reach the receiver's best sensitivity is skipped. A test checks that the early-out gives the same detections as the full scan.
+- **Reflection cache**: `UpdateReflectionProfile` reruns only when the distance to any star changes by more than 0.5 %, or when the profile's inputs (stars, albedo, size) change.
+
+### Tests
+- New: `SensorRework1220Tests`, 20 tests.
+- Moved to the fade hold: `ActiveSensorTests`.
+- The existing focused set (Sensor, GeoSurvey, TargetBodyPreview, ActiveSensor) passes except `GeoSurvey_EmptyChair_NotAtBody_IsRejected`. That test predates the captainless survey trip (commit 0afcb47c6) and is logged in `agent-notes.md`.
+
+### Open (for Jon)
+1. Is a pointing floor of 2.5e-7 rad too generous? Earth's scanner sensor-scans the inner system on day one.
+2. Should the player also go dark automatically when painted? The default is no.
+3. Is a 60 s minimum fade hold right for slow scanners?

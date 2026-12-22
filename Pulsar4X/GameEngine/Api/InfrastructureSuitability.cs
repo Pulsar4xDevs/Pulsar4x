@@ -10,7 +10,7 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Engine;
 
 /// <summary>
-/// The engine's reading of an infrastructure design's gravity and pressure window and of a colony's planet. The
+/// The engine's reading of an infrastructure design's gravity, pressure and temperature window and of a colony's planet. The
 /// choice itself is <see cref="InfrastructureFit"/>, which the client shares.
 /// </summary>
 internal static class InfrastructureSuitability
@@ -25,21 +25,25 @@ internal static class InfrastructureSuitability
             (minG, maxG) = (gravity.MinGravity, gravity.MaxGravity);
         if (design.TryGetAttribute<PressureToleranceAtb>(out var pressure))
             (minP, maxP) = (pressure.MinPressure, pressure.MaxPressure);
-        return new InfrastructureWindow(minG, maxG, minP, maxP);
+        var window = new InfrastructureWindow(minG, maxG, minP, maxP);
+        if (design.TryGetAttribute<TemperatureToleranceAtb>(out var temperature))
+            window = window with { MinTemperature = temperature.MinTemperature, MaxTemperature = temperature.MaxTemperature };
+        return window;
     }
 
-    /// <summary>The colony's planet: its gravity and pressure as the infrastructure processor reads them, and its name.</summary>
-    internal static (double Gravity, double Pressure) ClimateOf(Entity colony)
+    /// <summary>The colony's planet: its gravity, pressure and temperature as the infrastructure processor reads them.</summary>
+    internal static (double Gravity, double Pressure, double Temperature) ClimateOf(Entity colony)
     {
-        double gravity = 0, pressure = 0;
+        double gravity = 0, pressure = 0, temperature = 0;
         if (colony.TryGetDataBlob<ColonyInfoDB>(out var info) && info.PlanetEntity.IsValid)
         {
             if (info.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var body))
                 gravity = body.Gravity;
             if (info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
                 pressure = atmosphere.Pressure;
+            temperature = TemperatureToleranceAtb.BodyTemperature(info.PlanetEntity);
         }
-        return (gravity, pressure);
+        return (gravity, pressure, temperature);
     }
 
     /// <summary>The infrastructure designs the holder has crates of, with a unit or more in stock. Each design once.</summary>

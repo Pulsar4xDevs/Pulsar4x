@@ -113,6 +113,7 @@ namespace Pulsar4X.Engine
         public Dictionary<EventType, EventLogLimit> PerType { get; set; } = new()
         {
             { EventType.MarketTradeSettled, new EventLogLimit(200, 90) },
+            { EventType.FactionAiDecision, new EventLogLimit(400, 180) },
             { EventType.MarketTradesSummary, new EventLogLimit(365, 365) },
             { EventType.TargetHit, new EventLogLimit(500, 365) },
             { EventType.TargetMissed, new EventLogLimit(500, 365) },
@@ -120,6 +121,7 @@ namespace Pulsar4X.Engine
             { EventType.OrdersCompleted, new EventLogLimit(500, 365) },
             { EventType.ContactGained, new EventLogLimit(500, 365) },
             { EventType.MissileShotDown, new EventLogLimit(500, 365) },
+            { EventType.BeingPainted, new EventLogLimit(500, 365) },
         };
 
         public int MaxCountFor(EventType type)

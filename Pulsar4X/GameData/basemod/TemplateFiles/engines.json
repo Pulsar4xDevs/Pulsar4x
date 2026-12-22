@@ -4,6 +4,7 @@
     "Payload": {
       "UniqueID": "conventional-engine",
       "Name": "Conventional Rocket Engine",
+      "ThrusterSound": { "RumbleHz": 38, "RumbleLevel": 0.75, "HissLevel": 0.35, "HissCutoffHz": 2400, "Flicker": 0.1, "FlickerHz": 6 },
       "Formulas": {
         "Description": "A Newtonian Thruster",
         "Mass": "PropertyValue('Mass')",
@@ -163,6 +164,7 @@
     "Payload": {
       "UniqueID": "scntr-engine",
       "Name": "Solid Core Nuclear Thermal Engine",
+      "ThrusterSound": { "RumbleHz": 30, "RumbleLevel": 0.8, "HissLevel": 0.45, "HissCutoffHz": 3200, "Flicker": 0.04, "FlickerHz": 3 },
       "Formulas": {
         "Description": "A Newtonian Thruster",
         "Mass": "PropertyValue('Mass')",
@@ -630,6 +632,7 @@
     "Payload": {
       "UniqueID": "ion-engine",
       "Name": "Ion Drive",
+      "ThrusterSound": { "RumbleHz": 55, "RumbleLevel": 0.15, "HissLevel": 0.2, "HissCutoffHz": 5000, "ToneHz": 180, "ToneLevel": 0.25, "PitchByThrottle": 0.15, "GainByThrottle": 0.7, "Flicker": 0.02, "FlickerHz": 2, "Gain": 0.6 },
       "Formulas": {
         "Description": "A low-thrust, high exhaust-velocity electrostatic ion thruster. Needs a large electrical plant.",
         "Mass": "PropertyValue('Mass')",
@@ -816,6 +819,7 @@
     "Payload": {
       "UniqueID": "plasma-engine",
       "Name": "Plasma Drive",
+      "ThrusterSound": { "RumbleHz": 45, "RumbleLevel": 0.35, "HissLevel": 0.4, "HissCutoffHz": 4200, "ToneHz": 120, "ToneLevel": 0.15, "Flicker": 0.06, "FlickerHz": 4, "Gain": 0.8 },
       "Formulas": {
         "Description": "A magnetoplasma (VASIMR-style) thruster: still low thrust, higher power and a higher exhaust velocity than the Ion Drive.",
         "Mass": "PropertyValue('Mass')",

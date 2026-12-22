@@ -28,7 +28,8 @@ namespace Pulsar4X.Client
         BuildKey? _built;
 
         readonly record struct BuildKey(ReplayModel3D Model, Vector3 Target, float Yaw, float Pitch, float Distance, float Fov,
-            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle, double ShuttleTime);
+            Vector2 Origin, Vector2 Canvas, float HullAlpha, float ModuleAlpha, bool Wire, float EngineThrottle, double ShuttleTime,
+            bool Clearance);
 
         /// <summary>The camera, for a caller that wants to set a view (screenshots, tests).</summary>
         public XRayCamera Camera => _camera;
@@ -79,6 +80,9 @@ namespace Pulsar4X.Client
         public const double PreviewRoundTripS = 10;
 
         bool _shuttles;
+
+        /// <summary>ADA-341: the shuttle docking zones to show as see-through boxes (set by the ship designer, with its "Bay zones" box).</summary>
+        public IReadOnlyList<ClearanceZone> ClearanceZones { get; set; } = Array.Empty<ClearanceZone>();
 
         /// <summary>The hull's wire (the "Wire" box).</summary>
         public bool ShowWire
@@ -141,6 +145,7 @@ namespace Pulsar4X.Client
             _options.EngineThrottle = _hasNozzles ? EngineThrottle : 0f;
             double shuttleTime = 0;
             _options.Shuttles = null;
+            var overlay = new ModelMeshBuilder();
             if (ShuttleBays.Count > 0)
             {
                 ImGui.SameLine();
@@ -150,16 +155,18 @@ namespace Pulsar4X.Client
                 if (_shuttles)
                 {
                     shuttleTime = ShuttleClock ?? ImGui.GetTime();
-                    var b = new ModelMeshBuilder();
                     foreach (var bay in ShuttleBays)
                     {
-                        int count = CargoShuttle.Count(bay.RateKgS, bay.VolumeM3);
+                        // ADA-341: as many as the map flies from this bay (its own shuttles), not the old rate-and-volume count.
+                        int count = CargoShuttle.CountFor(bay, bay.RateKgS);
                         double progress = CargoShuttle.Looping(shuttleTime, PreviewRoundTripS, count);
-                        CargoShuttle.AddFleet(b, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
+                        CargoShuttle.AddFleet(overlay, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
                     }
-                    _options.Shuttles = b.ToMesh();
                 }
             }
+            ShuttleClearance.AddBoxes(overlay, ClearanceZones);
+            if (_shuttles && ShuttleBays.Count > 0 || ClearanceZones.Count > 0)
+                _options.Shuttles = overlay.ToMesh();
 
             float top = ImGui.GetFrameHeightWithSpacing();
             var canvas = new Vector2(Math.Max(40f, size.X), Math.Max(40f, size.Y - top));
@@ -188,7 +195,7 @@ namespace Pulsar4X.Client
             // Built again only when something seen changes (a camera move, the canvas, the options, a new model); a still view
             // draws last frame's triangles.
             var key = new BuildKey(model, _camera.Target, _camera.Yaw, _camera.Pitch, _camera.Distance, _camera.FovDeg, origin, canvas,
-                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime);
+                _options.HullAlpha, _options.ModuleAlpha, _options.ShowHullWire, _options.EngineThrottle, shuttleTime, ClearanceZones.Count > 0);
             if (_built != key)
             {
                 FrameStages.Add("model3d.rebuilds", System.Diagnostics.Stopwatch.GetTimestamp());

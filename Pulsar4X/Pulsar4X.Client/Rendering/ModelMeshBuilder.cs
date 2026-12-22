@@ -192,6 +192,40 @@ namespace Pulsar4X.Client.Rendering
             sx /= sl;
             sy /= sl;
             double ux = fy * sz - fz * sy, uy = fz * sx - fx * sz, uz = fx * sy - fy * sx;
+            AddTurned(mesh, ox, oy, oz, (fx, fy, fz), (sx, sy, sz), (ux, uy, uz), scale);
+        }
+
+        /// <summary>
+        /// Adds <paramref name="mesh"/> turned so its +X lies along the unit <paramref name="forward"/> and its +Z as near
+        /// <paramref name="up"/> as that allows (rolled, a refuelling shuttle's belly to the hull), scaled by <paramref name="scale"/>,
+        /// its origin moved to (<paramref name="ox"/>, <paramref name="oy"/>, <paramref name="oz"/>). An up along forward is taken as +Z.
+        /// </summary>
+        public void AddPlaced(Mesh3D mesh, double ox, double oy, double oz, (double X, double Y, double Z) forward,
+            (double X, double Y, double Z) up, double scale)
+        {
+            var (fx, fy, fz) = forward;
+            // Side = up x forward (port for a nose along +X, up +Z); up again = forward x side.
+            double sx = up.Y * fz - up.Z * fy, sy = up.Z * fx - up.X * fz, sz = up.X * fy - up.Y * fx;
+            double sl = Math.Sqrt(sx * sx + sy * sy + sz * sz);
+            if (sl < 1e-9)
+            {
+                AddPlaced(mesh, ox, oy, oz, forward, scale);
+                return;
+            }
+            sx /= sl;
+            sy /= sl;
+            sz /= sl;
+            double ux = fy * sz - fz * sy, uy = fz * sx - fx * sz, uz = fx * sy - fy * sx;
+            AddTurned(mesh, ox, oy, oz, (fx, fy, fz), (sx, sy, sz), (ux, uy, uz), scale);
+        }
+
+        // The mesh's X, Y, Z along forward, side and up (unit, square to each other), scaled, its origin moved to (ox, oy, oz).
+        void AddTurned(Mesh3D mesh, double ox, double oy, double oz, (double X, double Y, double Z) f, (double X, double Y, double Z) s,
+            (double X, double Y, double Z) u, double scale)
+        {
+            var (fx, fy, fz) = f;
+            var (sx, sy, sz) = s;
+            var (ux, uy, uz) = u;
             int offset = _points.Count / 3;
             var p = mesh.Points;
             for (int i = 0; i + 2 < p.Length; i += 3)

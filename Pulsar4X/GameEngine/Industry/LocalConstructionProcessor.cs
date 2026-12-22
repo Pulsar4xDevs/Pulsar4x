@@ -471,6 +471,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // The armour may have changed, and with it the hull's albedo.
         if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
             profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);
+            profile.AlbedoCurve = SensorProfileTools.ShipAlbedoCurve(design);
     }
 
     static bool CountsMatch(Entity ship, ShipDesign design)

@@ -103,6 +103,32 @@ public static class FactionSpending
         return result;
     }
 
+    /// <summary>A colony's staff wage per person per day: <paramref name="wage"/> (the faction's staff wage) × the colony's
+    /// wage level (<see cref="ColonyWorkforceDB.WageLevel"/>).</summary>
+    public static decimal ColonyStaffWage(Entity colony, decimal wage)
+        => wage * (decimal)Workforce.WageLevel(colony);
+
+    /// <summary>Contract staff wages a day owed to each supplying bloc, each colony's commuters at its own wage level.</summary>
+    public static Dictionary<int, decimal> CommuterWagesByBloc(FactionInfoDB info, decimal wage)
+    {
+        var result = new Dictionary<int, decimal>();
+        foreach (var colony in info.Colonies)
+            if (colony.IsValid && colony.TryGetDataBlob<ColonyWorkforceDB>(out var db))
+                foreach (var (bloc, n) in db.Commuters)
+                    result[bloc] = (result.TryGetValue(bloc, out var t) ? t : 0) + n * ColonyStaffWage(colony, wage);
+        return result;
+    }
+
+    /// <summary>Staff wages a day across the faction's colonies: own staff and commuters, each colony at its own wage level.</summary>
+    public static decimal StaffWagesPerDay(FactionInfoDB info, decimal wage)
+    {
+        decimal total = 0;
+        foreach (var colony in info.Colonies)
+            if (colony.IsValid && colony.TryGetDataBlob<ColonyWorkforceDB>(out var db))
+                total += (db.Employed + db.CommuterTotal) * ColonyStaffWage(colony, wage);
+        return total;
+    }
+
     /// <summary>Residents of the faction's colonies (the tax base).</summary>
     public static long Residents(FactionInfoDB info)
     {
@@ -118,17 +144,14 @@ public static class FactionSpending
 
     /// <summary>
     /// Multi-faction phase 6: the faction's running costs per month at the game's wages, whether or not it is charged
-    /// (crew on payroll × crew wage + staff and commuters × staff wage) × <see cref="DaysPerMonth"/>. Labs are not counted.
+    /// (crew on payroll × crew wage + staff and commuters × staff wage × their colony's wage level) × <see cref="DaysPerMonth"/>. Labs are not counted.
     /// </summary>
     public static decimal MonthlyRunningCosts(Game game, int factionId)
     {
         if (!game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
             return 0;
-        long staff = StaffOnPayroll(info);
-        foreach (var n in CommutersByBloc(info).Values)
-            staff += n;
         decimal perDay = CrewOnPayroll(game, factionId) * Math.Max(0, game.Settings.CrewWagePerDay)
-            + staff * Math.Max(0, game.Settings.StaffWagePerDay);
+            + StaffWagesPerDay(info, Math.Max(0, game.Settings.StaffWagePerDay));
         return perDay * (decimal)DaysPerMonth;
     }
 
@@ -311,9 +334,10 @@ public static class FactionSpending
         decimal amount = crew * wage;
         decimal staffWage = StaffWagePerDay(game, id);
         long staff = StaffOnPayroll(info);
-        var commuters = CommutersByBloc(info);
-        long commuterTotal = commuters.Values.Sum();
-        decimal staffAmount = (staff + commuterTotal) * staffWage;
+        long commuterTotal = CommutersByBloc(info).Values.Sum();
+        // Each colony's staff at its own wage level; the commuters' share is owed to their bloc.
+        decimal staffAmount = StaffWagesPerDay(info, staffWage);
+        var commuterWages = CommuterWagesByBloc(info, staffWage);
         decimal total = 0;
         for (var day = first; day <= at.Date; day = day.AddDays(1))
         {
@@ -331,8 +355,8 @@ public static class FactionSpending
             {
                 info.AccruedStaffWages += staffAmount;
                 info.AccruedStaffDays += staff + commuterTotal;
-                foreach (var (bloc, n) in commuters)
-                    info.AccruedCommuterWages[bloc] = (info.AccruedCommuterWages.TryGetValue(bloc, out var owed) ? owed : 0) + n * staffWage;
+                foreach (var (bloc, owedToday) in commuterWages)
+                    info.AccruedCommuterWages[bloc] = (info.AccruedCommuterWages.TryGetValue(bloc, out var owed) ? owed : 0) + owedToday;
             }
         }
         return total;

@@ -1,3 +1,4 @@
+using Pulsar4X.Energy;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
@@ -39,11 +40,10 @@ public class TradePlannerTests
 
         var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
         Assert.That(queued, Has.Count.EqualTo(1));
-        Assert.That(queued[0], Is.InstanceOf<MarketExchangeAction>());
-        var buy = (MarketExchangeAction)queued[0];
-        Assert.That(buy.Side, Is.EqualTo(MarketSide.BuyFromMarket));
-        Assert.That(buy.MarketEntityId, Is.EqualTo(scene.Earth.Id));
-        Assert.That(queued[0], Is.Not.InstanceOf<WarpMoveAction>());
+        // The buy is instant, so the agent checks it off straight away and queues the leg to Mars in the same call,
+        // instead of leaving the finished buy sitting for a 30-minute recheck.
+        Assert.That(queued[0], Is.InstanceOf<WarpMoveAction>());
+        Assert.That(queued.OfType<MarketExchangeAction>(), Is.Empty, "the finished buy is checked off");
     }
 
     [Test]
@@ -226,6 +226,7 @@ public class TradePlannerTests
                 new NewtonMoveDB(star, Vector3.Zero),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
+            GiveWarpPower(ship, game);
             if (lowFuel)
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
             var captain = CommanderFactory.CreateShipCaptain(game);
@@ -274,5 +275,27 @@ public class TradePlannerTests
             }), Is.True);
             return market;
         }
+    }
+
+    internal static void GiveWarpPower(Entity ship, Game game)
+    {
+        if (ship.TryGetDataBlob<WarpAbilityDB>(out var w))
+            w.EnergyType = "electricity";
+        ship.SetDataBlob(new EnergyGenAbilityDB(game.TimePulse.GameGlobalDateTime)
+        {
+            EnergyType = new TradeTestEnergy(),
+            EnergyStored = { ["electricity"] = 1e12 },
+            EnergyStoreMax = { ["electricity"] = 1e12 },
+        });
+    }
+
+    sealed class TradeTestEnergy : ICargoable
+    {
+        public int ID => 0;
+        public string UniqueID => "electricity";
+        public string CargoTypeID => "energy";
+        public string Name => "electricity";
+        public long MassPerUnit => 0;
+        public double VolumePerUnit => 0;
     }
 }

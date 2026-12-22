@@ -7,6 +7,7 @@ using Pulsar4X.Client.Rendering;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
+using Pulsar4X.Extensions;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
 using Pulsar4X.Ships;
@@ -65,16 +66,114 @@ public class EnginePlumeTests
         var half = EnginePlume.WithPlumes(hull, new[] { Astern, second }, 0.3);
         Assert.That(full.TriangleCount, Is.GreaterThan(hull.TriangleCount));
         Assert.That(full.Parts.Count(EnginePlume.IsPlume), Is.EqualTo(full.TriangleCount - hull.TriangleCount), "every added triangle is plume");
-        Assert.That(full.Parts.Count(p => p == EnginePlume.PlumeCore), Is.GreaterThan(0));
-        Assert.That(full.Parts.Count(p => p == EnginePlume.PlumeOuter), Is.GreaterThan(0));
+        for (int layer = 0; layer < EnginePlume.Layers; layer++)
+            for (int band = 0; band < EnginePlume.Bands; band++)
+                Assert.That(full.Parts.Count(p => p == EnginePlume.VacuumBand(layer, band)), Is.GreaterThan(0), $"layer {layer} band {band}");
 
-        // The plume corners: aft of the nozzle, the farthest at the nozzle plus the plume's length, round each nozzle's axis.
+        // The plume corners: aft of the nozzle, the farthest at the nozzle plus the plume's length, round each nozzle's axis, the
+        // veil fanning out to VeilSpread times the gas's radius at the nozzle.
         var corners = PlumeCorners(full, hull).ToList();
         Assert.That(corners.Min(c => c.x), Is.EqualTo(Astern.X - EnginePlume.ShipLengthM(Astern.RadiusM, 1)).Within(1e-3));
         Assert.That(corners.Max(c => c.x), Is.EqualTo(Astern.X).Within(1e-4), "nothing ahead of the nozzle");
-        Assert.That(corners.Max(c => c.z), Is.GreaterThan(Astern.Z).And.LessThan(Astern.Z + 2 * Astern.RadiusM));
+        Assert.That(corners.Max(c => c.z), Is.GreaterThan(Astern.Z)
+            .And.LessThanOrEqualTo(Astern.Z + EnginePlume.VeilSpread * EnginePlume.LipShare * Astern.RadiusM + 1e-9));
         Assert.That(corners.Count(c => c.y > 0), Is.EqualTo(corners.Count / 2), "one plume per nozzle");
         Assert.That(PlumeCorners(half, hull).Min(c => c.x), Is.GreaterThan(corners.Min(c => c.x)), "shorter at part thrust");
+    }
+
+    /// <summary>
+    /// Plume upgrade 1222: a ship's plume is a vacuum plume. No ambient pressure, so no Mach diamonds: along the exhaust the plume and
+    /// veil only ever widen (no waist and re-widening, no shock rings), the white-hot core is short and closes, the layers nest (core
+    /// inside plume inside veil), and every layer fades downstream and outward.
+    /// </summary>
+    [Test]
+    public void ShipPlume_IsAVacuumPlume_NoShockDiamonds_LayersNestAndFade()
+    {
+        var plume = EnginePlume.PlumesOnly(new[] { Astern }, 1)!;
+        double len = EnginePlume.ShipLengthM(Astern.RadiusM, 1);
+        // Each layer's ring radii, by distance aft of the nozzle.
+        var rings = new Dictionary<int, SortedDictionary<double, double>>();
+        for (int k = 0; k < plume.TriangleCount; k++)
+        {
+            var (layer, _) = EnginePlume.LayerBandOf(plume.Parts[k]);
+            var radii = rings.TryGetValue(layer, out var r) ? r : rings[layer] = new SortedDictionary<double, double>();
+            for (int v = 0; v < 3; v++)
+            {
+                int i = plume.Triangles[3 * k + v];
+                double s = Math.Round(Astern.X - plume.Points[3 * i], 6);
+                double radius = Math.Sqrt(Math.Pow(plume.Points[3 * i + 1] - Astern.Y, 2) + Math.Pow(plume.Points[3 * i + 2] - Astern.Z, 2));
+                radii[s] = Math.Max(radii.GetValueOrDefault(s), radius);
+            }
+        }
+        Assert.That(rings.Keys, Is.EquivalentTo(new[] { EnginePlume.CoreLayer, EnginePlume.PlumeLayer, EnginePlume.VeilLayer }));
+        foreach (int layer in new[] { EnginePlume.PlumeLayer, EnginePlume.VeilLayer })
+        {
+            var radii = rings[layer].Values.ToList();
+            for (int k = 1; k < radii.Count; k++)
+                Assert.That(radii[k], Is.GreaterThanOrEqualTo(radii[k - 1] - 1e-9), $"layer {layer} widens smoothly: no shock diamond");
+        }
+        Assert.That(rings[EnginePlume.CoreLayer].Keys.Max(), Is.LessThan(0.3 * len), "the white-hot core is right at the nozzle");
+        Assert.That(rings[EnginePlume.CoreLayer].Values.Last(), Is.EqualTo(0).Within(1e-9), "the core closes");
+        Assert.That(rings[EnginePlume.VeilLayer].Keys.Max(), Is.EqualTo(len).Within(1e-6), "the veil is the plume's length");
+        Assert.That(rings[EnginePlume.PlumeLayer].Values.Max(), Is.LessThan(rings[EnginePlume.VeilLayer].Values.Max()), "the veil is the widest");
+        Assert.That(rings[EnginePlume.CoreLayer].Values.Max(), Is.LessThan(rings[EnginePlume.PlumeLayer].Values.Max()), "the core inside the plume");
+
+        for (int layer = 0; layer < EnginePlume.Layers; layer++)
+            for (int band = 0; band < EnginePlume.Bands; band++)
+            {
+                if (band > 0)
+                    Assert.That(EnginePlume.BandOpacity(layer, band), Is.LessThan(EnginePlume.BandOpacity(layer, band - 1)), "fades downstream");
+                if (layer > 0)
+                    Assert.That(EnginePlume.BandOpacity(layer, band), Is.LessThan(EnginePlume.BandOpacity(layer - 1, band)), "fades outward");
+            }
+    }
+
+    [Test]
+    public void PlumeShimmer_IsDeterministic_SmallAndSmooth()
+    {
+        double least = double.MaxValue, most = double.MinValue;
+        for (double t = 0; t < 10; t += 0.01)
+            for (int layer = 0; layer < EnginePlume.Layers; layer++)
+                for (int band = 0; band < EnginePlume.Bands; band++)
+                {
+                    double s = EnginePlume.Shimmer(t, layer, band);
+                    Assert.That(EnginePlume.Shimmer(t, layer, band), Is.EqualTo(s), "the same time, the same flicker");
+                    least = Math.Min(least, s);
+                    most = Math.Max(most, s);
+                    // Smooth: a 60 fps frame moves it only a little (no strobing).
+                    Assert.That(Math.Abs(EnginePlume.Shimmer(t + 1.0 / 60, layer, band) - s), Is.LessThan(0.25 * EnginePlume.ShimmerAmplitude));
+                }
+        Assert.That(least, Is.GreaterThanOrEqualTo(1 - EnginePlume.ShimmerAmplitude - 1e-12));
+        Assert.That(most, Is.LessThanOrEqualTo(1 + EnginePlume.ShimmerAmplitude + 1e-12));
+        Assert.That(most - least, Is.GreaterThan(EnginePlume.ShimmerAmplitude), "it does flicker");
+        Assert.That(EnginePlume.Shimmer(1.3, 1, 0), Is.Not.EqualTo(EnginePlume.Shimmer(1.3, 1, 2)), "the phase runs downstream");
+
+        foreach (byte part in Enumerable.Range(EnginePlume.VacuumBandFirst, EnginePlume.Layers * EnginePlume.Bands).Select(p => (byte)p))
+        {
+            var (_, _, _, a) = EnginePlume.VacuumColour(part, 1, 2.5, EnginePlume.Propellant.Methalox);
+            Assert.That(a, Is.InRange(0f, 1f));
+            Assert.That(EnginePlume.VacuumColour(part, 0, 2.5, EnginePlume.Propellant.Methalox).A, Is.Zero, "idle: no glow");
+        }
+    }
+
+    [Test]
+    public void PlumeTint_FollowsThePropellant_WithACleanDefault()
+    {
+        Assert.That(EnginePlume.PropellantOf("methalox"), Is.EqualTo(EnginePlume.Propellant.Methalox));
+        Assert.That(EnginePlume.PropellantOf("Hydrolox"), Is.EqualTo(EnginePlume.Propellant.Hydrolox));
+        Assert.That(EnginePlume.PropellantOf("kerolox"), Is.EqualTo(EnginePlume.Propellant.Kerolox));
+        Assert.That(EnginePlume.PropellantOf("xenon"), Is.EqualTo(EnginePlume.Propellant.Electric));
+        Assert.That(EnginePlume.PropellantOf(null), Is.EqualTo(EnginePlume.Propellant.Default));
+        Assert.That(EnginePlume.PropellantOf("water"), Is.EqualTo(EnginePlume.Propellant.Default));
+
+        var methalox = EnginePlume.Tint(EnginePlume.Propellant.Methalox);
+        var kerolox = EnginePlume.Tint(EnginePlume.Propellant.Kerolox);
+        var ion = EnginePlume.Tint(EnginePlume.Propellant.Electric);
+        Assert.That(methalox.B, Is.GreaterThan(methalox.R), "methalox burns blue-violet");
+        Assert.That(kerolox.R, Is.GreaterThan(kerolox.B), "kerolox burns warm amber");
+        Assert.That(ion.B, Is.GreaterThan(ion.R).And.GreaterThanOrEqualTo(ion.G), "an ion drive glows cyan-blue");
+        var core = EnginePlume.CoreColour(kerolox);
+        Assert.That(Math.Min(core.R, Math.Min(core.G, core.B)), Is.GreaterThan(0.85f), "the core is white-hot whatever the fuel");
     }
 
     [Test]
@@ -201,6 +300,62 @@ public class EnginePlumeTests
         var waiting = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonMoveView>()!;
         Assert.That(waiting.Burning, Is.False, "a burn set for later has not lit yet");
         Assert.That(waiting.ThrottleFraction, Is.EqualTo(0));
+    }
+
+    /// <summary>
+    /// Zoomed plumes 1220: a player manoeuvre (transfer, circularise, change of altitude, match orbit) burns on NewtonSimpleMoveDB,
+    /// projected as NewtonSimpleMoveView. Its plume lights only while the burn runs: not before its time, not once it is complete
+    /// or failed, and the ship is back on its orbit (no view) when the burn is done.
+    /// </summary>
+    [Test]
+    public void Snapshot_ManoeuvreBurn_LightsOnlyWhileItRuns()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Manoeuvre Plume Test");
+        Assume.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
+        var projector = new GameProjector(kit.Game);
+        var now = ship.StarSysDateTime;
+        var parent = ship.GetSOIParentEntity()!;
+        double r = ship.GetDataBlob<Pulsar4X.Orbits.OrbitDB>().SemiMajorAxis;
+        Assert.That(ChangeOrbitalAltitudeAction.TryPlanBurns(ship, r * 1.05, now, out var burns, out string reason), Is.True, reason);
+        var (start, end, _) = burns[0];
+
+        var later = new NewtonSimpleMoveDB(parent, start, end, now + TimeSpan.FromHours(1));
+        Assert.That(EngineThrottle.Burning(later, now), Is.False, "waiting for its window");
+        ship.SetDataBlob(later);
+        var waiting = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!;
+        Assert.That(waiting.Burning, Is.False);
+        Assert.That(waiting.ThrottleFraction, Is.EqualTo(0));
+
+        // Fuel for the burn (the kit's ship flies dry).
+        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        var fuel = kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel, 5000);
+        var burn = new NewtonSimpleMoveDB(parent, start, end, now);
+        ship.SetDataBlob(burn);
+        var running = projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!;
+        Assert.That(running.Burning, Is.True, "its time has come: the engines fire");
+        Assert.That(running.ThrottleFraction, Is.EqualTo(1), "it burns at the engines' full rate");
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonMoveView>(), Is.Null, "not the other Newtonian view");
+
+        // One second of the burn on: still burning (the burn is longer than a second).
+        NewtonSimpleProcessor.ProcessEntity(ship, now + TimeSpan.FromSeconds(1));
+        Assert.That(burn.IsComplete || burn.IsFailed, Is.False, $"fuel {burn.FuelTotal} kg, burned {burn.FuelBurned} kg");
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.True);
+
+        burn.IsFailed = true;
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.False, "failed: out");
+        burn.IsFailed = false;
+        burn.IsComplete = true;
+        Assert.That(projector.ProjectEntity(ship, kit.Faction.Id).GetView<NewtonSimpleMoveView>()!.Burning, Is.False, "complete: out");
+        burn.IsComplete = false;
+
+        // Run to the end: the ship is back on an orbit, no manoeuvre view, no plume.
+        NewtonSimpleProcessor.ProcessEntity(ship, now + TimeSpan.FromDays(1));
+        Assert.That(ship.HasDataBlob<NewtonSimpleMoveDB>(), Is.False, "the finished burn leaves the ship on its orbit");
+        var after = projector.ProjectEntity(ship, kit.Faction.Id);
+        Assert.That(after.GetView<NewtonSimpleMoveView>(), Is.Null);
+        Assert.That(after.GetView<NewtonMoveView>(), Is.Null);
     }
 
     [Test]

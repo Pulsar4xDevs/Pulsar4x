@@ -6,6 +6,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
 
 namespace Pulsar4X.Storage;
 
@@ -71,8 +72,8 @@ public static class SurfaceLaunch
             return new Leg(double.PositiveInfinity, double.PositiveInfinity, null, null, false, false);
 
         double sgp = GeneralMath.StandardGravitationalParameter(parentMass.MassDry);
-        double rA = MoveMath.GetRelativeState(a).pos.Length();
-        double rB = MoveMath.GetRelativeState(b).pos.Length();
+        double rA = RangeFromParent(a);
+        double rB = RangeFromParent(b);
         var hohmann = OrbitalMath.Hohmann(sgp, rA, rB);
         double dv = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
 
@@ -86,6 +87,21 @@ public static class SurfaceLaunch
         double rOrbit = aOnGround ? rB : rA, rGround = aOnGround ? rA : rB;
         double deorbit = OrbitalMath.Hohmann(sgp, rOrbit, rGround)[0].deltaV.Length();
         return new Leg(dv + LaunchDv_mps(soiA), deorbit, surface, soiA, HasAtmosphere(soiA), NeedsSpaceport(soiA));
+    }
+
+    /// <summary>
+    /// Distance from the SOI parent now. A ship on an orbit is read from the orbit itself: its
+    /// <see cref="PositionDB"/> only follows the orbit every few minutes, so just after a capture it
+    /// still holds the arrival point (an orbit not yet processed is still MoveType None). Read in 3D:
+    /// <see cref="MoveMath.GetRelativeFuturePosition"/> is flat and would shorten an inclined orbit's
+    /// radius. A colony keeps its turning site, with its height above the equator.
+    /// </summary>
+    static double RangeFromParent(Entity entity)
+    {
+        if (entity.TryGetDataBlob<OrbitDB>(out var orbit) && entity.TryGetDataBlob<PositionDB>(out var position)
+            && position.MoveType is PositionDB.MoveTypes.Orbit or PositionDB.MoveTypes.None)
+            return OrbitMath.GetStateVectors(orbit, entity.StarSysDateTime).pos.Length();
+        return MoveMath.GetRelativeState(entity).pos.Length();
     }
 
     /// <summary>True when <paramref name="r_m"/> from the body's centre is on its surface (within 1%, or 1 km): where a colony stands.</summary>

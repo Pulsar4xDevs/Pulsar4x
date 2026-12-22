@@ -53,6 +53,11 @@ public static class SameBody
             }
             moved.Add(Math.Max(0, take));
         }
+        // Cargo planes 1222: the map shows the move as cargo planes flying between the two.
+        double kg = 0;
+        for (int i = 0; i < lines.Count; i++)
+            kg += moved[i] * lines[i].item.MassPerUnit;
+        CargoPlanes.Record(source, dest, kg, source.StarSysDateTime);
         return moved;
     }
 }

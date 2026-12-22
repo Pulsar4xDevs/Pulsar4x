@@ -39,10 +39,13 @@ namespace Pulsar4X.Client.Rendering
         /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
         /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
-        /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>).
+        /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
+        /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
+        /// (<see cref="EnginePlume.VacuumColour"/>).
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
-            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false)
+            (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false,
+            double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default)
         {
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
             if (_sx.Length < corners)
@@ -126,6 +129,18 @@ namespace Pulsar4X.Client.Rendering
                     }
                     continue;
                 }
+                if (EnginePlume.IsVacuumBand(part))
+                {
+                    // A ship's vacuum plume: white-hot core, luminous plume, faint veil, each band faded and shimmering on its own.
+                    var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
+                    var gas = new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
+                    for (int v = 0; v < 3; v++)
+                    {
+                        int corner = t[3 * k + v];
+                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = gas };
+                    }
+                    continue;
+                }
                 if (EnginePlume.IsPlume(part) || part == CargoShuttle.Glow)
                 {
                     // Exhaust: self-lit, see-through, as bright as the thrust (a shuttle's glow always full).
@@ -145,6 +160,8 @@ namespace Pulsar4X.Client.Rendering
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
+                else if (RefuelHose.IsRefuel(part))
+                    (r, g, bl) = RefuelHose.Colour(part);
                 else if (DropPodCapsule.IsPod(part))
                     (r, g, bl) = DropPodCapsule.Colour(part);
                 else

@@ -233,7 +233,8 @@ namespace Pulsar4X.Colonies
                         commanderDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
                         commanderDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
                         var commander = CommanderFactory.Create(startingSystem, faction.Id, commanderDB);
-                        shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
+                        if (!ship.CaptainAshore)
+                            shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
                     }
 
                     if(fleetDB.FlagShipID < 0)
@@ -311,6 +312,8 @@ namespace Pulsar4X.Colonies
                     faction.FactionOwnerID = faction.Id;
                     faction.GetDataBlob<FactionInfoDB>().AutoHires = true;
                     faction.GetDataBlob<FactionInfoDB>().NpcEconomy = colony.NpcEconomy;
+                    if (Pulsar4X.Factions.Ai.FactionAi.ParseProfile(colony.AiProfile) is { } aiProfile)
+                        Pulsar4X.Factions.Ai.FactionAi.Attach(game, faction, aiProfile);
                     created[colony.OwnerFaction] = faction;
                 }
 

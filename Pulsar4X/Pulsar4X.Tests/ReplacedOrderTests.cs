@@ -43,6 +43,10 @@ public class ReplacedOrderTests
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
             .Single(s => s.GetDataBlob<NameDB>().GetName(faction.Id) == "Starship I");
+        // Early Tech tutorial 1219: her captain starts ashore; this test gives a captain's orders, so seat them.
+        var officer = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Commanders.First(c
+            => c.GetDataBlob<Pulsar4X.People.CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
+        Assert.That(translator.Translate(faction, ship, new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
 
         var move = translator.Translate(faction, ship, new MoveToBodyCommand(ship.Id, luna.Id));
         Assert.That(move.Accepted, Is.True, move.RejectionReason);

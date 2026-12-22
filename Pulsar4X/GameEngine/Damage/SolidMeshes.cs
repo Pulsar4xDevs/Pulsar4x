@@ -35,24 +35,26 @@ namespace Pulsar4X.Damage
             int sphereRings = SphereRings * segments / RingSegments, domeRings = Math.Max(2, DomeRings * segments / RingSegments);
             var z = solid.Solid;
             var centre = V(z.CenterM);
-            var axis = new Vector3((float)z.AxisM.X, (float)z.AxisM.Y, 0);
-            axis = axis.LengthSquared() > 0 ? Vector3.Normalize(axis) : Vector3.UnitX;
-            var across = new Vector3(-axis.Y, axis.X, 0);
+            // The solid's own frame (ZoneSolids.Frame): its axis may point up or down (a part mounted dorsal or ventral).
+            var (ax, ac, upd) = ZoneSolids.Frame(z);
+            var axis = V(ax);
+            var across = V(ac);
+            var up = V(upd);
             float length = (float)z.LengthM, halfW = (float)z.WidthM / 2, halfH = (float)z.HeightM / 2;
             float from = (float)Math.Clamp(solid.SpanFrom, 0, 1), to = (float)Math.Clamp(solid.SpanTo, from, 1);
             if (z.Form == SolidForm.Cylinder && z.Dish && length > 0)
             {
-                TessellateDish(centre, axis, across, length, halfW, halfH, from, to, contents, tris, rims, segments);
+                TessellateDish(centre, axis, across, up, length, halfW, halfH, from, to, contents, tris, rims, segments);
                 return;
             }
             if (z.Section is { Count: >= 3 } section && z.Form is SolidForm.Column or SolidForm.Cylinder && length > 0)
             {
-                TessellateSection(centre, axis, across, length, section, from, to, contents, tris, rims);
+                TessellateSection(centre, axis, across, up, length, section, from, to, contents, tris, rims);
                 return;
             }
             if (z.Form == SolidForm.Torus)
             {
-                TessellateTorus(centre, axis, across, length / 2, halfW - length / 2, contents, tris,
+                TessellateTorus(centre, axis, across, up, length / 2, halfW - length / 2, contents, tris,
                     TorusSegments * segments / RingSegments, TorusTubeSegments * segments / RingSegments);
                 return;
             }
@@ -121,7 +123,7 @@ namespace Pulsar4X.Damage
                     a = MathF.Cos(th);
                     b = MathF.Sin(th);
                 }
-                return centre + axis * ((s - 0.5f) * length) + across * (a * halfW * scale) + Vector3.UnitZ * (b * halfH * scale);
+                return centre + axis * ((s - 0.5f) * length) + across * (a * halfW * scale) + up * (b * halfH * scale);
             }
             void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
             {
@@ -164,11 +166,11 @@ namespace Pulsar4X.Damage
         /// and <paramref name="to"/> along its axis: a wall per side of the section, each facing out of it, and each end the section
         /// cut into triangles (it need not be convex).
         /// </summary>
-        static void TessellateSection(Vector3 centre, Vector3 axis, Vector3 across, float length, IReadOnlyList<Vec2d> section, float from, float to,
+        static void TessellateSection(Vector3 centre, Vector3 axis, Vector3 across, Vector3 up, float length, IReadOnlyList<Vec2d> section, float from, float to,
             int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims)
         {
             int n = section.Count;
-            Vector3 Point(float s, int k) => centre + axis * ((s - 0.5f) * length) + across * (float)section[k].X + Vector3.UnitZ * (float)section[k].Y;
+            Vector3 Point(float s, int k) => centre + axis * ((s - 0.5f) * length) + across * (float)section[k].X + up * (float)section[k].Y;
             void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
             {
                 var normal = Vector3.Cross(b - a, c - a);
@@ -182,7 +184,7 @@ namespace Pulsar4X.Damage
                 int k1 = (k + 1) % n;
                 // Counter-clockwise: out of the section is to the right of each side.
                 float du = (float)(section[k1].X - section[k].X), dv = (float)(section[k1].Y - section[k].Y);
-                var outward = across * dv - Vector3.UnitZ * du;
+                var outward = across * dv - up * du;
                 Vector3 p00 = Point(from, k), p01 = Point(from, k1), p10 = Point(to, k), p11 = Point(to, k1);
                 Add(p00, p01, p11, outward);
                 Add(p00, p11, p10, outward);
@@ -240,7 +242,7 @@ namespace Pulsar4X.Damage
         /// in front and behind: the back, and the reflector a little in front of it (a twentieth of the length), joined at the rim.
         /// Only the part between <paramref name="from"/> and <paramref name="to"/> along the axis is drawn (a dish of two materials).
         /// </summary>
-        static void TessellateDish(Vector3 centre, Vector3 axis, Vector3 across, float length, float halfW, float halfH, float from, float to,
+        static void TessellateDish(Vector3 centre, Vector3 axis, Vector3 across, Vector3 up, float length, float halfW, float halfH, float from, float to,
             int contents, List<SolidTri> tris, List<(Vector3, Vector3)> rims, int segments)
         {
             float skin = 0.05f;
@@ -252,7 +254,7 @@ namespace Pulsar4X.Damage
                 float along = front ? MathF.Min(1, s + skin) : s;
                 float r = MathF.Sqrt(Math.Clamp(s, 0, 1));
                 float th = 2 * MathF.PI * k / segments;
-                return aft + axis * (along * length) + across * (MathF.Cos(th) * halfW * r) + Vector3.UnitZ * (MathF.Sin(th) * halfH * r);
+                return aft + axis * (along * length) + across * (MathF.Cos(th) * halfW * r) + up * (MathF.Sin(th) * halfH * r);
             }
             void Add(Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
             {
@@ -268,7 +270,7 @@ namespace Pulsar4X.Damage
                 for (int k = 0; k < segments; k++)
                 {
                     float th = 2 * MathF.PI * (k + 0.5f) / segments;
-                    var radial = across * MathF.Cos(th) + Vector3.UnitZ * MathF.Sin(th);
+                    var radial = across * MathF.Cos(th) + up * MathF.Sin(th);
                     foreach (bool front in new[] { false, true })
                     {
                         // The back faces away from the axis and aft; the reflector toward the axis and fore.
@@ -284,7 +286,7 @@ namespace Pulsar4X.Damage
             {
                 Vector3 b0 = Point(to, k, false), b1 = Point(to, k + 1, false), f0 = Point(to, k, true), f1 = Point(to, k + 1, true);
                 float th = 2 * MathF.PI * (k + 0.5f) / segments;
-                var radial = across * MathF.Cos(th) + Vector3.UnitZ * MathF.Sin(th);
+                var radial = across * MathF.Cos(th) + up * MathF.Sin(th);
                 Add(b0, b1, f1, radial + axis);
                 Add(b0, f1, f0, radial + axis);
                 rims.Add((f0, f1));
@@ -301,10 +303,9 @@ namespace Pulsar4X.Damage
         /// A ring round <paramref name="axis"/> through <paramref name="centre"/>, its tube <paramref name="tube"/> in radius and its
         /// middle <paramref name="radius"/> from the axis, as triangles facing out of the tube.
         /// </summary>
-        static void TessellateTorus(Vector3 centre, Vector3 axis, Vector3 across, float tube, float radius, int contents, List<SolidTri> tris,
+        static void TessellateTorus(Vector3 centre, Vector3 axis, Vector3 across, Vector3 up, float tube, float radius, int contents, List<SolidTri> tris,
             int around, int roundTube)
         {
-            var up = Vector3.Cross(axis, across);
             Vector3 Point(int i, int j, out Vector3 middle)
             {
                 float th = 2 * MathF.PI * i / around, ph = 2 * MathF.PI * j / roundTube;

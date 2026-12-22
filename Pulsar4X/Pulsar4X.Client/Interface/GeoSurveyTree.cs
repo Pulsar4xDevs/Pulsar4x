@@ -131,11 +131,12 @@ namespace Pulsar4X.Client
                     SurveyTreeNodeState.Done, 1f, "Colonized",
                     "Colonized\nYou have a colony on this body.");
             }
-            if (EffectiveLevel(view) < ReconLevel)
+            if (!CanFoundColony(view))
             {
                 return new SurveyTreeNode(SurveyTreeIds.Colonize, "Colonize",
                     SurveyTreeNodeState.Locked, 0f, "Locked",
-                    "Colonize\nLocked\n\nFinish the Surface survey before a colony can be founded.");
+                    "Colonize\nLocked\n\nScan this body with a passive sensor, or finish the Surface survey, before a colony can be founded.\n"
+                    + SensorScanText(view));
             }
             return new SurveyTreeNode(SurveyTreeIds.Colonize, "Colonize",
                 SurveyTreeNodeState.Available, 0f, "Available",
@@ -158,14 +159,17 @@ namespace Pulsar4X.Client
             {
                 string tooltip = "Unsurveyed\nIn progress " + stage
                     + (points.Length > 0 ? "\n" + points : "")
-                    + "\n\nSend a ship with a Surface Surveyor to finish this stage.";
+                    + "\n\nSend a ship with a Surface Surveyor to finish this stage."
+                    + "\n" + SensorScanText(view);
                 return new SurveyTreeNode(SurveyTreeIds.Surface, "Unsurveyed",
                     SurveyTreeNodeState.InProgress, ShipFill(view), "In progress " + stage, tooltip);
             }
 
             return new SurveyTreeNode(SurveyTreeIds.Surface, "Unsurveyed",
                 SurveyTreeNodeState.Available, 0f, "Available",
-                "Unsurveyed\nNot surveyed\n\nNot started. Send a ship with geo-survey ability to scan this body. A surface survey reveals gravity, temperature and atmosphere, and approximate mineral amounts.");
+                "Unsurveyed\nNot surveyed\n\nNot started. Send a ship with geo-survey ability to scan this body. A surface survey reveals gravity, temperature and atmosphere, and approximate mineral amounts.\n\n"
+                + SensorScanText(view)
+                + (view != null && view.SensorScanned ? "\nA colony can be founded already; a survey adds the large deposits." : ""));
         }
 
         private static SurveyTreeNode CrustNode(GeoSurveyView? view)

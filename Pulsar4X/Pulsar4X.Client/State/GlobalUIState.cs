@@ -88,6 +88,7 @@ namespace Pulsar4X.Client
         /// default windows.</summary>
         internal void ActivateGameUI(GameActivation activation)
         {
+            Rendering.MapDisplayClock.Shared.Reset();
             SetActiveSystem(activation.SystemId);
             if (activation.CameraPositionM is { } cameraPos)
                 Camera.CenterOnPosition(cameraPos.X, cameraPos.Y, cameraPos.Z);
@@ -141,6 +142,8 @@ namespace Pulsar4X.Client
         internal EntityState? PrimaryEntity { get; private set; }
         //internal SpaceMasterVM SpaceMasterVM;
         internal bool SMenabled = false;
+        /// <summary>False when no audio device could be opened: the game is silent (Settings, Audio says so).</summary>
+        internal bool AudioDeviceOpen { get; set; }
         /// <summary>The live lazy galaxy for the SM galaxy browser, set by the host. Read-only.</summary>
         internal ISmGalaxySource? SmGalaxySource { get; set; }
         private string _previousSystemIdBeforeSM = "";

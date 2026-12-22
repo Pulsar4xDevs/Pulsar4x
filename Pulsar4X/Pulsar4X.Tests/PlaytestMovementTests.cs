@@ -54,6 +54,10 @@ public class PlaytestMovementTests
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
             .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
         _translator = new CommandTranslator(_game);
+        // Early Tech tutorial 1219: her captain starts ashore; these tests give a captain's orders, so seat them.
+        var officer = _faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Commanders.First(c
+            => c.GetDataBlob<Pulsar4X.People.CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
+        Assert.That(_translator.Translate(_faction, _ship, new Pulsar4X.Api.AssignCaptainCommand(_ship.Id, officer.Id)).Accepted, Is.True);
     }
 
     Entity Body(string name) => NameLookup.GetFirstEntityWithName(_sol, name);

@@ -333,7 +333,8 @@ static class FleetParcel
             {
                 if (sell.SellQuantity <= 0 || string.IsNullOrEmpty(sell.CargoId))
                     continue;
-                if (!MarketRun.TryShipGood(ship, sell.CargoId, out _))
+                // Colonists travel on the Passengers goal, never on trade.
+                if (!MarketRun.TryShipGood(ship, sell.CargoId, out var good) || good is SpeciesCargo)
                     continue;
                 foreach (var to in markets)
                 {
@@ -409,7 +410,8 @@ static class FleetParcel
         if (!MarketBook.TryGet(pair.Source, pair.Cargo, out var sell)
             || !MarketBook.TryGet(pair.Dest, pair.Cargo, out var buy))
             return 0;
-        if (!TryCargo(fleet, pair.Cargo, out var good))
+        // Colonists travel on the Passengers goal, never as freight.
+        if (!TryCargo(fleet, pair.Cargo, out var good) || good is SpeciesCargo)
             return 0;
         long available = Math.Min(sell.SellQuantity, MarketBook.Sellable(pair.Source, sell, good));
         long posted = Math.Min(available, buy.BuyQuantity);
@@ -421,7 +423,9 @@ static class FleetParcel
     {
         good = null!;
         var library = entity.GetFactionCargoDefinitions();
-        if (library == null || !library.Contains(cargoId))
+        if (library == null)
+            return false;
+        if (!library.Contains(cargoId) && !SpeciesCargo.EnsureKnown(entity.Manager?.Game, entity.FactionOwnerID, cargoId))
             return false;
         var found = library.GetAny(cargoId);
         if (found == null)

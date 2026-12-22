@@ -43,6 +43,13 @@ namespace GameEngine.Engine.Orders
         public bool UseActionLanes = true;
         public abstract ActionLaneTypes ActionLanes { get; }
         public abstract bool IsBlocking { get; }
+
+        /// <summary>
+        /// Concurrent transfers 1222: true when <paramref name="later"/>, queued behind this blocking action on a lane it holds, may
+        /// start while this one is still on (a fuel transfer beside a cargo transfer). Everything else still waits for both.
+        /// </summary>
+        internal virtual bool RunsAlongside(EntityAction later) => false;
+
         public abstract string Name { get; }
         public abstract string Details { get; }
 

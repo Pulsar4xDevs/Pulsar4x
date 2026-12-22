@@ -310,8 +310,10 @@ public class EarlyTechStartTests
         var tech = faction.GetDataBlob<FactionTechDB>();
         var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
         var cargo = ship.GetDataBlob<CargoStorageDB>();
-        Assert.That(cargo.TypeStores["general-storage"].MaxVolume, Is.EqualTo(1000));
-        Assert.That(cargo.TypeStores["general-storage"].FreeVolume, Is.EqualTo(1000));
+        // Early Tech tutorial 1219: Starship I starts with no cargo hold; the tutorial has the player design one in. The crates
+        // below are measured against that 1000 m³ Cargo Hold on its own.
+        Assert.That(cargo.TypeStores.ContainsKey("general-storage"), Is.False);
+        var hold = new CargoStorageDB("general-storage", 1000);
 
         foreach (var id in new[] { "factory", "refinery", "factory-site", "logistics-office", "planetary-spaceport-crate" })
         {
@@ -328,7 +330,7 @@ public class EarlyTechStartTests
             foreach (var design in new[] { designer.CreateDesign(faction), info.ComponentDesigns["default-design-" + id] })
             {
                 Assert.That(design.VolumePerUnit, Is.GreaterThan(0).And.LessThanOrEqualTo(1000), id);
-                Assert.That(cargo.GetFreeUnitSpace(design), Is.GreaterThanOrEqualTo(1), id);
+                Assert.That(hold.GetFreeUnitSpace(design), Is.GreaterThanOrEqualTo(1), id);
                 if (id == "logistics-office")
                     Assert.That(design.GetAttribute<Pulsar4X.Logistics.LogiBaseAtb>().LogisicCapacity, Is.EqualTo(2));
                 if (id == "planetary-spaceport-crate")

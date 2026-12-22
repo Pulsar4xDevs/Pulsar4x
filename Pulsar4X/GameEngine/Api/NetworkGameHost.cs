@@ -301,6 +301,10 @@ namespace Pulsar4X.Engine.Api
                         if (Body<ColonyBody>(f) is { } pi)
                             Respond(f.Id, server.GetPriceIntel(_session, pi.ColonyId));
                         break;
+                    case WireOp.ProfitHints:
+                        if (Body<ColonyBody>(f) is { } ph)
+                            Respond(f.Id, server.GetProfitHints(_session, ph.ColonyId));
+                        break;
                     case WireOp.ShipModel:
                         if (Body<ShipBody>(f) is { } sm)
                             Respond(f.Id, server.GetShipModel(_session, sm.ShipId));
@@ -308,6 +312,10 @@ namespace Pulsar4X.Engine.Api
                     case WireOp.TransferWindows:
                         if (Body<TransferBody>(f) is { } tw)
                             Respond(f.Id, server.PreviewTransferWindows(_session, tw.SystemId, tw.OriginBodyId));
+                        break;
+                    case WireOp.DeltaVMap:
+                        if (Body<SystemBody>(f) is { } dv)
+                            Respond(f.Id, server.PreviewDeltaVMap(_session, dv.SystemId));
                         break;
                     case WireOp.DesignData:
                         Respond(f.Id, server.GetDesignDataSnapshot(_session));

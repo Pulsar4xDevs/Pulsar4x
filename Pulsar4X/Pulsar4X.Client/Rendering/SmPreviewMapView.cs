@@ -99,6 +99,7 @@ namespace Pulsar4X.Client
                 _width = width;
                 _height = height;
                 _surface = SDL.CreateSurface(width, height, SDL.PixelFormat.ARGB8888);
+                Rendering.SdlTextureTracker.TrackSurfaceCreate(_surface, "SmPreviewMap", width, height);
                 if (_surface == IntPtr.Zero)
                     throw new InvalidOperationException("Could not create the preview map image: " + SDL.GetError());
                 _renderer = SDL.CreateSoftwareRenderer(_surface);
@@ -147,7 +148,7 @@ namespace Pulsar4X.Client
         void ReleaseSurface()
         {
             if (_renderer != IntPtr.Zero) SDL.DestroyRenderer(_renderer);
-            if (_surface != IntPtr.Zero) SDL.DestroySurface(_surface);
+            if (_surface != IntPtr.Zero) { Rendering.SdlTextureTracker.TrackSurfaceDestroy(_surface); SDL.DestroySurface(_surface); }
             _renderer = IntPtr.Zero;
             _surface = IntPtr.Zero;
             _rendered = false;

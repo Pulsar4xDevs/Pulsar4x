@@ -25,7 +25,7 @@ namespace Pulsar4X.Ships
         public bool ReadyToLaunch { get; set; }
 
         /// <summary>
-        /// Cargo id of the propellant this pad burns, from its launch complex design. Null in a save
+        /// Cargo id of the propellant this pad burns, from its Spaceport design. Null in a save
         /// from before the choice: see <see cref="LaunchFuel"/>.
         /// </summary>
         [JsonProperty]

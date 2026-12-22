@@ -1,4 +1,5 @@
 using System.Linq;
+using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -9,16 +10,21 @@ using Pulsar4X.Comms;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.People;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The first-steps tutorial on the Early Tech start, through the server the client uses: the orders it asks for
-/// (a geo survey of Luna by Starship I) finish their steps.
+/// (a geo survey of Luna plotted for the captainless Starship I) finish their steps.
 /// One Early Tech quickstart for the fixture; each test starts with no comms on the player faction.
+/// The later steps, which need the survey finished and a captain seated, are in <see cref="TutorialEarlyTechFlowTests"/>.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -102,7 +108,7 @@ public class TutorialEarlyTechTests
     }
 
     [Test]
-    public void WarehouseSteps_MakeIsSetToTheAskedLevel_ThenAMarketHead_ThenTheMarketSliders_ThenTheCaptain()
+    public void WarehouseSteps_MakeIsSetToTheAskedLevel_ThenAMarketHead_ThenTheMarketSliders_ThenTheShip()
     {
         var earth = HomeColony;
         RunTo("warehouse-industry");
@@ -127,31 +133,81 @@ public class TutorialEarlyTechTests
 
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "warehouse-market")).Accepted, Is.True);
         var ship = Projected().Messages.Single(m => m.TutorialStepId == "ship");
-        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain), "the captain takes over only now, for the ship");
-        Assert.That(ship.SpeakerTitle, Does.Contain("Starship I"));
+        Assert.That(ship.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "Starship I has no captain yet: the Colony Head brings her in");
+        Assert.That(ship.SpeakerTitle, Does.Contain("Administrator"));
+        Assert.That(ship.FocusEntityId, Is.EqualTo(StarshipI.Id), "the step is about Starship I, captain or not");
     }
+
+    Entity StarshipI => TutorialDirector.TutorialShip(_player)!;
 
     Entity SpareCivilian() => _player.GetDataBlob<FactionInfoDB>().Commanders
         .First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
 
     [Test]
-    public void SurveyStep_IsStarshipIsCaptain_AndFinishesWhenLunaIsOrderedSurveyed()
+    public void StarshipI_StartsWithItsCaptainAshore_AndWithoutCargoHoldOrShuttlebay()
     {
-        var ship = TutorialDirector.TutorialShip(_player)!;
+        var ship = StarshipI;
+        Assert.That(ship.GetName(_player.Id), Is.EqualTo("Starship I"), "the tutorial ship is found without a captain");
+        Assert.That(ShipCrew.NoCaptain(ship), Is.True, "her captain starts ashore");
+        Assert.That(ship.HasGeoSurveyAbility(), Is.True, "she keeps her geo surveyor");
+        Assert.That(ship.HasDataBlob<CargoStorageDB>() && ship.GetDataBlob<CargoStorageDB>().TypeStores.ContainsKey("general-storage"),
+            Is.False, "no cargo hold");
+        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Any(c => c.Design.HasAttribute<CargoTransferAtb>()),
+            Is.False, "no shuttle bay");
+        var design = _player.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
+        Assert.That(design.Components.Select(c => c.design.UniqueID),
+            Has.No.Member("default-design-cargo-hold-1t").And.No.Member("default-design-shuttlebay-light-1"));
+
+        var officers = _player.GetDataBlob<FactionInfoDB>().Commanders
+            .Where(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy).ToList();
+        Assert.That(officers.Count(c => c.GetDataBlob<CommanderDB>().AssignedTo < 0), Is.GreaterThanOrEqualTo(1),
+            "the captain waits ashore, free to be seated");
+    }
+
+    [Test]
+    public void SurveyStep_IsTheColonyHeads_AndTheCaptainlessStarshipPlotsTheTripAndTheSurvey()
+    {
+        var ship = StarshipI;
         var moon = TutorialDirector.HomeMoon(_player)!;
-        Assert.That(ship.GetName(_player.Id), Is.EqualTo("Starship I"));
         Assert.That(moon.GetName(_player.Id), Is.EqualTo("Luna"));
+        Assert.That(ship.GetSOIParentEntity(), Is.Not.EqualTo(moon), "Starship I starts away from Luna");
 
         RunTo("survey");
         var comms = Projected();
         var survey = comms.Messages.Single(m => m.TutorialStepId == "survey");
-        Assert.That(survey.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
-        Assert.That(survey.SpeakerTitle, Does.Contain("Starship I"), "Starship I's own captain speaks");
-        Assert.That(survey.SpeakerEntityId, Is.GreaterThanOrEqualTo(0));
+        Assert.That(survey.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "the Colony Head, not a captain");
+        Assert.That(survey.SpeakerEntityId, Is.EqualTo(HomeColony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
         Assert.That(survey.Title, Is.EqualTo("Survey Luna"));
-        Assert.That(comms.TutorialTargets, Does.EndWith("geosurvey-button:" + moon.Id));
+        Assert.That(survey.FocusEntityId, Is.EqualTo(ship.Id));
+        Assert.That(comms.TutorialTargets, Does.Contain("fleet-plot:GeoSurvey").And.EndWith("geosurvey-button:" + moon.Id),
+            "the captainless Actions list's Geo survey row, then Luna");
 
-        Assert.That(Submit(new GeoSurveyCommand(ship.Id, moon.Id)).Accepted, Is.True, "Luna still needs a survey at the start");
-        Assert.That(Projected().TutorialStepId, Is.Not.EqualTo("survey"), "the order finishes the step without the clock moving");
+        var order = Submit(new GeoSurveyCommand(ship.Id, moon.Id));
+        Assert.That(order.Accepted, Is.True, order.RejectionReason);
+        var queue = ship.GetDataBlob<ActionQueueDB>().ActionList.ToList();
+        int surveyAt = queue.FindIndex(a => a is GeoSurveyOrder s && s.Target == moon);
+        Assert.That(surveyAt, Is.GreaterThan(0), "the trip to Luna is plotted first, then the survey");
+        Assert.That(!ship.TryGetDataBlob<GoalsDB>(out var goals) || goals.GivenGoal == null, Is.True, "a plot, not a captain's goal");
+
+        comms = Projected();
+        Assert.That(comms.TutorialStepId, Is.EqualTo("time"), "the plotted survey finishes the step without the clock moving");
+        Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.SurveyFinished));
+        Assert.That(comms.Messages.Single(m => m.TutorialStepId == "time").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
+        Assert.That(TutorialDirector.Check(_player, _game.TimePulse.GameGlobalDateTime + System.TimeSpan.FromHours(1)), Is.False,
+            "the clock alone does not finish it: the survey must be in");
+    }
+
+    [Test]
+    public void Skip_StopsTheShipSteps()
+    {
+        RunTo("captain");
+        Assert.That(Submit(new SkipTutorialCommand(_player.Id)).Accepted, Is.True);
+        var comms = Projected();
+        Assert.That(comms.TutorialState, Is.EqualTo(TutorialState.Skipped));
+        Assert.That(comms.TutorialStepId, Is.Null);
+        Assert.That(comms.Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "captain")).Accepted, Is.False, "a skipped tutorial does not move on");
+        Assert.That(TutorialDirector.Check(_player, _game.TimePulse.GameGlobalDateTime), Is.False);
+        Assert.That(Submit(new StartTutorialCommand(_player.Id)).Accepted, Is.False, "and does not restart");
     }
 }

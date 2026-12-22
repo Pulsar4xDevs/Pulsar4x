@@ -49,11 +49,11 @@ public class MoveGoodsPlan : IGoalPlanner
             goal.MoveGoodsLeg = MoveGoodsLeg.Unload;
 
         if (goal.MoveGoodsLeg == MoveGoodsLeg.Load)
-            return PlanLoad(managedEntity, goal, source);
+            return PlanLoad(managedEntity, goal, source, dest);
         return PlanUnload(managedEntity, goal, dest);
     }
 
-    static PlanResult PlanLoad(Entity ship, Goal goal, Entity source)
+    static PlanResult PlanLoad(Entity ship, Goal goal, Entity source, Entity dest)
     {
         if (SurfaceLaunch.NoSpaceportReason(source, ship, ship.FactionOwnerID) is { } noLift)
             return PlanResult.Fail(noLift);
@@ -64,7 +64,8 @@ public class MoveGoodsPlan : IGoalPlanner
             return PlanResult.Continue(moves);
         }
 
-        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods);
+        // Cargo drop pods 1222: goods for a colony they cannot otherwise land on go packed, asked or not.
+        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods || DropPods.PacksFor(ship, dest));
         if (clamped.Count == 0)
             return PlanResult.Fail("nothing to load");
 
@@ -82,7 +83,11 @@ public class MoveGoodsPlan : IGoalPlanner
             return PlanResult.Fail("nothing to load");
         }
 
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Loading");
+        // Concurrent transfers 1222: top the tank off beside the load; the trip waits for both.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(clamped)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Loading");
     }
 
     static PlanResult PlanUnload(Entity ship, Goal goal, Entity dest)
@@ -122,7 +127,11 @@ public class MoveGoodsPlan : IGoalPlanner
         }
 
         goal.MoveGoodsUnloaded = true;
-        return PlanResult.Continue(new List<EntityAction> { primary }, "Unloading");
+        // Concurrent transfers 1222: top the tank off beside the unload.
+        var plan = new List<EntityAction> { primary };
+        if (FuelTopOff.Start(ship, dest, FuelTopOff.ItemsOf(clamped)) is { } fuel)
+            plan.Add(fuel);
+        return PlanResult.Continue(plan, "Unloading");
     }
 
     /// <summary>

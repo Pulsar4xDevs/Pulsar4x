@@ -39,8 +39,9 @@ public class SensorReflectionProcessor : IHotloopProcessor
         {
             if (entity.HasDataBlob<ColonyInfoDB>())
                 SensorProfileTools.SetColonyEmissions(entity);
+            // Phase 6: an entity that has not moved meaningfully keeps its reflections (UpdateReflectionProfile, force false).
             if (entity.HasDataBlob<PositionDB>())
-                SensorProfileTools.UpdateReflectionProfile(entity.GetDataBlob<SensorProfileDB>(), illuminators, entity.StarSysDateTime);
+                SensorProfileTools.UpdateReflectionProfile(entity.GetDataBlob<SensorProfileDB>(), illuminators, entity.StarSysDateTime, force: false);
         }
 
         return entities.Count;

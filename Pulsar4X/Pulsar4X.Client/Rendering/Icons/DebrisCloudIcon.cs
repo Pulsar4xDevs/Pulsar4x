@@ -29,7 +29,7 @@ public class DebrisCloudIcon : Icon
         var pos = camera.ViewCoordinateV2_m(WorldPosition_m);
         ViewScreenPos = new SDL.Point { X = Camera.SaturateToInt(pos.X), Y = Camera.SaturateToInt(pos.Y) };
 
-        float radius = Math.Max(MinRadiusPx, camera.ViewDistance(Distance.MToAU(_radiusM())));
+        float radius = Math.Max(MinRadiusPx, camera.ViewDistanceAt(Distance.MToAU(_radiusM()), WorldPosition_m));
         var points = new Vector2[Segments + 1];
         for (int i = 0; i <= Segments; i++)
         {

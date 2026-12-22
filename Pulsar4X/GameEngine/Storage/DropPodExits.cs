@@ -56,7 +56,7 @@ public static class DropPodExits
     /// drop's start, its latest pass, its pods and how far it has got, on <paramref name="from"/>'s <see cref="DropPodDropsDB"/>. Done
     /// when no drop pod is left to go. <paramref name="podRateKgS"/> is the drop pod rate, for a first guess at the drop's time.
     /// </summary>
-    internal static void Note(Entity from, Entity to, CargoTransferDB transfer, SurfaceLaunch.Leg leg, double podRateKgS)
+    internal static void Note(Entity from, Entity to, CargoTransferLine transfer, SurfaceLaunch.Leg leg, double podRateKgS)
     {
         var data = transfer.TransferData;
         var held = from == data.PrimaryEntity ? data.EscroHeldInPrimary : data.EscroHeldInSecondary;
@@ -110,13 +110,16 @@ public static class DropPodExits
         if (!ship.TryGetDataBlob<DropPodDropsDB>(out var drops) || drops.Drops.Count == 0)
             return null;
         var now = ship.StarSysDateTime;
-        int? runningTo = null;
-        if (ship.TryGetDataBlob<CargoTransferDB>(out var transfer) && transfer.TransferData is { PrimaryEntity: { } p, SecondaryEntity: { } s })
-            runningTo = (p == ship ? s : p).Id;
+        // Concurrent transfers 1222: every partner this ship is running a transfer with.
+        var runningTo = new HashSet<int>();
+        if (ship.TryGetDataBlob<CargoTransferDB>(out var transfer))
+            foreach (var line in transfer.Lines)
+                if (line.TransferData is { PrimaryEntity: { } p, SecondaryEntity: { } s })
+                    runningTo.Add((p == ship ? s : p).Id);
         List<DropPodStreamView>? streams = null;
         foreach (var drop in drops.Drops)
         {
-            if (!drop.Done && runningTo != drop.ColonyId)
+            if (!drop.Done && !runningTo.Contains(drop.ColonyId))
                 continue;
             int drawn = Math.Clamp(drop.Pods, 1, MaxDrawn);
             var (gap, flight) = Timing(drawn, drop.DurationS());

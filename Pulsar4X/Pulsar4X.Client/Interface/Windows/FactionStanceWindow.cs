@@ -47,7 +47,7 @@ namespace Pulsar4X.Client
                 {
                     if (galaxy == null || galaxy.Stances.Count == 0)
                     {
-                        ImGui.TextColored(Styles.DescriptiveColor, "No other factions.");
+                        ImGui.TextColored(Styles.DescriptiveColor, "No known factions.");
                     }
                     else if (ImGui.BeginTable("FactionStances", 5,
                         ImGuiTableFlags.BordersInnerV | ImGuiTableFlags.RowBg | ImGuiTableFlags.SizingFixedFit))

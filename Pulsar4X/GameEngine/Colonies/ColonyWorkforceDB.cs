@@ -57,6 +57,14 @@ namespace Pulsar4X.Colonies
         [JsonProperty]
         public Dictionary<StaffTier, double> TierStaffing { get; internal set; } = new();
 
+        /// <summary>
+        /// The player's wage level for this colony's staff (own and commuters): a multiple of the game's staff wage,
+        /// <see cref="Workforce.MinWageLevel"/> to <see cref="Workforce.MaxWageLevel"/> in steps of
+        /// <see cref="Workforce.WageLevelStep"/>. 1 is the baseline wage. Set with <see cref="Workforce.SetWageLevel"/>.
+        /// </summary>
+        [JsonProperty]
+        public double WageLevel { get; internal set; } = 1.0;
+
         /// <summary>Last day the hire ramp ran.</summary>
         [JsonProperty]
         public DateTime? LastHireDay { get; internal set; }
@@ -83,6 +91,7 @@ namespace Pulsar4X.Colonies
             RequiredByTier = new Dictionary<StaffTier, long>(db.RequiredByTier);
             TierStaffing = new Dictionary<StaffTier, double>(db.TierStaffing);
             LastHireDay = db.LastHireDay;
+            WageLevel = db.WageLevel;
         }
 
         public override object Clone() => new ColonyWorkforceDB(this);

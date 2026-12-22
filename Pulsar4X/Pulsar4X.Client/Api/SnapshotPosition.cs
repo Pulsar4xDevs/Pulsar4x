@@ -54,7 +54,7 @@ public class SnapshotPosition : IPosition
         if (galaxy == null || system == null || entity == null)
             return _memo;
 
-        DateTime now = galaxy.Time.GameDateTime;
+        DateTime now = Rendering.MapDisplayClock.Shared.Now(galaxy.Time);
         if (ReferenceEquals(entity, _memoSnapshot) && now == _memoTime)
             return _memo;
 
