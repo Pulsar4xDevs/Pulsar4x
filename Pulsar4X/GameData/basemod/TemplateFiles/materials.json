@@ -613,6 +613,7 @@
       "Name": "Structural Steel",
       "Description": "Rolled beams, plate and rebar for facilities: 105 kg of stainless steel give 100 kg; the offcuts come back as process scrap. Smelter & Foundry recipe.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "steel",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
@@ -634,6 +635,7 @@
       "Name": "Light Structure",
       "Description": "Aluminium-titanium frames and panels for freightable facilities: 85 kg aluminium and 20 kg titanium give 100 kg. Smelter & Foundry recipe.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "aluminum",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
@@ -656,6 +658,7 @@
       "Name": "Fluid System",
       "Description": "Pumps, valves and piping for refineries, farms and water works: 70 kg stainless, 20 kg copper and 15 kg plastic give 100 kg.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "stainless-steel",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
@@ -678,6 +681,7 @@
       "Name": "Power Harness",
       "Description": "Cabling, switchgear and busbars: 70 kg copper, 25 kg plastic and 10 kg aluminium give 100 kg. Electronics Fab recipe.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "copper",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
@@ -701,6 +705,7 @@
       "Name": "Electric Motor",
       "Description": "Motors and drives: 58 kg stainless, 40 kg copper and 7 kg rare earths give 100 kg.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "steel",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
@@ -723,6 +728,7 @@
       "Name": "Control Unit",
       "Description": "Controllers and instrument racks: 40 kg silicon, 10 kg copper, 20 kg power harness and 35 kg aluminium give 100 kg. Electronics Fab recipe.",
       "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "silicon",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {

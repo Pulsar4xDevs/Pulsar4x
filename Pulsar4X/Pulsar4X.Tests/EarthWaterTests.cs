@@ -142,7 +142,7 @@ public class EarthWaterTests
     }
 
     /// <summary>
-    /// The playthrough deadlock: an Ice Mine waits on 10,000 Concrete, and Concrete waits on water. With the other
+    /// The playthrough deadlock: an Ice Mine waits on 15,000 Concrete, and Concrete waits on water. With the other
     /// inputs stocked and no water at all, Earth's Water Works lets the refinery make the Concrete and the mine draw it.
     /// </summary>
     [Test]
@@ -157,7 +157,7 @@ public class EarthWaterTests
         var crete = Info.IndustryDesigns[SpaceCrete];
         var mine = Info.IndustryDesigns[IceMine];
         long creteNeeded = mine.ResourceCosts[SpaceCrete];
-        Assert.That(creteNeeded, Is.EqualTo(10_000), "an Ice Mine costs 10 t of Concrete");
+        Assert.That(creteNeeded, Is.EqualTo(15_000), "an Ice Mine costs 15 t of Concrete (30% of a site-built facility, 2026-12-23)");
         int batches = (int)Math.Ceiling(creteNeeded / (double)crete.OutputAmount);
 
         SetStock(earth, ColonyNeeds.WaterId, 0);

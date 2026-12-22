@@ -2697,7 +2697,7 @@ namespace Pulsar4X.Client
             var derived = bootSites.DerivedResources(designs);
             if(derived.Count > 0)
             {
-                ImGui.Text("Resources to haul (worked out from the facilities):");
+                ImGui.Text("Resources to haul (worked out from the facilities; iron and Concrete are made at the destination):");
                 foreach(var resource in derived)
                     PlainText.Bullet(resource.Name + ": " + resource.Amount);
             }

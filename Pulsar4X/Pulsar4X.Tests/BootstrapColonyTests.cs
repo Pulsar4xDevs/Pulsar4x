@@ -1274,7 +1274,8 @@ public class BootstrapColonyTests
 
         var one = BootstrapResources.Derive(scene.Info, new[] { new BootstrapCrateLine { DesignId = CityHall, Count = 1 } });
         var three = BootstrapResources.Derive(scene.Info, new[] { new BootstrapCrateLine { DesignId = CityHall, Count = 3 } });
-        Assert.That(one, Is.EquivalentTo(hall.ResourceCosts.Where(c => c.Value > 0)));
+        Assert.That(one, Is.EquivalentTo(hall.ResourceCosts.Where(c => c.Value > 0 && !Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk(c.Key))),
+            "iron and Concrete are made at the destination, so they are not hauled");
         foreach (var (cargoId, amount) in one)
             Assert.That(three[cargoId], Is.EqualTo(amount * 3));
 
@@ -1298,12 +1299,12 @@ public class BootstrapColonyTests
                 new ComponentDesignSummary("hall", "Hall", "t", "T")
                 {
                     IsSiteOnly = true,
-                    ResourceCosts = new[] { new ResourceCostLine("iron", "Iron", 10), new ResourceCostLine("steel", "Steel", 4) },
+                    ResourceCosts = new[] { new ResourceCostLine("copper", "Copper", 10), new ResourceCostLine("steel", "Steel", 4), new ResourceCostLine("iron", "Iron", 50) },
                 },
                 new ComponentDesignSummary("tower", "Tower", "t", "T")
                 {
                     IsSiteOnly = true,
-                    ResourceCosts = new[] { new ResourceCostLine("iron", "Iron", 5) },
+                    ResourceCosts = new[] { new ResourceCostLine("copper", "Copper", 5), new ResourceCostLine("space-crete", "Concrete", 70) },
                 },
                 new ComponentDesignSummary("crate", "Crate", "t", "T") { IsCrate = true },
             },
@@ -1316,7 +1317,7 @@ public class BootstrapColonyTests
         Assert.That(list.Add("hall", "Hall", 0), Is.False);
 
         var totals = list.DerivedResources(designs);
-        Assert.That(totals.Select(t => (t.Name, t.Amount)), Is.EqualTo(new[] { ("Iron", 40L), ("Steel", 12L) }));
+        Assert.That(totals.Select(t => (t.Name, t.Amount)), Is.EqualTo(new[] { ("Copper", 40L), ("Steel", 12L) }), "iron and Concrete are local bulk, not hauled");
         Assert.That(list.Requests().Select(r => (r.DesignId, r.Count)), Is.EqualTo(new[] { ("hall", 3), ("tower", 2) }));
         list.Remove(0);
         Assert.That(list.DerivedResources(designs).Single().Amount, Is.EqualTo(10));
@@ -1349,6 +1350,8 @@ public class BootstrapColonyTests
             "default-design-local-construction",
             "default-design-factory",
             "default-design-auto-mine",
+            // Industry progression §4.5: the colony pours its own Concrete (local bulk), so it gets a refinery.
+            "default-design-refinery",
             "default-design-planetary-spaceport-crate",
             "default-design-infrastructure",
         }));

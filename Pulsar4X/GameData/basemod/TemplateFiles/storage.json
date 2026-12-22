@@ -103,10 +103,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Storage Volume') / 500, 0.15)"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.45",
-        "titanium": "[Mass] * 0.30",
-        "plastic": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.10"
+        "light-structure": "[Mass] * 0.75",
+        "electric-motor": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -133,9 +133,10 @@
             "H": 0.9,
             "Thickness": 0.04,
             "Resources": {
-              "aluminium": 1.0,
-              "titanium": 1.0,
-              "plastic": 1.0
+              "light-structure": 2.0,
+              "power-harness": 1.0,
+              "electric-motor": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -146,7 +147,7 @@
             "X": 0.05,
             "W": 0.74,
             "H": 0.8,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.85 }
           },
@@ -158,8 +159,8 @@
             "W": 0.14,
             "H": 0.6,
             "Resources": {
-              "copper": 0.3,
-              "aluminium": 0.3
+              "power-harness": 0.3,
+              "light-structure": 0.3
             },
             "Rise": { "Form": "Block", "Top": 0.2 }
           }
@@ -236,10 +237,12 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Storage Volume') / 1000000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.50",
+        "iron": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
-        "stainless-steel": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.05"
+        "structural-steel": "[Mass] * 0.25",
+        "electric-motor": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -268,7 +271,9 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0,
-              "stainless-steel": 1.0
+              "structural-steel": 1.0,
+              "electric-motor": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -279,7 +284,7 @@
             "X": 0.05,
             "W": 0.74,
             "H": 0.8,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.85 }
           },
@@ -293,7 +298,7 @@
             "Resources": {
               "iron": 0.3,
               "space-crete": 0.3,
-              "copper": 0.3
+              "power-harness": 0.3
             },
             "Rise": { "Form": "Block", "Top": 0.2 }
           }
@@ -703,10 +708,12 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 100000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.50",
+        "iron": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
-        "stainless-steel": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.05"
+        "structural-steel": "[Mass] * 0.20",
+        "fluid-system": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -772,8 +779,10 @@
             "H": 0.42,
             "Resources": {
               "iron": 1.0,
-              "stainless-steel": 1.0,
-              "copper": 1.0
+              "structural-steel": 1.0,
+              "power-harness": 1.0,
+              "fluid-system": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           },
@@ -787,7 +796,7 @@
             "Thickness": 0.03,
             "Resources": {
               "iron": 1.0,
-              "stainless-steel": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }
           },
@@ -798,7 +807,7 @@
             "X": 0.7,
             "W": 0.26,
             "H": 0.44,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.7 }
           }

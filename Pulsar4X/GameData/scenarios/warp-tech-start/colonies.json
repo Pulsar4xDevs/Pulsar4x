@@ -34,6 +34,13 @@
         { "Id": "default-design-grid-battery-350t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 60000 },
+        { "Id": "light-structure", "Amount": 20000 },
+        { "Id": "fluid-system", "Amount": 20000 },
+        { "Id": "electric-motor", "Amount": 25000 },
+        { "Id": "power-harness", "Amount": 20000 },
+        { "Id": "control-unit", "Amount": 15000 },
+        { "Id": "rare-earth-elements", "Amount": 5000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 1000 },
         { "Id": "medical-supplies", "Amount": 500 },
@@ -460,6 +467,12 @@
         { "Id": "default-design-grid-battery-600t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 15000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "fluid-system", "Amount": 8000 },
+        { "Id": "electric-motor", "Amount": 8000 },
+        { "Id": "power-harness", "Amount": 5000 },
+        { "Id": "control-unit", "Amount": 4000 },
         { "Id": "consumer-goods", "Amount": 288 },
         { "Id": "medical-supplies", "Amount": 144 },
         { "Id": "luxury-goods", "Amount": 72 },
@@ -636,6 +649,12 @@
         { "Id": "default-design-fuel-tank-3000", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 8000 },
+        { "Id": "light-structure", "Amount": 4000 },
+        { "Id": "fluid-system", "Amount": 4000 },
+        { "Id": "electric-motor", "Amount": 4000 },
+        { "Id": "power-harness", "Amount": 3000 },
+        { "Id": "control-unit", "Amount": 3000 },
         { "Id": "consumer-goods", "Amount": 120 },
         { "Id": "medical-supplies", "Amount": 60 },
         { "Id": "luxury-goods", "Amount": 36 },
@@ -719,6 +738,12 @@
         { "Id": "default-design-grid-battery-50t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 5000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "fluid-system", "Amount": 3000 },
+        { "Id": "electric-motor", "Amount": 3000 },
+        { "Id": "power-harness", "Amount": 3000 },
+        { "Id": "control-unit", "Amount": 2000 },
         { "Id": "consumer-goods", "Amount": 20 },
         { "Id": "medical-supplies", "Amount": 10 },
         { "Id": "luxury-goods", "Amount": 5 },
@@ -830,6 +855,13 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
+        { "Id": "rare-earth-elements", "Amount": 3000 },
         { "Id": "consumer-goods", "Amount": 60000 },
         { "Id": "medical-supplies", "Amount": 30000 },
         { "Id": "luxury-goods", "Amount": 15000 },
@@ -1099,6 +1131,13 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
+        { "Id": "rare-earth-elements", "Amount": 3000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 80000 },
         { "Id": "medical-supplies", "Amount": 30000 },
@@ -1370,6 +1409,12 @@
         { "Id": "default-design-research-lab", "Amount": 2 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "plastic", "Amount": 20000 },
         { "Id": "hydrocarbons", "Amount": 20000 },

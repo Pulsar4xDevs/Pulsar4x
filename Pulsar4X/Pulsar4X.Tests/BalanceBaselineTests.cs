@@ -72,7 +72,7 @@ public class BalanceBaselineTests
             Assert.That(factory.MassPerUnit, Is.EqualTo(380), "300 kg of frame and 0.4 kg per Size (80 kg before 2026-12-20)");
             Assert.That(factory.IndustryPointCosts, Is.EqualTo(1800));
             Assert.That(factory.CrewReq, Is.EqualTo(1));
-            Assert.That(factory.ResourceCosts["iron"], Is.EqualTo(57));
+            Assert.That(factory.ResourceCosts["light-structure"], Is.EqualTo(190), "a prefab is built from parts: half its mass is light structure");
 
             var yard = Design(faction, data, "shipyard");
             // 8 x the 85 t default slip (the starting yard's slip, 2026-11-15; 38 t before).

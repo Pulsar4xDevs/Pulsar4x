@@ -217,8 +217,8 @@ public class PrefabFacilitiesTests
             ("Min Pressure", 0.0),
             ("Max Pressure", 0.2));
 
-        double earthFactor = earth.ResourceCosts["iron"] / (earth.MassPerUnit * 0.45);
-        double lunaFactor = luna.ResourceCosts["iron"] / (luna.MassPerUnit * 0.45);
+        double earthFactor = earth.ResourceCosts["iron"] / (earth.MassPerUnit * 0.30);
+        double lunaFactor = luna.ResourceCosts["iron"] / (luna.MassPerUnit * 0.30);
         Assert.That(earthFactor, Is.EqualTo(1).Within(0.05));
         Assert.That(lunaFactor, Is.GreaterThan(earthFactor));
     }

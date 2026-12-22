@@ -264,6 +264,108 @@ public class IndustryFollowUpsTests
         Assert.That(ScrapRecycling.SeedAsk(earth, info, "iron"), Is.EqualTo(Pulsar4X.Energy.EnergyPricing.SeedAsk(_game, info, "iron")));
     }
 
+    // ---- facility parts split and Bootstrap local bulk (plan §4.5) ----
+
+    static readonly string[] Parts = { "structural-steel", "light-structure", "fluid-system", "electric-motor", "power-harness", "control-unit" };
+    static readonly string[] SiteBuilt =
+    {
+        "dedicated-mine", "research-lab", "refinery-site", "factory-site", "shipyard", "logistics-office-site", "local-construction-site",
+        "farm-site", "water-works-site", "infrastructure-site", "warehouse-site", "spaceport", "admin-complex", "naval-academy",
+        "crust-survey-station", "smelter-foundry", "chemical-plant", "electronics-fab",
+    };
+    static readonly string[] Prefabs =
+    {
+        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "local-construction", "farm", "water-works",
+        "ice-harvester", "waste-water-treatment", "recycler", "atmosphere-processor", "warehouse-facility",
+    };
+
+    [Test]
+    public void SiteBuiltFacilities_AreAboutSixtyPercentLocalBulk_AndFortyPercentParts()
+    {
+        var info = Info(PlayerOn("Earth"));
+        var found = new HashSet<string>();
+        foreach (var design in info.ComponentDesigns.Values.Where(d => SiteBuilt.Contains(d.TemplateID)))
+        {
+            found.Add(design.TemplateID);
+            var costs = design.ResourceCosts;
+            double total = costs.Values.Sum();
+            double bulk = costs.GetValueOrDefault("iron") + costs.GetValueOrDefault("space-crete");
+            double parts = Parts.Sum(p => (double)costs.GetValueOrDefault(p));
+            Assert.That(bulk / total, Is.EqualTo(0.6).Within(0.02), design.UniqueID);
+            Assert.That(parts / total, Is.EqualTo(0.4).Within(0.02), design.UniqueID);
+            Assert.That(costs.Keys.Except(new[] { "iron", "space-crete" }), Is.SubsetOf(Parts), design.UniqueID);
+        }
+        Assert.That(found, Has.Count.GreaterThanOrEqualTo(12), "the start holds most of the site-built designs");
+        Assert.That(info.ComponentDesigns["default-design-farm-site"].ResourceCosts.ContainsKey("fluid-system"), "a farm has pumps");
+        Assert.That(info.ComponentDesigns["default-design-water-works-site"].ResourceCosts.ContainsKey("fluid-system"));
+        Assert.That(info.ComponentDesigns["default-design-refinery-site"].ResourceCosts.ContainsKey("fluid-system"));
+    }
+
+    [Test]
+    public void PrefabFacilities_AreBuiltFromPartsOnly()
+    {
+        var info = Info(PlayerOn("Earth"));
+        var found = new HashSet<string>();
+        foreach (var design in info.ComponentDesigns.Values.Where(d => Prefabs.Contains(d.TemplateID)))
+        {
+            found.Add(design.TemplateID);
+            // The Prefab Construction Office keeps the silicon of its optional solar panels.
+            var keys = design.ResourceCosts.Keys.Where(k => k != "silicon");
+            Assert.That(keys, Is.SubsetOf(Parts), design.UniqueID);
+            Assert.That(design.ResourceCosts.ContainsKey("light-structure"), design.UniqueID);
+        }
+        Assert.That(found, Has.Count.GreaterThanOrEqualTo(8));
+        foreach (var id in new[] { "default-design-refinery", "default-design-farm-small", "default-design-water-works" })
+            Assert.That(info.ComponentDesigns[id].ResourceCosts.ContainsKey("fluid-system"), id);
+    }
+
+    [Test]
+    public void Bootstrap_HaulsTheParts_AndLeavesIronAndConcreteToTheDestination()
+    {
+        var info = Info(PlayerOn("Earth"));
+        var lines = new[]
+        {
+            new GameEngine.Engine.Orders.BootstrapCrateLine { DesignId = "default-design-farm-site", Count = 2 },
+            new GameEngine.Engine.Orders.BootstrapCrateLine { DesignId = "default-design-refinery-site", Count = 1 },
+        };
+        var haul = Pulsar4X.Logistics.BootstrapResources.Derive(info, lines);
+        Assert.That(haul.Keys, Does.Not.Contain("iron").And.Not.Contain("space-crete"));
+        Assert.That(haul.Keys, Is.SubsetOf(Parts));
+        long farmSteel = info.ComponentDesigns["default-design-farm-site"].ResourceCosts["structural-steel"];
+        long refinerySteel = info.ComponentDesigns["default-design-refinery-site"].ResourceCosts["structural-steel"];
+        Assert.That(haul["structural-steel"], Is.EqualTo(2 * farmSteel + refinerySteel));
+        Assert.That(Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("iron") && Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("space-crete"));
+    }
+
+    [Test]
+    public void TheStartingColonies_HoldPartsToBuildWith_AndEarthCanMakeEveryPart()
+    {
+        var earth = PlayerOn("Earth");
+        var storage = earth.GetDataBlob<CargoStorageDB>();
+        foreach (var part in Parts)
+            Assert.That(storage.GetUnitsStored(Good(earth, part), false), Is.GreaterThan(0), part);
+
+        // Earth has a refinery and a factory line for every part, and every raw input in stock.
+        var info = Info(earth);
+        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        foreach (var part in Parts)
+        {
+            var design = info.IndustryDesigns[part];
+            Assert.That(IndustryTools.FastestLineId(industry, design.IndustryTypeID), Is.Not.Null, part);
+            foreach (var input in design.ResourceCosts.Keys.Where(k => !Parts.Contains(k)))
+                Assert.That(storage.GetUnitsStored(Good(earth, input), false) > 0 || info.IndustryDesigns.ContainsKey(input),
+                    $"{part} needs {input}: in stock or made here");
+        }
+
+        // Every NPC colony with a construction site starts with parts too.
+        foreach (var colony in Colonies().Where(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<LocalConstructionDB>()))
+        {
+            var store = colony.GetDataBlob<CargoStorageDB>();
+            Assert.That(store.GetUnitsStored(Good(colony, "structural-steel"), false) + store.GetUnitsStored(Good(colony, "light-structure"), false),
+                Is.GreaterThan(0), colony.GetName(colony.FactionOwnerID));
+        }
+    }
+
     [Test]
     public void RepeatPractice_IsSaved_WithTheLine()
     {

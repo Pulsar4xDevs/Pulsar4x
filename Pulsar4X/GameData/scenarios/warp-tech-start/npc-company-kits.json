@@ -61,6 +61,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -122,6 +146,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -185,6 +233,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -246,6 +318,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -309,6 +405,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -370,6 +490,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -433,6 +577,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -494,6 +662,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -557,6 +749,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -618,6 +834,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -681,6 +921,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -742,6 +1006,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -805,6 +1093,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -866,6 +1178,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -929,6 +1265,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -990,6 +1350,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000
@@ -1066,6 +1450,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -1136,6 +1544,30 @@
       ],
       "Cargo": [
         {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
           "Amount": 100000
         },
@@ -1205,6 +1637,30 @@
         }
       ],
       "Cargo": [
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
         {
           "Id": "food",
           "Amount": 100000

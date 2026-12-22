@@ -127,6 +127,13 @@
         }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 60000 },
+        { "Id": "light-structure", "Amount": 20000 },
+        { "Id": "fluid-system", "Amount": 20000 },
+        { "Id": "electric-motor", "Amount": 25000 },
+        { "Id": "power-harness", "Amount": 20000 },
+        { "Id": "control-unit", "Amount": 15000 },
+        { "Id": "rare-earth-elements", "Amount": 5000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 1000 },
         { "Id": "medical-supplies", "Amount": 500 },
@@ -497,6 +504,13 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
+        { "Id": "rare-earth-elements", "Amount": 3000 },
         { "Id": "consumer-goods", "Amount": 60000 },
         { "Id": "medical-supplies", "Amount": 30000 },
         { "Id": "luxury-goods", "Amount": 15000 },
@@ -730,6 +744,13 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
+        { "Id": "rare-earth-elements", "Amount": 3000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "consumer-goods", "Amount": 80000 },
         { "Id": "medical-supplies", "Amount": 30000 },
@@ -961,6 +982,12 @@
         { "Id": "default-design-research-lab", "Amount": 2 }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "light-structure", "Amount": 15000 },
+        { "Id": "fluid-system", "Amount": 15000 },
+        { "Id": "electric-motor", "Amount": 15000 },
+        { "Id": "power-harness", "Amount": 15000 },
+        { "Id": "control-unit", "Amount": 10000 },
         { "Id": "water", "Amount": 30000 },
         { "Id": "plastic", "Amount": 20000 },
         { "Id": "titanium", "Amount": 4000 },
@@ -1282,6 +1309,12 @@
         }
       ],
       "Cargo": [
+        { "Id": "structural-steel", "Amount": 15000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "fluid-system", "Amount": 8000 },
+        { "Id": "electric-motor", "Amount": 8000 },
+        { "Id": "power-harness", "Amount": 5000 },
+        { "Id": "control-unit", "Amount": 4000 },
         {
           "Id": "consumer-goods",
           "Amount": 288
