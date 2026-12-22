@@ -411,7 +411,7 @@ namespace Pulsar4X.Client.Rendering
         }
 
         // The Spaceport's launches: how many, the round trips each flies and the transfer's progress now; the same timeline the
-        // ship-scale Spaceport shuttles fly (ShipIcon.WithShuttles).
+        // ship-scale Spaceport shuttles fly (ShipIcon.Shuttles).
         static (int Count, int Trips, double Progress) LaunchRun(CargoShuttleView view, DateTime? since, DateTime now)
         {
             double partnerRate = view.RateKgPerSec - view.OwnRateKgPerSec;
