@@ -53,6 +53,9 @@ namespace Pulsar4X.Client
             PowerBars.Storage("##colonyStorage", power.Battery_kW, power.StoredFraction, power.StoreMax_kJ,
                 power.MaxCharge_kW, power.MaxDischarge_kW, power.TimeToFullOrEmpty_s,
                 batteries.Select(b => (b.Count > 1 ? $"{b.Count} x {b.Name}" : b.Name, Stringify.Energy(b.Store_kJ) + (b.Note != null ? " (" + b.Note + ")" : ""))).ToList());
+            // A pass with solar can charge by day and discharge by night; the net rate above hides that.
+            if (power.BatteryCharge_kW > 1e-9 && power.BatteryDischarge_kW > 1e-9)
+                ImGui.TextDisabled($"Last day: charged {Stringify.Power(power.BatteryCharge_kW)} by day, gave {Stringify.Power(power.BatteryDischarge_kW)} by night (averages)");
         }
 
         private static void PowerSummary(ColonyPowerView power)
@@ -275,6 +278,8 @@ namespace Pulsar4X.Client
                     tip += "\n" + FuelLongText(fuel);
                 if (p.Note != null)
                     tip += "\n" + p.Note;
+                if (p.Status != null)
+                    tip += "\n" + p.Status + "\nSolar farms give full output by day and none at night; the figure is the average over the coming day.";
                 rows.Add(new PowerRow
                 {
                     Id = p.DesignId,
@@ -284,7 +289,7 @@ namespace Pulsar4X.Client
                     Percent = PowerBars.Percent(p.Output_kW, power.Generation_kW),
                     Fill = p.Nameplate_kW > 0 ? (float)Math.Clamp(p.Output_kW / p.Nameplate_kW, 0, 1) : 0f,
                     FillColour = PowerBars.SourceColour(p.Kind),
-                    Trailing = p.Note ?? (fuel != null ? FuelShortText(fuel) : p.Kind == "Solar" ? "sunlight" : p.FuelName ?? ""),
+                    Trailing = p.Note ?? (fuel != null ? FuelShortText(fuel) : p.Kind == "Solar" ? p.Status ?? "sunlight" : p.FuelName ?? ""),
                     TrailingColour = p.Note != null ? PowerDemandColour : null,
                     Tooltip = tip,
                 });

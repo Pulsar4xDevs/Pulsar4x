@@ -503,3 +503,7 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 ### Designer docking zones still assume an 8 m visiting ferry
 
 2026-12-23, job spaceport-ferry-routing-1223. Spaceport ferries are now 14 m (`SpaceportShuttle.LengthM`), but `ShuttleClearance.DefaultVisitorLengthM` (designer clearance zones for a design with no shuttlebay of its own) is still 8. Tying it to `SpaceportShuttle.LengthM` would make the zones 1.75x deeper and could flag parts as blocking in existing designs, so we left it for a decision.
+
+### Thirteen power and early-tech tests already fail at DevBranch 43fd91e9e
+
+2026-12-23, job solar-day-night-1223. These tests fail the same way on a clean checkout of 43fd91e9e, without the solar change: `ScenarioBatteryTests.EveryScenarioColony_StartsFullyPowered_WithAFuelRunway` and `EveryScenarioColony_StartsWithAFullBank_OfTwoToSixHours` (Early Tech has 5 factions, expected 4), `EarlyTechStartTests.NewGameWithEarlyMod_*` (4 tests, 5 factions or "more than one element"), `NewtonianOnlyShip_IsOfferedNoWarpMove_AndCanHohmannWithinTheWell`, `StartingShip_IsStarshipLike_AndHasTheDeltaVForEarthToMars`, `ColonyPowerTests.LifeSupport_HostilityIsCappedAtMaxColonyCost` (Luna's raw colony cost is 2, expected above 3), and `WarpTechPowerSizingTests.EverythingWorking_IsCovered_WithASensibleMargin` (already noted above). The 5th Early Tech faction looks like a scenario data change that the tests have not caught up with. Not looked into further.

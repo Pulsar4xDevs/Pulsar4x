@@ -32,7 +32,7 @@ namespace Pulsar4X.Energy
         [JsonProperty]
         public double Demand_kW { get; internal set; }
 
-        /// <summary>Electric generation available now (before grid loss), kW.</summary>
+        /// <summary>Electric generation available now (before grid loss), kW. Solar farms count their average over the coming day.</summary>
         [JsonProperty]
         public double Generation_kW { get; internal set; }
 
@@ -81,6 +81,25 @@ namespace Pulsar4X.Energy
         /// <summary>Average power the batteries gave the grid in the last daily pass, kW.</summary>
         [JsonProperty]
         public double BatteryDischarge_kW { get; internal set; }
+
+        /// <summary>
+        /// What the solar farms give with the sun up, kW (before grid loss; installed farms x health, after the air). Their
+        /// <see cref="ColonyPowerPlant.Output_kW"/> is this times the share of the coming day the sun is up. Set by Recalc.
+        /// </summary>
+        [JsonProperty]
+        public double SolarPeak_kW { get; internal set; }
+
+        /// <summary>True while the sun is above the colony's horizon (at the last Recalc). See <see cref="ColonySunlight"/>.</summary>
+        [JsonProperty]
+        public bool SunUp { get; internal set; }
+
+        /// <summary>Share of the coming day (from the last Recalc) the sun is up at the colony, 0..1.</summary>
+        [JsonProperty]
+        public double SunlitShare { get; internal set; }
+
+        /// <summary>The next sunrise (at night) or sunset (by day) at the colony; null when the sun neither rises nor sets.</summary>
+        [JsonProperty]
+        public DateTime? NextSunChange { get; internal set; }
 
         [JsonProperty]
         public double LifeSupport_kW { get; internal set; }
@@ -250,6 +269,10 @@ namespace Pulsar4X.Energy
             Battery_kW = db.Battery_kW;
             BatteryCharge_kW = db.BatteryCharge_kW;
             BatteryDischarge_kW = db.BatteryDischarge_kW;
+            SolarPeak_kW = db.SolarPeak_kW;
+            SunUp = db.SunUp;
+            SunlitShare = db.SunlitShare;
+            NextSunChange = db.NextSunChange;
             LifeSupport_kW = db.LifeSupport_kW;
             LifeSupportColonists = db.LifeSupportColonists;
             Consumers = db.Consumers.Select(c => c with { }).ToList();
