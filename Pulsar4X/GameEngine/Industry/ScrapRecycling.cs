@@ -139,13 +139,61 @@ public static class ScrapRecycling
     public static decimal MeltPrice(Game? game, FactionInfoDB info, IReadOnlyDictionary<string, double> mix, double yield)
         => (decimal)BlendMath.MeltValue(mix, id => (double)Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, id) / Math.Max(1, MassOf(info, id)), yield);
 
-    /// <summary>The ask an auto-priced scrap row starts at: the colony's scrap mix at its melt value (Recycler yield), else 0.</summary>
-    public static decimal MeltAsk(Entity colony)
+    /// <summary>
+    /// The yield residue is priced at: half the Advanced Recycler's 70 % residue reprocessing, because only that tech-gated
+    /// building gets anything back from it (an early recycler leaves it whole).
+    /// </summary>
+    public const double ResidueMarketYield = 0.35;
+
+    /// <summary>The yield an assayed lot of a blended composition good is priced at: scrap at the Recycler's, residue at <see cref="ResidueMarketYield"/>.</summary>
+    public static double MarketYieldOf(string cargoId) => cargoId == ResidueId ? ResidueMarketYield : MarketYield;
+
+    /// <summary>True for a good whose lots are assayed: a blended good with a composition (scrap, residue), not an origin blend.</summary>
+    public static bool IsAssayed(ICargoable? good) => good is ProcessedMaterial { Blend.Kind: "Composition" };
+
+    /// <summary>
+    /// Credits per unit of a lot with this mix: its melt value at the good's market yield (<see cref="MarketYieldOf"/>), times the
+    /// unit's mass, unrounded. An empty mix (no blend map) is the good's default composition.
+    /// </summary>
+    public static decimal LotPrice(Game? game, FactionInfoDB info, ICargoable good, IReadOnlyDictionary<string, double>? mix)
     {
-        if (Info(colony) is not { } info || info.Data.CargoGoods.GetAny(ScrapId) is not { } scrap
+        if (mix == null || mix.Count == 0)
+            mix = good is ProcessedMaterial { Blend.Default: { } fallback } ? fallback : new Dictionary<string, double>();
+        return MeltPrice(game, info, mix, MarketYieldOf(good.UniqueID)) * Math.Max(1, good.MassPerUnit);
+    }
+
+    /// <summary>The ask an auto-priced scrap (or residue) row starts at: the colony's pile at its melt value, else 0.</summary>
+    public static decimal MeltAsk(Entity colony, string cargoId = ScrapId)
+    {
+        if (Info(colony) is not { } info || info.Data.CargoGoods.GetAny(cargoId) is not { } good || !IsAssayed(good)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
-        return Math.Round(MeltPrice(colony.Manager?.Game, info, Blends.Of(storage, scrap), MarketYield), 2, MidpointRounding.AwayFromZero);
+        return Math.Round(LotPrice(colony.Manager?.Game, info, good, Blends.Of(storage, good)), 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// A colony's seed ask for a good: an assayed good (scrap, residue) at its own pile's melt value (<see cref="MeltAsk"/>), so a
+    /// rich pile is never offered at the default mix's price; anything else at its embodied-energy seed ask.
+    /// </summary>
+    public static decimal SeedAsk(Entity colony, FactionInfoDB info, string cargoId)
+    {
+        if (IsAssayed(info.Data.CargoGoods.GetAny(cargoId)) && MeltAsk(colony, cargoId) is > 0 and var melt)
+            return melt;
+        return Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, info, cargoId);
+    }
+
+    /// <summary>
+    /// What an automatically managed market pays or charges a unit of an assayed lot (industry progression plan §6 question 5):
+    /// selling to it, at most the bid share of the lot's own melt value; buying from it, at least its pile's melt value. So scrap
+    /// bought from a managed market cannot be melted for more than it cost, and poor scrap cannot be sold at a rich mix's bid.
+    /// </summary>
+    public static decimal AssayedPrice(Game? game, FactionInfoDB info, ICargoable good, IReadOnlyDictionary<string, double>? lotMix, decimal listed, bool marketSells)
+    {
+        decimal melt = LotPrice(game, info, good, lotMix);
+        if (marketSells)
+            return Math.Max(listed, Math.Round(melt, 2, MidpointRounding.AwayFromZero));
+        decimal cap = Math.Round(melt * (decimal)Pulsar4X.Energy.EnergyPricing.BidShare(game), 2, MidpointRounding.AwayFromZero);
+        return Math.Min(listed, cap);
     }
 
     static long MassOf(FactionInfoDB? info, string id)

@@ -200,6 +200,14 @@ public class MarketExchangeAction : EntityAction
             return;
         }
 
+        // An automatically managed market values a scrap or residue lot by its assay (industry progression plan §6 question 5):
+        // it sells no cheaper than its pile melts for, and buys no dearer than the bid share of what the lot melts for.
+        if (!colonists && Pulsar4X.Industry.ScrapRecycling.IsAssayed(sourceGood) && MarketSeat.ManagesMarket(market)
+            && game.Factions.TryGetValue(marketFaction, out var marketOwner) && marketOwner.TryGetDataBlob<FactionInfoDB>(out var assayInfo)
+            && source.TryGetDataBlob<CargoStorageDB>(out var lotStore))
+            price = Pulsar4X.Industry.ScrapRecycling.AssayedPrice(game, assayInfo, sourceGood, Blends.Of(lotStore, sourceGood), price,
+                marketSells: Side == MarketSide.BuyFromMarket);
+
         bool crossFaction = shipFaction != marketFaction;
         // Colonist fares are paid by migrants to the carrier on delivery; do not require the
         // destination or origin faction to afford a Bid/Ask up front.

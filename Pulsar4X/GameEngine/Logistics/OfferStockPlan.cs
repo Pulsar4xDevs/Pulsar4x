@@ -176,7 +176,7 @@ public class OfferStockPlan : IGoalPlanner
         if (surplus <= 0)
             return 0;
         var faction = colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info) ? info : null;
-        decimal ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager?.Game, faction, cargoId);
+        decimal ask = faction == null ? 0 : Pulsar4X.Industry.ScrapRecycling.SeedAsk(colony, faction, cargoId);
         return surplus * ask;
     }
 
@@ -234,7 +234,8 @@ public class OfferStockPlan : IGoalPlanner
             Max = 0,
             AutoProduce = false,
             AutoPriced = true,
-            Ask = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedAsk(game, faction, cargoId),
+            // An assayed good (scrap, residue) asks its own pile's melt value (plan §6 question 5).
+            Ask = faction == null ? 0 : Pulsar4X.Industry.ScrapRecycling.SeedAsk(colony, faction, cargoId),
             Bid = faction == null ? 0 : Pulsar4X.Energy.EnergyPricing.SeedBid(game, faction, cargoId),
         };
         return true;

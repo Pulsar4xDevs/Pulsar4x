@@ -357,6 +357,14 @@ public static class ShipmentBook
                 price = listing.Bid;
             }
 
+            // A managed market values a scrap or residue lot by its assay (industry progression plan §6 question 5): the
+            // lot is the seller's pile either way.
+            var holder = fillBid ? buyer : seller;
+            if (Pulsar4X.Industry.ScrapRecycling.IsAssayed(item) && MarketSeat.ManagesMarket(holder)
+                && seller.TryGetDataBlob<CargoStorageDB>(out var lotStore))
+                price = Pulsar4X.Industry.ScrapRecycling.AssayedPrice(game, fillBid ? buyerInfo : sellerInfo, item,
+                    Blends.Of(lotStore, item), price, marketSells: !fillBid);
+
             if (take > 0 && !sameFaction && price > 0)
             {
                 long afford = (long)Math.Floor(funds / price);
