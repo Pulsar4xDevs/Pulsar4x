@@ -237,6 +237,8 @@ namespace Pulsar4X.Client
 
         public override void Update()
         {
+            // One drawn game time for the whole frame (update, map and UI), so the pinned camera and what it is pinned to agree.
+            Rendering.MapDisplayClock.Shared.BeginFrame();
             base.Update();
             DevAutotestUpdate?.Invoke();
             // Apply a scale or UI-font change from Settings here, before ImGui.NewFrame,

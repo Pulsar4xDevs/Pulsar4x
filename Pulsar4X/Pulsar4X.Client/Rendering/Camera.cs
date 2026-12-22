@@ -470,6 +470,15 @@ namespace Pulsar4X.Client
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
         internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
 
+        /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
+        internal void PinToPositionForTest(int entityId, IPosition position)
+        {
+            _entityPosDB = position;
+            _camWorldPos_m = new Orbital.Vector3();
+            IsPinnedToEntity = true;
+            PinnedEntityGuid = entityId;
+        }
+
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
         {
