@@ -106,7 +106,9 @@ namespace Pulsar4X.Factions.Ai
                     WaterPerDay = ColonyNeeds.WaterPerDay(colony),
                 };
                 cs.FoodDays = cs.FoodPerDay > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.FoodId) / cs.FoodPerDay : double.PositiveInfinity;
-                cs.WaterDays = cs.WaterPerDay > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.WaterId) / cs.WaterPerDay : double.PositiveInfinity;
+                // The farms drink too (1 kg of water for each kg of food grown): counted, or the stock runs out well before the guard expects.
+                double waterUse = ColonyNeeds.WaterUsePerDay(colony);
+                cs.WaterDays = waterUse > 0 ? ColonyNeeds.Stock(colony, ColonyNeeds.WaterId) / waterUse : double.PositiveInfinity;
                 if (colony.TryGetDataBlob<ColonyLifeSupportDB>(out var life))
                     cs.MaxPopulation = life.MaxPopulation;
                 s.Colonies.Add(cs);

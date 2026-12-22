@@ -130,6 +130,13 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         public bool NpcEconomy { get; internal set; }
 
+        /// <summary>
+        /// With <see cref="NpcEconomy"/>: tax per resident per month, in place of the game's <c>BlocTaxPerPersonPerMonth</c>
+        /// (<see cref="FactionSpending.TaxPerPersonPerMonth"/>). Null: the game's. Set from the colony data (Luna Concord's levy).
+        /// </summary>
+        [JsonProperty]
+        public decimal? TaxPerPersonPerMonth { get; internal set; }
+
         /// <summary>Multi-faction phase 9: the sponsor bloc of a runtime NPC company; 0 if this faction was not chartered at runtime.</summary>
         [JsonProperty]
         public int SponsorFactionId { get; internal set; }
@@ -254,6 +261,7 @@ namespace Pulsar4X.Factions
             AccruedResearch = factionDB.AccruedResearch;
             AccruedLabDays = factionDB.AccruedLabDays;
             NpcEconomy = factionDB.NpcEconomy;
+            TaxPerPersonPerMonth = factionDB.TaxPerPersonPerMonth;
             SponsorFactionId = factionDB.SponsorFactionId;
             SpawnedGood = factionDB.SpawnedGood;
             AccruedStaffWages = factionDB.AccruedStaffWages;
