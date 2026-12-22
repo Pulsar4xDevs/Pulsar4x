@@ -105,6 +105,29 @@ public class ShuttleClearanceTests
         Assert.That(zones, Has.Count.EqualTo(2));
         Assert.That(zones.All(z => z.Source == ClearanceSource.Fuel), Is.True);
         Assert.That(zones[0].MaxY - zones[0].MinY, Is.EqualTo(ShuttleClearance.ReachLengths * ShuttleClearance.DefaultVisitorLengthM).Within(1e-9));
+        // The visitor is the colony Spaceport's 14 m ferry, not the old 8 m guess.
+        Assert.That(ShuttleClearance.DefaultVisitorLengthM, Is.EqualTo(SpaceportShuttle.LengthM));
+        Assert.That(zones[0].MaxY - zones[0].MinY, Is.EqualTo(28).Within(1e-9));
+    }
+
+    /// <summary>The stock designs with no shuttlebay of their own keep their outer parts clear of the 14 m ferry's docking zones.</summary>
+    [TestCase("Pulsar4x.Scenario.WarpTechStart")]
+    [TestCase("Pulsar4x.Scenario.EarlyTech")]
+    public void StockDesignsWithoutBays_KeepTheVisitingFerrysDockingZonesClear(string scenario)
+    {
+        var game = Pulsar4X.Engine.GameSetup.NewFromScenario("Data", scenario, 12345).Game;
+        var designs = game.Factions.Values.Where(f => f.HasDataBlob<Pulsar4X.Factions.FactionInfoDB>())
+            .SelectMany(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values)
+            .Where(d => Pulsar4X.Storage.CargoShuttles.BaysOf(d).Count == 0)
+            .GroupBy(d => d.UniqueID).Select(g => g.First()).ToList();
+        Assert.That(designs, Is.Not.Empty);
+        foreach (var design in designs)
+        {
+            var layout = design.GetOrCreateLayout(game.StartingGameData);
+            if (layout == null)
+                continue;
+            Assert.That(ShuttleClearance.Blocking(layout, ShuttleClearance.DockZones(design)), Is.Empty, design.Name);
+        }
     }
 
     [TestCase(3)]
