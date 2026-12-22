@@ -722,6 +722,16 @@ namespace Pulsar4X.Ships
                     design.PinSlot(member.SlotId, x, member.RectM.Centre.Y, member.RotationDeg);
                 return true;
             }
+            // Ship designer 1222b: a thruster of a ring moves along the ship with its whole ring, each keeping its spot round the
+            // axis. (Warp drives are internal machinery: a stack of them moves as any other part.)
+            bool thruster = design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design?.HasAttribute<NewtonionThrustAtb>() == true;
+            if (thruster && EngineRingOf(design, layout!, slotId) is { Count: > 0 } engines)
+            {
+                double dx = x - slot.RectM.Centre.X;
+                foreach (var member in engines.Select(layout!.Find).OfType<SlotPlacement>().ToList())
+                    design.PinSlot(member.SlotId, member.RectM.Centre.X + dx, member.RectM.Centre.Y, member.RotationDeg, member.TiltDeg, member.ZM);
+                return true;
+            }
             // A spine panel stays on the centreline (job solar-mounts-layout-1219); its twin is across the plan, not the centreline.
             if (slot.OnSpine)
                 y = 0;
@@ -1024,6 +1034,9 @@ namespace Pulsar4X.Ships
             double? next = fore ? stops.Where(s => s > x + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
                 : stops.Where(s => s < x - SnapStepToleranceM).Cast<double?>().LastOrDefault();
             string way = fore ? "fore" : "aft";
+            // Ship designer 1222b (beads on a string): a part inside the hull never passes a part it would meet along the spine.
+            if (slot.Side == SlotSide.Inside && !IsEngine(design, slot) && PushAlong(design, slotId, fore, data, mirror, endStepM, next, out message) is { } pushed)
+                return pushed;
             if (next != null)
                 message = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Moved {0} {1:0.##} m to the next spot against a part.", way, Math.Abs(next.Value - x));
             else if (endStepM > 0)
@@ -1042,6 +1055,83 @@ namespace Pulsar4X.Ships
                 foreach (var other in StackOf(layout!, slotId).Where(id => id != slotId).Select(id => layout!.Find(id)!))
                     design.PinSlot(other.SlotId, next.Value, other.RectM.Centre.Y, other.RotationDeg);
             Settle(design, layout!, StackOf(layout!, slotId), data);
+            return true;
+        }
+
+        /// <summary>Whether <paramref name="slot"/> holds an engine of <paramref name="design"/>.</summary>
+        static bool IsEngine(ShipDesign design, SlotPlacement slot)
+            => design.Components.FirstOrDefault(c => c.design.UniqueID == slot.ComponentDesignId).design is { } component && CategoryOf(component) == CoreCategory.Engines;
+
+        /// <summary>
+        /// Ship designer 1222b (beads on a string): whether two parts would meet moving along the spine: they overlap across the ship and
+        /// share some height. A part radially clear of another (a ring of radial tanks moved Out past a core part's side, a core part
+        /// tucked inside an engine ring) may slide alongside it; one that is not pushes it.
+        /// </summary>
+        public static bool BlocksAlongSpine(SlotPlacement a, SlotPlacement b)
+            => Math.Min(a.RectM.MaxY, b.RectM.MaxY) - Math.Max(a.RectM.MinY, b.RectM.MinY) > SnapStepToleranceM && a.SharesHeightWith(b);
+
+        /// <summary>
+        /// Ship designer 1222b (beads on a string): Fore (Aft) on a part inside the hull. It moves with its stack and mirror twin
+        /// (unless <paramref name="mirror"/> is false). When a part it would meet (<see cref="BlocksAlongSpine"/>: an inside part, or
+        /// going aft, a stern engine) is ahead that way, it slides up to that part, the bulkhead gap kept (or to the nearer of
+        /// <paramref name="stop"/>); already against it, it pushes: it and every part wholly that way of it (and the parts mounted on
+        /// them) move <paramref name="endStepM"/> on together, opening a gap behind it, never passing one another (pushed aft against
+        /// the stern, the stern engines go too: the ship grows aft and nothing ends behind them). The parts that
+        /// move are pinned; the rest stay (<see cref="Settle"/>). Null when nothing ahead blocks it (the usual stops apply, so it may
+        /// slide alongside a part it is radially clear of).
+        /// </summary>
+        static bool? PushAlong(ShipDesign design, string slotId, bool fore, ModDataStore? data, bool mirror, double endStepM, double? stop, out string message)
+        {
+            message = "";
+            var layout = design.Layout!;
+            var slot = layout.Find(slotId)!;
+            var group = new HashSet<string>(StackOf(layout, slotId), StringComparer.Ordinal) { slotId };
+            if (mirror && MirrorTwinOf(layout, slotId) is { } twin)
+            {
+                group.Add(twin);
+                group.UnionWith(StackOf(layout, twin));
+            }
+            var members = group.Select(layout.Find).OfType<SlotPlacement>().ToList();
+            double front = members.Max(m => m.RectM.MaxX), back = members.Min(m => m.RectM.MinX);
+            const double Tol = 1e-6;
+            var blockers = layout.Slots.Where(o => !group.Contains(o.SlotId) && o.MountedOnSlotId == null && !o.OnSpine
+                                                   && (o.Side == SlotSide.Inside || !fore && IsEngine(design, o))
+                                                   && (fore ? o.RectM.MinX >= front - Tol : o.RectM.MaxX <= back + Tol)
+                                                   && members.Any(m => BlocksAlongSpine(m, o))).ToList();
+            if (blockers.Count == 0)
+                return null;
+            double gap = Math.Max(0, StyleFor(design).BulkheadGapM);
+            double room = fore ? blockers.Min(o => o.RectM.MinX) - gap - front : back - gap - blockers.Max(o => o.RectM.MaxX);
+            string way = fore ? "fore" : "aft";
+            double dx;
+            var moved = new HashSet<string>(group, StringComparer.Ordinal);
+            if (room > SnapStepToleranceM)
+            {
+                double x = slot.RectM.Centre.X;
+                double reach = stop is double s && Math.Abs(s - x) < room - SnapStepToleranceM ? Math.Abs(s - x) : room;
+                dx = fore ? reach : -reach;
+                message = string.Format(System.Globalization.CultureInfo.InvariantCulture, "Slid {0} {1:0.##} m, up to the next part.", way, reach);
+            }
+            else
+            {
+                if (!(endStepM > 0))
+                {
+                    message = $"Against the next part {way}: nothing to snap to.";
+                    return false;
+                }
+                dx = fore ? endStepM : -endStepM;
+                // Everything wholly that way of it goes with it, so nothing passes anything: a gap opens behind it.
+                foreach (var o in layout.Slots.Where(o => o.MountedOnSlotId == null && !o.OnSpine
+                                                          && (fore ? o.RectM.MinX >= front - Tol : o.RectM.MaxX <= back + Tol)))
+                    moved.Add(o.SlotId);
+                message = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "Pushed {0} {1:0.##} m with every part {0} of it; a gap opens behind it.", way, endStepM);
+            }
+            foreach (var o in layout.Slots.Where(o => o.MountedOnSlotId != null && moved.Contains(o.MountedOnSlotId)).ToList())
+                moved.Add(o.SlotId);
+            foreach (var o in layout.Slots.Where(o => moved.Contains(o.SlotId)).ToList())
+                design.PinSlot(o.SlotId, o.RectM.Centre.X + dx, o.RectM.Centre.Y, o.RotationDeg, o.TiltDeg, o.ZM);
+            Settle(design, layout, moved, data);
             return true;
         }
 

@@ -188,6 +188,7 @@ public sealed class AutoLayoutSolver
             var exposed = _items.Where(i => !i.IsPinned && !i.IsMount && i.Kind != LayoutMountKind.Internal).ToList();
 
             var box = LayInternals(internals);
+            SettleSternEngines();
             AssignFaces(exposed);
             BuildOutline(box, exposed);
             PlaceRow(exposed, LayoutFace.Aft);
@@ -252,6 +253,14 @@ public sealed class AutoLayoutSolver
             }
         }
 
+        /// <summary>Ship designer 1222b: an engine through the stern (an aft straddler), which the internals never pass.</summary>
+        private static bool IsSternEngine(Item item)
+            => item.Input.Category == CoreCategory.Engines && item.Kind == LayoutMountKind.Straddle && (item.Faces & LayoutFace.Aft) != 0;
+
+        // Ship designer 1222b: the pinned stern engines, placed after the internals (SettleSternEngines) so they are never in the
+        // spine's way and always stand aft of it.
+        private readonly List<Item> _sternPinned = new();
+
         private void Pin()
         {
             // A held slot (Q4: left where it was when another part moved) is kept like a pinned one.
@@ -266,7 +275,50 @@ public sealed class AutoLayoutSolver
                 item.Tilt = item.Input.PinnedPlacement?.TiltDeg ?? previous!.TiltDeg;
                 item.Z = item.Input.PinnedPlacement?.ZM ?? previous!.ZM;
                 item.IsPinned = true;
-                AddPlaced(item, rect.Value, LayoutFace.None);
+                if (IsSternEngine(item))
+                    _sternPinned.Add(item);
+                else
+                    AddPlaced(item, rect.Value, LayoutFace.None);
+            }
+        }
+
+        /// <summary>
+        /// Ship designer 1222b (beads on a string): the pinned stern engines keep their spot across the ship and their height, but
+        /// none is left standing in the spine: when one overlaps an internal part (along, across and up and down; a part tucked
+        /// inside an engine ring, clear of its engines, may stay alongside them), that engine design's pinned engines move aft
+        /// together until they are clear of every internal part they would meet, the armour clearance kept. One pinned wholly
+        /// clear of the internals (off the nose, say) stays where it was put.
+        /// </summary>
+        private void SettleSternEngines()
+        {
+            const double Tol = 1e-6;
+            var internals = _items.Where(i => i.Rect != null && i.Kind == LayoutMountKind.Internal).ToList();
+            foreach (var group in _sternPinned.GroupBy(i => i.Input.ComponentDesignId))
+            {
+                bool Meets(Item engine, Item part)
+                {
+                    var e = engine.Rect!.Value;
+                    var p = part.Rect!.Value;
+                    bool across = Math.Min(e.MaxY, p.MaxY) - Math.Max(e.MinY, p.MinY) > Tol;
+                    bool up = Math.Abs(engine.Z - part.Z) < (engine.Height + part.Height) / 2 - Tol || engine.Height <= 0 || part.Height <= 0;
+                    return across && up;
+                }
+                bool inSpine = group.Any(e => internals.Any(p => Meets(e, p) && Math.Min(e.Rect!.Value.MaxX, p.Rect!.Value.MaxX)
+                                                                - Math.Max(e.Rect!.Value.MinX, p.Rect!.Value.MinX) > Tol));
+                double deficit = 0;
+                if (inSpine)
+                    foreach (var engine in group)
+                        foreach (var part in internals.Where(p => Meets(engine, p)))
+                            deficit = Math.Max(deficit, engine.Rect!.Value.MaxX - (part.Rect!.Value.MinX - _clear));
+                foreach (var engine in group)
+                {
+                    if (deficit > Tol)
+                    {
+                        var e = engine.Rect!.Value;
+                        engine.Rect = new RectM(e.Centre.X - deficit, e.Centre.Y, e.Length, e.Width);
+                    }
+                    AddPlaced(engine, engine.Rect!.Value, LayoutFace.None);
+                }
             }
         }
 
@@ -564,8 +616,9 @@ public sealed class AutoLayoutSolver
                     totalLength += rows[r].NewSection ? _gap : _s.InternalSpacingM;
             }
 
-            // Fore to aft, centred on X = 0 when nothing is pinned. A row that would hit a pinned slot moves aft past it.
-            var pinnedRects = _items.Where(i => i.IsPinned).Select(i => i.Rect!.Value).ToList();
+            // Fore to aft, centred on X = 0 when nothing is pinned. A row that would hit a pinned slot moves aft past it; never past a
+            // pinned stern engine (ship designer 1222b), which moves aft of the spine instead (SettleSternEngines).
+            var pinnedRects = _items.Where(i => i.IsPinned && !_sternPinned.Contains(i)).Select(i => i.Rect!.Value).ToList();
             double cursor = totalLength / 2;
             for (int r = 0; r < rows.Count; r++)
             {

@@ -120,6 +120,9 @@ public class Designer3DTests
         double next = stops.First(s => s > x0 + ShipDesignLayout.SnapStepToleranceM);
 
         Assert.That(ShipDesignLayout.SnapAlong(design, part.SlotId, fore: true, _store), Is.True);
+        // Ship designer 1222b (beads on a string): it stops at the next stop or against the next part ahead, whichever is nearer.
+        next = Math.Min(next, design.Layout!.Find(part.SlotId)!.RectM.Centre.X);
+        Assert.That(next, Is.GreaterThan(x0 + ShipDesignLayout.SnapStepToleranceM), "it moved fore");
         foreach (var id in stack)
         {
             var moved = design.Layout!.Find(id)!;
