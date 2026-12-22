@@ -25,7 +25,12 @@ public class SystemMapHotKeys : IHotKeyHandler
             }
             else if (e.Key.Key == SDL.Keycode.Escape)
             {
-                MainMenuItems.GetInstance().ToggleActive();
+                // Camera follow 1222: Escape lets go of a followed drop pod, launch or shuttle first; the menu on the next press.
+                var follow = UniquePulsarGuiWindow._uiState.TrafficFollow;
+                if (follow.Active)
+                    follow.Release();
+                else
+                    MainMenuItems.GetInstance().ToggleActive();
             }
             else if(e.Key.Key == SDL.Keycode.F1)
             {

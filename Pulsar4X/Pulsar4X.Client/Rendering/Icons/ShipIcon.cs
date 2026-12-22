@@ -215,6 +215,7 @@ namespace Pulsar4X.Client
 
         void UpdateOutline(Camera camera)
         {
+            ShuttlesShown.Clear();
             _outlineShapes = null;
             _blend = 0;
             _detail = 0;
@@ -315,6 +316,7 @@ namespace Pulsar4X.Client
                 var size = camera.ViewPortSize;
                 mesh = WithShuttles(mesh, model, new CargoShuttle.ScreenFrame(centre.X, centre.Y, _lastHeading + camera.Azimuth, ppm,
                     camera.TiltRad, size.X, size.Y));
+                ShuttlesToPlane(camera);
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
                     Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
@@ -440,6 +442,7 @@ namespace Pulsar4X.Client
         Api.Mesh3D WithShuttles(Api.Mesh3D mesh, ShipMapModel model, CargoShuttle.ScreenFrame screen)
         {
             _shuttlesOut = 0;
+            _placed.Clear();
             if (_shuttles is not { } view || _shuttlePartner == null)
                 return mesh;
             var bays = model.ShuttleBays;
@@ -476,23 +479,30 @@ namespace Pulsar4X.Client
                 double totalBay = 0;
                 foreach (var bay in bays)
                     totalBay += bay.VolumeM3;
-                foreach (var bay in bays)
+                for (int bayIndex = 0; bayIndex < bays.Count; bayIndex++)
                 {
+                    var bay = bays[bayIndex];
                     int count = CargoShuttle.CountFor(bay, view.OwnRateKgPerSec * (totalBay > 0 ? bay.VolumeM3 / totalBay : 1));
                     if (count == 0)
                         continue;
                     var target = CargoShuttle.DockTarget(bay, dock, view.Fuel, ox, oy, relativeHeading) ?? CargoShuttle.Target(bay, ox, oy, view.PartnerRadiusM, screen);
                     // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
                     var refuel = view.Fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
-                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel);
+                    _placedScratch.Clear();
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel, _placedScratch);
+                    foreach (var p in _placedScratch)
+                        _placed.Add((bayIndex, p));
                 }
             }
             if (visitors)
             {
                 int count = CargoShuttle.VisitorCount(partnerRate);
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
+                _placedScratch.Clear();
                 added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth, screen);
+                    view.PartnerRadiusM, halfWidth, screen, _placedScratch);
+                foreach (var p in _placedScratch)
+                    _placed.Add((-1, p));
             }
             _shuttlesOut = added;
             return added > 0 ? b.ToMesh() : mesh;
@@ -500,6 +510,31 @@ namespace Pulsar4X.Client
 
         // Shuttles drawn out this frame (for the sound).
         int _shuttlesOut;
+
+        // The shuttles WithShuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
+        readonly List<(int Group, CargoShuttle.PlacedShuttle Shuttle)> _placed = new();
+        readonly List<CargoShuttle.PlacedShuttle> _placedScratch = new();
+
+        /// <summary>
+        /// Camera follow 1222: the shuttles drawn this frame, each with its group (the bay's number; -1 for a colony Spaceport's),
+        /// its number, its round trip's share flown, and where to put the camera's point to have it in the middle of the screen:
+        /// map-plane metres from the ship (<see cref="TrafficFollowController"/>).
+        /// </summary>
+        internal List<(int Group, int Index, Vector3 OffsetM, double Phase)> ShuttlesShown { get; } = new();
+
+        // The placed shuttles as map-plane offsets from the ship: the point whose screen offset matches the shuttle's as the model is
+        // drawn (ShipModelRenderer.Build: turned by the heading and the view's turn, Y shortened by the tilt, Z raised by it).
+        void ShuttlesToPlane(Camera camera)
+        {
+            double h = _lastHeading + camera.Azimuth, ch = Math.Cos(h), sh = Math.Sin(h);
+            double ct = Math.Cos(camera.TiltRad), st = Math.Sin(camera.TiltRad);
+            foreach (var (group, p) in _placed)
+            {
+                double wx = p.At.X * ch - p.At.Y * sh, wy = p.At.X * sh + p.At.Y * ch;
+                var (px, py) = camera.ScreenToPlane(wx, -(wy * ct + p.At.Z * st));
+                ShuttlesShown.Add((group, p.Index, new Vector3(px, py, 0), p.Phase));
+            }
+        }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
         void DrawTrueScale(IntPtr renderer, Camera camera)
