@@ -402,7 +402,7 @@
       "Installations": [
         { "Id": "default-design-local-construction-site", "Amount": 1 },
         { "Id": "default-design-research-lab", "Amount": 1 },
-        { "Id": "default-design-farm-site", "Amount": 2 },
+        { "Id": "default-design-farm-site", "Amount": 4 },
         { "Id": "default-design-infrastructure-luna", "Amount": 60 },
         { "Id": "default-design-auto-mine", "Amount": 2 },
         { "Id": "default-design-warehouse-prefab", "Amount": 1 },
@@ -418,8 +418,8 @@
         { "Id": "consumer-goods", "Amount": 288 },
         { "Id": "medical-supplies", "Amount": 144 },
         { "Id": "luxury-goods", "Amount": 72 },
-        { "Id": "food", "Amount": 360000 },
-        { "Id": "water", "Amount": 2880000 },
+        { "Id": "food", "Amount": 1080000 },
+        { "Id": "water", "Amount": 8640000 },
         { "Id": "fissile-fuels", "Amount": 956 },
         { "Id": "iron", "Amount": 80000 },
         { "Id": "titanium", "Amount": 20000 },
@@ -501,7 +501,8 @@
         "default-design-reactor-3t"
       ],
       "ShipDesigns": [
-        "default-ship-design-freighter"
+        "default-ship-design-freighter",
+        "ship-design-lode-prospector"
       ],
       "Fleets": [
         {
@@ -510,6 +511,18 @@
             {
               "DesignId": "default-ship-design-freighter",
               "Name": "Concord Carrier",
+              "Cargo": [
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Concord Prospecting",
+          "Ships": [
+            {
+              "DesignId": "ship-design-lode-prospector",
+              "Name": "Concord Prospector",
               "Cargo": [
                 { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
               ]
