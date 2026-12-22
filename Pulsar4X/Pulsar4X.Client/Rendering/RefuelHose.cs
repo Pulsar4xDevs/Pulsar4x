@@ -56,13 +56,15 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Where a shuttle <paramref name="lengthM"/> long holds to refuel at fuel docking point <paramref name="p"/> of a ship that is at
         /// (<paramref name="offsetX"/>, <paramref name="offsetY"/>) and turned <paramref name="relativeHeading"/> (radians) in the frame
-        /// wanted (0, 0, 0 for the ship's own): off the node by <see cref="StandOffShare"/> of its length from belly to hull.
+        /// wanted (0, 0, 0 for the ship's own): off the node by <see cref="StandOffShare"/> of its length from belly to hull, its belly
+        /// <paramref name="bellyShare"/> of its length below its middle (<see cref="SpaceportShuttle.BellyShare"/> for a Spaceport ferry).
         /// </summary>
-        public static Hold HoldAt(DockingPoint p, double lengthM, double offsetX = 0, double offsetY = 0, double relativeHeading = 0)
+        public static Hold HoldAt(DockingPoint p, double lengthM, double offsetX = 0, double offsetY = 0, double relativeHeading = 0,
+            double bellyShare = BellyShare)
         {
             double c = Math.Cos(relativeHeading), s = Math.Sin(relativeHeading);
             var (nx, ny, nz) = NodeOf(p);
-            double my = ny + p.Side * (StandOffShare + BellyShare) * lengthM;
+            double my = ny + p.Side * (StandOffShare + bellyShare) * lengthM;
             (double X, double Y, double Z) Turned(double x, double y, double z) => (offsetX + x * c - y * s, offsetY + x * s + y * c, z);
             return new Hold(Turned(nx, my, nz), (c, s, 0), (-p.Side * s, p.Side * c, 0), Turned(nx, ny, nz));
         }
@@ -124,10 +126,12 @@ namespace Pulsar4X.Client.Rendering
         /// <paramref name="hold"/>, at <paramref name="phase"/> of a round trip that stops there from <paramref name="arrive"/> to
         /// <paramref name="leave"/>: at (<paramref name="at"/>, <paramref name="heading"/>) as it flies, turned belly to the hull and moved
         /// to the hold as it comes in (<see cref="Attitude"/>), its nose the way it came along the ship (<paramref name="arriving"/>, its
-        /// heading as it arrives); and its hose to the node while it holds there.
+        /// heading as it arrives); and its hose to the node from its belly (<paramref name="bellyShare"/>, <see cref="PortOf"/>) while
+        /// it holds there.
         /// </summary>
         public static void AddHeld(ModelMeshBuilder b, Mesh3D model, double lengthM, double phase, double arrive, double leave,
-            (double X, double Y, double Z) at, (double X, double Y, double Z) heading, (double X, double Y, double Z) arriving, Hold hold)
+            (double X, double Y, double Z) at, (double X, double Y, double Z) heading, (double X, double Y, double Z) arriving, Hold hold,
+            double bellyShare = BellyShare)
         {
             double w = Attitude(phase, arrive, leave);
             int sign = Dot(arriving, hold.Along) >= 0 ? 1 : -1;
@@ -138,11 +142,13 @@ namespace Pulsar4X.Client.Rendering
             b.AddPlaced(model, place.X, place.Y, place.Z, nose, up, lengthM);
             double reel = Reel(phase, arrive, leave);
             if (reel > 0)
-                AddHose(b, PortOf(hold, lengthM), hold.Node, Unit(Sub(Scale(hold.Along, -0.35), (0, 0, 1)), (0, 0, -1)), lengthM, reel);
+                AddHose(b, PortOf(hold, lengthM, bellyShare), hold.Node, Unit(Sub(Scale(hold.Along, -0.35), (0, 0, 1)), (0, 0, -1)), lengthM, reel);
         }
 
-        /// <summary>A refuelling shuttle's belly port while it holds at <paramref name="hold"/>: its belly's middle, facing the node.</summary>
-        public static (double X, double Y, double Z) PortOf(Hold hold, double lengthM) => Sub(hold.At, Scale(hold.Out, BellyShare * lengthM));
+        /// <summary>A refuelling shuttle's belly port while it holds at <paramref name="hold"/>: its belly's middle, facing the node
+        /// (<paramref name="bellyShare"/> of its length below its middle).</summary>
+        public static (double X, double Y, double Z) PortOf(Hold hold, double lengthM, double bellyShare = BellyShare)
+            => Sub(hold.At, Scale(hold.Out, bellyShare * lengthM));
 
         /// <summary>
         /// The hose's middle line from <paramref name="from"/> (the shuttle's port) to <paramref name="to"/> (the node): <see cref="HosePieces"/>

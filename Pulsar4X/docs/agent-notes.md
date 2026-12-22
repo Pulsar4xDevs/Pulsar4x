@@ -495,3 +495,7 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 ### BoxWidths: a hull a little taller round a cargo hold comes out 10% wider
 
 2026-12-23, job tests-luna-check-1223. `ShipSceneBuilder.BoxWidths` skips the top-corner widening when the hold box's top does not fit under the hull (`top <= 1e-3`) and lowers the roof instead. Once it just fits, the widening goes straight to its cap (`BoxTopWiden`, x1.1). The stock Freighter crossed that line with 031b2d297: 0.24 m deeper, 0.92 m wider (9.56 to 10.48 m half-width). If the jump shows on the model, the widening could rise smoothly from 0 at the threshold. That would change hull shapes, so it is left alone.
+
+### Designer docking zones still assume an 8 m visiting ferry
+
+2026-12-23, job spaceport-ferry-routing-1223. Spaceport ferries are now 14 m (`SpaceportShuttle.LengthM`), but `ShuttleClearance.DefaultVisitorLengthM` (designer clearance zones for a design with no shuttlebay of its own) is still 8. Tying it to `SpaceportShuttle.LengthM` would make the zones 1.75x deeper and could flag parts as blocking in existing designs, so we left it for a decision.

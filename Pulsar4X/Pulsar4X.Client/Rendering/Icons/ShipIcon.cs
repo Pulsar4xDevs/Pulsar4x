@@ -456,14 +456,21 @@ namespace Pulsar4X.Client
             var now = _clock?.Invoke();
             double elapsed = now.HasValue && _shuttleSince.HasValue ? (now.Value - _shuttleSince.Value).TotalSeconds : 0;
             var measured = CargoShuttle.ProgressNow(view.Progress, elapsed, view.RateKgPerSec, view.TotalKg);
-            int trips = measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec) : 1;
-            // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock.
-            double ProgressFor(int count) => measured
-                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, CargoShuttle.RoundTripS, count);
+            // With no measured progress (a top-up), the shuttles keep flying one-trip rounds by the clock. Spaceport ferries 1223: a
+            // Spaceport's ferries fly longer round trips than the ship's own shuttles (CargoShuttle.VisitorRoundTripS).
+            int TripsFor(double roundTripS) => measured.HasValue ? CargoShuttle.TripsPerShuttle(view.TotalKg, view.RateKgPerSec, roundTripS) : 1;
+            double ProgressFor(int count, double roundTripS) => measured
+                ?? CargoShuttle.Looping((now ?? default).Ticks / (double)TimeSpan.TicksPerSecond, roundTripS, count);
             // The other end in the ship's frame (+X nose, +Y port).
             var offset = _shuttlePartner.AbsolutePosition - WorldPosition_m;
             double c = Math.Cos(_lastHeading), s = Math.Sin(_lastHeading);
             double ox = offset.X * c + offset.Y * s, oy = -offset.X * s + offset.Y * c;
+            // Over and under 1223: the hull the shuttles fly over and under rather than through, made once per model.
+            if (!ReferenceEquals(_envelopeOf, model.Coarse))
+            {
+                _envelope = HullEnvelope.Of(_hull, model.Coarse);
+                _envelopeOf = model.Coarse;
+            }
             var b = new ModelMeshBuilder();
             int added = 0;
             if (own)
@@ -491,7 +498,8 @@ namespace Pulsar4X.Client
                     // Refuelling job: fuel goes to the partner's refuelling node, the shuttle holding belly to its hull with a hose.
                     var refuel = fuel ? RefuelHose.HoldFor(bay, dock, ox, oy, relativeHeading) : null;
                     _placedScratch.Clear();
-                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count), count, trips, refuel?.At ?? target, lands, refuel, _placedScratch);
+                    added += CargoShuttle.AddFleet(b, bay, ProgressFor(count, CargoShuttle.RoundTripS), count, TripsFor(CargoShuttle.RoundTripS), refuel?.At ?? target, lands, refuel, _placedScratch,
+                        _envelope);
                     foreach (var p in _placedScratch)
                         _placed.Add((bayIndex, p));
                 }
@@ -501,8 +509,9 @@ namespace Pulsar4X.Client
                 int count = CargoShuttle.VisitorCount(partnerRate);
                 double halfWidth = _hull != null ? TrueScaleOutline.Extent(_hull).widthM / 2 : 0;
                 _placedScratch.Clear();
-                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count), count, trips, ox, oy,
-                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside);
+                added += CargoShuttle.AddVisitors(b, model.DockingPoints, view.Fuel, ProgressFor(count, CargoShuttle.VisitorRoundTripS), count,
+                    TripsFor(CargoShuttle.VisitorRoundTripS), ox, oy,
+                    view.PartnerRadiusM, halfWidth, screen, _placedScratch, view.FuelAlongside, _envelope);
                 foreach (var p in _placedScratch)
                     _placed.Add((-1, p));
             }
@@ -518,6 +527,10 @@ namespace Pulsar4X.Client
 
         // Shuttles drawn out this frame (for the sound).
         int _shuttlesOut;
+
+        // The hull the shuttles route round (over and under 1223) and the model mesh it was made from.
+        HullEnvelope? _envelope;
+        Api.Mesh3D? _envelopeOf;
 
         // The shuttles Shuttles placed this frame, each with its group (the bay's number; -1 for a Spaceport's), and scratch.
         readonly List<(int Group, CargoShuttle.PlacedShuttle Shuttle)> _placed = new();
