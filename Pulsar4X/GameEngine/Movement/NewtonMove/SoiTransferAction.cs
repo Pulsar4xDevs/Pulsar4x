@@ -15,7 +15,9 @@ namespace Pulsar4X.Movement;
 
 /// <summary>
 /// Leave a parking orbit, coast until the sphere of influence changes, then capture.
-/// One level only: parent to child, child to parent, or one planet to another.
+/// Parent to child, child to parent, one planet to another, or through two spheres on a
+/// side (a moon to another planet, a planet to another planet's moon; see
+/// <see cref="PatchedConicPlanner"/>).
 /// The arrival burn is not queued up front. A tank that cannot pay the whole trip
 /// is refused before the first burn.
 /// <see cref="ArrivalPeriapsis"/> and <see cref="ArrivalApoapsis"/> are the arrival
@@ -30,9 +32,13 @@ public class SoiTransferAction : EntityAction
 
     /// <summary>
     /// Above this the arrival hyperbola turns the pass by under a tenth of a degree: a straight line
-    /// (an asteroid; Ellie gives e ≈ 2e9). See <see cref="TryCapture"/>.
+    /// (an asteroid; Ellie gives e ≈ 2e9), crossed too fast for a finite capture burn. The capture
+    /// is then impulsive at the closest point. See <see cref="TryCapture"/>.
     /// </summary>
     const double StraightPassEccentricity = 1000;
+
+    /// <summary>A correction under 1 m/s still burns when it moves the arrival by more than this share of the target's sphere.</summary>
+    const double MissFraction = 0.1;
 
     [JsonProperty]
     string _details = "Transfer";
@@ -300,6 +306,30 @@ public class SoiTransferAction : EntityAction
     string _departParentName = "";
 
     /// <summary>
+    /// Two levels down: the planet whose sphere the ship enters before the target moon's, when,
+    /// and where relative to it. The cruise correction aims there; inside, a second correction
+    /// aims at the moon. Zero for one level down.
+    /// </summary>
+    [JsonProperty]
+    int _entryBodyId;
+
+    [JsonProperty]
+    DateTime _entryAt;
+
+    [JsonProperty]
+    double _entryX;
+
+    [JsonProperty]
+    double _entryY;
+
+    [JsonProperty]
+    double _entryZ;
+
+    /// <summary>The sphere the last correction burn was planned in (the ancestor's or the entry planet's).</summary>
+    [JsonProperty]
+    int _correctedInId;
+
+    /// <summary>
     /// A porkchop cell chosen in the nav window. Absent on a goal, which scans for the cheapest window.
     /// A standing-order clone drops the hint and scans again.
     /// </summary>
@@ -434,7 +464,8 @@ public class SoiTransferAction : EntityAction
         double budget = _entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)
             ? thrust.DeltaV
             : 0;
-        if (PatchedConic.IsOneLevelTransfer(_entityCommanding, target))
+        if (PatchedConic.IsOneLevelTransfer(_entityCommanding, target)
+            || PatchedConic.IsMultiLevelTransfer(_entityCommanding, target))
             return PlanPatched(target, now, budget);
 
         var plan = SoiTransferMath.Evaluate(
@@ -584,6 +615,11 @@ public class SoiTransferAction : EntityAction
         _ancestorId = ancestor.Id;
         _interplanetary = true;
         _departParentName = _entityCommanding.GetSOIParentEntity()?.GetName(_entityCommanding.FactionOwnerID) ?? "the parent";
+        _entryBodyId = plan.EntryBodyId;
+        _entryAt = plan.EntryAt;
+        _entryX = plan.EntryOffset.X;
+        _entryY = plan.EntryOffset.Y;
+        _entryZ = plan.EntryOffset.Z;
 
         double escape = (_exitAt - _departAt).TotalSeconds;
         if (!(escape > 60) || !double.IsFinite(escape))
@@ -707,23 +743,45 @@ public class SoiTransferAction : EntityAction
             return;
         }
 
+        // In the ancestor's sphere, the cruise correction; in the entry planet's (two levels
+        // down), the one that aims at the target moon.
         var parent = _entityCommanding.GetSOIParentEntity();
-        if (parent == null || parent.Id != _ancestorId)
+        bool inEntry = _entryBodyId != 0 && parent != null && parent.Id == _entryBodyId;
+        if (parent == null || (parent.Id != _ancestorId && !inEntry))
         {
             BeginApproach(at);
             return;
         }
+        _correctedInId = parent.Id;
 
         double rp = ArrivalPeriapsis > 0 ? ArrivalPeriapsis : OrbitMath.LowOrbitRadius(target);
-        if (!PatchedConicPlanner.TryCorrection(
-                _entityCommanding, target, ancestor, at, _arriveAt, rp,
-                out double dv, out var start, out var end))
+        double dv = 0;
+        KeplerElements start = default;
+        KeplerElements end = default;
+        bool planned;
+        if (_entryBodyId != 0 && !inEntry)
+        {
+            planned = ResolveEntity(_entryBodyId, out var entryBody)
+                && PatchedConicPlanner.TryCorrectionToPoint(
+                    _entityCommanding, entryBody, ancestor, at, _entryAt, new Vector3(_entryX, _entryY, _entryZ),
+                    out dv, out start, out end);
+        }
+        else
+        {
+            planned = PatchedConicPlanner.TryCorrection(
+                _entityCommanding, target, inEntry ? parent : ancestor, at, _arriveAt, rp,
+                out dv, out start, out end);
+        }
+        if (!planned)
         {
             BeginApproach(at);
             return;
         }
 
-        if (dv < 1)
+        // Under 1 m/s is skipped unless it still misses by a good part of the target's sphere
+        // over the time left: 0.5 m/s for 233 days is 10,000 km, and Ellie's sphere is 128 km.
+        double aimAt = (_entryBodyId != 0 && !inEntry ? _entryAt : _arriveAt).Subtract(at).TotalSeconds;
+        if (dv < 1 && !(dv * aimAt > MissFraction * target.GetSOI_m()))
         {
             BeginApproach(at);
             return;
@@ -800,6 +858,20 @@ public class SoiTransferAction : EntityAction
             _isFinished = true;
             return;
         }
+        if (_entryBodyId != 0 && _correctedInId != _entryBodyId && at < _arriveAt)
+        {
+            // Two levels down: once in the entry planet's sphere, correct toward the moon.
+            if (parent != null && parent.Id == _entryBodyId)
+            {
+                _phase = Phase.Correct;
+                _correctAt = at;
+                TryCorrect(at);
+                return;
+            }
+            DateTime look = at < _entryAt ? After(_entryAt, 1800) : After(at, 6 * 3600);
+            Wake(look < _arriveAt ? look : _arriveAt);
+            return;
+        }
         Wake(at >= _arriveAt ? _approachDeadline : _arriveAt);
     }
 
@@ -864,20 +936,24 @@ public class SoiTransferAction : EntityAction
 
         if (straightPass)
         {
-            // The Kepler solver cannot move a ship along a hyperbola this thin: it stays at
-            // the sphere's edge. Fly the straight line from the entry state to the closest
-            // point, and capture there into the parking orbit (below).
-            var entry = StateAt(orbit, orbit.Epoch);
-            double speed = entry.vel.Length();
-            double toClosest = speed > 0 ? Math.Max(0, -Vector3.Dot(entry.pos, entry.vel) / (speed * speed)) : 0;
-            DateTime closest = After(orbit.Epoch, toClosest);
+            // Round a small rock the hyperbola is all but a line, crossed in about a minute
+            // (Ellie: 256 km at 3.3 km/s). A finite capture burn would still be running out the
+            // far side, so wait for the closest point and capture there at once into the
+            // parking orbit (below), paid from the tank.
+            if (!TryPeriapsis(orbit, at, out DateTime closest))
+            {
+                Fail("Missed the encounter with " + TargetName());
+                _isFinished = true;
+                return;
+            }
             if (closest > at.AddSeconds(2))
             {
                 Wake(closest);
                 return;
             }
-            pos = entry.pos + entry.vel * toClosest;
-            vel = entry.vel;
+            state = StateAt(orbit, at);
+            pos = state.pos;
+            vel = state.vel;
             rHere = pos.Length();
         }
         // Don't follow a lithobrake periapsis. Burn at the parking altitude on the
@@ -1218,6 +1294,13 @@ public class SoiTransferAction : EntityAction
         if (!string.IsNullOrEmpty(_departParentName))
             return _departParentName;
         return _entityCommanding?.GetSOIParentEntity()?.GetName(_entityCommanding.FactionOwnerID) ?? "the parent";
+    }
+
+    bool ResolveEntity(int id, out Entity entity)
+    {
+        entity = null!;
+        var game = _entityCommanding?.Manager?.Game;
+        return game != null && game.GlobalManager.TryGetGlobalEntityById(id, out entity);
     }
 
     bool ResolveTarget(out Entity target)

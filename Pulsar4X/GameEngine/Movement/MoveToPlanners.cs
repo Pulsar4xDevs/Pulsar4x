@@ -926,9 +926,13 @@ public static class MovePlanner
                 manuvers: new (Vector3, double)[parkingBurns.Count]);
         }
 
-        // Earth to Mars, one level each side of the star. A moon to another planet is
-        // two escapes and stays on the refusal below.
+        // Earth to Mars, one level each side of the star.
         if (PatchedConic.IsOneLevelTransfer(ship, target))
+            return EvaluatePatched(ship, target, now, thrust.DeltaV, order);
+
+        // Through more than one sphere on a side, into a sphere the ship can be captured in:
+        // a moon to another planet (Luna to Ellie), a planet to another planet's moon.
+        if (dropInParent == target && PatchedConic.IsMultiLevelTransfer(ship, target))
             return EvaluatePatched(ship, target, now, thrust.DeltaV, order);
 
         // One level in or out (Earth to Luna, Luna to Earth).
@@ -938,7 +942,8 @@ public static class MovePlanner
                 ship, target, parent, shipOrbit, targetOrbit, now, thrust.DeltaV,
                 arrivalPeriapsis, arrivalApoapsis);
             if (soi.Kind == SoiTransferMath.Kind.NotApplicable)
-                return MoveOption.No(mode, "target body has a usable SOI; warp");
+                return MoveOption.No(mode,
+                    $"no Newtonian route from {NameOf(parent, ship)}'s sphere into {NameOf(target, ship)}'s");
             if (soi.Kind == SoiTransferMath.Kind.Circularise)
             {
                 if (circulariseDV > thrust.DeltaV)
