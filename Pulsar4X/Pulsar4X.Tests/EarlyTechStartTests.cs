@@ -255,7 +255,7 @@ public class EarlyTechStartTests
     }
 
     [Test]
-    public void NewGameWithEarlyMod_HasTheCompanyAndThreeEarlyBlocs_AllOnEarth()
+    public void NewGameWithEarlyMod_HasTheCompanyAndThreeEarlyBlocsOnEarth_AndLunaConcordOnLuna()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
 
@@ -263,15 +263,19 @@ public class EarlyTechStartTests
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
 
-        // Multi-faction phase 0: the early company plus the three early bloc variants, no modern leftovers.
-        Assert.That(colonies, Has.Count.EqualTo(4));
+        // Multi-faction phase 0: the early company plus the three early bloc variants on Earth, no modern leftovers.
+        // Luna Concord returned to Early Tech in c5c0a5d9c, on Luna.
+        Assert.That(colonies, Has.Count.EqualTo(5));
         Assert.That(colonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName),
-            Is.All.EqualTo("Earth"));
+            Is.EquivalentTo(new[] { "Earth", "Earth", "Earth", "Earth", "Luna" }));
+        Assert.That(colonies.Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Luna")
+            .GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Luna Concord"));
         var colony = colonies.Single(c => c.FactionOwnerID == faction.Id);
         Assert.That(colony.GetDataBlob<NameDB>().GetName(faction.Id), Does.Contain("Earth"));
 
         var blocNames = game.Factions.Values.Where(f => f.Id != faction.Id
-                && colonies.Any(c => c.FactionOwnerID == f.Id))
+                && colonies.Any(c => c.FactionOwnerID == f.Id
+                    && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth"))
             .Select(f => f.GetDataBlob<NameDB>().DefaultName);
         Assert.That(blocNames, Is.EquivalentTo(new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" }));
     }
@@ -308,7 +312,8 @@ public class EarlyTechStartTests
 
         var info = faction.GetDataBlob<FactionInfoDB>();
         var tech = faction.GetDataBlob<FactionTechDB>();
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.FactionOwnerID == faction.Id);
         var cargo = ship.GetDataBlob<CargoStorageDB>();
         // Early Tech tutorial 1219: Starship I starts with no cargo hold; the tutorial has the player design one in. The crates
         // below are measured against that 1000 m³ Cargo Hold on its own.
@@ -362,7 +367,7 @@ public class EarlyTechStartTests
         var colonies = loaded.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
-        Assert.That(colonies, Has.Count.EqualTo(4), "the company plus three early blocs");
+        Assert.That(colonies, Has.Count.EqualTo(5), "the company plus three early blocs, and Luna Concord");
     }
 
     [Test]
@@ -499,7 +504,9 @@ public class EarlyTechStartTests
         var info = faction.GetDataBlob<FactionInfoDB>();
 
         Assert.That(info.ShipDesigns.Keys, Is.EquivalentTo(new[] { "early-ship-design-starship", "early-ship-design-newton-tug" }));
-        var ships = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).ToList();
+        // Luna Concord's Lunar Prospector (c5c0a5d9c) is the other ship in the start; the player has one.
+        var ships = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Where(s => s.FactionOwnerID == faction.Id).ToList();
         Assert.That(ships, Has.Count.EqualTo(1));
 
         var ship = ships[0];
@@ -569,7 +576,8 @@ public class EarlyTechStartTests
     public void StartingShip_IsStarshipLike_AndHasTheDeltaVForEarthToMars()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.FactionOwnerID == faction.Id);
         var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
@@ -587,7 +595,8 @@ public class EarlyTechStartTests
     public void NewtonianOnlyShip_IsOfferedNoWarpMove_AndCanHohmannWithinTheWell()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single();
+        var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .Single(s => s.FactionOwnerID == faction.Id);
         var now = ship.StarSysDateTime;
         var system = game.Systems.Single(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Contains(ship));
         var earth = ship.GetSOIParentEntity();
