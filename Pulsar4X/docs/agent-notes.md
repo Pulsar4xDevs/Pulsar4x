@@ -120,12 +120,19 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-23, job playtest-batch-1223. Fixed: `TutorialStep.CaptainedBody`; the "ship" step posts it when the tutorial ship already has a captain (Warp Tech): the Colony Head says her captain is aboard and passes on the captain's word. Early Tech's Starship I keeps the "still ashore" text. `OfficerCommsTests.Tutorial_ShipStep_SaysTheCaptainIsAboard_InAStartWhereTheShipHasOne`.
 
-## Open
-
 ### Zoomed onto a colony, drop pods are no longer drawn at the pad
 
-2026-12-23, job colony-ground-patch-1223. Pinned to a colony and zoomed to building scale, the planet is far past `PlanetaryTraffic.MaxBodyRadiusPx`, so `PlanetaryTraffic.Visibility` is 0 and `PlanetaryTrafficLayer` draws no drop pod there.
-2026-12-23, job stitched-shuttle-flight-1223: Spaceport ferries are fixed. We now fly them in one flight from `ColonyGroundPatchCache.PadOf` to the ship and back (`SpaceportFerryFlight`), with no upper zoom limit. Drop pods are still gated by `Visibility` and stay open here; they could land on the pad the same way.
+2026-12-23, job colony-ground-patch-1223; ferries fixed in stitched-shuttle-flight-1223. Fixed in ui-tooltips-moveto-pods-1223: when the camera is pinned to the drop's colony, `PlanetaryTraffic.DropPodVisibility` has no upper limit, and past `HandOverBodyRadiusPx` (`DropPodPadShare`, whole at `MaxBodyRadiusPx`) `PlanetaryTrafficLayer` draws each pod's descent shrunk about the colony's pad (`DropPodDescent.OnPad`; the ferries' pad, `ColonyGroundPatchCache.PadOf`): the chute opens (or the burn lights) about 300 m up and the pods land within 12 m of the pad, at least their true 2.6 m size. Not pinned, or at planet scale, nothing changes. `DropPodOnPadTests`. Not seen in the GUI.
+
+## Open
+
+### A doom asteroid has no owner faction, so the projector calls it Hostile
+
+2026-12-23, job ui-tooltips-moveto-pods-1223. `AsteroidFactory.CreateDoomAsteroid` and `DoomSplit` make the rock and its pieces with `Entity.Create()` after the system's bodies were set to `Game.NeutralFactionId`, so their owner is 0 and `GameProjector.RelationOf` reports them Hostile to the player. Move To left them out (`Relation != Hostile`); we now let doom bodies into FleetWindow's order candidates on the client (`MoveToDoomAsteroidTests`). Other client code that treats Hostile as an enemy (map colours, contact lists) may still show the rock as one. Setting the owner to `NeutralFactionId` in the engine is the likely fix; it is outside the client and touches GameEngine/DoomAsteroid, so we left it.
+
+### Client.Host still passes runtime text to ImGui format calls
+
+2026-12-23, job ui-tooltips-moveto-pods-1223. ImGui's Text, TextWrapped, TextDisabled, TextColored, BulletText and SetTooltip read their text as a printf format, so a '%' in it prints garbage. In `Pulsar4X.Client/Interface` and `Rendering` every such call now gets a plain literal or goes through `PlainText` / `ImGui.TextUnformatted` (`PlainTextTests` guards it). In `Pulsar4X.Client.Host` only the designer's description tooltips were changed (`ComponentDesignDisplay.Title`, the attribute, fuel and property descriptions, `ComponentsWindow`'s descriptions). About 600 calls there (DevTools, the ship, missile and layout designers) still pass runtime text; a ship or design name with '%' would show wrong. The same mechanical change and guard would cover them.
 
 ### Manoeuvre burns do not count for sensors or the hit replay
 

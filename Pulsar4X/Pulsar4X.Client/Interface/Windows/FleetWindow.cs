@@ -1306,8 +1306,9 @@ namespace Pulsar4X.Client
                     selectedIssueOrderType = IssueOrderType.MoveTo;
                 }
 
-                // Mirror the old EntityFilter.Friendly | EntityFilter.Neutral read: hostiles aren't targets.
-                var candidates = system.Entities.Where(e => e.Relation != OwnerRelation.Hostile);
+                // Mirror the old EntityFilter.Friendly | EntityFilter.Neutral read: hostiles aren't targets. A detected doom body is,
+                // though the projector reports it Hostile (it has no owner faction), so the player can fly to it.
+                var candidates = system.Entities.Where(e => e.Relation != OwnerRelation.Hostile || e.HasView<DoomBodyView>());
 
                 if (!plot && !BandOpen(selectedBand))
                 {
@@ -1673,7 +1674,7 @@ namespace Pulsar4X.Client
         /// <summary>
         /// One row in the order tree. Bands are not entities: they only fold asteroids that orbit a star.
         /// </summary>
-        private sealed class OrderTreeNode
+        internal sealed class OrderTreeNode
         {
             public EntitySnapshot? Entity;
             public int Id;
@@ -1820,8 +1821,9 @@ namespace Pulsar4X.Client
         /// Pull asteroids that orbit a star out of that star's child list and into one closed
         /// branch per gap between its planets. A gap with a single asteroid stays a normal row.
         /// Membership uses semi-major axis, so a rock does not change branch as it orbits.
+        /// A detected doom body is never folded: it stays a row under its star, beside the planets.
         /// </summary>
-        private static void FoldAsteroidBands(
+        internal static void FoldAsteroidBands(
             Dictionary<int, List<OrderTreeNode>> children,
             Dictionary<int, int> parentOf,
             List<EntitySnapshot> stars)
@@ -1835,7 +1837,7 @@ namespace Pulsar4X.Client
                 var rest = new List<OrderTreeNode>();
                 foreach(var kid in kids)
                 {
-                    if(kid.Entity?.Kind == BodyKind.Asteroid)
+                    if(kid.Entity?.Kind == BodyKind.Asteroid && !kid.Entity.HasView<DoomBodyView>())
                         asteroids.Add(kid);
                     else
                         rest.Add(kid);
