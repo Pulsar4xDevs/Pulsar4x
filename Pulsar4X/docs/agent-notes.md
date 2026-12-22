@@ -467,3 +467,7 @@ Seen 2026-12-22 (job logistics-sm-1222b); not checked against DevBranch, but the
 ### GeoSurvey_EmptyChair_NotAtBody_IsRejected is accepted
 
 2026-12-22, job campaign-asteroid-1222b. `GeoSurveyFleetTests.GeoSurvey_EmptyChair_NotAtBody_IsRejected` fails: a `GeoSurveyCommand` from an uncaptained surveyor that is not at Mars is accepted (expected a "not at" refusal). The job's changes do not reach that path (command translation; the job changed crust-survey completion, artefacts, comms and the faction AI). It was not checked on the base `7ce53c16a`. Not looked into.
+
+### Luna Concord runs out of water after about 16 months
+
+2026-12-22, job early-tech-campaign-1222. Luna starts with 8,640,000 water and draws about 18,000 a day (people plus four farms), with no water deposit and about 12,500 m³ of general storage, so the stock is gone by about day 480 (seen in an Early Tech hands-off run: 97 days left on 2051-02-25, none by 2051-05). Survive then tries `TradePairCommand` for water and food and is refused "listing gone" every pass; Luna has no hauler in Early Tech. Warp Tech Luna has the same data and its freighter. Not checked whether that freighter keeps it supplied there. The fix belongs with "Off-Earth water industry" or a seller that keeps its listing. Also: Survive and Economy share the food guard, so Economy's "another farm" option never runs while food is short (`EconomyPlanner`).
