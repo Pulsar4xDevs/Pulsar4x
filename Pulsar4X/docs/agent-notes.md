@@ -86,6 +86,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### DoomAsteroidSplitTests.ThePiecesAndTheCloud_ReachTheClient_WithTheirChance fails at DevBranch dc65bac50
+
+2026-12-22, job mp-sync-1222. The test projects with faction id -1; `GameProjector.ContactOf` (sensor rework) calls `EntityManager.GetSensorContacts(-1)`, which throws KeyNotFoundException. The code path is DevBranch's own, unchanged by the multiplayer merge. Either the test should pass a real faction, or `ContactOf` should return null for a faction with no contacts list. Not changed.
+
+### Multiplayer: the remote designer replica is not refreshed after a naming-rule save
+
+2026-12-22, job mp-sync-1222. `GameLifecycle.TryGetDesignData` drops its cached replica only on `ResearchChanged` / `ComponentDesignsChanged`. An accepted `SaveNamingRuleCommand` raises neither, so a joined player's designer keeps the old rule until research or designs change. If we want it live, the server could push an event for it, or the client could drop the cache when the command is accepted.
+
 ### BayDoorsDesignerTests.TheFreighter_HullRoundItsBays_IsNoWiderThanThePlan fails at DevBranch 7ce53c16a
 
 2026-12-22, job ship-designer-1222b. "cargo-hold: the hull at 7.2 m a little wider than the plan's armour": 10.48 m, expected 8.66 to 9.74 m. It fails on the branch point as well, so it is not this job's. Not changed.

@@ -14,7 +14,7 @@ namespace Pulsar4X.Engine.Api
 {
     /// <summary>
     /// The designer's data for a remote client (multiplayer rule 1): the faction's unlocked data store, its
-    /// component and ship designs and its ordnance designs, and nothing else from <see cref="FactionInfoDB"/>.
+    /// component and ship designs, its ordnance designs and its own auto-naming rules, and nothing else from <see cref="FactionInfoDB"/>.
     /// <see cref="Materialize"/> rebuilds a <see cref="FactionInfoDB"/>/<see cref="FactionTechDB"/> replica the existing
     /// designer windows use unchanged; the replica's species, known systems, stances and contacts are empty.
     /// </summary>
@@ -26,6 +26,7 @@ namespace Pulsar4X.Engine.Api
             public Dictionary<string, ComponentDesign> ComponentDesigns = new();
             public Dictionary<string, ShipDesign> ShipDesigns = new();
             public Dictionary<string, OrdnanceDesign> MissileDesigns = new();
+            public Pulsar4X.Naming.NamingRules NamingRules = new();
         }
 
         /// <summary>Reads only types from the game's own assemblies and the basic collections, so a hostile payload
@@ -72,6 +73,7 @@ namespace Pulsar4X.Engine.Api
                 ComponentDesigns = new Dictionary<string, ComponentDesign>(info.ComponentDesigns),
                 ShipDesigns = new Dictionary<string, ShipDesign>(info.ShipDesigns),
                 MissileDesigns = new Dictionary<string, OrdnanceDesign>(info.MissileDesigns),
+                NamingRules = info.NamingRules.Clone(),
             };
             return new DesignDataSnapshot(DesignDataSnapshot.CurrentVersion, JsonConvert.SerializeObject(package, Settings()));
         }
@@ -88,6 +90,7 @@ namespace Pulsar4X.Engine.Api
             var info = new FactionInfoDB(package.Data, new List<Entity>(), new List<string>(), new List<Entity>(),
                 package.ComponentDesigns, package.ShipDesigns);
             foreach (var kv in package.MissileDesigns) info.MissileDesigns[kv.Key] = kv.Value;
+            info.NamingRules = package.NamingRules ?? new Pulsar4X.Naming.NamingRules();
             return (info, new FactionTechDB());
         }
     }

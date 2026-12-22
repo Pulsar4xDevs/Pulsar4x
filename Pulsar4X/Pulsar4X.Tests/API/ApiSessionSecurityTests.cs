@@ -172,6 +172,8 @@ namespace Pulsar4X.Tests
             Assert.That(_server.PreviewTransferWindows(s, _game.Systems[0].ID).Reason, Is.EqualTo("Invalid session."));
             Assert.That(_server.PreviewMove(s, 1, 2).Reason, Is.EqualTo("Invalid session."));
             Assert.That(_server.GetPriceIntel(s, 1).Reason, Is.EqualTo("Invalid session."));
+            Assert.That(_server.GetProfitHints(s, 1).Reason, Is.EqualTo("Invalid session."));
+            Assert.That(_server.PreviewDeltaVMap(s, _game.Systems[0].ID).Reason, Is.EqualTo("Invalid session."));
             Assert.That(Server.GetFactionDesignData(s), Is.Null);
 
             var got = new List<GameEventEnvelope>();

@@ -67,11 +67,11 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>
         /// The profile a computer faction gets when the scenario names none: a chartered company is a Narrow Company, a large
         /// self-taxing colony (the Earth blocs) a Bureaucratic Bloc, any other colony owner a Luna-Ceres Economy, a faction with
-        /// ships only a Narrow Company. Null for the player, the space master, the Thrumbrood and factions that are not computer run.
+        /// ships only a Narrow Company. Null for a player (any human faction), the space master, the Thrumbrood and factions that are not computer run.
         /// </summary>
         public static FactionAiProfileKind? DefaultProfile(Game game, Entity faction)
         {
-            if (faction.Id == game.LocalHumanFactionId || faction.Id == game.GameMasterFaction?.Id)
+            if (game.IsHumanFaction(faction.Id) || faction.Id == game.GameMasterFaction?.Id)
                 return null;
             if (faction.HasDataBlob<ThrumbroodFactionDB>())
                 return null;

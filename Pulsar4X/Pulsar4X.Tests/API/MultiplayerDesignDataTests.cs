@@ -32,6 +32,21 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void Replica_CarriesTheFactionsOwnNamingRules()
+        {
+            var human = Join(_human);
+            var rules = _game.Factions[_human].GetDataBlob<FactionInfoDB>().NamingRules;
+            rules.ShipRule = "{Role} Mk {Roman}";
+            rules.TemplateRules["some-template"] = "{Template} {Attr1}";
+
+            var (replica, _) = DesignDataProjection.Materialize(Server.GetDesignDataSnapshot(human.Session)!);
+
+            Assert.That(replica.NamingRules.ShipRule, Is.EqualTo("{Role} Mk {Roman}"));
+            Assert.That(replica.NamingRules.ComponentRuleFor("some-template"), Is.EqualTo("{Template} {Attr1}"));
+            Assert.That(replica.NamingRules, Is.Not.SameAs(rules));
+        }
+
+        [Test]
         public void Replica_HasNothingLockedOrAboutOtherFactions()
         {
             var human = Join(_human);

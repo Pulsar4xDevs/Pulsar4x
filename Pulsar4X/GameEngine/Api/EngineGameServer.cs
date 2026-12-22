@@ -1084,8 +1084,8 @@ namespace Pulsar4X.Engine.Api
 
         public ProfitHintsView GetProfitHints(PlayerSession session, int colonyId)
         {
-            if (!_game.Factions.ContainsKey(session.FactionId))
-                return ProfitHintsView.Locked(-1, "Unknown faction for session.");
+            if (!IsValidSession(session))
+                return ProfitHintsView.Locked(-1, InvalidSession);
             if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony))
                 return ProfitHintsView.Locked(-1, "colony not found");
             if (colony.FactionOwnerID != session.FactionId)
@@ -1165,8 +1165,8 @@ namespace Pulsar4X.Engine.Api
 
         public DeltaVMapView PreviewDeltaVMap(PlayerSession session, string systemId)
         {
-            if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
-                return DeltaVMapView.None(systemId ?? "", "Unknown faction for session.");
+            if (!IsValidSession(session) || !_game.Factions.TryGetValue(session.FactionId, out var faction))
+                return DeltaVMapView.None(systemId ?? "", InvalidSession);
             var info = faction.GetDataBlob<FactionInfoDB>();
             var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
             if (system == null)

@@ -84,6 +84,32 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public async Task ProfitHints_and_DeltaVMap_OverTheWire_AnswerOnlyTheCallersOwn()
+        {
+            var a = await Join(_human);
+            var b = await Join(_grey);
+            var sol = _game.Systems[0].ID;
+
+            var map = a.PreviewDeltaVMap(sol);
+            var local = _server.PreviewDeltaVMap(a.Session, sol);
+            Assert.That(map.Reason, Is.EqualTo(local.Reason));
+            Assert.That(map.OriginId, Is.EqualTo(local.OriginId));
+            Assert.That(map.Bodies.Count, Is.EqualTo(local.Bodies.Count));
+            Assert.That(map.Bodies, Is.Not.Empty);
+            Assert.That(b.PreviewDeltaVMap(sol).Bodies, Is.Empty, "Grey does not know Sol");
+
+            var hints = a.GetProfitHints(_colony.Id);
+            Assert.That(hints.Reason, Is.EqualTo(_server.GetProfitHints(a.Session, _colony.Id).Reason));
+            Assert.That(hints.Reason, Is.Not.EqualTo("colony not found"));
+            var theirs = b.GetProfitHints(_colony.Id);
+            Assert.That(theirs.Unlocked, Is.False);
+            Assert.That(theirs.Reason, Is.EqualTo("colony not found"));
+
+            await a.DisconnectAsync();
+            await b.DisconnectAsync();
+        }
+
+        [Test]
         public async Task TwoClients_EachGetOnlyTheirOwnFactionState()
         {
             var a = await Join(_human);
