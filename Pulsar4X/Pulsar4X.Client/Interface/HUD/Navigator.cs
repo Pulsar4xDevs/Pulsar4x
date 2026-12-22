@@ -43,6 +43,9 @@ namespace Pulsar4X.Client
                 | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoBackground;
         }
 
+        /// <summary>Test hook: the Fleets chip (true) or All (false).</summary>
+        internal void ShowFleets(bool fleets) => _show = fleets ? Show.Fleets : Show.All;
+
         internal static Navigator GetInstance()
         {
             if (_uiState.TryGetUniqueWindow<Navigator>(out var window))

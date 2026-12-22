@@ -1,0 +1,2045 @@
+[
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-luna",
+      "Name": "Tranquility Yards",
+      "UseName": true,
+      "StartingPopulation": 60000,
+      "StartingCrewPool": 60,
+      "Body": "Luna",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-factory",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-shipyard",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-spaceport",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "iron",
+          "Amount": 400000
+        },
+        {
+          "Id": "stainless-steel",
+          "Amount": 80000
+        },
+        {
+          "Id": "aluminium",
+          "Amount": 40000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 5000000,
+          "Type": "byCount"
+        },
+        {
+          "Id": "ntp",
+          "Amount": 2000000,
+          "Type": "byCount"
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Home Guard",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark I",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark II",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark III",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark IV",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark V",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark VI",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark VII",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Bulwark VIII",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Lunar Freight Line",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler V",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Selene Hauler VI",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "iron",
+                  "Amount": 20000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Lunar Couriers",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-courier",
+              "Name": "Swift Wind",
+              "Cargo": [
+                {
+                  "Id": "hydrolox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-courier",
+              "Name": "Swift Rain",
+              "Cargo": [
+                {
+                  "Id": "hydrolox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-courier",
+              "Name": "Swift Ember",
+              "Cargo": [
+                {
+                  "Id": "hydrolox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-mercury",
+      "Name": "Caloris Forge",
+      "UseName": true,
+      "StartingPopulation": 25000,
+      "StartingCrewPool": 20,
+      "Body": "Mercury",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-factory",
+          "Amount": 4
+        },
+        {
+          "Id": "default-design-iron-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-copper-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "iron",
+          "Amount": 150000
+        },
+        {
+          "Id": "copper",
+          "Amount": 60000
+        },
+        {
+          "Id": "fissile-fuels",
+          "Amount": 10
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Caloris Ore Train",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Furnace I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Furnace II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Furnace III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Furnace IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Furnace V",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Sunward Tankers",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Helios Tanker I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Helios Tanker II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Helios Tanker III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-venus",
+      "Name": "Ishtar Aerostat",
+      "UseName": true,
+      "StartingPopulation": 4000,
+      "StartingCrewPool": 10,
+      "Body": "Venus",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 40
+        },
+        {
+          "Id": "food",
+          "Amount": 5000
+        },
+        {
+          "Id": "water",
+          "Amount": 100000
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Cloud Pickets",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Ishtar Eye I",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Ishtar Eye II",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Aphrodite Survey",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-ceres",
+      "Name": "Piazzi Station",
+      "UseName": true,
+      "StartingPopulation": 18000,
+      "StartingCrewPool": 30,
+      "Body": "Ceres",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-auto-mine",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "water",
+          "Amount": 400000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 2000000,
+          "Type": "byCount"
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Belt Prospectors",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger V",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Ceres Digger VI",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Belt Survey Wing",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Piazzi Survey I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Piazzi Survey II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Piazzi Survey III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Piazzi Survey IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            }
+          ]
+        },
+        {
+          "Name": "Belt Freight",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Ceres Mule I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "water",
+                  "Amount": 30000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Ceres Mule II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "water",
+                  "Amount": 30000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Ceres Mule III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "water",
+                  "Amount": 30000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Ceres Mule IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "water",
+                  "Amount": 30000
+                }
+              ],
+              "CaptainAshore": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-vesta",
+      "Name": "Vesta Quarry",
+      "UseName": true,
+      "StartingPopulation": 800,
+      "StartingCrewPool": 5,
+      "Body": "Vesta",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-auto-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "food",
+          "Amount": 8000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 10
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Quarry Tenders",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-miner",
+              "Name": "Rheasilvia",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Vesta Fuel",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-ganymede",
+      "Name": "Ganymede Hub",
+      "UseName": true,
+      "StartingPopulation": 120000,
+      "StartingCrewPool": 120,
+      "Body": "Ganymede",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-factory",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 4
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-spaceport",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-shipyard",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 2
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "iron",
+          "Amount": 200000
+        },
+        {
+          "Id": "water",
+          "Amount": 600000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 4000000,
+          "Type": "byCount"
+        },
+        {
+          "Id": "ntp",
+          "Amount": 3000000,
+          "Type": "byCount"
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Jovian Patrol",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer I",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer II",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer III",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer IV",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer V",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer VI",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer VII",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer VIII",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer IX",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Thunderer X",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Jovian Freight",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader V",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-freighter",
+              "Name": "Galilean Trader VI",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                },
+                {
+                  "Id": "food",
+                  "Amount": 40000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Ice Haulers",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Ganymede Tanker I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Ganymede Tanker II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Ganymede Tanker III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Ganymede Tanker IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            }
+          ]
+        },
+        {
+          "Name": "Jovian Assault Group",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-dropship",
+              "Name": "Talon I",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-dropship",
+              "Name": "Talon II",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-dropship",
+              "Name": "Talon III",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Aegis",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-callisto",
+      "Name": "Valhalla Base",
+      "UseName": true,
+      "StartingPopulation": 15000,
+      "StartingCrewPool": 50,
+      "Body": "Callisto",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "ntp",
+          "Amount": 1000000,
+          "Type": "byCount"
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Valhalla Squadron",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar I",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar II",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar III",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar IV",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar V",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Einherjar VI",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Valhalla Reserve",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Mjolnir",
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Gungnir",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-dropship",
+              "Name": "Sleipnir",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-europa",
+      "Name": "Europa Deep",
+      "UseName": true,
+      "StartingPopulation": 9000,
+      "StartingCrewPool": 15,
+      "Body": "Europa",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-research-lab",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "water",
+          "Amount": 300000
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Deep Survey Group",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Conamara",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Pwyll",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-surveyor",
+              "Name": "Thera",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Europa Watch I",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Europa Watch II",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Europa Watch III",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Europa Watch IV",
+              "NoCaptain": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-titan",
+      "Name": "Titan Refinery",
+      "UseName": true,
+      "StartingPopulation": 40000,
+      "StartingCrewPool": 40,
+      "Body": "Titan",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-factory",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-fuel-tank-3000",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 1
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "consumer-goods",
+          "Amount": 300
+        },
+        {
+          "Id": "medical-supplies",
+          "Amount": 100
+        },
+        {
+          "Id": "luxury-goods",
+          "Amount": 60
+        },
+        {
+          "Id": "food",
+          "Amount": 200000
+        },
+        {
+          "Id": "methalox",
+          "Amount": 8000000,
+          "Type": "byCount"
+        },
+        {
+          "Id": "hydrocarbons",
+          "Amount": 100000
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Saturn Patrol",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos I",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos II",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos III",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos IV",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos V",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-gunship",
+              "Name": "Kronos VI",
+              "Cargo": [
+                {
+                  "Id": "ntp",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Methane Tankers",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Kraken Tanker I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Kraken Tanker II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Kraken Tanker III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Kraken Tanker IV",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Kraken Tanker V",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "Name": "Colony Flotilla",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-colony-ship",
+              "Name": "New Horizon",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-colony-ship",
+              "Name": "Second Chance",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-colony-ship",
+              "Name": "Far Shore",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-empire-enceladus",
+      "Name": "Enceladus Wells",
+      "UseName": true,
+      "StartingPopulation": 6000,
+      "StartingCrewPool": 25,
+      "Body": "Enceladus",
+      "System": "system-sol",
+      "Installations": [
+        {
+          "Id": "default-design-infrastructure-mars",
+          "Amount": 20
+        },
+        {
+          "Id": "default-design-warehouse-prefab",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-logistics-office",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fission-plant-4",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-grid-battery-50t",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-mine",
+          "Amount": 3
+        }
+      ],
+      "Cargo": [
+        {
+          "Id": "food",
+          "Amount": 60000
+        },
+        {
+          "Id": "consumer-goods",
+          "Amount": 80
+        },
+        {
+          "Id": "water",
+          "Amount": 900000
+        }
+      ],
+      "Fleets": [
+        {
+          "Name": "Outer Expedition",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-starship",
+              "Name": "Odyssey",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-starship",
+              "Name": "Endeavour",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 2000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-starship",
+              "Name": "Pioneer",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ],
+              "CaptainAshore": true
+            },
+            {
+              "DesignId": "default-ship-design-courier",
+              "Name": "Messenger",
+              "Cargo": [
+                {
+                  "Id": "hydrolox",
+                  "Amount": 150,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Tiger Stripe I",
+              "NoCaptain": true
+            },
+            {
+              "DesignId": "default-ship-design-sensorsat",
+              "Name": "Tiger Stripe II",
+              "NoCaptain": true
+            }
+          ]
+        },
+        {
+          "Name": "Plume Haulers",
+          "Ships": [
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Plume Tanker I",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Plume Tanker II",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            },
+            {
+              "DesignId": "default-ship-design-tanker",
+              "Name": "Plume Tanker III",
+              "Cargo": [
+                {
+                  "Id": "methalox",
+                  "Amount": 20000000,
+                  "Type": "byVolume"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
