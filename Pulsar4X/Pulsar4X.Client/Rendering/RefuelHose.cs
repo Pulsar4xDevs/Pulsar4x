@@ -133,16 +133,23 @@ namespace Pulsar4X.Client.Rendering
             (double X, double Y, double Z) at, (double X, double Y, double Z) heading, (double X, double Y, double Z) arriving, Hold hold,
             double bellyShare = BellyShare)
         {
-            double w = Attitude(phase, arrive, leave);
-            int sign = Dot(arriving, hold.Along) >= 0 ? 1 : -1;
-            var forward = Scale(hold.Along, sign);
-            var place = Lerp(at, hold.At, w);
-            var nose = Unit(Lerp(heading, forward, w), forward);
-            var up = Unit(Lerp((0, 0, 1), hold.Out, w), hold.Out);
+            var (place, nose, up) = Held(phase, arrive, leave, at, heading, arriving, hold);
             b.AddPlaced(model, place.X, place.Y, place.Z, nose, up, lengthM);
             double reel = Reel(phase, arrive, leave);
             if (reel > 0)
                 AddHose(b, PortOf(hold, lengthM, bellyShare), hold.Node, Unit(Sub(Scale(hold.Along, -0.35), (0, 0, 1)), (0, 0, -1)), lengthM, reel);
+        }
+
+        /// <summary>Where <see cref="AddHeld"/> puts the shuttle (its middle, nose and top), so what else follows it (stitched shuttle
+        /// flight 1223: the camera, a Spaceport ferry drawn on its own) sees it in the same place.</summary>
+        public static ((double X, double Y, double Z) At, (double X, double Y, double Z) Nose, (double X, double Y, double Z) Up) Held(
+            double phase, double arrive, double leave, (double X, double Y, double Z) at, (double X, double Y, double Z) heading,
+            (double X, double Y, double Z) arriving, Hold hold)
+        {
+            double w = Attitude(phase, arrive, leave);
+            int sign = Dot(arriving, hold.Along) >= 0 ? 1 : -1;
+            var forward = Scale(hold.Along, sign);
+            return (Lerp(at, hold.At, w), Unit(Lerp(heading, forward, w), forward), Unit(Lerp((0, 0, 1), hold.Out, w), hold.Out));
         }
 
         /// <summary>A refuelling shuttle's belly port while it holds at <paramref name="hold"/>: its belly's middle, facing the node

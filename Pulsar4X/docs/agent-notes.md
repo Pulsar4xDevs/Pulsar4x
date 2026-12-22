@@ -122,9 +122,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
-### Zoomed onto a colony, Spaceport launches and drop pods are no longer drawn at the pad
+### Zoomed onto a colony, drop pods are no longer drawn at the pad
 
-2026-12-23, job colony-ground-patch-1223. Pinned to a colony and zoomed to building scale, the planet is far past `PlanetaryTraffic.MaxBodyRadiusPx`, so `PlanetaryTraffic.Visibility` is 0 and `PlanetaryTrafficLayer` draws no launch or pod there; the ship-scale hand-over (`ShipScaleShare`) only covers the ship end. Phase 2 (pad-to-ship shuttle stitching) should fly from `ColonyGroundPatchCache.PadOf` through `ColonySurfaceFrame` when we are zoomed onto the colony. Not changed here (`PlanetaryTrafficLayer.cs` was left alone for the parallel ferry-routing job).
+2026-12-23, job colony-ground-patch-1223. Pinned to a colony and zoomed to building scale, the planet is far past `PlanetaryTraffic.MaxBodyRadiusPx`, so `PlanetaryTraffic.Visibility` is 0 and `PlanetaryTrafficLayer` draws no drop pod there.
+2026-12-23, job stitched-shuttle-flight-1223: Spaceport ferries are fixed. We now fly them in one flight from `ColonyGroundPatchCache.PadOf` to the ship and back (`SpaceportFerryFlight`), with no upper zoom limit. Drop pods are still gated by `Visibility` and stay open here; they could land on the pad the same way.
 
 ### Manoeuvre burns do not count for sensors or the hit replay
 

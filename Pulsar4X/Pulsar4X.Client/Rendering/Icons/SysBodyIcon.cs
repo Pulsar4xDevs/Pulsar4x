@@ -13,7 +13,9 @@ namespace Pulsar4X.Client
     {
         BodyKind _bodyType;
         double _bodyRadiusAU;
-        float _viewRadius;
+        // The true radius on screen, pixels, and the drawn one (never under the icon's least size); in double, since at building scale
+        // a planet is 1e8 px across and a float's step there moves the colony's pad by pixels (stitched shuttle flight 1223).
+        double _viewRadius, _drawRadius;
         Random _rng;
         int _entityId;
         string _sysId;
@@ -198,12 +200,13 @@ namespace Pulsar4X.Client
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            _viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
+            _viewRadius = _bodyRadiusAU * camera.ZoomLevel * camera.PerspectiveScale(WorldPosition_m);
             var bodyType = UserOrbitSettings.FromBodyKind(_bodyType);
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
-            Scale = Math.Max(_viewRadius, minPixels) * 0.01f;
+            _drawRadius = Math.Max(_viewRadius, minPixels);
+            Scale = (float)_drawRadius * 0.01f;
             _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
@@ -292,7 +295,7 @@ namespace Pulsar4X.Client
             // True pixel radius. A planet at the zoom cap is millions of pixels across: from MapLod.PatchMinPx a round body is a
             // SpherePatch over the window only (positions stay small and in double until the end), and from HugeRadiusPx every
             // body is. Below: a dot, a lit disc, or a textured sphere (MapLod).
-            double radius = Scale * 100.0;
+            double radius = _drawRadius;
             // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
             // would cover the window (StarIcon.Draw).
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);

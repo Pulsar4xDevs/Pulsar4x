@@ -9,7 +9,7 @@ using Pulsar4X.Orbital;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Camera follow 1222: the "Follow Drop Pod / Launch / Shuttle" button and the camera riding on the vehicle
+/// Camera follow 1222: the "Follow Drop Pod / Shuttle" button and the camera riding on the vehicle
 /// (<see cref="TrafficFollowController"/>), and the map-plane offsets the traffic layer gives it (<see cref="PlanetaryTrafficLayer.PlaneOffset"/>).
 /// </summary>
 [TestFixture]
@@ -24,8 +24,9 @@ public class TrafficFollowTests
     static TrafficVehicle Pod(int index, double progress, Vector3 offset, bool arrived = false, bool shown = true, int stream = 0, int ship = Ship)
         => new(new TrafficVehicleKey(TrafficVehicleKind.DropPod, ship, stream, index), Planet, offset, progress, arrived, shown, Colony, Planet, 5e5);
 
-    static TrafficVehicle Launch(int index, double progress, Vector3 offset, bool arrived = false)
-        => new(new TrafficVehicleKey(TrafficVehicleKind.Launch, Ship, 0, index), Planet, offset, progress, arrived, true, Colony, Planet, 5e5);
+    // A colony Spaceport's ferry: one vehicle from the pad to the ship and back (stitched shuttle flight 1223), anchored on the ship.
+    static TrafficVehicle Ferry(int index, double progress, Vector3 offset, bool arrived = false)
+        => new(new TrafficVehicleKey(TrafficVehicleKind.Shuttle, Ship, -1, index), Ship, offset, progress, arrived, true, Colony, Planet, 0);
 
     static TrafficVehicle Shuttle(int index, double progress, Vector3 offset, int ship = Ship, int partner = OtherShip)
         => new(new TrafficVehicleKey(TrafficVehicleKind.Shuttle, ship, 0, index), ship, offset, progress, progress >= CargoShuttle.VisitorArriveShare,
@@ -67,16 +68,15 @@ public class TrafficFollowTests
     }
 
     [Test]
-    public void Offer_PrefersDropPods_ThenLaunches_ThenShuttles()
+    public void Offer_PrefersDropPods_ThenShuttles_AndFerriesAreShuttles()
     {
-        var shuttle = Shuttle(0, 0.1, Vector3.Zero);
-        var launch = Launch(0, 0.5, Vector3.Zero);
+        var shuttle = Shuttle(0, 0.3, Vector3.Zero);
+        var ferry = Ferry(0, 0.1, Vector3.Zero);
         var pod = Pod(0, 0.7, Vector3.Zero);
-        Assert.That(TrafficFollowController.Offer(new[] { shuttle, launch, pod }, ShipFocus)?.Key, Is.EqualTo(pod.Key));
-        Assert.That(TrafficFollowController.Offer(new[] { shuttle, launch }, ShipFocus)?.Key, Is.EqualTo(launch.Key));
+        Assert.That(TrafficFollowController.Offer(new[] { shuttle, ferry, pod }, ShipFocus)?.Key, Is.EqualTo(pod.Key));
+        Assert.That(TrafficFollowController.Offer(new[] { shuttle, ferry }, ShipFocus)?.Key, Is.EqualTo(ferry.Key), "the longest ride left");
         Assert.That(TrafficFollowController.Offer(new[] { shuttle }, ShipFocus)?.Key, Is.EqualTo(shuttle.Key));
         Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.DropPod), Is.EqualTo("Follow Drop Pod"));
-        Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.Launch), Is.EqualTo("Follow Launch"));
         Assert.That(TrafficFollowController.FollowLabel(TrafficVehicleKind.Shuttle), Is.EqualTo("Follow Shuttle"));
     }
 
@@ -259,7 +259,7 @@ public class TrafficFollowTests
         var live = new List<TrafficVehicle>
         {
             Pod(0, 0.8, new Vector3(1, 0, 0)), Pod(1, 0.5, new Vector3(2, 0, 0)), Pod(2, 0.97, new Vector3(3, 0, 0), arrived: true),
-            Launch(0, 0.3, new Vector3(4, 0, 0)), Pod(0, 0.5, new Vector3(5, 0, 0), ship: OtherShip) with { PartnerId = OtherColony, PlanetId = -1 },
+            Ferry(0, 0.3, new Vector3(4, 0, 0)), Pod(0, 0.5, new Vector3(5, 0, 0), ship: OtherShip) with { PartnerId = OtherColony, PlanetId = -1 },
         };
         var camera = OnShip();
         follow.Start(live[0], ShipFocus, "sol", camera, world.Anchor);
@@ -271,8 +271,8 @@ public class TrafficFollowTests
         }
         Assert.That(seen.Select(k => (k.Kind, k.Index)), Is.EqualTo(new[]
         {
-            (TrafficVehicleKind.DropPod, 1), (TrafficVehicleKind.Launch, 0), (TrafficVehicleKind.DropPod, 0), (TrafficVehicleKind.DropPod, 1),
-        }), "pod 1, the launch, round to pod 0; the landed pod and the other ship's are skipped");
+            (TrafficVehicleKind.DropPod, 1), (TrafficVehicleKind.Shuttle, 0), (TrafficVehicleKind.DropPod, 0), (TrafficVehicleKind.DropPod, 1),
+        }), "pod 1, the ferry, round to pod 0; the landed pod and the other ship's are skipped");
         Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Following));
     }
 

@@ -11,7 +11,7 @@ namespace Pulsar4X.Client.Audio
         Shuttles,
         /// <summary>One drop pod coming down to a colony (<see cref="Rendering.DropPodDescent"/>).</summary>
         DropPod,
-        /// <summary>One Spaceport cargo launch climbing to a ship (<see cref="Rendering.CargoAscent"/>).</summary>
+        /// <summary>One Spaceport ferry's engines: lighting on the pad, climbing to a ship, its landing burn (<see cref="Rendering.SpaceportFerryFlight"/>).</summary>
         Launch,
     }
 

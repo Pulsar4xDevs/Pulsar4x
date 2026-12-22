@@ -3,7 +3,7 @@ using System;
 namespace Pulsar4X.Client.Audio
 {
     /// <summary>
-    /// Map animation sounds 1222: one Spaceport cargo launch climbing to orbit (<see cref="Rendering.CargoAscent"/>), made from noise
+    /// Map animation sounds 1222: one Spaceport cargo launch climbing to orbit (<see cref="Rendering.SpaceportFerryFlight"/>), made from noise
     /// and one low sine. No SDL; tested headless. Follows the launch's <b>thrust</b> and the <b>air</b> round it
     /// (<see cref="SetState"/>):
     /// <list type="bullet">

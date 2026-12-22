@@ -292,6 +292,26 @@ namespace Pulsar4X.Client.Rendering
             };
         }
 
+        /// <summary>
+        /// Stitched shuttle flight 1223: the pad of colony <paramref name="colonyId"/> on body <paramref name="bodyId"/> as the map draws
+        /// it now (<see cref="ColonyGroundPatchCache.PadOf"/> through <see cref="SysBodyIcon.SurfaceInWorld"/>), for the Spaceport's
+        /// ferries; null when the body is not on the map or the colony has no site there.
+        /// </summary>
+        Func<FerryGround?> FerryGroundOf(int colonyId, int bodyId)
+        {
+            string? systemId = _systemId;
+            return () =>
+            {
+                if (systemId == null || !_bodyIcons.TryGetValue(bodyId, out var icon) || icon is not SysBodyIcon body)
+                    return null;
+                var colony = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(colonyId);
+                if (ColonyPin.Site(colony) is not { } site || site.BodyId != bodyId)
+                    return null;
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony!.GetView<ColonyLayoutView>());
+                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad);
+            };
+        }
+
         /// <summary>The entity's nose heading on the map (thrust direction, else velocity), read from the replicated galaxy clock.</summary>
         Func<double?> HeadingSource(EntitySnapshot entity)
             => () => _state.GameClient?.Galaxy.Time is { } time ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time)) : null;
@@ -387,7 +407,8 @@ namespace Pulsar4X.Client.Rendering
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
                     _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
-                    entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant));
+                    entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant,
+                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId) : null));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
@@ -559,6 +580,8 @@ namespace Pulsar4X.Client.Rendering
             // Camera follow 1222: onto the followed pod, launch or shuttle (where last frame's traffic put it) before anything is
             // placed on screen this frame.
             StepFollow(now - _lastViewTime);
+            // Stitched shuttle flight 1223: riding a Spaceport ferry, the view is orthographic (Camera.FerryRide).
+            _camera.FerryRide = _state.TrafficFollow.RidesFerry;
             // Map-zoom item 2: the view tilts (and a right drag turns it) only while the pinned object is drawn in 3D, easing in
             // and out over half a second.
             // Colony ground patch 1223: a colony tilts the view from its body's render distance.
@@ -602,7 +625,7 @@ namespace Pulsar4X.Client.Rendering
                 _updateLabels = true;
 
             if (_systemId != null && _state.GameClient?.Galaxy is { } trafficGalaxy && trafficGalaxy.GetSystem(_systemId) is { } trafficSystem)
-                _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled);
+                _traffic.Update(trafficSystem, _camera, MapDisplayClock.Shared.Now(trafficGalaxy.Time), _entityIcons, _bodyIcons, _culled, _light);
 
             if (_updateLabels)
             {
@@ -662,6 +685,9 @@ namespace Pulsar4X.Client.Rendering
                 return;
             }
             _camera.PinnedOnSurface = true;
+            // Stitched shuttle flight 1223: while the camera follows a ferry (or eases back) the follow places it, not the pin.
+            if (_state.TrafficFollow.Active)
+                return;
             var frame = body.SurfaceInView(_camera, site.LatDeg, site.LonDeg);
             _camera.PlaceAt(ColonyPin.CameraPoint(_camera, body.WorldPosition_m, frame));
         }
@@ -678,6 +704,13 @@ namespace Pulsar4X.Client.Rendering
             {
                 follow.Release();
                 return;
+            }
+            // Stitched shuttle flight 1223: a ridden ferry is flown on to this frame first (the traffic is worked out after the camera is
+            // placed), so the camera is on it now rather than where it was a frame ago, kilometres back at its speed.
+            if (follow.RidesFerry && follow.Target is { } target && _entityIcons.TryGetValue(target.ShipId, out var icon) && icon is ShipIcon ship)
+            {
+                ship.FlyFerries();
+                _traffic.RefreshFerry(target, ship, _camera);
             }
             if (follow.Step(dtSeconds, FollowCameraNow(), _traffic.Vehicles, AnchorAt) is not { } command)
                 return;
