@@ -172,11 +172,11 @@ public static class MoveGoodsCargoUi
             return (0, 0, 0, 0);
         if (pack && row.CanPack)
         {
-            var (_, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
+            var (packs, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
             if (packed <= 0)
                 return (0, 0, 0, 0);
             return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg),
-                packed * row.VolumePerUnit * (1 + DropPodPacking.ShellShare));
+                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit));
         }
         return (units, units * row.MassPerUnitKg, 0, units * row.VolumePerUnit);
     }

@@ -172,8 +172,9 @@ public class DropPodShipOrdersTests
     }
 
     [Test]
-    public void MoveGoods_WithoutPacking_StillRefusesTheColonyWithNoSpaceport()
+    public void MoveGoods_ToAColonyWithNoSpaceport_PacksUnasked_AndToOneWithASpaceport_DoesNot()
     {
+        // Target named, packing not asked for: Bare cannot take unpacked cargo from the ship, so it goes packed.
         var goal = new Goal(GoalType.MoveGoods)
         {
             SourceEntityId = _port.Id,
@@ -181,12 +182,76 @@ public class DropPodShipOrdersTests
             MoveGoodsLines = new List<MoveGoodsLine> { new() { ItemId = _iron.ID, Requested = 100 } },
         };
         new MoveGoodsPlan().Plan(_ship, goal, _ship.StarSysDateTime);
-        Assert.That(goal.MoveGoodsLines.Single().Packed, Is.False);
+        Assert.That(goal.MoveGoodsLines.Single().Packed, Is.True);
         RunTransfers(_port);
-        Assert.That(Stored(_ship, _iron), Is.EqualTo(100));
+        Assert.That(Stored(_ship, _iron), Is.EqualTo(0));
         var plan = new MoveGoodsPlan().Plan(_ship, goal, _ship.StarSysDateTime);
-        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Failed));
-        Assert.That(plan.Message, Does.Contain("Spaceport"));
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+        RunTransfers(_bare);
+        Assert.That(Stored(_bare, _iron), Is.EqualTo(100), "dropped and unpacked");
+
+        // Target named with a Spaceport: loaded as it is.
+        var back = new Goal(GoalType.MoveGoods)
+        {
+            SourceEntityId = _bare.Id,
+            DestEntityId = _port.Id,
+            MoveGoodsLines = new List<MoveGoodsLine> { new() { ItemId = _iron.ID, Requested = 100 } },
+        };
+        _bare.GetDataBlob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        Assert.That(DropPods.PacksFor(_ship, _port), Is.False);
+        new MoveGoodsPlan().Plan(_ship, back, _ship.StarSysDateTime);
+        Assert.That(back.MoveGoodsLines.Single().Packed, Is.False);
+    }
+
+    [Test]
+    public void LoadGoods_WithNoTarget_PacksOnlyWhenAsked_AndWithABareTarget_PacksUnasked()
+    {
+        var lines = new List<MoveGoodsLine> { new() { ItemId = _iron.ID, Requested = 100 } };
+
+        // No destination: loaded unpacked; packing stays the player's choice (pre-packed cargo to drop later).
+        var open = LoadGoodsAction.Create(_ship, _port.Id, 0, lines, plotDestination: false);
+        Assert.That(open.IsValidCommand(_game));
+        open.Execute(_ship.StarSysDateTime);
+        RunTransfers(_port);
+        Assert.That(open.IsFinished(), Is.True);
+        Assert.That(Stored(_ship, _iron), Is.EqualTo(100));
+        Assert.That(PackedCargo.In(Hold, _iron), Is.Null);
+
+        // Destination Bare named: packed, as Move goods packs it.
+        var toBare = LoadGoodsAction.Create(_ship, _port.Id, _bare.Id, lines, plotDestination: false);
+        Assert.That(toBare.IsValidCommand(_game));
+        toBare.Execute(_ship.StarSysDateTime);
+        RunTransfers(_port);
+        Assert.That(toBare.IsFinished(), Is.True);
+        Assert.That(Stored(_ship, PackedCargo.In(Hold, _iron)!), Is.EqualTo(100 / _perPack));
+        Assert.That(Stored(_ship, _iron), Is.EqualTo(100), "the first load is untouched");
+    }
+
+    [Test]
+    public void MoveGoods_FuelToAColonyWithNoSpaceport_GoesInDropPods_IntoAFuelStoreItDidNotHave()
+    {
+        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        var rp1 = (data.CargoGoods.GetAny("rp-1") ?? data.LockedCargoGoods.GetAny("rp-1"))!;
+        Assert.That(_bare.GetDataBlob<CargoStorageDB>().TypeStores.ContainsKey(rp1.CargoTypeID), Is.False);
+        var goal = new Goal(GoalType.MoveGoods)
+        {
+            SourceEntityId = _port.Id,
+            DestEntityId = _bare.Id,
+            MoveGoodsLines = new List<MoveGoodsLine> { new() { ItemId = rp1.ID, Requested = 5000 } },
+        };
+        var plan = new MoveGoodsPlan().Plan(_ship, goal, _ship.StarSysDateTime);
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+        RunTransfers(_port);
+        var packed = PackedCargo.In(Hold, rp1)!;
+        Assert.That(packed, Is.Not.Null, "fuel crates in the general hold");
+        Assert.That(Hold.TypeStores.ContainsKey(rp1.CargoTypeID), Is.False, "the freighter has no tank and needs none");
+
+        plan = new MoveGoodsPlan().Plan(_ship, goal, _ship.StarSysDateTime);
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+        RunTransfers(_bare);
+        Assert.That(Stored(_bare, rp1), Is.EqualTo(5000), "unpacked into Bare's fuel store");
+        Assert.That(Stored(_ship, packed), Is.EqualTo(0));
+        Assert.That(_bare.GetDataBlob<DropPodLandingsDB>().Landings.Single().Cargo, Is.True);
     }
 
     [Test]
@@ -226,7 +291,9 @@ public class DropPodShipOrdersTests
     /// <summary>One haul wake: the plan's exchange, run at once. Returns it.</summary>
     MarketExchangeAction HaulStep(Goal goal)
     {
-        var plan = new FreighterPlan().Plan(_ship, goal, _ship.StarSysDateTime);
+        // A trade captain hauls between any markets the faction trades with; a freighter only between its own.
+        IGoalPlanner planner = goal.Type == GoalType.Trade ? new TradePlan() : new FreighterPlan();
+        var plan = planner.Plan(_ship, goal, _ship.StarSysDateTime);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
         var exchange = plan.Actions.OfType<MarketExchangeAction>().Single();
         Assert.That(exchange.IsValidCommand(_game));
@@ -265,6 +332,37 @@ public class DropPodShipOrdersTests
         sell = HaulStep(goal);
         Assert.That(sell.Packed, Is.False);
         Assert.That(Stored(_bare, _iron), Is.EqualTo(3000));
+        Assert.That(Hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6));
+    }
+
+    [Test]
+    public void Haul_ForAnotherFactionsColonyWithNoSpaceport_PacksAndUnpacksAsTheirGoods()
+    {
+        var them = FactionFactory.CreateBasicFaction(_game, "Them", "THM", 0);
+        them.FactionOwnerID = them.Id;
+        var ours = _faction.GetDataBlob<FactionInfoDB>();
+        var theirs = them.GetDataBlob<FactionInfoDB>();
+        ours.Stances[them.Id] = FactionStance.Friendly;
+        theirs.Stances[_faction.Id] = FactionStance.Friendly;
+        FactionStanceRules.SetGrant(ours, them.Id, FactionGrants.Trade, true);
+        FactionStanceRules.SetGrant(theirs, _faction.Id, FactionGrants.Trade, true);
+        theirs.Data.Unlock("iron");
+        theirs.Money.AddIncome(_ship.StarSysDateTime, TransactionCategory.InitialInvestment, "test", 1_000_000);
+        _bare.FactionOwnerID = them.Id;
+        var theirIron = theirs.Data.CargoGoods.GetAny("iron");
+
+        List(_port, sell: 1000, buy: 0);
+        List(_bare, sell: 0, buy: 1000);
+        var goal = new Goal(GoalType.Trade) { CargoId = "iron", SourceEntityId = _port.Id, DestEntityId = _bare.Id };
+
+        var buy = HaulStep(goal);
+        Assert.That((buy.Side, buy.Packed), Is.EqualTo((MarketSide.BuyFromMarket, true)), "their colony has no Spaceport: packed");
+        var sell = HaulStep(goal);
+        Assert.That((sell.Side, sell.Packed), Is.EqualTo((MarketSide.SellToMarket, true)), "dropped from orbit");
+
+        var ground = _bare.GetDataBlob<CargoStorageDB>();
+        Assert.That(ground.GetUnitsStored(theirIron, false), Is.EqualTo(1000));
+        Assert.That(ground.TypeStores[theirIron.CargoTypeID].Cargoables[theirIron.ID], Is.SameAs(theirIron), "stored as their own iron");
         Assert.That(Hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6));
     }
 

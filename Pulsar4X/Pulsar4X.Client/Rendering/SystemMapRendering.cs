@@ -418,6 +418,15 @@ namespace Pulsar4X.Client.Rendering
                     () => cloud.RadiusAt(_state.GameClient?.Galaxy?.Time is { } ct ? MapDisplayClock.Shared.Now(ct) : cloud.SplitDate), cloud.EarthShare));
             }
 
+            // Cargo planes 1222: goods a colony sent to another on its body, flown between the two (no label: the colony has its own).
+            if (entity.GetView<CargoPlaneFlightsView>() is { } planes && entity.HasView<PositionView>())
+            {
+                string systemId = _systemId;
+                _entityIcons.TryAdd(entity.Id, new CargoPlaneIcon(position, planes,
+                    id => new SnapshotPosition(_state, systemId, id),
+                    () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null));
+            }
+
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
             {
                 var system = _systemId == null ? null : _state.GameClient?.Galaxy.GetSystem(_systemId);
