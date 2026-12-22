@@ -20,7 +20,7 @@ public sealed record DeltaVMapView(string SystemId, int HubId, int OriginId, IRe
 
 /// <summary>
 /// One body's legs on the delta-v map, m/s. <see cref="Depth"/> 0 is the hub, 1 a planet (or a moon of the hub), 2 a moon of another
-/// planet. <see cref="TransferDv_mps"/> leaves <see cref="FromBodyId"/>'s low orbit; <see cref="CaptureDv_mps"/> brakes into this
+/// planet. <see cref="TransferDv_mps"/> leaves <see cref="FromBodyId"/>'s low orbit (its intercept, <see cref="FromIntercept"/>); <see cref="CaptureDv_mps"/> brakes into this
 /// body's low orbit (an aerocapture could do it with air, <see cref="Atmosphere"/>); <see cref="LandingDv_mps"/> and
 /// <see cref="LaunchDv_mps"/> are between low orbit and the ground (0 landing with air: aerobraking). <see cref="FromHubDv_mps"/> is
 /// the whole way from the hub's low orbit to this body's.
@@ -37,4 +37,10 @@ public sealed record DeltaVBodyLeg(int BodyId, string Name, int FromBodyId, int 
     /// <summary>False for a gas or ice giant: no ground to land on.</summary>
     public bool Landable { get; init; }
     public bool IsMoon { get; init; }
+    /// <summary>
+    /// A moon of a planet other than the hub: its line leaves the planet's intercept (the arrival hyperbola), not its low orbit, and
+    /// <see cref="TransferDv_mps"/> brakes that arrival at the moon's orbit; <see cref="CaptureDv_mps"/> then brakes the fall into
+    /// the moon's low orbit.
+    /// </summary>
+    public bool FromIntercept { get; init; }
 }

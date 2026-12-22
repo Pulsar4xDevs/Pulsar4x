@@ -17,8 +17,11 @@ namespace Pulsar4X.Galaxy;
 /// <item>A planet: a Hohmann round the star between the hub's orbit and the planet's. The transfer burn leaves the hub's low orbit
 /// with the Hohmann's departure excess speed (<see cref="OberthBurn"/>); the capture burn brakes the arrival excess into the
 /// planet's low orbit the same way.</item>
-/// <item>A moon: a Hohmann round its planet from the planet's low orbit out to the moon's orbit, then the arrival excess braked into
+/// <item>A moon of the hub: a Hohmann round the hub from its low orbit out to the moon's orbit, then the arrival excess braked into
 /// the moon's low orbit.</item>
+/// <item>A moon of another planet: it leaves the planet's intercept, not its low orbit. The arrival hyperbola is braked at the moon's
+/// orbit to the moon's speed (<see cref="OberthBurn"/> with the planet's arrival excess), then the fall into the moon's low orbit is
+/// braked (<see cref="OberthBurn"/> from rest).</item>
 /// <item>Launch and landing: <see cref="SpaceportFuel.LowOrbitDv_mps"/>, the figures a Spaceport pays launch fuel for. With air the
 /// landing is the deorbit burn alone (aerobraking).</item>
 /// </list>
@@ -76,7 +79,7 @@ public static class DeltaVMap
         var planets = bodies.Where(b => b != hub && b.GetSOIParentEntity() == star).OrderBy(Sma).ToList();
 
         var rows = new List<DeltaVBodyLeg> { Row(hub, hub, 0, 0, 0, 0, factionId) };
-        AddMoons(rows, hub, 0, moonsOf, factionId);
+        AddMoons(rows, hub, 0, 0, moonsOf, factionId);
         double muStar = Mu(star);
         foreach (var planet in planets)
         {
@@ -84,21 +87,38 @@ public static class DeltaVMap
             double transfer = OberthBurn(depart, Mu(hub), LowOrbit(hub));
             double capture = OberthBurn(arrive, Mu(planet), LowOrbit(planet));
             rows.Add(Row(planet, hub, 1, transfer, capture, transfer + capture, factionId));
-            AddMoons(rows, planet, transfer + capture, moonsOf, factionId);
+            AddMoons(rows, planet, transfer, arrive, moonsOf, factionId);
         }
         return new DeltaVMapView(system.ID, hub.Id, origin.Id, rows, "");
     }
 
-    static void AddMoons(List<DeltaVBodyLeg> rows, Entity planet, double planetFromHub, Dictionary<int, List<Entity>> moonsOf, int factionId)
+    /// <summary>
+    /// The moons of <paramref name="planet"/>: from the hub's low orbit when <paramref name="planetTransfer"/> is 0 (the hub's own),
+    /// else from the planet's intercept, <paramref name="planetTransfer"/> from the hub's low orbit with arrival excess
+    /// <paramref name="planetVInf"/>.
+    /// </summary>
+    static void AddMoons(List<DeltaVBodyLeg> rows, Entity planet, double planetTransfer, double planetVInf, Dictionary<int, List<Entity>> moonsOf, int factionId)
     {
         if (!moonsOf.TryGetValue(planet.Id, out var moons))
             return;
-        int depth = planetFromHub > 0 ? 2 : 1;
+        bool hubMoon = planetTransfer <= 0;
         foreach (var moon in moons)
         {
-            var (depart, arrive) = Hohmann(Mu(planet), LowOrbit(planet), Math.Max(Sma(moon), LowOrbit(planet)));
-            double capture = OberthBurn(arrive, Mu(moon), LowOrbit(moon));
-            rows.Add(Row(moon, planet, depth, depart, capture, planetFromHub + depart + capture, factionId) with { IsMoon = true });
+            double r = Math.Max(Sma(moon), LowOrbit(planet));
+            double transfer, capture;
+            if (hubMoon)
+            {
+                var (depart, arrive) = Hohmann(Mu(planet), LowOrbit(planet), r);
+                transfer = depart;
+                capture = OberthBurn(arrive, Mu(moon), LowOrbit(moon));
+            }
+            else
+            {
+                transfer = OberthBurn(planetVInf, Mu(planet), r);
+                capture = OberthBurn(0, Mu(moon), LowOrbit(moon));
+            }
+            rows.Add(Row(moon, planet, hubMoon ? 1 : 2, transfer, capture, planetTransfer + transfer + capture, factionId)
+                with { IsMoon = true, FromIntercept = !hubMoon });
         }
     }
 

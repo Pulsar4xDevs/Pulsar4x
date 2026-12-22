@@ -10,7 +10,7 @@ namespace Pulsar4X.Client;
 /// <summary>
 /// ADA-284: the current system's delta-v map, KSP subway style. The hub's ground climbs to its low orbit; a trunk runs down from that
 /// low orbit, and each planet (and each moon of the hub) is a line off it: transfer burn, intercept, capture into low orbit, landing.
-/// A moon of another planet hangs off that planet's low orbit. An orange AB marks where the air can do the braking (aerocapture, and
+/// A moon of another planet hangs off that planet's intercept: the arrival is braked at the moon's orbit. An orange AB marks where the air can do the braking (aerocapture, and
 /// the aerobraked landing the Spaceport pays only the deorbit burn for). Figures are m/s from the engine (<see cref="IGameClient.PreviewDeltaVMap"/>).
 /// </summary>
 public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
@@ -76,6 +76,7 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
         var hub = map.Bodies[0];
         float trunkX = origin.X + Segment;
         var lowOrbitAt = new Dictionary<int, Vector2>();
+        var interceptAt = new Dictionary<int, Vector2>();
 
         // The hub: its ground, the climb, its low orbit at the top of the trunk.
         var hubGround = new Vector2(origin.X, origin.Y);
@@ -91,7 +92,8 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
         for (int i = 1; i < map.Bodies.Count; i++)
         {
             var body = map.Bodies[i];
-            if (!lowOrbitAt.TryGetValue(body.FromBodyId, out var start))
+            // A moon of another planet leaves that planet's intercept; anything else a low orbit.
+            if (!(body.FromIntercept ? interceptAt : lowOrbitAt).TryGetValue(body.FromBodyId, out var start))
                 start = hubLow;
             uint colour = Colour(body.BodyId);
             var junction = new Vector2(start.X, y);
@@ -100,11 +102,14 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
             var low = intercept + new Vector2(Segment, 0);
             Leg(draw, junction, intercept, body.TransferDv_mps, colour, false, "transfer");
             Leg(draw, intercept, low, body.CaptureDv_mps, colour, body.Atmosphere, "capture");
-            NodeAt(draw, junction, colour, "", $"Leave low {Name(map, body.FromBodyId)} orbit for {body.Name}");
+            NodeAt(draw, junction, colour, "", body.FromIntercept
+                ? $"Arriving at {Name(map, body.FromBodyId)}: brake at {body.Name}'s orbit"
+                : $"Leave low {Name(map, body.FromBodyId)} orbit for {body.Name}");
             NodeAt(draw, intercept, colour, "", $"{body.Name} intercept");
             string lowTip = $"Low {body.Name} orbit, {body.LowOrbitAltitude_m / 1000:N0} km up; {body.FromHubDv_mps / 1000:0.00} km/s from low {hub.Name} orbit";
             NodeAt(draw, low, colour, "", lowTip);
             lowOrbitAt[body.BodyId] = low;
+            interceptAt[body.BodyId] = intercept;
             var end = low;
             if (body.Landable)
             {

@@ -89,14 +89,19 @@ public class DeltaVMapTests
         Assert.That(luna.TransferDv_mps, Is.InRange(2900, 3300), "trans-lunar injection");
         Assert.That(luna.CaptureDv_mps, Is.InRange(600, 1000), "lunar orbit insertion");
 
-        // A moon of another planet: the planet's legs, then its own.
-        var phobos = map.Bodies.FirstOrDefault(b => b.Name == "Phobos");
-        if (phobos != null)
-        {
-            Assert.That(phobos.Depth, Is.EqualTo(2));
-            Assert.That(phobos.FromBodyId, Is.EqualTo(Body("Mars").Id));
-            Assert.That(phobos.FromHubDv_mps, Is.EqualTo(mars.FromHubDv_mps + phobos.TransferDv_mps + phobos.CaptureDv_mps).Within(1e-6));
-        }
+        // A moon of another planet leaves the planet's intercept: the planet's transfer, then its own legs.
+        var phobos = Row(map, "Phobos");
+        Assert.That(phobos.Depth, Is.EqualTo(2));
+        Assert.That(phobos.FromIntercept, Is.True);
+        Assert.That(phobos.FromBodyId, Is.EqualTo(Body("Mars").Id));
+        Assert.That(phobos.FromHubDv_mps, Is.EqualTo(mars.TransferDv_mps + phobos.TransferDv_mps + phobos.CaptureDv_mps).Within(1e-6));
+        Assert.That(luna.FromIntercept, Is.False, "a moon of the hub leaves its low orbit");
+
+        // Not through low Jupiter orbit: braking the arrival at Callisto's orbit is far cheaper than capturing low and climbing back.
+        var jupiter = Row(map, "Jupiter");
+        var callisto = Row(map, "Callisto");
+        Assert.That(callisto.FromHubDv_mps, Is.LessThan(jupiter.FromHubDv_mps), "cheaper than low Jupiter orbit itself");
+        Assert.That(callisto.TransferDv_mps + callisto.CaptureDv_mps, Is.InRange(3000, 9000));
     }
 
     [Test]
