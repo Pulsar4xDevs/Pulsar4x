@@ -1,5 +1,5 @@
 repo: https://github.com/Pulsar4xDevs/OrbitalMath
-commit: e59db4ba0a20b3af89f22eaec958a2e7ef78bd64
-subject: GetStateVectors3D: 3D state velocity; flat GetStateVectors no longer mirrors a retrograde orbit
-built: Release, Deterministic, source embedded in the pdb, with the flags of tools/update-orbitalmath.sh (built by hand: the csproj is at the OrbitalMath root, the script looks in Pulsar4X.Orbital/)
-note: local, unpushed commit on OrbitalMath branch ada-burn-heading-1222b (parent 6672522); not on GitHub yet
+commit: 3ac39bea4a275f0dacfc70978e0492cdb9d0d1e7
+subject: Hyperbolic Kepler solve: start from an upper bound, so any e > 1 and any M converge
+built: Release, Deterministic, source embedded in the pdb, with the flags of tools/update-orbitalmath.sh (built by hand from a clean clone with origin set to the GitHub URL: the csproj is at the OrbitalMath root, the script looks in Pulsar4X.Orbital/)
+note: local, unpushed commit on OrbitalMath branch ada-high-e-hyperbola-1223 (parent e59db4b); not on GitHub yet
