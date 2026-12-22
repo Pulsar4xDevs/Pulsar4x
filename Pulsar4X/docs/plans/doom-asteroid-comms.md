@@ -46,6 +46,10 @@ Built on branch `ada-campaign-asteroid-1222b`. Tests pass (`DoomAsteroidBeltSigh
 - **Early Tech** removes Luna Concord, so there no NPC prospects and the 4-year fallback is the only public find.
 - **The player's own sensors** still find the rock about 15 months in (Earth HQ's passive scanner, see above). In the Warp Tech and Early Tech starts the player usually knows long before any NPC goes public, and then hears nothing more from it.
 
+## Guidance core salvage (campaign slice 1, 2026-12-22)
+
+A survey that finds the alien guidance core (`DoomAsteroidScan.Scan`) also makes it a dig site on the rock (`DoomAsteroidScan.RevealCore`: an `ArtefactDB`, made once). Nothing marks it before the survey. Its parts, by default, are an alien warp drive and an alien jump drive (`CoreTemplates`: `alcubierre-warp-drive`, `jump-drive`). Each is a Game Master design named "Alien ..." at the template's default sizes. A ship with a salvage module cuts them out (`SalvageOrder.Kinds.RecoverArtefact`, `Artefacts.Work`). It can be in orbit round the body or, for a small rock, alongside it within its salvage range (`Artefacts.RecoverRefusal`). Studying a part teaches the faction to build that drive (`ReverseEngineering.Study`), ahead of its own research. A core destroyed by weapons leaves nothing (`Artefacts.CoreDestroyed`). When there are parts, the captain's report says they can be cut out. Tests: `Salvage/DoomCoreSalvageTests`. The Gravitational Surveyor needs only Gravitic Theory, a starting tech in both Sol starts, so an anomaly flyby needs no warp; the tech tree is unchanged.
+
 ## The clock pauses on detection and impact
 
 Decided by Jon, 2026-12-14: the **detection alert** and the **impact** pause the game clock for the player. The countdown reminders and the deflected / shattered briefings do not.

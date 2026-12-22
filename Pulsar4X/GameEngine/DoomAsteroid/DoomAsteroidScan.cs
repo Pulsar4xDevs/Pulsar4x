@@ -2,6 +2,7 @@ using System;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
 using Pulsar4X.Extensions;
+using Pulsar4X.Salvage;
 
 namespace Pulsar4X.DoomAsteroid;
 
@@ -9,10 +10,48 @@ namespace Pulsar4X.DoomAsteroid;
 /// Finding the alien device in a doom asteroid. A geo survey of the rock (any level, <see cref="Pulsar4X.GeoSurveys.GeoSurveyProcessor"/>)
 /// calls <see cref="Scan"/>; so can a dedicated scan order later. The first scan by a faction records the find in
 /// <see cref="DoomsdayAsteroidDB.AlienTechFoundBy"/> (the faction's research lead) and publishes
-/// <see cref="EventType.AlienTechDiscovered"/>: the rock was put on this course on purpose.
+/// <see cref="EventType.AlienTechDiscovered"/>: the rock was put on this course on purpose. The find also makes the core a dig
+/// site (<see cref="RevealCore"/>): a ship with a salvage module alongside the rock cuts its drive parts out, as it digs precursor
+/// ruins (<see cref="Artefacts"/>), and studying one teaches the faction to build it (<see cref="ReverseEngineering"/>).
 /// </summary>
 public static class DoomAsteroidScan
 {
+    /// <summary>
+    /// The templates of the guidance core's salvageable parts: the alien warp drive that steers the rock and the jump drive that
+    /// brought it here. Each is made once as a Game Master design named "Alien ..." at the template's default sizes.
+    /// </summary>
+    public static readonly string[] CoreTemplates = { "alcubierre-warp-drive", "jump-drive" };
+
+    public const string CorePartPrefix = "Alien ";
+
+    /// <summary>
+    /// Makes the guidance core a dig site on the rock (an <see cref="ArtefactDB"/>, once; its parts are <see cref="CoreTemplates"/>)
+    /// and records <paramref name="factionId"/> as having found it. A core already destroyed by weapons leaves no parts. Returns the
+    /// site, or null when nothing is left to dig.
+    /// </summary>
+    public static ArtefactSite? RevealCore(Entity asteroid, DoomsdayAsteroidDB doom, int factionId)
+    {
+        if (!asteroid.TryGetDataBlob<ArtefactDB>(out var db))
+        {
+            db = new ArtefactDB();
+            if (!doom.AlienCoreDestroyed)
+            {
+                var site = new ArtefactSite { Name = $"{doom.AlienDeviceName.ToLowerInvariant()} in {asteroid.GetDefaultName()}" };
+                var master = asteroid.Manager.Game.GameMasterFaction;
+                foreach (string template in CoreTemplates)
+                {
+                    if (Artefacts.PrecursorDesign(master, template, CorePartPrefix) is { } design)
+                        site.Parts.Add(design);
+                }
+                if (site.Parts.Count > 0)
+                    db.Site = site;
+            }
+            asteroid.SetDataBlob(db);
+        }
+        db.Site?.FoundBy.Add(factionId);
+        return db.Site;
+    }
+
     /// <summary>
     /// Scans <paramref name="asteroid"/> for <paramref name="factionId"/>. True when this scan found the device; false when
     /// the faction had already found it or the entity is not a doom asteroid. The captain of <paramref name="surveyor"/>
@@ -23,6 +62,7 @@ public static class DoomAsteroidScan
         if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom) || doom.AlienTechFoundBy.ContainsKey(factionId))
             return false;
         doom.AlienTechFoundBy[factionId] = at;
+        RevealCore(asteroid, doom, factionId);
         asteroid.Manager.Game.Events.Publish(Event.Create(EventType.AlienTechDiscovered, at, DiscoveryText(asteroid, doom),
             factionId, asteroid.Manager.ManagerID, asteroid.Id));
         DoomAsteroidComms.AlienTechFound(asteroid, factionId, surveyor, at);

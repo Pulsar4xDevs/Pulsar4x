@@ -281,7 +281,10 @@ public static class DoomAsteroidComms
             ship = flagship;
         string finding = $"Under the regolith we found something that is not rock: an {doom.AlienDeviceName.ToLowerInvariant()}, "
                          + $"12-20 m down, in an alloy nobody here can name. It has been firing to hold this rock on course for "
-                         + $"{doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}. Someone put it there on purpose.";
+                         + $"{doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}. Someone put it there on purpose."
+                         + (Artefacts.FoundSite(asteroid, factionId) is { Parts.Count: > 0 }
+                             ? " Its drive hardware looks intact: a ship with a salvage module alongside could cut it out for our engineers."
+                             : "");
         string key = $"doom-alien-tech:{asteroid.Id}";
         if (ship != null && ship.IsValid)
             CommsBriefings.SurveyDiscovery(faction, ship, asteroid, finding, now, key);
