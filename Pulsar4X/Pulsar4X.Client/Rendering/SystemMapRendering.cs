@@ -561,9 +561,14 @@ namespace Pulsar4X.Client.Rendering
             StepFollow(now - _lastViewTime);
             // Map-zoom item 2: the view tilts (and a right drag turns it) only while the pinned object is drawn in 3D, easing in
             // and out over half a second.
-            _camera.RenderZoom = _camera.IsPinnedToEntity && _state.GameClient?.Galaxy.GetSystem(_systemId)?.GetEntity(_camera.PinnedEntityGuid) is { } pinned
-                ? MapLod.RenderZoom(pinned) : 0;
+            // Colony ground patch 1223: a colony tilts the view from its body's render distance.
+            var pinnedSystem = _state.GameClient?.Galaxy.GetSystem(_systemId);
+            var pinned = _camera.IsPinnedToEntity ? pinnedSystem?.GetEntity(_camera.PinnedEntityGuid) : null;
+            _camera.RenderZoom = pinned == null ? 0
+                : pinned.HasView<ColonyView>() ? MapZoomTo.RenderZoomFor(pinned, pinnedSystem!) ?? 0
+                : MapLod.RenderZoom(pinned);
             _camera.AdvanceView(Math.Min(0.1, now - _lastViewTime));
+            TrackPinnedColony(pinned);
             _lastViewTime = now;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
@@ -641,6 +646,24 @@ namespace Pulsar4X.Client.Rendering
                     .OrderByDescending(x => x.Key);
             }
             s_MapUpdatePerfMark.End();
+        }
+
+        /// <summary>
+        /// Colony ground patch 1223: with the camera pinned to a colony on a body we draw, puts the camera's point where the colony's
+        /// site is drawn this frame (<see cref="ColonyPin"/>), after the view's tilt has moved on and before anything is placed on
+        /// screen, and makes the view orthographic (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
+        /// drawn time (<see cref="MapDisplayClock"/>), the same time the body and the patch are drawn at, so it holds still on screen.
+        /// </summary>
+        void TrackPinnedColony(EntitySnapshot? pinned)
+        {
+            if (ColonyPin.Site(pinned) is not { } site || !_bodyIcons.TryGetValue(site.BodyId, out var icon) || icon is not SysBodyIcon body)
+            {
+                _camera.PinnedOnSurface = false;
+                return;
+            }
+            _camera.PinnedOnSurface = true;
+            var frame = body.SurfaceInView(_camera, site.LatDeg, site.LonDeg);
+            _camera.PlaceAt(ColonyPin.CameraPoint(_camera, body.WorldPosition_m, frame));
         }
 
         // ---- camera follow 1222 ----

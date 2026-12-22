@@ -122,6 +122,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Zoomed onto a colony, Spaceport launches and drop pods are no longer drawn at the pad
+
+2026-12-23, job colony-ground-patch-1223. Pinned to a colony and zoomed to building scale, the planet is far past `PlanetaryTraffic.MaxBodyRadiusPx`, so `PlanetaryTraffic.Visibility` is 0 and `PlanetaryTrafficLayer` draws no launch or pod there; the ship-scale hand-over (`ShipScaleShare`) only covers the ship end. Phase 2 (pad-to-ship shuttle stitching) should fly from `ColonyGroundPatchCache.PadOf` through `ColonySurfaceFrame` when we are zoomed onto the colony. Not changed here (`PlanetaryTrafficLayer.cs` was left alone for the parallel ferry-routing job).
+
 ### Manoeuvre burns do not count for sensors or the hit replay
 
 2026-12-20, job zoomed-shuttles-plumes. `EngineThrottle.Of` reads only NewtonMoveDB and low-thrust spirals. A player manoeuvre (SoiTransferAction, CirculariseAction, ChangeOrbitalAltitudeAction, MatchOrbitAction, NewtonSimpleAction) burns on NewtonSimpleMoveDB, so `SensorTools.DriveLoad` shows the ship dark in the plume band during the burn, and `DamageService`/`DamageSim3DTestHit` draw no plume in a hit replay. The map plume now uses `EngineThrottle.Burning(NewtonSimpleMoveDB, now)` through `NewtonSimpleMoveView`. Adding that to `Of` is one line, but it changes sensor detection, so it waits for a decision.
