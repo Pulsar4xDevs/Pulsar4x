@@ -365,7 +365,7 @@ namespace Pulsar4X.Client
                     tip += "\nFunds " + exact;
                 tip += "\nRunning costs " + Finances.RunningCostsText(faction)
                     + "\nAt that rate, with no income, the funds last " + Finances.DaysUntilBrokeText(days)
-                    + "\nClick for the transaction history";
+                    + "\nClick for finance";
                 list.Add(new Metric("corp-funds", Kit.Glyph.Coins, label, money, tone, tone != Kit.Muted, tip,
                     () => LedgerWindow.GetInstance().SetActive(true), LedgerWindow.GetInstance().GetActive()));
             }
@@ -546,7 +546,7 @@ namespace Pulsar4X.Client
 
             var alerts = new List<Alert>();
             if (galaxy.Faction is { Funds: < 0 })
-                alerts.Add(new Alert(Kit.Glyph.Coins, Kit.Danger, "Funds are below zero", "Transactions", () => LedgerWindow.GetInstance().SetActive(true)));
+                alerts.Add(new Alert(Kit.Glyph.Coins, Kit.Danger, "Funds are below zero", "Open finance", () => LedgerWindow.GetInstance().SetActive(true)));
             if (hungry > 0)
                 alerts.Add(new Alert(Kit.Glyph.Person, Kit.Danger, Count(hungry, "colony", "colonies") + " short of food or water", "People", () => PeoplePanel.GetInstance().Open(workforce: true)));
             if (powerShort > 0)

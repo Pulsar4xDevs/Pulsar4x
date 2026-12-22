@@ -230,6 +230,27 @@ namespace Pulsar4X.Client
             GameLogWindow.GetInstance().SetTopicForTest(needsYou: false);
             GameLogWindow.GetInstance().SetActive(false);
 
+            // Finance after two paydays, so the books have months, wage bills and trade in them.
+            var started = DateTime.Now;
+            StepTo(lifecycle.Game!, new DateTime(2050, 3, 3));
+            Log($"Stepped to {galaxy.Time.GameDateTime:yyyy-MM-dd} in {(DateTime.Now - started).TotalSeconds:0}s; ledger lines {galaxy.Faction?.Transactions.Count}");
+            yield return 60;
+            var finance = LedgerWindow.GetInstance();
+            finance.SetActive(true);
+            yield return 30;
+            Shot("19-finance-money");
+            yield return 3;
+            finance.SetPageForTest(1);
+            yield return 20;
+            Shot("19b-finance-ledger");
+            yield return 3;
+            finance.SetPageForTest(2);
+            yield return 20;
+            Shot("19c-finance-worth");
+            yield return 3;
+            finance.SetPageForTest(0);
+            finance.SetActive(false);
+
             _state.GameSettings.ShowTutorial = showTutorial;
             Log("empire done");
         }
