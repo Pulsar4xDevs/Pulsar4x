@@ -9,7 +9,8 @@ namespace Pulsar4X.Client.Rendering
 {
     /// <summary>
     /// Planetary traffic 1222: draws, round each planet sphere big enough on screen (<see cref="PlanetaryTraffic.Visibility"/>), the
-    /// drop pods ships are dropping to colonies (<see cref="DropPodDescent"/>, from each ship's <see cref="DropPodExitView"/>), and
+    /// drop pods ships are dropping to colonies (<see cref="DropPodDescent"/>, from each ship's <see cref="DropPodExitView"/>; on a
+    /// pinned colony at any zoom, down onto its pad), and
     /// the ferries colony Spaceports fly between their pad and the ships (stitched shuttle flight 1223: <see cref="ShipIcon.Ferries"/>,
     /// flown by <see cref="SpaceportFerryFlight"/>) wherever the ship's own model does not draw them: the planet zoom's rocket, and
     /// from <see cref="FerryModelMinPx"/> on screen the ferry's 3D model, up to building scale on the colony's pad. Drawn over the map
@@ -71,11 +72,12 @@ namespace Pulsar4X.Client.Rendering
                     for (int k = 0; k < pods.Streams.Count; k++)
                     {
                         var stream = pods.Streams[k];
-                        var body = Planet(stream.PlanetId, bodyIcons, culled, camera);
+                        bool pinned = camera.IsPinnedToEntity && camera.PinnedEntityGuid == stream.ColonyId;
+                        var body = Planet(stream.PlanetId, bodyIcons, culled, camera, pinned);
                         if (bodyIcons.TryGetValue(stream.PlanetId, out var any) && any is SysBodyIcon anyBody)
                             CollectDrop(system, camera, now, shipId, k, ship, stream, anyBody, body != null);
                         if (body != null)
-                            AddDrop(system, camera, now, wall, shipId, k, ship, stream, body);
+                            AddDrop(system, camera, now, wall, shipId, k, ship, stream, body, pinned);
                     }
                 }
                 if (ship.Ferries.Count > 0 && ship.ShuttleRun.View is { } ferried
@@ -142,11 +144,11 @@ namespace Pulsar4X.Client.Rendering
             _solid.Draw(renderer, SDL.BlendMode.Blend);
         }
 
-        static SysBodyIcon? Planet(int planetId, IReadOnlyDictionary<int, Icon> bodyIcons, ISet<int> culled, Camera camera)
+        static SysBodyIcon? Planet(int planetId, IReadOnlyDictionary<int, Icon> bodyIcons, ISet<int> culled, Camera camera, bool colonyPinned)
         {
             if (culled.Contains(planetId) || !bodyIcons.TryGetValue(planetId, out var icon) || icon is not SysBodyIcon body)
                 return null;
-            if (PlanetaryTraffic.Visibility(body.TrueRadiusPx) <= 0 || camera.IsBehindCamera(body.WorldPosition_m, body.WorldRadiusM))
+            if (PlanetaryTraffic.DropPodVisibility(body.TrueRadiusPx, colonyPinned) <= 0 || camera.IsBehindCamera(body.WorldPosition_m, body.WorldRadiusM))
                 return null;
             return body;
         }
@@ -185,23 +187,34 @@ namespace Pulsar4X.Client.Rendering
 
         // ---- drop pods ----
 
+        // Pinned to the drop's colony and zoomed past the planet scale, the pods come down on the colony's pad (DropPodDescent.OnPad),
+        // drawn at least their true size, the way the Spaceport's ferries take off from it.
         void AddDrop(IClientSystem system, Camera camera, DateTime now, double wall, int shipId, int streamIndex, ShipIcon ship,
-            DropPodStreamView stream, SysBodyIcon body)
+            DropPodStreamView stream, SysBodyIcon body, bool colonyPinned)
         {
             var frame = body.Frame(camera);
-            double vis = PlanetaryTraffic.Visibility(frame.RadiusPx);
+            double radiusM = body.WorldRadiusM;
+            double vis = PlanetaryTraffic.DropPodVisibility(frame.RadiusPx, colonyPinned);
             var (start, site) = DropEnds(system, camera, ship, stream, body, frame);
+            double padShare = colonyPinned && radiusM > 0 ? PlanetaryTraffic.DropPodPadShare(frame.RadiusPx) : 0;
+            var pad = padShare > 0 ? PadInFrame(system, camera, stream.ColonyId, body) ?? site : site;
+            double scatter = DropPodDescent.ScatterShare + (DropPodDescent.PadScatterShare - DropPodDescent.ScatterShare) * padShare;
             double since = (now - stream.StartedAt).TotalSeconds;
             double podPx = PodPx(frame.RadiusPx);
+            if (padShare > 0)
+                podPx = Math.Max(podPx, DropPodCapsule.LengthM * frame.RadiusPx / radiusM);
             for (int i = 0; i < stream.Drawn; i++)
             {
                 if (DropPodCapsule.Fall(i, since, stream.GapS, stream.FlightS) is not { } fall)
                     continue;
-                var podSite = PlanetaryTraffic.Scatter(site, i, DropPodDescent.ScatterShare);
+                var podSite = PlanetaryTraffic.Scatter(site, i, scatter);
                 var state = DropPodDescent.At(fall, start, podSite, stream.Atmosphere);
+                if (padShare > 0)
+                    state = state with { At = DropPodDescent.OnPad(state.At, site, pad, radiusM, padShare) };
+                var landing = DropPodDescent.OnPad(podSite, site, pad, radiusM, padShare);
                 var at = frame.ToScreen(state.At);
                 bool hidden = PlanetaryTraffic.Hidden(state.At);
-                if (!OnScreen(at, camera, 4 * podPx + 0.1 * frame.RadiusPx))
+                if (!OnScreen(at, camera, 4 * podPx + 0.1 * Math.Min(frame.RadiusPx, 1e5)))
                     continue;
                 MapSoundScene.Shared.Report(new MapSoundEmitter(MapSoundKind.DropPod, Key(shipId, streamIndex, i, 1), at.X, at.Y, frame.RadiusPx)
                 {
@@ -212,11 +225,11 @@ namespace Pulsar4X.Client.Rendering
                     Retro = state.Retro,
                     Landed = state.Phase == DescentPhase.Touchdown,
                 });
-                DrawDust(frame, podSite, state, stream.Atmosphere, podPx, vis);
+                DrawDust(frame, landing, state, stream.Atmosphere, podPx, vis);
                 if (hidden)
                     continue;
                 if (stream.Atmosphere)
-                    DrawReentryTrail(frame, fall, start, podSite, podPx, vis);
+                    DrawReentryTrail(frame, fall, start, podSite, podPx, vis, site, pad, radiusM, padShare);
                 DrawPod(frame, state, at, podPx, vis, wall + i * 0.37);
                 LastDrawn++;
             }
@@ -229,6 +242,19 @@ namespace Pulsar4X.Client.Rendering
             var start = ShipInFrame(camera, ship, body, frame);
             // A colony with no site on record: the pods come down under the ship.
             return (start, Site(system, stream.ColonyId, frame) ?? PlanetaryTraffic.Unit(start, new Vector3(0, 0, 1)));
+        }
+
+        /// <summary>The colony's Spaceport pad as its ground patch draws it (<see cref="ColonyGroundPatchCache.PadOf"/>, the ferries'
+        /// pad), planet view frame (radii); null when the colony has no site.</summary>
+        static Vector3? PadInFrame(IClientSystem system, Camera camera, int colonyId, SysBodyIcon body)
+        {
+            var colony = system.GetEntity(colonyId);
+            if (colony?.GetView<ColonyView>() is not { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon })
+                return null;
+            var bodyAt = body.WorldPosition_m;
+            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>());
+            var ground = FerryGround.Of(bodyAt, body.SurfaceInWorld(lat, lon), pad);
+            return InFrame(camera, ground.PadM - ground.CentreM, body.WorldRadiusM);
         }
 
         static long Key(int shipId, int stream, int item, int kind) => ((long)shipId << 24) ^ ((long)stream << 16) ^ ((long)item << 2) ^ kind;
@@ -248,7 +274,8 @@ namespace Pulsar4X.Client.Rendering
                 TrafficGeometry.Colour(cr, cg, cb, 0));
         }
 
-        void DrawReentryTrail(PlanetFrame frame, double fall, Vector3 start, Vector3 site, double podPx, double vis)
+        void DrawReentryTrail(PlanetFrame frame, double fall, Vector3 start, Vector3 site, double podPx, double vis,
+            Vector3 colonySite, Vector3 pad, double radiusM, double padShare)
         {
             if (fall < DropPodDescent.EntryShare)
                 return;
@@ -258,9 +285,10 @@ namespace Pulsar4X.Client.Rendering
             for (int k = 0; k <= TrailSteps; k++)
             {
                 var s = DropPodDescent.At(falls[k], start, site, true);
+                var point = DropPodDescent.OnPad(s.At, colonySite, pad, radiusM, padShare);
                 double age = (double)k / TrailSteps;
-                _trailPoints[k] = frame.ToScreen(s.At);
-                _trailSkip[k] = PlanetaryTraffic.Hidden(s.At);
+                _trailPoints[k] = frame.ToScreen(point);
+                _trailSkip[k] = PlanetaryTraffic.Hidden(point);
                 double heat = s.Heat * (1 - age);
                 anyHot |= heat > 0.02;
                 _trailWidths[k] = podPx * (0.85 - 0.55 * age) * (0.6 + 0.6 * s.Heat);
