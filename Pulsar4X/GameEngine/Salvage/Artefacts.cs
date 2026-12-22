@@ -151,9 +151,10 @@ public static class Artefacts
     /// <summary>
     /// The Game Master's precursor design of <paramref name="templateId"/> at its default sizes, made once and kept on its design list;
     /// null when the template cannot be designed. <paramref name="prefix"/> starts its name ("Alien " for the doom asteroid's
-    /// guidance core, <see cref="DoomAsteroid.DoomAsteroidScan.RevealCore"/>).
+    /// guidance core, <see cref="DoomAsteroid.DoomAsteroidScan.RevealCore"/>). <paramref name="massKg"/>, when set, is its Mass
+    /// property instead of the default (the core's power plant).
     /// </summary>
-    public static ComponentDesign? PrecursorDesign(Entity master, string templateId, string prefix = "Precursor ")
+    public static ComponentDesign? PrecursorDesign(Entity master, string templateId, string prefix = "Precursor ", double? massKg = null)
     {
         var info = master.GetDataBlob<FactionInfoDB>();
         if (!info.Data.ComponentTemplates.TryGetValue(templateId, out var template) && !info.Data.LockedComponentTemplates.TryGetValue(templateId, out template))
@@ -169,6 +170,8 @@ public static class Artefacts
             {
                 Name = name,
             };
+            if (massKg != null)
+                designer.ComponentDesignProperties["Mass"].SetValueFromInput(massKg.Value);
             return designer.CreateDesign(master);
         }
         catch (Exception)
