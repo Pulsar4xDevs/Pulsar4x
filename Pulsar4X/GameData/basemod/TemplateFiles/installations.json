@@ -2125,7 +2125,7 @@
       "UniqueID": "fuel-tank",
       "Name": "Fuel Tank",
       "Formulas": {
-        "Description": "Stores Fuel. Set the volume it holds or its inner radius; the other follows. The shell, its insulation and frame are built round that space, so the tank takes a little more room than it holds. The shell material sets the mass, cost and build time.",
+        "Description": "Stores Fuel. Set the volume it holds or its inner radius; the other follows, at the length over diameter the aspect ratio sets. The shell, its insulation and frame are built round that space, so the tank takes a little more room than it holds. The shell material sets the mass, cost and build time.",
         "Mass": "PropertyValue('Dry Weight')",
         "Volume": "PropertyValue('Outer Volume')",
         "HTK": "0.5",
@@ -2210,7 +2210,7 @@
         {
           "Name": "Tank Volume",
           "Units": "m^3",
-          "DescriptionFormula": "'The fuel this tank holds: the space inside its shell. Setting it sets the inner radius.'",
+          "DescriptionFormula": "'The fuel this tank holds: the space inside its shell. Setting it sets the inner radius, and the aspect ratio then changes the radius and keeps the volume.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "1000000",
           "MinFormula": "1",
@@ -2218,29 +2218,36 @@
           "LogScale": true,
           "PropertyFormula": "2500",
           "LinkedPropertyName": "Tank Radius",
-          "LinkedFormula": "(4 / 3) * Pi * Pow(PropertyValue('Tank Radius'), 3)"
+          "LinkedFormula": "2 * Pi * PropertyValue('Tank Aspect Ratio') * Pow(PropertyValue('Tank Radius'), 3)"
         },
         {
           "Name": "Tank Radius",
           "Units": "m",
-          "DescriptionFormula": "'The inner radius of this tank, inside its shell. Setting it sets the volume it holds.'",
+          "DescriptionFormula": "'The inner radius of this tank cylinder, inside its shell (volume = Pi r^2 L, with the length set by the aspect ratio). Setting it sets the volume it holds, and the aspect ratio then changes the volume and keeps the radius.'",
           "GuiHint": "GuiSelectionMaxMin",
-          "MaxFormula": "62",
+          "MaxFormula": "Pow(1000000 / (2 * Pi * PropertyValue('Tank Aspect Ratio')), 1/3)",
           "MinFormula": "0.5",
           "StepFormula": "0.1",
           "LogScale": true,
-          "PropertyFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)",
+          "PropertyFormula": "Pow(PropertyValue('Tank Volume') / (2 * Pi * PropertyValue('Tank Aspect Ratio')), 1/3)",
           "LinkedPropertyName": "Tank Volume",
-          "LinkedFormula": "Pow(3 * (PropertyValue('Tank Volume') / (4 * Pi) ), 1/3)"
+          "LinkedFormula": "Pow(PropertyValue('Tank Volume') / (2 * Pi * PropertyValue('Tank Aspect Ratio')), 1/3)"
         },
         {
           "Name": "Tank Aspect Ratio",
-          "DescriptionFormula": "'The length of the tank cylinder over its diameter: 0.5 is a squat, wide drum, 6 a long, slender tube. It holds the same volume either way; only its shape in the ship changes.'",
+          "DescriptionFormula": "'The length of the tank cylinder over its diameter: 0.5 is a squat, wide drum, 6 a long, slender tube. While the volume is the input it holds the same volume and the radius follows; while the radius is the input the radius stays and the volume follows. The shell mass goes by the volume, not the shape.'",
           "GuiHint": "GuiSelectionMaxMin",
           "MaxFormula": "6",
           "MinFormula": "0.5",
           "StepFormula": "0.1",
           "PropertyFormula": "1.5"
+        },
+        {
+          "Name": "Sphere Radius",
+          "Units": "m",
+          "DescriptionFormula": "'Radius of a sphere holding the same volume. The shell thickness and dry weight are worked out on it, so the tank shape does not change its mass.'",
+          "GuiHint": "None",
+          "PropertyFormula": "Pow(3 * PropertyValue('Tank Volume') / (4 * Pi), 1/3)"
         },
         {
           "Name": "Tank Pressure",
@@ -2272,9 +2279,9 @@
         {
           "Name": "Shell Thickness",
           "Units": "m",
-          "DescriptionFormula": "'Wall thickness of the shell: the minimum gauge, or the thickness that holds the tank pressure (pressure * radius / (2 * strength / safety factor)), whichever is more.'",
+          "DescriptionFormula": "'Wall thickness of the shell: the minimum gauge, or the thickness that holds the tank pressure (pressure * sphere radius / (2 * strength / safety factor)), whichever is more.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Tank Radius') / (2 * PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))"
+          "PropertyFormula": "Max(PropertyValue('Minimum Gauge'), PropertyValue('Tank Pressure') * PropertyValue('Sphere Radius') / (2 * PropertyValue('Shell Strength') / PropertyValue('Safety Factor')))"
         },
         {
           "Name": "Shell Density",
@@ -2350,7 +2357,7 @@
           "Units": "kg",
           "DescriptionFormula": "'The weight of the empty tank: the shell, built round the space it holds, plus the fittings.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Tank Radius') + PropertyValue('Shell Thickness'), 3) - Pow(PropertyValue('Tank Radius'), 3) ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
+          "PropertyFormula": "(1.333 * Pi * ( Pow(PropertyValue('Sphere Radius') + PropertyValue('Shell Thickness'), 3) - Pow(PropertyValue('Sphere Radius'), 3) ) * PropertyValue('Shell Density')) + PropertyValue('Fittings Mass')"
         },
         {
           "Name": "DBargs",
