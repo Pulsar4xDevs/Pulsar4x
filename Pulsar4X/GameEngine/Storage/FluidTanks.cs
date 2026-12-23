@@ -20,7 +20,8 @@ namespace Pulsar4X.Storage
         /// <summary>
         /// Free volume, m³, the store has for <paramref name="item"/>: the store's free volume, and in a tank store no more than the
         /// tanks the other fluids leave free, less what this fluid already holds. The other fluids (in id order) each take the
-        /// smallest free tank that holds them, else the largest free tank and go on, so a fluid wastes as little room as it can.
+        /// smallest free tanks in order until they are held, or the smallest single tank that holds them when that is less room,
+        /// so a fluid wastes as little room as it can and leaves a big tank (a treatment plant's basin) to a big fluid.
         /// </summary>
         public static double Room(TypeStore store, ICargoable item)
         {
@@ -38,13 +39,17 @@ namespace Pulsar4X.Storage
                     own = volume;
                     continue;
                 }
-                while (volume > 1e-9 && free.Count > 0)
-                {
-                    int fit = free.FindIndex(v => v >= volume - 1e-9);
-                    int take = fit >= 0 ? fit : free.Count - 1;
-                    volume -= free[take];
-                    free.RemoveAt(take);
-                }
+                // The smallest tanks, in order, until they hold it; or the smallest single tank that holds it, when that is less
+                // room. So 200 m³ of oxygen takes two 100 m³ tanks, not a treatment plant's 2,400 m³ basin.
+                int fit = free.FindIndex(v => v >= volume - 1e-9);
+                double run = 0;
+                int count = 0;
+                while (count < free.Count && run < volume - 1e-9)
+                    run += free[count++];
+                if (fit >= 0 && (free[fit] <= run || run < volume - 1e-9))
+                    free.RemoveAt(fit);
+                else
+                    free.RemoveRange(0, count);
             }
             double room = free.Sum() - own;
             return Math.Max(0, Math.Min(store.FreeVolume, room));

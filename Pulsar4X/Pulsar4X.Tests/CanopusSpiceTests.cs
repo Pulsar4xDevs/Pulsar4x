@@ -259,7 +259,11 @@ public class CanopusSpiceTests
         ColonyNeeds.RunDay(earth, now.AddDays(60));
         Assert.That(db.SpiceMet, Is.False);
         Assert.That(ColonyNeeds.Breakdown(earth, db).Any(p => p.Label.Contains("Spice")), Is.False);
-        Assert.That(ColonyNeeds.Target(earth, db), Is.EqualTo(without));
+        // The water bonus moves with each month's water a person (tiered water), so "without" is taken at the same moment.
+        double shortTarget = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = null;
+        Assert.That(shortTarget, Is.EqualTo(ColonyNeeds.Target(earth, db)));
+        db.SpiceMet = false;
 
         // Enough spice for a month: met, and the target gains exactly the setting.
         game.Settings.SpicePer1000PerMonth = 0.001;
@@ -272,7 +276,11 @@ public class CanopusSpiceTests
         Assert.That(db.SpiceMet, Is.True);
         Assert.That(storage.GetUnitsStored(spice, false), Is.LessThan(stocked), "spice is consumed");
         Assert.That(ColonyNeeds.Breakdown(earth, db), Does.Contain(("Spice", GameSettings.DefaultSpiceSatisfactionBonus)));
-        Assert.That(ColonyNeeds.Target(earth, db), Is.EqualTo(Math.Min(100, without + GameSettings.DefaultSpiceSatisfactionBonus)));
+        double met = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = null;
+        without = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = true;
+        Assert.That(met, Is.EqualTo(Math.Min(100, without + GameSettings.DefaultSpiceSatisfactionBonus)));
 
         // The bonus is capped at the luxury goods bonus.
         game.Settings.SpiceSatisfactionBonus = 50;

@@ -64,20 +64,19 @@ public class EarthWaterTests
     long Stock(Entity c, string id) => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
 
     [Test]
-    public void EarlyTechEarth_StartsWithAWaterWorks_AndFillsToTheCeiling()
+    public void EarlyTechEarth_StartsWithWaterWorks_AndKeepsItsPeopleWatered()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         Assert.That(ColonyNeeds.HasLocalWater(earth), Is.True);
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor), "starts with the old 30 t");
-        Assert.That(WaterSector.Capacity(earth, WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(10_000), "a Water Works of at least 10 t a day");
-        SetStock(earth, ColonyNeeds.WaterId, 0);
+        long start = Stock(earth, ColonyNeeds.WaterId);
+        Assert.That(start, Is.EqualTo((long)(ColonyNeeds.WaterPerDay(earth) * ColonyNeeds.WarnDays)), "starts with 30 days of water at comfort");
+        Assert.That(WaterSector.Capacity(earth, WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(30_000), "three Water Works, 30 t a day");
         var t = earth.StarSysDateTime;
-        ColonyNeeds.RunDay(earth, t);
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(10_000), "a day of the Water Works (and treated municipal water)");
-        for (int i = 1; i <= 10; i++)
+        for (int i = 0; i <= 10; i++)
             ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor), "fills to the ceiling, then stops");
+        Assert.That(earth.GetDataBlob<ColonyNeedsDB>().WaterPerPerson, Is.GreaterThanOrEqualTo(ColonyNeeds.WaterPerPersonPerDay));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(start), "the Water Works and the treatment plant keep up");
     }
 
     /// <summary>A player's water Make is filled by industry jobs or the market, not by the water buildings.</summary>
@@ -86,42 +85,39 @@ public class EarthWaterTests
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, WaterSector.CeilingFloor * 3, null), Is.Null);
-        var t = earth.StarSysDateTime;
-        for (int i = 0; i <= 10; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor));
+        long ceiling = WaterSector.Ceiling(earth);
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 3, null), Is.Null);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling));
     }
 
     /// <summary>
     /// Regolith answer 11, kept for the water buildings: they stop at the warehouse's water IndustryMax when one is set,
-    /// higher or lower than the 30,000 kg ceiling they stop at otherwise.
+    /// higher or lower than the 40 days of use they stop at otherwise on Earth; what they could not store is spare for the people.
     /// </summary>
     [Test]
-    public void TheWaterBuildings_StopAtTheWaterIndustryMax_Else30000()
+    public void TheWaterBuildings_StopAtTheWaterIndustryMax_ElseFortyDaysOfUseOnEarth()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
-        var t = earth.StarSysDateTime;
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(WaterSector.CeilingFloor), "no rule: the floor (Earth drinks nothing from stock)");
+        double use = ColonyNeeds.WaterPerDay(earth) + ColonyNeeds.FarmPoints(earth);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)),
+            "no rule: 40 days of the people's and farms' water on a habitable world");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
             "water may have an IndustryMax");
-        for (int i = 0; i <= 10; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000), "fills to the IndustryMax");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(55_000));
+        SetStock(earth, ColonyNeeds.WaterId, 50_000);
+        long added = WaterSector.SourceDays(earth, 1, out double spare);
+        Assert.That(added, Is.EqualTo(5_000), "fills to the IndustryMax");
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000));
+        Assert.That(spare, Is.EqualTo(WaterSector.Capacity(earth, WaterPlantKind.Pump) - 5_000).Within(1), "the rest of the day's pumping is spare");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 12_000, null), Is.Null);
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        for (int i = 11; i <= 20; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
             "a rule with no IndustryMax");
-        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(WaterSector.CeilingFloor), "falls back to the floor");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)), "falls back to the days of use");
     }
 
     [Test]

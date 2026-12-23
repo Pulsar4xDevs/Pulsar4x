@@ -28,6 +28,7 @@ public class MarketBuyTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
         (_game, _faction) = (created.Game, created.Faction);
         _earth = ScriptRunner.Colonies(_game, _faction).Single();
+        _start = Held;
     }
 
     PlaythroughReport Run(string steps)
@@ -37,22 +38,27 @@ public class MarketBuyTests
         return report;
     }
 
-    static long WaterBid(Entity colony) => MarketBook.TryGet(colony, "water", out var l) ? l.BuyQuantity : 0;
+    static long HeldBid(Entity colony) => MarketBook.TryGet(colony, "electric-motor", out var l) ? l.BuyQuantity : 0;
 
-    long Water => _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(
-        _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("water")!, false);
+    long Held => _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(
+        _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("electric-motor")!, false);
 
-    /// <summary>Earth's Water Works fills its water to the 30 t ceiling (WaterSector.CeilingFloor); the water targets here sit above it.</summary>
-    const long WaterTarget = WaterSector.CeilingFloor + 5000;
+    /// <summary>
+    /// Earth's electric motors at the start. Americas Compact sells motors and nothing on Earth uses them in these few days,
+    /// so the targets sit 5,000 above the start. (These tests used water until 2026-12-23; Earth now drinks its water, so
+    /// its stock moves every day.)
+    /// </summary>
+    long _start;
+    long Target => _start + 5000;
 
     [Test]
     public void StockRuleMin_IsAMakeTarget_AndPostsNoBid()
     {
         // SetStockRule's Min is the industry's Make; only SetStockRange's MarketMin makes the market bid.
         Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
-              {{ ""stockRule"": {{ ""colony"": ""Earth"", ""item"": ""Water"", ""min"": {WaterTarget} }} }}, {{ ""days"": 5 }}");
-        Assert.That(WaterBid(_earth), Is.EqualTo(0));
-        Assert.That(Water, Is.EqualTo(WaterSector.CeilingFloor), "only the Water Works' water; nothing bought");
+              {{ ""stockRule"": {{ ""colony"": ""Earth"", ""item"": ""Electric Motor"", ""min"": {Target} }} }}, {{ ""days"": 5 }}");
+        Assert.That(HeldBid(_earth), Is.EqualTo(0));
+        Assert.That(Held, Is.EqualTo(_start), "nothing bought");
     }
 
     string StartMarketBuy(string cargo, long marketMin, int days) => $@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
@@ -68,9 +74,9 @@ public class MarketBuyTests
     [Test]
     public void MarketMin_OpensTheBidAtTheBestSameBodyAsk_AndBuysFromTheBloc()
     {
-        Run(StartMarketBuy("water", WaterTarget, 5));
-        // Americas Compact lists 50000 water at the seed ask; the player's bid now reaches it, so it fills with no further step.
-        Assert.That(Water, Is.EqualTo(WaterTarget));
+        Run(StartMarketBuy("electric-motor", Target, 5));
+        // Americas Compact lists its electric motors at the seed ask; the player's bid now reaches it, so it fills with no further step.
+        Assert.That(Held, Is.EqualTo(Target));
         var info = _faction.GetDataBlob<FactionInfoDB>();
         Assert.That(info.Money.GetCurrentFunds(), Is.LessThan(25_000_000m), "paid the ask");
     }
@@ -79,11 +85,11 @@ public class MarketBuyTests
     public void TheMarketMinStep_MakesTheColonyBuy()
     {
         var report = Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
-              {{ ""marketMin"": {{ ""colony"": ""Earth"", ""item"": ""Water"", ""units"": {WaterTarget} }} }},
+              {{ ""marketMin"": {{ ""colony"": ""Earth"", ""item"": ""Electric Motor"", ""units"": {Target} }} }},
               {{ ""days"": 5 }}");
         Assert.That(report.Steps[1].Accepted, Is.True, report.Steps[1].Detail);
         Assert.That(report.Steps[1].Command, Does.StartWith("SetStockRangeCommand"));
-        Assert.That(Water, Is.EqualTo(WaterTarget), "bought from Americas Compact up to the Market Min");
+        Assert.That(Held, Is.EqualTo(Target), "bought from Americas Compact up to the Market Min");
     }
 
     [Test]
@@ -117,11 +123,11 @@ public class MarketBuyTests
     public void APlayerPricedBid_IsLeftAlone()
     {
         Run($@"{{ ""marketHead"": {{ ""colony"": ""Earth"", ""commander"": ""first-available"" }} }},
-              {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""MarketMin"": {WaterTarget} }} }},
-              {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""water"", ""Min"": {WaterTarget}, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 0.01 }} }},
+              {{ ""raw"": ""SetStockRangeCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""electric-motor"", ""MarketMin"": {Target} }} }},
+              {{ ""raw"": ""SetMarketPolicyCommand"", ""args"": {{ ""TargetEntityId"": {_earth.Id}, ""CargoId"": ""electric-motor"", ""Min"": {Target}, ""Max"": 100000, ""AutoProduce"": false, ""Ask"": 0, ""Bid"": 0.01 }} }},
               {{ ""days"": 5 }}");
-        Assert.That(Water, Is.EqualTo(WaterSector.CeilingFloor), "only the Water Works' water; nothing bought");
-        Assert.That(MarketBook.TryGet(_earth, "water", out var l) && l.Bid == 0.01m, Is.True);
+        Assert.That(Held, Is.EqualTo(_start), "nothing bought");
+        Assert.That(MarketBook.TryGet(_earth, "electric-motor", out var l) && l.Bid == 0.01m, Is.True);
     }
 
     // ---- charter from player demand ----
@@ -164,12 +170,12 @@ public class MarketBuyTests
     [Test]
     public void PlayerDemand_FilledByASeller_DoesNotCharter()
     {
-        Run(StartMarketBuy("water", WaterTarget, 5));
-        Assert.That(Water, Is.EqualTo(WaterTarget));
+        Run(StartMarketBuy("electric-motor", Target, 5));
+        Assert.That(Held, Is.EqualTo(Target));
         FactionSpawner.TickSystem(_game, Sol, Now);
-        _game.NpcCompanies.UnmetSince[Sol.ID + ":water"] = Now.AddDays(-FactionSpawner.UnmetDays);
+        _game.NpcCompanies.UnmetSince[Sol.ID + ":electric-motor"] = Now.AddDays(-FactionSpawner.UnmetDays);
         FactionSpawner.TickSystem(_game, Sol, Now);
-        Assert.That(Chartered("water"), Is.EqualTo(0));
+        Assert.That(Chartered("electric-motor"), Is.EqualTo(0));
     }
 
     [Test]

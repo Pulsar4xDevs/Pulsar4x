@@ -93,7 +93,8 @@ namespace Pulsar4X.Factions.Ai
                 && Infrastructure(info) is { } infra)
                 options.Add((infra, $"population {cs.People:N0} of {cs.MaxPopulation:N0}: more infrastructure"));
 
-            if (!cs.SelfSupplied && cs.FoodDays < ctx.Profile.FoodWaterDays && cs.WaterDays >= ctx.Profile.FoodWaterDays
+            // On Earth the Water Works keep the farms watered, so a short pantry there gets a farm whatever the water stock.
+            if (cs.FoodDays < ctx.Profile.FoodWaterDays && (cs.Habitable || cs.WaterDays >= ctx.Profile.FoodWaterDays)
                 && FactionAiTools.DesignOfTemplate(info, "farm-site") is { } farm)
                 options.Add((farm, $"{cs.FoodDays:0} days of food: another farm"));
 

@@ -58,6 +58,13 @@ namespace Pulsar4X.Colonies
         [JsonProperty] public bool? LuxuryMet { get; internal set; }
         /// <summary>Spice (item 17): whether last month's spice want was met; null while the faction has no spice. Bonus only.</summary>
         [JsonProperty] public bool? SpiceMet { get; internal set; }
+        /// <summary>Water each person had on the last day consumption ran, kg (comfort, plus idle water-building capacity).</summary>
+        [JsonProperty] public double WaterPerPerson { get; internal set; } = ColonyNeeds.WaterPerPersonPerDay;
+        /// <summary>Water drunk and person-days counted since the last satisfaction tick; their ratio becomes <see cref="WaterPerPersonMonth"/>.</summary>
+        [JsonProperty] public double MonthWaterKg { get; internal set; }
+        [JsonProperty] public double MonthPeopleDays { get; internal set; }
+        /// <summary>Last month's average water per person a day, kg; satisfaction and leaving read it.</summary>
+        [JsonProperty] public double WaterPerPersonMonth { get; internal set; } = ColonyNeeds.WaterPerPersonPerDay;
 
         public ColonyNeedsDB() { }
         public ColonyNeedsDB(ColonyNeedsDB db)
@@ -71,6 +78,8 @@ namespace Pulsar4X.Colonies
             LastSatisfactionTick = db.LastSatisfactionTick;
             ConsumerMet = db.ConsumerMet; MedicalMet = db.MedicalMet; LuxuryMet = db.LuxuryMet;
             SpiceMet = db.SpiceMet;
+            WaterPerPerson = db.WaterPerPerson; MonthWaterKg = db.MonthWaterKg; MonthPeopleDays = db.MonthPeopleDays;
+            WaterPerPersonMonth = db.WaterPerPersonMonth;
         }
         public override object Clone() => new ColonyNeedsDB(this);
     }
@@ -88,7 +97,20 @@ namespace Pulsar4X.Colonies
         public const string WaterId = CoreIds.Water;
         public const string AgricultureId = CoreIds.Agriculture;
         public const double FoodPerPersonPerDay = 0.5;
-        public const double WaterPerPersonPerDay = 1.0;
+        /// <summary>
+        /// Water a person drinks, washes and cooks with at comfort, kg a day: drawn from stock every day. Below it people ration
+        /// (<see cref="WaterShortPerPerson"/> to 10 kg), and above it they take the water buildings' idle capacity, up to
+        /// <see cref="WaterMostPerPerson"/> (industry progression plan, tiered water, 2026-12-23).
+        /// </summary>
+        public const double WaterPerPersonPerDay = 10.0;
+        /// <summary>Under 1 kg a person a day people die of thirst (deaths from the first 10-day step, not day 90).</summary>
+        public const double WaterDyingPerPerson = 1.0;
+        /// <summary>Under 4 kg a person a day the colony is short of water: the shortage ladder (growth stops, people leave from day 30).</summary>
+        public const double WaterShortPerPerson = 4.0;
+        /// <summary>The most a person takes a day, kg (gardens, baths, pools); the plenty bonus tops out here.</summary>
+        public const double WaterMostPerPerson = 200.0;
+        /// <summary>Satisfaction: rationed (4-10 kg) −10; plenty above 10 kg up to +10 at 200 kg, on a log scale.</summary>
+        public const double WaterRationedPenalty = -10, WaterPlentyMaxBonus = 10;
         public const double StartSatisfaction = 60;
         public const int WarnDays = 30;
         public const int DeclineDay = 30;
@@ -195,12 +217,12 @@ namespace Pulsar4X.Colonies
             => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? NavalAcademyCourse.PopulationOf(info) : 0;
 
         /// <summary>
-        /// True when every species living here has colony cost 0: the world feeds and waters its own people
-        /// (Earth, the blocs and the company's Earth colony eat nothing from stock).
+        /// True when every species living here has colony cost 0 (Earth). Such a world can pump its own water, but since
+        /// 2026-12-23 its people eat and drink from stock like any colony's.
         /// </summary>
-        public static bool SelfSupplied(Entity colony)
+        public static bool Habitable(Entity colony)
         {
-            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null)
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity?.Manager == null)
                 return true;
             var planet = info.PlanetEntity;
             if (!planet.HasDataBlob<SystemBodyInfoDB>() || !planet.HasDataBlob<OrbitDB>())
@@ -216,8 +238,9 @@ namespace Pulsar4X.Colonies
             return true;
         }
 
-        public static double FoodPerDay(Entity colony) => SelfSupplied(colony) ? 0 : People(colony) * FoodPerPersonPerDay;
-        public static double WaterPerDay(Entity colony) => SelfSupplied(colony) ? 0 : People(colony) * WaterPerPersonPerDay;
+        public static double FoodPerDay(Entity colony) => People(colony) * FoodPerPersonPerDay;
+        /// <summary>Water the people draw from stock a day at comfort (<see cref="WaterPerPersonPerDay"/>).</summary>
+        public static double WaterPerDay(Entity colony) => People(colony) * WaterPerPersonPerDay;
 
         static ICargoable? Cargo(Entity colony, string id)
         {
@@ -242,17 +265,30 @@ namespace Pulsar4X.Colonies
             return use > 0 ? Stock(colony, id) / use : null;
         }
 
-        /// <summary>Food or water an off-world colony holds back (<see cref="HoldDays"/> of use). 0 for anything else, or when a demand row with a Min governs.</summary>
+        /// <summary>
+        /// Food or water a colony holds back: <see cref="HoldDays"/> of use off-world; on a habitable world, <see cref="WarnDays"/>
+        /// of food and <see cref="WarnDays"/> of the water use its own water sources do not cover. 0 for anything else, or when a
+        /// demand row with a Min governs.
+        /// </summary>
         public static long HoldUnits(Entity colony, string cargoId)
         {
             // A scenario demand row (Luna's gap rows) sets its own hold; the runway applies only without one.
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row) && row.Min > 0)
                 return 0;
-            if (cargoId == Good(colony, FoodId))
-                return (long)Math.Ceiling(FoodPerDay(colony) * HoldDays);
-            if (cargoId == Good(colony, WaterId))
-                return (long)Math.Ceiling(WaterPerDay(colony) * HoldDays);
-            return 0;
+            bool food = cargoId == Good(colony, FoodId);
+            if (!food && cargoId != Good(colony, WaterId))
+                return 0;
+            if (!Habitable(colony))
+                return (long)Math.Ceiling((food ? FoodPerDay(colony) : WaterPerDay(colony)) * HoldDays);
+            if (food)
+                return (long)Math.Ceiling(FoodPerDay(colony) * WarnDays);
+            // A habitable world holds back only the water its own sources do not make; otherwise a bloc whose Water Works
+            // match its use would bid for 30 days of its whole draw.
+            double made = 0;
+            foreach (var kind in new[] { WaterPlantKind.Pump, WaterPlantKind.Ice, WaterPlantKind.Moisture })
+                if (WaterSector.Works(colony, kind))
+                    made += WaterSector.Capacity(colony, kind);
+            return (long)Math.Ceiling(Math.Max(0, WaterPerDay(colony) - made) * WarnDays);
         }
 
         /// <summary>Whole days into the current shortage, or null.</summary>
@@ -280,13 +316,18 @@ namespace Pulsar4X.Colonies
             return 1.0;
         }
 
-        /// <summary>People who want to leave: 5 % while starving (day 30 on) or below satisfaction 30.</summary>
+        /// <summary>
+        /// People who want to leave: 5 % while starving (day 30 on), below satisfaction 30, or on rationed water (under 10 kg a
+        /// person a day last month) while another need (food, consumer goods, medical supplies, luxuries) went unmet.
+        /// </summary>
         public static long Leaving(Entity colony)
         {
             if (!colony.TryGetDataBlob<ColonyNeedsDB>(out var db))
                 return 0;
             bool starving = db.ShortSince != null && db.LastShortDay >= DeclineDay;
-            if (!starving && db.Satisfaction >= 30)
+            bool rationed = db.WaterPerPersonMonth < WaterPerPersonPerDay - 0.05
+                && ((db.ShortSince != null && db.FoodShort) || db.ConsumerMet == false || db.MedicalMet == false || db.LuxuryMet == false);
+            if (!starving && !rationed && db.Satisfaction >= 30)
                 return 0;
             return (long)Math.Floor(People(colony) * LeavingShare);
         }
@@ -306,30 +347,33 @@ namespace Pulsar4X.Colonies
             db.LastDay = now;
             // The water sector (industry-water slice 1): buildings make water, people and farms turn it into waste water,
             // and treatment plants recover it, all inside the day like the farms.
-            WaterSector.SourceDays(colony, days);
+            WaterSector.SourceDays(colony, days, out double spare);
             // Air separation (industry progression plan §4.3): oxygen, argon and xenon from the body's air.
             AirSeparation.RunDays(colony, days);
             FarmDays(colony, days);
 
             long people = NavalAcademyCourse.PopulationOf(info);
-            double needFood = SelfSupplied(colony) ? 0 : people * FoodPerPersonPerDay * days;
-            double needWater = SelfSupplied(colony) ? 0 : people * WaterPerPersonPerDay * days;
+            double needFood = people * FoodPerPersonPerDay * days;
+            double comfort = people * WaterPerPersonPerDay * days;
             double gotFood = Draw(colony, FoodId, needFood);
-            double gotWater = Draw(colony, WaterId, needWater);
-            // Off-world, drinking water comes back dirty. On a self-supplied world (Earth) the municipal sewage comes into the
-            // colony's own waste water only where it has a treatment plant to send it to; otherwise the local sewers take it.
-            if (!SelfSupplied(colony))
-                WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
-            else if (WaterSector.Capacity(colony, WaterPlantKind.Treatment) > 0)
-                WaterSector.AddWaste(colony, people * WaterSector.MunicipalWastePerPersonPerDay * days);
+            double gotWater = Draw(colony, WaterId, comfort);
+            // Above comfort, people take what the water buildings could have made but had no room to store, up to 200 kg each.
+            if (gotWater + 0.5 >= comfort)
+                gotWater += Math.Min(spare, people * (WaterMostPerPerson - WaterPerPersonPerDay) * days);
+            double perPerson = people > 0 ? gotWater / (people * (double)days) : WaterPerPersonPerDay;
+            db.WaterPerPerson = perPerson;
+            db.MonthWaterKg += gotWater;
+            db.MonthPeopleDays += people * (double)days;
+            // Most of the water people use comes back as waste water, on every world.
+            WaterSector.AddWaste(colony, gotWater * WaterSector.DrinkingWasteShare);
             WaterSector.TreatDays(colony, days);
             // Scrap and residue above their warehouse cap go to the colony's dumps (industry progression plan §4.2).
             Pulsar4X.Industry.Dumps.RunDay(colony);
             bool foodShort = gotFood + 0.5 < needFood;
-            bool waterShort = gotWater + 0.5 < needWater;
+            bool waterShort = people > 0 && perPerson < WaterShortPerPerson;
 
             // Under 30 days of either: one warning until stock recovers.
-            double? stockDays = MinDays(colony, needFood / days, needWater / days);
+            double? stockDays = MinDays(colony, needFood / days, comfort / days);
             if (stockDays is double dd && dd < WarnDays && db.ShortSince == null && !foodShort && !waterShort)
             {
                 if (!db.LowStockWarned)
@@ -368,8 +412,10 @@ namespace Pulsar4X.Colonies
 
             if (db.ShortSince is DateTime since)
             {
+                // Water deaths are counted against the 1 kg a day people need to live, not the comfort level.
+                double toLive = people * WaterDyingPerPerson * days;
                 db.WindowFoodNeeded += needFood; db.WindowFoodSupplied += gotFood;
-                db.WindowWaterNeeded += needWater; db.WindowWaterSupplied += gotWater;
+                db.WindowWaterNeeded += toLive; db.WindowWaterSupplied += Math.Min(gotWater, toLive);
                 db.FoodShort |= foodShort; db.WaterShort |= waterShort;
                 int day = Math.Max(0, (int)Math.Floor((now - since).TotalDays));
                 for (int d = db.LastShortDay + 1; d <= day; d++)
@@ -385,6 +431,9 @@ namespace Pulsar4X.Colonies
             {
                 int months = Math.Max(1, (int)Math.Floor((now - tick).TotalDays / PopulationProcessor.TickDays + 0.01));
                 db.LastSatisfactionTick = now;
+                if (db.MonthPeopleDays > 0)
+                    db.WaterPerPersonMonth = db.MonthWaterKg / db.MonthPeopleDays;
+                db.MonthWaterKg = db.MonthPeopleDays = 0;
                 DrawGoods(colony, db, months);
                 db.SatisfactionTarget = Target(colony, db);
                 db.Satisfaction = Math.Clamp(db.Satisfaction + 0.2 * (db.SatisfactionTarget - db.Satisfaction), 0, 100);
@@ -424,6 +473,8 @@ namespace Pulsar4X.Colonies
             var parts = new List<(string, double)> { ("Base", 50) };
             if (db.ShortSince != null && db.FoodShort) parts.Add(("Food short", -20));
             if (db.ShortSince != null && db.WaterShort) parts.Add(("Water short", -30));
+            else if (WaterBonus(db.WaterPerPersonMonth) is double water && Math.Abs(water) >= 0.5)
+                parts.Add((water < 0 ? "Water rationed" : "Plenty of water", Math.Round(water, 1)));
             if (db.ConsumerMet is bool c) parts.Add(c ? ("Consumer goods", ConsumerMetBonus) : ("Consumer goods short", ConsumerMissPenalty));
             if (db.MedicalMet is bool m) parts.Add(m ? ("Medical supplies", MedicalMetBonus) : ("Medical supplies short", MedicalMissPenalty));
             if (db.LuxuryMet is bool l) parts.Add(l ? ("Luxury goods", LuxuryMetBonus) : ("Luxury goods short", LuxuryMissPenalty));
@@ -431,7 +482,7 @@ namespace Pulsar4X.Colonies
             // Spice is a bonus only: no line at all when short or unknown.
             if (db.SpiceMet == true) parts.Add(("Spice", Spice.SatisfactionBonus(game)));
             // Food variety (slice 3): a colony that eats from its stores gains up to +10 for a varied pantry, with diminishing returns.
-            if (!SelfSupplied(colony) && Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
+            if (Cargo(colony, FoodId) is { } food && colony.TryGetDataBlob<CargoStorageDB>(out var pantry)
                 && pantry.GetUnitsStored(food, false) > 0
                 && Math.Round(BlendMath.VarietyBonus(Blends.Of(pantry, food)), 1) is double variety && variety >= 0.5)
                 parts.Add(("Food variety", variety));
@@ -446,7 +497,7 @@ namespace Pulsar4X.Colonies
                 if (!unpaid && wf.WageLevel != 1.0)
                     parts.Add(($"Wage level {wf.WageLevel * 100:0}%", Workforce.WageSatisfaction(wf.WageLevel)));
             }
-            if (!SelfSupplied(colony) && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
+            if (!Habitable(colony) && colony.TryGetDataBlob<ColonyInfoDB>(out var info)
                 && info.Population.Keys.Any(id => MigrationPlanner.Crowded(colony, id, includeLeaving: false) > 0))
                 parts.Add(("Overcrowded", -15));
             if (colony.TryGetDataBlob<Pulsar4X.Weapons.ColonyStrikeDB>(out var struck) && struck.RecentlyStruck(colony.StarSysDateTime))
@@ -454,7 +505,19 @@ namespace Pulsar4X.Colonies
             return parts;
         }
 
-        /// <summary>Satisfaction target: 50, food short −20, water short −30, consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), food variety up to +10, wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
+        /// <summary>
+        /// Satisfaction from last month's water per person (above the short level): −10 while rationed under 10 kg, else up to
+        /// +10 at 200 kg, rising with the log of the amount (+5 at about 45 kg).
+        /// </summary>
+        public static double WaterBonus(double perPerson)
+        {
+            if (perPerson < WaterPerPersonPerDay - 0.05)
+                return WaterRationedPenalty;
+            double plenty = Math.Log(Math.Min(perPerson, WaterMostPerPerson) / WaterPerPersonPerDay) / Math.Log(WaterMostPerPerson / WaterPerPersonPerDay);
+            return WaterPlentyMaxBonus * Math.Clamp(plenty, 0, 1);
+        }
+
+        /// <summary>Satisfaction target: 50, food short −20, water short −30 (rationed −10, plenty up to +10, <see cref="WaterBonus"/>), consumer +10 / −10, medical +10 / −15, luxuries +10 / −5, spice + a small setting (no penalty), food variety up to +10, wages +5 / −15 (and the wage level while paid, <see cref="Workforce.WageSatisfaction"/>), overcrowded −15, bombarded from orbit in the last 30 days −20.</summary>
         public static double Target(Entity colony, ColonyNeedsDB db)
             => Math.Clamp(Breakdown(colony, db).Sum(p => p.Delta), 0, 100);
 
@@ -462,7 +525,9 @@ namespace Pulsar4X.Colonies
         {
             if (day > 0 && day % StepDays == 0)
             {
-                if (day >= DeathDay)
+                // Under 1 kg of water a person a day, people die from the first step, not day 90.
+                bool thirst = db.WindowWaterNeeded > 0 && db.WindowWaterSupplied + 0.5 < db.WindowWaterNeeded;
+                if (day >= DeathDay || thirst)
                     Deaths(colony, db, info, now, day);
                 else if (day >= WarnEveryFromDay)
                     Publish(colony, EventType.SupplyWarning, now, $"{Name(colony)} has been short for {day} days. Deaths begin on day {DeathDay}.");
@@ -472,7 +537,7 @@ namespace Pulsar4X.Colonies
             }
         }
 
-        /// <summary>Unfed share over the last window, water counted double (a full water outage is 2 %/10 days).</summary>
+        /// <summary>Unfed share over the last window, water (against the 1 kg a day to live) counted double (a full water outage is 2 %/10 days).</summary>
         public static double UnfedShare(ColonyNeedsDB db)
         {
             double food = db.WindowFoodNeeded > 0 ? Math.Max(0, 1 - db.WindowFoodSupplied / db.WindowFoodNeeded) : 0;
@@ -623,12 +688,10 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Water the farms draw a day, kg (<see cref="FarmDays"/>: 1 kg water for each 1 kg of food grown). They grow at their full
         /// rate while the food stock is below its cap (<see cref="FoodCap"/>), and once it is there only replace what is eaten, so this is
-        /// the full rate capped at the larger of the room left and a day's food. 0 for a self-supplied colony, as its water is not counted.
+        /// the full rate capped at the larger of the room left and a day's food.
         /// </summary>
         public static double FarmWaterPerDay(Entity colony)
         {
-            if (SelfSupplied(colony))
-                return 0;
             double rate = FarmRate(colony);
             if (rate <= 0)
                 return 0;
@@ -650,18 +713,23 @@ namespace Pulsar4X.Colonies
                 return false;
             if (!info.PlanetEntity.TryGetDataBlob<AtmosphereDB>(out var atmo) || !atmo.Hydrosphere || atmo.HydrosphereExtent < 30)
                 return false;
-            return SelfSupplied(colony);
+            return Habitable(colony);
         }
 
-        /// <summary>Food stock farms grow up to: the food row's Max when set, else 180 days of use (at least 30 t).</summary>
+        /// <summary>
+        /// Food stock farms grow up to: the warehouse Make when set, else the food row's Max, else 180 days of use (at least 30 t);
+        /// never less than <see cref="WarnDays"/> of the colony's own eating, so a Make sized for sale cannot starve the people.
+        /// </summary>
         public static long FoodCap(Entity colony)
         {
-            // The warehouse Make (IndustryMin) is where the farms stop, as for any industry.
+            // The warehouse Make (IndustryMin) is where the farms stop, as for any industry, on top of the 30 days the
+            // people eat (since 2026-12-23 everyone eats from stock), so a selling bloc still has its Make to sell.
             string foodId = Good(colony, FoodId);
+            long own = (long)Math.Ceiling(FoodPerDay(colony) * WarnDays);
             if (Pulsar4X.Logistics.StockRules.Get(colony, foodId)?.Min is long make)
-                return make;
+                return make + own;
             if (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(foodId, out var row) && row.Max > 0)
-                return row.Max;
+                return Math.Max(row.Max, own);
             return Math.Max(30_000, (long)Math.Ceiling(FoodPerDay(colony) * HoldDays));
         }
 

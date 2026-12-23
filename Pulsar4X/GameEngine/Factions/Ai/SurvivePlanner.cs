@@ -39,7 +39,7 @@ namespace Pulsar4X.Factions.Ai
             => ctx.Situation.LabCostPerMonth > 0 && ctx.Situation.RunwayWithLabs < ctx.Profile.LabRunwayMonths;
 
         static IEnumerable<ColonySituation> ShortColonies(FactionAiContext ctx)
-            => ctx.Situation.Colonies.Where(c => !c.SelfSupplied && c.People > 0 && c.SupplyDays < ctx.Profile.FoodWaterDays);
+            => ctx.Situation.Colonies.Where(c => !c.Habitable && c.People > 0 && c.SupplyDays < ctx.Profile.FoodWaterDays);
 
         public void Plan(FactionAiContext ctx)
         {

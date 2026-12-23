@@ -459,17 +459,19 @@ public class NpcTradeFixesTests
         Assert.That(rule.AdminSet, Is.True);
         Assert.That(rule.Max, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays)), "Sell: 30 days of output");
         Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMakeDays)), "Make: 75 days of output");
-        Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min), "the farms stop at Make too");
+        // The farms stop at Make on top of the people's 30 days of food (since 2026-12-23 a bloc eats from stock).
+        long own = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(amc) * ColonyNeeds.WarnDays);
+        Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min!.Value + own));
 
         // The admin's pass keeps it (no IndustryMin exception for food any more).
         ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
         rule = StockRules.Get(amc, "food")!;
         Assert.That(rule.Min, Is.GreaterThan(rule.Max));
 
-        // At Make, everything above Sell is listed.
-        SetStock(amc, "food", rule.Min!.Value);
+        // Where the farms stop, the stock above the people's hold is listed.
+        SetStock(amc, "food", ColonyNeeds.FoodCap(amc));
         Pass(amc);
         Assert.That(MarketBook.TryGet(amc, "food", out var listing), Is.True);
-        Assert.That(listing.SellQuantity, Is.GreaterThan(0).And.LessThanOrEqualTo(rule.Min.Value - rule.Max!.Value));
+        Assert.That(listing.SellQuantity, Is.GreaterThan(0).And.LessThanOrEqualTo(rule.Min.Value));
     }
 }

@@ -93,7 +93,7 @@ public class MultiFactionEarthPhase7aTests
     }
 
     [Test]
-    public void Mars_EatsHalfAKiloOfFoodAndAKiloOfWaterPerPersonPerDay()
+    public void Mars_EatsHalfAKiloOfFoodAndDrinksTenKilosOfWaterPerPersonPerDay()
     {
         Start(WarpTechStart);
         var mars = Named("Mars HQ");
@@ -102,34 +102,33 @@ public class MultiFactionEarthPhase7aTests
         Assert.That(ColonyNeeds.Stock(mars, "food"), Is.EqualTo(90_000));
         Assert.That(AgriculturePoints(mars), Is.EqualTo(1000));
         Assert.That(ColonyNeeds.FoodPerDay(mars), Is.EqualTo(500));
-        Assert.That(ColonyNeeds.WaterPerDay(mars), Is.EqualTo(1000));
+        Assert.That(ColonyNeeds.WaterPerDay(mars), Is.EqualTo(10_000));
         NoFarms(mars);
         long food = ColonyNeeds.Stock(mars, "food"), water = ColonyNeeds.Stock(mars, "water");
         long waste = ColonyNeeds.Stock(mars, WaterSector.WasteWaterId);
         ColonyNeeds.RunDay(mars, mars.StarSysDateTime);
         Assert.That(ColonyNeeds.Stock(mars, "food"), Is.EqualTo(food - 500));
-        // Water sector: 90 % of the 1,000 kg drunk comes back as waste water, and the outpost's treatment plant returns
+        // Water sector: 90 % of the 10,000 kg drunk comes back as waste water, and the outpost's treatment plant returns
         // what it treats at 80 %, up to the water ceiling (Mars holds more than that, so it is discharged).
-        long treated = waste + 900 - ColonyNeeds.Stock(mars, WaterSector.WasteWaterId);
+        long treated = waste + 9000 - ColonyNeeds.Stock(mars, WaterSector.WasteWaterId);
         Assert.That(treated, Is.GreaterThan(0));
-        long room = Math.Max(0, WaterSector.Ceiling(mars) - (water - 1000));
-        Assert.That(ColonyNeeds.Stock(mars, "water"), Is.EqualTo(water - 1000 + Math.Min(room, (long)Math.Floor(treated * WaterSector.Recovery(mars)))));
+        long room = Math.Max(0, WaterSector.Ceiling(mars) - (water - 10_000));
+        Assert.That(ColonyNeeds.Stock(mars, "water"), Is.EqualTo(water - 10_000 + Math.Min(room, (long)Math.Floor(treated * WaterSector.Recovery(mars)))));
         Assert.That(Needs(mars).ShortSince, Is.Null);
     }
 
     [Test]
-    public void CompanyEarthColony_EatsNothingExtra()
+    public void CompanyEarthColony_EatsAndDrinksFromStock_AndStaysSupplied()
     {
         Start(WarpTechStart);
         var earth = Colonies().Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<NameDB>().DefaultName == "Earth HQ");
-        Assert.That(ColonyNeeds.SelfSupplied(earth), Is.True);
-        Assert.That(ColonyNeeds.FoodPerDay(earth), Is.EqualTo(0));
-        Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.Null);
-        long water = ColonyNeeds.Stock(earth, "water");
+        Assert.That(ColonyNeeds.Habitable(earth), Is.True);
+        Assert.That(ColonyNeeds.FoodPerDay(earth), Is.EqualTo(Pop(earth) * ColonyNeeds.FoodPerPersonPerDay));
+        Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.GreaterThan(30), "Earth starts with a food stock");
         RunDays(earth, earth.StarSysDateTime, 5);
-        // Nobody drinks from stock; the Water Works only adds, up to the water ceiling.
-        Assert.That(ColonyNeeds.Stock(earth, "water"), Is.EqualTo(Math.Max(water, WaterSector.CeilingFloor)));
+        // Since 2026-12-23 Earth draws from stock like any colony; its farms and Water Works keep it supplied.
         Assert.That(Needs(earth).ShortSince, Is.Null);
+        Assert.That(Needs(earth).WaterPerPerson, Is.GreaterThanOrEqualTo(ColonyNeeds.WaterPerPersonPerDay));
     }
 
     [Test]
@@ -177,18 +176,23 @@ public class MultiFactionEarthPhase7aTests
     }
 
     [Test]
-    public void WaterShortage_CountsDouble()
+    public void UnderAKiloOfWater_PeopleDieFromTheFirstStep_AtDoubleTheRate()
     {
         Start(WarpTechStart);
         var mars = Named("Mars HQ");
+        // No ice mine and no treatment plant, so nothing to drink but the stock (tiered water, 2026-12-23).
+        var instances = mars.GetDataBlob<ComponentInstancesDB>();
+        foreach (var id in new[] { "default-design-ice-mine", "default-design-waste-water-treatment-small" })
+            foreach (var c in instances.GetComponentsBySpecificDesign(id).ToList())
+                mars.RemoveComponent(c);
         SetStock(mars, "water", 0);                             // food stays: 90 t
         SetStock(mars, "medical-supplies", 0);                  // base rule; medical met would halve it (phase 7b)
         var t0 = mars.StarSysDateTime;
-        var t = RunDays(mars, t0, 90);                          // days 0..89
+        var t = RunDays(mars, t0, 10);                          // days 0..9
         Assert.That(Needs(mars).DeathsTotal, Is.EqualTo(0));
         Assert.That(ColonyNeeds.Stock(mars, "food"), Is.GreaterThan(0), "only water is short");
         long before = Pop(mars);
-        ColonyNeeds.RunDay(mars, t);                            // day 90
+        ColonyNeeds.RunDay(mars, t);                            // day 10: the first step, not day 90
         long dead = Needs(mars).DeathsTotal;
         Assert.That(dead, Is.InRange(19, 20), $"2 % of ~{before}");
         Assert.That(dead, Is.EqualTo((long)Math.Floor(0.02 * before)));
@@ -259,13 +263,14 @@ public class MultiFactionEarthPhase7aTests
     }
 
     [Test]
-    public void EarthBlocs_AmcFarmsFiveTonnesADay_SpcAndEcnBuyThreeEach()
+    public void EarthBlocs_AmcFarmsItsFoodAndSells_SpcAndEcnBuyThreeEach()
     {
         foreach (var scenario in new[] { WarpTechStart, EarlyTech })
         {
             Start(scenario);
             var amc = Named("Americas Compact");
-            Assert.That(AgriculturePoints(amc), Is.EqualTo(5000), scenario);
+            // Two farm sites (5 t a day) and, since 2026-12-23 when a bloc's people eat from stock, a city farm (600 t a day).
+            Assert.That(AgriculturePoints(amc), Is.EqualTo(605_000), scenario);
             var amcRow = amc.GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
             // The 450k Max (equal to where output stopped, so nothing sold) is gone: the warehouse rule's Make stops the
             // farms and output above its Sell line.
@@ -287,12 +292,12 @@ public class MultiFactionEarthPhase7aTests
                 decimal expected = isShort ? 5.94m : Math.Round(5.94m * 0.75m, 2, MidpointRounding.AwayFromZero);
                 Assert.That(row.Bid, Is.EqualTo(expected), name);
             }
-            // Earth's own people are fed by the world: no bloc draws from stock.
-            Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(0));
+            // Since 2026-12-23 a bloc's people eat from stock, 0.5 kg a person a day.
+            Assert.That(ColonyNeeds.FoodPerDay(amc), Is.EqualTo(Pop(amc) * ColonyNeeds.FoodPerPersonPerDay));
             SetStock(amc, "food", 0);
             long grown = ColonyNeeds.FarmDays(amc, 1);
-            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (5,000 at full staff and power)");
-            Assert.That(grown, Is.InRange(1, 5000));
+            TestContext.Out.WriteLine($"{scenario}: AMC farms grew {grown} kg in a day (605,000 at full staff and power)");
+            Assert.That(grown, Is.InRange(1, 605_000));
         }
     }
 

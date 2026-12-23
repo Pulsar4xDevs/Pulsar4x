@@ -101,7 +101,7 @@ namespace Pulsar4X.Storage
         {
             if (ColonyNeeds.People(colony) < RationsBelowPeople)
                 return StapleRations;
-            return colony.GetName(colony.FactionOwnerID) + (ColonyNeeds.SelfSupplied(colony) ? " Harvest" : " Hydroponics");
+            return colony.GetName(colony.FactionOwnerID) + (ColonyNeeds.Habitable(colony) ? " Harvest" : " Hydroponics");
         }
 
         /// <summary>

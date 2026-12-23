@@ -120,7 +120,9 @@ public class LunaConcordTests
         // their priced rows but take no slot until stock dips and they bid.
         // Since 2026-12-22 Luna starts with more food and water than it holds back (180 days of food, 720 of water for its people), so
         // it lists the surplus of both.
-        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "iron", "titanium", "silicon", "methalox", "fissile-fuels", "food", "water" }));
+        // Since 2026-12-23 Luna also starts with a parts stockpile (facility parts split); its 15 t of structural steel is a
+        // bigger pile than its 2,000 methalox, so it takes the last pile slot.
+        Assert.That(book!.Listings.Keys, Is.EquivalentTo(new[] { "iron", "titanium", "silicon", "structural-steel", "fissile-fuels", "food", "water" }));
         var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
         foreach (var gap in new[] { "food", "water", "consumer-goods", "medical-supplies", "luxury-goods" })
             Assert.That(policy.Rows[gap].Bid, Is.GreaterThan(0m), gap);

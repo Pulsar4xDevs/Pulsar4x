@@ -15,8 +15,8 @@ namespace Pulsar4X.Factions.Ai
     {
         public Entity Colony = null!;
         public long People;
-        /// <summary>The world feeds and waters its own people (Earth): nothing eaten from stock.</summary>
-        public bool SelfSupplied;
+        /// <summary>A colony-cost-0 world (Earth): its own Water Works and farms supply it, so the survive guard leaves it to them.</summary>
+        public bool Habitable;
         public double FoodPerDay;
         public double WaterPerDay;
         /// <summary>Days of stock at today's use; <see cref="double.PositiveInfinity"/> when nothing is eaten.</summary>
@@ -101,7 +101,7 @@ namespace Pulsar4X.Factions.Ai
                 {
                     Colony = colony,
                     People = ColonyNeeds.People(colony),
-                    SelfSupplied = ColonyNeeds.SelfSupplied(colony),
+                    Habitable = ColonyNeeds.Habitable(colony),
                     FoodPerDay = ColonyNeeds.FoodPerDay(colony),
                     WaterPerDay = ColonyNeeds.WaterPerDay(colony),
                 };

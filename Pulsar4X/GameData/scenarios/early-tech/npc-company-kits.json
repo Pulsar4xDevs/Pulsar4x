@@ -23,6 +23,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -90,7 +94,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -106,6 +110,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -176,7 +184,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -192,6 +200,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -262,7 +274,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -278,6 +290,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -348,7 +364,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -364,6 +380,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -434,7 +454,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -450,6 +470,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -520,7 +544,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -536,6 +560,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -606,7 +634,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -622,6 +650,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -692,7 +724,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -708,6 +740,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -778,7 +814,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -794,6 +830,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -864,7 +904,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -880,6 +920,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -950,7 +994,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -966,6 +1010,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1036,7 +1084,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1055,6 +1103,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -1122,7 +1174,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1141,6 +1193,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -1208,7 +1264,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1224,6 +1280,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1294,7 +1354,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1310,6 +1370,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1380,7 +1444,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1401,6 +1465,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1479,7 +1547,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1495,6 +1563,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1573,7 +1645,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1593,6 +1665,10 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment",
           "Amount": 1
         },
         {
@@ -1667,7 +1743,7 @@
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }

@@ -67,12 +67,10 @@ namespace Pulsar4X.Colonies
     public static class WaterSector
     {
         public const string WasteWaterId = "waste-water";
-        /// <summary>Share of drinking water off-world that becomes waste water.</summary>
+        /// <summary>Share of the water people use that becomes waste water (every world, Earth included, since 2026-12-23).</summary>
         public const double DrinkingWasteShare = 0.9;
         /// <summary>Share of a farm's water that becomes waste water (the rest is in the food or evaporates).</summary>
         public const double FarmWasteShare = 0.6;
-        /// <summary>Waste water a person on a self-supplied world (Earth) makes from municipal supply, kg a day.</summary>
-        public const double MunicipalWastePerPersonPerDay = 2.0;
         /// <summary>Treatment recovery at Closed-Loop Life Support level 0 and at its top level.</summary>
         public const double RecoveryBase = 0.80, RecoveryMax = 0.95;
         public const string LifeSupportTech = "tech-life-support-efficiency";
@@ -80,17 +78,23 @@ namespace Pulsar4X.Colonies
         public const long CeilingFloor = 30_000;
         /// <summary>Days of water use above the 180-day runway the ceiling allows.</summary>
         public const double CeilingExtraDays = 30;
+        /// <summary>
+        /// Days of water use a habitable world's ceiling allows: its 30-day hold and 10 more. Its Water Works never stop, so a
+        /// longer stock would only fill the warehouse (a bloc's 210 days is 2 Mt, and the food had no room left).
+        /// </summary>
+        public const double HabitableCeilingDays = 40;
 
         /// <summary>
         /// Where water buildings stop, kg: the warehouse's water IndustryMax when set, else the larger of 30 t and
-        /// (180 + 30) days of the colony's water use (people and farms).
+        /// (180 + 30) days of the colony's water use (people and farms), or <see cref="HabitableCeilingDays"/> on a habitable world.
         /// </summary>
         public static long Ceiling(Entity colony)
         {
             if (Pulsar4X.Logistics.StockRules.Get(colony, ColonyNeeds.Good(colony, ColonyNeeds.WaterId))?.IndustryMax is long max)
                 return max;
             double use = ColonyNeeds.WaterPerDay(colony) + ColonyNeeds.FarmPoints(colony);
-            return Math.Max(CeilingFloor, (long)Math.Ceiling(use * (ColonyNeeds.HoldDays + CeilingExtraDays)));
+            double days = ColonyNeeds.Habitable(colony) ? HabitableCeilingDays : ColonyNeeds.HoldDays + CeilingExtraDays;
+            return Math.Max(CeilingFloor, (long)Math.Ceiling(use * days));
         }
 
         /// <summary>Treatment recovery for the colony's owner: 80 % + 15 % x (Closed-Loop Life Support level / its max level).</summary>
@@ -160,10 +164,12 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// Water Works, Ice Harvesters and Moisture Harvesters add water for the days elapsed, up to <see cref="Ceiling"/>.
-        /// An Ice Harvester draws its water from the body's crust deposit. Returns kg added.
+        /// An Ice Harvester draws its water from the body's crust deposit. Returns kg added; <paramref name="spare"/> is what the
+        /// buildings could also have made but had no room to store, which people above comfort use (<see cref="ColonyNeeds.WaterMostPerPerson"/>).
         /// </summary>
-        public static long SourceDays(Entity colony, int days)
+        public static long SourceDays(Entity colony, int days, out double spare)
         {
+            spare = 0;
             if (days <= 0 || Cargo(colony, ColonyNeeds.WaterId) is not { } water || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
                 return 0;
             double share = Share(colony);
@@ -171,23 +177,23 @@ namespace Pulsar4X.Colonies
             long added = 0;
             foreach (var kind in new[] { WaterPlantKind.Pump, WaterPlantKind.Ice, WaterPlantKind.Moisture })
             {
-                if (room <= 0)
-                    break;
                 double cap = Capacity(colony, kind);
                 if (cap <= 0 || !Works(colony, kind))
                     continue;
-                long make = Math.Min(room, (long)Math.Floor(cap * share * days));
+                long could = (long)Math.Floor(cap * share * days);
+                long make = Math.Min(Math.Max(0, room), could);
                 if (kind == WaterPlantKind.Ice && IceDeposit(colony) is { } deposit)
                 {
                     make = Math.Min(make, deposit.Amount.Actual);
                     if (make > 0)
                         MiningHelper.Deplete(deposit, make);
                 }
-                if (make <= 0)
-                    continue;
-                long got = storage.AddCargoByUnit(water, make);
+                long got = make > 0 ? storage.AddCargoByUnit(water, make) : 0;
                 added += got;
                 room -= got;
+                // Ice is only dug when stored, so an Ice Harvester has no spare; pumps and moisture harvesters do.
+                if (kind != WaterPlantKind.Ice)
+                    spare += could - got;
             }
             return added;
         }
@@ -248,13 +254,8 @@ namespace Pulsar4X.Colonies
             return units <= 0 ? 0 : storage.AddCargoByUnit(waste, units);
         }
 
-        /// <summary>
-        /// Daily waste water from people: 90 % of drinking water off-world; on a self-supplied world 2 kg a person, and only
-        /// while the colony has a treatment plant (else the local sewers take it).
-        /// </summary>
-        public static double PeopleWastePerDay(Entity colony)
-            => !ColonyNeeds.SelfSupplied(colony) ? ColonyNeeds.WaterPerDay(colony) * DrinkingWasteShare
-                : Capacity(colony, WaterPlantKind.Treatment) > 0 ? ColonyNeeds.People(colony) * MunicipalWastePerPersonPerDay : 0;
+        /// <summary>Daily waste water from people at comfort: 90 % of the water they draw (more when they take spare water above it).</summary>
+        public static double PeopleWastePerDay(Entity colony) => ColonyNeeds.WaterPerDay(colony) * DrinkingWasteShare;
 
         static ICargoable? Cargo(Entity colony, string id)
         {

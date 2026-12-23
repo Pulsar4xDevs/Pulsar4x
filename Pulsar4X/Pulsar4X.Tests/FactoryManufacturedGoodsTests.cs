@@ -84,17 +84,17 @@ public class FactoryManufacturedGoodsTests
     }
 
     [Test]
-    public void EuroAndSino_StartWithFoodInTheReorderBand_InBothScenarios()
+    public void EuroAndSino_StartWithTheirOwnFoodStock_InBothScenarios()
     {
-        // HoldDays 30 x UsePerDayPerMillion 3,000 at 1 million pop: Min 90,000. The 90-day
-        // probe cycled about 69–90k; 80,000 sits in that band, below the hold target.
+        // HoldDays 30 x UsePerDayPerMillion 3,000 at 1 million pop: Min 90,000. Since 2026-12-23 a bloc's people eat from
+        // stock (no Earth exemption), so each bloc starts with 15,000 t of food beside its farms, well above that Min.
         foreach (var store in new[] { LoadWarp(), LoadEarly() })
         {
             foreach (var name in Buyers)
             {
                 var colony = store.Colonies.Values.Single(c => c.Name == name);
                 var food = colony.Cargo!.Single(c => c.Id == "food");
-                Assert.That(food.Amount, Is.EqualTo(80_000u), $"{store.ScenarioNamespace} {name}");
+                Assert.That(food.Amount, Is.EqualTo(15_000_000u), $"{store.ScenarioNamespace} {name}");
                 Assert.That(food.Amount, Is.GreaterThan(0));
                 var row = colony.Market!.Single(r => r.CargoId == "food");
                 Assert.That(row.HoldDays * row.UsePerDayPerMillion, Is.EqualTo(90_000));

@@ -442,6 +442,9 @@ public class ColonyPowerEnforcementTests
     {
         _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 1000;
         RemoveAll(Power.Plants.Select(p => p.DesignId).ToList());
+        // Earth's Water Works and farms draw life-support power (tiered water, 2026-12-23); without them the life-support
+        // tier is the people and the trained pool only.
+        RemoveAll(new List<string> { "default-design-water-works-site", "default-design-farm-site" });
         _earth.AddComponent(plant);
     }
 

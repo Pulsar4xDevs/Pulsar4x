@@ -131,6 +131,10 @@ namespace Pulsar4X.Colonies
                 * Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.Industry)
                 * Workforce.Share(colony, StaffTier.Industry)
                 * ColonyNeeds.OutputFactor(colony);
+            // The treatment plants' holding basins are fluid tanks; the gases leave that volume free for the waste water, or a
+            // full oxygen store would take the basin the day it empties and the next day's waste water would be lost.
+            var waste = info.Data.CargoGoods.GetAny(WaterSector.WasteWaterId);
+            double basinM3 = waste == null ? 0 : WaterSector.Capacity(colony, WaterPlantKind.Treatment) * WaterSector.WasteBufferDays * waste.VolumePerUnit;
             foreach (var (id, kg) in Yield(colony, cap * share * days))
             {
                 if (info.Data.CargoGoods.GetAny(id) is not { MassPerUnit: > 0 } good)
@@ -138,6 +142,8 @@ namespace Pulsar4X.Colonies
                 long units = kg / good.MassPerUnit;
                 if (Pulsar4X.Logistics.StockRules.Get(colony, id)?.IndustryMax is long max)
                     units = Math.Min(units, Math.Max(0, max - storage.GetUnitsStored(good, false)));
+                if (basinM3 > 0 && good.CargoTypeID == waste!.CargoTypeID && good.VolumePerUnit > 0)
+                    units = Math.Min(units, Math.Max(0, storage.GetFreeUnitSpace(good, false) - (long)Math.Ceiling(basinM3 / good.VolumePerUnit)));
                 long got = units > 0 ? storage.AddCargoByUnit(good, units) : 0;
                 if (got > 0)
                     stored[id] = got * good.MassPerUnit;

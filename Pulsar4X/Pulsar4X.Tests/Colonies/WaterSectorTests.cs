@@ -98,12 +98,12 @@ public class WaterSectorTests
     }
 
     [Test]
-    public void EarthMunicipalWaste_Is2KgAPerson_AndTreatmentCapacityLimitsIt()
+    public void EarthWaste_IsNinetyPercentOfWhatPeopleUse_AndTreatmentCapacityLimitsIt()
     {
         Start(EarlyTech);
         var earth = EarthOf(Colonies(), _player);
         long people = ColonyNeeds.People(earth);
-        Assert.That(WaterSector.PeopleWastePerDay(earth), Is.EqualTo(people * 2.0));
+        Assert.That(WaterSector.PeopleWastePerDay(earth), Is.EqualTo(people * 9.0).Within(1e-6));
 
         // Cut treatment to a tenth (health 0.1): the rest of the day's sewage stays stored.
         var instances = earth.GetDataBlob<ComponentInstancesDB>();
@@ -111,22 +111,12 @@ public class WaterSectorTests
         foreach (var unit in instances.GetComponentsBySpecificDesign(plant.UniqueID))
             unit.HealthPercent = 0.1f;
         double capacity = WaterSector.Capacity(earth, WaterPlantKind.Treatment);
-        Assert.That(capacity, Is.LessThan(people * 2.0));
         SetStock(earth, WaterSector.WasteWaterId, 0);
         ColonyNeeds.RunDay(earth, earth.StarSysDateTime);
+        double sewage = earth.GetDataBlob<ColonyNeedsDB>().WaterPerPerson * people * WaterSector.DrinkingWasteShare;
+        Assert.That(capacity, Is.LessThan(sewage));
         long waste = Stock(earth, WaterSector.WasteWaterId);
-        Assert.That(waste, Is.InRange((long)(people * 2.0 - capacity), (long)(people * 2.0) - 1), "untreated sewage is stored");
-    }
-
-    [Test]
-    public void AnEarthColonyWithNoTreatmentPlant_StoresNoSewage()
-    {
-        Start(EarlyTech);
-        var earth = EarthOf(Colonies(), _player);
-        EnableWater(earth, WaterPlantKind.Treatment, false);
-        SetStock(earth, WaterSector.WasteWaterId, 0);
-        ColonyNeeds.RunDay(earth, earth.StarSysDateTime);
-        Assert.That(Stock(earth, WaterSector.WasteWaterId), Is.EqualTo(0), "the local sewers take it");
+        Assert.That(waste, Is.InRange((long)(sewage - capacity) - 1, (long)sewage), "untreated sewage is stored");
     }
 
     [Test]
@@ -136,7 +126,7 @@ public class WaterSectorTests
         var earth = ScriptRunner.Colonies(created.Game, created.Faction).Single();
         var report = new PlaythroughReport();
         new ScriptRunner(created.Game, created.Faction, PlaythroughScript.Parse("{ \"steps\": [ { \"days\": 5 } ] }"), report, Path.GetTempPath()).Run();
-        Assert.That(ColonyNeeds.Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(WaterSector.CeilingFloor), "the Water Works holds Earth at 30 t, as the free water did");
+        Assert.That(ColonyNeeds.Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(2_400_000), "the Water Works and treatment keep Earth's 30 days of water");
         Assert.That(ColonyNeeds.Stock(earth, WaterSector.WasteWaterId), Is.LessThan(1000), "the town plant keeps up with the sewage");
     }
 
@@ -153,8 +143,8 @@ public class WaterSectorTests
         long water = Stock(luna, ColonyNeeds.WaterId);
         ColonyNeeds.RunDay(luna, luna.StarSysDateTime);
         long drunk = water - Stock(luna, ColonyNeeds.WaterId);
-        Assert.That(drunk, Is.EqualTo(12_000));
-        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(10_800));
+        Assert.That(drunk, Is.EqualTo(120_000), "12,000 people at 10 kg a day");
+        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(108_000));
     }
 
     [Test]
@@ -292,7 +282,7 @@ public class WaterSectorTests
         var food = (ProcessedMaterial)Info(earth).IndustryDesigns["food"];
         // food is never a job (the farms grow it in the needs pass), so its recipe water is counted once, by the farms.
         Assert.That(food.ResourceCosts.ContainsKey(ColonyNeeds.WaterId), Is.True);
-        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(0), "the player's Earth has no farms at start");
+        Assert.That(ColonyNeeds.FarmPoints(earth), Is.EqualTo(6_000), "the player's Earth starts with three farms, 2 t a day each");
     }
 
     // ---- treatment ----
@@ -303,12 +293,12 @@ public class WaterSectorTests
         Start(WarpTechStart);
         var luna = Named("Luna Concord");
         double capacity = WaterSector.Capacity(luna, WaterPlantKind.Treatment);
-        Assert.That(capacity, Is.EqualTo(14_000), "Luna's plant is size 7000, 2 kg a day per size");
-        SetStock(luna, WaterSector.WasteWaterId, 50_000);
+        Assert.That(capacity, Is.EqualTo(120_000), "Luna's plant is size 60,000, 2 kg a day per size");
+        SetStock(luna, WaterSector.WasteWaterId, 500_000);
         SetStock(luna, ColonyNeeds.WaterId, 0);
         long treated = WaterSector.TreatDays(luna, 1);
-        Assert.That(treated, Is.LessThanOrEqualTo(14_000).And.GreaterThan(0));
-        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(50_000 - treated), "the rest stays stored");
+        Assert.That(treated, Is.LessThanOrEqualTo(120_000).And.GreaterThan(0));
+        Assert.That(Stock(luna, WaterSector.WasteWaterId), Is.EqualTo(500_000 - treated), "the rest stays stored");
         double recovery = WaterSector.Recovery(luna);
         Assert.That(recovery, Is.InRange(0.80, 0.95), "80 % plus Luna's Closed-Loop Life Support level");
         Assert.That(Stock(luna, ColonyNeeds.WaterId), Is.EqualTo((long)Math.Floor(treated * recovery)));
@@ -335,6 +325,10 @@ public class WaterSectorTests
     {
         Start(WarpTechStart);
         var luna = Named("Luna Concord");
+        // A small colony, so its ceiling fits in the warehouse.
+        NoFarms(luna);
+        var info = luna.GetDataBlob<ColonyInfoDB>();
+        ColonyNeeds.Remove(info, ColonyNeeds.People(luna) - 100);
         long ceiling = WaterSector.Ceiling(luna);
         SetStock(luna, ColonyNeeds.WaterId, ceiling - 100);
         SetStock(luna, WaterSector.WasteWaterId, 10_000);
@@ -371,7 +365,7 @@ public class WaterSectorTests
 
         long amount = deposit!.Amount.Actual;
         SetStock(ceres, ColonyNeeds.WaterId, 0);
-        long made = WaterSector.SourceDays(ceres, 1);
+        long made = WaterSector.SourceDays(ceres, 1, out _);
         Assert.That(made, Is.GreaterThan(0).And.LessThanOrEqualTo(10_000));
         Assert.That(Stock(ceres, ColonyNeeds.WaterId), Is.EqualTo(made));
         Assert.That(deposit.Amount.Actual, Is.EqualTo(amount - made), "the harvester draws the deposit down");

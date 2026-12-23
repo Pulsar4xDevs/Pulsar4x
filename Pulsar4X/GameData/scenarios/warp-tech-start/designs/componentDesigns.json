@@ -1481,7 +1481,7 @@
       "Name": "Small Treatment Plant",
       "TemplateId": "waste-water-treatment",
       "Properties": [
-        { "Key": "Size", "Value": 1000 }
+        { "Key": "Size", "Value": 5000 }
       ]
     }
   },
@@ -1492,7 +1492,7 @@
       "Name": "Town Treatment Plant",
       "TemplateId": "waste-water-treatment",
       "Properties": [
-        { "Key": "Size", "Value": 10000 }
+        { "Key": "Size", "Value": 40000 }
       ]
     }
   },
@@ -1503,7 +1503,18 @@
       "Name": "Luna Treatment Plant",
       "TemplateId": "waste-water-treatment",
       "Properties": [
-        { "Key": "Size", "Value": 7000 }
+        { "Key": "Size", "Value": 60000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-warehouse-luna",
+      "Name": "Luna Warehouse",
+      "TemplateId": "warehouse-site",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 60000 }
       ]
     }
   },
@@ -1514,7 +1525,29 @@
       "Name": "City Treatment Works",
       "TemplateId": "waste-water-treatment",
       "Properties": [
-        { "Key": "Size", "Value": 1010000 }
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-city",
+      "Name": "City Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-farm-city",
+      "Name": "City Farms",
+      "TemplateId": "farm-site",
+      "Properties": [
+        { "Key": "Size", "Value": 1500000 }
       ]
     }
   },

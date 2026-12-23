@@ -112,7 +112,7 @@ Six part families, facilities first:
 3. **Built** (dump, not auto-sell). Scrap cap with dump / auto-sell above it; blend captured at input time; trace constituents kept; stale blend map cleared when a pile empties.
 4. **Built.** Recycler from the start, balanced so fresh mining is cheaper early; early recycling leaves residue; dump / landfill facility to stockpile residue and surplus scrap.
 5. **Built.** Recipe mass fixes: plastic, consumer goods, luxury goods.
-6. **Not built** (time). Bottleneck text naming the shortage and the nearest surplus / best offer / "no source anywhere" (if time allows).
+6. **Built** (23 Dec 2026, see §7 "Follow-ups built"). Bottleneck text naming the shortage and the nearest surplus / best offer / "no source anywhere".
 7. Food variety: leave as the trial has it (Open).
 
 ### v2: Factorio-style progression
@@ -120,10 +120,10 @@ Six part families, facilities first:
 1. **Built.** `ByProducts` / `ScrapShare` field.
 2. **Built.** `oxygen`; electrolysis, regolith smelting, air separation; rebalanced RP-1, methalox, hydrolox; Atmosphere Processor with argon and xenon sourcing; Earth and Mars starts get one; Luna regolith deposit.
 3. **Built.** Sector tags and specialists (Smelter & Foundry, Chemical & Propellant Plant, Electronics Fab).
-4. **Partly built.** Six intermediate part families for facilities only; Bootstrap deriving parts. The six parts exist; only the three new specialists cost them (see §7).
+4. **Built** (23 Dec 2026). Six intermediate part families for facilities only; Bootstrap deriving parts and leaving iron and Concrete to the destination (see §7 "Follow-ups built").
 5. **Built** (the six parts). Process scrap for solid recipes.
 6. **Built.** Higher-tier specialist recycler that re-processes dump residue for the harder constituents.
-7. **Not built.** Simple repeat-job efficiency (per line × recipe, with decay, capped), if it fits.
+7. **Built** (23 Dec 2026). Simple repeat-job efficiency (per line × recipe, with decay, capped).
 
 ### v3: depth and space
 
@@ -138,7 +138,7 @@ Six part families, facilities first:
 2. **Background systems**: may the daily processors (industry, research, mining) switch to elapsed-time catch-up? Unfocused systems run daily processors every 10 days without catching up, while `ColonyNeeds` does catch up, so water runs at full rate where industry runs at a tenth.
 3. **Fluid tanks on ships**: should the generic one-fluid tank also cover ship fuel tanks, or stay colony-only?
 4. **Dwarf planets**: `dwarfPlanets.json`'s `MineralGeneration` key is never read; a separate data bug.
-5. **NPC scrap pricing**: NPC buyers do not value lots by assay yet, so scrap could be arbitraged.
+5. **NPC scrap pricing** (answered 23 Dec 2026): an NPC-managed market prices a scrap or residue lot by its assay (the melt value of the lot's own blend), on both the buy and the sell side, so a rich lot cannot be bought cheap and a poor one cannot be sold dear. See §7 "Follow-ups built".
 
 ## 7. Build status and defaults (22 Dec 2026)
 
@@ -171,12 +171,58 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 - Recycler: 1,500 kWh per tonne of scrap (about 2.8 kWh per kg recovered, against about 1 for a mine) and about 12× a mine's crew per kg a day, so fresh mining stays cheaper.
 - Oxygen 0.48 kWh/kg (0.1 kWh per kg of Earth air); argon 50 and xenon 2,000 kWh/kg, the values of their old recipes.
 - Light structure is aluminium 85 + titanium 20 (no carbon fibre, which is tech-gated). Control unit is silicon 40 + copper 10 + power harness 20 + aluminium 35 (no electronics, which the player's start cannot make).
-- Only the three new specialist buildings cost parts. Moving every existing site-built facility to parts would stop every colony building until it has a parts chain, and breaks NPC builders; that is a follow-up.
+- Only the three new specialist buildings cost parts at first. The 23 Dec follow-ups moved the other facilities over, with starting stockpiles of parts so no colony stalls (below).
 - The Advanced Recycler is tech-gated and not in the starting design lists.
+
+### Follow-ups built (23 Dec 2026)
+
+**Repeat-job efficiency** (v2 item 7, `GameEngine/Industry/RepeatEfficiency.cs`).
+- Each production line remembers one recipe (`RepeatItemId`, `RepeatBatches`, saved with the line). A finished batch of that recipe (a job order met, or one round of a repeat job) adds 2.5% to the line's job points on it, up to +25% after ten batches in a row.
+- A batch of another recipe retools the line: the count starts again at one for the new recipe.
+- Each daily pass in which the line does no work at all takes one batch off; at zero the line forgets the recipe.
+- The bonus is more job points per line point at the same energy per job point, so a practised line makes more in a day without drawing more per kilogram. The colony's production view shows "Practised: <recipe> +N%".
+
+**Bottleneck text** (v1 item 6, `GameEngine/Industry/Bottlenecks.cs`).
+- A stalled job's missing input reads: "Short N <good> (have M)", what makes it here, "Mined here." where a mine digs it, then the nearest colony of the same faction with stock to spare above its own needs and stock rules ("Nearest surplus: <colony> has N spare."), and the best market offer it can trade with ("Buy: <market> sells N at P cr."). With none of these it reads "No source anywhere."
+- The routes (surplus, offer, mined here) are cached per colony and good for the game day, so the UI can ask every frame. It shows in the missing-inputs panel (under the table and as a tooltip on the input) and in the production line's status tooltip.
+
+**NPC pricing** (§6 question 5).
+- Oxygen and the six parts keep their embodied-energy seed prices; they come out sensible (oxygen about 2.4 cr/kg, parts 11 to 33 cr/kg).
+- Residue's market yield is 0.35 (what the Advanced Recycler gets back from it at 70%, halved for the hard constituents' extra work), so its seed price is about 80 cr/kg rather than a full-yield scrap price.
+- Scrap and residue lots (`ScrapRecycling.AssayedPrice`): where an NPC runs the market, a lot is priced by the melt value of its own blend. The market buys at no more than that melt value times the bid share and sells at no less than it. This applies in the market exchange and in market freight sealing. A colony's own scrap rows are seeded from its pile's melt value.
+
+**Facility parts split** (§4.5, v2 item 4).
+- Site-built facilities are 30% iron, 30% Concrete and 40% parts. The parts are chosen by role: structural steel for most; fluid systems for refineries, farms, water works and the landfill liner; motors for mines, factories and yards; power harness and control units for labs, offices and survey stations. Infrastructure keeps its hostility factor on every share.
+- Prefabs are parts only: light structure (35-75%), plus motors, power harness and control units, and fluid systems for the refinery, farm, water works, ice and moisture harvesters, treatment plant and atmosphere processor.
+- Each part has a physics material (structural steel and motors: steel; light structure: aluminium; fluid system: stainless; harness: copper; control unit: silicon).
+- Bootstrap works out and hauls the parts; iron and Concrete are local bulk, made at the destination (`BootstrapSiteBuildList.IsLocalBulk`), and the default Bootstrap list gains a prefab refinery to make the Concrete. Ship components stay raw until v3.
+- Starting colonies (player Earth in both starts, the blocs, Luna, Mars, Ceres) and every NPC company kit hold parts to build with. Every start has the techs to make all six parts.
+
+**Tiered water** (`ColonyNeeds`, `WaterSector`).
+- A person draws 10 kg of water a day from stock at comfort.
+  - Under 10 kg they ration: satisfaction −10, and 5% want to leave while another need (food, consumer goods, medical supplies, luxuries) is also unmet.
+  - Under 4 kg the colony is short: the old shortage ladder applies (growth stops, people leave from day 30), with satisfaction −30.
+  - Under 1 kg people die of thirst from the first 10-day step instead of day 90. Water deaths are counted against the 1 kg a day people need to live.
+- **How demand scales with supply.** The 10 kg comfort comes out of stock. Above it people use only what the colony's pumps and moisture harvesters could also have made that day but had no room to store, up to 200 kg a person a day. This gives a satisfaction bonus that rises with the log of the amount: +5 at about 45 kg, +10 at 200 kg. The stock, its hold and anything for sale are never drunk for luxury. An Ice Harvester has no spare, as ice is only dug when stored.
+- 90% of the water people use comes back as waste water on every world. The municipal-sewage special case for Earth is gone.
+- With ten times the waste water, two fluid-tank details mattered:
+  - A fluid now fills the smallest tanks in order when they hold it in less room than one bigger tank. Before, 200 m³ of oxygen took a treatment plant's 2,400 m³ basin rather than two 100 m³ tanks, and the waste water had nowhere to go.
+  - The Atmosphere Processor leaves the treatment basins' volume free.
+- Farms stop at the warehouse Make on top of 30 days of the colony's own eating. A bloc's Make was sized for its abstract sales (75 days of 6 t a day); on its own it would have starved a million people, and as a floor alone it left a selling bloc nothing above its hold to sell.
+- Earth is no longer exempt: its people eat 0.5 kg of food and draw 10 kg of water a day from stock like anyone. On a habitable world the food hold is 30 days of eating rather than 180, and the water hold is 30 days of the use its own pumps, ice and moisture harvesters do not cover. Without that, a bloc whose Water Works match its draw bid for 30 days of it (about 275,000 t of water each for Euro and Sino). The Survive guard still leaves habitable worlds to their farms, and the farm option now also fires on Earth.
+- **Earth's starting supply.**
+  - Player Earth (8,000 people, both starts): three Water Works (30 t/day), a 40,000-size Town Treatment Plant (80 t/day), three farms (6 t/day), 30 days of water and 180 days of food.
+  - Each bloc (1,000,000 people): a City Water Works (2,000,000 size, 4,000 t/day), City Farms (farm-site at 1,500,000 size, 600 t/day) and five City Treatment Works at 2,000,000 size (20,000 t/day), with 2 days of water and 30 days of food on hand. The Water Works and farm-site size limits went up to 2,000,000 for this.
+  - Site farms, Water Works and treatment plants now staff as size^0.75, the Prefab Farm's economies of scale. A standard size is unchanged; City Farms need about 36,000 staff rather than 150,000. At linear staffing a bloc paid about 10M cr a month in wages for its food and water and went broke within a year.
+  - Bloc tax is 3 cr a person a month (was the 2 cr default). The residents pay for their municipal water and food staff.
+  - The Warp Tech blocs start with 1,500 kg of fissile fuel (was 359). The City Farms draw 25 MW, so the old stock ran a bloc's plant dry in about two years and its water plants stopped.
+  - On a habitable world the water ceiling is 40 days of use, not 210. Its Water Works never stop, and at 210 days a bloc's water (2 Mt) filled the warehouse until the food had no room. The pumping above the ceiling is the spare the people use.
+  - Luna gets four ice harvesters, a 60,000-size treatment plant and a 60,000 m³ Luna Warehouse (water is general cargo; its old 12,500 m³ could not hold the 120-day water guard at 10 kg a person, and the water crowded out its iron). Luna starts with 48,000 t of water, about 380 days at its 126 t a day. Mars and Ceres start with 180 days of water at comfort (Ceres a little over, so it still lists a surplus), and Mars' and Ceres' small treatment plant is now size 5,000. Every company kit carries a treatment plant and 180 days of water.
 
 ### Follow-ups
 
-- Move the existing site-built facilities and the prefabs to the §4.5 parts split, and make Bootstrap leave local bulk (iron, Concrete) at the destination.
-- Bottleneck text (v1 item 6) and repeat-job efficiency (v2 item 7).
 - A specialist batch rounds its line points up (`ceil(points left / 1.5)`), so it lands at about 1.43× rather than 1.5×.
-- NPC buyers do not price oxygen, residue or parts by anything but embodied energy yet.
+- Power plants, batteries, fuel farms, fuel and fluid tanks and the prefab infrastructure still cost raw materials. They have their own physics and formulas, so we left them for a later pass.
+- The other scenarios (`expanse-flashpoint`, `orbital-strike-qa`, `testing`) did not get the water and food rebalance. Their colonies now draw 10 kg of water a person a day and may run short.
+- An NPC buyer with no market seat still pays the listed ask for a scrap lot. Only an NPC-managed market applies the assay price.
+- Luna's 15 t of starting structural steel now outranks its 2,000 methalox for the last trade-office pile slot, so Luna no longer lists methalox at the start.

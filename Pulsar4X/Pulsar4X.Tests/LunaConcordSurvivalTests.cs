@@ -13,7 +13,7 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// Luna Concord on the Early Tech start. Its days of water count the farms' draw as well as the people's, and, hands-off for two years,
 /// it stays solvent (its life-support levy, <see cref="FactionInfoDB.TaxPerPersonPerMonth"/>, pays its staff) and keeps its water
-/// (its water sector: two Prefab Ice Harvesters melt Luna's crust ice, <see cref="WaterSector.SourceDays"/>, and the Luna Treatment
+/// (its water sector: four Prefab Ice Harvesters melt Luna's crust ice, <see cref="WaterSector.SourceDays"/>, and the Luna Treatment
 /// Plant recovers its waste water, <see cref="WaterSector.TreatDays"/>).
 /// </summary>
 [TestFixture]
@@ -44,7 +44,7 @@ public class LunaConcordSurvivalTests
         double people = ColonyNeeds.WaterPerDay(colony);
         double farms = ColonyNeeds.FarmWaterPerDay(colony);
         long stock = ColonyNeeds.Stock(colony, ColonyNeeds.WaterId);
-        Assert.That(people, Is.EqualTo(12_000));
+        Assert.That(people, Is.EqualTo(120_000), "10 kg a person a day");
         // Four farms grow up to 8,000 kg a day; with the food stock at its cap they only replace the 6,000 eaten.
         Assert.That(farms, Is.EqualTo(ColonyNeeds.FoodPerDay(colony)).Within(1));
         Assert.That(ColonyNeeds.WaterUsePerDay(colony), Is.EqualTo(people + farms));
@@ -66,9 +66,9 @@ public class LunaConcordSurvivalTests
         var info = luna.GetDataBlob<FactionInfoDB>();
         Assert.That(FactionSpending.PaysWages(game, luna.Id), Is.True, "Luna runs its own economy and pays its staff");
         Assert.That(FactionSpending.TaxPerPersonPerMonth(game, info), Is.EqualTo(16m));
-        Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Ice), Is.EqualTo(20_000), "two Prefab Ice Harvesters");
+        Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Ice), Is.EqualTo(40_000), "four Prefab Ice Harvesters");
         Assert.That(WaterSector.Works(colony, WaterPlantKind.Ice), Is.True, "Luna's crust water deposit feeds them");
-        Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Treatment), Is.EqualTo(14_000), "the Luna Treatment Plant");
+        Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Treatment), Is.EqualTo(120_000), "the Luna Treatment Plant");
         var start = game.TimePulse.GameGlobalDateTime;
         decimal startFunds = info.Money.GetCurrentFunds();
         for (int month = 1; month <= 24; month++)

@@ -1062,9 +1062,10 @@ public sealed record ColonyNeedsView : IComponentView
     public double OutputFactor { get; init; } = 1;
 
     // ---- Per-person rates (from the ColonyNeeds constants and the spice setting), for the Workforce tab. ----
-    /// <summary>Every species here has colony cost 0: the world feeds and waters its people, so food and water use is 0.</summary>
-    public bool SelfSupplied { get; init; }
-    /// <summary>Food and water a person eats and drinks a day off a self-supplied world, kg.</summary>
+    /// <summary>Water each person had yesterday and on average last month, kg a day (1 dying, 4 short, 10 comfort, up to 200).</summary>
+    public double WaterPerPersonToday { get; init; }
+    public double WaterPerPersonMonth { get; init; }
+    /// <summary>Food a person eats and water a person draws at comfort a day, kg.</summary>
     public double FoodPerPersonPerDay { get; init; }
     public double WaterPerPersonPerDay { get; init; }
     /// <summary>Monthly wants per 1,000 people, kg.</summary>

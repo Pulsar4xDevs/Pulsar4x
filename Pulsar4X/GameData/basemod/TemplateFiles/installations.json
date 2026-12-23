@@ -4133,7 +4133,7 @@
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "500 * PropertyValue('Size') / 5000",
+        "CrewReq": "500 * Pow(PropertyValue('Size') / 5000, 0.75)",
         "ResearchCost": "0",
         "CreditCost": "120 * Pow(PropertyValue('Size') / 5000, 1.1)",
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
@@ -4275,7 +4275,7 @@
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "10000",
+          "MaxFormula": "2000000",
           "MinFormula": "1000",
           "StepFormula": "50",
           "PropertyFormula": "5000"
@@ -5294,7 +5294,7 @@
         "Mass": "PropertyValue('Size') * 2",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "20 * PropertyValue('Size') / 5000",
+        "CrewReq": "20 * Pow(PropertyValue('Size') / 5000, 0.75)",
         "ResearchCost": "0",
         "CreditCost": "40 * Pow(PropertyValue('Size') / 5000, 1.1)",
         "BuildPointCost": "3000 * Pow(PropertyValue('Size') / 5000, 1.15)"
@@ -5442,7 +5442,7 @@
           "Name": "Size",
           "DescriptionFormula": "'Size of this installation'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "50000",
+          "MaxFormula": "2000000",
           "MinFormula": "500",
           "StepFormula": "100",
           "PropertyFormula": "5000"
@@ -5966,7 +5966,7 @@
         "Mass": "PropertyValue('Size') * 0.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "5 * PropertyValue('Size') / 5000",
+        "CrewReq": "5 * Pow(PropertyValue('Size') / 5000, 0.75)",
         "ResearchCost": "0",
         "CreditCost": "30 * Pow(PropertyValue('Size') / 5000, 1.0)",
         "BuildPointCost": "[Mass] * 1.5"
