@@ -825,7 +825,9 @@ public static class Kit
         min = ImGui.GetCursorScreenPos();
         ImGui.SetNextItemAllowOverlap();
         bool clicked = ImGui.InvisibleButton(id, size);
-        hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenOverlappedByItem);
+        // Still hovered while a button on the tile is held: tiles that draw their buttons only when hovered would otherwise drop
+        // the button between press and release, and lose its click.
+        hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenOverlappedByItem | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
         var dl = ImGui.GetWindowDrawList();
         var max = min + size;
         var bg = fill ?? (hovered ? SurfaceHover : Surface);

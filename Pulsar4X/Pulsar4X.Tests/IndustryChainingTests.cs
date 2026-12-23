@@ -910,6 +910,26 @@ public class IndustryChainingTests
         }));
     }
 
+    [TestCase(0)]
+    [TestCase(1)]
+    public void CancellingAJob_WorkedOnOrQueued_TakesOnlyThatJobOffTheLine(int index)
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        Queue(world, colony, FactoryId, world.Part.UniqueID);
+        Queue(world, colony, FactoryId, world.Part.UniqueID, quantity: 3);
+        var jobs = Jobs(colony, FactoryId);
+        jobs[0].Status = IndustryJobStatus.Processing;
+        jobs[0].ProductionPointsLeft /= 2;
+        var cancelled = jobs[index].JobID;
+        var kept = jobs[1 - index].JobID;
+
+        var result = new CommandTranslator(Game).Translate(world.Faction, colony, new CancelIndustryJobCommand(colony.Id, FactoryId, cancelled));
+
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
+        Assert.That(Jobs(colony, FactoryId).Select(j => j.JobID), Is.EqualTo(new[] { kept }));
+    }
+
     [Test]
     public void MovingAJob_WritesALogLine_OnlyWhenItMoves()
     {
