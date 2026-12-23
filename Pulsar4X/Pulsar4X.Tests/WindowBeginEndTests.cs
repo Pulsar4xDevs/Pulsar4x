@@ -1,3 +1,4 @@
+#if DEBUG // the hooks these tests use exist only in a Debug build of the client
 using System;
 using NUnit.Framework;
 using Pulsar4X.Client.Interface.Widgets;
@@ -127,3 +128,4 @@ namespace Pulsar4X.Tests
         }
     }
 }
+#endif
