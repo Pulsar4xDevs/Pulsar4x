@@ -80,16 +80,23 @@ namespace Pulsar4X.Client
 
         private void Designer(DevToolRegistration designer)
         {
+            // The back button, glyph and title share one row, each centred on the button's height.
+            float rowY = ImGui.GetCursorPosY();
             if (Kit.Button("All designs##design-back", Kit.Tone.Ghost, Kit.Glyph.ChevronLeft))
                 _designerKey = null;
+            float rowH = ImGui.GetItemRectSize().Y;
             Kit.Tip("Back to every design. Unsaved changes stay in the designer until you open another design.");
-            ImGui.SameLine(0, 6);
             var (name, glyph) = DesignerNames.TryGetValue(designer.Key, out var n) ? n : ("Designer", Kit.Glyph.Wrench);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 2);
-            Kit.Icon(glyph, Kit.Muted, 16);
+            const float iconPx = 16;
+            float iconH = MathF.Max(iconPx, ImGui.GetTextLineHeight());
+            float titlePx = Kit.TitlePx + 2;
+            float titleH = Kit.Measure(name, titlePx).Y;
+            ImGui.SameLine(0, 6);
+            ImGui.SetCursorPosY(rowY + (rowH - iconH) * 0.5f);
+            Kit.Icon(glyph, Kit.Muted, iconPx);
             ImGui.SameLine(0, 8);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 3);
-            Kit.Title(name, Kit.TitlePx + 2);
+            ImGui.SetCursorPosY(rowY + (rowH - titleH) * 0.5f);
+            Kit.Title(name, titlePx);
 
             Kit.PushInherited();
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
