@@ -590,7 +590,7 @@ namespace Pulsar4X.Client
                 if (orders.goal.Name.Length > 0)
                 {
                     var colour = orders.goal.Status is "Failing" ? Kit.Danger : orders.goal.Status is "Holding" ? Kit.Warning : Kit.Accent;
-                    State($"{orders.goal.Name} · {orders.goal.Status.ToLowerInvariant()}", colour, orders.goal.Message);
+                    State($"{orders.goal.Name} · {orders.goal.Status.ToLowerInvariant()}", colour, FleetWindow.GoalTip(orders.goal));
                     if (next != null)
                         Kit.Small("Now: " + WaitOrderUi.OrderLabel(next), Kit.Muted);
                 }

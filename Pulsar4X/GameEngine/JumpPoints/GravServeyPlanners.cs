@@ -35,7 +35,7 @@ public class ScanAnomalyPlan : IGoalPlanner
         PlanResult plan = PlanResult.Fail("unknown fail");
         if (!ship.HasOrChildHasAbility<JPSurveyAbilityDB>())
         {
-            plan = PlanResult.Fail("no Grav-survey capability");
+            plan = PlanResult.Fail("no Grav-survey capability", FailCause.Unit);
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
@@ -65,6 +65,8 @@ public class ScanAnomalyPlan : IGoalPlanner
                 else
                     plan = PlanResult.Continue(new List<EntityAction>()); // still running
             }
+            else if (MoveRefuelStop.TryPlan(ship, targetEntity, goal, ship.StarSysDateTime, out var refuel))
+                plan = refuel;
             else if (MovePlanner.TryBuildMoveActions(
                          ship,
                          targetEntity,
@@ -77,7 +79,7 @@ public class ScanAnomalyPlan : IGoalPlanner
             }
             else
             {
-                plan = PlanResult.Fail(moveReason);
+                plan = PlanResult.Fail(moveReason, FailCause.Unreachable);
             }
         }
         

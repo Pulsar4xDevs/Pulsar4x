@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -27,13 +28,26 @@ namespace Pulsar4X.Factions.Ai
 
         internal const string ConcreteId = "space-crete";
 
-        public double Urgency(FactionAiContext ctx)
+        /// <summary>There is always more to build.</summary>
+        public double Urgency(FactionAiContext ctx) => 1;
+
+        public double Readiness(FactionAiContext ctx)
         {
-            // An idle construction site or a waiting building is the reason to plan; a busy site is half as urgent.
-            bool idle = ctx.Situation.Colonies.Any(c => c.Colony.TryGetDataBlob<LocalConstructionDB>(out var site)
-                                                         && site.PointsPerDay > 0 && site.BuildQueue.Count == 0);
-            return idle || ctx.Db.Builds.Count > 0 ? 1 : 0.5;
+            // Buys for a building that is queued or given up are withdrawn whatever the money and the food say.
+            if (ctx.Db.Builds.Any(b => b.Releasing))
+                return FactionAiSettings.CanFinish;
+            if (ctx.SurviveActive || ctx.Situation.RunwayWithoutLabs < ctx.Profile.BuildRunwayMonths)
+                return FactionAiSettings.NothingYet;
+            var idle = ctx.Situation.Colonies.Select(c => c.Colony).Where(SiteIdle).ToList();
+            if (idle.Count == 0)
+                return FactionAiSettings.InTheWay;
+            bool materialsIn = ctx.Db.Builds.Any(b => idle.FirstOrDefault(c => c.Id == b.ColonyId) is { } colony
+                && ctx.Info.ComponentDesigns.TryGetValue(b.DesignId, out var design) && Shortfall(ctx, colony, design).Count == 0);
+            return materialsIn ? FactionAiSettings.CanFinish : FactionAiSettings.CanStart;
         }
+
+        static bool SiteIdle(Entity colony)
+            => colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.PointsPerDay > 0 && site.BuildQueue.Count == 0;
 
         public void Plan(FactionAiContext ctx)
         {
@@ -76,7 +90,7 @@ namespace Pulsar4X.Factions.Ai
                     break;
                 if (ctx.Db.Builds.Any(b => b.ColonyId == cs.Colony.Id))
                     continue;
-                if (!cs.Colony.TryGetDataBlob<LocalConstructionDB>(out var site) || site.PointsPerDay <= 0 || site.BuildQueue.Count > 0)
+                if (!SiteIdle(cs.Colony))
                     continue;
                 var choice = Choose(ctx, cs);
                 if (choice == null)
@@ -100,7 +114,8 @@ namespace Pulsar4X.Factions.Ai
                 options.Add((infra, $"population {cs.People:N0} of {cs.MaxPopulation:N0}: more infrastructure"));
 
             // On Earth the Water Works keep the farms watered, so a short pantry there gets a farm whatever the water stock.
-            if (cs.FoodDays < ctx.Profile.FoodWaterDays && (cs.Habitable || cs.WaterDays >= ctx.Profile.FoodWaterDays))
+            double supplyDays = FactionMemory.FoodWaterDays(ctx, colony);
+            if (cs.FoodDays < supplyDays && (cs.Habitable || cs.WaterDays >= supplyDays))
             {
                 // A Hydroponics Hall grows half as much again as a farm its size; the farm is there for a colony that cannot run one.
                 if (FactionAiTools.DesignOfTemplate(info, "hydroponics") is { } hall)
@@ -132,7 +147,8 @@ namespace Pulsar4X.Factions.Ai
                     options.Add((mine, "a layer mine for a good the system is short of"));
             }
 
-            foreach (var (design, why) in options)
+            // What needs a material we could not get here lately goes last. The rest keep their order.
+            foreach (var (design, why) in options.OrderBy(o => FactionMemory.Starved(ctx, colony, o.Design)))
             {
                 if (ctx.Db.CoolingDown(Key(colony, design), ctx.Now))
                     continue;
@@ -188,6 +204,8 @@ namespace Pulsar4X.Factions.Ai
             {
                 ctx.Note("give up", $"{design.Name}: still short {Describe(shortfall)} after {(ctx.Now - intent.Since).TotalDays:0} days", colony.Id);
                 ctx.Db.CoolDown(Key(colony, design), ctx.Now, ctx.Profile.BuildAbandonDays);
+                foreach (string material in shortfall.Keys)
+                    ctx.Db.Remember(MemoryKind.BuildStarved, ctx.Now, colony.Id, text: material);
                 Release(ctx, colony, intent);
                 return;
             }

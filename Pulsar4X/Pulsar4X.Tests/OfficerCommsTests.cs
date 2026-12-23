@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -12,6 +13,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Names;
 using Pulsar4X.Ships;
 
 namespace Pulsar4X.Tests;
@@ -174,6 +176,91 @@ public class OfficerCommsTests
         Assert.That(alert.Category, Is.EqualTo(CommsCategory.Alert));
         Assert.That(alert.FocusEntityId, Is.EqualTo(rock.Id));
         Assert.That(FactionComms.Of(_player).Messages.Count, Is.EqualTo(1));
+    }
+
+    // ----- captains about their orders (goals-memory-and-convenience.md, phase 7) -----
+
+    /// <summary>A captained ship of the faction with nothing remembered.</summary>
+    Entity ShipOf(int factionId)
+    {
+        var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
+            .First(s => s.FactionOwnerID == factionId && s.GetDataBlob<ShipInfoDB>().CommanderID >= 0);
+        ship.SetDataBlob(new GoalsDB());
+        return ship;
+    }
+
+    List<Entity> Planets(Entity ship)
+        => new[] { "Venus", "Mars", "Jupiter" }.Select(name => NameLookup.GetFirstEntityWithName((StarSystem)ship.Manager, name)).ToList();
+
+    void Fail(Entity ship, Entity target, DateTime at, string message = "an action failed", bool selfChosen = false)
+    {
+        GoalMemory.NoteOutcome(ship, new Goal(GoalType.MoveTo)
+        {
+            TargetEntityID = target.Id, Status = GoalStatus.Failed, Message = message, SelfChosen = selfChosen,
+        }, at);
+        _game.CaptainReports.Post(_game);
+    }
+
+    [Test]
+    public void ATargetThatFailsAThirdTime_IsReportedOnce_ByItsCaptain()
+    {
+        var ship = ShipOf(_player.Id);
+        var planet = Planets(ship)[0];
+        Fail(ship, planet, Now);
+        Fail(ship, planet, Now);
+        Assert.That(FactionComms.Of(_player).Messages, Is.Empty);
+
+        Fail(ship, planet, Now);
+        Fail(ship, planet, Now);
+
+        var message = FactionComms.Of(_player).Messages.Single();
+        Assert.That(message.Category, Is.EqualTo(CommsCategory.Event));
+        Assert.That(message.SpeakerEntityId, Is.EqualTo(ship.GetDataBlob<ShipInfoDB>().CommanderID));
+        Assert.That(message.FocusEntityId, Is.EqualTo(planet.Id));
+        Assert.That(message.Body, Does.Contain($"tried {planet.GetName(_player.Id)} three times").And.Contain("an action failed"));
+    }
+
+    [Test]
+    public void OneShip_ReportsAtMostOnceIn30Days()
+    {
+        var ship = ShipOf(_player.Id);
+        var planets = Planets(ship);
+        var days = new[] { 0, 29, 31 };
+        for (int i = 0; i < days.Length; i++)
+        {
+            for (int n = 0; n < 3; n++)
+                Fail(ship, planets[i], Now.AddDays(days[i]));
+        }
+
+        var messages = FactionComms.Of(_player).Messages;
+        Assert.That(messages.Select(m => m.FocusEntityId), Is.EqualTo(new[] { planets[0].Id, planets[2].Id }));
+    }
+
+    [Test]
+    public void AGivenOrderThatLacksFuel_IsReported_AJobTheCaptainChoseIsNot()
+    {
+        const string short_ = "needs 5,000 m/s Δv, have 3,000 m/s";
+        var ship = ShipOf(_player.Id);
+        Fail(ship, Planets(ship)[0], Now, short_, selfChosen: true);
+        Assert.That(FactionComms.Of(_player).Messages, Is.Empty);
+
+        Fail(ship, Planets(ship)[1], Now, short_);
+        var message = FactionComms.Of(_player).Messages.Single();
+        Assert.That(message.Title, Is.EqualTo("Not enough fuel"));
+        Assert.That(message.Body, Does.Contain(short_));
+    }
+
+    [Test]
+    public void AComputerFactionsCaptain_ReportsNothing()
+    {
+        var other = _game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
+        var ship = ShipOf(other.Id);
+        for (int n = 0; n < 3; n++)
+            Fail(ship, Planets(ship)[0], Now, "needs 5,000 m/s Δv, have 3,000 m/s");
+
+        Assert.That(ship.GetDataBlob<GoalsDB>().Memory!.Entries.Single().Times, Is.EqualTo(3), "remembered all the same");
+        Assert.That(other.TryGetDataBlob<FactionCommsDB>(out var comms) && comms.Messages.Count > 0, Is.False);
+        Assert.That(FactionComms.Of(_player).Messages, Is.Empty);
     }
 
     // ----- tutorial -----

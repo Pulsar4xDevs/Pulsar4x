@@ -120,6 +120,10 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         internal PendingTransfers Transfers { get; } = new();
 
+        /// <summary>What the player's captains reported during a step, posted on the main thread at the end of it. Not saved.</summary>
+        [JsonIgnore]
+        internal Pulsar4X.Comms.CaptainReports CaptainReports { get; } = new();
+
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
 

@@ -13,6 +13,8 @@ Commander Command/Nav/Survey XP is quality on relay, recheck, and plan/action *r
 
 Colony growth through a seated administrator is [colony-administrator.md](colony-administrator.md). Those are notes, not an implementation plan.
 
+Decaying memory, urgency × convenience scoring, and showing the player why a unit chose something are described in [goals-memory-and-convenience.md](goals-memory-and-convenience.md). Built, not playtested.
+
 The Ceres faction jobs (chart consignment, standing jobs, buy fuel, sell ore, direct offer) are built. The one left is [ceres-consignment.md](../plans/ceres-consignment.md). They are not logistics plan 13.
 
 Remote buy and sell at a friendly office is built as sealed shipments; the rules are in [colony-bootstrap-and-shipments.md](colony-bootstrap-and-shipments.md). Not logistics plan 13. The buyer is any logistics office that can trade, player or not. The buyer pays the goods at seal time and posts one `IntelKind.Haul` row with the freight fee. `DeliverShipment` is the goal half: a free ship claims that row, does not call `MarketExchange`, and is paid the fee on delivery. Do not interrupt a ship that already has an order. Do not give the colony a second `ActiveGoal`. Do not re-decide the package or who pays.
@@ -194,8 +196,8 @@ Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Brid
 2. **Translator feedback** — after sync `AssignGoal`, `Reject` if goal already Failed; else `Ok(goal.Id)`
 3. **UI** — project `ActiveGoal` / `GivenGoal` + `Message` + action `Details` on snapshots
 4. ~~**Autonomous Decide**~~ — done: `PickAutonomousTask` is wired (old logistics plan 9)
-5. **Interrupt resume** — if `ShouldInterruptForRefuel`, set Active=RefuelAt, keep Given; on Refuel Done restore Given as Active
-6. **`GoalsDB.Clone`** — copy `GivenGoal` as well as `ActiveGoal`
+5. ~~**Interrupt resume**~~ — replaced: a refuel stop is part of the order's own plan (`MoveRefuelStop`), so nothing is interrupted
+6. ~~**`GoalsDB.Clone`**~~ — done: copies `GivenGoal` and the memory book
 
 **Pipeline**
 - [ ] `CanPerform` on planner; retire `PruneImpossibleGoals` switch

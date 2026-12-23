@@ -4493,6 +4493,7 @@ namespace Pulsar4X.Engine.Api
                 CommanderPortraitRole = captainPortrait.role,
                 CommanderPortraitSpecies = captainPortrait.species,
                 Goal = ProjectGoals(ship),
+                CaptainsInitiative = ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.CaptainsInitiative,
                 Orders = ProjectOrders(ship),
                 CanGeoSurvey = ship.HasGeoSurveyAbility(),
                 CanGravSurvey = ship.HasJPSurveyAbililty(),
@@ -4601,21 +4602,19 @@ namespace Pulsar4X.Engine.Api
 
         private static GoalSnapshot ProjectGoals(Entity entity)
         {
-            GoalSnapshot goalSnapshot;
-            if (!entity.TryGetDataBlob<GoalsDB>(out var goals) || goals.ActiveGoal == null)
+            if (!entity.TryGetDataBlob<GoalsDB>(out var goals))
+                return new GoalSnapshot("", "", "");
+
+            string why = GoalMemory.Why(entity, goals, entity.StarSysDateTime);
+            if (goals.ActiveGoal is not { } goal)
+                return new GoalSnapshot("", "", "") { Why = why };
+
+            string strStatus = Enum.GetName(typeof(GoalStatus), goal.Status) ?? "";
+            return new GoalSnapshot(goal.Name, strStatus, goal.Message)
             {
-                goalSnapshot = new GoalSnapshot("", "", "");
-            }
-            else
-            {
-                var goal = goals.ActiveGoal;
-                string strStatus = Enum.GetName(typeof(GoalStatus), goal.Status) ?? "";
-                goalSnapshot = new GoalSnapshot(goals.ActiveGoal.Name, strStatus, goal.Message)
-                {
-                    PlayerCancelled = goal.PlayerCancelled,
-                };
-            }
-            return goalSnapshot;
+                PlayerCancelled = goal.PlayerCancelled,
+                Why = why,
+            };
         }
 
         private static ShipLogView ToShipLogView(ShipLogDB log)

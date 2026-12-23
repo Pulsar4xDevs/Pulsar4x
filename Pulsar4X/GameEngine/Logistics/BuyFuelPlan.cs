@@ -77,14 +77,14 @@ public class BuyFuelPlan : IGoalPlanner
 
         // Crew plan phase 5: no buying while the player's balance is negative.
         if (Pulsar4X.Factions.FactionSpending.IsBlocked(managedEntity))
-            return PlanResult.Fail(Pulsar4X.Factions.FactionSpending.FundsNegative);
+            return PlanResult.Fail(Pulsar4X.Factions.FactionSpending.FundsNegative, FailCause.Unit);
 
         if (!TryQuote(managedEntity, goal.TargetEntityID, out var market, out var cargoId, out var units))
         {
             // The purchase was already handed off. This wake is the one after it finished.
             if (goal.Status == GoalStatus.Active && goal.DestEntityId > 0)
                 return PlanResult.Done("fuel bought");
-            return PlanResult.Fail("nothing to buy");
+            return PlanResult.Fail("nothing to buy", FailCause.Dry);
         }
 
         // DestEntityId marks the market this goal has already bought from, so the next wake stops.
@@ -94,7 +94,7 @@ public class BuyFuelPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(managedEntity, market))
         {
             if (!TryMoveIntoRange(managedEntity, market, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 
@@ -188,46 +188,36 @@ public class BuyFuelPlan : IGoalPlanner
             market = found;
         }
 
+        if (!TryListing(ship, market, out _, out long forSale))
+            return false;
+        if (ship.TryGetDataBlob<CargoStorageDB>(out var store))
+            units = Math.Min(store.GetFreeUnitSpace(fuel), forSale);
+        return units > 0;
+    }
+
+    /// <summary>
+    /// A market's ask for the ship's fuel, and how many units it would sell us: its sell quantity, its stock and what our
+    /// purse can pay. False when it sells us none.
+    /// </summary>
+    internal static bool TryListing(Entity ship, Entity market, out decimal ask, out long units)
+    {
+        ask = 0;
+        units = 0;
+        string cargoId = ship.GetDataBlob<NewtonThrustAbilityDB>().FuelType;
         if (!MarketBook.TryGet(market, cargoId, out var listing) || listing.Ask <= 0 || listing.SellQuantity <= 0)
             return false;
 
         var game = ship.Manager.Game;
-        if (!game.Factions.TryGetValue(market.FactionOwnerID, out var seller))
+        if (!FactionStanceRules.CanTrade(game, ship.FactionOwnerID, market.FactionOwnerID))
             return false;
-        if (!seller.TryGetDataBlob<FactionInfoDB>(out var sellerInfo))
-            return false;
-        var marketGood = sellerInfo.Data.CargoGoods.GetAny(cargoId);
-        if (marketGood == null)
-            return false;
-        if (!game.Factions.TryGetValue(ship.FactionOwnerID, out var buyer))
-            return false;
-        if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo))
+        if (!game.Factions.TryGetValue(market.FactionOwnerID, out var seller)
+            || !seller.TryGetDataBlob<FactionInfoDB>(out var sellerInfo)
+            || sellerInfo.Data.CargoGoods.GetAny(cargoId) is not { } marketGood)
             return false;
 
-        long space = 0;
-        if (ship.TryGetDataBlob<CargoStorageDB>(out var store))
-            space = store.GetFreeUnitSpace(fuel);
-        long sellable = MarketBook.Sellable(market, listing, marketGood);
-        long affordable = Affordable(buyerInfo.Money.GetCurrentFunds(), listing.Ask);
-        units = Min(space, listing.SellQuantity, sellable, affordable);
+        ask = listing.Ask;
+        units = Math.Min(listing.SellQuantity, Math.Min(MarketBook.Sellable(market, listing, marketGood),
+            MarketExchangeAction.Affordable(game, ship.FactionOwnerID, listing.Ask)));
         return units > 0;
-    }
-
-    static long Affordable(decimal funds, decimal price)
-    {
-        if (price <= 0 || funds <= 0)
-            return 0;
-        decimal raw = Math.Floor(funds / price);
-        if (raw >= long.MaxValue)
-            return long.MaxValue;
-        return (long)raw;
-    }
-
-    static long Min(long a, long b, long c, long d)
-    {
-        long m = a < b ? a : b;
-        if (c < m) m = c;
-        if (d < m) m = d;
-        return m < 0 ? 0 : m;
     }
 }

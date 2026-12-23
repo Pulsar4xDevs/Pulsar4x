@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
@@ -15,8 +16,14 @@ namespace Pulsar4X.Factions.Ai
     {
         FactionGoalType Goal { get; }
 
-        /// <summary>0 to 1: how much the goal matters this pass. Multiplied by the profile's weight.</summary>
+        /// <summary>0 to 1: how much the goal is needed, however easy it is. 0 leaves it out of this pass.</summary>
         double Urgency(FactionAiContext ctx);
+
+        /// <summary>
+        /// How much the goal can do this pass, however much it is needed: <see cref="FactionAiSettings.CanFinish"/> down to
+        /// <see cref="FactionAiSettings.NothingYet"/>. Survive is a gate and is never asked.
+        /// </summary>
+        double Readiness(FactionAiContext ctx) => FactionAiSettings.CanStart;
 
         void Plan(FactionAiContext ctx);
     }
@@ -25,7 +32,8 @@ namespace Pulsar4X.Factions.Ai
     /// The faction brain (docs/plans/ai-faction-goals-proposal.md section 5). <see cref="Tick"/> runs on the simulation thread after
     /// every step, once the systems have run (<see cref="MasterTimePulse"/>): it attaches a brain to each computer faction that has
     /// none, rolls for pirates, and runs one pass for each faction whose interval is up, in faction id order. A pass builds the
-    /// situation once, runs Survive first, then the profile's goals by weight, each inside the pass's command budget.
+    /// situation once, reads what happened since the last pass into its memory, runs Survive first, then the profile's goals by
+    /// weight, each inside the pass's command budget.
     /// </summary>
     public static class FactionAi
     {
@@ -139,11 +147,13 @@ namespace Pulsar4X.Factions.Ai
 
             try
             {
+                FactionMemory.Look(faction, info, db, now);
+
                 // Survive is a gate: it runs first with its own allowance and may stop research and building this pass.
                 ctx.Goal = FactionGoalType.Survive;
                 ctx.CommandsLeft = FactionAiSettings.SurviveCommandsPerPass;
                 double surviveUrgency = Survive.Urgency(ctx);
-                db.Weights[FactionGoalType.Survive] = surviveUrgency;
+                db.Weights[FactionGoalType.Survive] = new GoalChoice { Job = nameof(FactionGoalType.Survive), Urgency = surviveUrgency };
                 if (surviveUrgency > 0)
                     Survive.Plan(ctx);
 
@@ -153,18 +163,33 @@ namespace Pulsar4X.Factions.Ai
                     .Select(p =>
                     {
                         ctx.Goal = p.Goal;
-                        return (Planner: p, Weight: profile.Weight(p.Goal) * p.Urgency(ctx));
+                        double urgency = p.Urgency(ctx);
+                        return (Planner: p, Weight: new GoalChoice
+                        {
+                            Job = p.Goal.ToString(),
+                            Base = profile.Weight(p.Goal),
+                            Urgency = urgency,
+                            Convenience = urgency > 0 ? p.Readiness(ctx) : FactionAiSettings.NothingYet,
+                            Neglect = 1 + FactionAiSettings.NeglectPerPass * db.PassedOver.GetValueOrDefault(p.Goal),
+                        });
                     })
                     .ToList();
                 foreach (var (planner, weight) in ranked)
                     db.Weights[planner.Goal] = weight;
-                foreach (var (planner, weight) in ranked.Where(r => r.Weight > 0).OrderByDescending(r => r.Weight).ThenBy(r => r.Planner.Goal))
+                foreach (var (planner, _) in ranked.Where(r => r.Weight.Score > 0).OrderByDescending(r => r.Weight.Score).ThenBy(r => r.Planner.Goal))
                 {
                     if (ctx.CommandsLeft <= 0)
-                        break;
+                    {
+                        db.PassedOver[planner.Goal] = db.PassedOver.GetValueOrDefault(planner.Goal) + 1;
+                        continue;
+                    }
+                    db.PassedOver.Remove(planner.Goal);
                     ctx.Goal = planner.Goal;
                     planner.Plan(ctx);
                 }
+
+                // Last, so the brain's own orders go to ships that are still idle.
+                ctx.LetCaptainsChoose();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

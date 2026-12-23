@@ -3248,6 +3248,12 @@ public sealed record GoalSnapshot(
 {
     /// <summary>Set once the player has cancelled. The buttons hide, and a transit may still be finishing.</summary>
     public bool PlayerCancelled { get; init; }
+
+    /// <summary>
+    /// Why the unit chose this job itself, and what it leaves alone for now. Empty when there is nothing to say. For the
+    /// owner only, like the rest of the goal.
+    /// </summary>
+    public string Why { get; init; } = "";
 }
 
 
@@ -3384,6 +3390,8 @@ public sealed record ShipSnapshot(
     public string CommanderPortraitSpecies { get; init; } = "";
 
     public GoalSnapshot? Goal { get; init; }
+    /// <summary>The captain picks work when the ship is idle (<see cref="SetCaptainsInitiativeCommand"/>).</summary>
+    public bool CaptainsInitiative { get; init; }
     public IReadOnlyList<OrderSnapshot> Orders { get; init; } = Array.Empty<OrderSnapshot>();
 
     /// <summary>This hull's own geo-survey kit. A fleet flag is "any child can".</summary>

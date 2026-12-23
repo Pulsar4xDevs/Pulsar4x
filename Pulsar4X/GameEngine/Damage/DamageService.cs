@@ -558,6 +558,8 @@ public sealed class DamageService
         if (hit.Before != null)
             replay = Record(ship, hit.TargetName, hit.TargetFaction, hit.Scene, hit.Batch, applied, hit.Before, headline);
         ShipCombatLog.NoteHitTaken(ship, hit.Attacker, source, hit.Events.Count, applied, replay, hit.Batch.GameTime);
+        if (!applied.ShipDestroyed)
+            GoalMemory.NoteDanger(ship, hit.Batch.GameTime);
         hit.OnApplied?.Invoke(applied);
     }
 

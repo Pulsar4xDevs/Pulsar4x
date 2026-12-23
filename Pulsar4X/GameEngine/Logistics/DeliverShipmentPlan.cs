@@ -31,19 +31,12 @@ public class DeliverShipmentPlan : IGoalPlanner
         if (!ship.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
         if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold))
-            return PlanResult.Fail("The ship has no cargo storage.");
+            return PlanResult.Fail("The ship has no cargo storage.", FailCause.Unit);
         var game = ship.Manager?.Game;
         if (game == null)
             return PlanResult.Fail("Non supported entity");
 
         bool child = !string.IsNullOrEmpty(goal.ParentGoalId);
-
-        if (ship.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-        {
-            Unclaim(game, ship, goal);
-            return PlanResult.Fail("low on fuel");
-        }
 
         // A direct second plan while a transfer is queued must not complete the trip.
         if (TransferQueued(ship, goal))
@@ -107,7 +100,7 @@ public class DeliverShipmentPlan : IGoalPlanner
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, source, out var moves, out var reason, goal))
             {
                 Unclaim(game, ship, goal);
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             }
             return PlanResult.Continue(moves);
         }
@@ -157,7 +150,8 @@ public class DeliverShipmentPlan : IGoalPlanner
 
         // Concurrent transfers 1222: top the tank off beside the load at an own colony.
         var plan = new List<EntityAction> { primary };
-        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(items)) is { } fuel)
+        Lookup(game, goal.DestEntityId, out var dest);
+        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(items), dest, FuelTopOff.MassOf(items)) is { } fuel)
             plan.Add(fuel);
         return PlanResult.Continue(plan, "Loading");
     }
@@ -167,7 +161,7 @@ public class DeliverShipmentPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(ship, dest))
         {
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 
@@ -317,10 +311,6 @@ public class FleetDeliverShipmentPlan : IGoalPlanner
                 return PlanResult.Continue(new List<(Entity, Goal)>());
             return Stop(game, fleetEntity, goal, shipment, dest, "cancelled");
         }
-
-        if (fleetEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return Stop(game, fleetEntity, goal, shipment, dest, "low on fuel");
 
         // A ship that has been handed the package but has not loaded yet is still on its way to the source.
         // A second ship would race it for the same lines.

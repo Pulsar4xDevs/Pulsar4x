@@ -26,6 +26,24 @@ namespace Pulsar4X.Factions.Ai
         public double Urgency(FactionAiContext ctx)
             => ctx.Situation.Labs.Any(l => Short(ctx, l.GetDataBlob<ResearcherDB>())) ? 1 : 0;
 
+        public double Readiness(FactionAiContext ctx)
+        {
+            if (ctx.SurviveActive || ctx.LabsStopped)
+                return FactionAiSettings.NothingYet;
+            double best = FactionAiSettings.NothingYet;
+            foreach (var lab in ctx.Situation.Labs)
+            {
+                var r = lab.GetDataBlob<ResearcherDB>();
+                if (!Short(ctx, r))
+                    continue;
+                // An idle lab costs money once it runs. Plan works out how much; this is near enough to order the goals by.
+                if (!r.TechQueue.TryPeek(out _) && ctx.Situation.RunwayWithLabs < ctx.Profile.LabRunwayMonths)
+                    continue;
+                best = Math.Max(best, r.ScientistId >= 0 ? FactionAiSettings.CanFinish : FactionAiSettings.CanStart);
+            }
+            return best;
+        }
+
         static bool Short(FactionAiContext ctx, ResearcherDB r) => r.ScientistId < 0 || r.TechQueue.Count < ctx.Profile.TechsQueuedPerLab;
 
         public void Plan(FactionAiContext ctx)

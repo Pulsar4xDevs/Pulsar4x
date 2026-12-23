@@ -157,16 +157,21 @@ static class FleetParcel
         Dictionary<PairKey, long> claimed, List<(Entity, Goal)> subGoals)
     {
         var blocked = new HashSet<PairKey>();
+        var now = fleet.StarSysDateTime;
+        // A route the player named is flown whatever the fleet remembers.
+        bool named = MarketRun.HasRoute(goal);
         while (free.Count > 0)
         {
             Pair best = null;
-            long bestUnits = 0;
+            double bestUnits = 0;
             double bestDist = double.MaxValue;
             foreach (var pair in FreightPairs(markets, HubOf(goal)))
             {
                 if (blocked.Contains(pair.Key))
                     continue;
-                long remaining = Remaining(fleet, pair, claimed);
+                if (!named && GoalMemory.AvoidsRoute(fleet, pair.Source.Id, pair.Dest.Id, pair.Cargo, now))
+                    continue;
+                double remaining = Remaining(fleet, pair, claimed) * GoalMemory.RouteFactor(fleet, pair.Source, pair.Dest, pair.Cargo, now);
                 if (remaining <= 0)
                     continue;
                 double dist = MarketRun.DistanceMeters(pair.Source, pair.Dest);
@@ -392,7 +397,11 @@ static class FleetParcel
         if (!MarketBook.TryGet(pair.Source, pair.Cargo, out var sell)
             || !MarketBook.TryGet(pair.Dest, pair.Cargo, out var buy))
             return 0;
-        return (double)(buy.Bid - sell.Ask) - Hours(ship, pair.Source, pair.Dest);
+        var now = ship.StarSysDateTime;
+        if (GoalMemory.AvoidsRoute(ship, pair.Source.Id, pair.Dest.Id, pair.Cargo, now))
+            return 0;
+        return ((double)(buy.Bid - sell.Ask) - Hours(ship, pair.Source, pair.Dest))
+            * GoalMemory.RouteFactor(ship, pair.Source, pair.Dest, pair.Cargo, now);
     }
 
     static double Hours(Entity ship, Entity source, Entity dest)
@@ -449,7 +458,8 @@ static class FleetParcel
         double bestDist = double.MaxValue;
         foreach (var ship in free)
         {
-            if (FreeSpace(ship, pair.Cargo) <= 0)
+            if (FreeSpace(ship, pair.Cargo) <= 0
+                || GoalMemory.AvoidsRoute(ship, pair.Source.Id, pair.Dest.Id, pair.Cargo, ship.StarSysDateTime))
                 continue;
             double dist = MarketRun.DistanceMeters(ship, pair.Source);
             if (best == null || dist < bestDist || (dist == bestDist && ship.Id < best.Id))

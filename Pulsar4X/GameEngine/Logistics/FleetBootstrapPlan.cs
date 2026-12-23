@@ -80,10 +80,6 @@ public class FleetBootstrapPlan : IGoalPlanner
             return Stop(game, goal, "cancelled");
         }
 
-        if (fleetEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return Stop(game, goal, "low on fuel");
-
         // A crate the ship unloaded is mounted by the colony.
         if (!QueueColonyMounts(game, dest, live, out reason))
             return Stop(game, goal, reason);

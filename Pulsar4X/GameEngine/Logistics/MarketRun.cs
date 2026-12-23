@@ -11,6 +11,12 @@ using Pulsar4X.Storage;
 
 namespace Pulsar4X.Logistics;
 
+/// <summary>One good a ship could buy at one market and sell at another.</summary>
+sealed record MarketPair(Entity Source, Entity Dest, string CargoId, ICargoable Good)
+{
+    public PlannedRoute Route => new() { CargoId = CargoId, SourceEntityId = Source.Id, DestEntityId = Dest.Id };
+}
+
 /// <summary>
 /// Markets in the ship's system and in systems the faction knows, and the current buy or sell leg.
 /// Trade and Freighter each score their own pairs. Neither carries colonists (<see cref="PassengerPlan"/> does).
@@ -19,6 +25,19 @@ static class MarketRun
 {
     public static bool HasRoute(Goal goal)
         => !string.IsNullOrEmpty(goal.CargoId) && goal.SourceEntityId >= 0 && goal.DestEntityId >= 0;
+
+    /// <summary>The best pair the ship can fly, as a job for a captain to weigh. False when it can fly none of the first few.</summary>
+    public static bool TryOffer(Entity ship, GoalType type, List<MarketPair> pairs, DateTime at, out GoalOffer offer)
+    {
+        foreach (var pair in pairs.Take(OwnWork.MaxCandidates))
+        {
+            var goal = new Goal(type) { CargoId = pair.CargoId, SourceEntityId = pair.Source.Id, DestEntityId = pair.Dest.Id };
+            if (OwnWork.TryPrice(ship, goal, at, out offer))
+                return true;
+        }
+        offer = default;
+        return false;
+    }
 
     public static bool TryMarket(Entity ship, int id, out Entity market)
         => ship.Manager.TryGetGlobalEntityById(id, out market) && market.HasDataBlob<LogiBaseDB>();
@@ -80,30 +99,36 @@ static class MarketRun
     /// <summary>Copied onto a fleet child's goal while its one load is aboard, so the next wake can complete.</summary>
     public const string ShareInFlight = "share in flight";
 
+    /// <summary>The one load landed. The memory reads this to call the route good; a share that closed unloaded does not say it.</summary>
+    public const string ShareDelivered = "share delivered";
+
+    public static PlanResult ListingGone() => PlanResult.Fail("listing gone", FailCause.RouteClosed);
+
     /// <summary>
-    /// One load for a fleet-handed child. A player-issued goal (no parent) keeps the leaf fail messages.
+    /// One load for a fleet-handed child, or for a trip the captain chose. A goal with no parent keeps the leaf fail messages.
     /// </summary>
     public static PlanResult HandedLeg(Entity ship, Goal goal, Entity source, Entity dest, string cargoId, ICargoable good, bool capBuyAtRequest)
     {
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
         long share = goal.UnitShare;
+        bool oneTrip = (handed && share > 0) || goal.SelfChosen;
         long held = 0;
         if (ship.TryGetDataBlob<CargoStorageDB>(out var store))
             held = HeldUnits(store, good);
 
-        if (handed && share > 0 && held == 0 && goal.Message == ShareInFlight)
-            return PlanResult.Done("share delivered");
+        if (oneTrip && held == 0 && goal.Message == ShareInFlight)
+            return PlanResult.Done(ShareDelivered);
 
         if (!MarketBook.TryGet(source, cargoId, out var sell) || !MarketBook.TryGet(dest, cargoId, out var buy))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : ListingGone();
 
-        if (handed && held == 0 && (sell.SellQuantity <= 0 || buy.BuyQuantity <= 0))
-            return PlanResult.Done("share closed");
+        if ((handed || goal.SelfChosen) && held == 0 && (sell.SellQuantity <= 0 || buy.BuyQuantity <= 0))
+            return handed ? PlanResult.Done("share closed") : ListingGone();
         if (handed && held > 0 && buy.BuyQuantity <= 0)
             return PlanResult.Done("share closed");
 
         var leg = NextLeg(ship, source, dest, cargoId, good, capBuyAtRequest, handed ? share : 0, goal);
-        if (handed && share > 0 && held > 0 && leg.Status == GoalStatus.Active)
+        if (oneTrip && held > 0 && leg.Status == GoalStatus.Active)
             return leg.WithMessage(ShareInFlight);
         return leg;
     }
@@ -132,7 +157,7 @@ static class MarketRun
         if (PackedCargo.In(store, good) is { } packed && store.GetUnitsStored(packed, includeEscro: false) is > 0 and var packs)
         {
             if (!MarketBook.TryGet(dest, cargoId, out var buyPacked))
-                return PlanResult.Fail("listing gone");
+                return ListingGone();
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket,
                 Math.Min(packs * packed.UnitsPerPack, buyPacked.BuyQuantity), goal, packedInDropPods: true);
         }
@@ -141,12 +166,12 @@ static class MarketRun
         if (held > 0)
         {
             if (!MarketBook.TryGet(dest, cargoId, out var buyHeld))
-                return PlanResult.Fail("listing gone");
+                return ListingGone();
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket, Math.Min(held, buyHeld.BuyQuantity), goal);
         }
 
         if (!MarketBook.TryGet(source, cargoId, out var sell) || !MarketBook.TryGet(dest, cargoId, out var buy))
-            return PlanResult.Fail("listing gone");
+            return ListingGone();
 
         bool pack = PacksForTrip(ship, dest, good);
         long free = store.GetFreeUnitSpace(good);
@@ -185,8 +210,10 @@ static class MarketRun
             return PlanResult.Continue(moves);
         }
 
+        if (MoveRefuelStop.TryPlan(ship, market, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, market, out var actions, out var reason, goal) || actions.Count == 0)
-            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);
     }
 

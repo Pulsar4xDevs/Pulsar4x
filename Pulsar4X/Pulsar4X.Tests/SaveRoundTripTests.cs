@@ -189,7 +189,9 @@ public class SaveRoundTripTests
             Weight = 0.8f,
             PlayerCancelled = true,
         };
-        fleet.SetDataBlob(new GoalsDB { ActiveGoal = goal, GivenGoal = goal });
+        var savedGoals = new GoalsDB { ActiveGoal = goal, GivenGoal = goal };
+        var remembered = savedGoals.Remember(MemoryKind.RouteClosed, new DateTime(2100, 1, 1), 5, 9, "methalox");
+        fleet.SetDataBlob(savedGoals);
 
         string json = Game.Save(game);
         var loaded = Game.Load(json);
@@ -198,6 +200,10 @@ public class SaveRoundTripTests
         Assert.That(loadedSol.TryGetEntityById(fleet.Id, out var loadedFleet), Is.True);
         Assert.That(loadedFleet.TryGetDataBlob<GoalsDB>(out var goals), Is.True);
         Assert.That(goals!.ActiveGoal, Is.SameAs(goals.GivenGoal));
+        var entry = goals.Memory!.Find(MemoryKind.RouteClosed, 5, 9, "methalox")!;
+        Assert.That(entry.Strength, Is.EqualTo(remembered.Strength));
+        Assert.That(entry.At, Is.EqualTo(remembered.At));
+        Assert.That(entry.Times, Is.EqualTo(1));
         var back = goals.GivenGoal!;
         Assert.That(back.Id, Is.EqualTo(goal.Id));
         Assert.That(back.ParentGoalId, Is.EqualTo("parent-goal"));

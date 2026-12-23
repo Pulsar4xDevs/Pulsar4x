@@ -62,6 +62,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ClearMarketPolicyCommand)] = TranslateClearMarketPolicy,
                 [typeof(RunMarketCommand)] = TranslateRunMarket,
                 [typeof(SupplyLocalCommand)] = TranslateSupplyLocal,
+                [typeof(SetCaptainsInitiativeCommand)] = TranslateSetCaptainsInitiative,
                 [typeof(TradeCommand)] = TranslateTrade,
                 [typeof(FreighterCommand)] = TranslateFreighter,
                 [typeof(FleetTradeCommand)] = TranslateFleetTrade,
@@ -440,6 +441,34 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             return CommandResult.Ok(goal.Id);
+        }
+
+        /// <summary>
+        /// Turning it on also lets go of a cancelled order, so the ship looks for work again. Turning it off lets the job in hand finish.
+        /// </summary>
+        private CommandResult TranslateSetCaptainsInitiative(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetCaptainsInitiativeCommand)command;
+            if (!commanded.HasDataBlob<ShipInfoDB>())
+                return CommandResult.Reject("Captain's initiative is set on one ship.");
+            if (set.Enabled && RejectGoalWithoutCaptain(commanded) is { } rejected)
+                return rejected;
+
+            if (!commanded.TryGetDataBlob<GoalsDB>(out var goals))
+            {
+                if (!set.Enabled)
+                    return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+                goals = new GoalsDB();
+                commanded.SetDataBlob(goals);
+            }
+            goals.CaptainsInitiative = set.Enabled;
+            if (set.Enabled && goals.ActiveGoal is null or { Status: GoalStatus.Completed or GoalStatus.Failed })
+            {
+                if (goals.GivenGoal is { PlayerCancelled: true })
+                    goals.GivenGoal = null;
+                AgentProcessor.RunAgentNow(commanded);
+            }
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateTrade(Entity faction, Entity commanded, GameCommand command)

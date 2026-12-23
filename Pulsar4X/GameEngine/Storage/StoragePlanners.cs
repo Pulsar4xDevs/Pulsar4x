@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
@@ -29,10 +30,36 @@ public class RefuelShipPlanner : IGoalPlanner
         return PlanResult.Fail("Non supported entity");
     }
 
+    /// <summary>
+    /// The easiest of our own depots and tankers that can fill the tank. A ship with more than half a tank tops up only
+    /// where it already is: it is not worth a trip.
+    /// </summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        if (!FuelSituation.TryGetFuelMass(unit, out var fuel, out double stored, out double capacity) || !(capacity > 0)
+            || stored / capacity >= MoveRefuelStop.FullEnough)
+            return false;
+
+        bool found = false;
+        foreach (var depot in MoveRefuelStop.Sources(unit, fuel, unit.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel), null, markets: false, tanker: true))
+        {
+            if (!OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = depot.Entity.Id }, at, out var here))
+                continue;
+            if (stored / capacity > 0.5 && (here.Hours > 0 || here.FuelShare > 0))
+                continue;
+            if (found && OwnWork.Convenience(here) <= OwnWork.Convenience(offer))
+                continue;
+            offer = here;
+            found = true;
+        }
+        return found;
+    }
+
     public PlanResult PlanActions(Entity ship, Goal goal)
     {
         if (!FuelSituation.TryGetFuelMass(ship, out var fuel, out _, out _))
-            return PlanResult.Fail("ship has no newton fuel system / cargo for fuel");
+            return PlanResult.Fail("ship has no newton fuel system / cargo for fuel", FailCause.Unit);
 
         // Resolve source: explicit goal target, else fleet tanker from Observe.
         var snap = FuelSituation.Observe(ship, goal.TargetEntityID > 0 ? goal.TargetEntityID : null);
@@ -47,7 +74,7 @@ public class RefuelShipPlanner : IGoalPlanner
         // A tank full of some other good has no stored fuel and no free mass.
         // That is not a full tank of this fuel.
         if (snap.MassStored <= 0 && snap.MassCapacity <= 0)
-            return PlanResult.Fail("no room in the tank for " + (snap.FuelType?.Name ?? "fuel"));
+            return PlanResult.Fail("no room in the tank for " + (snap.FuelType?.Name ?? "fuel"), FailCause.Unit);
 
         // Already full enough — nothing to do.
         if (snap.Fraction >= 0.98f)
@@ -71,7 +98,7 @@ public class RefuelShipPlanner : IGoalPlanner
 
         // 1. Get alongside the source (empty if already there).
         if (!MovePlanner.TryBuildMoveActions(ship, source, out var moveActions, out var moveReason, goal))
-            return PlanResult.Fail(moveReason);
+            return PlanResult.Fail(moveReason, FailCause.Unreachable);
         plan.AddRange(moveActions);
 
         // Not alongside yet. The pair is built only once the ship is there. Building it now
@@ -81,6 +108,9 @@ public class RefuelShipPlanner : IGoalPlanner
         // builds the pair then.
         if (moveActions.Count > 0)
             return PlanResult.Continue(plan);
+
+        if (source.GetDataBlob<CargoStorageDB>().GetUnitsStored(fuel, false) <= 0)
+            return PlanResult.Fail("no " + fuel.Name + " left at " + source.GetName(ship.FactionOwnerID), FailCause.Dry);
 
         // 2. Transfer: receiver is primary. Secondary must also run on the supplier;
         //    agent only enqueues on the planning unit, so submit secondary here.

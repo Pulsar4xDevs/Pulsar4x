@@ -807,6 +807,15 @@ namespace Pulsar4X.Client
             if (!manual && TakesReach(selectedIssueOrderType))
                 DisplayReach();
 
+            if (orderShip != null && !orderShip.Automated)
+            {
+                bool initiative = orderShip.CaptainsInitiative;
+                if (ImGui.Checkbox("Captain's initiative###initiative-" + orderShip.Id, ref initiative))
+                    SubmitFleetCommand(new SetCaptainsInitiativeCommand(orderShip.Id, initiative));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("When idle, the captain picks the ship's next job: haul, trade, passengers, survey nearby or refuel.\nAny order you give replaces it.");
+            }
+
             if (orderShip != null)
             {
                 ImGui.SeparatorText("Plotted moves");
@@ -4699,7 +4708,7 @@ namespace Pulsar4X.Client
                 now.Length == 0 ? Kit.Faint : colour, Kit.SmallPx + 1);
             ImGui.Dummy(new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), ImGui.GetTextLineHeight()));
             if (goal != null && ImGui.IsItemHovered())
-                PlainText.Tooltip(goal.Message.Length > 0 ? $"{goal.Status}: {goal.Message}" : goal.Status);
+                PlainText.Tooltip(GoalTip(goal) is { Length: > 0 } tip ? $"{goal.Status}: {tip}" : goal.Status);
             ImGui.TableNextColumn();
             int queued = orders.Count(o => !o.IsFinished);
             if (queued > 0)

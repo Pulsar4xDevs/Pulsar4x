@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Datablobs;
@@ -49,12 +50,26 @@ namespace Pulsar4X.Factions.Ai
 
         const double MetresPerAU = 1.495978707e11;
 
-        public double Urgency(FactionAiContext ctx)
+        /// <summary>The belt is never worked out.</summary>
+        public double Urgency(FactionAiContext ctx) => 1;
+
+        public double Readiness(FactionAiContext ctx)
         {
             var miners = Miners(ctx).ToList();
             if (miners.Count == 0)
-                return 0.6;
-            return miners.Any(FactionAiTools.IsIdle) ? 1 : 0;
+                return ExplorePlanner.OrderReadiness(ctx, AiShipRole.BeltMiner);
+            var idle = miners.Where(FactionAiTools.IsIdle).ToList();
+            if (idle.Count == 0)
+                return FactionAiSettings.InTheWay;
+            return idle.Any(ship => HasWork(ctx, ship)) ? FactionAiSettings.CanFinish : FactionAiSettings.NothingYet;
+        }
+
+        /// <summary>An idle miner has somewhere to go: an odd rock to look at, or the next belt body once its stint is over.</summary>
+        static bool HasWork(FactionAiContext ctx, Entity ship)
+        {
+            bool warp = ship.HasDataBlob<WarpAbilityDB>();
+            return (warp && !ctx.Db.CoolingDown("stint:" + ship.Id, ctx.Now))
+                || (ship.Manager is StarSystem system && OddRock(ctx, system, early: !warp) != null);
         }
 
         /// <summary>The faction's captained belt miners.</summary>
@@ -126,8 +141,9 @@ namespace Pulsar4X.Factions.Ai
                 if (ctx.Db.CoolingDown("stint:" + ship.Id, ctx.Now))
                     continue;
                 var body = BeltBodies(system)
-                    .Where(b => !targeted.Contains(b.Id) && !ctx.Db.CoolingDown("prospected:" + b.Id, ctx.Now))
-                    .OrderBy(b => AiGeography.Distance(ship, b))
+                    .Where(b => !targeted.Contains(b.Id) && !ctx.Db.CoolingDown("prospected:" + b.Id, ctx.Now)
+                                && !GoalMemory.Avoids(ship, b.Id, ctx.Now))
+                    .OrderBy(b => AiGeography.Distance(ship, b) / FactionMemory.Appeal(ctx, b))
                     .ThenBy(b => b.Id)
                     .FirstOrDefault();
                 if (body == null)

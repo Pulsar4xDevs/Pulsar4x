@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -35,6 +36,13 @@ interface IGoalPlanner
     /// </summary>
     void Cancel(Entity unit, Goal goal, DateTime at, CancelTiming timing)
         => GoalCancel.Apply(unit, goal, at, timing);
+
+    /// <summary>The best job of this type this unit could start now, or false. Only a ship choosing its own work asks.</summary>
+    bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        return false;
+    }
 }
 
 /// <summary>
@@ -56,24 +64,12 @@ public readonly struct PlanResult
     public IReadOnlyList<(Entity Sub, Goal Goal)> SubGoals { get; init; }
     /// <summary>Set when this plan commits a trade or freight pair. Null leaves the goal's route alone.</summary>
     public PlannedRoute? Route { get; init; }
+    /// <summary>Why it failed, beside the message.</summary>
+    public FailCause Cause { get; init; }
 
-    public PlanResult WithRoute(PlannedRoute route) => new()
-    {
-        Status = Status,
-        Message = Message,
-        Actions = Actions,
-        SubGoals = SubGoals,
-        Route = route,
-    };
+    public PlanResult WithRoute(PlannedRoute route) => this with { Route = route };
 
-    public PlanResult WithMessage(string message) => new()
-    {
-        Status = Status,
-        Message = message,
-        Actions = Actions,
-        SubGoals = SubGoals,
-        Route = Route,
-    };
+    public PlanResult WithMessage(string message) => this with { Message = message };
 
     public static PlanResult Continue(params EntityAction[] actions) => new()
     {
@@ -106,10 +102,11 @@ public readonly struct PlanResult
         SubGoals = Array.Empty<(Entity, Goal)>(),
     };
 
-    public static PlanResult Fail(string message) => new()
+    public static PlanResult Fail(string message, FailCause cause = FailCause.Other) => new()
     {
         Status = GoalStatus.Failed,
         Message = message,
+        Cause = cause,
         Actions = Array.Empty<EntityAction>(),
         SubGoals = Array.Empty<(Entity, Goal)>(),
     };
@@ -159,7 +156,24 @@ public class AgentProcessor : IInstanceProcessor
 
         Goal? goal = goalsDB.ActiveGoal;
         bool idle = goal == null || goal.Status is GoalStatus.Completed or GoalStatus.Failed;
-        if (idle)
+        bool isFleet = managedEntity.HasDataBlob<FleetDB>();
+        bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
+        if (idle && isShip)
+        {
+            bool mayChoose = OwnWork.MayChoose(managedEntity, goalsDB);
+            var own = mayChoose ? OwnWork.Choose(managedEntity, goalsDB, atDateTime) : null;
+            if (own == null)
+            {
+                if (mayChoose && CaptainReports.Reports(managedEntity) && OwnWork.OnlyMemoryHoldsBack(managedEntity, goalsDB, atDateTime))
+                    CommsBriefings.NothingLeft(managedEntity, atDateTime);
+                if (goalsDB.CaptainsInitiative && goalsDB.GivenGoal is not { PlayerCancelled: true })
+                    ScheduleAgent(agentHost, atDateTime + OwnWork.IdleLook);
+                return;
+            }
+            TakeUp(managedEntity, goalsDB, own, atDateTime);
+            goal = own;
+        }
+        else if (idle)
         {
             // A player order stays, including one that already finished.
             if (goalsDB.GivenGoal != null)
@@ -169,10 +183,9 @@ public class AgentProcessor : IInstanceProcessor
             if (picked == null)
                 return;
 
-            // AssignGoal would re-enter RunAgentNow and defer the plan. This wake keeps the goal.
-            goal = new Goal(picked.Type);
-            goalsDB.GivenGoal = goal;
-            goalsDB.ActiveGoal = goal;
+            goal = new Goal(picked.Type) { Choice = picked.Choice };
+            goal.Choice.Job = ShipLogBook.Phrase(managedEntity, goal);
+            TakeUp(managedEntity, goalsDB, goal, atDateTime);
         }
 
         if (goal.PlayerCancelled)
@@ -181,8 +194,12 @@ public class AgentProcessor : IInstanceProcessor
             return;
         }
 
-        bool isFleet = managedEntity.HasDataBlob<FleetDB>();
-        bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
+        if (goal.SelfChosen && OwnWork.Better(managedEntity, goalsDB, goal, atDateTime) is { } better)
+        {
+            Replace(managedEntity, goal, atDateTime, "left for a better job");
+            TakeUp(managedEntity, goalsDB, better, atDateTime);
+            goal = better;
+        }
 
         switch (goal.Status)
         {
@@ -250,10 +267,14 @@ public class AgentProcessor : IInstanceProcessor
                     bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
                         or GoalType.FleetDeliverShipment or GoalType.FleetPassengers;
                     var mine = SubGoalsOf(managedEntity, goal);
+                    // A body one ship could not survey does not end the order: the planner tries the others and
+                    // says what it skipped. A ship that cannot survey at all still does.
+                    bool Fatal(Goal child) => child.Status == GoalStatus.Failed
+                        && (goal.Type != GoalType.ServeyBodies || child.FailCause == FailCause.Unit);
                     if (!standing && mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
                         goal.Status = GoalStatus.Completed;
-                    else if (!standing && mine.Any(g => g.Status == GoalStatus.Failed))
-                        Fail(goal, "a subordinate's goal failed");
+                    else if (!standing && mine.Any(Fatal))
+                        Fail(goal, "a subordinate's goal failed", FailCause.Unit);
                     else
                         ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                     break;
@@ -383,12 +404,38 @@ public class AgentProcessor : IInstanceProcessor
         }
 
         if (goal.Status is GoalStatus.Completed or GoalStatus.Failed)
+        {
             ShipLogBook.NoteOutcome(managedEntity, goal, atDateTime);
+            GoalMemory.NoteOutcome(managedEntity, goal, atDateTime);
+            // Nothing else wakes a ship whose work is over. A captain with initiative looks for the next job.
+            if (isShip && goalsDB.CaptainsInitiative)
+                ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+        }
 
         if (goal.Status == GoalStatus.Completed)
             CommanderSkills.GrantForCompleted(managedEntity, goal);
     }
-    
+
+    /// <summary>
+    /// The unit starts a job it chose itself. AssignGoal would re-enter RunAgentNow and defer the plan; this wake keeps it.
+    /// The log names the choice when it is not the same job again.
+    /// </summary>
+    static void TakeUp(Entity unit, GoalsDB goals, Goal goal, DateTime at)
+    {
+        string before = goals.GivenGoal?.Choice?.Job ?? "";
+        goals.GivenGoal = goal;
+        goals.ActiveGoal = goal;
+        if (goal.Choice!.Job != before)
+            ShipLogBook.Append(unit, at, ShipLogKind.Own, goal.Choice.Sentence());
+    }
+
+    /// <summary>The planner's best job of this type for the ship. False when there is no planner or no job.</summary>
+    internal static bool TryOffer(GoalType type, Entity ship, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        return _planners.TryGetValue(type, out var planner) && planner.TryOffer(ship, at, out offer);
+    }
+
     // -----------------------------------------------------------------
     // helpers
     // -----------------------------------------------------------------
@@ -452,13 +499,14 @@ public class AgentProcessor : IInstanceProcessor
         // A new player order replaces the ship's old one. Without this the old goal's
         // line kept its goal id after the goal was overwritten: nothing removed it once
         // it finished, and the new goal planned from where the ship was before that line.
+        // A fleet's share does the same to work the captain chose.
         var previous = goals.ActiveGoal;
-        if (when == null
+        if ((when == null || previous is { SelfChosen: true })
             && previous != null
             && !ReferenceEquals(previous, goal)
             && unit.HasDataBlob<ShipInfoDB>()
             && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
-            Replace(unit, previous, unit.StarSysDateTime);
+            Replace(unit, previous, unit.StarSysDateTime, "replaced by a new order");
 
         // Ordered intent + current work. Interrupt later can change Active only.
         goals.GivenGoal = goal;
@@ -493,13 +541,13 @@ public class AgentProcessor : IInstanceProcessor
     /// the rest is dropped. What is left keeps the old goal id. The action queue removes it
     /// when it finishes and wakes the agent, which then plans the new goal.
     /// </summary>
-    static void Replace(Entity ship, Goal previous, DateTime at)
+    static void Replace(Entity ship, Goal previous, DateTime at, string why)
     {
         if (_planners.TryGetValue(previous.Type, out var planner))
             planner.Cancel(ship, previous, at, CancelTiming.WhenConvenient);
         else
             GoalCancel.Apply(ship, previous, at, CancelTiming.WhenConvenient);
-        Fail(previous, "replaced by a new order");
+        Fail(previous, why);
         ShipLogBook.NoteOutcome(ship, previous, at);
     }
 
@@ -620,10 +668,11 @@ public class AgentProcessor : IInstanceProcessor
         return "an action failed";
     }
 
-    static void Fail(Goal goal, string message)
+    static void Fail(Goal goal, string message, FailCause cause = FailCause.Other)
     {
         goal.Status = GoalStatus.Failed;
         goal.Message = message;
+        goal.FailCause = cause;
     }
 
     /// <summary>
@@ -645,6 +694,7 @@ public class AgentProcessor : IInstanceProcessor
     {
         if (!string.IsNullOrEmpty(plan.Message))
             goal.Message = plan.Message;
+        goal.FailCause = plan.Cause;
         if (plan.Route != null)
         {
             goal.CargoId = plan.Route.CargoId;
@@ -782,9 +832,7 @@ public class AgentProcessor : IInstanceProcessor
     }
 
     // ===================================================================
-    // Weighting helpers (kept from the utility-AI sketch; not yet used by the
-    // concrete MoveTo path — they drive autonomous goal *selection*, which is
-    // the next layer to wire in).
+    // Which task types this unit can do at all, for GoalWeighting.
     // ===================================================================
 
     public static void PruneImpossibleGoals(GoalsDB goalsDB, Entity entity)
@@ -824,53 +872,6 @@ public class AgentProcessor : IInstanceProcessor
             if (!canDo)
                 goalsDB.CapabilityModifiers[type] = -1f;
         }
-    }
-
-    public static void RecalculateEffectiveGoals(GoalsDB goalsDB, AgentDB? agentDB)
-    {
-        goalsDB.EffectiveGoals.Clear();
-
-        foreach (var kvp in GoalsDB.BaseWeights)
-        {
-            GoalType type = kvp.Key;
-            float baseWeight = kvp.Value;
-
-            float multiplier = 1.0f;
-
-            // Capability layer (pruning)
-            multiplier *= GetModifier(goalsDB.CapabilityModifiers, type);
-
-            // Personality layer
-            if (agentDB != null)
-                multiplier *= GetPersonalityMultiplier(agentDB, type);
-
-            // Orders from superior
-            multiplier *= GetModifier(goalsDB.OrdersModifiers, type);
-
-            float finalWeight = baseWeight * multiplier;
-
-            goalsDB.EffectiveGoals[type] = new Goal(type)
-            {
-                Weight = finalWeight
-            };
-        }
-    }
-
-    private static float GetModifier(Dictionary<GoalType, float> modifiers, GoalType type)
-    {
-        return modifiers.TryGetValue(type, out var value) ? value : 1.0f;
-    }
-
-    private static float GetPersonalityMultiplier(AgentDB agent, GoalType type)
-    {
-        return type switch
-        {
-            GoalType.StayAlive or GoalType.DontRunOutOfFuel => 1.0f * agent.Caution,
-            GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ScanAnomalies => 1.0f * agent.Curiosity,
-            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers => 1.0f * agent.Greed,
-            GoalType.Attack or GoalType.Patrol or GoalType.Scout => 1.0f * agent.Aggression,
-            _ => 1.0f
-        };
     }
 
     // Example commander assignment
