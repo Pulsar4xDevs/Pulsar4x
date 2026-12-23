@@ -433,6 +433,15 @@ fails the same on the DamageSim3D plugin before this job (engine 6e75361) and af
 Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
 
 
+### Splinters from thin sheet hurt light vehicles too much in DamageSim3D
+
+2026-12-24, job ground-combat-slice1. In a body at least 1 m wide and high DamageSim3D gives every splinter at least 1 hit point of
+damage, however weak (`BallisticSolver3D.HarmShare` scales it only for smaller bodies). A 5.56 mm bullet through 1 mm of canvas did
+14.8 to a gun wheel behind it: 2.8 of its own and 12 splinters of 1. Wheels, axles and ammunition got hit points to match
+(`groundCombat.json`), but crews behind thin sheet are still hurt too often. Ships rely on the same rule, so the fix is for the
+DamageSim3D repo: scale splinters for ground units of any size. Not changed.
+
+
 ### "Destroy" in the cargo and installation right-click menus does nothing
 
 2026-12-17, UI inventory. `CargoStorageDBDisplay.cs:110` and `ComponentInstancesDBDisplay.cs:67` draw a red "Destroy" menu item with an
