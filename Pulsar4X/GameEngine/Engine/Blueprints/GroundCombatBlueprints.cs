@@ -130,8 +130,8 @@ namespace Pulsar4X.Blueprints
         public GroundComponentKind Kind { get; set; }
         public double MassKg { get; set; }
         /// <summary>
-        /// For a part placed in a bay: hit points in DamageSim3D's scale. A 75 mm shell does about 80. A rifle round does about 3, and up to
-        /// 15 with the splinters it tears from thin sheet: in anything over 1 m wide and high every splinter does at least 1.
+        /// For a part placed in a bay: hit points in DamageSim3D's scale. A 75 mm shell does about 80. A rifle round does about 3, and about
+        /// 4 with the splinters it tears from thin sheet.
         /// </summary>
         public double HitPoints { get; set; }
         /// <summary>For a part placed in a bay: along, across and up, metres.</summary>
@@ -174,6 +174,13 @@ namespace Pulsar4X.Blueprints
         public int ShotsPerCell { get; set; }
         /// <summary>A cell stops after this many shots when none of them did anything.</summary>
         public int EarlyStopShots { get; set; }
+        /// <summary>
+        /// A table's shots come from up to this many degrees either side of straight ahead, abeam or behind, evenly spread, so slopes and
+        /// slanting hits count.
+        /// </summary>
+        public double ShotBearingSpreadDeg { get; set; }
+        /// <summary>And from up to this many degrees above and below level.</summary>
+        public double ShotElevationSpreadDeg { get; set; }
         /// <summary>Fastest first; the last starts at 0.</summary>
         public List<SpeedBandBlueprint> SpeedBands { get; set; } = new();
 

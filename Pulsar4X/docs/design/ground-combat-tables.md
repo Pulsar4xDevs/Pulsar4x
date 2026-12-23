@@ -50,14 +50,21 @@ The five first pieces are `rifle-soldier`, `rifle-soldier-armoured`, `tank`, `an
 ## Tables
 
 One table holds one round against one design: front, front hull-down, side and rear, each at three impact speeds, so 12 cells. A cell
-fires 200 shots, or stops at 50 when none did anything. Aim points are spread evenly over what can be seen from that side.
+fires 200 shots, or stops at 50 when none did anything.
+
+**Angles.** The shots of a cell come from up to 30° either side of straight ahead, abeam or behind, and up to 5° above and below level,
+evenly spread (`ShotBearingSpreadDeg`, `ShotElevationSpreadDeg`). For each direction the aim points are spread over the outline seen from
+there. So slopes and ricochets count, and a tank shot at from 30° off its front also shows its side, at a slant: the 75 mm gun at 735 m/s
+disables it with 7 % of hits from ahead, and with none when every shot is square on. The sequence is fixed, so a table stays repeatable.
+The flat Simple engine gets the bearings only.
 
 Part damage becomes flags in `GroundConditions` only: WeaponOut, MobilityOut, CrewHurt, Out, Catastrophic. A row counts the shots for each
 set of flags.
 
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
   every world.
-- **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later). Any other engine, or one that
+- **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
+  weak splinters that do little to vehicles). Any other engine, or one that
   fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
 - **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules, the engine with its version and options, and
   the sampler version. A changed material asks for a new table by itself.
@@ -66,10 +73,6 @@ set of flags.
 
 ## Known limits
 
-- Thin sheet on anything at least 1 m wide and high is too dangerous. DamageSim3D gives each splinter at least 1 hit point of damage there,
-  however weak it is; it scales weak splinters down only on people-sized bodies. A rifle bullet through 1 mm of canvas can do 15
-  instead of 3. Light vehicle parts have hit points to match, but crews behind thin sheet are hurt too often.
-- Shots come square on. There is no spread of bearings inside an aspect.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - Not built yet: the disk cache, the shot kept for a replay, roof hits (the rules hold a roof multiplier for Simple that nothing reads),
   and starting the sampling on a background thread.

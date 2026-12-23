@@ -24,7 +24,7 @@ namespace Pulsar4X.GroundCombat;
 public sealed class DuelTableSampler
 {
     /// <summary>Raise when a change to the sampling, the scenes or the classification changes tables without changing their data.</summary>
-    public const string Version = "1";
+    public const string Version = "2";
 
     static readonly (GroundAspect Aspect, GroundExposure Exposure)[] Views =
     {
@@ -111,11 +111,12 @@ public sealed class DuelTableSampler
         ulong seed = SeedTree.Hash(key);
         var rows = new List<DuelRow>();
         foreach (var (aspect, exposure) in Views)
+        {
+            var lines = GroundAim.Lines(target, aspect, exposure, _rules, _rules.ShotsPerCell, level: scene.Kind != SceneKind.GroundUnit);
             for (int band = 0; band < _rules.SpeedBands.Count; band++)
             {
                 double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
-                var shots = GroundAim.Points(target, aspect, exposure, _rules, _rules.ShotsPerCell)
-                    .Select((p, i) => Shot(round, target, scene.Kind, aspect, p, i, speed)).ToList();
+                var shots = lines.Select(l => Shot(round, target, scene.Kind, l, speed)).ToList();
                 ulong cell = SeedTree.Derive(seed, $"{aspect} {exposure}", band);
                 var counts = new int[GroundConditions.Combinations];
                 int fired = 0;
@@ -137,6 +138,7 @@ public sealed class DuelTableSampler
                 }
                 rows.Add(new DuelRow(aspect, exposure, band, speed, fired, counts));
             }
+        }
         return rows;
     }
 
@@ -160,81 +162,73 @@ public sealed class DuelTableSampler
 
     MaterialProfile MaterialOf(GroundRoundBlueprint round) => DamageMaterials.FromShape(new MaterialTable(_data).PartMatProfile(round.Material));
 
-    /// <summary>
-    /// A shot along the aspect's axis through an aim point (<see cref="GroundAim"/>). Side shots come from the left and right in turn.
-    /// In the Simple engine's level cut of a person, +X is where the chest points and the aim point's height is lost.
-    /// </summary>
-    static DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, SceneKind kind, GroundAspect aspect, Vec2d aim, int index, double speed)
+    /// <summary>A shot along a line of <see cref="GroundAim"/>. In the Simple engine's level cut of a person, +X is where the chest points and the height is lost.</summary>
+    static DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, SceneKind kind, GroundAimLine line, double speed)
     {
-        double side = index % 2 == 0 ? 1 : -1;
-        bool standing = target.IsPerson && kind == SceneKind.GroundUnit;
-        // Where the shot comes from, and the aim point, in the scene's frame.
-        var (from, at) = aspect switch
-        {
-            GroundAspect.Side when standing => (new Vec3d(0, side, 0), new Vec3d(aim.Y, 0, aim.X)),
-            GroundAspect.Side when target.IsPerson => (new Vec3d(0, side, 0), new Vec3d(aim.X, 0, 0)),
-            GroundAspect.Side => (new Vec3d(0, side, 0), new Vec3d(aim.X, 0, aim.Y)),
-            _ when standing => (new Vec3d(0, 0, aspect == GroundAspect.Front ? 1 : -1), new Vec3d(aim.Y, aim.X, 0)),
-            _ => (new Vec3d(aspect == GroundAspect.Front ? 1 : -1, 0, 0), new Vec3d(0, aim.X, target.IsPerson ? 0 : aim.Y)),
-        };
+        var (at, from) = line;
+        if (target.IsPerson && kind != SceneKind.GroundUnit)
+            (at, from) = (new Vec3d(at.Z, at.Y, 0), new Vec3d(from.Z, from.Y, 0));
         return new KineticHit(new ImpactGeometry(null, at + from * 20, -from), round.MassKg, from * -speed, round.Material, round.CalibreMm / 2000, round.UniqueID);
     }
 }
+
+/// <summary>A shot's line in the frame of <see cref="GroundTarget.Scene"/>: a point on it, and the unit vector to where it comes from.</summary>
+internal readonly record struct GroundAimLine(Vec3d Through, Vec3d From);
 
 /// <summary>Where shots land on a target as seen from one side.</summary>
 internal static class GroundAim
 {
     /// <summary>
-    /// <paramref name="count"/> points spread evenly over the outline seen from <paramref name="aspect"/>, (across, up) in metres: a
-    /// person's up is from the feet, a vehicle's from the hull's middle; seen from the side, across is a vehicle's length or a person's
-    /// depth. Hull-down keeps the top share of the height. The first n points are spread as evenly as all of them, so stopping early
-    /// is fair.
+    /// <paramref name="count"/> lines spread evenly over the bearings and elevations round <paramref name="aspect"/> (the rules'
+    /// spreads) and, for each direction, over the outline seen from there: a tank shot at from ahead and to one side also shows its
+    /// side, at a slant. Side shots come from the left and right in turn. Hull-down keeps the top share of the outline's height. The
+    /// first n lines are spread as evenly as all of them, so stopping early is fair.
     /// </summary>
-    public static List<Vec2d> Points(GroundTarget target, GroundAspect aspect, GroundExposure exposure, GroundCombatRulesBlueprint rules, int count)
+    /// <param name="level">No elevation, for the flat Simple engine.</param>
+    public static List<GroundAimLine> Lines(GroundTarget target, GroundAspect aspect, GroundExposure exposure, GroundCombatRulesBlueprint rules, int count, bool level)
     {
-        var stations = target.Scene.Hull!.Stations;
-        double halfAcross = stations.Max(s => aspect == GroundAspect.Side && target.IsPerson ? s.HalfHeightM : s.HalfWidthM);
-        double tall = stations.Max(s => s.HalfHeightM);
-        var (minX, maxX, minY, maxY) = target.IsPerson ? (-halfAcross, halfAcross, stations[0].XM, stations[^1].XM)
-            : aspect == GroundAspect.Side ? (stations[0].XM, stations[^1].XM, -tall, tall)
-            : (-halfAcross, halfAcross, -tall, tall);
-        if (exposure == GroundExposure.HullDown)
-            minY = maxY - (maxY - minY) * (target.IsPerson ? rules.HullDownShareOfPerson : rules.HullDownShareOfVehicle);
+        var (ahead, up) = target.IsPerson ? (new Vec3d(0, 0, 1), new Vec3d(1, 0, 0)) : (new Vec3d(1, 0, 0), new Vec3d(0, 0, 1));
+        var left = new Vec3d(0, 1, 0);
+        double shown = exposure == GroundExposure.Open ? 1 : target.IsPerson ? rules.HullDownShareOfPerson : rules.HullDownShareOfVehicle;
+        var rings = target.Scene.Hull!.Stations.Select(s => Corners.Select(c => new Vec3d(s.XM, c.Y * s.HalfWidthM, c.Z * s.HalfHeightM)).ToArray()).ToList();
 
-        bool OnOutline(Vec2d p)
+        // The R4 sequence: evenly spread in four dimensions, and any first part of it is too.
+        const double g = 1.16730397826141868;
+        static double Spread(int i, double step) => (0.5 + i / step) % 1;
+        var lines = new List<GroundAimLine>(count);
+        for (int i = 1; lines.Count < count; i++)
         {
-            if (target.IsPerson)
-                return Math.Abs(p.X) <= Between(stations, p.Y, s => aspect == GroundAspect.Side ? s.HalfHeightM : s.HalfWidthM);
-            if (aspect == GroundAspect.Side)
-                return Math.Abs(p.Y) <= Between(stations, p.X, s => s.HalfHeightM);
-            // End on: inside any station's section, a box with its corners cut from (1, 0.4) to (0.6, 1) of its half size.
-            return stations.Any(s =>
-            {
-                double y = Math.Abs(p.X) / s.HalfWidthM, z = Math.Abs(p.Y) / s.HalfHeightM;
-                return y <= 1 && z <= 1 && (y - 0.6) / 0.4 + (z - 0.4) / 0.6 <= 1;
-            });
-        }
+            double middle = aspect switch { GroundAspect.Front => 0, GroundAspect.Rear => 180, _ => lines.Count % 2 == 0 ? 90 : -90 };
+            double bearing = (middle + (2 * Spread(i, g * g * g) - 1) * rules.ShotBearingSpreadDeg) * Math.PI / 180;
+            double elevation = level ? 0 : (2 * Spread(i, g * g * g * g) - 1) * rules.ShotElevationSpreadDeg * Math.PI / 180;
+            var flat = ahead * Math.Cos(bearing) + left * Math.Sin(bearing);
+            var from = flat * Math.Cos(elevation) + up * Math.Sin(elevation);
+            // The plane the shooter sees: across, and up leaning away from him by the elevation.
+            var across = ahead * -Math.Sin(bearing) + left * Math.Cos(bearing);
+            var upright = up * Math.Cos(elevation) - flat * Math.Sin(elevation);
 
-        // The R2 sequence: evenly spread, and any first part of it is too.
-        const double g = 1.32471795724474602596;
-        var points = new List<Vec2d>(count);
-        for (int i = 1; points.Count < count; i++)
-        {
-            var p = new Vec2d(minX + (maxX - minX) * ((0.5 + i / g) % 1), minY + (maxY - minY) * ((0.5 + i / (g * g)) % 1));
-            if (OnOutline(p))
-                points.Add(p);
+            var seen = rings.Select(ring => ring.Select(p => new Vec2d(p.Dot(across), p.Dot(upright))).ToArray()).ToList();
+            double minX = seen.Min(r => r.Min(p => p.X)), maxX = seen.Max(r => r.Max(p => p.X));
+            double minY = seen.Min(r => r.Min(p => p.Y)), maxY = seen.Max(r => r.Max(p => p.Y));
+            minY = maxY - (maxY - minY) * shown;
+            var at = new Vec2d(minX + (maxX - minX) * Spread(i, g), minY + (maxY - minY) * Spread(i, g * g));
+            // The outline is that of the hull's stretches between stations, each convex.
+            if (Enumerable.Range(1, seen.Count - 1).Any(s => InHullOf(seen[s - 1].Concat(seen[s]), at)))
+                lines.Add(new GroundAimLine(across * at.X + upright * at.Y, from));
         }
-        return points;
+        return lines;
     }
 
-    static double Between(IReadOnlyList<HullStation> stations, double x, Func<HullStation, double> size)
+    /// <summary>A section of the hull: a box with its corners cut from (1, 0.4) to (0.6, 1) of its half size.</summary>
+    static readonly (double Y, double Z)[] Corners = { (1, 0.4), (0.6, 1), (-0.6, 1), (-1, 0.4), (-1, -0.4), (-0.6, -1), (0.6, -1), (1, -0.4) };
+
+    /// <summary>True when <paramref name="p"/> is inside the convex hull of <paramref name="points"/>: they leave no open half circle round it.</summary>
+    static bool InHullOf(IEnumerable<Vec2d> points, Vec2d p)
     {
-        for (int i = 1; i < stations.Count; i++)
-            if (x <= stations[i].XM)
-            {
-                var (a, b) = (stations[i - 1], stations[i]);
-                return size(a) + (x - a.XM) / (b.XM - a.XM) * (size(b) - size(a));
-            }
-        return 0;
+        var angles = points.Select(q => Math.Atan2(q.Y - p.Y, q.X - p.X)).OrderBy(a => a).ToList();
+        double widest = angles[0] + 2 * Math.PI - angles[^1];
+        for (int i = 1; i < angles.Count; i++)
+            widest = Math.Max(widest, angles[i] - angles[i - 1]);
+        return widest <= Math.PI;
     }
 }

@@ -5,6 +5,8 @@
       "UniqueID": "ground-combat-rules",
       "ShotsPerCell": 200,
       "EarlyStopShots": 50,
+      "ShotBearingSpreadDeg": 30,
+      "ShotElevationSpreadDeg": 5,
       "SpeedBands": [
         { "FromShare": 0.85, "SampledShare": 0.93 },
         { "FromShare": 0.6, "SampledShare": 0.72 },
@@ -236,7 +238,7 @@
       "Name": "75 mm shell box",
       "Kind": "Ammunition",
       "MassKg": 60,
-      "HitPoints": 60,
+      "HitPoints": 20,
       "SizeM": [0.75, 0.4, 0.3],
       "Material": "steel"
     }
@@ -286,7 +288,7 @@
       "Name": "Gun wheel",
       "Kind": "RunningGear",
       "MassKg": 90,
-      "HitPoints": 60,
+      "HitPoints": 20,
       "SizeM": [0.6, 0.2, 0.6],
       "Material": "steel"
     }
@@ -336,7 +338,7 @@
       "Name": "Axle and wheels",
       "Kind": "RunningGear",
       "MassKg": 400,
-      "HitPoints": 70,
+      "HitPoints": 25,
       "SizeM": [0.9, 1.4, 0.4],
       "Material": "steel"
     }
@@ -348,7 +350,7 @@
       "Name": "Ammunition crate",
       "Kind": "Ammunition",
       "MassKg": 400,
-      "HitPoints": 60,
+      "HitPoints": 20,
       "SizeM": [1.0, 0.8, 0.7],
       "Material": "steel"
     }

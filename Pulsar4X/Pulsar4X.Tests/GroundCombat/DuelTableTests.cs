@@ -158,6 +158,65 @@ public class DuelTableTests
         Assert.That(tables[("anti-tank-gun", "supply-truck")].Rows.Any(r => r.ShareWithAny(GroundCondition.Catastrophic) > 0), Is.True, "its load goes off");
     }
 
+    [Test]
+    public void ShotsComeFromASpreadOfAngles_RoundEachAspect_SoSomeFromAheadMeetTheSide()
+    {
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        foreach (string id in new[] { "tank", "rifle-soldier" })
+        {
+            var target = GroundSceneBuilder.Build(_data.GroundDesigns[id], _data);
+            var (ahead, up) = target.IsPerson ? (new Vec3d(0, 0, 1), new Vec3d(1, 0, 0)) : (new Vec3d(1, 0, 0), new Vec3d(0, 0, 1));
+            foreach (var (aspect, middle) in new[] { (GroundAspect.Front, 0.0), (GroundAspect.Side, 90), (GroundAspect.Rear, 180) })
+            {
+                var from = GroundAim.Lines(target, aspect, GroundExposure.Open, rules, 200, level: false).Select(l => l.From).ToList();
+                double Deg(double cos) => Math.Acos(Math.Clamp(cos, -1, 1)) * 180 / Math.PI;
+                var elevations = from.Select(f => 90 - Deg(f.Dot(up))).ToList();
+                var bearings = from.Select(f => Deg((f - up * f.Dot(up)).Normalized().Dot(ahead))).ToList(); // 0..180, left and right alike
+                Assert.That(elevations, Is.All.InRange(-rules.ShotElevationSpreadDeg - 1e-6, rules.ShotElevationSpreadDeg + 1e-6));
+                Assert.That(elevations.Average(), Is.EqualTo(0).Within(0.5));
+                Assert.That(bearings.Select(b => Math.Abs(b - middle)), Is.All.LessThanOrEqualTo(rules.ShotBearingSpreadDeg + 1e-6));
+                Assert.That(bearings.Average(b => Math.Abs(b - middle)), Is.EqualTo(rules.ShotBearingSpreadDeg / 2).Within(2), "evenly spread");
+            }
+        }
+
+        NeedsGroundTargets(DamageSim3D);
+        double Disables() => Table("anti-tank-gun", "tank", DamageSim3D).Row(GroundAspect.Front, GroundExposure.Open, 1, rules).ShareWithAny(Disabled);
+        double spread = Disables();
+        rules.ShotBearingSpreadDeg = rules.ShotElevationSpreadDeg = 0;
+        double square = Disables();
+        TestContext.Out.WriteLine($"75 mm against a tank from ahead: {square:P1} disabled by square shots, {spread:P1} by spread ones");
+        Assert.That(square, Is.Zero, "the thick front stops them all");
+        Assert.That(spread, Is.InRange(0.02, 0.2), "a few come slantwise through the side");
+    }
+
+    /// <summary>
+    /// Behind canvas or a truck's sheet a rifle bullet does its own 2.8 hit points and a little, not one more for each splinter
+    /// (plugin 0.10.0 did up to 15). Ground units only: a ship's splinters still do at least 1 each.
+    /// </summary>
+    [Test]
+    public void ARifleBulletThroughThinSheet_DoesNotDoADozenSplintersWorthOfDamage()
+    {
+        NeedsGroundTargets(DamageSim3D);
+        if (new Version(_registry.Engines.Single(i => i.Id == DamageSim3D).Version) < new Version(0, 10, 1))
+            Assert.Ignore("Plugin 0.10.0 gives every splinter at least 1 hit point.");
+        var round = _data.GroundRounds["round-rifle"];
+        foreach (var (design, part) in new[] { ("anti-tank-gun", "gun-wheel"), ("supply-truck", "truck-axle") })
+        {
+            var scene = GroundSceneBuilder.Build(_data.GroundDesigns[design], _data).Scene;
+            scene = scene with { Materials = scene.Materials.Append(DamageMaterials.FromShape(new Ships.Shapes.MaterialTable(_data).PartMatProfile(round.Material))).ToList() };
+            var at = scene.Geometry3D!.Modules.First(m => m.SlotId == part + ".1").CenterM;
+            var shots = Enumerable.Range(0, 50).Select(i => (DamageEvent)new KineticHit(
+                new ImpactGeometry(null, new Vec3d(at.X - 0.2 + 0.008 * i, 20, at.Z), new Vec3d(0, -1, 0)), round.MassKg, new Vec3d(0, -round.MuzzleSpeedMs, 0),
+                round.Material, round.CalibreMm / 2000, round.UniqueID)).ToList();
+            var sampler = (IDamageSampler)_registry.Create(DamageSim3D, DamageEngineContext.Default);
+            var lost = sampler.Sample(scene, shots, 1, default).Shots.SelectMany(s => s.Components).Where(c => c.SlotId.StartsWith(part))
+                .Select(c => (1 - c.NewHealth) * _data.GroundComponents[part].HitPoints).ToList();
+            TestContext.Out.WriteLine($"{part}: mean {lost.Average():0.00}, most {lost.Max():0.00} hit points");
+            Assert.That(lost.Count, Is.GreaterThanOrEqualTo(50), "every bullet reached it");
+            Assert.That(lost.Max(), Is.LessThan(6));
+        }
+    }
+
     /// <summary>An engine from before contract 1.9.0 is never sent a person; one that fails on the scene gives way to Simple. Both say so.</summary>
     [Test]
     public void AnEngineWithoutGroundTargets_OrOneThatFails_GivesWayToSimple_AndTheTableSaysWhy()
