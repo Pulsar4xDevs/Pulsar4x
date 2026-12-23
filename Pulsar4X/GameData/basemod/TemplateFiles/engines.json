@@ -107,9 +107,9 @@
           "Name": "Exhaust Velocity",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
+          "DescriptionFormula": "'Specific Impulse in m/s: the thrust from each kg/s of fuel. Raised by Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "ExhaustVelocityLookup(PropertyValue('Fuel Type')) + TechData('tech-conventional-engine-exhaust-velocity')"
+          "PropertyFormula": "(ExhaustVelocityLookup(PropertyValue('Fuel Type')) + TechData('tech-conventional-engine-exhaust-velocity')) / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "Thrust",
@@ -132,7 +132,7 @@
           "Name": "Fuel Consumption",
           "Better": "Lower",
           "Units": "kg/s",
-          "DescriptionFormula": "'Fuel Consumption per second'",
+          "DescriptionFormula": "'Fuel Consumption per second at full thrust. Rocket Engine Fuel Consumption lowers it for the same thrust'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "[Mass] * 0.3 * TechData('tech-conventional-engine-fuel-consumption')"
         },

@@ -31,7 +31,7 @@ The model lives in `GameData/basemod/TemplateFiles/engines.json` and `GameEngine
 Stock conventional engine, level-0 techs:
 
 - Exhaust velocity is the fuel's, from `materials.json`: RP-1 3510, methalox 3615, hydrolox 4462, NTP 7000 m/s. `tech-conventional-engine-exhaust-velocity` adds `level * 100`.
-- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`). Level 0 is the full burn.
+- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`), and exhaust velocity is divided by the same factor: the thrust stays and each kg of fuel gives more of it. Level 0 is the full burn. The SRB and Missile Liquid Engine do the same, and Spaceport and shuttle range divides by it too.
 - Solid-core NTR burn is `mass_kg * 0.017` kg/s. Fuel is NTP.
 - Volume is `max(1, mass / 150)` for a conventional engine.
 - The Merlin design (`default-design-merlin`) is 470 kg on RP-1. That is 141 kg/s and about 495 kN. The fuel flow is the real-engine neighborhood. Leave it.
