@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.GroundCombat;
+
+public enum GroupAction
+{
+    Hold,
+    Advance,
+    /// <summary>On the march round the enemy's side.</summary>
+    Flank,
+    DigIn,
+    Withdraw,
+    /// <summary>A truck on its way to a group that is short of ammunition, or handing it over.</summary>
+    Resupply,
+}
+
+/// <summary>How many members of one design are in one condition.</summary>
+public readonly record struct GroupMembers(string DesignId, GroundCondition Condition, int Count);
+
+/// <summary>A group between clashes, and at the start and end of one.</summary>
+/// <param name="Id">Its number in the battle, the same in every clash. Never an entity id: random draws are keyed by it.</param>
+/// <param name="FacingDeg">0 is +X (east), 90 is +Y (north). A dug-in group is dug in towards it.</param>
+/// <param name="DugIn">Level 0 to 3; the part after the point is work on the next level.</param>
+/// <param name="Ammo">Rounds left, by round id.</param>
+/// <param name="Withdrawn">It has given up the fight: on its way off the field, or gone from it.</param>
+public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec2d PositionM, double FacingDeg, IReadOnlyList<GroupMembers> Members,
+    double Suppression, double Cohesion, double DugIn, IReadOnlyDictionary<string, int> Ammo, GroupAction Action, bool Withdrawn = false)
+{
+    /// <summary>A fresh group at full strength with all its ammunition.</summary>
+    public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)
+        => new(id, group.UniqueID, companyId, at, facingDeg,
+            group.Members.OrderBy(m => m.Key, StringComparer.Ordinal).Select(m => new GroupMembers(m.Key, GroundCondition.NoEffect, m.Value)).ToList(),
+            0, 100, dugIn, runner.FullAmmo(group.Members), GroupAction.Hold);
+
+    /// <summary>Members with any of <paramref name="flags"/>.</summary>
+    public int CountWithAny(GroundCondition flags) => Members.Where(m => (m.Condition & flags) != 0).Sum(m => m.Count);
+}
+
+public enum ClashPlan
+{
+    /// <summary>Stay, dig in, and turn to what threatens.</summary>
+    Hold,
+    /// <summary>Everyone straight at the objective.</summary>
+    Frontal,
+    /// <summary>Guns and part of the infantry fire from the front; the vehicles and the rest go round one side and take the objective from behind.</summary>
+    PinAndFlank,
+}
+
+/// <param name="HomeM">Where its withdrawing groups leave the map.</param>
+/// <param name="Groups">All its groups, those that enter later included.</param>
+public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOnlyList<GroupState> Groups)
+{
+    /// <summary>The beat in which a group enters at its position, by group id; one that is not here is on the map from the start.</summary>
+    public IReadOnlyDictionary<int, int> EntersAtBeat { get; init; } = new Dictionary<int, int>();
+}
+
+/// <summary>Something from outside that comes down on the battlefield in a beat.</summary>
+public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What);
+
+/// <summary>
+/// What supports a side from outside, asked once at the start of each beat with the point that each side's spotters call for (null when
+/// they see nothing worth it). Slice 3 fills this from the battle's strike ledger. A landing is reported but does nothing yet.
+/// </summary>
+public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<Vec2d?> calledFor);
+
+/// <summary>Everything a clash depends on besides the mod data and the duel tables: the same setup gives the same clash.</summary>
+/// <param name="Sides">Two.</param>
+public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain Terrain, double AirDensityKgM3, Vec2d ObjectiveM, IReadOnlyList<ClashSide> Sides)
+{
+    public StrikeSource? Strikes { get; init; }
+}

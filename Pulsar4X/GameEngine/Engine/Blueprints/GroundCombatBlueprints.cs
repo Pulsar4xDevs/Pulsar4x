@@ -97,6 +97,8 @@ namespace Pulsar4X.Blueprints
         public double CalibreMm { get; set; }
         /// <summary>What flies, not the cartridge.</summary>
         public double MassKg { get; set; }
+        /// <summary>The whole cartridge, as a truck carries it.</summary>
+        public double CartridgeKg { get; set; }
         public double MuzzleSpeedMs { get; set; }
         public double DragCoefficient { get; set; }
         /// <summary>A particle material (PartMat) id.</summary>
@@ -144,6 +146,16 @@ namespace Pulsar4X.Blueprints
         public List<GroundLayerBlueprint> Layers { get; set; } = new();
         /// <summary>Gun only: the round it fires.</summary>
         public string Round { get; set; } = "";
+        /// <summary>Gun only: aimed rounds in one beat of a clash, from a group that is neither suppressed nor moving.</summary>
+        public double RoundsPerBeat { get; set; }
+        /// <summary>Gun only: nobody opens fire from further away.</summary>
+        public double RangeM { get; set; }
+        /// <summary>Gun only: spread of its shots in a fight (one sigma, thousandths of a radian), aiming errors included.</summary>
+        public double SpreadMrad { get; set; }
+        /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
+        public double SuppressionPerRound { get; set; }
+        /// <summary>Ammunition only: rounds for the design's gun. A crate of supplies has none and counts by its mass.</summary>
+        public int Rounds { get; set; }
     }
 
     /// <summary>
@@ -157,6 +169,151 @@ namespace Pulsar4X.Blueprints
         public string Species { get; set; } = "";
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
+    }
+
+    /// <summary>A group, the piece that moves in a clash: a section, a squad, a gun with its crew.</summary>
+    public class GroundGroupBlueprint : Blueprint
+    {
+        public string Name { get; set; } = "";
+        /// <summary>How many of each ground design.</summary>
+        public Dictionary<string, int> Members { get; set; } = new();
+    }
+
+    /// <summary>The numbers of a clash (<see cref="Pulsar4X.GroundCombat.ClashRunner"/>). Changing one does not make new duel tables.</summary>
+    public class GroundClashRulesBlueprint
+    {
+        // ----- time and ending -----
+        public int Beats { get; set; }
+        public double BeatMinutes { get; set; }
+        /// <summary>A group with less cohesion than this withdraws.</summary>
+        public double WithdrawBelowCohesion { get; set; }
+        /// <summary>An army withdraws when this share of its groups with guns have withdrawn or are lost. Supply columns do not count.</summary>
+        public double ArmyWithdrawsAtShare { get; set; }
+        /// <summary>An attacker has the objective with a group within this distance of it that can fight, and no defender there who can.</summary>
+        public double ObjectiveRadiusM { get; set; }
+
+        // ----- suppression, 0 to 100 -----
+        /// <summary>Multiplies every gun's suppression; 0 switches suppression off.</summary>
+        public double SuppressionScale { get; set; }
+        public double SuppressedAt { get; set; }
+        public double PinnedAt { get; set; }
+        public double SuppressionFallPerQuietBeat { get; set; }
+        public double SuppressedMoveShare { get; set; }
+        public double SuppressedFireShare { get; set; }
+        public double PinnedFireShare { get; set; }
+        /// <summary>What is left of a round's suppression at the gun's full range, falling evenly from 1 close by.</summary>
+        public double SuppressionShareAtRange { get; set; }
+        /// <summary>For groups of vehicles, against 1 for people.</summary>
+        public double VehicleSuppressionShare { get; set; }
+
+        // ----- cohesion, 0 to 100 -----
+        /// <summary>Cohesion lost when the whole group is lost; part of the group, part of this.</summary>
+        public double CohesionPerLoss { get; set; }
+        /// <summary>What a member counts for who was wounded, or lost a weapon or the power to move, against 1 for one who is out.</summary>
+        public double HurtLossShare { get; set; }
+        public double CohesionPerPinnedBeat { get; set; }
+        public double CohesionPerSuppressedBeat { get; set; }
+        public double CohesionPerQuietBeat { get; set; }
+
+        // ----- movement -----
+        public double PersonSpeedMs { get; set; }
+        /// <summary>In contact, over open country.</summary>
+        public double VehicleSpeedMs { get; set; }
+        /// <summary>A vehicle without an engine, pushed by its crew.</summary>
+        public double PushedSpeedMs { get; set; }
+        /// <summary>By kind of ground, on 1; 0 cannot be crossed.</summary>
+        public Dictionary<Pulsar4X.Api.Surfaces.SurfaceKind, double> GroundSpeed { get; set; } = new();
+        /// <summary>A climb of 1 in 1 divides the speed by 1 plus this; less steep, less.</summary>
+        public double ClimbSlowdown { get; set; }
+
+        // ----- digging in -----
+        /// <summary>Beats of holding still, not suppressed, for one level. Levels go to 3.</summary>
+        public double DigBeatsPerLevel { get; set; }
+        /// <summary>Digging takes twice as long where the regolith or soil is thinner than this.</summary>
+        public double DigDepthM { get; set; }
+        /// <summary>The arc in front in which digging in helps.</summary>
+        public double DugInArcDeg { get; set; }
+        /// <summary>By level, 0 to 3: how much can still be hit from the front, against the same group not dug in.</summary>
+        public List<double> DugInExposure { get; set; } = new();
+        /// <summary>By level, 0 to 3: how much of the suppression from the front counts.</summary>
+        public List<double> DugInSuppression { get; set; } = new();
+
+        // ----- being seen and hit -----
+        /// <summary>From how far a moving person in the open is always spotted within a few beats: the chance falls evenly to none there.</summary>
+        public double SpotRangeM { get; set; }
+        public double VehicleSpotShare { get; set; }
+        public double StillSpotShare { get; set; }
+        /// <summary>For a group that fired in the beat before.</summary>
+        public double FiringSpotShare { get; set; }
+        /// <summary>How much of a standing person can be hit while they cross open ground, in rushes.</summary>
+        public double MovingPersonExposure { get; set; }
+        /// <summary>And while they stay in one place, lying or kneeling.</summary>
+        public double StillPersonExposure { get; set; }
+        /// <summary>Further share when their group is pinned, heads down.</summary>
+        public double PinnedPersonExposure { get; set; }
+        /// <summary>
+        /// How far wrong shooters are (one sigma) about where in the smoke and grass each person of a group is. It adds to the gun's own
+        /// spread, so that even the best gun seldom picks off single people.
+        /// </summary>
+        public double PersonPlaceErrorM { get; set; }
+        public double VehiclePlaceErrorM { get; set; }
+        /// <summary>Fire of a group that moved this beat.</summary>
+        public double MovingFireShare { get; set; }
+        /// <summary>Only targets within this arc in front can be shot at.</summary>
+        public double FireArcDeg { get; set; }
+
+        // ----- the commander -----
+        /// <summary>From an enemy it can see this near, a group moves every second beat while the others fire.</summary>
+        public double ContactM { get; set; }
+        /// <summary>No group attacks to nearer than this at an enemy in sight who is not pinned.</summary>
+        public double StandOffM { get; set; }
+        /// <summary>A group this much nearer the objective than the average of its task waits.</summary>
+        public double WaitForOthersM { get; set; }
+        /// <summary>How near the enemy the infantry of the pinning force stops to fire.</summary>
+        public double PinFromM { get; set; }
+        /// <summary>And its vehicles and guns, which reach further.</summary>
+        public double VehiclePinFromM { get; set; }
+        /// <summary>Share of an attacker's infantry groups, and of those of its vehicles with an engine, that go round; the rest pins.</summary>
+        public double FlankShare { get; set; }
+        /// <summary>How far to one side of the objective the flank march goes.</summary>
+        public double FlankOutM { get; set; }
+        /// <summary>A defender turns to an enemy outside its arc that is nearer than this share of the distance to those in front.</summary>
+        public double TurnShare { get; set; }
+        /// <summary>Defenders who are not suppressed turn on an enemy known to come round their side this near.</summary>
+        public double ReactM { get; set; }
+        /// <summary>And leave their posts by up to this much to meet it.</summary>
+        public double ReserveM { get; set; }
+        /// <summary>A truck goes to a group with less than this share of its rounds left.</summary>
+        public double ResupplyBelow { get; set; }
+        public double ResupplyWithinM { get; set; }
+
+        // ----- the battlefield -----
+        public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>How a battlefield is laid out over the ground at its site.</summary>
+    public class BattleTerrainRulesBlueprint
+    {
+        public double LengthM { get; set; }
+        public double WidthM { get; set; }
+        public double CellM { get; set; }
+        /// <summary>Least and most, from the battle's seed.</summary>
+        public double[] RidgeHeightM { get; set; } = { 0, 0 };
+        /// <summary>From the crest to the steepest part of the slope.</summary>
+        public double[] RidgeHalfWidthM { get; set; } = { 0, 0 };
+        /// <summary>From the middle of the ridge to where it ends.</summary>
+        public double[] RidgeHalfLengthM { get; set; } = { 0, 0 };
+        /// <summary>Height of the small folds of the ground.</summary>
+        public double FoldM { get; set; }
+        public int CoverPatches { get; set; }
+        public double[] CoverRadiusM { get; set; } = { 0, 0 };
+        /// <summary>Share of a target that rocks, scrub or ruins in a cell hide, at the middle of a patch.</summary>
+        public double[] CoverShare { get; set; } = { 0, 0 };
+        /// <summary>Cover of at least this share also blocks the view over it, up to this height.</summary>
+        public double BlockingCoverShare { get; set; }
+        public double CoverHeightM { get; set; }
+        /// <summary>No cover on this much ground in front of the ridge and behind it, along the map.</summary>
+        public double OpenGroundM { get; set; }
     }
 
     /// <summary>Ground combat's tunable numbers. The game has no built-in values for them.</summary>
@@ -200,5 +357,8 @@ namespace Pulsar4X.Blueprints
         public double SimpleWreckEnergyOfVehicleJPerKg { get; set; }
         /// <summary>What a hit from above counts for against the same hit from the side, for the flat Simple engine. Kept for roof hits; nothing fires at roofs yet.</summary>
         public double SimpleRoofMultiplier { get; set; }
+
+        /// <summary>The clash's numbers. Not part of a duel table's key.</summary>
+        public GroundClashRulesBlueprint? Clash { get; set; }
     }
 }

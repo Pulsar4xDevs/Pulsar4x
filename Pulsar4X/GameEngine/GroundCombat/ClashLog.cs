@@ -1,0 +1,118 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Pulsar4X.Modding;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>A clash's report as text to read: what each group did, beat by beat, and what was left at the end.</summary>
+public static class ClashLog
+{
+    public static string Write(ClashReport report, ModDataStore data)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        var names = report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {data.GroundGroups[g.GroupDesignId].Name} {g.Id}"))).ToDictionary(g => g.Id, g => g.Name);
+        string Round(string id) => data.GroundRounds[id].Name;
+        var actions = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => g.Action);
+        var minds = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => (g.Suppression, Level: (int)g.DugIn));
+        var rules = data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!;
+        string State(double suppression) => suppression >= rules.PinnedAt ? "is pinned" : suppression >= rules.SuppressedAt ? "is suppressed" : "is steady again";
+
+        var text = new StringBuilder();
+        text.Append(culture, $"Clash {report.ClashIndex + 1}: {report.Sides[0].Name} against {report.Sides[1].Name}\n");
+        if (report.Coarse)
+            text.Append("Coarse results: the damage engine in use has no ground targets.\n");
+        foreach (var beat in report.Events.GroupBy(e => e.Beat))
+        {
+            var lines = new List<string>();
+            var hits = beat.OfType<MemberHit>().ToLookup(h => (h.ByGroupId, h.GroupId, h.RoundId));
+            foreach (var e in beat)
+                switch (e)
+                {
+                    case GroupEntered x:
+                        lines.Add($"{names[x.GroupId]} arrives.");
+                        break;
+                    case GroupActed x:
+                        lines.Add($"{names[x.GroupId]} " + x.Action switch
+                        {
+                            GroupAction.Advance => "advances.",
+                            GroupAction.Flank => "marches round the flank.",
+                            GroupAction.DigIn => "holds and digs in.",
+                            GroupAction.Withdraw => "falls back.",
+                            GroupAction.Resupply => "brings up supplies.",
+                            _ => actions[x.GroupId] is GroupAction.Advance or GroupAction.Flank ? "stops." : "holds.",
+                        });
+                        actions[x.GroupId] = x.Action;
+                        break;
+                    case GroupSpotted { Seen: true } x:
+                        lines.Add($"{names[x.GroupId]} is spotted.");
+                        break;
+                    case GroupFired x:
+                        string side = x.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", _ => "from behind" };
+                        if (x.Exposure == GroundExposure.HullDown)
+                            side += ", target behind cover of the ground";
+                        lines.Add(string.Create(culture, $"{names[x.GroupId]} fires {x.Rounds} x {Round(x.RoundId)} at {names[x.TargetId]}, {x.RangeM:0} m, {side}: ")
+                            + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(hits[(x.GroupId, x.TargetId, x.RoundId)], data)})."));
+                        break;
+                    case GroupPressed x:
+                        var (suppression, level) = minds[x.GroupId];
+                        if (State(suppression) != State(x.Suppression))
+                            lines.Add($"{names[x.GroupId]} {State(x.Suppression)}.");
+                        if ((int)(x.DugIn + 1e-6) is var now && now > level)
+                            lines.Add($"{names[x.GroupId]} is dug in, level {now}.");
+                        minds[x.GroupId] = (x.Suppression, now);
+                        break;
+                    case GroupResupplied x:
+                        lines.Add($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {names[x.FromGroupId]}.");
+                        break;
+                    case GroupWithdrew x:
+                        lines.Add($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
+                        break;
+                    case GroupLeft x:
+                        lines.Add($"{names[x.GroupId]} leaves the field.");
+                        break;
+                    case ArmyWithdrew x:
+                        lines.Add($"{report.Sides[x.Side].Name} WITHDRAWS.");
+                        break;
+                    case ObjectiveTaken x:
+                        lines.Add($"{report.Sides[x.Side].Name} HAS THE OBJECTIVE ({names[x.ByGroupId]}).");
+                        break;
+                    case StrikeLanded x:
+                        lines.Add(string.Create(culture, $"{x.Landing.What} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}."));
+                        break;
+                }
+            if (lines.Count == 0)
+                continue;
+            var time = TimeSpan.FromMinutes(beat.Key * report.BeatMinutes);
+            text.Append(culture, $"\n{(int)time.TotalHours}:{time.Minutes:00} (beat {beat.Key + 1})\n");
+            foreach (string line in lines)
+                text.Append("  ").Append(line).Append('\n');
+        }
+
+        text.Append("\nAt the end\n");
+        foreach (var side in report.Sides)
+        {
+            text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
+            foreach (var g in side.End)
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; cohesion {g.Cohesion:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => $"{a.Value} x {(a.Key == ClashRunner.Supplies ? "kg supplies" : Round(a.Key))}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+        }
+        return text.ToString();
+    }
+
+    static string Results(IEnumerable<MemberHit> hits, ModDataStore data)
+        => string.Join(", ", hits.GroupBy(h => Words(h.After & ~h.Before, data.GroundDesigns[h.DesignId].Species != "")).Select(h => $"{h.Count()} {h.Key}"));
+
+    /// <summary>What a set of flags means for a person or a vehicle, the worst only.</summary>
+    static string Words(GroundCondition c, bool person)
+        => (c & GroundCondition.Catastrophic) != 0 ? "blown up"
+            : (c & GroundCondition.Out) != 0 ? person ? "out of action" : "knocked out"
+            : (c & GroundCondition.MobilityOut) != 0 ? person ? "hit in the legs" : "immobilised"
+            : (c & GroundCondition.WeaponOut) != 0 ? person ? "hit in the arm" : "gun lost"
+            : (c & GroundCondition.CrewHurt) != 0 ? person ? "wounded" : "crew hurt" : "without effect";
+
+    static string Condition(GroupState g, ModDataStore data)
+        => string.Join(", ", g.Members.GroupBy(m => m.Condition == GroundCondition.NoEffect ? "fit" : Words(m.Condition, data.GroundDesigns[m.DesignId].Species != ""))
+            .Select(m => $"{m.Sum(x => x.Count)} {m.Key}"));
+}

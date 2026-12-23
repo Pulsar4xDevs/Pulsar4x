@@ -1,7 +1,7 @@
 # Ground combat tables
 
-How Pulsar4X finds out what one hit does to a soldier or vehicle. This is the base of ground combat (slice 1): no battle, map or
-window uses it yet. Code: `GameEngine/GroundCombat/`. Data: `GameData/basemod/groundCombat.json` and the materials in
+How Pulsar4X finds out what one hit does to a soldier or vehicle. This is the base of ground combat (slice 1). The
+[clash](ground-combat-clash.md) draws from it; no window uses it yet. Code: `GameEngine/GroundCombat/`. Data: `GameData/basemod/groundCombat.json` and the materials in
 `particleMaterials.json`. Tests: `Pulsar4X.Tests/GroundCombat/`.
 
 ## From design to table
@@ -21,6 +21,7 @@ A battle then draws one result from the table for each hit, which costs almost n
 | `GroundRound` | Calibre, mass, speed and material of what flies |
 | `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo |
 | `GroundDesign` | The list of components |
+| `GroundGroup` | How many of each design fight as one group (for the clash) |
 | `GroundCombatRules` | Every tunable number. There are no values for them in code: without this entry ground combat stops with an error |
 
 The body plan is its own type, not a field of the species, because the species are scenario data and the body belongs in the base mod.
@@ -66,8 +67,8 @@ set of flags.
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
   weak splinters that do little to vehicles). Any other engine, or one that
   fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
-- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules, the engine with its version and options, and
-  the sampler version. A changed material asks for a new table by itself.
+- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's), the engine with its
+  version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
 - **Speed of making one.** About 35 ms for a tank on DamageSim3D, one thread.
 

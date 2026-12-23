@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using Newtonsoft.Json.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
@@ -64,10 +65,18 @@ public sealed class DuelTableSampler
         Round = new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round) },
         Defender = target.Scene.SceneHash,
         Roles = target.Roles.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value}"),
-        Rules = _rules,
+        Rules = TableRules(),
         Engine = $"{_info.Id} {_info.Version}",
         Options = _context.Options.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
+
+    /// <summary>All the rules but the clash's, which change no table. A rule added later is in the key without a change here.</summary>
+    JObject TableRules()
+    {
+        var rules = JObject.FromObject(_rules);
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Clash));
+        return rules;
+    }
 
     public DuelTable Build(GroundRoundBlueprint round, GroundTarget target, CancellationToken cancel = default)
     {

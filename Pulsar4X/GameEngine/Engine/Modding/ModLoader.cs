@@ -801,6 +801,9 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.GroundDesign:
                     ApplyModGeneric<GroundDesignBlueprint>(baseData.GroundDesigns, mod, modNamespace);
                     break;
+                case ModInstruction.DataType.GroundGroup:
+                    ApplyModGeneric<GroundGroupBlueprint>(baseData.GroundGroups, mod, modNamespace);
+                    break;
                 case ModInstruction.DataType.GroundCombatRules:
                     ApplyModGeneric<GroundCombatRulesBlueprint>(baseData.GroundCombatRules, mod, modNamespace);
                     break;

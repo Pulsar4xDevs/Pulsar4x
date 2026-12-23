@@ -26,7 +26,83 @@
       "HullDownShareOfPerson": 0.3,
       "SimpleWreckEnergyOfPersonJPerKg": 500,
       "SimpleWreckEnergyOfVehicleJPerKg": 3000,
-      "SimpleRoofMultiplier": 2
+      "SimpleRoofMultiplier": 2,
+      "Clash": {
+        "Beats": 48,
+        "BeatMinutes": 5,
+        "WithdrawBelowCohesion": 30,
+        "ArmyWithdrawsAtShare": 0.5,
+        "ObjectiveRadiusM": 250,
+
+        "SuppressionScale": 1,
+        "SuppressedAt": 35,
+        "PinnedAt": 70,
+        "SuppressionFallPerQuietBeat": 10,
+        "SuppressedMoveShare": 0.5,
+        "SuppressedFireShare": 0.5,
+        "PinnedFireShare": 0.25,
+        "SuppressionShareAtRange": 0.3,
+        "VehicleSuppressionShare": 0.3,
+
+        "CohesionPerLoss": 300,
+        "HurtLossShare": 0.3,
+        "CohesionPerPinnedBeat": 3,
+        "CohesionPerSuppressedBeat": 0.5,
+        "CohesionPerQuietBeat": 1,
+
+        "PersonSpeedMs": 0.8,
+        "VehicleSpeedMs": 1.6,
+        "PushedSpeedMs": 0.4,
+        "GroundSpeed": { "Ocean": 0, "SeaIce": 0.7, "Ice": 0.7, "Rock": 0.9, "Regolith": 0.9, "Sand": 0.7, "Lowland": 1, "Lava": 0, "Cloud": 0 },
+        "ClimbSlowdown": 4,
+
+        "DigBeatsPerLevel": 6,
+        "DigDepthM": 0.5,
+        "DugInArcDeg": 90,
+        "DugInExposure": [ 1, 0.5, 0.2, 0.1 ],
+        "DugInSuppression": [ 1, 0.8, 0.6, 0.45 ],
+
+        "SpotRangeM": 1200,
+        "VehicleSpotShare": 2.5,
+        "StillSpotShare": 0.5,
+        "FiringSpotShare": 2.5,
+        "MovingPersonExposure": 0.6,
+        "StillPersonExposure": 0.35,
+        "PinnedPersonExposure": 0.6,
+        "PersonPlaceErrorM": 5,
+        "VehiclePlaceErrorM": 0.5,
+        "MovingFireShare": 0.5,
+        "FireArcDeg": 180,
+
+        "ContactM": 800,
+        "StandOffM": 80,
+        "WaitForOthersM": 250,
+        "PinFromM": 500,
+        "VehiclePinFromM": 1200,
+        "FlankShare": 0.5,
+        "FlankOutM": 1600,
+        "TurnShare": 0.7,
+        "ReactM": 1200,
+        "ReserveM": 400,
+        "ResupplyBelow": 0.4,
+        "ResupplyWithinM": 100,
+
+        "Terrain": {
+          "LengthM": 6000,
+          "WidthM": 4000,
+          "CellM": 50,
+          "RidgeHeightM": [ 30, 45 ],
+          "RidgeHalfWidthM": [ 180, 240 ],
+          "RidgeHalfLengthM": [ 1000, 1300 ],
+          "FoldM": 4,
+          "CoverPatches": 40,
+          "CoverRadiusM": [ 100, 250 ],
+          "CoverShare": [ 0.4, 0.8 ],
+          "BlockingCoverShare": 0.5,
+          "CoverHeightM": 3,
+          "OpenGroundM": 700
+        }
+      }
     }
   },
   {
@@ -67,6 +143,7 @@
       "Name": "5.56 mm rifle round",
       "CalibreMm": 5.56,
       "MassKg": 0.004,
+      "CartridgeKg": 0.012,
       "MuzzleSpeedMs": 940,
       "DragCoefficient": 0.3,
       "Material": "round-steel"
@@ -79,6 +156,7 @@
       "Name": "75 mm armour-piercing shot",
       "CalibreMm": 75,
       "MassKg": 6.8,
+      "CartridgeKg": 9,
       "MuzzleSpeedMs": 790,
       "DragCoefficient": 0.3,
       "Material": "hard-steel"
@@ -139,7 +217,11 @@
       "Name": "Rifle",
       "Kind": "Gun",
       "MassKg": 3.6,
-      "Round": "round-rifle"
+      "Round": "round-rifle",
+      "RoundsPerBeat": 15,
+      "RangeM": 800,
+      "SpreadMrad": 15,
+      "SuppressionPerRound": 0.18
     }
   },
   {
@@ -148,7 +230,8 @@
       "UniqueID": "rifle-magazines",
       "Name": "Rifle magazines",
       "Kind": "Ammunition",
-      "MassKg": 4
+      "MassKg": 4,
+      "Rounds": 210
     }
   },
   {
@@ -216,7 +299,11 @@
       "HitPoints": 50,
       "SizeM": [1.5, 0.4, 0.4],
       "Material": "steel",
-      "Round": "round-75mm-ap"
+      "Round": "round-75mm-ap",
+      "RoundsPerBeat": 5,
+      "RangeM": 2000,
+      "SpreadMrad": 2,
+      "SuppressionPerRound": 4
     }
   },
   {
@@ -228,7 +315,8 @@
       "MassKg": 160,
       "HitPoints": 30,
       "SizeM": [0.8, 0.55, 0.5],
-      "Material": "steel"
+      "Material": "steel",
+      "Rounds": 15
     }
   },
   {
@@ -240,7 +328,8 @@
       "MassKg": 60,
       "HitPoints": 20,
       "SizeM": [0.75, 0.4, 0.3],
-      "Material": "steel"
+      "Material": "steel",
+      "Rounds": 6
     }
   },
   {
@@ -403,6 +492,46 @@
         "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman",
         "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate"
       ]
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "rifle-section",
+      "Name": "rifle section",
+      "Members": { "rifle-soldier": 10 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "rifle-section-armoured",
+      "Name": "armoured rifle section",
+      "Members": { "rifle-soldier-armoured": 10 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "tank-squad",
+      "Name": "tank squad",
+      "Members": { "tank": 3 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "anti-tank-gun-team",
+      "Name": "anti-tank gun",
+      "Members": { "anti-tank-gun": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "supply-column",
+      "Name": "supply column",
+      "Members": { "supply-truck": 4 }
     }
   }
 ]
