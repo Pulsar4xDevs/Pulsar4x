@@ -188,6 +188,9 @@ public class EarlyTechCampaignTests
         var prospector = Prospector(game, luna);
         Rock(sol).Destroy();
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(sol, created.Body, 7);
+        // Only Luna Concord flies here: without the other colonies the years run in about half the time.
+        foreach (var colony in sol.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().Where(c => c.FactionOwnerID != luna.Id).ToList())
+            sol.TagEntityForRemoval(colony);
         var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
         doom.DetectedBy[luna.Id] = game.TimePulse.GameGlobalDateTime;
         var opens = DoomAsteroidComms.PublicSightingFrom(doom);

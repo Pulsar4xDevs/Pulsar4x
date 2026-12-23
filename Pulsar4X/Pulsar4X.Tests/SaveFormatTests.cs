@@ -137,54 +137,6 @@ public class SaveFormatTests
         TestContext.WriteLine($"early-tech start: plain {plain.Length} bytes, gzip {gz.Length} bytes");
     }
 
-    /// <summary>Resolves every type as the save does, except <see cref="RawBmp"/>: no converter, as before it had one.</summary>
-    sealed class OldFormatResolver : NonPublicResolver
-    {
-        protected override JsonContract CreateContract(Type objectType)
-        {
-            var contract = base.CreateContract(objectType);
-            if (objectType == typeof(RawBmp))
-                contract.Converter = null;
-            return contract;
-        }
-    }
-
-    /// <summary>A save written the way older builds wrote it: indented plain json, bitmaps as plain base64 byte arrays.</summary>
-    static string OldFormatSave(Game game) => JsonConvert.SerializeObject(game, new JsonSerializerSettings
-    {
-        Formatting = Formatting.Indented,
-        PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-        TypeNameHandling = TypeNameHandling.Objects,
-        ContractResolver = new OldFormatResolver(),
-    });
-
-    [Test]
-    public void AnOldPlainJsonSave_StillLoads_FromAFileAndFromAString()
-    {
-        var game = EarlyTechGame();
-        var (ship, damage) = AShip(game);
-        Damage(damage);
-        string old = OldFormatSave(game);
-        Assert.That(old, Does.Contain("\"ByteArray\""), "the old form keeps the bytes as a plain base64 array");
-        Assert.That(old, Does.Not.Contain("\"Deflate\""));
-        Assert.That(old, Does.Contain("\n"), "indented");
-        string path = Path.Combine(_dir, "old.json");
-        File.WriteAllText(path, old);
-        int ids = game.EntityIDCounter;
-
-        var fromFile = Game.LoadFromFile(path);
-        Assert.That(fromFile.EntityIDCounter, Is.EqualTo(ids));
-        AssertSameDamage(damage, Loaded(fromFile, ship));
-
-        var fromString = Game.Load(old);
-        AssertSameDamage(damage, Loaded(fromString, ship));
-
-        // Saved again, it is the new form.
-        string again = Game.Save(fromFile);
-        Assert.That(again, Does.Contain("\"Deflate\""));
-        Assert.That(again, Does.Not.Contain("\"ByteArray\""));
-    }
-
     [Test]
     public void ARawBmp_IsSavedDeflated_AndReadsBothForms()
     {

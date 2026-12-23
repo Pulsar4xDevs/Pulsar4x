@@ -53,8 +53,6 @@ public class MultiFactionEarthPhase5Tests
     static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
     Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
     static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
-
     static long Stock(Entity colony, int mineralId) =>
         colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
             .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
@@ -79,18 +77,6 @@ public class MultiFactionEarthPhase5Tests
             Assert.That(Workforce.Share(_company, tier), Is.EqualTo(1), tier.ToString());
         var amc = Named("Americas Compact");
         Assert.That(Wf(amc).Employed, Is.EqualTo(Wf(amc).Required), "a 1M bloc is fully staffed");
-    }
-
-    [Test]
-    public void OldSave_LoadsWithEmployedAtMinOfPopAndRequired_AndUnchangedShares()
-    {
-        _company.RemoveDataBlob<ColonyWorkforceDB>();
-        Assert.That(Workforce.Share(_company, StaffTier.Mining), Is.EqualTo(1), "no record: output unchanged");
-        Assert.That(Workforce.Civilians(_company), Is.EqualTo(Pop(_company)));
-        var db = Workforce.Ensure(_company)!;
-        Assert.That(db.Employed, Is.EqualTo(Math.Min(Pop(_company), db.Required)));
-        foreach (StaffTier tier in Enum.GetValues(typeof(StaffTier)))
-            Assert.That(Workforce.Share(_company, tier), Is.EqualTo(1), tier.ToString());
     }
 
     [Test]

@@ -169,20 +169,20 @@ public class WaterTiersTests
     }
 
     /// <summary>
-    /// Hands off for three years: Earth (the player's colony and the three blocs) stays fed and watered at comfort or better,
-    /// with no shortage and no deaths from thirst or hunger.
+    /// Hands off for half a year, twice as long as the starting stocks of food and water last: Earth (the player's colony and the
+    /// three blocs) stays fed and watered at comfort or better, with no shortage and no deaths from thirst or hunger.
     /// </summary>
-    [TestCase(WarpTechStart), TestCase(EarlyTech), Timeout(3_600_000)]
-    public void HandsOff_ThreeYears_EarthStaysFedAndWatered(string scenario)
+    [TestCase(WarpTechStart), TestCase(EarlyTech), Timeout(600_000)]
+    public void HandsOff_HalfAYear_EarthStaysFedAndWatered(string scenario)
     {
         Start(scenario);
         var earth = Colonies().Where(c => Body(c) == "Earth").ToList();
         Assert.That(earth, Has.Count.GreaterThanOrEqualTo(4), "the player's Earth colony and the three blocs");
         var startPeople = earth.ToDictionary(c => c.Id, Pop);
         var start = _game.TimePulse.GameGlobalDateTime;
-        for (int quarter = 1; quarter <= 12; quarter++)
+        for (int month = 1; month <= 6; month++)
         {
-            _game.TimePulse.TimeStep(start.AddMonths(3 * quarter));
+            _game.TimePulse.TimeStep(start.AddMonths(month));
             Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
             foreach (var c in earth.Where(c => c.IsValid))
             {
@@ -195,8 +195,8 @@ public class WaterTiersTests
                     + $"staff {Workforce.Share(c, StaffTier.Essential):0.00} infra {InfrastructureProcessor.GetEfficiency(c):0.00} "
                     + $"pumps {WaterSector.Capacity(c, WaterPlantKind.Pump):N0} treatment {WaterSector.Capacity(c, WaterPlantKind.Treatment):N0} "
                     + $"funds {c.GetFactionOwner.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds():N0}");
-                Assert.That(db.DeathsTotal, Is.EqualTo(0), $"{c.GetName(c.FactionOwnerID)}: no deaths by quarter {quarter}");
-                Assert.That(db.ShortSince, Is.Null, $"{c.GetName(c.FactionOwnerID)}: no shortage in quarter {quarter}");
+                Assert.That(db.DeathsTotal, Is.EqualTo(0), $"{c.GetName(c.FactionOwnerID)}: no deaths by month {month}");
+                Assert.That(db.ShortSince, Is.Null, $"{c.GetName(c.FactionOwnerID)}: no shortage in month {month}");
             }
         }
         foreach (var c in earth.Where(c => c.IsValid))

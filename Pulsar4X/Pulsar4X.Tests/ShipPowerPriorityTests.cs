@@ -248,17 +248,6 @@ public class ShipPowerPriorityTests
     // ---- saved state ----
 
     [Test]
-    public void OldSave_WithoutTheField_LoadsTheDefault_AndABadListIsSetBack()
-    {
-        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<EnergyGenAbilityDB>("{\"MaxOutputFromReactor\":5.0}")!;
-        Assert.That(old.PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default));
-        var nulled = Newtonsoft.Json.JsonConvert.DeserializeObject<EnergyGenAbilityDB>("{\"PriorityOrder\":null}")!;
-        Assert.That(nulled.PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default));
-        var broken = Newtonsoft.Json.JsonConvert.DeserializeObject<EnergyGenAbilityDB>("{\"PriorityOrder\":[2,1,10,11]}")!;
-        Assert.That(broken.PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default), "MustRun not first");
-    }
-
-    [Test]
     public void SaveRoundTrip_KeepsACustomOrder_WithoutAppendingToTheDefault()
     {
         var ship = HandShip(reactorKw: 100, fuelKgPerS: 0, fuel: 0, stored: 0, storeMax: 100, charge: 10, discharge: 10, efficiency: 1);

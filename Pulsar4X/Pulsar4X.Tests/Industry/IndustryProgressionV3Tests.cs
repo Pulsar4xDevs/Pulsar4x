@@ -48,9 +48,15 @@ public class IndustryProgressionV3Tests
     Game _game = null!;
     Entity _player = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
@@ -156,6 +162,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void ACockpitJob_TakesParts_AndFinishes()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
@@ -176,6 +183,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void ThePrecisionWorks_IsASiteBuiltSpecialist_BehindItsTech()
     {
+        _changed = true;
         var info = _player.GetDataBlob<FactionInfoDB>();
         Assert.That(info.Data.ComponentTemplates.ContainsKey("precision-works"), Is.False, "not at the start");
         Assert.That(_game.StartingGameData.Techs["tech-precision-manufacturing"].Unlocks[1], Does.Contain("precision-works"));
@@ -185,6 +193,7 @@ public class IndustryProgressionV3Tests
     /// <summary>A specialist building: site-only, 60 % local bulk and 40 % parts, its line tagged with the sector its recipe has.</summary>
     void AssertSpecialist(string designId, string sector, string recipeId)
     {
+        _changed = true;
         var design = Design(designId);
         var costs = design.ResourceCosts;
         double total = costs.Values.Sum();
@@ -244,6 +253,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void Fertiliser_GrowsAQuarterMoreFood_AndIsUsedUp_ButNoFarmNeedsIt()
     {
+        _changed = true;
         var mars = FarmTown(50_000, 0);
         long plain = ColonyNeeds.FarmDays(mars, 1);
         Assert.That(plain, Is.GreaterThan(0), "farms run without fertiliser");
@@ -261,6 +271,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void Biosolids_StopAtTheirCap_AndNeedTheTech()
     {
+        _changed = true;
         var mars = PlayerOn("Mars");
         Assert.That(Info(mars).Data.CargoGoods.GetAny("fertiliser"), Is.Null, "Agronomy is not known at the start");
         Assert.That(Fertiliser.AddBiosolids(mars, 1_000_000), Is.Zero);
@@ -288,6 +299,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void GoodsPeopleReplace_ComeBackAsScrap_OfWhatTheyWereMadeOf()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         Set(earth, "scrap", 0);
         long kg = PopulationScrap.Discard(earth, "consumer-goods", 1_000);
@@ -307,6 +319,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void HydroponicsGrowsHalfAgainAsMuch_AsAFarmOfTheSameSize()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         double before = ColonyNeeds.FarmPoints(earth);
         earth.AddComponent(Design("default-design-hydroponics"));
@@ -316,6 +329,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void InstallationsAndMissileParts_BelongToTheirYards()
     {
+        _changed = true;
         var info = _player.GetDataBlob<FactionInfoDB>();
         Assert.That(Sectors.SectorOf(Design("default-design-precision-works")), Is.EqualTo(Sectors.Construction));
         Assert.That(Sectors.SectorOf(info.ComponentDesigns["default-design-Cockpit"]), Is.Null);
@@ -329,6 +343,7 @@ public class IndustryProgressionV3Tests
     [TestCase("zero-g-crystal")]
     public void AZeroGGood_ConservesMass_AndOnlyAZeroGModuleMakesIt(string id)
     {
+        _changed = true;
         ANewRecipe_NeverMakesMassFromNothing(id);
         var earth = PlayerOn("Earth");
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
@@ -342,6 +357,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void AnOrbitalFacility_NeedsASpaceport_AndNoLocalBulk()
     {
+        _changed = true;
         var bare = Colonies().First(c => !c.HasDataBlob<LaunchComplexDB>());
         var earth = PlayerOn("Earth");
         foreach (var id in new[] { "default-design-zero-g-module", "default-design-orbital-drydock" })
@@ -356,6 +372,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void AGroundSlipStopsAt250Tonnes_AndADrydockGoesPastIt()
     {
+        _changed = true;
         var info = _player.GetDataBlob<FactionInfoDB>();
         info.Data.Unlock("orbital-drydock");
         for (int i = 0; i < 60; i++)
@@ -374,6 +391,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void AHullInADrydock_LeavesWithNoFreePad_AndBurnsItsLaunchFuel()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         earth.AddComponent(Design("default-design-orbital-drydock"));
@@ -441,6 +459,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void LabInstruments_AreOptional_AndGiveAFifthMoreResearch()
     {
+        _changed = true;
         ANewRecipe_NeverMakesMassFromNothing("lab-instruments");
         var earth = PlayerOn("Earth");
         var info = Info(earth);
@@ -468,6 +487,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void Tier1_TheAdministratorStandsInForAnEmptyIndustrySeat()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         IndustrySeat.Unseat(earth, earth.StarSysDateTime);
         var chair = earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
@@ -484,6 +504,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void Tiers2And3_SendAJobToItsSpecialist_ThenToWhereItFinishesFirst()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         earth.AddComponent(Design("default-design-precision-works"));

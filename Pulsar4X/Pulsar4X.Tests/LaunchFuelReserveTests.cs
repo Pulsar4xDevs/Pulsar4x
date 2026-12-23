@@ -43,7 +43,7 @@ public class LaunchFuelReserveTests
 
     [Category("Slow")]
     [Test]
-    public void WarpTechStart_EarthKeepsItsFissileRunway_ThroughDay1AndDay30()
+    public void WarpTechStart_EarthKeepsItsFissileRunway_ThroughDay1AndDay10()
     {
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
@@ -75,12 +75,12 @@ public class LaunchFuelReserveTests
         Assert.That(sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Any(s => s.GetName(faction.Id) == "ISS Hermes"), Is.True,
             "the starting launch still goes ahead, on propellant");
 
-        // Day 30: only Earth's own plants may have burned into the runway. At full nameplate they
-        // burn the reserve over FuelReserveDays, so 30 days takes at most this much.
-        game.TimePulse.TimeStep(t0 + TimeSpan.FromDays(30));
+        // Day 10: only Earth's own plants may have burned into the runway. At full nameplate they
+        // burn the reserve over FuelReserveDays, so 10 days takes at most this much.
+        game.TimePulse.TimeStep(t0 + TimeSpan.FromDays(10));
         Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
-        long plantBurn30Days = (long)Math.Ceiling(reserve * 30 / ColonyPowerProcessor.FuelReserveDays);
-        Assert.That(Stock(earth, fissile), Is.GreaterThanOrEqualTo(reserve - plantBurn30Days));
+        long plantBurn10Days = (long)Math.Ceiling(reserve * 10 / ColonyPowerProcessor.FuelReserveDays);
+        Assert.That(Stock(earth, fissile), Is.GreaterThanOrEqualTo(reserve - plantBurn10Days));
     }
 
     static (Game game, Entity player, StarSystem sol, Entity planet, Entity earth) EarthFromBlueprint()

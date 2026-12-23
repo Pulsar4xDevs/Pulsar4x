@@ -199,43 +199,6 @@ public class PortraitSeedTests : ApiTestBase
             "the draw counter is saved, so the next person gets the seed they would have had");
     }
 
-    [Test]
-    public void AnOldSave_WithNoSeeds_GetsSeedsDerivedFromIds_TheSameOnEveryLoad()
-    {
-        var session = Connect();
-        var colony = MakeColony(session.FactionId);
-        var admin = Hire(colony);
-        var candidate = AddCandidate(colony, 777_002);
-        var scientist = NewScientist(colony);
-        admin.GetDataBlob<CommanderDB>().PortraitSeed = 0; // as saved before portraits existed
-        candidate.PortraitSeed = 0;
-        scientist.PortraitSeed = 0;
-        string json = Game.Save(_game);
-        var first = Game.Load(json);
-        var second = Game.Load(json);
-
-        foreach (var loaded in new[] { first, second })
-        {
-            Assert.That(Find(loaded, admin.Id).GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(Portraits.FromId(admin.Id)));
-            Assert.That(Find(loaded, colony.Id).GetDataBlob<CandidatePoolDB>().Candidates.Single(c => c.Id == candidate.Id).PortraitSeed,
-                Is.EqualTo(Portraits.FromId(candidate.Id)));
-            Assert.That(loaded.Factions[session.FactionId].GetDataBlob<FactionTechDB>().AllScientists
-                .Single(s => s.scientist.ID == scientist.ID).scientist.PortraitSeed, Is.EqualTo(Portraits.FromId(scientist.ID)));
-        }
-        Assert.That(Portraits.FromId(admin.Id), Is.Not.EqualTo(0));
-        Assert.That(Portraits.FromId(1), Is.Not.EqualTo(Portraits.FromId(2)));
-    }
-
-    [Test]
-    public void AViewOfAnOldPerson_NeverShowsSeedZero()
-    {
-        var session = Connect();
-        var person = Person(_game, session.FactionId);
-        person.GetDataBlob<CommanderDB>().PortraitSeed = 0;
-
-        Assert.That(Roster(_projector, session.FactionId, person).PortraitSeed, Is.EqualTo(Portraits.FromId(person.Id)));
-    }
-
     // ----- hiring keeps the face -----
 
     [Test]
@@ -265,21 +228,6 @@ public class PortraitSeedTests : ApiTestBase
         Assert.That(Recruitment.Hire(faction, colony, candidate.Id, EngineHireRole.LabTechnician, out _, out var scientist), Is.Null);
 
         Assert.That(scientist!.PortraitSeed, Is.EqualTo(seed));
-    }
-
-    [Test]
-    public void ACandidateFromAnOldSave_KeepsItsDerivedSeedOnHire()
-    {
-        var session = Connect();
-        var colony = MakeColony(session.FactionId);
-        var candidate = colony.GetDataBlob<CandidatePoolDB>().Candidates[0];
-        candidate.PortraitSeed = 0;
-        int shown = _projector.ProjectEntity(colony, session.FactionId).GetView<RecruitmentView>()!.Candidates.Single(c => c.Id == candidate.Id).PortraitSeed;
-        Assert.That(shown, Is.EqualTo(Portraits.FromId(candidate.Id)));
-
-        var admin = Hire(colony, 0);
-
-        Assert.That(admin.GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(shown));
     }
 
     // ----- roles follow the post -----

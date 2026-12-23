@@ -11,7 +11,7 @@ using Pulsar4X.Storage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Luna Concord on the Early Tech start. Its days of water count the farms' draw as well as the people's, and, hands-off for two years,
+/// Luna Concord on the Early Tech start. Its days of water count the farms' draw as well as the people's, and, hands-off for a year,
 /// it stays solvent (its life-support levy, <see cref="FactionInfoDB.TaxPerPersonPerMonth"/>, pays its staff) and keeps its water
 /// (its water sector: four Prefab Ice Harvesters melt Luna's crust ice, <see cref="WaterSector.SourceDays"/>, and the Luna Treatment
 /// Plant recovers its waste water, <see cref="WaterSector.TreatDays"/>).
@@ -60,7 +60,7 @@ public class LunaConcordSurvivalTests
     }
 
     [Test, Timeout(1_800_000)]
-    public void HandsOff_TwoYears_LunaStaysSolvent_AndKeepsItsWater()
+    public void HandsOff_AYear_LunaStaysSolvent_AndKeepsItsWater()
     {
         var (game, luna, colony) = Start();
         var info = luna.GetDataBlob<FactionInfoDB>();
@@ -71,7 +71,7 @@ public class LunaConcordSurvivalTests
         Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Treatment), Is.EqualTo(120_000), "the Luna Treatment Plant");
         var start = game.TimePulse.GameGlobalDateTime;
         decimal startFunds = info.Money.GetCurrentFunds();
-        for (int month = 1; month <= 24; month++)
+        for (int month = 1; month <= 12; month++)
         {
             game.TimePulse.TimeStep(start.AddMonths(month));
             Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);

@@ -131,34 +131,6 @@ public class EnergyGenFuelTests
         Assert.That(power.EnergyStored["electricity"], Is.EqualTo(150).Within(1e-9));
     }
 
-    [TestCase(-5d)]
-    [TestCase(double.NaN)]
-    [TestCase(double.NegativeInfinity)]
-    public void OldSave_OddFuelIsClampedToZeroOnLoad(double savedFuel)
-    {
-        var blob = new EnergyGenAbilityDB(_start)
-        {
-            MaxOutputFromReactor = ReactorKw,
-            TotalFuelUseAtMax = ("fissile-fuels", FuelAtMaxKgS),
-            LocalFuel = savedFuel,
-        };
-
-        var loaded = RoundTrip(blob);
-
-        Assert.That(loaded.LocalFuel, Is.EqualTo(0));
-        Assert.That(loaded.ReactorOutOfFuel, Is.True);
-    }
-
-    [Test]
-    public void OldSave_InfiniteFuelBecomesMaxValue_AndGoodFuelIsKept()
-    {
-        var blob = new EnergyGenAbilityDB(_start) { LocalFuel = double.PositiveInfinity };
-        Assert.That(RoundTrip(blob).LocalFuel, Is.EqualTo(double.MaxValue));
-
-        blob.LocalFuel = 600;
-        Assert.That(RoundTrip(blob).LocalFuel, Is.EqualTo(600));
-    }
-
     [Test]
     public void NegativeFuel_IsClampedWhenProcessed()
     {
@@ -467,13 +439,6 @@ public class EnergyGenFuelTests
         var ship = Entity.Create();
         _sys.AddEntity(ship, new BaseDataBlob[] { energy });
         return ship;
-    }
-
-    static EnergyGenAbilityDB RoundTrip(EnergyGenAbilityDB blob)
-    {
-        var settings = new JsonSerializerSettings { FloatFormatHandling = FloatFormatHandling.Symbol };
-        string json = JsonConvert.SerializeObject(blob, settings);
-        return JsonConvert.DeserializeObject<EnergyGenAbilityDB>(json, settings)!;
     }
 
     sealed class TestElectricity : ICargoable

@@ -178,10 +178,17 @@ public class CombatMapFixesTests
 
         // One step of an hour, as the time control's "1 Hours" does. Before: each sensor scan of a ship with two sensors
         // queued two rescans, so scans doubled every minute and this never finished (27 s per game minute by 15 min).
+        int ticks = 0;
+        DateChangedEventHandler onTick = _ => ticks++;
+        system.ManagerSubpulses.SystemDateChangedEvent += onTick;
         var clock = Stopwatch.StartNew();
         game.TimePulse.TimeStep(start.AddHours(1));
         clock.Stop();
+        system.ManagerSubpulses.SystemDateChangedEvent -= onTick;
         Assert.That(game.TimePulse.LastFault, Is.Null, () => game.TimePulse.LastFault!.ExceptionText);
+        Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(start.AddHours(1)));
+        // Combat runs its passes every second, so the system clock (what the client draws) moves at least once a game minute.
+        Assert.That(ticks, Is.GreaterThanOrEqualTo(60));
 
         var scans = system.ManagerSubpulses.InstanceProcessorsQueue
             .Where(q => q.Item.Item1 == nameof(SensorScan))

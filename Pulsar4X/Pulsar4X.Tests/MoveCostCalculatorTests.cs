@@ -101,16 +101,6 @@ public class MoveCostCalculatorTests
     }
 
     [Test]
-    public void MaxSpeed_OldSaveValueLoads_WhenThereIsNoWarpPower()
-    {
-        var settings = new JsonSerializerSettings { ContractResolver = new NonPublicResolver() };
-        var loaded = JsonConvert.DeserializeObject<WarpAbilityDB>("{\"MaxSpeed\":12345.0,\"TotalWarpPower\":0.0}", settings)!;
-        Assert.That(loaded.MaxSpeed, Is.EqualTo(12345.0));
-        var copy = (WarpAbilityDB)loaded.Clone();
-        Assert.That(copy.MaxSpeed, Is.EqualTo(12345.0));
-    }
-
-    [Test]
     public void Warp_OpenSpace_FliesAtTheLiveDriveSpeed_AndCargoDoesNotChangeEnergy()
     {
         double distance = UniversalConstants.Units.MetersPerAu;

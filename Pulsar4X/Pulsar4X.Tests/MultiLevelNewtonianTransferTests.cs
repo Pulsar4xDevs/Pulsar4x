@@ -223,6 +223,12 @@ public class MultiLevelNewtonianTransferTests
         double fuelBefore = ship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
         DateTime arrive = ship.StarSysDateTime.AddSeconds(plan.EtaSeconds);
 
+        // Only the flight matters here: without the colonies and the NPC minds a day runs in half the time.
+        _game.Settings.FactionAiEnabled = false;
+        foreach (var system in _game.Systems)
+            foreach (var colony in system.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().ToList())
+                system.TagEntityForRemoval(colony);
+
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = targetId };
         AgentProcessor.AssignGoal(ship, goal);
         Assert.That(goal.Status, Is.Not.EqualTo(GoalStatus.Failed), goal.Message);

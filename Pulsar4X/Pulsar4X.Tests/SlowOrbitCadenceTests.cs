@@ -198,34 +198,6 @@ public class SlowOrbitCadenceTests
     }
 
     [Test]
-    public void SaveFromBeforeTheSlowCadence_Loads_AndClassifiesOnTheFirstPass()
-    {
-        var game = BuildEarth();
-        var sol = Sol(game);
-        StepTo(game, sol.StarSysDateTime + TimeSpan.FromHours(1));
-        // Make it look like an old save: no markers, no schedule slot for the slow processor.
-        foreach (var mark in sol.GetAllDataBlobsOfType<OrbitUpdateSlowDB>())
-            mark.OwningEntity!.RemoveDataBlob<OrbitUpdateSlowDB>();
-        foreach (var manager in game.GlobalManagerDictionary.Values)
-            manager.ManagerSubpulses.HotLoopProcessorsNextRun.Remove(typeof(OrbitUpdateSlowDB));
-        string json = Game.Save(game);
-        // No marker objects (the manager keeps an empty store for the type, which loads as nothing).
-        Assert.That(json, Does.Not.Contain("\"$type\": \"Pulsar4X.Orbits.OrbitUpdateSlowDB, GameEngine\""));
-
-        var loaded = Game.Load(json);
-        loaded.Settings.EnforceSingleThread = true;
-        var lsol = Sol(loaded);
-        Assert.That(lsol.GetAllDataBlobsOfType<OrbitUpdateSlowDB>(), Is.Empty);
-
-        StepTo(loaded, lsol.StarSysDateTime + TimeSpan.FromHours(2) + TimeSpan.FromMinutes(10));
-        Assert.That(lsol.GetAllDataBlobsOfType<OrbitUpdateSlowDB>().Count, Is.GreaterThan(400));
-        Assert.That(lsol.ManagerSubpulses.HotLoopProcessorsNextRun[typeof(OrbitUpdateSlowDB)], Is.Not.Null);
-        Assert.That(Body(lsol, "Earth").GetDataBlob<OrbitDB>().UpdateSlow, Is.True);
-        AssertExactPosition(lsol, Body(lsol, "Earth"), "Earth");
-        AssertExactPosition(lsol, Body(lsol, "Ceres"), "Ceres");
-    }
-
-    [Test]
     public void ReplacedOrbit_IsReclassified_AndTheExactGetterFollowsTheNewOrbit()
     {
         var game = BuildEarth();

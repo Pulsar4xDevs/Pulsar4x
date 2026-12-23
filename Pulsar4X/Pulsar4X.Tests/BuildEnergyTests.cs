@@ -41,9 +41,15 @@ public class BuildEnergyTests
     Entity _species = null!;
     Entity _earth = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         _store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
@@ -97,6 +103,7 @@ public class BuildEnergyTests
     [Test]
     public void TemplateFormula_OverridesTheDefault()
     {
+        _changed = true;
         var template = _store.ComponentTemplates["thermal-plant"];
         template.Formulas["EnergyCost"] = "[Mass] * 0.5";
         try
@@ -196,6 +203,7 @@ public class BuildEnergyTests
     [Test]
     public void RefiningEnergy_IsChargedAtTheRefinery_NotTheMine()
     {
+        _changed = true;
         var mineBefore = Power.Consumers.Single(c => c.DesignId == "default-design-start-iron-mine").Draw_kW;
         var (lineId, line) = Refinery();
         var job = QueueOnly(line, "stainless-steel", 50);
@@ -233,6 +241,7 @@ public class BuildEnergyTests
     [Test]
     public void HungryRecipe_IsCappedAtTheNameplate_AndRunsSlower()
     {
+        _changed = true;
         // Hydrolox: 18,771 kWh per 500 IP = 37.542 kWh/IP, against a refinery process capacity of
         // 145.8 kW (3,500 kWh a day): at most 93 points a day, not the line's ~330. The nameplate
         // is the installed load (3 MW), which the refinery draws in full; the process capacity,
@@ -263,6 +272,7 @@ public class BuildEnergyTests
     [Test]
     public void IndustrialEnergyEfficiency_ScalesEveryPointsKwh_AndTheDraw()
     {
+        _changed = true;
         // Phase 4: level 4 is x0.8 on every point's kWh, for jobs already queued too.
         for (int i = 0; i < 4; i++)
             Info.Data.IncrementTechLevel(EnergyTech.IndustrialEnergyEfficiency);
@@ -296,7 +306,7 @@ public class BuildEnergyTests
     }
 
     [Test]
-    public void IdleLines_DrawTheHotelShare_AndJobsFromOldSavesBuildFree()
+    public void IdleLines_DrawTheHotelShare()
     {
         var industry = _earth.GetDataBlob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
@@ -307,19 +317,12 @@ public class BuildEnergyTests
             var c = Power.Consumers.Single(c => c.DesignId == id);
             Assert.That(c.Draw_kW, Is.EqualTo(c.Nameplate_kW * ColonyPowerProcessor.IndustryIdleShare).Within(1e-9), id);
         }
-
-        var (_, line) = Refinery();
-        var job = QueueOnly(line, "stainless-steel", 5);
-        job.EnergyPerPoint = 0; // as a job loaded from a save without build energy
-        StockRecipe("stainless-steel", 5);
-        new IndustryProcessor().ProcessEntity(_earth, 0);
-        Assert.That(job.EnergyUsed, Is.EqualTo(0));
-        Assert.That(job.NumberCompleted, Is.GreaterThan(0));
     }
 
     [Test]
     public void Projector_ShowsDrawAgainstNameplate()
     {
+        _changed = true;
         var view = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<ColonyPowerView>()!;
         var refinery = view.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         var lab = view.Consumers.Single(c => c.DesignId == "default-design-research-lab");
@@ -334,6 +337,7 @@ public class BuildEnergyTests
     [Test]
     public void ScrappingASiteFacility_InAnUpgrade_IsALoadWhileTheJobRuns()
     {
+        _changed = true;
         var (lineId, _) = Refinery();
         var old = _earth.GetDataBlob<ComponentInstancesDB>().AllComponents[lineId].Design;
         var bigger = TemplateDesign("refinery-site", ("Size", 6000));
@@ -377,6 +381,7 @@ public class BuildEnergyTests
     [Test]
     public void Research_GoesThroughDoResearch_AtTheResearchShare()
     {
+        _changed = true;
         var lab = _sol.GetAllEntitiesWithDataBlob<ResearcherDB>()
             .First(l => l.GetDataBlob<ResearcherDB>().LocationId == _earth.Id);
         var db = lab.GetDataBlob<ResearcherDB>();

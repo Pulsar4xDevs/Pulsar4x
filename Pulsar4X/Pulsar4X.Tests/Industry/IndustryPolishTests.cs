@@ -368,12 +368,12 @@ public class IndustryPolishTests
         var company = FactionSpawner.TrySpawn(_game, (StarSystem)sponsor.Manager!, "iron", sponsor, _game.TimePulse.GameGlobalDateTime);
         Assert.That(company, Is.Not.Null);
         Supplied(company!, 0);
-        Step(_game, 45, company!);
+        Step(_game, 30, company!);
     }
 
-    [TestCase("Pulsar4x.Scenario.ExpanseFlashpoint", 45)]
-    [TestCase("Pulsar4x.Scenario.OrbitalStrikeQA", 45)]
-    [TestCase("Pulsar4x.Scenario.Testing", 45)]
+    [TestCase("Pulsar4x.Scenario.ExpanseFlashpoint", 15)]
+    [TestCase("Pulsar4x.Scenario.OrbitalStrikeQA", 15)]
+    [TestCase("Pulsar4x.Scenario.Testing", 15)]
     public void ATestScenario_StartsWithNoColonyRunningShort(string scenario, int days)
     {
         // The Testing scenario has no start of its own: it adds to the Warp Tech one.

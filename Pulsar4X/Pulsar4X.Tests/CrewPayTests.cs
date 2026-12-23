@@ -190,8 +190,8 @@ public class CrewPayTests
         var start = Now;
         int lines = Wages(Info).Count;
         var payday = FactionSpending.NextPayday(start);
-        // A background system runs the pay processor every 10 days, so run far enough past the 1st for one run.
-        _earth.Manager!.ManagerSubpulses.ProcessSystem(payday + TimeSpan.FromDays(12));
+        ((StarSystem)_earth.Manager!).IncrementExternalObserver(priority: true); // in the foreground the pay processor runs daily
+        _earth.Manager.ManagerSubpulses.ProcessSystem(payday + TimeSpan.FromDays(2));
         var wages = Wages(Info).Skip(lines).ToList();
         Assert.That(wages, Has.Count.EqualTo(1), string.Join(",", wages.Select(w => w.Date.ToString("yyyy-MM-dd"))));
         Assert.That(wages[0].Date, Is.EqualTo(payday));

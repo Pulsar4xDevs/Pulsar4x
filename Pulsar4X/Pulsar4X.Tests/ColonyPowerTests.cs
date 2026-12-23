@@ -461,23 +461,6 @@ public class ColonyPowerTests
     }
 
     [Test]
-    public void History_NullFromAnOldSave_IsTreatedAsEmpty()
-    {
-        var power = Power(_earthColony);
-        power.History = null!;
-
-        var view = new GameProjector(_game).ProjectEntity(_earthColony, _player.Id).GetView<ColonyPowerView>();
-        Assert.That(view!.History, Is.Empty);
-
-        var copy = (ColonyPowerDB)power.Clone();
-        Assert.That(copy.History, Is.Not.Null.And.Empty);
-
-        var day0 = new DateTime(2100, 1, 1);
-        power.RecordDay(new ColonyPowerSample(day0, 300, 400, 250, 0));
-        Assert.That(power.History, Has.Count.EqualTo(1));
-    }
-
-    [Test]
     public void Projector_ShowsPowerHistoryToTheOwnerOnly()
     {
         var power = Power(_earthColony);

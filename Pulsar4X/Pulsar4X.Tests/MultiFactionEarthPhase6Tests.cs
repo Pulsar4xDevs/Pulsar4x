@@ -54,12 +54,6 @@ public class MultiFactionEarthPhase6Tests
     static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
     Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
     static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
-
-    static long Stock(Entity colony, int mineralId) =>
-        colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
-            .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
-
     static ColonyWorkforceDB Wf(Entity c) => c.GetDataBlob<ColonyWorkforceDB>();
     static List<Transaction> Lines(Entity c, TransactionCategory cat) => Info(c).Money.GetTransactionsByCategory(cat);
     static DateTime NextFirst(DateTime d) => new DateTime(d.Year, d.Month, 1, 0, 0, 0, d.Kind).AddMonths(1);

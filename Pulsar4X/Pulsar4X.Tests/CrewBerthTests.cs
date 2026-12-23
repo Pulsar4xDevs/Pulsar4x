@@ -78,17 +78,6 @@ public class CrewBerthTests
     }
 
     [Test]
-    public void OldSavedBridge_WithCrewQuarters_IsReadAsOfficerSlots()
-    {
-        // A bridge design saved before OfficerSlotsAtb carries CrewQuartersAtb: its berths are officer slots, not crew bunks.
-        var legacy = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
-        legacy.AttributesByType.Remove(typeof(OfficerSlotsAtb));
-        legacy.AttributesByType[typeof(CrewQuartersAtb)] = new CrewQuartersAtb(4);
-        Assert.That(ShipCrew.SlotsPer(legacy), Is.EqualTo(4));
-        Assert.That(ShipCrew.BerthsPer(legacy), Is.Zero);
-    }
-
-    [Test]
     public void Berths_SumEveryCopy_AndOtherPartsGiveNone()
     {
         var quarters = Design("crew-quarters", ("Berths", 10));

@@ -16,8 +16,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The doom asteroid's alert waits for a detection, and comes with the rock on the player's map: in the Warp Tech and Early Tech
-/// starts nothing is said before some faction's sensors see it; Luna Concord's see it first and make it public a few days later, so
-/// the player's alert is posted once, naming Luna, and the rock stays tracked. If
+/// starts nothing is said at the start (DoomAsteroidNpcSightingTests runs on to the first sensor sighting). If
 /// nobody has made it public 4 years before the impact (the fallback; an NPC belt miner's sighting comes first, DoomAsteroidBeltSightingTests), an Earth NPC comes across it and makes it public: the player is alerted once,
 /// naming that NPC, and gets the rock on the map; a player who found it already hears nothing more.
 /// See docs/plans/doom-asteroid-comms.md.
@@ -63,7 +62,7 @@ public class DoomAsteroidDetectionGateTests
 
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
     [TestCase("Pulsar4x.Scenario.EarlyTech")]
-    public void NoAlert_AtTheStartOrInTheFirstMonths(string scenario)
+    public void NoAlert_AtTheStartOrOnTheFirstDay(string scenario)
     {
         var created = Start(scenario);
         var player = created.Faction;
@@ -74,7 +73,7 @@ public class DoomAsteroidDetectionGateTests
         Assert.That(doom.LateDiscoveryDate, Is.EqualTo(doom.PredictedImpactDate.AddDays(-365.25 * DoomAsteroidComms.LateDiscoveryYears)).Within(TimeSpan.FromMinutes(1)),
             "the fallback: an NPC makes it public 4 years before the impact if no belt miner has");
 
-        foreach (var at in new[] { start, start.AddHours(1), start.AddDays(1), start.AddDays(30), start.AddDays(180) })
+        foreach (var at in new[] { start, start.AddHours(1), start.AddDays(1) })
         {
             RunTo(created.Game, at);
             Assert.That(doom.DetectedBy, Is.Empty, $"nobody has seen it at {at:yyyy-MM-dd HH:mm}");
@@ -82,51 +81,6 @@ public class DoomAsteroidDetectionGateTests
             Assert.That(DetectedEvents(player), Is.Zero);
             Assert.That(OnMap(player, rock), Is.False, "not on the player's map");
         }
-    }
-
-    /// <summary>
-    /// Luna Concord's ground Passive Scanner sees the rock (about 15 months in) some days before Earth HQ's, so the player hears of it
-    /// from Luna: <see cref="DoomAsteroidComms.SightingCheckDays"/> after Luna's sighting (<see cref="DoomAsteroidComms.CheckNpcSighting"/>).
-    /// Nothing is said before that sighting. When the player's own sensors see it later, nothing more is said.
-    /// </summary>
-    [Test]
-    public void AnNpcsSensorsSeeItFirst_ThePlayerHearsWithinTheCheckDays_Once_AndTheRockStaysTracked()
-    {
-        var created = Start("Pulsar4x.Scenario.WarpTechStart");
-        var game = created.Game;
-        var player = created.Faction;
-        var rock = Rock(created);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
-        var start = game.TimePulse.GameGlobalDateTime;
-        // Day by day until the player knows: no alert before then.
-        for (int day = 1; day <= 2 * 365 && !doom.DetectedBy.ContainsKey(player.Id); day++)
-        {
-            RunTo(game, start.AddDays(day));
-            if (!doom.DetectedBy.ContainsKey(player.Id))
-                Assert.That(Alerts(player, rock), Is.Zero, $"no alert before the player knows, day {day}");
-        }
-        Assert.That(doom.DetectedBy.ContainsKey(player.Id), Is.True, "the player knows within two years");
-        Assert.That(doom.NpcSightingBy, Is.Not.Null, "an NPC's sensors saw it first");
-        var npc = game.Factions[doom.NpcSightingBy!.Value];
-        Assert.That(doom.LateDiscoveryBy, Is.EqualTo(npc.Id), "and made it public");
-        var due = doom.NpcSightingOn!.Value.AddDays(DoomAsteroidComms.SightingCheckDays);
-        Assert.That(doom.DetectedBy[player.Id], Is.GreaterThanOrEqualTo(due).And.LessThanOrEqualTo(due.AddHours(1)),
-            "the player hears on the hourly run after the NPC's check days");
-        Assert.That(Alerts(player, rock), Is.EqualTo(1));
-        Assert.That(DetectedEvents(player), Is.EqualTo(1));
-        Assert.That(FactionComms.Of(player).Messages.Single(m => m.DedupeKey == $"asteroid-alert:{rock.Id}").Body,
-            Does.Contain(npc.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName).And.Contain("observatory"));
-        Assert.That(OnMap(player, rock), Is.True, "the alert's rock is on the map");
-
-        // Its faint reflection fades as it swings away (about three months later); the player keeps tracking it.
-        var detectedAt = game.TimePulse.GameGlobalDateTime;
-        for (int day = 1; day <= 200; day++)
-        {
-            RunTo(game, detectedAt.AddDays(day));
-            Assert.That(OnMap(player, rock), Is.True, $"still tracked {day} days after the detection");
-        }
-        Assert.That(Alerts(player, rock), Is.EqualTo(1), "alerted once");
-        Assert.That(DetectedEvents(player), Is.EqualTo(1));
     }
 
     [Test]

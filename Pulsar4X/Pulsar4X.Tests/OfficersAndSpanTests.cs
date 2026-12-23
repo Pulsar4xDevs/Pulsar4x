@@ -203,46 +203,6 @@ public class OfficersAndSpanTests
     }
 
     [Test]
-    public void LegacyCourse_LoadsAsOneCohort_AndGraduates()
-    {
-        var colony = Colony(2000, out var faction, out var species);
-        Mount(colony);
-        colony.GetDataBlob<ColonyInfoDB>().Population[species.Id] = 1998;
-        var when = colony.StarSysDateTime.AddDays(12 * 30);
-        var row = Row(colony);
-        row.Cohorts = null;
-        row.CourseKind = AcademyCourseKind.Class;
-        row.PopulationTaken = 2;
-        row.SpeciesId = species.Id;
-        row.OfficerId = -1;
-        row.GraduationDate = when;
-        var db = colony.GetDataBlob<NavalAcademyDB>();
-        db.Academies[0] = row;
-
-        var settings = new JsonSerializerSettings
-        {
-            Formatting = Formatting.Indented,
-            PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-            TypeNameHandling = TypeNameHandling.Objects,
-            ContractResolver = new NonPublicResolver(),
-        };
-        string json = JsonConvert.SerializeObject(db, settings);
-        var loaded = JsonConvert.DeserializeObject<NavalAcademyDB>(json, settings);
-
-        Assert.That(loaded, Is.Not.Null);
-        Assert.That(loaded.Academies[0].Cohorts, Has.Count.EqualTo(1));
-        Assert.That(loaded.Academies[0].Cohorts[0].Kind, Is.EqualTo(AcademyCourseKind.Class));
-        Assert.That(loaded.Academies[0].Cohorts[0].Count, Is.EqualTo(2));
-        Assert.That(loaded.Academies[0].Cohorts[0].GraduationDate, Is.EqualTo(when));
-        Assert.That(loaded.Academies[0].CourseKind, Is.EqualTo(AcademyCourseKind.Idle));
-
-        colony.SetDataBlob(loaded);
-        NavalAcademyCourse.Graduate(colony, when);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Commanders, Has.Count.EqualTo(2));
-        Assert.That(Row(colony).Cohorts, Is.Empty);
-    }
-
-    [Test]
     public void CommandCourse_SeatedRefused_PromotesOneStep_RaisesCapBeforeRank()
     {
         var colony = Colony(2000, out var faction, out _);

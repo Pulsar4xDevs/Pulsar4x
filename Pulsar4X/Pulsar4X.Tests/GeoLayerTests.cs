@@ -87,49 +87,6 @@ public class GeoLayerTests
     }
 
     [Test]
-    public void EnsureLayers_GeneratesMissingLayersOnce_ForAnOldSave()
-    {
-        var (game, sys) = TinyGame();
-        BoostLayerAbundance(game, DepositLayer.Mantle, 10);
-        BoostLayerAbundance(game, DepositLayer.Seabed, 10);
-
-        var minerals = new MineralsDB();
-        var crustId = game.StartingGameData.Minerals.Values.First().ID;
-        minerals.Minerals[crustId] = new MineralDeposit
-        {
-            Accessibility = 0.5,
-            Amount = new Masked<long>(1000, AccessLevel.None),
-            HalfOriginalAmount = 500,
-        };
-        Assert.That(minerals.LayersGenerated, Is.False);
-
-        var body = AddBody(sys, BodyType.Terrestrial, minerals, hydro: true, hydroExtent: 71);
-        MineralDepositFactory.EnsureLayers(body);
-
-        var db = body.GetDataBlob<MineralsDB>();
-        Assert.That(db.LayersGenerated, Is.True);
-        Assert.That(db.Minerals[crustId].Amount.Actual, Is.EqualTo(1000), "crust on an old save is left alone");
-        Assert.That(db.For(DepositLayer.Mantle), Is.Not.Empty);
-        Assert.That(db.For(DepositLayer.Seabed), Is.Not.Empty);
-        foreach (var deposit in db.For(DepositLayer.Mantle).Values)
-        {
-            Assert.That(deposit.Accessibility, Is.InRange(
-                MineralDepositFactory.MantleMinAccessibility, MineralDepositFactory.MantleMaxAccessibility));
-        }
-        foreach (var deposit in db.For(DepositLayer.Seabed).Values)
-        {
-            Assert.That(deposit.Accessibility, Is.InRange(
-                MineralDepositFactory.SeabedMinAccessibility, MineralDepositFactory.SeabedMaxAccessibility));
-        }
-
-        int mantleCount = db.For(DepositLayer.Mantle).Count;
-        int seabedCount = db.For(DepositLayer.Seabed).Count;
-        MineralDepositFactory.EnsureLayers(body);
-        Assert.That(db.For(DepositLayer.Mantle).Count, Is.EqualTo(mantleCount));
-        Assert.That(db.For(DepositLayer.Seabed).Count, Is.EqualTo(seabedCount));
-    }
-
-    [Test]
     public void Projector_HidesMantleAndSeabedUntilGranted()
     {
         var (game, sys) = TinyGame();

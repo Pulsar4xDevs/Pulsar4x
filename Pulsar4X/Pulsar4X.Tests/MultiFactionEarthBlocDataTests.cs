@@ -46,7 +46,6 @@ public class MultiFactionEarthBlocDataTests
     static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
     Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
     static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static ColonyCrewPoolDB Pool(Entity c) => ColonyCrewPoolDB.Of(c);
     int Species => _ecn.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
 
     /// <summary>Gets the blocs' first daily pass done (the listing is set up there).</summary>

@@ -39,22 +39,6 @@ public class LowThrustDriveTests
     };
 
     [Test]
-    public void OldFormatThrustAtb_DeserializesWithoutPowerDraw()
-    {
-        // Shape of a pre-PowerDraw save: ExhaustVelocity, FuelType, FuelBurnRate only
-        // (RefitStuckWaitingForParts, early-ship-design-starship).
-        const string json = """
-            {"ExhaustVelocity":3615.0,"FuelType":"methalox","FuelBurnRate":600.0}
-            """;
-        var atb = JsonConvert.DeserializeObject<NewtonionThrustAtb>(json, SaveSettings());
-        Assert.That(atb, Is.Not.Null);
-        Assert.That(atb!.ExhaustVelocity, Is.EqualTo(3615.0));
-        Assert.That(atb.FuelType, Is.EqualTo("methalox"));
-        Assert.That(atb.FuelBurnRate, Is.EqualTo(600.0));
-        Assert.That(atb.PowerDraw_kW, Is.EqualTo(0), "missing PowerDraw_kW must default to 0, not throw");
-    }
-
-    [Test]
     public void ThrustAtb_RoundTripsPowerDraw()
     {
         var original = new NewtonionThrustAtb(40000, "xenon-propellant", 0.004, 4571.428);

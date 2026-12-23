@@ -219,24 +219,6 @@ public class CrewRulesPhase1Tests
     // ---- saves and old designs ----
 
     [Test]
-    public void OldSave_AboardPlusCaptainBit_SplitsIntoCrewAndOfficer()
-    {
-        var ship = Spawn("default-ship-design-starship", "Rules Old Save");
-        int crew = ShipCrew.SplitOf(ship).Required;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
-        Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew + 1));
-        // Round-trip the datablob the way a save does: Aboard (everyone) and the captain bit are what is stored.
-        var copy = new ShipCrewDB(ship.GetDataBlob<ShipCrewDB>());
-        Assert.That(copy.Aboard, Is.EqualTo(crew + 1));
-        Assert.That(copy.CaptainAboard, Is.True);
-        ship.SetDataBlob(copy);
-        Assert.That(ShipCrew.CrewAboard(ship), Is.EqualTo(crew));
-        Assert.That(ShipCrew.OfficersAboard(ship), Is.EqualTo(1));
-        ShipCrew.AfterLoad(ship);
-        Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew + 1), "loading changes nothing for a ship that is already split");
-    }
-
-    [Test]
     public void AfterLoad_ClearsTheCrewOfABridgelessShip()
     {
         var sat = Sat();

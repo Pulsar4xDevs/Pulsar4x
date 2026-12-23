@@ -261,17 +261,6 @@ public class NpcTradeFixesTests
     }
 
     [Test]
-    public void Fix3_RefiningRowsAskTheSeedAsk_AndAnOldSavesAskZeroRowIsRepaired()
-    {
-        var spc = Named("Sino-Pacific Coalition");
-        var policy = spc.GetDataBlob<ColonyMarketPolicyDB>();
-        policy.Rows["aluminium"] = new MarketPolicyRow { CargoId = "aluminium", Max = 10 };   // the old refining row shape
-        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(1));
-        Assert.That(policy.Rows["aluminium"].Ask, Is.EqualTo(Ask(spc, "aluminium")).And.GreaterThan(0));
-        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(0), "once");
-    }
-
-    [Test]
     public void Fix4_TradeRows_CombinePerDayItemCounterpartyAndDirection()
     {
         var ledger = new Ledger();
@@ -295,20 +284,12 @@ public class NpcTradeFixesTests
     }
 
     [Test]
-    public void Fix5_TheBlocsMakeFoodAndStainless_AndAnOldSaveGetsTheOutput()
+    public void Fix5_TheBlocsMakeFoodAndStainless()
     {
         var amc = Named("Americas Compact");
         var spc = Named("Sino-Pacific Coalition");
         Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
         Assert.That(Row(spc, "stainless-steel").OutputPerDayPerMillion, Is.EqualTo(2500));
-
-        // An older save seeded the rows without output: the load step gives them the data's output, once.
-        foreach (var (colony, id) in new[] { (amc, "food"), (spc, "stainless-steel") })
-            (Row(colony, id).OutputPerDay, Row(colony, id).OutputPerDayPerMillion) = (0, 0);
-        Assert.That(BlocProductionMigration.Apply(amc) + BlocProductionMigration.Apply(spc), Is.EqualTo(2));
-        Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
-        Assert.That(BlocProductionMigration.Apply(amc), Is.EqualTo(0));
-        Assert.That(BlocProductionMigration.Apply(_company), Is.EqualTo(0), "never the player's colonies");
 
         // Farms grow food, so the warehouse admin keeps no make target for it: the output is sold, not held back.
         // The admin sizes food like any output good: Make (where farms and output stop) above Sell, so it is sold.

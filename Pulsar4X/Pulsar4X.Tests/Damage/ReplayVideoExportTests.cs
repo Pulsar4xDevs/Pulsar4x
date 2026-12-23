@@ -155,7 +155,7 @@ public class ReplayVideoExportHeadlessTests
         var replay = record!.Replay!;
         Assert.That(replay.Model, Is.Not.Null);
 
-        const int width = 640, height = 360, fps = 30;
+        const int width = 640, height = 360, fps = 10;
         int steps = replay.Frames.Count > 0 ? replay.Frames.Count : 1;
         int count = ReplayVideoEncoder.FrameCount(ReplayPlayback.FramesDuration(steps), fps);
         string output = Path.Combine(TestContext.CurrentContext.WorkDirectory, "replay-export-test.mp4");

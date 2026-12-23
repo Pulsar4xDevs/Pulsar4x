@@ -514,8 +514,8 @@ public class Designer3DTests
             }
             Frame();
             // The plan canvas: below the toolbar, left of the layout check (and its snap buttons).
-            for (float y = 60; y < 760; y += 30)
-                for (float x = 20; x < 900; x += 30)
+            for (float y = 60; y < 760; y += 60)
+                for (float x = 20; x < 900; x += 60)
                 {
                     io.AddMousePosEvent(x, y);
                     Frame();

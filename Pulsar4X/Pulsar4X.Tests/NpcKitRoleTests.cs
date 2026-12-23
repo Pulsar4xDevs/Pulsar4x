@@ -28,9 +28,15 @@ public class NpcKitRoleTests
     Game _game = null!;
     Entity _amc = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
@@ -60,6 +66,7 @@ public class NpcKitRoleTests
     [Test]
     public void ARenamedDesign_KeepsItsRole()
     {
+        _changed = true;
         var data = _game.StartingGameData;
         var farm = data.ComponentDesigns["default-design-farm-site"];
         data.ComponentDesigns["hydroponics-bay"] = new ComponentDesignBlueprint { UniqueID = "hydroponics-bay", TemplateId = farm.TemplateId };
@@ -96,6 +103,7 @@ public class NpcKitRoleTests
     [Test]
     public void AKitWithAnUnknownCategory_IsNamedAtLoad()
     {
+        _changed = true;
         var data = _game.StartingGameData;
         data.NpcCompanyKits["npc-kit-farm"].Category = "fishing";
 

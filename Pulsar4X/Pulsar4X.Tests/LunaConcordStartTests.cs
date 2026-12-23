@@ -45,14 +45,14 @@ public class LunaConcordStartTests
         Assert.That(prospector.HasDataBlob<Pulsar4X.Movement.WarpAbilityDB>(), Is.True);
 
         var start = game.TimePulse.GameGlobalDateTime;
-        for (int day = 30; day <= 90; day += 30)
+        bool Sent(FactionAiDecision d) => d.Goal == FactionGoalType.Prospect && d.Action == nameof(MoveToBodyCommand) && d.TargetId == prospector.Id && d.Accepted;
+        for (int day = 10; day <= 90 && !db.Log.Any(Sent); day += 10)
             Pulsar4X.Playthrough.PlaythroughRunner.StepTo(game, human, start.AddDays(day), report);
 
         string log = string.Join("\n", db.Log.Select(d => d.ToString()));
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Survive && d.Reason.Contains("food")), Is.False, log);
         Assert.That(db.Log.Any(d => d.Reason.StartsWith("survive first")), Is.False, "the food and water guard never held the brain\n" + log);
-        var sent = db.Log.FirstOrDefault(d => d.Goal == FactionGoalType.Prospect && d.Action == nameof(MoveToBodyCommand)
-                                              && d.TargetId == prospector.Id && d.Accepted);
+        var sent = db.Log.FirstOrDefault(Sent);
         Assert.That(sent, Is.Not.Null, "the Prospector is sent out\n" + log);
         Assert.That(sent!.Reason, Does.StartWith("prospect "));
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(guard), "the food holds");

@@ -159,26 +159,6 @@ public class EarthStartTests
         Assert.That(ex.Errors[0].MissingId, Is.EqualTo(missingId));
     }
 
-    static List<string> LargestPiles(Entity colony, int capacity)
-    {
-        var piles = new List<(string Id, long Stock)>();
-        foreach (var store in colony.GetDataBlob<CargoStorageDB>().TypeStores.Values)
-        {
-            foreach (var cargo in store.GetCargoables().Values)
-            {
-                long stock = MarketBook.Stock(colony, cargo);
-                if (stock > 0 && !string.IsNullOrEmpty(cargo.UniqueID))
-                    piles.Add((cargo.UniqueID, stock));
-            }
-        }
-        piles.Sort((a, b) =>
-        {
-            int byStock = b.Stock.CompareTo(a.Stock);
-            return byStock != 0 ? byStock : string.CompareOrdinal(a.Id, b.Id);
-        });
-        return piles.Take(capacity).Select(pile => pile.Id).ToList();
-    }
-
     static long StockOf(Entity colony, string cargoId)
     {
         var cargo = colony.GetFactionCargoDefinitions()!.GetAny(cargoId);

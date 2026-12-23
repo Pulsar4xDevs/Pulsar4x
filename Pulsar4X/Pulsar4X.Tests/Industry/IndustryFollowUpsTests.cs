@@ -28,9 +28,15 @@ public class IndustryFollowUpsTests
     Game _game = null!;
     Entity _player = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
@@ -75,6 +81,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void APractisedLine_MakesMoreOfItsRecipeInADay_AndNotOfAnother()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var industry = earth.GetDataBlob<IndustryAbilityDB>();
@@ -118,6 +125,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void Bottleneck_SaysNoSourceAnywhere_WhenNothingHoldsListsOrMakesIt()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         NoSourceAnywhere("nickel");
         var text = Bottlenecks.Text(earth, Good(earth, "nickel"), "Nickel", 500, 0, "");
@@ -127,6 +135,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void Bottleneck_NamesTheMakingLine_TheNearestSurplus_AndTheCheapestOffer_SideBySide()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var mars = PlayerOn("Mars");
         NoSourceAnywhere("tungsten");
@@ -154,6 +163,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void AStalledJob_CarriesItsBottleneckText_InTheIndustryView()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         NoSourceAnywhere("titanium");
@@ -204,6 +214,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void BuyingARichScrapLot_FromAnNpc_CostsAtLeastItsMeltValue_SoItCannotBeArbitraged()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var bloc = EarthBloc();
         var scrap = Good(bloc, ScrapRecycling.ScrapId);
@@ -228,6 +239,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void SellingPoorScrap_ToAnNpcBid_PaysOnlyTheBidShareOfItsOwnMeltValue()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var bloc = EarthBloc();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
@@ -252,6 +264,7 @@ public class IndustryFollowUpsTests
     [Test]
     public void AColonySeedAsk_ForScrap_IsItsOwnPilesMeltValue()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var scrap = Good(earth, ScrapRecycling.ScrapId);

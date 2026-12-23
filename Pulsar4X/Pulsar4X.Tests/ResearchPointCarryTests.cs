@@ -119,31 +119,4 @@ public class ResearchPointCarryTests
         Assert.That(tech.ResearchProgress + researcher.ResearchPointCarry, Is.EqualTo(expected).Within(1e-9),
             "the next day continues from the saved fraction, not from zero");
     }
-
-    [Test]
-    public void AnOldSaveWithoutTheCarryField_LoadsWithACarryOfZero()
-    {
-        var s = Build();
-        Day(s);
-        int progress = s.Tech.ResearchProgress;
-        Assert.That(s.Researcher.ResearchPointCarry, Is.GreaterThan(0), "the new save would have had a carry");
-
-        var json = JObject.Parse(Game.Save(s.Game));
-        var blobs = json.Descendants().OfType<JObject>().Where(o => o.Property("ResearchPointCarry") != null).ToList();
-        Assert.That(blobs, Is.Not.Empty, "the lab was saved with the new field");
-        foreach (var blob in blobs)
-            blob.Remove("ResearchPointCarry");
-
-        var loaded = Game.Load(json.ToString());
-        var lab = loaded.Systems.SelectMany(sys => sys.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
-        var tech = loaded.Factions[lab.FactionOwnerID].GetDataBlob<FactionInfoDB>().Data.Techs[s.Tech.UniqueID];
-        Assert.That(researcher.ResearchPointCarry, Is.EqualTo(0), "a save from before the field starts at zero");
-        Assert.That(tech.ResearchProgress, Is.EqualTo(progress));
-
-        new ResearchProcessor().DoResearch(lab);
-        Assert.That(tech.ResearchProgress + researcher.ResearchPointCarry,
-            Is.EqualTo(progress + PointsPerDay * Efficiency).Within(1e-9),
-            "the next day starts from a carry of 0, not the fraction that was stripped");
-    }
 }

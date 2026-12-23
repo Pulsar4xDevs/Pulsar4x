@@ -356,56 +356,6 @@ public class ReplayDeterminismTests
     }
 
     [Test]
-    public void AnOldSave_WithoutASeedTree_LoadsAndStartsAFreshRuntimeStream()
-    {
-        string? path = FindLunaAttempt();
-        if (path == null)
-            Assert.Ignore("lunaAttempt-20261128.sav was not in the team saves folder or Pulsar4X.Tests/TestSaves.");
-
-        string copy = Path.Combine(Path.GetTempPath(), "lunaAttempt-load-test-" + Guid.NewGuid().ToString("N") + ".sav");
-        File.Copy(path, copy, overwrite: true);
-        try
-        {
-            var (game, faction) = GameSetup.LoadSave(copy);
-            Assert.That(game.Systems.Count, Is.EqualTo(10), "lunaAttempt has 10 systems");
-            Assert.That(game.Factions.Count, Is.EqualTo(11), "lunaAttempt has 11 factions");
-            Assert.That(faction.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("United Earth Corp"));
-            Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(new DateTime(2055, 6, 13, 14, 0, 0)));
-
-            var managers = new List<EntityManager> { game.GlobalManager };
-            managers.AddRange(game.Systems);
-            Assert.That(managers.Select(m => m.SeedNode).Distinct().Count(), Is.EqualTo(managers.Count));
-            Assert.That(managers.Select(m => m.RNG), Is.All.InstanceOf<Pcg32Random>());
-            foreach (var manager in managers)
-            {
-                var fresh = new Pcg32Random(SeedTree.Derive(manager.SeedNode, "runtime", 0));
-                Assert.That(RngState(manager), Is.EqualTo($"{fresh.State:x16}/{fresh.Increment:x16}"),
-                    "an old save starts a fresh runtime stream from the migrated node");
-            }
-
-            string json = Game.Save(game);
-            Assert.That(json, Does.Contain("RngStateForSave"));
-            var reloaded = Reload(json);
-            Assert.That(reloaded.Systems.Count, Is.EqualTo(game.Systems.Count));
-        }
-        finally
-        {
-            File.Delete(copy);
-        }
-    }
-
-    static string? FindLunaAttempt()
-    {
-        var names = new[]
-        {
-            "/workspace/pulsar4x-team/saves/lunaAttempt-20261128.sav",
-            Path.Combine(TestContext.CurrentContext.TestDirectory, "TestSaves", "lunaAttempt-20261128.sav"),
-            Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "TestSaves", "lunaAttempt-20261128.sav")),
-        };
-        return names.FirstOrDefault(File.Exists);
-    }
-
-    [Test]
     public void IdCounters_ThrowInsteadOfWrappingToNegative()
     {
         // A game's own counters (Game.Ids); no other game is touched.

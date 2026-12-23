@@ -28,9 +28,15 @@ public class IndustryProgressionV2Tests
     Game _game = null!;
     Entity _player = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
@@ -81,6 +87,7 @@ public class IndustryProgressionV2Tests
     [Test]
     public void AHydroloxBatch_AddsItsSpareOxygen_ToTheFluidTanks()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var storage = earth.GetDataBlob<CargoStorageDB>();
         var oxygen = Good(earth, AirSeparation.OxygenId);
@@ -104,6 +111,7 @@ public class IndustryProgressionV2Tests
     [Test]
     public void TheStartingAtmosphereProcessor_FillsEarthsFluidTanksWithOxygen()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         Assert.That(AirSeparation.Capacity(earth), Is.GreaterThan(0), "Earth starts with a processor");
         var storage = earth.GetDataBlob<CargoStorageDB>();
@@ -155,6 +163,7 @@ public class IndustryProgressionV2Tests
     [Test]
     public void BuildingASpecialist_GivesItsLineTheSector()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var design = Info(earth).ComponentDesigns["default-design-smelter-foundry"];
         earth.AddComponent(design);
@@ -165,6 +174,7 @@ public class IndustryProgressionV2Tests
     [Test]
     public void ASmelter_FinishesMoreSteelBatchesADay_ThanItsPoints_AtLessEnergyABatch()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var storage = earth.GetDataBlob<CargoStorageDB>();
@@ -206,6 +216,7 @@ public class IndustryProgressionV2Tests
     [Test]
     public void ProcessScrap_IsBlendedByTheInputs()
     {
+        _changed = true;
         var earth = PlayerOn("Earth");
         var storage = earth.GetDataBlob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);

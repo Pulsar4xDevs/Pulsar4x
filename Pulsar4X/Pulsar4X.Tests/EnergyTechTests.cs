@@ -49,9 +49,15 @@ public class EnergyTechTests
     Entity _earth = null!;
     int _designs;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         _store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
@@ -139,6 +145,7 @@ public class EnergyTechTests
     [Test]
     public void WarpStart_OpensEveryEnergyTech_AndAlreadyHasTheFissionPlant()
     {
+        _changed = true;
         foreach (var id in NewTechs.Where(id => id != EnergyTech.CombinedCycle))
             Assert.That(Data.Techs, Does.ContainKey(id), id);
         Assert.That(Data.Techs[EnergyTech.FissionPowerPlant].Level, Is.EqualTo(1), "nuclear is known at the warp start");
@@ -187,6 +194,7 @@ public class EnergyTechTests
     [Test]
     public void GridEfficiency_FollowsGridDistribution()
     {
+        _changed = true;
         ColonyPowerProcessor.Recalc(_earth);
         Assert.That(Power.GridEfficiency, Is.EqualTo(0.92));
 
@@ -210,6 +218,7 @@ public class EnergyTechTests
     [Test]
     public void PlantEfficiency_FollowsThermalEfficiency_UpToTheCap_AndCombinedCycleLiftsIt()
     {
+        _changed = true;
         double Eta(string templateId) => TemplateDesign(templateId, ("Size", 10)).GetAttribute<PowerPlantAtb>().Efficiency;
         var before = TemplateDesign("thermal-plant", ("Size", 10));
 
@@ -244,6 +253,7 @@ public class EnergyTechTests
     [Test]
     public void ReactorPowerDensity_ScalesTheSteamTurbinesHeat()
     {
+        _changed = true;
         var level0 = TemplateDesign("steam-turbine-reactor").GetAttribute<EnergyGenerationAtb>();
         Assert.That(level0.PowerOutputMax, Is.EqualTo(15).Within(1e-9));
 
@@ -259,6 +269,7 @@ public class EnergyTechTests
     [Test]
     public void TechZero_GivesExactlyThePhase3Numbers()
     {
+        _changed = true;
         // The warp start's Earth: every new tech open at level 0 (the fission plant unlock researched).
         AssertPhase3(Data, "warp start");
         ColonyPowerProcessor.Recalc(_earth);
@@ -309,6 +320,7 @@ public class EnergyTechTests
     [Test]
     public void TechZero_Designs_MatchPhase3()
     {
+        _changed = true;
         Assert.That(TemplateDesign("thermal-plant", ("Size", 10)).GetAttribute<PowerPlantAtb>().Efficiency, Is.EqualTo(0.33));
         Assert.That(TemplateDesign("oxidiser-turbine", ("Size", 5)).GetAttribute<PowerPlantAtb>().Efficiency, Is.EqualTo(0.35));
         Assert.That(TemplateDesign("fission-plant", ("Size", 50)).GetAttribute<PowerPlantAtb>().Efficiency, Is.EqualTo(0.33));

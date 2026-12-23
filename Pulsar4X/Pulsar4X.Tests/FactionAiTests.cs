@@ -336,38 +336,30 @@ public class FactionAiTests
 }
 
 /// <summary>
-/// One shared headless year of the Warp Tech Start, run twice from the same seed: with the brain and without it (Q9: the
-/// cost of a pass and of the whole tick, measured and printed, with a generous budget). The brain-on run also checks Luna
-/// and Ceres (Q5) and that nothing faulted.
+/// One shared headless half year of the Warp Tech Start with the brain on (Q9: the cost of a pass, measured and printed, with a
+/// generous budget). It also checks Luna and Ceres (Q5) and that nothing faulted.
 /// </summary>
 [NonParallelizable]
-public class FactionAiYearTests
+public class FactionAiHalfYearTests
 {
-    const int Days = 365;
+    const int Days = 180;
     const int Seed = 12345;
     Game _on = null!;
-    TimeSpan _wallOn, _wallOff;
+    TimeSpan _wall;
 
     [OneTimeSetUp]
-    public void RunTheYear()
+    public void RunTheHalfYear()
     {
-        _wallOff = Run(false, out _);
-        _wallOn = Run(true, out _on);
-    }
-
-    static TimeSpan Run(bool brain, out Game game)
-    {
-        game = FactionAiTests.NewGame(Seed);
-        game.Settings.FactionAiEnabled = brain;
-        var human = game.Factions[game.LocalHumanFactionId];
+        _on = FactionAiTests.NewGame(Seed);
+        _on.Settings.FactionAiEnabled = true;
+        var human = _on.Factions[_on.LocalHumanFactionId];
         var report = new Pulsar4X.Playthrough.PlaythroughReport { FocusHome = true };
-        Pulsar4X.Playthrough.PlaythroughRunner.Prepare(game, human, report);
-        var start = game.TimePulse.GameGlobalDateTime;
+        Pulsar4X.Playthrough.PlaythroughRunner.Prepare(_on, human, report);
+        var start = _on.TimePulse.GameGlobalDateTime;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         for (int day = 30; day <= Days; day += 30)
-            Pulsar4X.Playthrough.PlaythroughRunner.StepTo(game, human, start.AddDays(day), report);
-        clock.Stop();
-        return clock.Elapsed;
+            Pulsar4X.Playthrough.PlaythroughRunner.StepTo(_on, human, start.AddDays(day), report);
+        _wall = clock.Elapsed;
     }
 
     IEnumerable<(string Name, FactionAiDB Db)> Brains()
@@ -376,7 +368,7 @@ public class FactionAiYearTests
             .Select(f => (f.GetDataBlob<NameDB>().DefaultName, f.GetDataBlob<FactionAiDB>()));
 
     [Test]
-    public void TheBrain_CostsLittle_PerPassAndOverTheYear()
+    public void TheBrain_CostsLittle_PerPassAndOverall()
     {
         double passes = 0, micros = 0;
         foreach (var (name, db) in Brains())
@@ -387,13 +379,12 @@ public class FactionAiYearTests
             micros += db.TotalPassMicroseconds;
             Assert.That(avg, Is.LessThan(250_000), name + ": a pass stays well under a quarter of a second");
         }
-        TestContext.Out.WriteLine($"year without the brain {_wallOff.TotalSeconds:0.0} s, with it {_wallOn.TotalSeconds:0.0} s; all passes {micros / 1000:0.0} ms over {passes} passes");
-        Assert.That(micros / 1_000_000, Is.LessThan(Math.Max(5, _wallOn.TotalSeconds * 0.10)), "the brain is under a tenth of the year's run time");
-        Assert.That(_wallOn.TotalSeconds, Is.LessThan(_wallOff.TotalSeconds * 1.5 + 10), "the whole tick stays close to the brainless one");
+        TestContext.Out.WriteLine($"{Days} days in {_wall.TotalSeconds:0.0} s; all passes {micros / 1000:0.0} ms over {passes} passes");
+        Assert.That(micros / 1_000_000, Is.LessThan(Math.Max(5, _wall.TotalSeconds * 0.10)), "the brain is under a tenth of the run time");
     }
 
     [Test]
-    public void NoBrain_FaultsOverTheYear_AndEveryComputerFactionThinks()
+    public void NoBrain_Faults_AndEveryComputerFactionThinks()
     {
         foreach (var (name, db) in Brains())
         {

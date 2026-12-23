@@ -67,8 +67,6 @@ public class PowerPriorityTests
 
     ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
 
-    static List<PowerPriority> Order(params PowerPriority[] entries) => entries.ToList();
-
     /// <summary>The default order with <paramref name="entry"/> moved to just above <paramref name="above"/>.</summary>
     static List<PowerPriority> Moved(PowerPriority entry, PowerPriority above)
     {
@@ -243,21 +241,6 @@ public class PowerPriorityTests
     }
 
     // ---- saved state ----
-
-    [Test]
-    public void OldSave_WithoutTheField_LoadsTheDefaultOrder()
-    {
-        var old = Newtonsoft.Json.JsonConvert.DeserializeObject<ColonyPowerDB>("{\"EnergyTypeID\":\"electricity\",\"Demand_kW\":5.0}")!;
-        Assert.That(old.PriorityOrder, Is.EqualTo(PowerPriorityOrder.Default));
-        Assert.That(ColonyPowerProcessor.PriorityOrder(old), Is.EqualTo(PowerPriorityOrder.Default));
-
-        // A saved null or a broken list reads as the default.
-        var broken = Newtonsoft.Json.JsonConvert.DeserializeObject<ColonyPowerDB>("{\"PriorityOrder\":null}")!;
-        Assert.That(ColonyPowerProcessor.PriorityOrder(broken), Is.EqualTo(PowerPriorityOrder.Default));
-        broken.PriorityOrder = Order(PowerPriority.Research, PowerPriority.Research);
-        Assert.That(ColonyPowerProcessor.PriorityOrder(broken), Is.EqualTo(PowerPriorityOrder.Default));
-        Assert.That(((ColonyPowerDB)broken.Clone()).PriorityOrder, Is.EqualTo(broken.PriorityOrder), "the copy keeps what was saved");
-    }
 
     [Test]
     public void SaveRoundTrip_KeepsACustomOrder_WithoutAppendingToTheDefault()

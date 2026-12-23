@@ -52,7 +52,6 @@ public class RepeatJobEditTests
     // The game allows 32 factions ever, and each test used to create its own. The whole fixture shares one owner
     // faction and one foreign faction; every test still builds its own star system, colony, designs and people.
     static readonly Lazy<Entity> SharedFaction = new(() => FactionFactory.CreateFaction(Game, "Stock-" + Guid.NewGuid().ToString("N")));
-    static readonly Lazy<Entity> ForeignFaction = new(() => FactionFactory.CreateFaction(Game, "Other-" + Guid.NewGuid().ToString("N")));
 
     [SetUp]
     public void QuietSystems()
@@ -240,31 +239,5 @@ public class RepeatJobEditTests
         Day(colony);
         Assert.That(Jobs(colony, FactoryId), Is.Empty, "it completed and left; it did not stall");
         Assert.That(GizmoStock(world, colony), Is.EqualTo(1));
-    }
-
-    // ----- an old save -----
-
-    [Test]
-    public void AnOldSave_WithAStockOrder_Loads_AndTheJobRepeatsAsAPlainJob()
-    {
-        var world = NewWorld();
-        var colony = Colony(world);
-        var job = QueuedPlainJob(world, colony, 2, repeat: true);
-        job.Status = (IndustryJobStatus)4; // Idle, the status an old stock order waited in
-
-        // The job as an old save wrote it: its stock level and batch flag beside the rest.
-        string json = Game.Save(Game);
-        string jobId = "\"JobID\":\"" + job.JobID + "\"";
-        Assert.That(json, Does.Contain(jobId));
-        json = json.Replace(jobId, jobId + ",\"StockThreshold\":5,\"StockBatchStarted\":false");
-
-        var loaded = Game.Load(json);
-
-        var loadedColony = loaded.GlobalManagerDictionary.Values
-            .Select(m => m.TryGetGlobalEntityById(colony.Id, out var e) ? e : null).First(e => e != null)!;
-        var loadedJob = loadedColony.GetDataBlob<IndustryAbilityDB>().ProductionLines[FactoryId].Jobs.Single();
-        Assert.That(loadedJob.Status, Is.EqualTo(IndustryJobStatus.Queued), "the idle status is dropped");
-        Assert.That(loadedJob.Auto, Is.True, "it carries on as a plain repeat job");
-        Assert.That(loadedJob.NumberOrdered, Is.EqualTo(2));
     }
 }

@@ -39,9 +39,15 @@ public class FactionAppraisalTests
     Entity _player = null!;
     Entity _earth = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var mods = ModsState.AvailableMods;
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
@@ -115,6 +121,7 @@ public class FactionAppraisalTests
     [Test]
     public void HullOnASlip_CountsAsAShipAtItsDesignsBuildCost()
     {
+        _changed = true;
         var design = Info.ShipDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).First();
         double kWh = EmbodiedEnergy.For(Info.Data).PerUnit(design.UniqueID, Info);
         Assume.That(kWh, Is.GreaterThan(0));
@@ -133,6 +140,7 @@ public class FactionAppraisalTests
     [Test]
     public void PartBuiltJob_CountsTheInputsTakenAndTheEnergyOfThePointsDone_InProduction()
     {
+        _changed = true;
         var design = Info.IndustryDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal)
             .First(d => d.ResourceCosts != null && d.ResourceCosts.Any(kv => kv.Value > 0) && d.IndustryPointCosts > 2 && d.EnergyCost > 0);
         var job = new IndustryJob(Info, design.UniqueID);
@@ -155,6 +163,7 @@ public class FactionAppraisalTests
     [Test]
     public void QueuedJobNotStarted_IsNotCounted()
     {
+        _changed = true;
         var before = Appraise();
         var design = Info.IndustryDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).First();
         _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First().Jobs.Add(new IndustryJob(Info, design.UniqueID));
@@ -164,6 +173,7 @@ public class FactionAppraisalTests
     [Test]
     public void OrdnanceInALaunchersMagazine_CountsAsStockpiles()
     {
+        _changed = true;
         var launcher = Design("missile-launcher");
         var missile = new OrdnanceDesign(Info, "appraisal-missile", 0, new List<(ComponentDesign, int)> { (Design("missile-srb"), 3) });
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == _player.Id);
@@ -202,6 +212,7 @@ public class FactionAppraisalTests
     [Test]
     public void Stockpiles_RiseByTheBuildCostOfAddedIron_AndItsMarketPrice()
     {
+        _changed = true;
         var before = Appraise();
         var iron = Info.Data.CargoGoods.GetAny("iron")!;
         var storage = _earth.GetDataBlob<CargoStorageDB>();
@@ -222,6 +233,7 @@ public class FactionAppraisalTests
     [Test]
     public void Bank_IsTheLedgerBalance()
     {
+        _changed = true;
         var before = Appraise();
         Info.Money.AddIncome(_earth.StarSysDateTime, TransactionCategory.Trade, "appraisal test", 1234.5m);
         var after = Appraise();
@@ -234,6 +246,7 @@ public class FactionAppraisalTests
     [Test]
     public void Bank_IsAccrual_AccruedWagesAndLabCostsAreLiabilities()
     {
+        _changed = true;
         var before = Appraise();
         Info.AccruedWages += 1000m;
         Info.AccruedStaffWages += 200m;
@@ -251,6 +264,7 @@ public class FactionAppraisalTests
     [Test]
     public void Tech_IsBaseResearchEnergyCostTimesTheNamedMultiplier()
     {
+        _changed = true;
         // basemod Research Lab: 5 points a day, 1,500 kW → 1,500 x 24 / 5 kWh a point. The 10,000 cr a day running cost is not energy.
         double kWhPerPoint = FactionAppraisal.ResearchKWhPerPoint(Info);
         Assert.That(kWhPerPoint, Is.EqualTo(1500.0 * 24 / 5).Within(1e-6));
@@ -285,6 +299,7 @@ public class FactionAppraisalTests
     [Test]
     public void Population_IsReportedAndNotValued()
     {
+        _changed = true;
         long heads = OwnedColonies().Sum(c => c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum());
         var a = Appraise();
 
@@ -303,6 +318,7 @@ public class FactionAppraisalTests
     [Test]
     public void DamagedShip_KeepsItsFullValue()
     {
+        _changed = true;
         var before = Appraise();
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == _player.Id);
         var parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();

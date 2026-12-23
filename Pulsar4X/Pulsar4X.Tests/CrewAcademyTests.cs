@@ -139,6 +139,9 @@ public class CrewAcademyTests
     [Test]
     public void Graduation_RunsFromTheAcademyProcessor()
     {
+        var academy = Academy;
+        academy.CrewCourseMonths = 1; // a short course, so the clock runs a month
+        _earth.GetDataBlob<NavalAcademyDB>().Academies[0] = academy;
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, Academy.ComponentId, 10), Is.Null);
         var grad = Academy.Cohorts.Single().GraduationDate;
         _game.Settings.EnforceSingleThread = true;
@@ -211,14 +214,5 @@ public class CrewAcademyTests
 
         NavalAcademyCourse.Graduate(earth, cohort.GraduationDate);
         Assert.That(earth.GetDataBlob<ColonyCrewPoolDB>().Total, Is.EqualTo(175));
-    }
-
-    [Test]
-    public void LegacyAcademyRow_GetsTheStockCrewCourse()
-    {
-        var row = new NavalAcademy { ClassSize = 2, TrainingPeriodInMonths = 12 };
-        NavalAcademyCourse.FoldLegacy(ref row);
-        Assert.That(row.CrewSeats, Is.EqualTo(NavalAcademyAtb.DefaultCrewSeats));
-        Assert.That(row.CrewCourseMonths, Is.EqualTo(NavalAcademyAtb.DefaultCrewCourseMonths));
     }
 }

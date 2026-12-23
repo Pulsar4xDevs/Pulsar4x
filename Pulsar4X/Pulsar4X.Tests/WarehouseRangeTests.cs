@@ -76,7 +76,7 @@ public class WarehouseRangeTests : WarehouseRangeFixture
     }
 
     [Test]
-    public void Clear_ClearsAllFourBounds_AndOldSavesLoadWithTheNewBoundsUnset()
+    public void Clear_ClearsAllFourBounds_AndTheBoundsSurviveASave()
     {
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 1, 2, 3, 4)).Accepted, Is.True);
         Assert.That(Send(new ClearStockRuleCommand(_earth.Id, Part)).Accepted, Is.True);
@@ -90,11 +90,7 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, null, null)).Accepted, Is.True, "the two-bound clear clears the range too");
         Assert.That(StockRules.Get(_earth, Part), Is.Null);
 
-        // A rule saved before the range existed has only Min and Max.
-        var old = JsonConvert.DeserializeObject<StockRule>(@"{ ""CargoId"": ""iron"", ""Min"": 5, ""Max"": 9 }")!;
-        Assert.That((old.IndustryMin, old.MarketMax, old.IndustryMax, old.MarketMin), Is.EqualTo(((long?)5, (long?)9, (long?)null, (long?)null)));
-
-        // And the new bounds survive a save.
+        // The bounds survive a save.
         Assert.That(StockRules.SetRange(_earth, Part, 1, 2, 3, 4), Is.Null);
         string json = Game.Save(_game);
         var loaded = Game.Load(json);

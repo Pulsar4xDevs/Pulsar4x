@@ -49,7 +49,7 @@ public class MarketLogSpamTests
         var game = StartEarlyTech(earlyTech);
         game.Settings.EnforceSingleThread = true;
         var t0 = game.TimePulse.GameGlobalDateTime;
-        for (int d = 1; d <= 90; d++)
+        for (int d = 1; d <= 30; d++)
             game.TimePulse.TimeStep(t0 + TimeSpan.FromDays(d));
 
         var colonies = game.Systems

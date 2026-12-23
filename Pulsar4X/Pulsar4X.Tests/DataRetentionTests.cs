@@ -335,47 +335,6 @@ public class DataRetentionTests
         Assert.That(masterLog.GetEvents().Count, Is.EqualTo(before + 1));
     }
 
-    [Test]
-    public void OldSave_PowerHistoryListAndMissingSettings_LoadIntoTheBuffer()
-    {
-        var game = BuildEarth();
-        var colony = EarthColony(game);
-        int colonyId = colony.Id;
-        var power = colony.GetDataBlob<ColonyPowerDB>();
-        var day0 = new DateTime(2100, 1, 1);
-        for (int i = 0; i < 60; i++)
-            power.RecordDay(new ColonyPowerSample(day0.AddDays(i), i, 2 * i, i, 0));
-        var saved = power.History.ToList();
-
-        // Rewrite the save the way an older build wrote it: the daily list as "History", no buffer, no retention settings.
-        var root = JObject.Parse(Game.Save(game));
-        var blob = root.Descendants().OfType<JObject>()
-            .Single(o => ((string?)o["$type"])?.StartsWith("Pulsar4X.Energy.ColonyPowerDB,") == true && o["PowerHistory"] != null);
-        blob["History"] = blob["PowerHistory"]!["Daily"]!.DeepClone();
-        blob.Remove("PowerHistory");
-        var settingsJson = root.Descendants().OfType<JObject>().Single(o => o["Retention"] is JObject && o["MasterSeed"] != null);
-        settingsJson.Remove("Retention");
-
-        var loaded = Load(root.ToString(Newtonsoft.Json.Formatting.None));
-
-        var loadedPower = EntityById(loaded, colonyId).GetDataBlob<ColonyPowerDB>();
-        Assert.That(loadedPower.History, Is.EqualTo(saved));
-        Assert.That(loadedPower.PowerHistory.Daily, Is.SameAs(loadedPower.History));
-        Assert.That(loadedPower.PowerHistory.Weekly, Is.Empty);
-        Assert.That(loaded.Settings.Retention.ColonyPowerHistory.DailyDays, Is.EqualTo(HistoryRetention.DefaultDailyDays));
-        Assert.That(loaded.Factions[loaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>().EventLog.Retention,
-            Is.SameAs(loaded.Settings.Retention.EventLog));
-
-        // The migrated days keep rolling: a lower daily limit moves the older ones into weeks.
-        loadedPower.RecordDay(new ColonyPowerSample(day0.AddDays(60), 60, 120, 60, 0), new HistoryRetention { DailyDays = 10 });
-        Assert.That(loadedPower.History, Has.Count.EqualTo(10));
-        Assert.That(loadedPower.PowerHistory.Weekly.Sum(w => w.Days), Is.EqualTo(51));
-
-        var resaved = Load(Game.Save(loaded));
-        Assert.That(EntityById(resaved, colonyId).GetDataBlob<ColonyPowerDB>().PowerHistory.Weekly,
-            Is.EqualTo(loadedPower.PowerHistory.Weekly));
-    }
-
     // ---- helpers ----
 
     static Game Load(string json)

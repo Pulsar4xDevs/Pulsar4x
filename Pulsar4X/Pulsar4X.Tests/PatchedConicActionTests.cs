@@ -69,8 +69,8 @@ public class PatchedConicActionTests
         Assert.That(_starship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.GreaterThan(10_000));
     }
 
-    // About 1 to 3 minutes on a busy box (up to 1100 day-steps with three save/loads). The limit is a hang guard with
-    // headroom, not a speed target. Slow, so the default run skips it.
+    // Up to 1100 day-steps with three save/loads. The limit is a hang guard with headroom, not a speed target. Slow, so the
+    // default run skips it.
     [Test]
     [Category("Slow")]
     [Timeout(900_000)]
@@ -95,6 +95,12 @@ public class PatchedConicActionTests
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = mars.Id };
         AgentProcessor.AssignGoal(_starship, goal);
         Assert.That(goal.Status, Is.Not.EqualTo(GoalStatus.Failed), goal.Message);
+
+        // Only the flight matters here: without the colonies and the NPC minds a day runs in half the time.
+        _game.Settings.FactionAiEnabled = false;
+        foreach (var system in _game.Systems)
+            foreach (var colony in system.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().ToList())
+                system.TagEntityForRemoval(colony);
 
         bool savedEscape = false;
         bool savedCruise = false;

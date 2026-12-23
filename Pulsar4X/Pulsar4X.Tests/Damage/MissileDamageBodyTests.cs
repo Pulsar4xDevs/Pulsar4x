@@ -169,45 +169,4 @@ public class MissileDamageBodyTests
             game.Damage.Replays.CaptureAll = false;
         }
     }
-
-    /// <summary>The cost of a hit on a ship and on a missile, per engine (the numbers in the missile-damage report). Run by name.</summary>
-    [Test]
-    [Explicit("a timing printout")]
-    public void Timing_AHitOnAShip_AndOnAMissile()
-    {
-        var game = _created.Game;
-        var data = game.StartingGameData;
-        var ship = _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.FactionOwnerID == _created.Faction.Id);
-        var shipScene = ShipSceneBuilder.Build(ship);
-        var armoured = Armoured("stainless-steel-armor", 5);
-        foreach (string engine in new[] { DamageEngineRegistry.DamageSim3DEngineId, SimpleDamageEngine.EngineId })
-            foreach (bool gas in new[] { false, true })
-            {
-                if (engine != DamageEngineRegistry.DamageSim3DEngineId && gas)
-                    continue;
-                game.Settings.DamageEngineId = engine;
-                game.Settings.DamageEngineOptions.Clear();
-                game.Damage.ResetEngines();
-                foreach (var (name, scene) in new[]
-                         {
-                             (ship.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName, shipScene),
-                             ("Dart", MissileSceneBuilder.Build(Dart, data, 20)),
-                             ("Dart, 5 mm steel", MissileSceneBuilder.Build(armoured, data, 20)),
-                         })
-                    foreach (var (dir, side) in new[] { (new Vec3d(-1, 0, 0), "nose"), (new Vec3d(0, -1, 0), "side") })
-                    {
-                        var times = new List<double>();
-                        for (int i = 0; i < 6; i++)
-                        {
-                            var hit = new KineticHit(new ImpactGeometry(null, dir * -1000, dir), 0.13, dir * 5000, "tungsten", 0.0065, "pd");
-                            var watch = Stopwatch.StartNew();
-                            game.Damage.ResolveBody(new BodyDamageRequest(scene, new Dictionary<string, float>(), null, new DamageEvent[] { hit }, (ulong)(i + 1),
-                                DateTime.UnixEpoch, -1, name, 0, false) { GasOff = !gas });
-                            times.Add(watch.Elapsed.TotalMilliseconds);
-                        }
-                        TestContext.Progress.WriteLine(FormattableString.Invariant(
-                            $"{engine,-12} gas {(gas ? "on " : "off")} {name,-22} {side}: first {times[0],7:0.0} ms, median of the rest {times.Skip(1).OrderBy(t => t).ElementAt(2),7:0.00} ms"));
-                    }
-            }
-    }
 }

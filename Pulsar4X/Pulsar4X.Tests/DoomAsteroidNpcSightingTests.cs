@@ -133,10 +133,11 @@ public class DoomAsteroidNpcSightingTests
 
     /// <summary>
     /// Hands-off on the game clock: nothing is known before some faction's sensors see the rock (about 15 months in). When an NPC's
-    /// do, every faction it is not hostile to knows within <see cref="DoomAsteroidComms.SightingCheckDays"/> and an hour.
+    /// do, every faction it is not hostile to knows within <see cref="DoomAsteroidComms.SightingCheckDays"/> and an hour, and the rock
+    /// stays on the player's map when its reflection has faded.
     /// </summary>
     [Test, Timeout(900_000)]
-    public void HandsOff_TheFirstNpcSensorSighting_ReachesThePlayer_WithinTheCheckDays()
+    public void HandsOff_TheFirstNpcSensorSighting_ReachesThePlayer_WithinTheCheckDays_AndTheRockStaysTracked()
     {
         var created = Start();
         var game = created.Game;
@@ -153,6 +154,7 @@ public class DoomAsteroidNpcSightingTests
             Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
             if (!seenBefore && !AnyContact())
                 Assert.That(doom.DetectedBy, Is.Empty, $"nobody knows before a sensor sees it, day {day}");
+            Assert.That(Alerts(player, rock), Is.Zero, $"no alert before the NPC makes it public, day {day}");
         }
         Assert.That(doom.NpcSightingBy, Is.Not.Null, "an NPC's sensors see it within two years");
         var npc = game.Factions[doom.NpcSightingBy!.Value];
@@ -169,6 +171,17 @@ public class DoomAsteroidNpcSightingTests
                      && !(info.Stances.TryGetValue(f.Id, out var stance) && stance == FactionStance.Hostile) && info.Stances.ContainsKey(f.Id)))
             Assert.That(doom.DetectedBy.ContainsKey(f.Id), Is.True, $"{f.GetDataBlob<NameDB>().DefaultName} knows");
         Assert.That(doom.DetectedBy.ContainsKey(player.Id), Is.True);
+        Assert.That(FactionComms.Of(player).Messages.Single(m => m.DedupeKey == $"asteroid-alert:{rock.Id}").Body,
+            Does.Contain(npc.GetDataBlob<NameDB>().DefaultName).And.Contain("observatory"));
+
+        // Its faint reflection fades as it swings away (about three months later); the player keeps tracking it, and hears nothing more.
+        for (int day = 0; day <= 120; day += 10)
+        {
+            game.TimePulse.TimeStep(due.AddDays(day));
+            Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
+            Assert.That(rock.Manager!.HasSensorContact(player.Id, rock.Id) && rock.Manager.IsEntityVisibleToFaction(rock, player.Id), Is.True,
+                $"still tracked {day} days after the alert");
+        }
         Assert.That(Alerts(player, rock), Is.EqualTo(1));
         Assert.That(DetectedEvents(player, rock), Is.EqualTo(1));
     }
