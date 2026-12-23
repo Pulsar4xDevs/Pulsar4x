@@ -103,6 +103,24 @@ namespace Pulsar4X.Blueprints
         public double DragCoefficient { get; set; }
         /// <summary>A particle material (PartMat) id.</summary>
         public string Material { get; set; } = "";
+        /// <summary>Multiplies the suppression of the gun that fires it (<see cref="GroundComponentBlueprint.SuppressionPerRound"/>).</summary>
+        public double SuppressionShare { get; set; } = 1;
+        /// <summary>For a shell that bursts where it lands: what it does to those near by. Null: solid shot, which only does what it hits.</summary>
+        public GroundBurstBlueprint? Burst { get; set; }
+    }
+
+    /// <summary>What the burst of a shell does, on top of what the shell does to what it hits directly.</summary>
+    public class GroundBurstBlueprint
+    {
+        /// <summary>The ground round that stands for one of its fragments, or for its blast on one person. Its duel table says what each hit does.</summary>
+        public string Fragment { get; set; } = "";
+        /// <summary>
+        /// Fragments that go through each square metre a member of the target group shows, whichever member it is, averaged over where the
+        /// group stands and over how well its shooters place their shells.
+        /// </summary>
+        public double HitsPerM2 { get; set; }
+        /// <summary>By dug-in level, 0 to 3: the share of that which still reaches a group dug in towards the shooter.</summary>
+        public List<double> DugInShare { get; set; } = new();
     }
 
     /// <summary>A space inside a hull and what may go in it.</summary>
@@ -144,8 +162,15 @@ namespace Pulsar4X.Blueprints
         public GroundHullBlueprint? Hull { get; set; }
         /// <summary>Worn armour only, outermost first.</summary>
         public List<GroundLayerBlueprint> Layers { get; set; } = new();
-        /// <summary>Gun only: the round it fires.</summary>
+        /// <summary>Gun: the round it is made for. Ammunition: the round it holds; empty, the one of the design's first gun.</summary>
         public string Round { get; set; } = "";
+        /// <summary>Gun only: other rounds it can fire. In each beat its crew takes the one worth most against the target.</summary>
+        public List<string> AlsoFires { get; set; } = new();
+        /// <summary>
+        /// Gun or ammunition: a machine gun beside the main one, or its belts. The vehicle still counts as armed without it, and the belts do
+        /// not blow it up.
+        /// </summary>
+        public bool Secondary { get; set; }
         /// <summary>Gun only: aimed rounds in one beat of a clash, from a group that is neither suppressed nor moving.</summary>
         public double RoundsPerBeat { get; set; }
         /// <summary>Gun only: nobody opens fire from further away.</summary>
@@ -154,7 +179,7 @@ namespace Pulsar4X.Blueprints
         public double SpreadMrad { get; set; }
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
-        /// <summary>Ammunition only: rounds for the design's gun. A crate of supplies has none and counts by its mass.</summary>
+        /// <summary>Ammunition only: how many of its <see cref="Round"/>. A crate of supplies has none and counts by its mass.</summary>
         public int Rounds { get; set; }
     }
 

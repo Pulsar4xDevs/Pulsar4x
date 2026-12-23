@@ -55,7 +55,7 @@ public static class GroundConditions
             result |= GroundCondition.CrewHurt;
         if (crew.Count > 0 && crew.All(slot => Lost(slot, GroundPartRole.Crew)))
             result |= GroundCondition.Out;
-        var others = target.Roles.Where(r => r.Value != GroundPartRole.Ammunition).Select(r => r.Key).ToList();
+        var others = target.Roles.Where(r => r.Value is not (GroundPartRole.Ammunition or GroundPartRole.Minor)).Select(r => r.Key).ToList();
         if (AnyLost(GroundPartRole.Ammunition)
             && others.Count(slot => lostShare.TryGetValue(slot, out double share) && share >= 1) >= rules.CatastrophicAtShare * others.Count)
             result |= GroundCondition.Out | GroundCondition.Catastrophic;

@@ -155,7 +155,7 @@ public class GroundSceneTests
         _data.ParticleMaterials["armour-steel"].TensileStrength += 1;
         string stronger = Build("tank").Scene.SceneHash;
         Assert.That(stronger, Is.Not.EqualTo(tank));
-        _data.GroundDesigns["tank"].Components.Remove("shell-rack-75mm");
+        _data.GroundDesigns["tank"].Components.Remove("shell-rack-75mm-he");
         Assert.That(Build("tank").Scene.SceneHash, Is.Not.EqualTo(stronger));
     }
 
@@ -174,11 +174,12 @@ public class GroundSceneTests
         Assert.That(Of("rifle-soldier", ("heart-lungs", 0.1f)), Is.EqualTo(GroundCondition.CrewHurt | GroundCondition.Out));
 
         Assert.That(Of("tank", ("tank-track.1", 0.5f)), Is.EqualTo(GroundCondition.MobilityOut));
-        Assert.That(Of("tank", ("gun-75mm.1", 0.5f)), Is.EqualTo(GroundCondition.WeaponOut));
+        Assert.That(Of("tank", ("tank-gun-75mm.1", 0.5f)), Is.EqualTo(GroundCondition.WeaponOut));
+        Assert.That(Of("tank", ("coaxial-machine-gun.1", 0f), ("machine-gun-belts.1", 0f)), Is.EqualTo(GroundCondition.NoEffect), "it still has its main gun");
         Assert.That(Of("tank", ("crewman.1", 0f)), Is.EqualTo(GroundCondition.CrewHurt));
         Assert.That(Of("tank", ("crewman.1", 0f), ("crewman.2", 0f), ("crewman.3", 0f), ("crewman.4", 0f)), Is.EqualTo(GroundCondition.CrewHurt | GroundCondition.Out));
-        Assert.That(Of("tank", ("shell-rack-75mm.1", 0f)), Is.EqualTo(GroundCondition.NoEffect), "the rack is gone, nothing else is");
-        Assert.That(Of("tank", ("shell-rack-75mm.1", 0f), ("crewman.1", 0f), ("crewman.2", 0f), ("gun-75mm.1", 0f), ("tank-engine.1", 0f)),
+        Assert.That(Of("tank", ("shell-rack-75mm-he.1", 0f)), Is.EqualTo(GroundCondition.NoEffect), "the rack is gone, nothing else is");
+        Assert.That(Of("tank", ("shell-rack-75mm-he.1", 0f), ("crewman.1", 0f), ("crewman.2", 0f), ("tank-gun-75mm.1", 0f), ("tank-engine.1", 0f)),
             Is.EqualTo(GroundCondition.CrewHurt | GroundCondition.WeaponOut | GroundCondition.MobilityOut | GroundCondition.Out | GroundCondition.Catastrophic));
 
         Assert.That(GroundConditions.Add(GroundCondition.CrewHurt, GroundCondition.WeaponOut), Is.EqualTo(GroundCondition.CrewHurt | GroundCondition.WeaponOut));

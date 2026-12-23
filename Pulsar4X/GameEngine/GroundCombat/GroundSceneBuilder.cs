@@ -39,15 +39,16 @@ public static class GroundSceneBuilder
     public static BodyPlanBlueprint? BodyPlanOf(string speciesId, ModDataStore data)
         => data.BodyPlans.OrderBy(b => b.Key, StringComparer.Ordinal).Select(b => b.Value).FirstOrDefault(b => b.Species.Contains(speciesId));
 
-    /// <summary>The round the design's first gun fires, or null when it has no gun.</summary>
+    /// <summary>The round the design's first gun is made for, or null when it has no gun.</summary>
     public static GroundRoundBlueprint? RoundOf(GroundDesignBlueprint design, ModDataStore data)
     {
         var gun = Components(design, data).FirstOrDefault(c => c.Kind == GroundComponentKind.Gun);
-        if (gun == null)
-            return null;
-        return data.GroundRounds.TryGetValue(gun.Round, out var round) ? round
-            : throw new ArgumentException($"{gun.UniqueID} fires '{gun.Round}', which is not in the data");
+        return gun == null ? null : Round(gun.Round, gun.UniqueID, data);
     }
+
+    /// <param name="user">What needs it, for the error when the data does not have it.</param>
+    internal static GroundRoundBlueprint Round(string id, string user, ModDataStore data) => data.GroundRounds.TryGetValue(id, out var round) ? round
+        : throw new ArgumentException($"{user} uses the round '{id}', which is not in the data");
 
     /// <exception cref="ArgumentException">The design cannot be built; the message says why.</exception>
     public static GroundTarget Build(GroundDesignBlueprint design, ModDataStore data)
@@ -106,7 +107,8 @@ public static class GroundSceneBuilder
             {
                 GroundComponentKind.Engine => (GroundPartRole.Mobility, ModuleRole.Engine, BlockContents.Machinery),
                 GroundComponentKind.RunningGear => (GroundPartRole.Mobility, ModuleRole.Structure, BlockContents.Structure),
-                GroundComponentKind.Gun => (GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
+                GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
+                GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Ammunition => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
                 GroundComponentKind.Crew => (GroundPartRole.Crew, ModuleRole.Crew, BlockContents.Crew),
                 GroundComponentKind.Cargo => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),

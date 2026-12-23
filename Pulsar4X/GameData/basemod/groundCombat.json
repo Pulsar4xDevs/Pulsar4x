@@ -179,6 +179,75 @@
     }
   },
   {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-75mm-sabot",
+      "Name": "75 mm sabot shot",
+      "CalibreMm": 50,
+      "MassKg": 3,
+      "CartridgeKg": 8,
+      "MuzzleSpeedMs": 950,
+      "DragCoefficient": 0.3,
+      "Material": "tungsten",
+      "SuppressionShare": 0.4
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-75mm-he",
+      "Name": "75 mm high-explosive shell",
+      "CalibreMm": 75,
+      "MassKg": 6,
+      "CartridgeKg": 9,
+      "MuzzleSpeedMs": 460,
+      "DragCoefficient": 0.3,
+      "Material": "steel",
+      "SuppressionShare": 1.2,
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.006, "DugInShare": [ 1, 0.8, 0.6, 0.5 ] }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-75mm-frag",
+      "Name": "75 mm fragmentation shell",
+      "CalibreMm": 75,
+      "MassKg": 6,
+      "CartridgeKg": 9,
+      "MuzzleSpeedMs": 460,
+      "DragCoefficient": 0.3,
+      "Material": "steel",
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.01, "DugInShare": [ 1, 0.4, 0.2, 0.1 ] }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "shell-fragment",
+      "Name": "shell fragment",
+      "CalibreMm": 8,
+      "MassKg": 0.003,
+      "CartridgeKg": 0.003,
+      "MuzzleSpeedMs": 900,
+      "DragCoefficient": 1,
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-machine-gun",
+      "Name": "7.62 mm machine-gun round",
+      "CalibreMm": 7.62,
+      "MassKg": 0.0095,
+      "CartridgeKg": 0.026,
+      "MuzzleSpeedMs": 840,
+      "DragCoefficient": 0.3,
+      "Material": "round-steel"
+    }
+  },
+  {
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "uniform",
@@ -320,6 +389,99 @@
       "RangeM": 2000,
       "SpreadMrad": 2,
       "SuppressionPerRound": 4
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tank-gun-75mm",
+      "Name": "75 mm tank gun",
+      "Kind": "Gun",
+      "MassKg": 1000,
+      "HitPoints": 50,
+      "SizeM": [1.5, 0.4, 0.4],
+      "Material": "steel",
+      "Round": "round-75mm-sabot",
+      "AlsoFires": [ "round-75mm-he", "round-75mm-frag", "round-75mm-ap" ],
+      "RoundsPerBeat": 5,
+      "RangeM": 2000,
+      "SpreadMrad": 2,
+      "SuppressionPerRound": 4
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "coaxial-machine-gun",
+      "Name": "Coaxial machine gun",
+      "Kind": "Gun",
+      "MassKg": 15,
+      "HitPoints": 6,
+      "SizeM": [0.9, 0.15, 0.15],
+      "Material": "steel",
+      "Secondary": true,
+      "Round": "round-machine-gun",
+      "RoundsPerBeat": 40,
+      "RangeM": 900,
+      "SpreadMrad": 15,
+      "SuppressionPerRound": 0.25
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "machine-gun-belts",
+      "Name": "Machine-gun belts",
+      "Kind": "Ammunition",
+      "MassKg": 35,
+      "HitPoints": 6,
+      "SizeM": [0.4, 0.3, 0.3],
+      "Material": "steel",
+      "Secondary": true,
+      "Round": "round-machine-gun",
+      "Rounds": 1200
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-75mm-sabot",
+      "Name": "75 mm sabot rack",
+      "Kind": "Ammunition",
+      "MassKg": 145,
+      "HitPoints": 30,
+      "SizeM": [0.8, 0.55, 0.5],
+      "Material": "steel",
+      "Round": "round-75mm-sabot",
+      "Rounds": 15
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-75mm-he",
+      "Name": "75 mm high-explosive rack",
+      "Kind": "Ammunition",
+      "MassKg": 160,
+      "HitPoints": 30,
+      "SizeM": [0.8, 0.55, 0.5],
+      "Material": "steel",
+      "Round": "round-75mm-he",
+      "Rounds": 15
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-75mm-frag",
+      "Name": "75 mm fragmentation rack",
+      "Kind": "Ammunition",
+      "MassKg": 160,
+      "HitPoints": 30,
+      "SizeM": [0.8, 0.55, 0.5],
+      "Material": "steel",
+      "Round": "round-75mm-frag",
+      "Rounds": 15
     }
   },
   {
@@ -484,8 +646,8 @@
       "UniqueID": "tank",
       "Name": "Tank",
       "Components": [
-        "tank-hull", "gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-rack-75mm", "shell-rack-75mm", "shell-rack-75mm", "shell-rack-75mm"
+        "tank-hull", "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
+        "shell-rack-75mm-sabot", "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts"
       ]
     }
   },

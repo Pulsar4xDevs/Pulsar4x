@@ -19,10 +19,20 @@ public sealed class ClashRunner
     /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in kilograms.</summary>
     public const string Supplies = "supplies";
 
+    /// <summary>One round as the clash needs it.</summary>
+    /// <param name="Index">Its place among the rounds this runner has met.</param>
+    /// <param name="Fragment">For a shell that bursts, what stands for one of its fragments.</param>
+    internal sealed record Shell(int Index, GroundRoundBlueprint Round, Shell? Fragment);
+
+    /// <summary>A gun and the rounds it can fire that its design carries.</summary>
+    internal sealed record Weapon(GroundComponentBlueprint Gun, IReadOnlyList<Shell> Shells);
+
     /// <summary>One ground design as the clash needs it.</summary>
     /// <param name="Index">Its place among the designs this runner has met.</param>
-    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double SpeedMs, GroundRoundBlueprint? Round,
-        GroundComponentBlueprint? Gun, int Rounds, double SuppliesKg);
+    /// <param name="Magazine">Rounds one of it carries when full, by round id.</param>
+    /// <param name="SuppliesKg">What it carries for others.</param>
+    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double SpeedMs, IReadOnlyList<Weapon> Weapons,
+        IReadOnlyDictionary<string, int> Magazine, double SuppliesKg);
 
     /// <summary>One duel table by view (front, front hull-down, side, rear) and speed band.</summary>
     /// <param name="Worth">What a hit is worth to the shooter: 1 for one that takes the target out, half for one that only hurts or damages it.</param>
@@ -32,6 +42,7 @@ public sealed class ClashRunner
     readonly DuelTables _tables;
     readonly DuelTableSampler _sampler;
     readonly Dictionary<string, Piece> _pieces = new();
+    readonly Dictionary<string, Shell> _shells = new();
     readonly Dictionary<(string Round, string Design), Duel> _duels = new();
 
     internal GroundCombatRulesBlueprint Rules { get; }
@@ -60,9 +71,9 @@ public sealed class ClashRunner
         foreach (var (design, count) in members)
         {
             var piece = PieceOf(design);
-            if (piece.Round != null)
-                ammo[piece.Round.UniqueID] = ammo.GetValueOrDefault(piece.Round.UniqueID) + count * piece.Rounds;
-            else
+            foreach (var (round, rounds) in piece.Magazine)
+                ammo[round] = ammo.GetValueOrDefault(round) + count * rounds;
+            if (piece.SuppliesKg > 0)
                 ammo[Supplies] = ammo.GetValueOrDefault(Supplies) + (int)(count * piece.SuppliesKg);
         }
         return ammo;
@@ -77,8 +88,11 @@ public sealed class ClashRunner
             var design = _data.GroundDesigns[designId];
             var target = GroundSceneBuilder.Build(design, _data);
             var parts = design.Components.Select(id => _data.GroundComponents[id]).ToList();
-            var gun = parts.FirstOrDefault(c => c.Kind == GroundComponentKind.Gun);
+            var guns = parts.Where(c => c.Kind == GroundComponentKind.Gun).ToList();
             var ammunition = parts.Where(c => c.Kind == GroundComponentKind.Ammunition).ToList();
+            var magazine = ammunition.Where(c => c.Rounds > 0).GroupBy(c => c.Round != "" ? c.Round : guns[0].Round).ToDictionary(a => a.Key, a => a.Sum(c => c.Rounds));
+            var weapons = guns.DistinctBy(g => g.UniqueID)
+                .Select(g => new Weapon(g, g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
             var stations = target.Scene.Hull!.Stations;
             // The outline from abeam, or of a person from the front: along the stations.
@@ -88,19 +102,39 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson,
                 target.IsPerson ? stations[^1].XM : 2 * stations.Max(s => s.HalfHeightM),
                 target.IsPerson ? Along(s => s.HalfWidthM) : stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM),
-                Along(s => s.HalfHeightM), speed, GroundSceneBuilder.RoundOf(design, _data), gun, ammunition.Sum(c => c.Rounds),
-                gun == null ? ammunition.Sum(c => c.MassKg) : 0);
+                Along(s => s.HalfHeightM), speed, weapons, magazine, ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg));
         }
     }
 
-    internal Duel DuelOf(Piece attacker, Piece defender)
+    /// <summary>Called with <see cref="_pieces"/> locked.</summary>
+    Shell ShellOf(string roundId, string user)
     {
-        var key = (attacker.Round!.UniqueID, defender.Id);
+        if (_shells.TryGetValue(roundId, out var known))
+            return known;
+        var round = GroundSceneBuilder.Round(roundId, user, _data);
+        if (round.Burst != null && round.Burst.DugInShare.Count != 4)
+            throw new InvalidOperationException($"the burst of '{roundId}' needs a value for each dug-in level, 0 to 3");
+        var fragment = round.Burst == null ? null : ShellOf(round.Burst.Fragment, roundId);
+        return _shells[roundId] = new Shell(_shells.Count, round, fragment);
+    }
+
+    internal int Shells
+    {
+        get
+        {
+            lock (_pieces)
+                return _shells.Count;
+        }
+    }
+
+    internal Duel DuelOf(Shell shell, Piece defender)
+    {
+        var key = (shell.Round.UniqueID, defender.Id);
         lock (_duels)
         {
             if (_duels.TryGetValue(key, out var known))
                 return known;
-            var table = _tables.Get(_data.GroundDesigns[attacker.Id], _data.GroundDesigns[defender.Id], _data, _sampler)!;
+            var table = _tables.Get(shell.Round, _data.GroundDesigns[defender.Id], _data, _sampler);
             var rows = new DuelRow[4, Rules.SpeedBands.Count];
             var worth = new double[4, Rules.SpeedBands.Count];
             foreach (var row in table.Rows)

@@ -44,13 +44,21 @@ public class ClashTests
     {
         var field = FullField();
         double frontal = Taken(field, ClashPlan.Frontal), flank = Taken(field, ClashPlan.PinAndFlank);
+        double twoToOne = Each(field, seed =>
+        {
+            var even = field.Attack(seed, ClashPlan.Frontal);
+            var from = even.Terrain.CrestM + new Vec2d(-2300, 0);
+            var attackers = field.Force(1, from + new Vec2d(0, -450), true, 0).Concat(field.Force(51, from + new Vec2d(0, 450), true, 0)).ToList();
+            return even with { Sides = new[] { even.Sides[0] with { Groups = attackers }, even.Sides[1] } };
+        }, r => r.Sides[0].ObjectiveBeat != null ? 1 : 0).Average();
         field.Rules.SuppressionScale = 0;
         field.Renew();
         double frontalWithout = Taken(field, ClashPlan.Frontal), flankWithout = Taken(field, ClashPlan.PinAndFlank);
-        TestContext.Out.WriteLine(FormattableString.Invariant($"objective taken: frontal {frontal:P1}, pin and flank {flank:P1}, {flank / frontal:0.00} times as often"));
+        TestContext.Out.WriteLine(FormattableString.Invariant($"objective taken: frontal {frontal:P1}, pin and flank {flank:P1}, {flank / frontal:0.00} times as often; frontal at two to one {twoToOne:P1}"));
         TestContext.Out.WriteLine(FormattableString.Invariant($"without suppression: frontal {frontalWithout:P1}, pin and flank {flankWithout:P1}, {flankWithout / frontalWithout:0.00} times as often"));
 
-        Assert.That(frontal, Is.GreaterThan(0.05), "a frontal attack is not hopeless");
+        Assert.That(twoToOne, Is.GreaterThan(0.5), "a frontal attack is not hopeless: it needs numbers");
+        Assert.That(flank, Is.GreaterThan(0.3), "nor is flanking a matter of luck");
         Assert.That(flank, Is.GreaterThanOrEqualTo(1.5 * frontal), "C1");
         Assert.That(flankWithout - frontalWithout, Is.LessThanOrEqualTo((flank - frontal) / 2), "C2, attacks more that succeed");
         // How many times as often says nothing when a handful of the 200 succeed.

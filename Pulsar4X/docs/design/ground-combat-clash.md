@@ -36,6 +36,28 @@ does not alter a battle under way.
 
 Digging in goes from level 0 to 3 while a group holds still, helps only in the 90° arc in front, and is lost by moving or turning.
 
+## Shells and machine guns
+
+A gun has the round it is made for and others it `AlsoFires`. An ammunition component says which round it holds. A design can have several
+guns; one marked `Secondary` can be lost without the vehicle counting as disarmed. In each beat, each kind of gun of a group picks its
+target and the round that is worth most against it, of those it has left. Rounds are counted by kind, and trucks bring what is short.
+
+The tank carries, for its 75 mm gun, 30 sabot, 15 high-explosive and 15 fragmentation shells, and 1200 rounds for a machine gun beside it:
+
+| Round | For | What it does |
+|---|---|---|
+| Sabot | vehicles | Disables a tank with 29 % of hits from ahead and 57 % from the side, close by |
+| High explosive | people dug in | Burst: 0.006 fragment hits per m² shown; 60 % of that at level 2. Suppresses most |
+| Fragmentation | people in the open | Burst: 0.01 hits per m²; 20 % at level 2 |
+| Machine gun | people to 900 m | Mostly suppression |
+
+Solid armour-piercing shot is still there: the anti-tank gun fires only that, and a tank with `shell-rack-75mm` can too.
+
+A `Burst` hits each member of the target group by chance, and each hit draws from the duel table of its fragment (`shell-fragment`). The
+shell itself is a solid body to the damage engine: its charge does nothing to armour it hits directly.
+
+Nine tanks on four rifle sections for half an hour: with solid shot 0.08 people out in the open and 0.02 dug in; now 0.84 and 0.33.
+
 ## Morale
 
 Each group has morale from 0 to 100, and a mood that follows from it:
@@ -71,10 +93,10 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 
 | Test | Target | Result |
 |---|---|---|
-| C1 flanking | objective taken at least 1.5 times as often as from in front | 75.5 % against 17.0 %: 4.4 times |
-| C2 pinning | without suppression that advantage at least halves | 3.5 % against 3.5 %: none left |
-| C3 losses | under 15 % out in the median even fight | 12.7 % |
-| C4 digging | level 2 cuts losses from in front by a third, none from behind | half in the first hour; from behind the same |
+| C1 flanking | objective taken at least 1.5 times as often as from in front | 61.5 % against 3.0 % |
+| C2 pinning | without suppression that advantage at least halves | 2.5 % against 0 % |
+| C3 losses | under 15 % out in the median even fight | 13.3 % |
+| C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
 | C5 time | 120 groups in under 50 ms | 24 ms |
 
 These are first values, set by trying them out. What was learnt on the way:
@@ -82,6 +104,9 @@ These are first values, set by trying them out. What was learnt on the way:
 - **Compare on more than 200 seeds when tuning.** One set of slice 2's values passed C2 on seeds 1 to 200 and failed it on 800 others.
 - **With morale, an attack without suppression hardly ever succeeds.** The defenders are never pinned, so they never run. C2 therefore
   compares how many attacks more succeed, and how many times as often only when at least 5 % of the frontal ones do.
+- **A frontal attack needs numbers.** At even odds, over 2 km of open ground, shells and machine guns stop nearly all of them (with
+  morale but only solid shot 17 % succeeded). At two to one 97 % succeed.
+- **A sabot that beats the front as easily as the side ends flanking.** At 1100 m/s it did, and C1's flanking fell to a third.
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
   digging in then helps little. The test uses lines within each other's arc, and no trucks, which leave their holes to bring ammunition.
@@ -89,7 +114,7 @@ These are first values, set by trying them out. What was learnt on the way:
 ## Known limits
 
 - With Simple's coarse tables flanking brings nothing (50 % against 51 %): they hardly tell a tank's front from its side.
-- Tanks and guns have only solid shot, which does little to infantry. No machine guns, high explosive or mortars yet.
+- Sections have only rifles, and anti-tank guns only solid shot. No mortars yet.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel is not counted.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.

@@ -20,15 +20,15 @@ public sealed class DuelTables
     public int Count => _tables.Count;
 
     /// <summary>
-    /// The table of the attacker's round against the defender, sampled now when it is new. Null when the attacker has no gun. One table
-    /// is made at a time; any thread may ask.
+    /// The table of the attacker's round (that of its first gun) against the defender, or null when the attacker has no gun.
     /// </summary>
     public DuelTable? Get(GroundDesignBlueprint attacker, GroundDesignBlueprint defender, ModDataStore data, DuelTableSampler sampler,
         CancellationToken cancel = default)
+        => GroundSceneBuilder.RoundOf(attacker, data) is { } round ? Get(round, defender, data, sampler, cancel) : null;
+
+    /// <summary>The table of a round against the defender, sampled now when it is new. One table is made at a time; any thread may ask.</summary>
+    public DuelTable Get(GroundRoundBlueprint round, GroundDesignBlueprint defender, ModDataStore data, DuelTableSampler sampler, CancellationToken cancel = default)
     {
-        var round = GroundSceneBuilder.RoundOf(attacker, data);
-        if (round == null)
-            return null;
         var target = GroundSceneBuilder.Build(defender, data);
         string key = sampler.KeyOf(round, target);
         if (_tables.TryGetValue(key, out var table))

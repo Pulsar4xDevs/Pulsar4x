@@ -123,8 +123,7 @@ internal sealed class ClashState
                 throw new ArgumentException($"two groups have the id {_groups[i].Start.Id}");
         _shown = new float[_groups.Length, _groups.Length];
         _chances = new double[_groups.Length];
-        int designs = _groups.SelectMany(g => g.Pieces).Max(p => p.Index) + 1;
-        _duels = new ClashRunner.Duel?[designs, designs];
+        _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Max(p => p.Index) + 1];
         for (int side = 0; side < 2; side++)
             Plan(side);
     }
@@ -132,8 +131,8 @@ internal sealed class ClashState
     /// <summary>The groups in the order this run goes through them.</summary>
     Group InTurn(int i) => _groups[_runner.Backwards ? _groups.Length - 1 - i : i];
 
-    ClashRunner.Duel DuelOf(ClashRunner.Piece attacker, ClashRunner.Piece defender)
-        => _duels[attacker.Index, defender.Index] ??= _runner.DuelOf(attacker, defender);
+    ClashRunner.Duel DuelOf(ClashRunner.Shell shell, ClashRunner.Piece defender)
+        => _duels[shell.Index, defender.Index] ??= _runner.DuelOf(shell, defender);
 
     static Vec2d Direction(double deg) => new(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180));
     static double Degrees(Vec2d direction) => Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;
@@ -148,12 +147,12 @@ internal sealed class ClashState
     bool Suppressed(Group g) => g.Suppression >= _rules.SuppressedAt;
     bool Pinned(Group g) => g.Suppression >= _rules.PinnedAt;
     static bool Usable(GroundCondition c) => (c & (GroundCondition.Out | GroundCondition.WeaponOut)) == 0;
-    static bool CanFight(Group g) => g.Alive.Any(m => g.Pieces[m].Gun != null && Usable(g.Conditions[m]));
+    static bool CanFight(Group g) => g.Alive.Any(m => g.Pieces[m].Weapons.Count > 0 && Usable(g.Conditions[m]));
 
     static void CountMembers(Group g)
     {
         g.Alive = Enumerable.Range(0, g.Pieces.Length).Where(m => (g.Conditions[m] & GroundCondition.Out) == 0).ToList();
-        g.Guns = g.Alive.Select(m => g.Pieces[m]).Where(p => p.Gun != null).Distinct().ToList();
+        g.Guns = g.Alive.Select(m => g.Pieces[m]).Where(p => p.Weapons.Count > 0).Distinct().ToList();
         if (g.Alive.Count > 0)
             g.Looks = g.Alive.GroupBy(m => g.Pieces[m]).OrderByDescending(p => p.Count()).First().Key;
     }
@@ -411,7 +410,7 @@ internal sealed class ClashState
         return count == 0 ? 0 : sum / count;
     }
 
-    /// <summary>The group on a truck's side that has the least of its rounds left, if that is little enough to go there.</summary>
+    /// <summary>The group on a truck's side that has the least left of one of its rounds, if that is little enough to go there.</summary>
     Group? Neediest(Group truck)
     {
         if (truck.Ammo.GetValueOrDefault(ClashRunner.Supplies) <= 0)
@@ -420,17 +419,24 @@ internal sealed class ClashState
         double least = _rules.ResupplyBelow;
         foreach (var g in _groups)
             if (g.Side == truck.Side && g.Holds && g.Guns.Count > 0)
-                foreach (var gun in g.Guns)
-                {
-                    double share = (double)g.Ammo.GetValueOrDefault(gun.Round!.UniqueID) / Room(g, gun);
-                    if (share < least)
-                        (found, least) = (g, share);
-                }
+                foreach (var piece in g.Guns)
+                    foreach (string round in piece.Magazine.Keys)
+                    {
+                        double share = (double)g.Ammo.GetValueOrDefault(round) / Room(g, round);
+                        if (share < least)
+                            (found, least) = (g, share);
+                    }
         return found;
     }
 
-    /// <summary>Rounds that the living members who fire them can carry.</summary>
-    static int Room(Group g, ClashRunner.Piece gun) => Math.Max(1, g.Alive.Where(m => g.Pieces[m].Round == gun.Round).Sum(m => g.Pieces[m].Rounds));
+    /// <summary>Rounds of a kind that the living members can carry.</summary>
+    static int Room(Group g, string round)
+    {
+        int room = 0;
+        foreach (int m in g.Alive)
+            room += g.Pieces[m].Magazine.GetValueOrDefault(round);
+        return room;
+    }
 
     // ----- 3. spotting -----
 
@@ -550,15 +556,15 @@ internal sealed class ClashState
         if (truck.Task != Task.Supply || truck.Action != GroupAction.Resupply || Neediest(truck) is not { } needy
             || (needy.At - truck.At).Length > _rules.ResupplyWithinM)
             return;
-        foreach (var gun in needy.Guns)
+        foreach (var shell in needy.Guns.SelectMany(p => p.Weapons).SelectMany(w => w.Shells).Distinct())
         {
-            var round = gun.Round!;
-            int missing = Room(needy, gun) - needy.Ammo.GetValueOrDefault(round.UniqueID);
+            var round = shell.Round;
+            int missing = Room(needy, round.UniqueID) - needy.Ammo.GetValueOrDefault(round.UniqueID);
             int given = Math.Min(missing, (int)(truck.Ammo[ClashRunner.Supplies] / round.CartridgeKg));
             if (given <= 0)
                 continue;
             needy.Ammo[round.UniqueID] = needy.Ammo.GetValueOrDefault(round.UniqueID) + given;
-            truck.Ammo[ClashRunner.Supplies] -= (int)Math.Ceiling(given * round.CartridgeKg);
+            truck.Ammo[ClashRunner.Supplies] = Math.Max(0, truck.Ammo[ClashRunner.Supplies] - (int)Math.Ceiling(given * round.CartridgeKg));
             _events.Add(new GroupResupplied(_beat, needy.Start.Id, truck.Start.Id, round.UniqueID, given));
         }
     }
@@ -588,69 +594,98 @@ internal sealed class ClashState
         double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
             * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
         foreach (var piece in g.Guns)
-        {
-            var (round, gun) = (piece.Round!, piece.Gun!);
-            int firing = g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m]));
-            int rounds = Math.Min((int)(firing * gun.RoundsPerBeat * share + g.Random.NextDouble()), g.Ammo.GetValueOrDefault(round.UniqueID));
-            if (rounds <= 0)
-                continue;
-
-            // One target for the beat: the more a round can be expected to do to it, the likelier.
-            double sum = 0;
-            foreach (var e in _groups)
-            {
-                double chance = 0;
-                if (e.Side != g.Side && e.OnMap && e.Spotted && _shown[g.Index, e.Index] > 0)
-                {
-                    var way = e.At - g.At;
-                    double distance = way.Length;
-                    if (distance <= gun.RangeM && Dot(way, g.Facing) >= _cosFire * distance)
-                    {
-                        var aim = AimAt(g, e, distance, piece);
-                        chance = aim.HitChance * DuelOf(piece, e.Looks).Worth[aim.View, aim.Band];
-                    }
-                }
-                sum += chance;
-                _chances[e.Index] = sum;
-            }
-            if (sum <= 0)
-                continue;
-            double pick = g.Random.NextDouble() * sum;
-            var target = _groups[0];
-            foreach (var e in _groups)
-                if (_chances[e.Index] > pick)
-                {
-                    target = e;
-                    break;
-                }
-
-            double range = (target.At - g.At).Length;
-            var at = AimAt(g, target, range, piece);
-            int hits = Binomial(rounds, at.HitChance, g.Random.NextDouble());
-            for (int i = 0; i < hits; i++)
-            {
-                int member = target.Alive[g.Random.Next(target.Alive.Count)];
-                var duel = DuelOf(piece, target.Pieces[member]);
-                _coarse |= duel.Coarse;
-                g.Hits.Add((target.Index, member, round.UniqueID, duel.Rows[at.View, at.Band].Draw(g.Random.NextDouble())));
-            }
-            double suppression = rounds * gun.SuppressionPerRound * _rules.SuppressionScale * (1 - (1 - _rules.SuppressionShareAtRange) * range / gun.RangeM)
-                * (target.Looks.IsPerson ? 1 : _rules.VehicleSuppressionShare) * at.SuppressionShare;
-            g.Shots.Add(new GroupFired(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, hits, range,
-                at.View switch { 2 => GroundAspect.Side, 3 => GroundAspect.Rear, _ => GroundAspect.Front }, at.View == 1 ? GroundExposure.HullDown : GroundExposure.Open,
-                Math.Exp(-at.Slowing) * round.MuzzleSpeedMs, suppression));
-            g.Ammo[round.UniqueID] -= rounds;
-        }
+            foreach (var weapon in piece.Weapons)
+                Fire(g, weapon, g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m])) * weapon.Gun.RoundsPerBeat * share);
     }
 
+    /// <summary>One kind of gun of a group: a target for the beat and the round for it.</summary>
+    void Fire(Group g, ClashRunner.Weapon weapon, double wanted)
+    {
+        var gun = weapon.Gun;
+        int most = (int)(wanted + g.Random.NextDouble());
+        if (most <= 0)
+            return;
+
+        // The more its best round can be expected to do to a target, the likelier that one.
+        double sum = 0;
+        foreach (var e in _groups)
+        {
+            if (e.Side != g.Side && e.OnMap && e.Spotted && _shown[g.Index, e.Index] > 0)
+            {
+                var way = e.At - g.At;
+                double distance = way.Length;
+                if (distance <= gun.RangeM && Dot(way, g.Facing) >= _cosFire * distance)
+                    sum += BestRound(g, e, distance, weapon).Worth;
+            }
+            _chances[e.Index] = sum;
+        }
+        if (sum <= 0)
+            return;
+        double pick = g.Random.NextDouble() * sum;
+        var target = _groups[0];
+        foreach (var e in _groups)
+            if (_chances[e.Index] > pick)
+            {
+                target = e;
+                break;
+            }
+
+        double range = (target.At - g.At).Length;
+        var (shell, at, _) = BestRound(g, target, range, weapon);
+        var round = shell!.Round;
+        int rounds = Math.Min(most, g.Ammo[round.UniqueID]);
+        void Hit(ClashRunner.Shell with, int view, int band)
+        {
+            int member = target.Alive[g.Random.Next(target.Alive.Count)];
+            var duel = DuelOf(with, target.Pieces[member]);
+            _coarse |= duel.Coarse;
+            g.Hits.Add((target.Index, member, round.UniqueID, duel.Rows[view, band].Draw(g.Random.NextDouble())));
+        }
+        int hits = Binomial(rounds, at.HitChance, g.Random.NextDouble());
+        for (int i = 0; i < hits; i++)
+            Hit(shell, at.View, at.Band);
+        if (shell.Fragment != null)
+        {
+            // Fragments come from beside a member as well as from the shooter's side, and are met at their full speed.
+            int fragments = Binomial(rounds * target.Alive.Count, at.FragmentChance, g.Random.NextDouble());
+            for (int i = 0; i < fragments; i++)
+                Hit(shell.Fragment, at.View == 1 ? 0 : at.View, 0);
+            hits += fragments;
+        }
+        double suppression = rounds * gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale
+            * (1 - (1 - _rules.SuppressionShareAtRange) * range / gun.RangeM) * (target.Looks.IsPerson ? 1 : _rules.VehicleSuppressionShare) * at.SuppressionShare;
+        g.Shots.Add(new GroupFired(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, hits, range,
+            at.View switch { 2 => GroundAspect.Side, 3 => GroundAspect.Rear, _ => GroundAspect.Front }, at.View == 1 ? GroundExposure.HullDown : GroundExposure.Open,
+            Math.Exp(-at.Slowing) * round.MuzzleSpeedMs, suppression));
+        g.Ammo[round.UniqueID] -= rounds;
+    }
+
+    /// <summary>The round of those left that is worth most against a target, and what one of it can be expected to do there: 0 when none does anything.</summary>
+    (ClashRunner.Shell? Shell, Aim At, double Worth) BestRound(Group g, Group e, double range, ClashRunner.Weapon weapon)
+    {
+        (ClashRunner.Shell? Shell, Aim At, double Worth) best = default;
+        foreach (var shell in weapon.Shells)
+        {
+            if (g.Ammo.GetValueOrDefault(shell.Round.UniqueID) <= 0)
+                continue;
+            var at = AimAt(g, e, range, shell.Round, weapon.Gun);
+            double worth = at.HitChance * DuelOf(shell, e.Looks).Worth[at.View, at.Band];
+            if (shell.Fragment != null)
+                worth += at.FragmentChance * e.Alive.Count * DuelOf(shell.Fragment, e.Looks).Worth[at.View == 1 ? 0 : at.View, 0];
+            if (worth > best.Worth)
+                best = (shell, at, worth);
+        }
+        return best;
+    }
+
+    /// <param name="FragmentChance">For a shell that bursts, the chance for each member that one round's fragments hit it.</param>
     /// <param name="View">Row of the duel table (<see cref="ClashRunner.Duel"/>).</param>
     /// <param name="Slowing">The speed left is e to minus this, of the muzzle speed.</param>
-    readonly record struct Aim(double HitChance, int View, int Band, double Slowing, double SuppressionShare);
+    readonly record struct Aim(double HitChance, double FragmentChance, int View, int Band, double Slowing, double SuppressionShare);
 
     /// <summary>What one round of a group finds at another: chance to hit, side met, speed left.</summary>
-    Aim AimAt(Group g, Group e, double range, ClashRunner.Piece piece)
+    Aim AimAt(Group g, Group e, double range, GroundRoundBlueprint round, GroundComponentBlueprint gun)
     {
-        var (round, gun) = (piece.Round!, piece.Gun!);
         double ahead = Dot(g.At - e.At, e.Facing) / Math.Max(1, range);
         int view = ahead >= CosFront ? 0 : ahead <= -CosFront ? 3 : 2;
         bool dugIn = e.DugInLevel > 0 && ahead >= _cosDugIn;
@@ -661,6 +696,7 @@ internal sealed class ClashState
         double area = (view == 2 ? e.Looks.SideM2 : e.Looks.FrontM2) * shown * (1 - _terrain.Cover[_terrain.CellAt(e.At)]);
         if (e.Looks.IsPerson)
             area *= (e.Moved ? _rules.MovingPersonExposure : _rules.StillPersonExposure) * (Pinned(e) ? _rules.PinnedPersonExposure : 1);
+        double fragments = round.Burst == null ? 0 : Math.Min(1, area * round.Burst.HitsPerM2 * (dugIn ? round.Burst.DugInShare[e.DugInLevel] : 1));
         if (dugIn)
             area *= _rules.DugInExposure[e.DugInLevel];
         double spread = gun.SpreadMrad / 1000 * range, place = e.Looks.IsPerson ? _rules.PersonPlaceErrorM : _rules.VehiclePlaceErrorM;
@@ -671,7 +707,7 @@ internal sealed class ClashState
         int band = 0;
         while (slowing > _bandSlowing[band])
             band++;
-        return new Aim(hit, view, band, slowing, dugIn ? _rules.DugInSuppression[e.DugInLevel] : 1);
+        return new Aim(hit, fragments, view, band, slowing, dugIn ? _rules.DugInSuppression[e.DugInLevel] : 1);
     }
 
     /// <summary>How many of <paramref name="n"/> rounds hit, for one roll in [0, 1).</summary>

@@ -25,7 +25,7 @@ namespace Pulsar4X.GroundCombat;
 public sealed class DuelTableSampler
 {
     /// <summary>Raise when a change to the sampling, the scenes or the classification changes tables without changing their data.</summary>
-    public const string Version = "2";
+    public const string Version = "3";
 
     static readonly (GroundAspect Aspect, GroundExposure Exposure)[] Views =
     {
