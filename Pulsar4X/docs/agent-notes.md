@@ -201,6 +201,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A solar panel takes all of a star's light if the bands touch at all
+
+2026-12-24, job star-types-1224. `EnergyGenHotloopProcessor.AbsorbedPower` works out `overlapFraction`, the share of the star's band that the panel covers, and never uses it: a panel tuned to a sliver of the spectrum gets the whole flux at the efficiency of that sliver. Using it would cut every panel's output, the Sun's included, so it needs a balance pass. Black holes, neutron stars and brown dwarfs give the test panel in `StarTypeTests.ASolarPanelsOutput_FollowsTheStar` (400 to 700 nm) nothing either way.
+
 ### Starting hulls have outgrown the yard and the jump drive
 
 2026-12-24, job test-cleanup-trim-1224. The starting yard's 85 t slip was sized so that every starting hull fits, and the Jump Drive 1k carries 100 t of hull. Since the heavier reactors and bays of December the Freighter (86.9 t), Tanker (109 t), Gunship (131 t) and Dropship (134 t) no longer fit the slip, and the Tanker, Gunship and Dropship that start in Warp Tech cannot jump on their stock drive. We need to choose: a bigger slip and drive, or lighter hulls. `EarthStartTests` (`OverTheStartingSlip`) and `JumpDriveTests` (`TooHeavyForTheStockDrive`) list exactly these designs, so either test says when the list changes.

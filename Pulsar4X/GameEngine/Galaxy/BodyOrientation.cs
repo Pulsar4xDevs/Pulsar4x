@@ -1,5 +1,6 @@
 using System;
 using Pulsar4X.Api.Surfaces;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
@@ -42,7 +43,11 @@ namespace Pulsar4X.Galaxy
             var at = when is { } t && t != body.StarSysDateTime ? AbsoluteAt(body, t) : pos.AbsolutePosition;
             Vector3 best = Vector3.Zero;
             double bestD = double.MaxValue;
-            foreach (var star in body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>())
+            // A black hole gives no daylight: it counts only when there is no other star.
+            var stars = body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>();
+            if (stars.Exists(s => s.GetDataBlob<StarInfoDB>().SpectralType != SpectralType.BH))
+                stars = stars.FindAll(s => s.GetDataBlob<StarInfoDB>().SpectralType != SpectralType.BH);
+            foreach (var star in stars)
             {
                 if (star.Id == body.Id || !star.TryGetDataBlob<PositionDB>(out var sp))
                     continue;

@@ -545,28 +545,60 @@ namespace Pulsar4X.Sensors
         /// <returns>The star emmision sig.</returns>
         /// <param name="starInfoDB">Star info db.</param>
         /// <param name="starMassVolumeDB">Star mass volume db.</param>
+        /// <remarks>
+        /// A star's own light comes first, then a pulsar's beams or a black hole's disk. A black hole with no disk emits nothing:
+        /// its list is empty.
+        /// </remarks>
         internal static SensorProfileDB SetStarEmmisionSig(StarInfoDB starInfoDB, MassVolumeDB starMassVolumeDB)
         {
-
-            var wavelength = StarPeakWavelengthNm(starInfoDB.Temperature);
-            var magnitude_W = starInfoDB.Luminosity * SolarLuminosity_W;
-
-            //-300, + 600, semi arbitrary number pulled outa my ass from 10min of internet research.
-            EMWaveForm waveform = new EMWaveForm(wavelength - 300, wavelength, wavelength + 600);
-
-
-            var emisionSignature = new SensorProfileDB() {
-
-            };
-            EMData emdata = new EMData()
+            var emisionSignature = new SensorProfileDB();
+            void Add(EMWaveForm waveForm, double luminosity)
             {
-                WaveForm = waveform,
-                Magnitude = magnitude_W,
-            };
-                
-            emisionSignature.EmittedEMSpectra.Add(emdata);
+                if (luminosity > 0)
+                    emisionSignature.EmittedEMSpectra.Add(new EMData { WaveForm = waveForm, Magnitude = luminosity * SolarLuminosity_W });
+            }
 
+            if (starInfoDB.SpectralType == SpectralType.BH)
+            {
+                if (starInfoDB.HasAccretionDisk)
+                    Add(AccretionDiskWaveform, starInfoDB.HighEnergyLuminosity);
+                return emisionSignature;
+            }
+
+            Add(StarWaveform(starInfoDB.SpectralType, starInfoDB.Temperature), starInfoDB.Luminosity);
+            if (starInfoDB.IsPulsar)
+            {
+                // The beams go round far faster than any scan, so a sensor gets their average over a turn wherever it is.
+                Add(PulsarXRayWaveform, starInfoDB.HighEnergyLuminosity * (1 - PulsarRadioShare));
+                Add(PulsarRadioWaveform, starInfoDB.HighEnergyLuminosity * PulsarRadioShare);
+            }
             return emisionSignature;
+        }
+
+        /// <summary>The share of a pulsar's beams that is radio, the rest X-rays. Far more than a real one's, so that a radio receiver hears it.</summary>
+        public const double PulsarRadioShare = 0.1;
+
+        /// <summary>A pulsar's X-rays: 0.01 to 1.2 nm.</summary>
+        static EMWaveForm PulsarXRayWaveform => new(0.01, 0.1, 1.2);
+
+        /// <summary>A pulsar's radio pulses: 1 cm to 10 m, strongest at 75 cm (400 MHz).</summary>
+        static EMWaveForm PulsarRadioWaveform => new(1e7, 7.5e8, 1e10);
+
+        /// <summary>The gas of an accretion disk at some ten million K: 0.1 to 10 nm.</summary>
+        static EMWaveForm AccretionDiskWaveform => new(0.1, 1, 10);
+
+        /// <summary>
+        /// The waveform of a star's own light. From 300 nm below its Wien peak to 600 nm above for a star that shines in or near
+        /// the visible. A blackbody's (<see cref="BlackbodyWaveform"/>) for a brown dwarf, nearly all infrared, and a neutron
+        /// star, all X-rays: the fixed width would give the first too narrow a band and the second visible light.
+        /// </summary>
+        public static EMWaveForm StarWaveform(SpectralType spectralType, double temperatureC)
+        {
+            if (StarTypes.IsBrownDwarf(spectralType) || spectralType == SpectralType.NS)
+                return BlackbodyWaveform(temperatureC + 273.15);
+            double peak = StarPeakWavelengthNm(temperatureC);
+            // The hottest stars peak below 300 nm: their light starts at a tenth of the peak, not below zero.
+            return new EMWaveForm(Math.Max(peak * 0.1, peak - 300), peak, peak + 600);
         }
 
         /// <summary>

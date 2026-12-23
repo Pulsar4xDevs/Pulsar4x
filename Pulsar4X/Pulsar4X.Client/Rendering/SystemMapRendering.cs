@@ -369,7 +369,7 @@ namespace Pulsar4X.Client.Rendering
 
             if (entity.GetView<StarView>() is { } star && massVolume != null)
             {
-                _light.AddStar(entity.Id, position);
+                _light.AddStar(entity.Id, position, shines: !star.IsBlackHole);
                 var starIcon = new StarIcon(star, massVolume, position);
                 starIcon.AttachState(_state);
                 AddEntityIcon(entity, starIcon);

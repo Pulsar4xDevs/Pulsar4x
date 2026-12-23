@@ -22,6 +22,12 @@ namespace Pulsar4X.Galaxy
 {
     public class SystemBodyFactory
     {
+        /// <summary>The most a planet weighs, as a share of its star's mass.</summary>
+        const double MaxPlanetMassOfStar = 0.02;
+
+        /// <summary>The coldest a body gets, K: the cosmic background, all that warms one round a black hole.</summary>
+        const double BackgroundTemperature_K = 2.725;
+
         private GalaxyFactory _galaxyGen;
 
         public SystemBodyFactory(GalaxyFactory galaxyGen)
@@ -616,10 +622,11 @@ namespace Pulsar4X.Galaxy
             }
 
             // Mass Multiplier
-            double starMassRatio = GeneralMath.GetPercentage(starMassInfo.MassDry, _galaxyGen.Settings.StarMassBySpectralType[starInfo.SpectralType]);
+            var ranges = _galaxyGen.Settings.RangesFor(starInfo.SpectralType, starInfo.LuminosityClass);
+            double starMassRatio = GeneralMath.GetPercentage(starMassInfo.MassDry, ranges.Mass_kg);
 
             // Star type Multiplier.
-            double starSpectralTypeRatio = _galaxyGen.Settings.StarSpectralTypePlanetGenerationRatio[starInfo.SpectralType];
+            double starSpectralTypeRatio = ranges.PlanetGenerationRatio;
 
             // Random value.
             double randomMultiplier = system.RNGNextDouble();
@@ -649,7 +656,7 @@ namespace Pulsar4X.Galaxy
             // MinMaxStruct habitableZone_m;
             // MinMaxStruct outerZone_m;
 
-            var zones = HabitibleZones(_galaxyGen.Settings, starInfo);
+            var zones = HabitibleZones(_galaxyGen.Settings, starInfo, starMassInfo.RadiusInM);
             bool skipHabitableZone = !zones.hasHabitible;
 
             // Now generate planet numbers.
@@ -704,16 +711,23 @@ namespace Pulsar4X.Galaxy
             GenerateComets(dataStore, system, star, currentDateTime);
         }
 
-        public static (MinMaxStruct inner, MinMaxStruct habitible, MinMaxStruct outer, bool hasHabitible) HabitibleZones(SystemGenSettingsBlueprint settings, StarInfoDB starInfo)
+        /// <summary>
+        /// The bands planets are made in, m. None starts nearer than <see cref="StarFactory.ClearOfStar"/> radii of a star
+        /// <paramref name="starRadius_m"/> across, and the bands never overlap or run backwards. No habitable band when the
+        /// zone is outside the star's orbits, or the star has none (<see cref="StarInfoDB.HasHabitableZone"/>).
+        /// </summary>
+        public static (MinMaxStruct inner, MinMaxStruct habitible, MinMaxStruct outer, bool hasHabitible) HabitibleZones(SystemGenSettingsBlueprint settings, StarInfoDB starInfo, double starRadius_m)
         {
 
             MinMaxStruct innerZone_m;
             MinMaxStruct habitableZone_m;
             MinMaxStruct outerZone_m;
-            var zoneMin_m = Distance.AuToMt(settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Min);
-            var zoneMax_m = Distance.AuToMt(settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType].Max);
+            var orbitalDistance_AU = settings.RangesFor(starInfo.SpectralType, starInfo.LuminosityClass).OrbitalDistance_AU;
+            var zoneMax_m = Distance.AuToMt(orbitalDistance_AU.Max);
+            var zoneMin_m = Math.Max(Distance.AuToMt(orbitalDistance_AU.Min), StarFactory.ClearOfStar * starRadius_m);
             bool skipHabitableZone = false;
-            if (starInfo.MinHabitableRadius_m > zoneMax_m ||
+            if (!starInfo.HasHabitableZone ||
+                starInfo.MinHabitableRadius_m > zoneMax_m ||
                 starInfo.MaxHabitableRadius_m < zoneMin_m)
             {
                 // Habitable zone either too close or too far from star.
@@ -726,9 +740,12 @@ namespace Pulsar4X.Galaxy
             }
             else
             {
-                innerZone_m = new MinMaxStruct(zoneMin_m, starInfo.MinHabitableRadius_m);
-                habitableZone_m = new MinMaxStruct(starInfo.MinHabitableRadius_m, starInfo.MaxHabitableRadius_m);
-                outerZone_m = new MinMaxStruct(starInfo.MaxHabitableRadius_m, zoneMax_m);
+                // The habitable zone can reach past either end of the star's orbits: only the part inside counts.
+                double habitableMin_m = Math.Max(starInfo.MinHabitableRadius_m, zoneMin_m);
+                double habitableMax_m = Math.Min(starInfo.MaxHabitableRadius_m, zoneMax_m);
+                innerZone_m = new MinMaxStruct(zoneMin_m, habitableMin_m);
+                habitableZone_m = new MinMaxStruct(habitableMin_m, habitableMax_m);
+                outerZone_m = new MinMaxStruct(habitableMax_m, zoneMax_m);
             }
 
             return (innerZone_m, habitableZone_m, outerZone_m, !skipHabitableZone);
@@ -762,7 +779,7 @@ namespace Pulsar4X.Galaxy
                 MassVolumeDB cometMVDB = MassVolumeDB.NewFromMassAndDensity(
                     GeneralMath.Lerp(_galaxyGen.Settings.SystemBodyMassByType[BodyType.Comet], system.RNGNextDouble()),
                     GeneralMath.Lerp(_galaxyGen.Settings.SystemBodyDensityByType[BodyType.Comet], system.RNGNextDouble()));
-                newCometProto.DataBlobs.Add(cometMVDB);
+                newCometProto.SetDataBlob(cometMVDB); // in place of the base body's empty one
 
                 GenerateCometOrbit(system, star, newCometProto, currentDateTime);
 
@@ -785,9 +802,11 @@ namespace Pulsar4X.Galaxy
             MassVolumeDB starMVDB = star.GetDataBlob<MassVolumeDB>();
             MassVolumeDB cometMVDB = comet.GetDataBlob<MassVolumeDB>();
 
-            var orbitalDistanceRange = _galaxyGen.Settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType];
+            var orbitalDistanceRange = _galaxyGen.Settings.RangesFor(starInfo.SpectralType, starInfo.LuminosityClass).OrbitalDistance_AU;
             double semiMajorAxis = Distance.AuToMt(GeneralMath.Lerp(orbitalDistanceRange, system.RNGNextDouble()));
             double eccentricity = GeneralMath.Lerp(_galaxyGen.Settings.BodyEccentricityByType[BodyType.Comet], system.RNGNextDouble());
+            // A comet's long ellipse dips far inside its semi-major axis: keep it out of a giant star.
+            semiMajorAxis = Math.Max(semiMajorAxis, StarFactory.ClearOfStar * starMVDB.RadiusInM / (1 - eccentricity));
             double inclination = Angle.ToRadians(system.RNGNextDouble() * _galaxyGen.Settings.MaxBodyInclination);
             //flatten the inclination, we're only using inclination to define prograde vs retrograde orbits.
             inclination = Angle.NormaliseRadiansPositive(inclination);
@@ -864,6 +883,8 @@ namespace Pulsar4X.Galaxy
                 {
                     massMultiplyer *= GeneralMath.Lerp(_galaxyGen.Settings.SystemBodyMassByType[newBodyBodyDB.BodyType], Math.Pow(system.RNGNextDouble(), 3)); // cache mass, alos cube random nuber to make smaller bodies more likly.
                     density = GeneralMath.Lerp(_galaxyGen.Settings.SystemBodyDensityByType[newBodyBodyDB.BodyType], system.RNGNextDouble());
+                    // The heaviest gas giants would pull a brown dwarf about. The lightest M star is above this limit.
+                    massMultiplyer = Math.Min(massMultiplyer, MaxPlanetMassOfStar * star.GetDataBlob<MassVolumeDB>().MassDry);
                 }
 
                 var mvDB = MassVolumeDB.NewFromMassAndDensity(massMultiplyer, density);
@@ -899,7 +920,7 @@ namespace Pulsar4X.Galaxy
             if(heirarchyDepth > 0)
                 bandRadius = MoveMath.GetAbsoluteFuturePosition(parent, system.StarSysDateTime).Length();
 
-            var zones = HabitibleZones(settings, starInfo);
+            var zones = HabitibleZones(settings, starInfo, parentstar.GetDataBlob<MassVolumeDB>().RadiusInM);
             MinMaxStruct zone;
             SystemBand band;
             if (zones.hasHabitible && bandRadius > zones.habitible.Min && bandRadius < zones.habitible.Max)
@@ -1445,7 +1466,7 @@ namespace Pulsar4X.Galaxy
             MassVolumeDB starMVDB = star.GetDataBlob<MassVolumeDB>();
             double temp = Temperature.ToKelvin(starInfo.Temperature);
             temp = temp * Math.Sqrt(starMVDB.RadiusInM / (2 * distanceFromStar));
-            return Temperature.ToCelsius(temp);
+            return Temperature.ToCelsius(Math.Max(temp, BackgroundTemperature_K));
         }
 
         /// <summary>
@@ -1724,13 +1745,15 @@ namespace Pulsar4X.Galaxy
                         // if moon get planet orbit, then star
                         var parentOrbitDB = orbit.ParentDB as OrbitDB;
                         starInfo = parentOrbitDB.Parent.GetDataBlob<StarInfoDB>();
-                        ecosphereRatio = (parentOrbitDB.SemiMajorAxis / starInfo.EcoSphereRadius_m);
+                        if (starInfo.HasHabitableZone)
+                            ecosphereRatio = (parentOrbitDB.SemiMajorAxis / starInfo.EcoSphereRadius_m);
                     }
                     else
                     {
                         // if planet get star:
                         starInfo = orbit.Parent.GetDataBlob<StarInfoDB>();
-                        ecosphereRatio = GeneralMath.Clamp(orbit.SemiMajorAxis / starInfo.EcoSphereRadius_m, 0.1, 2);
+                        if (starInfo.HasHabitableZone)
+                            ecosphereRatio = GeneralMath.Clamp(orbit.SemiMajorAxis / starInfo.EcoSphereRadius_m, 0.1, 2);
                     }
 
                     atm = atm * ecosphereRatio;  // if inside eco sphere this will reduce atmo, increase it if outside.

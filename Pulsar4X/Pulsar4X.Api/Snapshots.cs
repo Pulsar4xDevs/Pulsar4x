@@ -613,6 +613,30 @@ public sealed record StarView(
     /// <summary>Ordinal of the spectral type (O,B,A,F,G,K,M,…), for icon styling.</summary>
     public int SpectralTypeIndex { get; init; }
 
+    /// <summary>What kind of star it is in words ("White dwarf", "Red giant", "Pulsar"); empty for a main-sequence star.</summary>
+    public string TypeDescription { get; init; } = "";
+
+    /// <summary>False for a neutron star or black hole: the habitable radii mean nothing.</summary>
+    public bool HasHabitableZone { get; init; } = true;
+
+    /// <summary>True for a black hole: it is drawn as a dark disc.</summary>
+    public bool IsBlackHole { get; init; }
+
+    /// <summary>True for a black hole with glowing gas falling into it.</summary>
+    public bool HasAccretionDisk { get; init; }
+
+    /// <summary>True for a neutron star with sweeping beams.</summary>
+    public bool IsPulsar { get; init; }
+
+    /// <summary>A neutron star's time of one turn, seconds; 0 for any other star.</summary>
+    public double SpinPeriodS { get; init; }
+
+    /// <summary>Half the opening angle of a pulsar's beams, degrees.</summary>
+    public double BeamHalfAngleDeg { get; init; }
+
+    /// <summary>What a pulsar's beams or an accretion disk give off in X-rays and radio, Sun = 1. Not in <see cref="Luminosity"/>.</summary>
+    public double HighEnergyLuminosity { get; init; }
+
     /// <summary>Peak emission wavelength from Wien's law, nanometers.</summary>
     public double PeakWavelengthNm { get; init; }
 

@@ -1673,6 +1673,14 @@ namespace Pulsar4X.Engine.Api
                    s.LuminosityClass.ToDescription())
             {
                 SpectralTypeIndex = (int)s.SpectralType,
+                TypeDescription = StarTypes.Describe(s),
+                HasHabitableZone = s.HasHabitableZone,
+                IsBlackHole = s.SpectralType == SpectralType.BH,
+                HasAccretionDisk = s.HasAccretionDisk,
+                IsPulsar = s.IsPulsar,
+                SpinPeriodS = s.SpinPeriod_s,
+                BeamHalfAngleDeg = s.BeamHalfAngle_deg,
+                HighEnergyLuminosity = s.HighEnergyLuminosity,
                 PeakWavelengthNm = SensorTools.StarPeakWavelengthNm(s.Temperature),
                 TexturePath = s.SurfaceTexture,
                 SurfaceSeed = e.TryGetDataBlob<NameDB>(out var name) ? Pulsar4X.Api.Surfaces.BodySurfaceSeeds.ByName(name.DefaultName) : e.Id,
