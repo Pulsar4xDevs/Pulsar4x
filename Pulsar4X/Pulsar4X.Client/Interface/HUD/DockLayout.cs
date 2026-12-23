@@ -138,6 +138,11 @@ namespace Pulsar4X.Client
             return docked;
         }
 
+        /// <summary>A window that sits in the function panel and can go wide or back (not one that is always wide).</summary>
+        internal static bool IsPanel(string title)
+            => Array.IndexOf(_panelTitles, title) >= 0
+               && !(title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown);
+
         static int _wideOnlyFrame = -10;
 
         /// <summary>A designer was drawn this frame or the last, over the map and the detail pane's place.</summary>

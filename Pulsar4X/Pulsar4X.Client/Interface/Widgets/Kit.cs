@@ -148,7 +148,7 @@ public static class Kit
 
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand, Contract }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -460,6 +460,19 @@ public static class Kit
                 dl.AddLine(P(-0.6f, 0f), P(-0.25f, 0.35f), col, t);
                 dl.AddLine(P(0.6f, 0f), P(0.25f, -0.35f), col, t);
                 dl.AddLine(P(0.6f, 0f), P(0.25f, 0.35f), col, t);
+                break;
+            }
+            case Glyph.Contract:
+            {
+                // Arrows in to a centre bar: draw back in, the opposite of Expand.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(0f, -0.75f), P(0f, 0.75f), col, t);
+                dl.AddLine(P(-0.95f, 0f), P(-0.3f, 0f), col, t);
+                dl.AddLine(P(-0.3f, 0f), P(-0.62f, -0.32f), col, t);
+                dl.AddLine(P(-0.3f, 0f), P(-0.62f, 0.32f), col, t);
+                dl.AddLine(P(0.95f, 0f), P(0.3f, 0f), col, t);
+                dl.AddLine(P(0.3f, 0f), P(0.62f, -0.32f), col, t);
+                dl.AddLine(P(0.3f, 0f), P(0.62f, 0.32f), col, t);
                 break;
             }
             case Glyph.Timeline:

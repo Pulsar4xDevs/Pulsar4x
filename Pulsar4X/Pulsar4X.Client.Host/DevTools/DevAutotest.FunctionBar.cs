@@ -54,6 +54,37 @@ namespace Pulsar4X.Client
             Shot("fb-e-in-hover");
             yield return 2;
 
+            // The kit title bar on the docked Production window, wide, and on a floating window.
+            io.AddMousePosEvent(900, 600);
+            _state.GameSettings.FunctionBarCollapsed = false;
+            yield return SettleFrames;
+            Shot("tb-a-docked");
+            yield return 2;
+            DockLayout.Wide = true;
+            yield return SettleFrames;
+            Shot("tb-b-docked-wide");
+            yield return 2;
+            DockLayout.Wide = false;
+            FunctionBar.GetInstance().Press(FunctionBar.Function.Production, false);
+            SystemWindow.GetInstance().SetActive(true);
+            yield return SettleFrames;
+            Shot("tb-c-floating");
+            yield return 2;
+            // Dragged by its title bar, the floating window moves.
+            io.AddMousePosEvent(600, 76);
+            yield return 2;
+            io.AddMouseButtonEvent(0, true);
+            yield return 2;
+            for (int i = 1; i <= 10; i++)
+            {
+                io.AddMousePosEvent(600 + 30 * i, 76 + 30 * i);
+                yield return 1;
+            }
+            io.AddMouseButtonEvent(0, false);
+            yield return SettleFrames;
+            Shot("tb-d-floating-dragged");
+            yield return 2;
+
             _state.GameSettings.FunctionBarCollapsed = wasCollapsed;
         }
     }
