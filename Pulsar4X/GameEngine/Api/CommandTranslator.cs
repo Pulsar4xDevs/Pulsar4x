@@ -1832,6 +1832,7 @@ namespace Pulsar4X.Engine.Api
             // covers entity-specific cargoables like component instances, which aren't in the
             // faction's goods library).
             var items = new List<(ICargoable, long)>(transfer.Items.Count);
+            long podParts = 0;
             foreach (var (cargoItemId, units) in transfer.Items)
             {
                 if (units <= 0)
@@ -1861,7 +1862,10 @@ namespace Pulsar4X.Engine.Api
                     if (packs <= 0)
                         return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
                             + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
-                    cargoable = PackedCargo.In(partner.GetDataBlob<CargoStorageDB>(), cargoable) ?? new PackedCargo(cargoable);
+                    // Drop pod parts 1224: a transfer names no destination, so the pods are the ones for thick air.
+                    var packing = PackedCargo.For(partner.GetDataBlob<CargoStorageDB>(), cargoable, DropPods.ShellShare(commanded, null));
+                    podParts += packs * packing.ShellKg;
+                    cargoable = packing;
                     count = packs;
                 }
 
@@ -1871,6 +1875,11 @@ namespace Pulsar4X.Engine.Api
             if (blocked != null
                 && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)
                 return CommandResult.Reject(refused);
+            if (podParts > DropPods.PartsIn(storage))
+            {
+                IndustryTools.FeedPacking(commanded, podParts);
+                return CommandResult.Reject(DropPods.PartsShortReason(commanded, podParts));
+            }
 
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))

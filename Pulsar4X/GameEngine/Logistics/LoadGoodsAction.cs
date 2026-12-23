@@ -157,8 +157,9 @@ public class LoadGoodsAction : EntityAction
             return;
         }
 
-        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods);
-        var shortIds = ShortItemIds(colony, remaining, clamped);
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods, ShellShare());
+        long partsShort = _packInDropPods ? MoveGoodsPlan.FeedParts(colony, _entityCommanding, remaining, ShellShare()) : 0;
+        var shortIds = ShortItemIds(colony, remaining, clamped, partsShort);
 
         if (clamped.Count > 0)
         {
@@ -192,7 +193,7 @@ public class LoadGoodsAction : EntityAction
             ClearWait(); // keep what already loaded; the rest is not coming
             return;
         }
-        FailHard(NotInStockReason(colony, shortIds));
+        FailHard(partsShort > 0 ? DropPods.PartsShortReason(colony, partsShort) : NotInStockReason(colony, shortIds));
     }
 
     internal override bool IsFinished()
@@ -256,11 +257,12 @@ public class LoadGoodsAction : EntityAction
             return true;
         }
 
-        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods);
+        var clamped = MoveGoodsPlan.ClampLines(colony, _entityCommanding, remaining, useLoaded: false, pack: _packInDropPods, ShellShare());
+        long partsShort = _packInDropPods ? MoveGoodsPlan.FeedParts(colony, _entityCommanding, remaining, ShellShare()) : 0;
         if (clamped.Count > 0)
             return false; // Execute will start the next batch
 
-        var shortIds = ShortItemIds(colony, remaining, clamped);
+        var shortIds = ShortItemIds(colony, remaining, clamped, partsShort);
         if (shortIds.Count == 0)
             return CompleteLoad(); // no room for the rest
 
@@ -279,7 +281,7 @@ public class LoadGoodsAction : EntityAction
 
         if (HasLoaded())
             return CompleteLoad();
-        FailHard(NotInStockReason(colony, shortIds));
+        FailHard(partsShort > 0 ? DropPods.PartsShortReason(colony, partsShort) : NotInStockReason(colony, shortIds));
         return true;
     }
 
@@ -500,13 +502,18 @@ public class LoadGoodsAction : EntityAction
         return remaining;
     }
 
+    /// <summary>Drop pod parts 1224: the shell the goods are packed in, for the destination when the load has one.</summary>
+    double ShellShare()
+        => DropPods.ShellShare(_entityCommanding, _entityCommanding.Manager.Game.GlobalManager.TryGetGlobalEntityById(_destId, out var dest) ? dest : null);
+
     bool HasLoaded() => _lines != null && _lines.Exists(line => line.Loaded > 0);
 
     /// <summary>
     /// Item ids that still have a requested amount, room on the ship, and were
-    /// not fully covered by this clamp (source is short).
+    /// not fully covered by this clamp (source is short). Drop pod parts 1224: with <paramref name="partsShort"/>, the drop pod parts
+    /// themselves too, so the load waits for the ones being made.
     /// </summary>
-    List<int> ShortItemIds(Entity colony, List<MoveGoodsLine> remaining, List<(ICargoable item, long amount)> clamped)
+    List<int> ShortItemIds(Entity colony, List<MoveGoodsLine> remaining, List<(ICargoable item, long amount)> clamped, long partsShort)
     {
         var taken = new Dictionary<int, long>();
         foreach (var (item, amount) in clamped)
@@ -542,6 +549,8 @@ public class LoadGoodsAction : EntityAction
                 continue;
             shortIds.Add(line.ItemId);
         }
+        if (partsShort > 0 && DropPods.PartsGood(colony) is { } parts)
+            shortIds.Add(parts.ID);
         return shortIds;
     }
 

@@ -8,6 +8,7 @@ using Pulsar4X.Extensions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Movement;
 using Pulsar4X.Ships;
+using Pulsar4X.Industry;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Logistics;
@@ -61,9 +62,13 @@ public class MoveGoodsPlan : IGoalPlanner
         }
 
         // Cargo drop pods 1222: goods for a colony they cannot otherwise land on go packed, asked or not.
-        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack: goal.PackInDropPods || DropPods.PacksFor(ship, dest));
+        // Drop pod parts 1224: short of parts, the ship takes what they pack, as when it is short of the goods, and none is a refusal.
+        bool pack = goal.PackInDropPods || DropPods.PacksFor(ship, dest);
+        double shellShare = DropPods.ShellShare(ship, dest);
+        long partsShort = pack ? FeedParts(source, ship, goal.MoveGoodsLines, shellShare) : 0;
+        var clamped = ClampLines(source, ship, goal.MoveGoodsLines, useLoaded: false, pack, shellShare);
         if (clamped.Count == 0)
-            return PlanResult.Fail("nothing to load");
+            return partsShort > 0 ? PlanResult.Fail(DropPods.PartsShortReason(source, partsShort), FailCause.Dry) : PlanResult.Fail("nothing to load");
 
         var (primary, secondary) = CargoTransferOrder.CreateLoadPair(ship.FactionOwnerID, ship, source, clamped);
         if (ship.Manager?.Game == null || !ship.Manager.Game.OrderHandler.HandleOrder(secondary))
@@ -259,9 +264,12 @@ public class MoveGoodsPlan : IGoalPlanner
     /// packed goods in whole packs (rounded up), and unpacks at a colony whatever its room. With <paramref name="pack"/>, goods that can
     /// be packed (<see cref="PackedCargo.CanPack"/>) going aboard a ship are picked as packs, whole packs within the stock, as the
     /// Create Transfer box packs them.</para>
+    /// <para>Drop pod parts 1224: in shells of <paramref name="shellShare"/>, as far as the source's drop pod parts go
+    /// (<paramref name="countParts"/>: false leaves them out, to find what the load needs).</para>
     /// </summary>
     internal static List<(ICargoable item, long amount)> ClampLines(
-        Entity source, Entity receiver, IReadOnlyList<MoveGoodsLine> lines, bool useLoaded, bool pack = false)
+        Entity source, Entity receiver, IReadOnlyList<MoveGoodsLine> lines, bool useLoaded, bool pack = false,
+        double shellShare = DropPodPacking.ShellShare, bool countParts = true)
     {
         var picked = new List<(ICargoable item, long amount)>();
         if (!source.TryGetDataBlob<CargoStorageDB>(out var fromStore)
@@ -269,17 +277,22 @@ public class MoveGoodsPlan : IGoalPlanner
             return picked;
 
         var room = new Dictionary<string, double>();
+        long parts = pack && countParts ? DropPods.PartsIn(fromStore) : long.MaxValue;
         foreach (var line in lines)
         {
             long cap = useLoaded ? Math.Max(0, line.Loaded - line.Delivered) : line.Requested;
             if (cap <= 0 || line.ItemId == 0)
                 continue;
-            if (line.Packed && PackedCargo.In(fromStore, line.ItemId) is { } aboard)
+            if (line.Packed && PackedCargo.All(fromStore, line.ItemId) is { Count: > 0 } aboard)
             {
-                long packs = Math.Min((cap + aboard.UnitsPerPack - 1) / aboard.UnitsPerPack, Math.Max(0, fromStore.GetUnitsStored(aboard, false)));
-                long packsOut = DropPods.UnpacksOn(aboard, receiver) ? packs : Fit(toStore, aboard, room, packs);
-                if (packsOut > 0)
-                    picked.Add((aboard, packsOut));
+                foreach (var kind in aboard)
+                {
+                    long packs = Math.Min((cap + kind.UnitsPerPack - 1) / kind.UnitsPerPack, Math.Max(0, fromStore.GetUnitsStored(kind, false)));
+                    long packsOut = DropPods.UnpacksOn(kind, receiver) ? packs : Fit(toStore, kind, room, packs);
+                    if (packsOut > 0)
+                        picked.Add((kind, packsOut));
+                    cap = Math.Max(0, cap - packsOut * kind.UnitsPerPack);
+                }
                 continue;
             }
             if (!TryCargo(source, line.ItemId, out var cargo) || cargo.VolumePerUnit <= 0)
@@ -289,9 +302,10 @@ public class MoveGoodsPlan : IGoalPlanner
             long want = Math.Min(cap, Math.Max(0, stock));
             if (pack && PackedCargo.CanPack(cargo) && !receiver.HasDataBlob<ColonyInfoDB>())
             {
-                var packed = PackedCargo.In(toStore, cargo) ?? new PackedCargo(cargo);
+                var packed = PackedCargo.For(toStore, cargo, shellShare);
                 var (packs, _) = DropPodPacking.Packed(want, stock, cargo.MassPerUnit);
-                long fit = Fit(toStore, packed, room, packs);
+                long fit = Fit(toStore, packed, room, Math.Min(packs, parts / packed.ShellKg));
+                parts -= fit * packed.ShellKg;
                 if (fit > 0)
                     picked.Add((packed, fit));
                 continue;
@@ -301,6 +315,24 @@ public class MoveGoodsPlan : IGoalPlanner
                 picked.Add((cargo, take));
         }
         return picked;
+    }
+
+    /// <summary>
+    /// Drop pod parts 1224: the parts packing <paramref name="lines"/> at <paramref name="source"/> for the ship takes (what is in
+    /// stock and fits its hold) when that is more than the source has, else 0. Short, its industry head queues more.
+    /// </summary>
+    internal static long FeedParts(Entity source, Entity ship, IReadOnlyList<MoveGoodsLine> lines, double shellShare)
+    {
+        if (!source.TryGetDataBlob<CargoStorageDB>(out var store))
+            return 0;
+        long needed = 0;
+        foreach (var (item, amount) in ClampLines(source, ship, lines, useLoaded: false, pack: true, shellShare, countParts: false))
+            if (item is PackedCargo packed)
+                needed += amount * packed.ShellKg;
+        if (needed <= DropPods.PartsIn(store))
+            return 0;
+        IndustryTools.FeedPacking(source, needed);
+        return needed;
     }
 
     static long Fit(CargoStorageDB receiver, ICargoable cargo, Dictionary<string, double> room, long want)

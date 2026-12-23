@@ -584,7 +584,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-exhaust-velocity",
       "Name": "Rocket Engine Exhaust Velocity",
-      "Description": "Higher exhaust velocities make the Conventional Engine more efficient. Needs Chemical Rocketry.",
+      "Description": "Higher exhaust velocities make the Conventional Engine more efficient, and the landing rockets of drop pods packed for an airless world lighter. Needs Chemical Rocketry.",
       "MaxLevel": 10,
       "DataFormula": "[Level] * 100",
       "Category": "tech-category-power-propulsion",
@@ -596,7 +596,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-fuel-consumption",
       "Name": "Rocket Engine Fuel Consumption",
-      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine, the SRB and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Needs Chemical Rocketry.",
+      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine, the SRB and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Drop pods packed for an airless world need less landing propellant. Needs Chemical Rocketry.",
       "MaxLevel": 20,
       "DataFormula": "1 - [Level] * 0.01",
       "Category": "tech-category-power-propulsion",
@@ -1461,7 +1461,7 @@
     "Payload": {
       "UniqueID": "tech-composite-materials",
       "Name": "Composite Materials",
-      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Needs Industrial Base.",
+      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Heat shields and shells of drop pods packed for a world with air weigh a fifth less. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",

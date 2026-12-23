@@ -54,7 +54,8 @@ public static class SurfaceLaunch
         return 1.1 * circular + 700 * Math.Min(Math.Sqrt(PressureAtm(body)), 10);
     }
 
-    static double PressureAtm(Entity body)
+    /// <summary>Surface pressure, atm; 0 with no air.</summary>
+    internal static double PressureAtm(Entity body)
         => body.TryGetDataBlob<AtmosphereDB>(out var air) && air.Exists ? Math.Max(0, air.Pressure) : 0;
 
     /// <summary>True when the body has air enough to aerobrake in (and to climb through).</summary>

@@ -58,6 +58,16 @@ Component `Volume` is m³ (ship layout, cargo holds, missile bodies and bay fit 
 - Conventional engines stay `max(1, mass / 150)`; ion, plasma and NTR keep their own figures.
 - Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold `mass * 0.1` too, with mass `200 * Berths^0.85` (four fifths of crew quarters' `250 * Berths^0.85`: about 100 kg and 10 m³ a berth at 100 berths; its passenger store stays 0.065 m³ a person, and each passenger aboard draws life support like a crew member); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
 
+## Cargo drop pods
+
+Packing cargo in drop pods uses up Drop Pod Parts (`drop-pod-parts`, a Factory good, 1 kg a unit): 1 kg of parts for 1 kg of pod shell. The shell, as a share of the cargo's mass, depends on the destination. The numbers are in `Pulsar4X.Api/DropPodPacking.cs`, and `DropPods.ShellShare` picks them for a trip.
+
+- A world with air: `0.10 + 0.025 * log10(1 atm / pressure)`, never under 0.10. Earth 10%, 0.006 atm (the real Mars) about 16%. The game's Mars has 0.87 atm in its data, so it comes out just over 10% (12% after rounding). Composite Materials multiplies it by 0.8.
+- An airless world: the rocket equation, `1.10 * exp(dv / ve) - 1`, over the climb from the surface (`SurfaceLaunch.LaunchDv_mps`), with a 10% frame. `ve` is 2900 m/s (Isp about 296 s) plus the Rocket Engine Exhaust Velocity tech, divided by the Fuel Consumption tech, as for the engines. Before techs Ceres takes about 26% and Luna about 108%: more pod than cargo.
+- No destination named (Create Transfer, a load to wait aboard), or a world drop pods cannot land on: as for thick air. The share is fixed when the goods are packed, and the packs can still be dropped anywhere drop pods can.
+- A pack is 50 kg of goods and its shell is whole kg, so shares round up in steps of 2%.
+- Prefab facilities and colonists use no parts and keep the mass they had.
+
 ## Clock ladder
 
 Targets for stock Earth, one of each starting building. Applied 2026-10-25 except the rows that already matched. `BalanceBaselineTests` pins the numbers that changed.

@@ -299,6 +299,7 @@ namespace Pulsar4X.Storage
                 var packedCargo = cargoItem as PackedCargo;
                 var sourceItem = packedCargo != null && packing.Contains(packedCargo.ID) ? packedCargo.Contents : cargoItem;
                 long sourcePerUnit = sourceItem == cargoItem ? 1 : packedCargo!.UnitsPerPack;
+                long partsPerUnit = sourceItem == cargoItem ? 0 : packedCargo!.ShellKg;
                 bool unpacks = DropPods.UnpacksOn(cargoItem, moveTo?.OwningEntity);
                 // People land on a colony's books. The colony has no passenger store, so its free
                 // mass is not the limit. Warehouse goods still stop at the destination's free mass.
@@ -365,14 +366,17 @@ namespace Pulsar4X.Storage
                     var colony = moveTo.OwningEntity!;
                     moved = DropPods.Unpack(moveTo, packedCargo!, countToXfer);
                     if (moved < countToXfer)
+                    {
                         PutUnitsBack(moveFrom, sourceItem, (countToXfer - moved) * sourcePerUnit);
+                        DropPods.ReturnParts(moveFrom, (countToXfer - moved) * partsPerUnit);
+                    }
                     if (moved > 0 && droppedAcross is { } cargoLeg)
                         DropPods.RecordLanding(colony, cargoItem, moved, deployed: false, cargoLeg);
                 }
                 else
                 {
-                    // Cargo drop pods 1219: packs stack with the ones the destination already holds of those goods.
-                    var arriving = packedCargo != null ? PackedCargo.In(moveTo, packedCargo.Contents) ?? packedCargo : cargoItem;
+                    // Cargo drop pods 1219: packs stack with the ones the destination already holds of those goods, with the same shell.
+                    var arriving = packedCargo != null ? PackedCargo.All(moveTo, packedCargo.Contents.ID).Find(p => p.ShellKg == packedCargo.ShellKg) ?? packedCargo : cargoItem;
                     long before = moveTo.GetUnitsStored(arriving, false);
                     long added = moveTo.AddCargoByUnit(arriving, countToXfer);
                     // A blended good (scrap, food, luxuries) carries the source pile's shares (a proportional slice).
@@ -386,7 +390,10 @@ namespace Pulsar4X.Storage
                         if (fromBooks && cargoItem is SpeciesCargo passengers)
                             ReturnPeople(moveFrom.OwningEntity, passengers, staying);
                         else
+                        {
                             PutUnitsBack(moveFrom, sourceItem, staying * sourcePerUnit);
+                            DropPods.ReturnParts(moveFrom, staying * partsPerUnit);
+                        }
                     }
                     moved = added;
                 }

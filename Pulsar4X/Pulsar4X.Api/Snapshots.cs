@@ -1894,6 +1894,12 @@ public sealed record CargoStorageView(
     /// </summary>
     public IReadOnlyDictionary<string, long> ProducedLastMonth { get; init; } = new Dictionary<string, long>();
 
+    /// <summary>
+    /// Drop pod parts 1224: the pod shell, as a share of the goods' mass, for goods packed in drop pods. A colony: packed for it, by its
+    /// air or gravity and the faction's techs. A ship: packed with no destination named.
+    /// </summary>
+    public double DropPodShellShare { get; init; } = DropPodPacking.ShellShare;
+
     /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
     public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
 
