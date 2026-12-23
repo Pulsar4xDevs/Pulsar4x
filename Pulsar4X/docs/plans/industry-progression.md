@@ -221,6 +221,10 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 
 ### v3 built (23 Dec 2026)
 
+Commits: `23273eeba` (parts), `7f234c50b` (fertiliser, biology, yards), `1bdd7f423` (orbit), `22867acf7` (gates, automation, instruments, NTP).
+
+Build status: the solution builds with 0 errors. The focused tests give 894 passed and 16 failed, and all 16 failed before v3 too. The five slow hands-off tests, run separately, pass. We have not run the full suite or looked at any of this in the GUI. The new tests are in `Pulsar4X.Tests/Industry/IndustryProgressionV3Tests.cs`; tests that pinned the old raw-material costs now pin the part costs.
+
 **Precision parts and ship components.**
 - `pressure-vessel` (90 stainless steel + 15 titanium) and `precision-assembly` (55 stainless, 10 tungsten, 20 motors, 20 control units): 100 kg a batch with the usual 4.5% process scrap. A Factory makes both; the **Precision Works** (`precision` sector, site-built, `tech-precision-manufacturing`) is their specialist.
 - Every ship component now costs parts. Only its working core stays raw: lithium in batteries, graphite and fissile fuel in reactors, magnets, detector silicon, tungsten slugs, a carbon-fibre tank shell. A steel fuel-tank shell is pressure vessel, an aluminium one light structure. Armor stays raw.
