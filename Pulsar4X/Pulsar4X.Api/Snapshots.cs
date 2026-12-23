@@ -2983,7 +2983,7 @@ public sealed record ConstructionCrateView(
     /// <c>GeoSurveyLevels.InstallRefusal</c>. Null when it can, and for a ship's view (the target colony is not known yet).</summary>
     string? Refusal = null);
 
-/// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
+/// <summary>A researched design with no cargo flag. Listed even when its recipe is short.</summary>
 public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
 {
     public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
@@ -3218,6 +3218,8 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public bool IsPrefab { get; init; }
     /// <summary>Mounts on a planet but cannot ride in a hold. It is built on site, from hauled resources.</summary>
     public bool IsSiteOnly { get; init; }
+    /// <summary>The design's own research is not finished, so a new one cannot be made or assembled yet.</summary>
+    public bool NeedsResearch { get; init; }
     /// <summary>What one unit costs to build, per resource.</summary>
     public IReadOnlyList<ResourceCostLine> ResourceCosts { get; init; } = Array.Empty<ResourceCostLine>();
     /// <summary>The gravity and pressure window of an infrastructure design. Null for every other design.</summary>

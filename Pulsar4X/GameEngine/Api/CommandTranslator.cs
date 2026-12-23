@@ -741,7 +741,8 @@ namespace Pulsar4X.Engine.Api
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
             var siteBuilds = new List<BootstrapCrateLine>();
-            var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            var designs = factionInfo.ComponentDesigns;
             foreach (var request in cmd.SiteBuilds ?? Array.Empty<BootstrapCrateRequest>())
             {
                 if (request.Count <= 0)
@@ -750,6 +751,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject($"Unknown design {request.DesignId}.");
                 if (!LocalConstructionJob.IsSiteOnly(design))
                     return CommandResult.Reject($"{design.Name} is not a site-only facility. List crates under crates.");
+                if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                    return CommandResult.Reject(unresearched);
                 var same = siteBuilds.Find(c => c.DesignId == request.DesignId);
                 if (same != null)
                     same.Count += request.Count;
@@ -3773,6 +3776,8 @@ namespace Pulsar4X.Engine.Api
             // Assembling a site-only design from resources is new production; mounting a crate above is not.
             if (design.IsObsolete)
                 return CommandResult.Reject(ObsoleteDesigns.Refusal);
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
 
             if (colony)
             {
@@ -3804,8 +3809,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"No crate of {design.Name} in the warehouse (it is carried as cargo), and no industry head to have one made.");
             if (design.IsObsolete)
                 return CommandResult.Reject(ObsoleteDesigns.Refusal);
-            if (!factionInfo.IndustryDesigns.ContainsKey(design.UniqueID))
-                return CommandResult.Reject($"{design.Name} has not been researched yet.");
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
 
             var job = new IndustryJob(factionInfo, design.UniqueID) { InstallOn = colony };
             job.InitialiseJob(1, false);

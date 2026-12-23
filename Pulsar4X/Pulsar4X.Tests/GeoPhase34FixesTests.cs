@@ -123,10 +123,13 @@ public class GeoPhase34FixesTests
         w.Colony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 100 });
         lunaColony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 100 });
         var station = Station("seabed", 10, "q-seabed");
+        var mantleStation = Station("mantle", 10, "q-mantle");
+        var info = w.Faction.GetDataBlob<FactionInfoDB>();
+        info.IndustryDesigns[station.UniqueID] = station;
+        info.IndustryDesigns[mantleStation.UniqueID] = mantleStation;
 
         Assert.That(AddToConstructionQueueOrder.CreateAssemble(lunaColony, station).IsValidCommand(w.Game), Is.False);
         Assert.That(AddToConstructionQueueOrder.CreateAssemble(w.Colony, station).IsValidCommand(w.Game), Is.True);
-        var mantleStation = Station("mantle", 10, "q-mantle");
         Assert.That(AddToConstructionQueueOrder.CreateAssemble(lunaColony, mantleStation).IsValidCommand(w.Game), Is.True);
     }
 

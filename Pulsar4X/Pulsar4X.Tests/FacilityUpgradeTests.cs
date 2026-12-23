@@ -392,6 +392,7 @@ public class FacilityUpgradeTests
             ComponentMountType = ComponentMountType.ShipCargo,
         };
         world.Info.InternalComponentDesigns[weightless.UniqueID] = weightless;
+        world.Info.IndustryDesigns[weightless.UniqueID] = weightless;
         world.Info.Data.Unlock("iron");
         var iron = world.Info.Data.CargoGoods.GetAny("iron")!;
         var current = Facility(world, "Factory Mk1", "test-factory", rate: 10, siteOnly: true);
@@ -530,6 +531,7 @@ public class FacilityUpgradeTests
         design.AttributesByType[typeof(IndustryAtb)] =
             new IndustryAtb(new Dictionary<string, double> { [Rate] = rate }, maxVolume);
         world.Info.InternalComponentDesigns[design.UniqueID] = design;
+        world.Info.IndustryDesigns[design.UniqueID] = design;
         return design;
     }
 

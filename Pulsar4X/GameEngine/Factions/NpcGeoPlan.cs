@@ -295,7 +295,7 @@ namespace Pulsar4X.Factions
         {
             foreach (var (_, design) in info.ComponentDesigns.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
-                if (design != null && design.TryGetAttribute<GroundSurveyAtb>(out var atb)
+                if (design != null && LocalConstructionJob.ResearchRefusal(info, design) == null && design.TryGetAttribute<GroundSurveyAtb>(out var atb)
                     && atb.Speed > 0
                     && GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) && parsed == layer)
                     return design;
@@ -363,7 +363,7 @@ namespace Pulsar4X.Factions
         {
             foreach (var (_, design) in info.ComponentDesigns.OrderBy(k => k.Key, StringComparer.Ordinal))
             {
-                if (design == null || !design.TryGetAttribute<MineResourcesAtbDB>(out var atb))
+                if (design == null || LocalConstructionJob.ResearchRefusal(info, design) != null || !design.TryGetAttribute<MineResourcesAtbDB>(out var atb))
                     continue;
                 if (GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) && parsed == layer
                     && FactionSpawner.MainMineral(atb) == cargoId)

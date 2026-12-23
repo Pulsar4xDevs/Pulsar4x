@@ -3715,7 +3715,7 @@ namespace Pulsar4X.Engine.Api
             var sites = new List<ConstructionSiteView>();
             foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
             {
-                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design))
+                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design) || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
                     continue;
 
                 var missing = new List<string>();
@@ -4230,6 +4230,7 @@ namespace Pulsar4X.Engine.Api
                     IsCrate = LocalConstructionJob.IsCrate(design),
                     IsPrefab = DropPods.IsPrefab(design),
                     IsSiteOnly = LocalConstructionJob.IsSiteOnly(design),
+                    NeedsResearch = LocalConstructionJob.ResearchRefusal(info, design) != null,
                     ResourceCosts = CostLines(info, design),
                     Infrastructure = InfrastructureSuitability.WindowOf(design),
                     CrewRequired = design.CrewReq,
