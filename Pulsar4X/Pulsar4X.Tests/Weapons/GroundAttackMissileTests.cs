@@ -323,16 +323,17 @@ public class GroundAttackMissileTests
         var start = game.TimePulse.GameGlobalDateTime;
         var earliest = GroundAttackGuidance.PlanFor(ship, colony, ga, tube.Design.GetAttribute<MissileLauncherAtb>().LaunchSpeedFor(ga.WetMass));
         Assert.That(earliest, Is.Not.Null);
-        var strikeAt = start + TimeSpan.FromMinutes(185);
-        TestContext.Out.WriteLine($"earliest strike in {earliest!.Value.StrikeInS / 60:0} min (coast {earliest.Value.CoastS / 60:0} min); asked for in 185 min");
-        Assert.That(earliest.Value.StrikeInS, Is.LessThan(185 * 60), "the asked time is later than the earliest");
+        var strikeAt = start + TimeSpan.FromMinutes(100);
+        TestContext.Out.WriteLine($"earliest strike in {earliest!.Value.StrikeInS / 60:0} min (coast {earliest.Value.CoastS / 60:0} min); asked for in 100 min");
+        Assert.That(earliest.Value.StrikeInS, Is.LessThan(100 * 60), "the asked time is later than the earliest");
 
         SetTargetFireControlOrder.CreateCommand(game, start, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, null, strikeAt);
         SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
         double launchedAt = -1;
-        for (int i = 0; i < 4 * 3600 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
+        // A second at a time up to the launch, then half a minute at a time round to the strike.
+        while (game.TimePulse.GameGlobalDateTime < start.AddHours(3) && !colony.HasDataBlob<ColonyStrikeDB>())
         {
-            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(launchedAt < 0 ? 1 : 30));
             game.TimePulse.WaitUntilStopped();
             if (launchedAt < 0 && ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == ship.Id))
                 launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
@@ -345,7 +346,7 @@ public class GroundAttackMissileTests
         Assert.That(fc.GroundStrikeAt, Is.EqualTo(strikeAt), "the fire control keeps the strike time");
         Assert.That(launchedAt, Is.InRange(0, 5), "launched at once");
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
-        Assert.That(struckAt, Is.GreaterThanOrEqualTo(185 * 60 - 60), "not before the strike time");
-        Assert.That(struckAt, Is.LessThan(185 * 60 + 20 * 60), "and at the first chance after it");
+        Assert.That(struckAt, Is.GreaterThanOrEqualTo(100 * 60 - 60), "not before the strike time");
+        Assert.That(struckAt, Is.LessThan(100 * 60 + 20 * 60), "and at the first chance after it");
     }
 }

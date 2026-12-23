@@ -252,6 +252,9 @@ public class ReplayDeterminismTests
     public void ThreadedRun_EqualsSingleThreadedRun()
     {
         var game = WakeAll(GameSetup.NewFromScenario("Data", Scenario, 9002).Game);
+        // A load ends with a migration pass, which gives each species that may move its cargo id. Run it before the save, so both runs start alike.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         string start = Game.Save(game);
         int active = game.Systems.Count(sys => sys.ActivityState != SystemActivityState.Stasis);
         var atStart = StateFingerprint(game);

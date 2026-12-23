@@ -99,6 +99,9 @@ public class SaveFormatTests
         var game = EarlyTechGame();
         var (ship, damage) = AShip(game);
         Damage(damage);
+        // A load's migration pass tells carriers about the species they may move: run it first, so the load has nothing new to add.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         var date = game.TimePulse.GameGlobalDateTime;
         var entities = EntityIds(game);
         string path = Path.Combine(_dir, "game.json");
@@ -211,6 +214,9 @@ public class SaveFormatTests
         data.Techs["tech-construction-automation"].Unlocks = new() { [2] = new() { "tech-construction-bay" } };
         data.IncrementTechLevel("tech-construction-automation");
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.False);
+        // A load's migration pass tells carriers about the species they may move: run it first, so the load has nothing new to add.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         string path = Path.Combine(_dir, "recheck.json");
         Game.SaveToFile(game, path);
         int ids = game.EntityIDCounter;

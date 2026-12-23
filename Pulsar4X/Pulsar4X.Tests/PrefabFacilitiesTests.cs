@@ -143,7 +143,9 @@ public class PrefabFacilitiesTests
             "default-design-local-construction-site",
             "default-design-research-lab",
         };
-        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
+        // Luna also starts with a site-built Warehouse for its water (1c257af1f, tiered water).
+        Assert.That(SiteOnly(ColonyOn(sol, "Luna")).Where(d => !Grid(d) && !Food(d)).Select(d => d.UniqueID),
+            Is.EquivalentTo(lunaAndCeresSites.Append("default-design-warehouse-luna")));
         Assert.That(SiteOnly(ColonyOn(sol, "Ceres")).Where(d => !Grid(d)).Select(d => d.UniqueID), Is.EquivalentTo(lunaAndCeresSites));
     }
 

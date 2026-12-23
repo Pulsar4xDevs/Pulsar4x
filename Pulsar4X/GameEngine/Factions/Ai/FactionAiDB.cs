@@ -1,3 +1,4 @@
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -121,6 +122,8 @@ namespace Pulsar4X.Factions.Ai
             Log = db.Log.Select(d => d.Copy()).ToList();
         }
 
+        /// <summary>The kind's shared numbers. Not saved: a load would add the saved lists to the shared ones.</summary>
+        [JsonIgnore]
         public FactionAiProfile Profile => FactionAiSettings.Profile(Kind);
 
         internal void Record(FactionAiDecision decision)

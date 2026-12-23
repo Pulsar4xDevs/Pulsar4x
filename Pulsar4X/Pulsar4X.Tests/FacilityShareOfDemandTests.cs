@@ -60,13 +60,13 @@ public class FacilityShareOfDemandTests
             // Crew plan phase 4: garden-world life support fell 0.05 -> 0.01 kW a head. Multi-faction phase 0
             // then shrank the company to 8,000 people (~81 kW of life support), so Earth HQ's demand is
             // almost all facilities (~98 %). Sealed outposts can run higher than the old 10-30 % band now
-            // the starter mines and construction offices are on the industry draw scale (Mars ~55 %).
+            // the starter mines and construction offices are on the industry draw scale, with water and treatment (Mars ~61 %).
             bool garden = power.LifeSupportColonists > 0
                 && power.LifeSupport_kW / power.LifeSupportColonists <= ColonyPowerProcessor.LifeSupportBase_kWPerColonist + 1e-9;
             if (garden)
                 Assert.That(share, Is.InRange(0.95, 0.99), $"{Name(colony)} facility share");
             else
-                Assert.That(share, Is.InRange(0.10, 0.60), $"{Name(colony)} facility share");
+                Assert.That(share, Is.InRange(0.10, 0.65), $"{Name(colony)} facility share");
             Assert.That(power.Delivered_kW, Is.GreaterThanOrEqualTo(power.Demand_kW), $"{Name(colony)}: the plants cover day 1");
             Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1), $"{Name(colony)}: every tier served");
         }

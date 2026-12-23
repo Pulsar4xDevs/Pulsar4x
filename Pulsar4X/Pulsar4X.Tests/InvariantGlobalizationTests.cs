@@ -32,9 +32,8 @@ public class InvariantGlobalizationTests
     [Test]
     public void SetValueFromInput_ParsesInvariantDecimal_WhenOnlyInvariantCultureExists()
     {
-        var designer = StartOfficeDesigner();
-        var property = designer.ComponentDesignProperties.Values.FirstOrDefault(p => p.GuiHint == GuiHint.GuiSelectionMaxMin)
-                       ?? designer.ComponentDesignProperties.Values.First();
+        var designer = StartLaserDesigner();
+        var property = designer.ComponentDesignProperties["Aperture"];
         // SetValueFromInput formats the number into formula text; InvariantCulture keeps a '.' decimal
         // so the expression parser reads 1.25, not a locale-specific 1,25.
         Assert.DoesNotThrow(() => property.SetValueFromInput(1.25, clampToTrack: false));
@@ -77,14 +76,14 @@ public class InvariantGlobalizationTests
         }
     }
 
-    static ComponentDesigner StartOfficeDesigner()
+    static ComponentDesigner StartLaserDesigner()
     {
         var (_, faction, info) = StartFaction();
         ComponentDesigner.StartResearched = true;
         try
         {
             return new ComponentDesigner(
-                info.Data.ComponentTemplates["local-construction"],
+                info.Data.ComponentTemplates["laser-weapon"],
                 info.Data,
                 faction.GetDataBlob<FactionTechDB>());
         }
@@ -104,7 +103,7 @@ public class InvariantGlobalizationTests
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Office", "OFF", 0);
         var info = faction.GetDataBlob<FactionInfoDB>();
-        foreach (var id in new[] { "local-construction", "iron", "aluminium", "titanium", "copper", "plastic", "stainless-steel" })
+        foreach (var id in new[] { "local-construction", "laser-weapon", "iron", "aluminium", "titanium", "copper", "plastic", "stainless-steel" })
             info.Data.Unlock(id);
         return (game, faction, info);
     }

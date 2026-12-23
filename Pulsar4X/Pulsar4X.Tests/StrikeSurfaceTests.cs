@@ -74,6 +74,8 @@ public class StrikeSurfaceTests
         var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
         var patch = ColonySurfacePatch.Of(colony);
         var surface = ColonyImpact.SurfaceOf(body)!;
-        Assert.That(EarthImpactSlice.OceanAt(surface, patch.Up), Is.EqualTo(surface.Sample(patch.LatitudeDeg, patch.LongitudeDeg).WaterDepthM).Within(1e-6));
+        // The patch's up is in the system frame; the surface is read in the turning body's own (as DoomAsteroidStrike does).
+        var ground = Pulsar4X.Galaxy.BodyOrientation.SurfaceUp(body, new Pulsar4X.Orbital.Vector3(patch.Up.X, patch.Up.Y, patch.Up.Z), colony.StarSysDateTime);
+        Assert.That(EarthImpactSlice.OceanAt(surface, new Vec3d(ground.X, ground.Y, ground.Z)), Is.EqualTo(surface.Sample(patch.LatitudeDeg, patch.LongitudeDeg).WaterDepthM).Within(1e-6));
     }
 }

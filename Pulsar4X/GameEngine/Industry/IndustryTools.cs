@@ -28,7 +28,8 @@ namespace Pulsar4X.Industry
         /// </summary>
         public static bool LineAccepts(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         {
-            if (line == null || design == null || line.IndustryTypeRates == null)
+            // A material no line makes on its own (oxygen comes from electrolysis) has no industry type.
+            if (line == null || design == null || line.IndustryTypeRates == null || string.IsNullOrEmpty(design.IndustryTypeID))
                 return false;
             if (design is ShipRefitDesign)
                 return IsShipyardLine(line);

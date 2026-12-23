@@ -18,6 +18,7 @@ using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Orbital;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
 
@@ -187,6 +188,8 @@ namespace Pulsar4X.Tests.Weapons
             var enemy = kit.Enemy();
             var target = kit.Ship(enemy, "Target");
             var second = kit.Ship(enemy, "Second");
+            // The bus shares its load only over ships its faction sees.
+            second.Manager!.GetSensorContacts(kit.Faction.Id).AddContact(new SensorContact(kit.Faction, second, second.StarSysDateTime));
             var ownShip = kit.Ship(kit.Faction, "Friendly bystander");
 
             var dart = PlainMissile(kit);

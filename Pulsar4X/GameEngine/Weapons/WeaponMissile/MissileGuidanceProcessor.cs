@@ -212,14 +212,26 @@ namespace Pulsar4X.Weapons
             Vector3 bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
             Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
-            Vector3 up = Vector3.Normalise(colonyPos.AbsolutePosition - bodyPos);
+            // The site at this second: the colony's position is only moved with the orbits, every few minutes.
+            Vector3 up = Vector3.Normalise(Pulsar4X.Colonies.ColonySites.RelativePositionAt(colony, now) ?? colonyPos.AbsolutePosition - bodyPos);
             var design = MissileDamage.DesignOf(missile);
             var ground = new GroundAttackGuidance.Ground(GeneralMath.StandardGravitationalParameter(bodyMv.MassDry), bodyMv.RadiusInM,
                 Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM)
             {
                 Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
-                BrakeToMs = design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
+                BrakeToMs = !double.IsNaN(db.AirBrakeToMs) ? db.AirBrakeToMs
+                    : design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
+                Spin = Pulsar4X.Galaxy.BodyOrientation.Pole(body) * Pulsar4X.Galaxy.BodyOrientation.SpinRate(body),
             };
+
+            // Coasting to its burn above the air: nothing to work out until then.
+            if (db.HasSample && db.BurnAt is { } later && now < later && p.Length() > ground.TopR)
+            {
+                db.LastSampleTime = now;
+                db.LastMissilePosition_m = missilePos;
+                db.LastTargetPosition_m = colonyPos.AbsolutePosition;
+                return;
+            }
 
             bool burningNow = move.ManuverDeltaV.Length() > 0;
             double dvNow = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tankNow) ? tankNow.DeltaV : 0;
@@ -234,6 +246,10 @@ namespace Pulsar4X.Weapons
                 db.AirBrakeToMs = GroundAttackGuidance.AirBrakeToMs(design, body, game.StartingGameData, next.TopVelocity.Length(), next.EntryAngleDeg, massHere, dvNow);
             if (!double.IsNaN(db.AirBrakeToMs))
                 ground = ground with { BrakeToMs = db.AirBrakeToMs };
+            // The body turns while it flies: from here on the site is where it will be when the missile comes down.
+            var groundNow = ground;
+            if (next.ComesDown)
+                ground = ground.After(next.TimeS);
             if (p.Length() <= ground.TopR || (next.ComesDown && next.TimeS <= 1))
             {
                 Vector3 down = next.ComesDown ? next.GroundPoint : GroundAttackGuidance.StraightDown(p, v, ground.RadiusM);
@@ -295,7 +311,7 @@ namespace Pulsar4X.Weapons
                 // Launched to burn later: it coasts, then burns its de-orbit burn, planned again from where it is.
                 if (now >= burnAt)
                 {
-                    var plan = GroundAttackGuidance.Plan(p, v, ground, motor, massNow, dvLeft, 0);
+                    var plan = GroundAttackGuidance.PlanOnto(p, v, groundNow, motor, massNow, dvLeft, 0);
                     var burn = plan?.DeltaV ?? db.PlannedBurn;
                     move.ManuverDeltaV = burn;
                     move.ActionOnDateTime = now;

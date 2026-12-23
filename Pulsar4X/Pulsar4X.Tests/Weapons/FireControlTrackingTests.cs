@@ -37,6 +37,10 @@ namespace Pulsar4X.Tests.Weapons
 
         static FireControlTorch TorchOf(Setup s) => s.Fc.ComponentInstance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
 
+        /// <summary>The lock range on the target at the torch's own wavelength, as the tracking uses.</summary>
+        static double LockRangeOf(Setup s)
+            => TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target, wavelength_nm: TorchOf(s).Band.WavelengthAverage_nm));
+
         static void PlaceTarget(Setup s, double range_m)
             => s.Target.GetDataBlob<PositionDB>().AbsolutePosition = s.Shooter.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(range_m, 0, 0);
 
@@ -60,7 +64,7 @@ namespace Pulsar4X.Tests.Weapons
             Pulsar4X.Api.FireControlSnapshot Snapshot()
                 => projector.ProjectEntity(s.Shooter, s.Kit.Faction.Id).GetView<Pulsar4X.Api.FireControlView>()!.FireControls.Single(f => f.Id == s.Fc.ComponentInstance.UniqueID);
 
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             PlaceTarget(s, lockRange / 2);
             FireControlTracking.Update(s.Shooter, s.Fc, now);
             var fc = Snapshot();
@@ -94,7 +98,7 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             Assert.That(lockRange, Is.GreaterThan(0));
 
             PlaceTarget(s, lockRange / 2);
@@ -116,7 +120,7 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             double range = lockRange / 2;
             PlaceTarget(s, range);
             var track = FireControlTracking.Update(s.Shooter, s.Fc, now);
@@ -133,7 +137,7 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            PlaceTarget(s, TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target)) / 2);
+            PlaceTarget(s, LockRangeOf(s) / 2);
             var late = now + TimeSpan.FromSeconds(FireControlTracking.CueWindow_s + 1);
             Assert.That(FireControlTracking.Update(s.Shooter, s.Fc, late).ActiveLock, Is.False,
                 "with no faction contact the fire control does not know where to point");

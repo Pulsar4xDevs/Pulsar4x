@@ -185,7 +185,8 @@ public class ComponentTemplateShapesTests
             Assert.That(zoneMasses.Sum(), Is.EqualTo(mass).Within(1e-6 * mass), id);
             foreach (var (zone, zoneMass) in template.Shape.Zones.Zip(result.Zones))
             {
-                if (zone.Contents == null || zone.Resources.Count > 0)
+                // Zone masses are whole kg, so a part of a few kg (the smallest cargo hold is 5 kg) can round one of its zones to 0.
+                if (mass >= 10 && (zone.Contents == null || zone.Resources.Count > 0))
                     Assert.That(zoneMass.Total, Is.GreaterThan(0), $"{id}.{zone.Id} is structure with no mass");
             }
         }

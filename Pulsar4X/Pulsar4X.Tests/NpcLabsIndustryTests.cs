@@ -81,7 +81,9 @@ public class NpcLabsIndustryTests
         Assert.That(installed, Does.Contain("default-design-research-lab"));
         Assert.That(installed, Does.Contain(producer), cargoId + " is made by " + producer);
         Assert.That(colony.TryGetDataBlob<LocalConstructionDB>(out var site) && site.PointsPerDay > 0, Is.True, "the site gives installation points");
-        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(1), "one lab entity, owned by the company");
+        // A charter that must cover more than one kit's output is sent several kits (FactionSpawner.KitScale), each with its lab.
+        int labs = colony.GetDataBlob<ComponentInstancesDB>().DesignsAndComponentCount.Single(kv => kv.Key.UniqueID == "default-design-research-lab").Value;
+        Assert.That(NpcGeoPlan.Labs(_game, colony.FactionOwnerID), Has.Count.EqualTo(labs), "one lab entity per lab built, owned by the company");
     }
 
     [Test]

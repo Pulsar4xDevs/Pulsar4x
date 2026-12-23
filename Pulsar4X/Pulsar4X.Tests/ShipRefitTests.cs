@@ -241,22 +241,20 @@ public class ShipRefitTests
     {
         var freighter = Game.StartingGameData.ShipDesigns["default-ship-design-freighter"];
         var colonyShip = Game.StartingGameData.ShipDesigns["default-ship-design-colony-ship"];
+        static bool SizedPerDesign(string id) => id.StartsWith("default-design-crew-quarters") || id.StartsWith("default-design-reactor")
+            || id.StartsWith("default-design-shuttlebay");
         var onShip = new List<RefitPartView>();
         int next = 1;
         foreach (var part in freighter.Components)
         {
-            // Passenger quarters are on the freighter only, and the colony ship's crew quarters are bigger
-            // (the bay's crew needs berths). This diff is about the construction bay, so the ship here
-            // already carries the colony ship's crew quarters.
-            // Crew plan phase 4: the reactors are sized per design too (5 t here, 7 t there).
-            if (part.Id == "default-design-passenger-hold" || part.Id.StartsWith("default-design-crew-quarters")
-                || part.Id.StartsWith("default-design-reactor"))
+            // Passenger quarters are on the freighter only, and each design has its own size of crew quarters, reactor and
+            // shuttlebay. This diff is about the construction bay, so the ship here already carries the colony ship's.
+            if (part.Id == "default-design-passenger-hold" || SizedPerDesign(part.Id))
                 continue;
             for (int i = 0; i < part.Amount; i++)
                 onShip.Add(new RefitPartView(next++, part.Id, 1, 1) { DesignId = part.Id });
         }
-        foreach (var part in colonyShip.Components.Where(part => part.Id.StartsWith("default-design-crew-quarters")
-                     || part.Id.StartsWith("default-design-reactor")))
+        foreach (var part in colonyShip.Components.Where(part => SizedPerDesign(part.Id)))
             for (int i = 0; i < part.Amount; i++)
                 onShip.Add(new RefitPartView(next++, part.Id, 1, 1) { DesignId = part.Id });
         var target = new RefitTargetView(colonyShip.UniqueID, colonyShip.Name)

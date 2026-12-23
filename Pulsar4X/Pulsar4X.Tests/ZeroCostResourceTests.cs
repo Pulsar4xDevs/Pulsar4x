@@ -104,7 +104,7 @@ public class ZeroCostResourceTests
         Assert.That(design.MassPerUnit, Is.EqualTo(1200));
         Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long>
         {
-            ["aluminium"] = 540, ["titanium"] = 360, ["plastic"] = 180, ["copper"] = 120,
+            ["light-structure"] = 900, ["electric-motor"] = 120, ["power-harness"] = 60, ["control-unit"] = 120,
         }));
     }
 

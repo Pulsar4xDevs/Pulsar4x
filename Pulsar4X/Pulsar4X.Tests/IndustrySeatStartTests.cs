@@ -196,7 +196,7 @@ public class IndustrySeatStartTests
 
     // ----- day one -----
 
-    // The first job on this colony that a head would chain: a line, a design it accepts, and a buildable input short in stock.
+    // The first job on this colony that a head would chain: a line, a design it accepts, and an input short in stock that some line here makes.
     static bool TryFindChainableJob(Entity colony, out string lineId, out string designId)
     {
         lineId = designId = "";
@@ -212,8 +212,8 @@ public class IndustrySeatStartTests
                 foreach (var (inputId, need) in design.ResourceCosts)
                 {
                     var item = info.Data.CargoGoods.GetAny(inputId) ?? (info.IndustryDesigns.TryGetValue(inputId, out var d) ? (ICargoable)d : null);
-                    if (item is not IConstructableDesign)
-                        continue;
+                    if (item is not IConstructableDesign made || !industry.ProductionLines.Values.Any(l => IndustryTools.LineAccepts(l, made)))
+                        continue; // raw, or a part this colony has no line for (it is bought, not chained)
                     long have = stock.GetUnitsStoredByDesign(item, false);
                     if (have > 0)
                         stock.RemoveUnitsByDesign(item, have); // make the input short

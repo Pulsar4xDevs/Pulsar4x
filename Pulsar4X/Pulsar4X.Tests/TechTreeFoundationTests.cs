@@ -20,7 +20,7 @@ public class TechTreeFoundationTests
         "tech-life-sciences", "tech-nuclear-theory", "tech-electromagnetic-sensors", "tech-gravitic-theory",
     };
     // Weapons techs wait on the damage model rework and are not re-parented.
-    static readonly string[] WeaponRoots = { "tech-high-explosives", "tech-fission-warheads", "tech-triggers", "tech-guidance" };
+    static readonly string[] WeaponRoots = { "tech-high-explosives", "tech-fission-warheads", "tech-triggers", "tech-guidance", "tech-compressed-air" };
     // Off the tree on purpose: no tech unlocks it; a faction's own Crust survey of Arrakis does (item 17, Spice.RevealTech).
     static readonly string[] SurveyGatedRoots = { "tech-spice-harvesting" };
 

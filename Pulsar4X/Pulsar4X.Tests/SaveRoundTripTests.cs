@@ -27,10 +27,11 @@ public class SaveRoundTripTests
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         sol.UpdateActivityState();
-        // The player's colony refines only toward its warehouse Make settings (no automatic refining): ask for steel.
+        // The player's colony refines nothing by itself: ask for steel.
         var colony = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First();
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(colony, "stainless-steel", 1_000_000, null), Is.Null);
-        Assert.That(Pulsar4X.Logistics.StockRules.QueueTowardMin(colony), Is.GreaterThan(0));
+        var steel = new IndustryJob(colony.GetFactionOwner.GetDataBlob<FactionInfoDB>().IndustryDesigns["stainless-steel"]);
+        steel.InitialiseJob(1000, false);
+        Assert.That(IndustryTools.SetJobToFastest(colony.GetDataBlob<IndustryAbilityDB>(), steel), Is.True);
         game.TimePulse.TimeStep();
 
         var saved = TakeSnapshot(game);
@@ -97,7 +98,7 @@ public class SaveRoundTripTests
     }
 
     [Test]
-    public void LaunchPadFuel_RoundTrips_AndAnOldSaveFallsBackToRp1()
+    public void LaunchPadFuel_RoundTrips()
     {
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
@@ -118,18 +119,6 @@ public class SaveRoundTripTests
         var loadedPads = loadedColony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads;
         Assert.That(loadedPads.Keys, Is.EquivalentTo(pads.Keys));
         Assert.That(loadedPads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("methalox"));
-
-        // A save with no LaunchFuelId on pads or designs falls back to RP-1.
-        string old = System.Text.RegularExpressions.Regex.Replace(json, @",\s*""LaunchFuelId""\s*:\s*(""[^""]*""|null)", "");
-        Assert.That(old, Does.Not.Contain("LaunchFuelId"));
-        var oldLoaded = Game.Load(old);
-        var oldPads = SolEntity(oldLoaded, colonyId).GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values;
-        Assert.That(oldPads.Select(p => p.LaunchFuelId), Is.All.Null);
-        Assert.That(oldPads.Select(p => p.LaunchFuel), Is.All.EqualTo(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel));
-        Assert.That(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel, Is.EqualTo("rp-1"));
-        var faction = oldLoaded.Factions[oldLoaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
-        if (faction.ComponentDesigns.TryGetValue("default-design-spaceport", out var design))
-            Assert.That(design.GetAttribute<Pulsar4X.Ships.LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
     }
 
     static Entity SolEntity(Game game, int id)

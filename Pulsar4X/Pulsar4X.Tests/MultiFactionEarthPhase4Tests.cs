@@ -125,7 +125,7 @@ public class MultiFactionEarthPhase4Tests
         Assert.That(Row(amc, "methalox").UsePerDay, Is.EqualTo(2500));
         Assert.That(amc.GetDataBlob<ColonyMarketPolicyDB>().Rows.ContainsKey("electronics"), Is.False, "not unlocked at start");
         Assert.That(Row(ecn, "titanium").UsePerDay, Is.EqualTo(333));
-        Assert.That(Units(amc, "water"), Is.EqualTo(100_000));
+        Assert.That(Units(amc, "water"), Is.EqualTo(20_000_000), "20 kg a person, on top of its City Water Works");
         Assert.That(Units(spc, "plastic"), Is.EqualTo(5_000));
     }
 

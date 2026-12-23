@@ -19,8 +19,8 @@ namespace Pulsar4X.Tests;
 /// Warp-start Earth HQ has the same starting installations as early-tech Earth HQ (one lab, factory, refinery,
 /// shipyard, three starter mines, five construction offices, a 250 kW spaceport), but it is a more developed
 /// start: the plant is sized so normal operation is covered with a sensible margin, not a deliberate squeeze.
-/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 9.9 MW
-/// at nameplate) with ~28 % margin, and leaves room to raise lab funding. The 350 t bank (48.6 MWh) and a
+/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 10.5 MW
+/// at nameplate) with ~24 % margin, and leaves room to raise lab funding. The 350 t bank (48.6 MWh) and a
 /// 730-day fissile reserve are kept in line with that plant. The Earth blocs still use the shared 75 MW plant.
 /// </summary>
 [TestFixture]
@@ -86,13 +86,13 @@ public class WarpTechPowerSizingTests
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(delivered, Is.EqualTo(13_800).Within(1e-6));
         Assert.That(power.Demand_kW, Is.LessThan(delivered));
-        Assert.That(power.Demand_kW, Is.InRange(3_200, 3_700), "day-1 is the same shape as early-tech: mines on, lines and lab idle");
+        Assert.That(power.Demand_kW, Is.InRange(3_800, 4_400), "day-1 is the same shape as early-tech: mines, water works and farms on, lines and lab idle");
 
         double potential = Potential_kW(power);
         TestContext.Out.WriteLine($"demand {power.Demand_kW:N1} kW, potential {potential:N1} kW, delivered {delivered:N1} kW");
         Assert.That(potential, Is.LessThan(delivered), "no squeeze: every starting load at nameplate is covered");
         Assert.That(delivered - potential, Is.InRange(0.15 * delivered, 0.40 * delivered),
-            "a sensible margin (about 28 %) so funding or a new building does not immediately brown out");
+            "a sensible margin (about 24 %) so funding or a new building does not immediately brown out");
     }
 
     [Test]
@@ -100,8 +100,8 @@ public class WarpTechPowerSizingTests
     {
         var (demand, delivered, _, research, industry) = Case(
             "default-design-factory-site", "default-design-refinery-site", "default-design-shipyard");
-        // About 9,610 kW: the 50 kW Thermal Scanner (Sensors phase 3b, 9b4f0d0de) came after this range was set.
-        Assert.That(demand, Is.InRange(9_200, 9_700), "lab + factory + refinery + yard + working mines + idle offices + sensors");
+        // About 10,090 kW, with some 640 kW of water works, farms, treatment and air (tiered water).
+        Assert.That(demand, Is.InRange(9_800, 10_400), "lab + factory + refinery + yard + working mines + idle offices + sensors");
         Assert.That(demand, Is.LessThan(delivered));
         Assert.That(delivered - demand, Is.InRange(0.20 * delivered, 0.40 * delivered));
         Assert.That(research, Is.EqualTo(1).Within(1e-9));

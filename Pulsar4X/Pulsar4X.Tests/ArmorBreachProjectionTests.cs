@@ -8,6 +8,7 @@ using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Tests;
 
@@ -44,7 +45,8 @@ public class ArmorBreachProjectionTests
             if (slice.ArmorOutlineM.Count != outline.Vertices.Count)
                 continue;   // the scene had to lay the ship out afresh
             var sceneIds = slice.Blocks.Where(b => b.Contents == BlockContents.Armor).Select(b => b.SlotId).OrderBy(s => s, StringComparer.Ordinal).ToList();
-            var plates = ShipArmorBreaches.Plates(outline);
+            var plates = ShipArmorBreaches.Plates(outline, BayDoorSpans.Of(design.Layout!, ShipDesignLayout.SlotInputs(design, game.StartingGameData),
+                ShipDesignLayout.StyleFor(design).ArmorClearanceM));
             Assert.That(plates.Select(p => p.Id).OrderBy(s => s, StringComparer.Ordinal), Is.EqualTo(sceneIds), $"{ship.DebuggerDisplay}: plate ids");
             foreach (var plate in plates)
             {
@@ -100,7 +102,7 @@ public class ArmorBreachProjectionTests
                 Assert.That(ReferenceEquals(sisterParts, allParts), Is.True, "an intact sister keeps the shared array");
         }
         // 4. Persisted armour plate damage (ShipArmorDamageDB) flows into ShipView.ArmorBreaches, is cached across projections, and clears on repair.
-        var firstPlate = ShipArmorBreaches.Plates(layout.ArmorOutlineM!).First();
+        var firstPlate = ShipArmorBreaches.Plates(layout.ArmorOutlineM!, Array.Empty<BayDoorSpan>()).First();
         ShipArmor.SetArmorPlateHealth(medina, firstPlate.Id, 0f);
         var breached = projector.ProjectSystem(system, faction).Entities.Single(e => e.Id == medina.Id).GetView<ShipView>()!;
         Assert.That(breached.ArmorBreaches, Is.Not.Null.And.Length.EqualTo(1));

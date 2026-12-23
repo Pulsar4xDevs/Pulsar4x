@@ -202,7 +202,7 @@ public class MissileLauncherReworkTests
     static (OrdnanceTestKit kit, OrdnanceDesign missile) KitMissile(OrdnanceTestKit? kit = null, double fuel = 2)
     {
         kit ??= OrdnanceTestKit.Bare();
-        var missile = kit.Missile("fit-" + Guid.NewGuid().ToString("N"), fuel, (kit.Srb(), 2), (kit.Explosive(), 1));
+        var missile = kit.Missile("fit-" + Guid.NewGuid().ToString("N"), fuel, (kit.Srb(), 1), (kit.Explosive(), 1));
         return (kit, missile);
     }
 

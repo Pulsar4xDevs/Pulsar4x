@@ -252,6 +252,7 @@ public class ThrumbroodSliceDTests
         Creature(s, 4);
         var ship = Ship(s, 1_000);
         var steel = s.Player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("stainless-steel");
+        ship.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(100); // the stock hulls here carry fuel only
         Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(steel, 10), Is.EqualTo(10));
         var wreck = Wrecks.WreckAndDestroy(ship, "a test")!;
         double cargo = Wrecks.CargoMassKg(wreck);

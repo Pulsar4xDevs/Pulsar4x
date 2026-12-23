@@ -1404,6 +1404,7 @@
         },
         {
           "Name": "Manufacturing Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards manufactured goods'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -1620,6 +1621,7 @@
         },
         {
           "Name": "Manufacturing Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards manufactured goods'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -5596,6 +5598,13 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
@@ -5747,6 +5756,13 @@
       "IndustryTypeID": "installation-construction",
       "Properties": [
         {
+          "Name": "DBargsDropPod",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(750, 12)",
+          "AttributeType": "Pulsar4X.Storage.DropPodAtb"
+        },
+        {
           "Name": "Power Draw",
           "Better": "Lower",
           "Units": "kW",
@@ -5781,7 +5797,7 @@
           "Name": "Water Per Day",
           "Better": "Higher",
           "Units": "kg/day",
-          "DescriptionFormula": "'Water a day from the body's ice'",
+          "DescriptionFormula": "'Water a day from the ice deposit'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 500"
         },
@@ -7174,6 +7190,7 @@
         },
         {
           "Name": "Manufacturing Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards manufactured goods'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
@@ -7820,6 +7837,7 @@
         },
         {
           "Name": "Manufacturing Points",
+          "Better": "Higher",
           "DescriptionFormula": "'Daily production towards manufactured goods'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"

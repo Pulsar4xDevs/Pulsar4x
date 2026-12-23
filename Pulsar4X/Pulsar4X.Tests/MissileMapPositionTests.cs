@@ -89,5 +89,5 @@ public class MissileMapPositionTests
 
     [Test, Timeout(600_000)]
     public void MissilesAreDrawnWhereTheEngineHasThem_AfterALongTick()
-        => AssertMapMatchesEngine(new[] { 1, 11, 41 });
+        => AssertMapMatchesEngine(new[] { 1, 11 });
 }

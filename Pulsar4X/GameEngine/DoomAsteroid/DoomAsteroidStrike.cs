@@ -160,11 +160,13 @@ public static class DoomAsteroidStrike
         var ctx = ColonyImpact.ContextOf(landed, radius, gravity);
         bool air = target.TryGetDataBlob<AtmosphereDB>(out var atm) && atm.Pressure > 0;
         // The cut through the crater (EarthImpactSlice): the sea and the regolith of the impact point on the target's generated surface.
+        // The surface turns with the body, so the impact point is turned into its frame before the ground there is read.
         var surface = ColonyImpact.SurfaceOf(target);
+        var ground = Pulsar4X.Galaxy.BodyOrientation.SurfaceUp(target, new Pulsar4X.Orbital.Vector3(up.X, up.Y, up.Z), doom.PredictedImpactDate);
         double regolith = surface == null ? ColonySceneBuilder.RegolithM
-            : Math.Clamp(surface.SampleAt(up.X, up.Y, up.Z).RegolithDepthM, ColonySceneBuilder.MinRegolithM, ColonySceneBuilder.MaxRegolithM);
+            : Math.Clamp(surface.SampleAt(ground.X, ground.Y, ground.Z).RegolithDepthM, ColonySceneBuilder.MinRegolithM, ColonySceneBuilder.MaxRegolithM);
         var section = entry.AirBurst ? null
-            : EarthImpactSlice.Section(landed, approach.FromBearingDeg, radius, gravity, EarthImpactSlice.OceanAt(surface, up), regolith);
+            : EarthImpactSlice.Section(landed, approach.FromBearingDeg, radius, gravity, EarthImpactSlice.OceanAt(surface, new Vec3d(ground.X, ground.Y, ground.Z)), regolith);
         var cinematic = ImpactCinematic.Build(
             FormattableString.Invariant($"{name} hits {doom.TargetName}: {2 * doom.RadiusM / 1000:0.#} km of rock at {doom.ImpactSpeedMs / 1000:0.#} km/s, {approach.AngleDeg:0} degrees from {Compass(approach.FromBearingDeg)}"),
             CinematicScale.Planet, ctx, entry.AirBurst ? new ColonyCrater(0, 0, 0, 0, 0) : ColonyImpact.CraterOf(ctx, landed), doom.TargetName, radius, gravity, air,

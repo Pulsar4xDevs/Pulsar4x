@@ -93,7 +93,7 @@ public class MultiFactionEarthBlocDataTests
             .Select(id => names[id]).ToList();
         Assert.That(present, Is.SupersetOf(new[] { "iron", "aluminium", "silicon", "titanium" }));
         Assert.That(present.Count, Is.GreaterThanOrEqualTo(6));
-        Assert.That(present, Does.Not.Contain("water"), "Luna still buys its water");
+        Assert.That(present, Does.Contain("water"), "the polar ice the Ice Harvester works");
     }
 
     [Test]

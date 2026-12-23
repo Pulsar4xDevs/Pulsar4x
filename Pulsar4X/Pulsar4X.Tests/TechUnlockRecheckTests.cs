@@ -336,6 +336,10 @@ public class TechUnlockRecheckTests
     public void ALoad_TakesNoEntityIds()
     {
         var (game, _) = OldForeignSave();
+        // The migration pass (daily, and at the end of a load) tells carriers about the species they may move. Run it first, so the
+        // load below has nothing new to add.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         string json = Game.Save(game);
         int counter = game.EntityIDCounter;
 

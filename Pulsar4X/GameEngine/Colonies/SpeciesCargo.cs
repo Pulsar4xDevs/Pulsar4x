@@ -138,9 +138,10 @@ namespace Pulsar4X.Colonies
             {
                 if (entity == null || !entity.IsValid || !entity.HasDataBlob<SpeciesDB>())
                     continue;
-                var cargo = new SpeciesCargo(entity);
-                if (!data.LockedCargoGoods.Contains(cargo.UniqueID) && !data.CargoGoods.Contains(cargo.UniqueID))
-                    data.CargoGoods.Add(cargo);
+                // Checked by id first: making a SpeciesCargo takes a cargoable id, and a load or a daily pass must not take one for nothing.
+                string id = entity.Id.ToString();
+                if (!data.LockedCargoGoods.Contains(id) && !data.CargoGoods.Contains(id))
+                    data.CargoGoods.Add(new SpeciesCargo(entity));
             }
         }
     }

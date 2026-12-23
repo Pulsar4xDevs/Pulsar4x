@@ -109,13 +109,8 @@ namespace Pulsar4X.Components
                     catch (MissingMethodException e)
                     {
                         string argTypes = "";
-                        int i = 0;
-                        foreach (var arg in constructorArgs)
-                        {
-                            argTypes += arg.GetType() + ": " + constructorArgs[i].ToString() + ",\n";
-
-                            i++;
-                        }
+                        foreach (var arg in constructorArgs ?? Array.Empty<object>())
+                            argTypes += (arg == null ? "null" : arg.GetType() + ": " + arg) + ",\n";
 
                         string exstr = "The Attribute: " + designAttribute.AttributeType + " in "+ _design.Name + " was found, but the arguments did not match any constructors.\nThe given arguments are:\n"
                                        + argTypes

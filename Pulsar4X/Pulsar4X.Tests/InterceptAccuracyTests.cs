@@ -68,6 +68,8 @@ public class InterceptAccuracyTests
         foreach (var ship in created.System.GetAllEntitiesWithDataBlob<PointDefenceDB>())
             PointDefenceProcessor.SetMode(ship, PointDefenceMode.Off);
         game.Damage.Replays.Capacity = 100_000;
+        // Every hit, not only those the player's faction can see.
+        game.Damage.Replays.CaptureAll = true;
         var sink = new CountingSink(game);
         MissileImpactSinks.Register(game, sink);
 

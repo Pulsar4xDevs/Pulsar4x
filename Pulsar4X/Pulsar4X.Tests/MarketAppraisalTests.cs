@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -120,19 +121,9 @@ public class MarketAppraisalTests
     public void AppraiseGood_ComponentDesign_SumsResourceCostsAtMarketPrices_AndAddsEnergyAndLabour()
     {
         var info = _player.GetDataBlob<FactionInfoDB>();
-        bool IsLeaf(string id)
-        {
-            if (info.ComponentDesigns.ContainsKey(id))
-                return false;
-            if (!info.Data.CargoGoods.IsMaterial(id) && !info.Data.LockedCargoGoods.IsMaterial(id))
-                return true;
-            var material = info.Data.CargoGoods.IsMaterial(id)
-                ? info.Data.CargoGoods.GetMaterial(id)
-                : info.Data.LockedCargoGoods.GetMaterial(id);
-            return material.ResourceCosts == null || material.ResourceCosts.Count == 0;
-        }
-        var design = info.ComponentDesigns.Values.First(d =>
-            d.ResourceCosts != null && d.ResourceCosts.Count > 0 && d.ResourceCosts.Keys.All(IsLeaf));
+        // Raw goods only, so every input is priced on the market and none by its own recipe (stock designs are built from parts).
+        var design = info.ComponentDesigns.Values.First(d => d.IndustryPointCosts > 0);
+        design.ResourceCosts = new Dictionary<string, long> { ["iron"] = 40, ["copper"] = 5 };
         const decimal ask = 0.05m;
         foreach (var cargoId in design.ResourceCosts.Keys)
             MarketBook.SetListing(_company, new MarketListing { CargoId = cargoId, SellQuantity = 1_000_000, Ask = ask });

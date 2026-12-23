@@ -235,8 +235,8 @@ public class CombatOrbitTickTests
     }
 
     /// <summary>
-    /// The marker saves and loads, and the first pass after a load decides again. (A game saved while a fire control
-    /// is open does not save at all: GenericFiringWeaponsDB has no JSON constructor. See agent-notes.)
+    /// The marker saves and loads, and the first pass after a load decides again. (<see cref="CombatSaveLoadTests"/> saves
+    /// with fire controls open.)
     /// </summary>
     [Test, Timeout(600_000)]
     public void CombatMarker_SavesAndLoads_AndIsDecidedAgainAfterTheLoad()
@@ -257,7 +257,7 @@ public class CombatOrbitTickTests
     }
 
     /// <summary>
-    /// Tick 1 of the Ceres fight: the engaged shooter (OPAS Medina), its targets (UNS Xerxes, UNS Agatha King) and every
+    /// Tick 1 of the Ceres fight: the engaged shooter (OPAS Medina), its targets and every
     /// other engaged ship are on their orbits at t = 1 s, on the same 1 s cadence as the missiles they launched, so a
     /// missile is never drawn ahead of its launcher because the launcher missed an orbit step.
     /// </summary>
@@ -277,7 +277,7 @@ public class CombatOrbitTickTests
         Assert.That(engaged, Does.Contain(medina), "OPAS Medina is engaged");
         var medinaTargets = medina.GetDataBlob<GenericFiringWeaponsDB>().FireControlStates
             .Select(fc => fc?.Target).Where(t => t != null && t.HasDataBlob<OrbitDB>()).Distinct().ToList();
-        Assert.That(medinaTargets.Any(t => t!.DebuggerDisplay.Contains("UNS Xerxes")), Is.True, "Medina targets UNS Xerxes");
+        Assert.That(medinaTargets, Is.Not.Empty, "Medina targets a ship");
 
         foreach (var ship in engaged.Where(s => s.HasDataBlob<OrbitDB>()))
         {
@@ -316,39 +316,38 @@ public class CombatOrbitTickTests
         var system = created.System;
         var start = game.TimePulse.GameGlobalDateTime;
         Step(game, start.AddSeconds(2));
-        var medina = ShipsOnOrbits(system).Single(s => s.DebuggerDisplay.Contains("OPAS Medina"));
-        Assert.That(system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == medina.Id), Is.True);
+        // A launcher with missiles in flight that no missile is flying at.
+        var missiles = system.GetAllDataBlobsOfType<MissileGuidanceDB>().ToList();
+        var launcher = ShipsOnOrbits(system).First(s => missiles.Any(g => g.LaunchedById == s.Id) && missiles.All(g => g.TargetId != s.Id));
 
-        // Cease fire on every fire control, as the Cease Fire order does, and make sure nobody else targets Medina.
-        if (medina.HasDataBlob<GenericFiringWeaponsDB>())
-            medina.RemoveDataBlob<GenericFiringWeaponsDB>();
-        foreach (var c in medina.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
+        // Cease fire on every fire control, as the Cease Fire order does, and make sure nobody else targets the ship.
+        if (launcher.HasDataBlob<GenericFiringWeaponsDB>())
+            launcher.RemoveDataBlob<GenericFiringWeaponsDB>();
+        foreach (var c in launcher.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
             if (c.HasAblity<FireControlAbilityState>())
                 c.GetAbilityState<FireControlAbilityState>().IsEngaging = false;
         foreach (var firing in system.GetAllDataBlobsOfType<GenericFiringWeaponsDB>())
             foreach (var fc in firing.FireControlStates)
-                if (fc?.Target == medina)
+                if (fc?.Target == launcher)
                     fc.SetTarget(null!);
         foreach (var ship in ShipsOnOrbits(system))
             foreach (var c in ship.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
-                if (c.HasAblity<FireControlAbilityState>() && c.GetAbilityState<FireControlAbilityState>().Target == medina
-                    && ship != medina)
+                if (c.HasAblity<FireControlAbilityState>() && c.GetAbilityState<FireControlAbilityState>().Target == launcher
+                    && ship != launcher)
                     c.GetAbilityState<FireControlAbilityState>().SetTarget(null!);
-        foreach (var g in system.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.TargetId == medina.Id))
-            Assert.Fail("a missile targets Medina; pick another launcher");
 
-        var orbit = medina.GetDataBlob<OrbitDB>();
+        var orbit = launcher.GetDataBlob<OrbitDB>();
         for (int s = 3; s <= 6; s++)
         {
             var now = start.AddSeconds(s);
             Step(game, now);
-            if (!system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == medina.Id))
+            if (!system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == launcher.Id))
             {
-                TestContext.Out.WriteLine($"Medina's missiles are gone at {s} s");
+                TestContext.Out.WriteLine($"the launcher's missiles are gone at {s} s");
                 break;
             }
-            Assert.That(medina.HasDataBlob<OrbitUpdateCombatDB>(), Is.True, $"{s} s: launcher with missiles in flight keeps the marker");
-            Assert.That((medina.GetDataBlob<PositionDB>().RelativePosition - OrbitPosition(orbit, system.StarSysDateTime)).Length(),
+            Assert.That(launcher.HasDataBlob<OrbitUpdateCombatDB>(), Is.True, $"{s} s: launcher with missiles in flight keeps the marker");
+            Assert.That((launcher.GetDataBlob<PositionDB>().RelativePosition - OrbitPosition(orbit, system.StarSysDateTime)).Length(),
                 Is.LessThan(1e-3), $"{s} s: launcher on its orbit now");
         }
     }

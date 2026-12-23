@@ -84,6 +84,14 @@ namespace Pulsar4X.Galaxy
             return new Vector3(x, y, z);
         }
 
+        /// <summary>The inverse of <see cref="SiteUp"/>: the system-frame direction <paramref name="up"/> from the centre of
+        /// <paramref name="body"/> as a direction on its turned surface at <paramref name="at"/> (the frame its generated surface is sampled in).</summary>
+        public static Vector3 SurfaceUp(Entity body, Vector3 up, DateTime at)
+        {
+            var (x, y, z) = BodySpin.SystemToBody(up.X, up.Y, up.Z, Spin(body, at), Obliquity(body), PoleAzimuth(body));
+            return new Vector3(x, y, z);
+        }
+
         /// <summary>The system-frame spin axis (north) of <paramref name="body"/>.</summary>
         public static Vector3 Pole(Entity body)
         {

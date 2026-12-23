@@ -113,7 +113,8 @@ public class CombatMapFixesTests
         var start = game.TimePulse.GameGlobalDateTime;
         var projector = new GameProjector(game);
         int checkedIcons = 0;
-        foreach (int t in new[] { 10, 30, 60, 120 })
+        // The missiles are all spent within about 15 s.
+        foreach (int t in new[] { 1, 2, 4, 6, 10 })
         {
             game.TimePulse.TimeStep(start.AddSeconds(t));
             foreach (var guidance in created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())

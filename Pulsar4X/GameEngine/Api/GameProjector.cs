@@ -27,6 +27,7 @@ using Pulsar4X.Orbits;
 using Pulsar4X.People;
 using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
 using Pulsar4X.Storage;
 using Pulsar4X.Technology;
 
@@ -1798,7 +1799,17 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The ship's damaged armour plates as hull outline segments (see <see cref="ShipArmorBreaches"/>); null with none.</summary>
         private static ArmorBreachSegment[]? ArmorBreachesOf(ShipInfoDB shipInfo, IReadOnlyDictionary<string, float>? armorPlateHealth)
         {
-            var found = ShipArmorBreaches.Of(shipInfo.Design?.Layout?.ArmorOutlineM, armorPlateHealth);
+            ArmorBreachSegment[]? found = null;
+            if (armorPlateHealth != null && shipInfo.Design is { Layout: { } layout } design)
+            {
+                // The doors of the parts still aboard: the scene the plates were hit in had no others.
+                var gone = ShipExternalParts.DestroyedSlots(layout,
+                    shipInfo.OwningEntity != null && shipInfo.OwningEntity.TryGetDataBlob<ComponentInstancesDB>(out var instances) ? instances.BySlot : null);
+                var inputs = ShipDesignLayout.SlotInputs(design, shipInfo.OwningEntity?.Manager?.Game?.StartingGameData)
+                    .Where(s => gone == null || !gone.Contains(s.SlotId)).ToList();
+                found = ShipArmorBreaches.Of(layout.ArmorOutlineM,
+                    BayDoorSpans.Of(layout, inputs, ShipDesignLayout.StyleFor(design).ArmorClearanceM), armorPlateHealth);
+            }
             var state = DamageViewStates.GetOrCreateValue(shipInfo);
             if (found == null)
             {

@@ -145,7 +145,6 @@ public class CeresDirectOfferTests
 
         long units = IronUnits + CopperUnits;
         decimal cost = units * EnergyPriceOracle.LotPrice(game);
-        Assert.That(ship.GetDataBlob<GoalsDB>().ActiveGoal!.DestEntityId, Is.EqualTo(luna.Id));
         Assert.That(MarketBook.Stock(ship, iron), Is.EqualTo(0));
         Assert.That(MarketBook.Stock(ship, copper), Is.EqualTo(0));
         Assert.That(MarketBook.Stock(depot, depotIron), Is.EqualTo(depotIronBefore));

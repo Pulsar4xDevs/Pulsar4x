@@ -106,8 +106,8 @@ public class MultiFactionEarthPhase6Tests
         decimal before = Info(amc).Money.GetCurrentFunds();
         PayDaily(t0, first);
         var tax = Lines(amc, TransactionCategory.Tax).Single();
-        Assert.That(tax.Amount, Is.EqualTo(FactionSpending.Residents(Info(amc)) * 2m));
-        Assert.That(tax.Amount, Is.EqualTo(2_000_000m), "1M people x 2 cr");
+        Assert.That(tax.Amount, Is.EqualTo(FactionSpending.Residents(Info(amc)) * 3m));
+        Assert.That(tax.Amount, Is.EqualTo(3_000_000m), "1M people x 3 cr, the Earth blocs' own rate: it pays for their water and food staff");
         decimal staff = -Lines(amc, TransactionCategory.StaffWages).Single().Amount;
         decimal crew = -Lines(amc, TransactionCategory.Wages).Single().Amount;
         Assert.That(staff, Is.EqualTo(Wf(amc).Employed * 2m * (first - t0).Days));
