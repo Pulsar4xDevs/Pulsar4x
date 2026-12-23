@@ -227,6 +227,54 @@ public class StitchedShuttleFlightTests
             Assert.That(SpaceportFerryFlight.Pose(Arrive + (1 - Arrive) * i / 100.001, route).Booster, Is.Null, "it comes back alone");
     }
 
+    // The playtest's snap: the dropped stage goes on from the attitude it was let go in, nose and top, turning over with its arc.
+    [Test]
+    public void TheDroppedBooster_KeepsTurningOverSmoothly_AlongItsArc([Values(0.0, 7670.0)] double shipMps)
+    {
+        var route = Route(NearDock) with { ShipVelocityMps = (shipMps, 0, 0) };
+        const double stage = SpaceportFerryFlight.StageShare, fall = SpaceportFerryFlight.BoosterFallShare;
+        var last = Climb(stage - 1e-6, route).Booster!.Value;
+        Assert.That(last.Attached, Is.True);
+        double turned = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            var b = Climb(stage + 1e-6 + fall * i / 2000.0, route).Booster!.Value;
+            Assert.That(b.Attached, Is.False);
+            double step = Angle(b.Heading, last.Heading);
+            Assert.That(step, Is.LessThan(i == 0 ? 2e-3 : 0.005), $"no snap of its nose at {i}");
+            Assert.That(Angle(b.Up, last.Up), Is.LessThan(i == 0 ? 2e-3 : 0.005), $"nor of its top at {i}");
+            Assert.That(Dot(b.Heading, b.Up), Is.EqualTo(0).Within(1e-9));
+            turned += step;
+            last = b;
+        }
+        Assert.That(turned, Is.InRange(0.5, 2.5), "it tips over once, gently");
+        Assert.That(Dot(last.Heading, Out(last.At, route)), Is.LessThan(0), "and comes down nose first");
+    }
+
+    // The playtest's strafing: the ship goes round the planet while the ferry climbs, so the climb's own path moves. The nose is
+    // along where the ferry really goes over the ground, not along the path as it stands that moment.
+    [Test]
+    public void TheNose_IsAlongTheFerrysMotionOverTheGround_WhileTheShipMovesOn()
+    {
+        const double v = 7670, dt = 0.05;
+        double Phase(double s, double t) => Liftoff + Arrive * SpaceportFerryFlight.HopShare * s + t / CargoShuttle.VisitorRoundTripS;
+        // In the planet's frame: the dock moves, the pad stands.
+        FerryRoute At(double t) => Route((NearDock.X + v * t, NearDock.Y, NearDock.Z)) with { ShipVelocityMps = (v, 0, 0) };
+        double worst = 0, without = 0;
+        for (double s = 0.01; s < 0.5; s += 0.005)
+        {
+            var before = SpaceportFerryFlight.Pose(Phase(s, -dt), At(-dt)).At;
+            var after = SpaceportFerryFlight.Pose(Phase(s, dt), At(dt)).At;
+            double n = Dist(before, after);
+            var going = ((after.X - before.X) / n, (after.Y - before.Y) / n, (after.Z - before.Z) / n);
+            worst = Math.Max(worst, Angle(SpaceportFerryFlight.Pose(Phase(s, 0), At(0)).Heading, going));
+            without = Math.Max(without, Angle(SpaceportFerryFlight.Pose(Phase(s, 0), Route(NearDock)).Heading, going));
+        }
+        TestContext.WriteLine($"nose off its motion by at most {worst * 180 / Math.PI:0.00} deg, {without * 180 / Math.PI:0.0} deg without the ship's motion");
+        Assert.That(worst, Is.LessThan(0.02));
+        Assert.That(without, Is.GreaterThan(worst));
+    }
+
     [Test]
     public void TheDroppedBooster_IsDrawnBesideTheFollowedFerry()
     {
@@ -512,7 +560,7 @@ public class StitchedShuttleFlightTests
         var up = map.Ship.FerryToWorld(ferry.Route.PadUp) - map.Ship.FerryToWorld((0, 0, 0));
         var (screen, _, _) = PlanetaryTrafficLayer.FerryOnScreen(map.Camera, map.Body.Frame(map.Camera), new Vector3(PlanetAt.X, PlanetAt.Y, 0), R,
             ferry.AtM - up * (SpaceportShuttle.BoosterLengths * L),
-            0, map.ShipPosition.At, default, 0);
+            map.ShipPosition.At, default, 0);
         Assert.That(screen.X, Is.EqualTo(640).Within(0.5));
         Assert.That(screen.Y, Is.EqualTo(360).Within(0.5));
     }
@@ -612,12 +660,158 @@ public class StitchedShuttleFlightTests
         var (screen, scale) = map.Camera.NearFocus(map.Ferry(0).AtM);
         Assert.That((screen - new Vector2(640, 360)).Length(), Is.LessThan(0.5), "in the middle of the screen");
         double lengthPx = L * TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel) * scale;
-        Assert.That(lengthPx, Is.InRange(TrafficFollowController.FerryMinPx, TrafficFollowController.FerryMaxPx), "big enough to see, small enough to frame");
+        // Near the ship the view goes out as far as it takes to have the ship in it too.
+        double leastPx = stage is FerryStage.Approach or FerryStage.Departure ? TrafficFollowController.FerryWithShipPx : TrafficFollowController.FerryMinPx;
+        Assert.That(lengthPx, Is.InRange(leastPx, TrafficFollowController.FerryMaxPx), "big enough to see, small enough to frame");
         Assert.That(map.Vehicle(0).Shown, Is.True);
         Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1), "and drawn");
         var up = map.Camera.FocusM - PlanetAt;
         var (_, _, facing) = MapFrames.WorldToView(up.X / up.Length(), up.Y / up.Length(), up.Z / up.Length(), map.Camera.TiltRad, map.Camera.Azimuth);
         Assert.That(facing, Is.GreaterThan(0.6), "the ground under it faces the viewer: no tile seen edge-on");
+    }
+
+    // Which way is up over the ground at a world point, in the view (X right, Y up the screen, Z toward the viewer).
+    static (double X, double Y, double Z) UpInView(Camera camera, Vector3 at)
+    {
+        var up = (at - PlanetAt) * (1 / (at - PlanetAt).Length());
+        return MapFrames.WorldToView(up.X, up.Y, up.Z, camera.TiltRad, camera.Azimuth);
+    }
+
+    // The playtest's sideways ground: over any site, at any height, the ground is at the bottom of the screen.
+    [Test]
+    public void FollowingOverASite_ItsUpIsStraightUpTheScreen([Values(-88.0, -52.0, 0.0, 38.0, 75.0)] double lat,
+        [Values(-170.0, -60.0, 100.0)] double lon, [Values(0.0, 4e5)] double heightM)
+    {
+        var map = new Map(AtPhase(0));
+        var frame = map.Body.SurfaceInWorld(lat, lon);
+        var camera = new Camera(() => new Vector2(1280, 720));
+        camera.SetZoomLevel((float)(4 * MetresPerAu));
+        camera.RenderZoom = 1;
+        var at = PlanetAt + frame.Up * (R + heightM);
+        camera.LookAt(at, PlanetAt, R);
+        camera.SnapView();
+        for (int i = 0; i < 240; i++)
+            camera.SteerOverGround(1.0 / 60);
+        camera.LookAt(at, PlanetAt, R);
+        var up = UpInView(camera, at);
+        Assert.That(up.X, Is.EqualTo(0).Within(Math.Abs(lat) > 80 ? 0.05 : 1e-3), "not leaning");
+        Assert.That(up.Y, Is.GreaterThan(0.75), "up the screen");
+        // What is drawn agrees: the planet's middle straight under the site, and a point above the site over it on screen.
+        map.Body.OnFrameUpdate(camera.GetZoomMatrix(), camera);
+        var planet = map.Body.Frame(camera);
+        Assert.That((planet.CentreX - 640) / planet.RadiusPx, Is.EqualTo(0).Within(0.06));
+        Assert.That(planet.CentreY, Is.GreaterThan(360));
+        var above = camera.NearFocus(at + frame.Up * 20).Screen;
+        Assert.That(above.Y, Is.LessThan(330));
+        // And the view let go of is the map's own again, from the same side.
+        double tilt = camera.TiltRad;
+        camera.ClearFocus();
+        Assert.That(camera.TiltRad, Is.EqualTo(Math.Min(Math.Abs(tilt), Camera.MaxUserTiltDegrees * Math.PI / 180)).Within(1e-9),
+            "within the player's own tilt");
+    }
+
+    // From the pad to the ship the ground stays at the bottom, and the view never turns in a step.
+    [Test]
+    public void TheRide_KeepsTheGroundAtTheBottom_AndTurnsSmoothly()
+    {
+        var map = new Map(AtPhase(0.5 * Liftoff));
+        map.PinToShip();
+        map.Frame();
+        var follow = new TrafficFollowController();
+        follow.Start(map.Vehicle(0), new[] { ShipId }, "sys", map.FollowCamera(), map.Anchor);
+        var last = map.Camera.UserOrbit;
+        double lean = 0;
+        // 120 game seconds a second: the ground turns under the view fast enough for its easing to trail a few degrees.
+        for (int frame = 0; map.Ferry(0).Pose.Stage < FerryStage.Docked; frame++)
+        {
+            map.Now = map.Now.AddSeconds(2);
+            map.Follow(follow, 1.0 / 60);
+            var now = map.Camera.UserOrbit;
+            if (frame > 180)
+            {
+                var up = UpInView(map.Camera, map.Ferry(0).AtM);
+                lean = Math.Max(lean, Math.Abs(up.X));
+                Assert.That(Math.Abs(up.X), Is.LessThan(0.08), $"leaning at frame {frame}");
+                Assert.That(up.Y, Is.GreaterThan(0.7), $"up at frame {frame}");
+                Assert.That(Math.Abs(Math.IEEERemainder(now.Azimuth - last.Azimuth, 2 * Math.PI)), Is.LessThan(0.02), $"turning at frame {frame}");
+                Assert.That(Math.Abs(now.Tilt - last.Tilt), Is.LessThan(0.02), $"tilting at frame {frame}");
+            }
+            last = now;
+        }
+        TestContext.Out.WriteLine($"leaned by at most {Math.Asin(lean) * 180 / Math.PI:0.0} deg");
+    }
+
+    // The playtest's giant plume: a ferry far from a zoomed-in camera was drawn at a share of the ship's own scale, thousands of times
+    // the planet's. Its size now only falls with its distance, and passes from the planet's to the ship's with no step.
+    [Test]
+    public void ABackgroundFerry_IsDrawnAtTheSizeItsDistanceGivesIt([Values] bool following)
+    {
+        var map = new Map(AtPhase(At(FerryStage.OnPad)));
+        map.PinToShip();
+        if (following)
+            map.Settle();
+        else
+            map.Frame();
+        var camera = map.Camera;
+        var frame = map.Body.Frame(camera);
+        var ship = map.ShipPosition.At;
+        double shipPpm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel), planetPpm = frame.RadiusPx / R, eye = camera.EyeDistance_m();
+        var shipScreen = camera.ViewCoordinateV2_m(ship);
+        var route = map.Ferry(0).Route;
+        double last = 0;
+        const int steps = 20000;
+        for (int i = 0; i <= steps; i++)
+        {
+            var pose = Climb((double)i / steps, route);
+            var at = map.Ship.FerryToWorld(pose.At);
+            var (_, ppm, _) = PlanetaryTrafficLayer.FerryOnScreen(camera, frame, PlanetAt, R, at, ship, shipScreen, shipPpm);
+            double beyond = (at - ship).Length() - PlanetaryTrafficLayer.ShipSpaceM;
+            if (camera.HasFocus)
+                beyond = Math.Min(beyond, (at - camera.FocusM).Length());
+            Assert.That(ppm, Is.LessThanOrEqualTo(Math.Max(planetPpm, shipPpm * PlanetaryTrafficLayer.NearScale(beyond, eye)) * (1 + 1e-9)));
+            if (!following && beyond > 1e5)
+                Assert.That(L * ppm, Is.LessThan(1), $"a speck 100 km off, at {i}");
+            if (!following)
+                Assert.That(ppm, Is.GreaterThanOrEqualTo(last * (1 - 1e-9)), "bigger only as it comes nearer");
+            last = ppm;
+        }
+        Assert.That(last, Is.EqualTo(shipPpm).Within(1e-6 * shipPpm), "at the gate, the ship's own scale");
+    }
+
+    // Zoomed out from the ship, a background ferry shrinks with everything else.
+    [Test]
+    public void ABackgroundFerry_NeverGrows_ZoomingOut()
+    {
+        var map = new Map(AtPhase(At(FerryStage.Ascent)));
+        map.PinToShip();
+        double last = double.MaxValue;
+        for (double zoom = Camera.MaxZoomLevel / 8; zoom > 1e6; zoom /= 1.25)
+        {
+            map.Camera.SetZoomLevel((float)zoom);
+            map.Frame();
+            var ship = map.ShipPosition.At;
+            var (_, ppm, _) = PlanetaryTrafficLayer.FerryOnScreen(map.Camera, map.Body.Frame(map.Camera), PlanetAt, R, map.Ferry(0).AtM, ship,
+                map.Camera.ViewCoordinateV2_m(ship), TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel) * map.Camera.PerspectiveScale(ship));
+            Assert.That(ppm, Is.LessThanOrEqualTo(last * 1.001), $"at {zoom:0.0e0}");
+            Assert.That(L * ppm, Is.LessThan(1), "hundreds of km off");
+            last = ppm;
+        }
+    }
+
+    // Going behind the planet it fades out over the disc's edge.
+    [Test]
+    public void BehindThePlanet_WhatFliesFadesOut_WithNoStep()
+    {
+        Assert.That(PlanetaryTraffic.Seen(new Vector3(0, 0.5, 0.9)), Is.EqualTo(1));
+        Assert.That(PlanetaryTraffic.Seen(new Vector3(0, 0.5, -0.9)), Is.EqualTo(0));
+        double last = 1;
+        for (double a = 0; a < Math.PI; a += 1e-3)
+        {
+            double seen = PlanetaryTraffic.Seen(new Vector3(Math.Sin(a), 0, Math.Cos(a)) * 1.02);
+            Assert.That(Math.Abs(seen - last), Is.LessThan(0.03), $"at {a}");
+            last = seen;
+        }
+        Assert.That(last, Is.EqualTo(0));
     }
 
     // The playtest's clue: at the ship the ride kept the ground's scale, the planet 1e7 px across. It must be what a pinned ship sees.

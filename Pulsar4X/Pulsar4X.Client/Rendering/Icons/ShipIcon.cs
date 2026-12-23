@@ -636,6 +636,7 @@ namespace Pulsar4X.Client
             var pad = ToShip(ground.PadM.X - ship.X, ground.PadM.Y - ship.Y, ground.PadM.Z);
             var up = ToShip(ground.Up.X, ground.Up.Y, ground.Up.Z);
             var north = ToShip(ground.North.X, ground.North.Y, ground.North.Z);
+            var velocity = ToShip(ground.ShipVelocityMps.X, ground.ShipVelocityMps.Y, 0);
             double length = SpaceportShuttle.LengthM;
 
             int count = CargoShuttle.VisitorCount(partnerRate);
@@ -648,7 +649,7 @@ namespace Pulsar4X.Client
                 if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
                     continue;
                 var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
-                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2 };
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2, ShipVelocityMps = velocity };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];
                 if (hold is { } h)

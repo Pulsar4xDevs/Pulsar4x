@@ -92,12 +92,12 @@ internal static class TrafficFollowBar
             if (!w.Visible)
                 return;
             ImGui.TextUnformatted(manifest.Route);
-            ImGui.TextDisabled(manifest.Status);
+            PlainText.Disabled(manifest.Status);
             ImGui.Separator();
             foreach (var line in manifest.Goods)
                 ImGui.TextUnformatted(line);
             if (manifest.Total.Length > 0)
-                ImGui.TextDisabled(manifest.Total);
+                PlainText.Disabled(manifest.Total);
         }
         finally
         {

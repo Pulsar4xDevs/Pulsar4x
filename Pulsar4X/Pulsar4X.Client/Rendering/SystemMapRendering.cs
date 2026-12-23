@@ -295,9 +295,9 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Stitched shuttle flight 1223: the pad of colony <paramref name="colonyId"/> on body <paramref name="bodyId"/> as the map draws
         /// it now (<see cref="ColonyGroundPatchCache.PadOf"/> through <see cref="SysBodyIcon.SurfaceInWorld"/>), for the Spaceport's
-        /// ferries; null when the body is not on the map or the colony has no site there.
+        /// ferries to ship <paramref name="shipId"/>; null when the body is not on the map or the colony has no site there.
         /// </summary>
-        Func<FerryGround?> FerryGroundOf(int colonyId, int bodyId)
+        Func<FerryGround?> FerryGroundOf(int colonyId, int bodyId, int shipId)
         {
             string? systemId = _systemId;
             return () =>
@@ -308,7 +308,19 @@ namespace Pulsar4X.Client.Rendering
                 if (ColonyPin.Site(colony) is not { } site || site.BodyId != bodyId)
                     return null;
                 var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony!.GetView<ColonyLayoutView>());
-                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad) with { GravityMps2 = body.GravityMps2 };
+                // How the ship goes round the body now, from its orbit a second either side.
+                var orbit = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(shipId)?.ResolveOrbit();
+                var velocity = Orbital.Vector3.Zero;
+                if (orbit != null && orbit.ParentId == bodyId && orbit.StandardGravParameter > 0 && _state.GameClient?.Galaxy.Time is { } time)
+                {
+                    var now = MapDisplayClock.Shared.Now(time);
+                    velocity = (orbit.RelativePositionM(now.AddSeconds(1)) - orbit.RelativePositionM(now.AddSeconds(-1))) * 0.5;
+                }
+                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad) with
+                {
+                    GravityMps2 = body.GravityMps2,
+                    ShipVelocityMps = new Orbital.Vector3(velocity.X, velocity.Y, 0),
+                };
             };
         }
 
@@ -408,7 +420,7 @@ namespace Pulsar4X.Client.Rendering
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
                     _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
                     entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant,
-                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId) : null,
+                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId, shipId) : null,
                     // A foreign ship wears no colours until the sensors know whose it is.
                     entity.GetView<ContactView>() is { Level: < ContactIdLevelView.Identified } ? null : ShipLivery.Of(entity.FactionId),
                     new ShipDamage(shipId, shipView.ArmorBreaches, shipView.AverageComponentHealth)));
@@ -838,7 +850,7 @@ namespace Pulsar4X.Client.Rendering
         {
             (_culledBefore, _culled) = (_culled, _culledBefore);
             _culled.Clear();
-            double tilt = _camera.TiltRad;
+            double tilt = _camera.DepthTiltRad;
             if (!MapDistanceCull.Active(tilt) || _systemId == null)
                 return;
 
@@ -929,7 +941,7 @@ namespace Pulsar4X.Client.Rendering
                     item.Draw(_window.Renderer, _camera);
             s_PerfMarkDrawOrbit.End();
 
-            if (_camera.TiltRad > 1e-4)
+            if (MapDistanceCull.Active(_camera.DepthTiltRad))
             {
                 DrawByDepth();
             }
@@ -979,7 +991,7 @@ namespace Pulsar4X.Client.Rendering
             s_PerfMarkDrawLabels.Begin();
             // Tilted, a label whose entity is behind a nearer planet's disc is hidden with it (the occluders are gathered by
             // DrawByDepth). The pinned object's label always shows.
-            bool tilted = _camera.TiltRad > 1e-4;
+            bool tilted = MapDistanceCull.Active(_camera.DepthTiltRad);
             int pinnedId = _camera.IsPinnedToEntity ? _camera.PinnedEntityGuid : -1;
             foreach (var i in _visibleLabels)
             {
@@ -1070,10 +1082,11 @@ namespace Pulsar4X.Client.Rendering
             _depthOrder.Sort((a, b) => a.depth != b.depth ? a.depth.CompareTo(b.depth) : a.kind.CompareTo(b.kind));
 
             // Lines in the plane behind the biggest sphere are above its centre when looking down (cos(tilt) > 0),
-            // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0).
+            // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0); the other way round with the
+            // map tipped the other way (a negative tilt, Camera.SteerOverGround).
             double cosTilt = _camera.TiltScaleY;
             bool split = big != null && bigR >= MapLod.BodyDiscMinPx && Math.Abs(cosTilt) >= 1e-4;
-            bool behindIsUpper = cosTilt >= 0;
+            bool behindIsUpper = cosTilt >= 0 == _camera.TiltRad >= 0;
             var bigAt = split ? _camera.SphereOnScreen(big!.WorldPosition_m).Centre : default;
             double behindTop = behindIsUpper ? bigAt.Y - bigR : bigAt.Y;
             var behind = split ? ClipBox(bigAt.X - bigR, behindTop, 2 * bigR, bigR) : default;

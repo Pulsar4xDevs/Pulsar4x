@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using Pulsar4X.Api;
+using Pulsar4X.Client;
 using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Tests;
@@ -26,6 +27,15 @@ public class TrafficManifestTests
 
         Assert.That(TrafficManifest.OfShuttle(View(Steel), true, 0.5, "S", "C").Status, Does.StartWith("Docked"));
         Assert.That(TrafficManifest.OfShuttle(View(Steel), true, 0.8, "S", "C").Status, Does.Contain("empty"));
+    }
+
+    // The card's last line read "03776432440f 409.8 T moved": ImGui took "25% of" for a printf octal. It is shown through PlainText now.
+    [Test]
+    public void TheTotal_IsPlainWords_WithNoRawId()
+    {
+        var total = TrafficManifest.OfShuttle(View(Steel) with { TotalKg = 409_800 }, true, 0.2, "S", "C").Total;
+        Assert.That(total, Does.Match(@"^25% of [\d.,]+ [A-Za-z]+ moved$"));
+        Assert.That(PlainText.Escape(total), Is.EqualTo(total.Replace("%", "%%")), "nothing left in it for a format call to fill in");
     }
 
     [Test]
