@@ -2378,7 +2378,8 @@
         "BuildPointCost": "[Mass] * 0.1"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass]"
+        "structural-steel": "[Mass] - PropertyValue('Fittings Mass')",
+        "fluid-system": "PropertyValue('Fittings Mass')"
       },
       "Shape": {
         "Envelope": {
@@ -2405,7 +2406,7 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "stainless-steel": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Wall", "Top": 0.15 }
           },
@@ -2417,7 +2418,8 @@
             "W": 0.44,
             "H": 0.85,
             "Resources": {
-              "stainless-steel": 1.0
+              "structural-steel": 1.0,
+              "fluid-system": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -2440,7 +2442,8 @@
             "W": 0.44,
             "H": 0.85,
             "Resources": {
-              "stainless-steel": 1.0
+              "structural-steel": 1.0,
+              "fluid-system": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -2910,10 +2913,11 @@
         "BuildPointCost": "100"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.3",
-        "aluminium": "[Mass] * 0.1",
-        "titanium": "[Mass] * (0.05 + 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962)",
-        "tungsten": "[Mass] * (0.05 + 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2)"
+        "light-structure": "[Mass] * (0.30 + 0.35 * (PropertyValue('Max Gravity') - PropertyValue('Min Gravity')) / 1.962)",
+        "pressure-vessel": "[Mass] * (0.05 + 0.15 * (PropertyValue('Max Pressure') - PropertyValue('Min Pressure')) / 0.2)",
+        "fluid-system": "[Mass] * 0.08",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.02"
       },
       "Shape": {
         "Envelope": {
@@ -2940,9 +2944,8 @@
             "W": 0.6,
             "H": 0.85,
             "Resources": {
-              "iron": 1.0,
-              "aluminium": 1.0,
-              "titanium": 1.0
+              "light-structure": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Dome", "Top": 1 }
           },
@@ -2954,8 +2957,7 @@
             "W": 0.1,
             "H": 0.2,
             "Resources": {
-              "iron": 0.3,
-              "tungsten": 0.3
+              "pressure-vessel": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 0.4 }
           },
@@ -2967,9 +2969,10 @@
             "W": 0.25,
             "H": 0.45,
             "Resources": {
-              "aluminium": 1.0,
-              "tungsten": 1.0,
-              "titanium": 1.0
+              "light-structure": 1.0,
+              "fluid-system": 1.0,
+              "power-harness": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           },

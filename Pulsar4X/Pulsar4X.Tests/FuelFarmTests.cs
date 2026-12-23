@@ -93,7 +93,7 @@ public class FuelFarmTests
         Assert.That(farm.VolumePerUnit, Is.EqualTo(volume));
         Assert.That(farm.CreditCost, Is.EqualTo((int)farm.MassPerUnit));
         Assert.That(farm.IndustryPointCosts, Is.EqualTo(farm.MassPerUnit / 10));
-        Assert.That(farm.ResourceCosts.Keys, Is.EquivalentTo(new[] { "stainless-steel" }));
+        Assert.That(farm.ResourceCosts.Keys, Is.EquivalentTo(new[] { "structural-steel", "fluid-system" }));
         Assert.That(farm.ResearchCostValue, Is.EqualTo(0));
     }
 
