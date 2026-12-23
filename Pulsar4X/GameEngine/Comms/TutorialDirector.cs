@@ -303,7 +303,7 @@ public static class TutorialDirector
             "Cargo for a colony without a Spaceport",
             "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. "
             + "Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
-            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. From low orbit we drop "
+            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. That uses up Drop Pod Parts, which a Factory makes. From low orbit we drop "
             + "the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
             TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
             "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",

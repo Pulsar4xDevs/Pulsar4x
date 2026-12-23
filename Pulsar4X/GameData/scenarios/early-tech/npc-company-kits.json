@@ -97,6 +97,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -201,6 +205,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -309,6 +317,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -413,6 +425,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -521,6 +537,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -625,6 +645,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -733,6 +757,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -837,6 +865,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -945,6 +977,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -1049,6 +1085,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -1157,6 +1197,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -1261,6 +1305,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -1369,6 +1417,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -1473,6 +1525,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -1581,6 +1637,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -1685,6 +1745,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -1806,6 +1870,10 @@
           "Amount": 6000
         },
         {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
           "Id": "power-harness",
           "Amount": 12000
         },
@@ -1910,6 +1978,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",
@@ -2024,6 +2096,10 @@
         {
           "Id": "electric-motor",
           "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
         },
         {
           "Id": "power-harness",

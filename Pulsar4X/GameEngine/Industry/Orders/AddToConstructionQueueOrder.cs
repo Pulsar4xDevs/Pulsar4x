@@ -127,6 +127,9 @@ public class AddToConstructionQueueOrder : EntityAction
             return true;
         }
 
-        return _design != null && LocalConstructionJob.IsSiteOnly(_design);
+        return _design != null && LocalConstructionJob.IsSiteOnly(_design)
+            && game.Factions.TryGetValue(_actor.FactionOwnerID, out var faction)
+            && faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)
+            && LocalConstructionJob.ResearchRefusal(info, _design) == null;
     }
 }

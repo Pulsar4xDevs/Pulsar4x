@@ -1288,9 +1288,9 @@
           "Name": "Exhaust Velocity",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research (todo)'",
+          "DescriptionFormula": "'Specific Impulse in m/s: the thrust from each kg/s of propellant. Raised by Rocket Engine Fuel Consumption'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "4000"
+          "PropertyFormula": "4000 / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "Fuel Consumption",
@@ -1458,9 +1458,9 @@
           "Name": "Exhaust Velocity",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Exhaust velocity in m/s: a single-use chamber at a pressure and temperature a ship engine could not hold for long. Improved by conventional engine research'",
+          "DescriptionFormula": "'Exhaust velocity in m/s: a single-use chamber at a pressure and temperature a ship engine could not hold for long. Raised by Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "4800 + TechData('tech-conventional-engine-exhaust-velocity')"
+          "PropertyFormula": "(4800 + TechData('tech-conventional-engine-exhaust-velocity')) / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "Fuel Consumption",

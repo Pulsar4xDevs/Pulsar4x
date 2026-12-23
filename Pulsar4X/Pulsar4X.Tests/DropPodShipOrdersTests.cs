@@ -63,6 +63,8 @@ public class DropPodShipOrdersTests
         _port = Colony(sol, mars, radius, "Port", spaceport: true);
         _bare = Colony(sol, mars, radius, "Bare", spaceport: false);
         _port.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_iron, 2000);
+        data.Unlock(DropPodPacking.PartsId);
+        _port.GetDataBlob<CargoStorageDB>().AddCargoByUnit(data.CargoGoods.GetAny(DropPodPacking.PartsId)!, 10_000);
 
         ComponentDesigner.StartResearched = true;
         CargoTransferAtb bay;

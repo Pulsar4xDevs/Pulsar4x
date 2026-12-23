@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Industry;
 
@@ -107,6 +108,10 @@ public class LocalConstructionJob
     public static bool IsSiteOnly(ComponentDesign design)
         => design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation)
            && !design.ComponentMountType.HasFlag(ComponentMountType.ShipCargo);
+
+    /// <summary>Why a new <paramref name="design"/> cannot be made yet: its research is not finished. Null when it can.</summary>
+    public static string? ResearchRefusal(FactionInfoDB factionInfo, ComponentDesign design)
+        => factionInfo.IndustryDesigns.ContainsKey(design.UniqueID) ? null : $"{design.Name} has not been researched yet.";
 
     public bool IsComplete => PointCost > 0 && PointsAccumulated >= PointCost;
 

@@ -741,7 +741,8 @@ namespace Pulsar4X.Engine.Api
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
             var siteBuilds = new List<BootstrapCrateLine>();
-            var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            var designs = factionInfo.ComponentDesigns;
             foreach (var request in cmd.SiteBuilds ?? Array.Empty<BootstrapCrateRequest>())
             {
                 if (request.Count <= 0)
@@ -750,6 +751,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject($"Unknown design {request.DesignId}.");
                 if (!LocalConstructionJob.IsSiteOnly(design))
                     return CommandResult.Reject($"{design.Name} is not a site-only facility. List crates under crates.");
+                if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                    return CommandResult.Reject(unresearched);
                 var same = siteBuilds.Find(c => c.DesignId == request.DesignId);
                 if (same != null)
                     same.Count += request.Count;
@@ -1829,6 +1832,7 @@ namespace Pulsar4X.Engine.Api
             // covers entity-specific cargoables like component instances, which aren't in the
             // faction's goods library).
             var items = new List<(ICargoable, long)>(transfer.Items.Count);
+            long podParts = 0;
             foreach (var (cargoItemId, units) in transfer.Items)
             {
                 if (units <= 0)
@@ -1858,7 +1862,10 @@ namespace Pulsar4X.Engine.Api
                     if (packs <= 0)
                         return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
                             + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
-                    cargoable = PackedCargo.In(partner.GetDataBlob<CargoStorageDB>(), cargoable) ?? new PackedCargo(cargoable);
+                    // Drop pod parts 1224: a transfer names no destination, so the pods are the ones for thick air.
+                    var packing = PackedCargo.For(partner.GetDataBlob<CargoStorageDB>(), cargoable, DropPods.ShellShare(commanded, null));
+                    podParts += packs * packing.ShellKg;
+                    cargoable = packing;
                     count = packs;
                 }
 
@@ -1868,6 +1875,11 @@ namespace Pulsar4X.Engine.Api
             if (blocked != null
                 && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)
                 return CommandResult.Reject(refused);
+            if (podParts > DropPods.PartsIn(storage))
+            {
+                IndustryTools.FeedPacking(commanded, podParts);
+                return CommandResult.Reject(DropPods.PartsShortReason(commanded, podParts));
+            }
 
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
@@ -3406,6 +3418,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            if (design.IsObsolete)
+                ObsoleteDesigns.DropResearch(_game, faction, design);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -3773,6 +3787,8 @@ namespace Pulsar4X.Engine.Api
             // Assembling a site-only design from resources is new production; mounting a crate above is not.
             if (design.IsObsolete)
                 return CommandResult.Reject(ObsoleteDesigns.Refusal);
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
 
             if (colony)
             {
@@ -3804,8 +3820,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"No crate of {design.Name} in the warehouse (it is carried as cargo), and no industry head to have one made.");
             if (design.IsObsolete)
                 return CommandResult.Reject(ObsoleteDesigns.Refusal);
-            if (!factionInfo.IndustryDesigns.ContainsKey(design.UniqueID))
-                return CommandResult.Reject($"{design.Name} has not been researched yet.");
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
 
             var job = new IndustryJob(factionInfo, design.UniqueID) { InstallOn = colony };
             job.InitialiseJob(1, false);

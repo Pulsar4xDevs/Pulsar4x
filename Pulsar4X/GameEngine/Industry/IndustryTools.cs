@@ -628,6 +628,20 @@ namespace Pulsar4X.Industry
             QueueFeeders(colony, industryDB, InputShortfalls(colony, required, stockpile), assembly.Design.Name);
         }
 
+        /// <summary>
+        /// Drop pod parts 1224: the industry head's work for goods waiting to be packed at the colony: jobs for the drop pod parts it
+        /// is short of <paramref name="parts"/>, less what queued jobs will make, so asking again adds nothing.
+        /// </summary>
+        internal static void FeedPacking(Entity colony, long parts)
+        {
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var stockpile)
+                || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
+                || !ColonyAutomation.RunsIndustry(colony))
+                return;
+            var required = new Dictionary<string, long> { [Pulsar4X.Api.DropPodPacking.PartsId] = parts };
+            QueueFeeders(colony, industryDB, InputShortfalls(colony, required, stockpile), "packing cargo in drop pods");
+        }
+
         static void QueueFeeders(Entity industryEntity, IndustryAbilityDB industryDB, List<InputShortfall> shortfalls, string forName)
         {
             foreach (var shortfall in shortfalls)

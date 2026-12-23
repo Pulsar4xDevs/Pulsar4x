@@ -137,9 +137,16 @@ static class MarketRun
     static long HeldUnits(CargoStorageDB store, ICargoable good)
     {
         long held = store.GetUnitsStored(good, includeEscro: false);
-        if (PackedCargo.In(store, good) is { } packed)
-            held += store.GetUnitsStored(packed, includeEscro: false) * packed.UnitsPerPack;
-        return held;
+        return held + PackedUnits(store, good);
+    }
+
+    /// <summary>Units of <paramref name="good"/> aboard packed in drop pods, whatever their shells.</summary>
+    internal static long PackedUnits(CargoStorageDB store, ICargoable good)
+    {
+        long units = 0;
+        foreach (var packed in PackedCargo.All(store, good.ID))
+            units += store.GetUnitsStored(packed, includeEscro: false) * packed.UnitsPerPack;
+        return units;
     }
 
     /// <summary>
@@ -154,12 +161,12 @@ static class MarketRun
     {
         var store = ship.GetDataBlob<CargoStorageDB>();
         // Cargo drop pods 1219: goods aboard packed in drop pods go down first; they unpack at the destination, Spaceport or not.
-        if (PackedCargo.In(store, good) is { } packed && store.GetUnitsStored(packed, includeEscro: false) is > 0 and var packs)
+        if (PackedUnits(store, good) is > 0 and var packedUnits)
         {
             if (!MarketBook.TryGet(dest, cargoId, out var buyPacked))
                 return ListingGone();
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket,
-                Math.Min(packs * packed.UnitsPerPack, buyPacked.BuyQuantity), goal, packedInDropPods: true);
+                Math.Min(packedUnits, buyPacked.BuyQuantity), goal, packedInDropPods: true);
         }
 
         long held = store.GetUnitsStored(good, includeEscro: false);
@@ -174,10 +181,11 @@ static class MarketRun
             return ListingGone();
 
         bool pack = PacksForTrip(ship, dest, good);
+        double shellShare = DropPods.ShellShare(ship, dest);
         long free = store.GetFreeUnitSpace(good);
         if (pack)
         {
-            var packing = PackedCargo.In(store, good) ?? new PackedCargo(good);
+            var packing = PackedCargo.For(store, good, shellShare);
             free = store.GetFreeUnitSpace(packing) * packing.UnitsPerPack;
         }
         long buyUnits = Math.Min(sell.SellQuantity, Math.Max(0, free));
@@ -185,22 +193,22 @@ static class MarketRun
             buyUnits = Math.Min(buyUnits, Math.Max(0, buy.BuyQuantity));
         if (unitShare > 0)
             buyUnits = Math.Min(buyUnits, unitShare);
-        return ExchangeOrMove(ship, source, cargoId, MarketSide.BuyFromMarket, buyUnits, goal, pack);
+        return ExchangeOrMove(ship, source, cargoId, MarketSide.BuyFromMarket, buyUnits, goal, pack, shellShare);
     }
 
     /// <summary>
     /// <paramref name="packedInDropPods"/>: buying, the goods go aboard packed in drop pods; selling, the packed goods aboard go down
-    /// (dropped from low orbit onto a colony with no Spaceport) and unpack.
+    /// (dropped from low orbit onto a colony with no Spaceport) and unpack. <paramref name="shellShare"/>: the shell they are packed in.
     /// </summary>
     public static PlanResult ExchangeOrMove(Entity ship, Entity market, string cargoId, MarketSide side, long units, Goal goal = null,
-        bool packedInDropPods = false)
+        bool packedInDropPods = false, double shellShare = Pulsar4X.Api.DropPodPacking.ShellShare)
     {
         if (market.Manager != ship.Manager)
             return JumpRoute.LegToward(ship, market, goal);
 
         if (MarketExchangeAction.InRange(ship, market)
             || (packedInDropPods && side == MarketSide.SellToMarket && DropPods.CanDrop(ship, market)))
-            return PlanResult.Continue(MarketExchangeAction.Create(ship, market.Id, cargoId, side, units, packedInDropPods));
+            return PlanResult.Continue(MarketExchangeAction.Create(ship, market.Id, cargoId, side, units, packedInDropPods, shellShare));
 
         // Drop pods need a low orbit over the colony: the same approach as Move goods, which parks there.
         if (packedInDropPods && side == MarketSide.SellToMarket)

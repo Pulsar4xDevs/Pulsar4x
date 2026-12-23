@@ -31,7 +31,7 @@ The model lives in `GameData/basemod/TemplateFiles/engines.json` and `GameEngine
 Stock conventional engine, level-0 techs:
 
 - Exhaust velocity is the fuel's, from `materials.json`: RP-1 3510, methalox 3615, hydrolox 4462, NTP 7000 m/s. `tech-conventional-engine-exhaust-velocity` adds `level * 100`.
-- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`). Level 0 is the full burn.
+- Fuel burn is `mass_kg * 0.3` kg/s, times `tech-conventional-engine-fuel-consumption` (`1 - level * 0.01`), and exhaust velocity is divided by the same factor: the thrust stays and each kg of fuel gives more of it. Level 0 is the full burn. The SRB and Missile Liquid Engine do the same, and Spaceport and shuttle range divides by it too.
 - Solid-core NTR burn is `mass_kg * 0.017` kg/s. Fuel is NTP.
 - Volume is `max(1, mass / 150)` for a conventional engine.
 - The Merlin design (`default-design-merlin`) is 470 kg on RP-1. That is 141 kg/s and about 495 kN. The fuel flow is the real-engine neighborhood. Leave it.
@@ -57,6 +57,18 @@ Component `Volume` is m³ (ship layout, cargo holds, missile bodies and bay fit 
 - Sensors, fire control and surveyors 300; asteroid miner 500; crates and site buildings 300 kg/m³.
 - Conventional engines stay `max(1, mass / 150)`; ion, plasma and NTR keep their own figures.
 - Hollow parts are their space: cargo, fuel and ordnance holds are their capacity; crew quarters, bridge and construction bay `mass * 0.1`; passenger hold `mass * 0.1` too, with mass `200 * Berths^0.85` (four fifths of crew quarters' `250 * Berths^0.85`: about 100 kg and 10 m³ a berth at 100 berths; its passenger store stays 0.065 m³ a person, and each passenger aboard draws life support like a crew member); a submunition bay `Bay Capacity / 500`; solar array `Area * 0.02`.
+
+## Cargo drop pods
+
+Packing cargo in drop pods uses up Drop Pod Parts (`drop-pod-parts`, a Factory good, 1 kg a unit): 1 kg of parts for 1 kg of pod shell. The shell, as a share of the cargo's mass, depends on the destination. The numbers are in `Pulsar4X.Api/DropPodPacking.cs`, and `DropPods.ShellShare` picks them for a trip.
+
+- A world with air: `0.10 + 0.025 * log10(1 atm / pressure)`, never under 0.10. Earth 10%, 0.006 atm (the real Mars) about 16%. The game's Mars has 0.87 atm in its data, so it comes out just over 10% (12% after rounding). Composite Materials multiplies it by 0.8.
+- An airless world: the rocket equation, `1.10 * exp(dv / ve) - 1`, over the climb from the surface (`SurfaceLaunch.LaunchDv_mps`), with a 10% frame. `ve` is 2900 m/s (Isp about 296 s) plus the Rocket Engine Exhaust Velocity tech, divided by the Fuel Consumption tech, as for the engines. Before techs Ceres takes about 26% and Luna about 108%: more pod than cargo.
+- No destination named (Create Transfer, a load to wait aboard), or a world drop pods cannot land on: as for thick air. The share is fixed when the goods are packed, and the packs can still be dropped anywhere drop pods can.
+- A pack is 50 kg of goods and its shell is whole kg, so shares round up in steps of 2%.
+- Prefab facilities and colonists use no parts and keep the mass they had.
+- Dropped pods become scrap in the receiving colony's store, kept over capacity if need be, with the mix Drop Pod Parts are made of (`DropPods.ScrapShells`). In air the whole shell counts, up to 17.5% of the cargo (the heaviest shell made for air). On an airless world only the 10% frame is left, because the rest was propellant.
+- No scrap from prefab drop pods (they become part of the facility), from colonists' pods (no parts or mass of their own), or from packs carried down by shuttle, to a Spaceport or not (they were not dropped).
 
 ## Clock ladder
 

@@ -9,6 +9,7 @@ using Pulsar4X.DataStructures;
 using Pulsar4X.Industry;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
 
 namespace Pulsar4X.Storage;
 
@@ -248,6 +249,64 @@ public static class DropPods
     internal static bool PacksFor(Entity ship, Entity? dest)
         => dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>() && !SurfaceLaunch.ReceivesUnpacked(ship, dest);
 
+    /// <summary>
+    /// Drop pod parts 1224: the pod shell, as a share of the goods' mass, that <paramref name="packer"/>'s faction packs goods for
+    /// <paramref name="dest"/> in. A world with air: <see cref="Pulsar4X.Api.DropPodPacking.AerobrakeShare"/>, lighter with Composite
+    /// Materials. An airless one: <see cref="Pulsar4X.Api.DropPodPacking.RetroShare"/> over the climb from the surface, less with the
+    /// Rocket Engine Exhaust Velocity and Fuel Consumption techs (the exhaust velocity counts as the Conventional Engine's does). With
+    /// no destination, or one drop pods cannot land on (Mercury), as for thick air.
+    /// <para>The share is fixed when the goods are packed. Packs are not tied to that destination: they can be dropped wherever drop
+    /// pods can. Prefab facilities and colonists use no parts and keep their own mass: a prefab's pods are in its design.</para>
+    /// </summary>
+    internal static double ShellShare(Entity packer, Entity? dest)
+    {
+        bool composites = false;
+        double exhaust = Pulsar4X.Api.DropPodPacking.RetroExhaustVelocity_mps;
+        if (packer.Manager?.Game is { } game && game.Factions.TryGetValue(packer.FactionOwnerID, out var faction)
+            && faction.TryGetDataBlob<FactionInfoDB>(out var info))
+        {
+            composites = info.Data.Techs.TryGetValue("tech-composite-materials", out var materials) && materials.Level > 0;
+            if (info.Data.Techs.TryGetValue("tech-conventional-engine-exhaust-velocity", out var velocity))
+                exhaust += velocity.TechDataFormula();
+            if (info.Data.Techs.TryGetValue("tech-conventional-engine-fuel-consumption", out var consumption))
+                exhaust /= consumption.TechDataFormula();
+        }
+        var body = dest is { IsValid: true } ? SurfaceLaunch.SurfaceBodyOf(dest) : null;
+        if (body != null && !SurfaceLaunch.HasAtmosphere(body) && SurfaceLaunch.LaunchDv_mps(body) is var dv && dv <= MaxRetroLandingDv_mps)
+            return Pulsar4X.Api.DropPodPacking.RetroShare(dv, exhaust);
+        double pressure = body != null && SurfaceLaunch.HasAtmosphere(body) ? SurfaceLaunch.PressureAtm(body) : 1;
+        return Pulsar4X.Api.DropPodPacking.AerobrakeShare(pressure, composites);
+    }
+
+    /// <summary>Drop pod parts as <paramref name="holder"/>'s faction knows them, or null when it does not.</summary>
+    internal static ICargoable? PartsGood(Entity? holder)
+        => holder?.Manager?.Game is { } game && game.Factions.TryGetValue(holder.FactionOwnerID, out var faction)
+            && faction.TryGetDataBlob<FactionInfoDB>(out var info) ? info.Data.CargoGoods.GetAny(Pulsar4X.Api.DropPodPacking.PartsId) : null;
+
+    /// <summary>Drop pod parts in <paramref name="store"/>, kg (units).</summary>
+    internal static long PartsIn(CargoStorageDB store)
+        => PartsGood(store.OwningEntity) is { } parts ? store.GetUnitsStored(parts, false) : 0;
+
+    /// <summary>Uses up <paramref name="units"/> of the parts in <paramref name="store"/> for goods packed there.</summary>
+    internal static void TakeParts(CargoStorageDB store, long units)
+    {
+        if (units > 0 && PartsGood(store.OwningEntity) is { } parts)
+            store.RemoveCargoByUnit(parts, units);
+    }
+
+    /// <summary>Puts back the parts of packs that did not leave <paramref name="store"/> after all, over its capacity if need be.</summary>
+    internal static void ReturnParts(CargoStorageDB store, long units)
+    {
+        if (units > 0 && PartsGood(store.OwningEntity) is { } parts)
+            store.AddCargoByUnitUnbounded(parts, units);
+    }
+
+    /// <summary>Why nothing packs at <paramref name="source"/>: packing takes <paramref name="needed"/> parts, more than it has. Says when more are being made.</summary>
+    internal static string PartsShortReason(Entity source, long needed)
+        => string.Format(CultureInfo.InvariantCulture, "Not enough Drop Pod Parts at {0}: packing takes {1:N0}, it has {2:N0}.{3}",
+            source.GetName(source.FactionOwnerID), needed, PartsIn(source.GetDataBlob<CargoStorageDB>()),
+            PartsGood(source) is { } parts && Pulsar4X.Logistics.LoadStock.IsInProduction(source, parts) ? " More are being made there." : "");
+
     /// <summary>True when <paramref name="item"/> is packed cargo arriving at a colony (<paramref name="dest"/>), where it unpacks (<see cref="Unpack"/>).</summary>
     public static bool UnpacksOn(ICargoable? item, Entity? dest)
         => item is PackedCargo && dest is { IsValid: true } && dest.HasDataBlob<ColonyInfoDB>();
@@ -255,8 +314,8 @@ public static class DropPods
     /// <summary>
     /// Cargo drop pods 1219: unpacks <paramref name="packs"/> of <paramref name="packed"/> into <paramref name="colony"/>'s store: the
     /// goods go in as far as there is room and the rest is kept over capacity (on the ground in their opened pods, as a packed
-    /// prefab), in a store of no room when the colony has none for that cargo type. The pod shells are expended: their mass is left
-    /// behind and is not stored. <paramref name="goods"/>: the goods as the colony's faction knows them, when it is not the packer's
+    /// prefab), in a store of no room when the colony has none for that cargo type. The pod shells are expended: a pack that was dropped
+    /// leaves scrap (<see cref="ScrapShells"/>), one carried down by shuttle leaves nothing. <paramref name="goods"/>: the goods as the colony's faction knows them, when it is not the packer's
     /// (a sale to another faction's market); null unpacks <see cref="PackedCargo.Contents"/>. Returns the packs unpacked (all of them).
     /// <para>
     /// Fuel drops: fuel packs like any goods (crates in the general hold, <see cref="PackedCargo"/>), so it unpacks here into the
@@ -272,6 +331,27 @@ public static class DropPods
             colony.TypeStores.Add(goods.CargoTypeID, new TypeStore(0));
         long units = colony.AddCargoByUnitUnbounded(goods, packs * packed.UnitsPerPack);
         return units / packed.UnitsPerPack;
+    }
+
+    /// <summary>
+    /// Drop pod scrap 1224: the shells of <paramref name="packs"/> of <paramref name="packed"/> that were dropped on
+    /// <paramref name="colony"/> become scrap in its store, with the mix Drop Pod Parts are made of: the dry shell only
+    /// (<see cref="Pulsar4X.Api.DropPodPacking.ScrapKgPerPack"/>). Kept over capacity if need be, as the goods are. Only packed cargo
+    /// leaves scrap: a prefab's pods become part of the facility, and colonists' pods have no parts or mass of their own.
+    /// </summary>
+    internal static void ScrapShells(Entity colony, PackedCargo packed, long packs, bool atmosphere)
+    {
+        if (packs <= 0 || colony.Manager?.Game is not { } game || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
+            || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId) is not { MassPerUnit: > 0 } scrap)
+            return;
+        long kg = packs * Pulsar4X.Api.DropPodPacking.ScrapKgPerPack(packed.Contents.MassPerUnit, packed.ShellKg, atmosphere);
+        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!store.TypeStores.ContainsKey(scrap.CargoTypeID))
+            store.TypeStores.Add(scrap.CargoTypeID, new TypeStore(0));
+        var mix = ScrapRecycling.MeltParts(info, new Dictionary<string, double> { [Pulsar4X.Api.DropPodPacking.PartsId] = kg });
+        long before = store.GetUnitsStored(scrap, false);
+        long added = store.AddCargoByUnitUnbounded(scrap, kg / scrap.MassPerUnit);
+        Blends.Received(store, scrap, before, added, Pulsar4X.Api.BlendMath.Cap(mix));
     }
 
     /// <summary>

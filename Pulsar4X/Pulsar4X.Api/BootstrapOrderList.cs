@@ -189,10 +189,10 @@ public sealed class BootstrapSiteBuildList
         return true;
     }
 
-    /// <summary>Site-only designs the faction has that are not listed yet, by name.</summary>
+    /// <summary>Researched site-only designs the faction has that are not listed yet, by name.</summary>
     public IReadOnlyList<ComponentDesignSummary> Addable(ComponentDesignsSnapshot designs)
         => designs.Designs
-            .Where(d => d.IsSiteOnly && _entries.All(e => e.DesignId != d.Id))
+            .Where(d => d.IsSiteOnly && !d.NeedsResearch && _entries.All(e => e.DesignId != d.Id))
             .OrderBy(d => d.Name, StringComparer.Ordinal)
             .ThenBy(d => d.Id, StringComparer.Ordinal)
             .ToList();

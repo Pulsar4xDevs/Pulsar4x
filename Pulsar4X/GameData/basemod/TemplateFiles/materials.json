@@ -731,6 +731,29 @@
   {
     "Type": "ProcessedMaterial",
     "Payload": {
+      "UniqueID": "drop-pod-parts",
+      "Name": "Drop Pod Parts",
+      "Description": "Heat shields, parachutes, frames and landing rockets for expendable cargo drop pods: 65 kg light structure, 25 kg pressure vessel and 15 kg fluid system give 100 kg. Packing cargo in drop pods uses them up, 1 kg of parts to 1 kg of pod: about a tenth of the cargo for a world with thick air, more for thin air, most for an airless world.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "aluminum",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.00066666667,
+      "ResourceCosts": {
+        "light-structure": 65,
+        "pressure-vessel": 25,
+        "fluid-system": 15
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 200,
+      "IndustryTypeID": "manufacturing",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
       "UniqueID": "control-unit",
       "Name": "Control Unit",
       "Description": "Controllers and instrument racks: 40 kg silicon, 10 kg copper, 20 kg power harness and 35 kg aluminium give 100 kg. Electronics Fab recipe.",

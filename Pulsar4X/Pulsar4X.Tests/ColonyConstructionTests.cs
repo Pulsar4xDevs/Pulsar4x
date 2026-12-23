@@ -120,6 +120,7 @@ public class ColonyConstructionTests
         var colony = Colony(world, pointsPerDay: 20);
         var mine = MineDesign();
         world.Info.InternalComponentDesigns[mine.UniqueID] = mine;
+        world.Info.IndustryDesigns[mine.UniqueID] = mine;
         var (iron, copper) = Stock(world, colony, ironUnits: 4, copperUnits: 2);
 
         var queued = new CommandTranslator(Game).Translate(
@@ -156,6 +157,7 @@ public class ColonyConstructionTests
         var colony = Colony(world, pointsPerDay: 20);
         var mine = MineDesign();
         world.Info.InternalComponentDesigns[mine.UniqueID] = mine;
+        world.Info.IndustryDesigns[mine.UniqueID] = mine;
         var (iron, copper) = Stock(world, colony, ironUnits: 3, copperUnits: 2);
 
         var queued = new CommandTranslator(Game).Translate(
@@ -182,6 +184,7 @@ public class ColonyConstructionTests
         mine.IndustryPointCosts = 3;
         mine.ResourceCosts = new Dictionary<string, long> { ["iron"] = 1 };
         world.Info.InternalComponentDesigns[mine.UniqueID] = mine;
+        world.Info.IndustryDesigns[mine.UniqueID] = mine;
         var (iron, _) = Stock(world, colony, ironUnits: 1, copperUnits: 0);
 
         Assert.That(new CommandTranslator(Game).Translate(
@@ -280,6 +283,7 @@ public class ColonyConstructionTests
         world.Info.InternalComponentDesigns[absent.UniqueID] = absent;
         world.Info.InternalComponentDesigns[part.UniqueID] = part;
         world.Info.InternalComponentDesigns[mine.UniqueID] = mine;
+        world.Info.IndustryDesigns[mine.UniqueID] = mine;
 
         var crate = new ComponentInstance(stored);
         colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1);

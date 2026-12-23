@@ -2794,9 +2794,9 @@ namespace Pulsar4X.Engine.Api
                         perPack = packed.UnitsPerPack;
                         kind = "Packed in drop pods";
                         description = $"{packed.Contents.Name} packed in expendable drop pods: "
-                            + $"{DropPodPacking.KgPerPod:0} kg of goods to a pod, plus about {DropPodPacking.ShellShare * 100:0} per cent for the pod shells. "
+                            + $"{DropPodPacking.KgPerPod:0} kg of goods to a pod, plus {100.0 * packed.ShellKg / packed.ContentKgPerPack:0} per cent for the pod shells. "
                             + "Dropped from low orbit one way down onto a colony with no Spaceport, it unpacks into the colony's stores; "
-                            + "the shells are left on the ground. It unpacks the same way at any colony it is unloaded at.";
+                            + "the spent shells become scrap there. It also unpacks at any colony it is unloaded at.";
                     }
 
                     items.Add(new CargoItemView(
@@ -2843,6 +2843,7 @@ namespace Pulsar4X.Engine.Api
                 DropPodColonyIds = dropPodColonies.Select(colony => colony.Id).ToList(),
                 UnpackedCargoBlockedColonyIds = dropPodColonies
                     .Where(colony => SurfaceLaunch.BlockedReason(holder, colony, holder.FactionOwnerID) != null).Select(colony => colony.Id).ToList(),
+                DropPodShellShare = DropPods.ShellShare(holder, isColony ? holder : null),
                 DropPodsOnlyColonyIds = isColony ? Array.Empty<int>() : DropPodsOnlyColonies(holder),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
                 IndustrySeatFilled = isColony && Pulsar4X.Industry.ColonyAutomation.RunsIndustry(holder),
@@ -3715,7 +3716,7 @@ namespace Pulsar4X.Engine.Api
             var sites = new List<ConstructionSiteView>();
             foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
             {
-                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design))
+                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design) || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
                     continue;
 
                 var missing = new List<string>();
@@ -3941,8 +3942,10 @@ namespace Pulsar4X.Engine.Api
                 .OrderBy(c => c.Name)
                 .ToList();
 
-            var techs = new List<TechSnapshot>(data.Techs.Count);
-            foreach (var tech in data.Techs.Values)
+            // The project of a design marked obsolete before it was finished is not offered (ObsoleteDesigns.ClosesResearch).
+            var open = data.Techs.Values.Where(t => !ObsoleteDesigns.ClosesResearch(t)).ToList();
+            var techs = new List<TechSnapshot>(open.Count);
+            foreach (var tech in open)
             {
                 var unlocks = new List<string>();
                 if (tech.Unlocks.TryGetValue(tech.Level + 1, out var unlockIds))
@@ -3986,7 +3989,7 @@ namespace Pulsar4X.Engine.Api
                 tree.Add(new TechTreeEntrySnapshot(tech.UniqueID, tech.Name, tech.Description ?? "", tech.Category ?? "", categoryName,
                     tech.Level, tech.MaxLevel, locked) { Opens = opens });
             }
-            foreach (var tech in data.Techs.Values)
+            foreach (var tech in open)
                 AddToTree(tech, false);
             foreach (var tech in data.LockedTechs.Values)
                 if (!data.Techs.ContainsKey(tech.UniqueID))
@@ -4230,6 +4233,7 @@ namespace Pulsar4X.Engine.Api
                     IsCrate = LocalConstructionJob.IsCrate(design),
                     IsPrefab = DropPods.IsPrefab(design),
                     IsSiteOnly = LocalConstructionJob.IsSiteOnly(design),
+                    NeedsResearch = LocalConstructionJob.ResearchRefusal(info, design) != null,
                     ResourceCosts = CostLines(info, design),
                     Infrastructure = InfrastructureSuitability.WindowOf(design),
                     CrewRequired = design.CrewReq,

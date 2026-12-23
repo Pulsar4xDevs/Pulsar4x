@@ -117,10 +117,10 @@ namespace Pulsar4X.Factions.Ai
                && LineFor(colony, design) != null
                && GameEngine.People.IndustrySeat.HasHead(colony);
 
-        /// <summary>A held design whose template id is <paramref name="templateId"/>, site-only first, then by id.</summary>
+        /// <summary>A held, researched design whose template id is <paramref name="templateId"/>, site-only first, then by id.</summary>
         internal static ComponentDesign? DesignOfTemplate(FactionInfoDB info, string templateId)
             => info.ComponentDesigns.Values
-                .Where(d => d != null && !d.IsObsolete && string.Equals(d.TemplateID, templateId, StringComparison.Ordinal))
+                .Where(d => d != null && !d.IsObsolete && LocalConstructionJob.ResearchRefusal(info, d) == null && string.Equals(d.TemplateID, templateId, StringComparison.Ordinal))
                 .OrderBy(d => LocalConstructionJob.IsSiteOnly(d) ? 0 : 1)
                 .ThenBy(d => d.UniqueID, StringComparer.Ordinal)
                 .FirstOrDefault();

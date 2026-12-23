@@ -189,7 +189,7 @@ namespace Pulsar4X.Technology
 
         // The dequeue mutates the lab in place (no DataBlob add/remove), so signal the change
         // explicitly for any observers (e.g. the API layer).
-        private static void PublishQueueChanged(Entity lab)
+        internal static void PublishQueueChanged(Entity lab)
         {
             lab.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
