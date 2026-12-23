@@ -115,12 +115,61 @@ public class ShipTextureTests
     [Test]
     public void Surfaces_KeepAShipAsLightAsItWas()
     {
-        foreach (var tile in Tiles.Where(t => !ShipTextureAtlas.IsDecal(t)))
+        Assert.Multiple(() =>
         {
-            var (mean, spread) = Light(tile);
-            TestContext.Out.WriteLine($"{tile}: mean {mean:0.000}, spread {spread:0.000}, lifted {mean * ShipTextureAtlas.Tile(tile).Gain:0.00}");
-            Assert.That(mean * ShipTextureAtlas.Tile(tile).Gain, Is.EqualTo(1).Within(0.1), tile.ToString());
-        }
+            foreach (var tile in Tiles.Where(t => !ShipTextureAtlas.IsDecal(t)))
+            {
+                var (mean, spread) = Light(tile);
+                TestContext.Out.WriteLine($"{tile}: mean {mean:0.000}, spread {spread:0.000}, lifted {mean * ShipTextureAtlas.Tile(tile).Gain:0.00}");
+                Assert.That(mean * ShipTextureAtlas.Tile(tile).Gain, Is.EqualTo(1).Within(0.1), tile.ToString());
+            }
+        });
+    }
+
+    /// <summary>
+    /// A bay door's leaf, whatever its size and whether shut or swung open: its rim is at the edge of the door tile, so the striped
+    /// frame runs all round it, and nothing inside it comes near the tile's far side, where the frame comes round again.
+    /// </summary>
+    [TestCase(3, 1.2, 1.2, false)]
+    [TestCase(6, 5, 5, false)]
+    [TestCase(30, 4, 4, false)]
+    [TestCase(3, 6, 6, false)]
+    [TestCase(3, 2.2, 2.6, false, Description = "on a tapering hull")]
+    [TestCase(6, 5, 5, true)]
+    public void DoorLeaf_IsFramedByItsOwnEdges(double length, double aftHeight, double foreHeight, bool open)
+    {
+        var b = new ModelMeshBuilder();
+        b.Revolve(new[] { -30.0, 30 }, new[] { 4.0, 4 }, ShipMapModel.Hull);
+        var hull = b.ToMesh();
+        float x0 = 2, x1 = 2 + (float)length, h0 = (float)aftHeight, h1 = (float)foreHeight;
+        Vector3 P(float x, float up) => open ? new(x, 4 + up, 0) : new(x, 3.9f, up);
+        var corners = new[] { P(x0, 0), P(x1, 0), P(x1, h1), P(x0, 0), P(x1, h1), P(x0, h0) };
+        var n = open ? Vector3.UnitZ : Vector3.UnitY;
+        int first = hull.Points.Length / 3;
+        var mesh = new Mesh3D(
+            hull.Points.Concat(corners.SelectMany(c => new[] { c.X, c.Y, c.Z })).ToArray(),
+            hull.Triangles.Concat(Enumerable.Range(first, 6)).ToArray(),
+            hull.Normals.Concat(new[] { n.X, n.Y, n.Z, n.X, n.Y, n.Z }).ToArray(),
+            hull.Parts.Concat(Enumerable.Repeat(open ? ShipMapModel.DoorOpen : ShipMapModel.DoorClosed, 2)).ToArray());
+        var skin = ShipSkin.For(mesh);
+        var tile = ShipTextureAtlas.Tile(ShipTile.Door);
+        Vector2 low = tile.Uv(0, 0), high = tile.Uv(1, 1);
+        int seen = 0;
+        for (int t = hull.TriangleCount; t < mesh.TriangleCount; t++)
+            foreach (var piece in skin.Bare.On(t))
+            {
+                Assert.That(piece.Tile, Is.EqualTo(ShipTile.Door));
+                foreach (var c in new[] { piece.A, piece.B, piece.C })
+                {
+                    var metres = (c.Uv - low) / (high - low) * tile.Metres;
+                    float up = open ? c.At.Y - 4 : c.At.Z, h = h0 + (h1 - h0) * (c.At.X - x0) / (x1 - x0);
+                    Assert.That(metres.X < 0.01f, Is.EqualTo(MathF.Min(c.At.X - x0, x1 - c.At.X) < 0.001f), $"along, {c.At}");
+                    Assert.That(metres.Y < 0.01f, Is.EqualTo(MathF.Min(up, h - up) < 0.001f), $"across, {c.At}");
+                    Assert.That(MathF.Max(metres.X, metres.Y), Is.LessThan(tile.Metres - 0.42f), "short of the far frame");
+                    seen++;
+                }
+            }
+        Assert.That(seen, Is.GreaterThan(11), "cut into quarters");
     }
 
     [Test]
