@@ -323,7 +323,19 @@ namespace Pulsar4X.Engine
         /// <returns></returns>
         public static double LowOrbitRadius(Entity planetEntity)
         {
-            return LowOrbitRadius(planetEntity.GetDataBlob<MassVolumeDB>().RadiusInM);
+            var massVolume = planetEntity.GetDataBlob<MassVolumeDB>();
+            return LowOrbitRadius(massVolume.RadiusInM, massVolume.MassDry);
+        }
+
+        /// <summary>
+        /// As <see cref="LowOrbitRadius(double)"/>, but no lower than where an orbit goes at 1% of the speed of light
+        /// (r = GM/v²): next to a neutron star or black hole, 1.1 radii would be a turn every millisecond. It only raises the
+        /// low orbit of a white dwarf or smaller. SnapshotMoves.LowOrbitRadiusM in the client is the same sum.
+        /// </summary>
+        public static double LowOrbitRadius(double radiusInM, double mass_kg)
+        {
+            double fastest = 0.01 * UniversalConstants.Units.SpeedOfLightInMetresPerSecond;
+            return Math.Max(LowOrbitRadius(radiusInM), GeneralMath.StandardGravitationalParameter(mass_kg) / (fastest * fastest));
         }
         public static double LowOrbitRadius(double planetRadiusInM)
         {
