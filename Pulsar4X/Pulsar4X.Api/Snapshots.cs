@@ -2886,6 +2886,12 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public IReadOnlyList<ConstructionCrateView> Crates { get; init; } = Array.Empty<ConstructionCrateView>();
     public IReadOnlyList<ConstructionSiteView> SiteDesigns { get; init; } = Array.Empty<ConstructionSiteView>();
 
+    /// <summary>
+    /// For a colony with someone doing the industry head's work: crate designs with none in the warehouse that a line here makes.
+    /// Adding one to the queue has it built first. Empty with no one to order it.
+    /// </summary>
+    public IReadOnlyList<ConstructionOrderView> MadeToOrder { get; init; } = Array.Empty<ConstructionOrderView>();
+
     /// <summary>True when the actor is a ship. Colony Management does not list colonies for a colony.</summary>
     public bool IsShip { get; init; }
 
@@ -2905,6 +2911,9 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
 
     public string? RateNote { get; init; }
 }
+
+/// <summary>A crate the industry head can have made for the installation queue; <paramref name="OnTheWay"/> counts those already being made for it, <paramref name="Refusal"/> says why it cannot be installed here.</summary>
+public sealed record ConstructionOrderView(string DesignId, string Name, long MountCost, int OnTheWay, string? Refusal);
 
 /// <summary>A same-faction colony in cargo-transfer range of a construction ship; <paramref name="Blocked"/> says why the bay cannot work on it, when it cannot.</summary>
 public sealed record ConstructionColonyView(int EntityId, string Name, string? Blocked = null);

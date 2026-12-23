@@ -3732,10 +3732,28 @@ namespace Pulsar4X.Engine.Api
                 });
             }
 
+            var madeToOrder = new List<ConstructionOrderView>();
+            if (!isShip && entity.TryGetDataBlob<IndustryAbilityDB>(out var industry) && ColonyAutomation.RunsIndustry(entity))
+            {
+                var inStock = crates.Select(c => c.DesignId).ToHashSet();
+                foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
+                {
+                    if (!design.IsValid || design.IsObsolete || !LocalConstructionJob.IsCrate(design) || inStock.Contains(design.UniqueID)
+                        || !factionInfo.IndustryDesigns.ContainsKey(design.UniqueID)
+                        || IndustryTools.FastestLineId(industry, design.IndustryTypeID) == null)
+                        continue;
+                    int onTheWay = industry.ProductionLines.Values.SelectMany(l => l.Jobs)
+                        .Where(j => j.InstallOn != null && j.ItemGuid == design.UniqueID).Sum(j => j.NumberOrdered - j.NumberCompleted);
+                    madeToOrder.Add(new ConstructionOrderView(design.UniqueID, design.Name, LocalConstructionJob.MountCost(design.MassPerUnit),
+                        onTheWay, GeoSurveyLevels.InstallRefusal(design, entity)));
+                }
+            }
+
             return new ConstructionView(construction.PointsPerDay)
             {
                 BuildQueue = queue,
                 Crates = crates,
+                MadeToOrder = madeToOrder,
                 SiteDesigns = sites,
                 IsShip = isShip,
                 ColoniesInRange = colonies.Select(colony => new ConstructionColonyView(colony.Id, colony.GetName(factionId))).ToList(),

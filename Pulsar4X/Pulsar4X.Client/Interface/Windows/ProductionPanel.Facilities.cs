@@ -316,6 +316,17 @@ namespace Pulsar4X.Client
                         ? new AddToConstructionQueueCommand(entityId, c.DesignId, c.ComponentId, colonyId)
                         : new AddToConstructionQueueCommand(entityId, c.DesignId, c.ComponentId)))))).ToList(), construction, "Mount", hasColony);
 
+            if (construction.MadeToOrder.Count > 0)
+            {
+                Kit.Eyebrow($"Not in the {where} · made to order");
+                Kit.Small("The industry head has one built on the line that suits it best, with whatever parts it is short of. It is mounted when it is done.", Kit.Faint);
+                InstallGrid(construction.MadeToOrder.Select(o => (Id: "order" + o.DesignId, o.Name, Points: o.MountCost,
+                    Note: o.OnTheWay > 0 ? $"{o.OnTheWay:N0} being made" : "made first", Refusal: o.Refusal ?? "", Obsolete: false,
+                    Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(
+                        new AddToConstructionQueueCommand(entityId, o.DesignId)))))).ToList(), construction, "Order", hasColony,
+                    "Have one built, then mount it here.");
+            }
+
             Kit.Eyebrow("Assemble on site");
             if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
             {
@@ -366,7 +377,7 @@ namespace Pulsar4X.Client
         }
 
         private static void InstallGrid(List<(string Id, string Name, long Points, string Note, string Refusal, bool Obsolete, Action Act)> items,
-            ConstructionView construction, string verb, bool hasColony)
+            ConstructionView construction, string verb, bool hasColony, string? tip = null)
         {
             float avail = ImGui.GetContentRegionAvail().X;
             int columns = Math.Max(1, (int)((avail + 10) / 240));
@@ -393,7 +404,7 @@ namespace Pulsar4X.Client
                 if (Kit.Button($"{verb}##{item.Id}-go", Kit.Tone.Secondary, Kit.Glyph.Plus, bw, 28, can, Kit.SmallPx + 1))
                     item.Act();
                 Kit.Tip(!hasColony ? "No colony in transfer range." : item.Obsolete ? ObsoleteDesignUi.QueueRefusal : refused ? item.Refusal
-                    : $"Add {item.Name} to the end of the queue." + (item.Note.Length > 0 ? " It waits for what it is short of." : ""));
+                    : tip ?? $"Add {item.Name} to the end of the queue." + (item.Note.Length > 0 ? " It waits for what it is short of." : ""));
                 Kit.EndTile(min, size);
             }
         }

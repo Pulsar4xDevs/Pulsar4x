@@ -607,7 +607,30 @@ namespace Pulsar4X.Industry
                 throw new Exception("Unable to find IndustryAbilityDB");
             }
 
-            foreach (var shortfall in InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job))
+            QueueFeeders(industryEntity, industryDB, InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job), job.Name);
+        }
+
+        /// <summary>
+        /// The industry head's work for a site assembly just put on the colony's installation queue: jobs for the inputs it is
+        /// short of, as <see cref="AutoAddSubJobs"/> does for a production job. What the queue's other assemblies still need counts
+        /// too, so each is fed for its own. Does nothing with no one to do the head's work.
+        /// </summary>
+        internal static void FeedAssembly(Entity colony, LocalConstructionJob assembly)
+        {
+            if (assembly.ResourcesRemaining.Count == 0
+                || !colony.TryGetDataBlob<CargoStorageDB>(out var stockpile)
+                || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
+                || !colony.TryGetDataBlob<LocalConstructionDB>(out var construction)
+                || !ColonyAutomation.RunsIndustry(colony))
+                return;
+            var required = assembly.ResourcesRemaining.Keys.ToDictionary(id => id,
+                id => construction.BuildQueue.Sum(queued => queued.ResourcesRemaining.GetValueOrDefault(id)));
+            QueueFeeders(colony, industryDB, InputShortfalls(colony, required, stockpile), assembly.Design.Name);
+        }
+
+        static void QueueFeeders(Entity industryEntity, IndustryAbilityDB industryDB, List<InputShortfall> shortfalls, string forName)
+        {
+            foreach (var shortfall in shortfalls)
             {
                 if (shortfall.Builder is not { } des)
                     continue; // a raw resource: nothing here can build it
@@ -617,7 +640,7 @@ namespace Pulsar4X.Industry
                 newjob.InitialiseJob(shortfall.QueueQuantity, false);
                 // A job no line here takes is not queued, so it gets no log line. Its inputs are still walked, as before.
                 if (SetJobToFastest(industryDB, newjob))
-                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), shortfall.QueueQuantity, newjob.Name, job.Name);
+                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), shortfall.QueueQuantity, newjob.Name, forName);
                 AutoAddSubJobs(industryEntity, newjob); //recursivly add jobs.
             }
         }

@@ -176,6 +176,89 @@ public class IndustryChainingTests
         Assert.That(plastic.Auto, Is.False, "a feeder job is one-shot");
     }
 
+    static ComponentDesign Facility(World world, ComponentMountType mount)
+    {
+        var facility = new ComponentDesign
+        {
+            UniqueID = "chain-facility-" + Guid.NewGuid().ToString("N"),
+            Name = "Outpost",
+            IndustryTypeID = "component-construction",
+            ComponentMountType = mount,
+            CargoTypeID = "general-storage",
+            MassPerUnit = 100,
+            VolumePerUnit = 10,
+            IndustryPointCosts = 10,
+        };
+        facility.ResourceCosts["plastic"] = 40;
+        world.Info.IndustryDesigns[facility.UniqueID] = facility;
+        world.Info.InternalComponentDesigns[facility.UniqueID] = facility;
+        return facility;
+    }
+
+    static CommandResult Install(World world, Entity colony, ComponentDesign design)
+        => new CommandTranslator(Game).Translate(world.Faction, colony, new AddToConstructionQueueCommand(colony.Id, design.UniqueID));
+
+    /// <summary>
+    /// Asking the installation queue for a crate that is not in the warehouse: the industry head has it built on the fastest line
+    /// that takes it, with the inputs it is short of, and it is queued for mounting when it is done.
+    /// </summary>
+    [Test]
+    public void InstallingACrateNotInStock_TheHeadHasItBuiltOnTheBestLine_ThenItIsMounted()
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["fast-factory"] = new() { Name = "Big Factory", IndustryTypeRates = new() { ["component-construction"] = 300 } };
+        var construction = new LocalConstructionDB { PointsPerDay = 5 };
+        colony.SetDataBlob(construction);
+        var crate = Facility(world, ComponentMountType.PlanetInstallation | ComponentMountType.ShipCargo);
+
+        var refused = Install(world, colony, crate);
+        Assert.That(refused.Accepted, Is.False, "nobody to order it");
+        Assert.That(refused.RejectionReason, Does.Contain("industry head"));
+        Assert.That(new GameProjector(Game).ProjectEntity(colony, world.Faction.Id).GetView<ConstructionView>()!.MadeToOrder, Is.Empty);
+
+        SeatHead(world, colony);
+        var ordered = Install(world, colony, crate);
+
+        Assert.That(ordered.Accepted, Is.True, ordered.RejectionReason);
+        Assert.That(Jobs(colony, FactoryId), Is.Empty);
+        var job = Jobs(colony, "fast-factory").Single();
+        Assert.That(job.ItemGuid, Is.EqualTo(crate.UniqueID));
+        Assert.That(job.InstallOn, Is.EqualTo(colony));
+        Assert.That(Jobs(colony, RefineryId).Single().NumberOrdered, Is.EqualTo(20), "and the 40 plastic it needs");
+        Assert.That(construction.BuildQueue, Is.Empty, "nothing to mount yet");
+        var view = new GameProjector(Game).ProjectEntity(colony, world.Faction.Id).GetView<ConstructionView>()!;
+        Assert.That(view.MadeToOrder.Single(o => o.DesignId == crate.UniqueID).OnTheWay, Is.EqualTo(1));
+
+        crate.OnConstructionComplete(colony, colony.GetDataBlob<CargoStorageDB>(), "fast-factory", job, crate);
+        Assert.That(construction.BuildQueue.Single().Kind, Is.EqualTo("Mount"));
+
+        // One in the warehouse that nothing has claimed is mounted; no other is made.
+        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(crate), 1);
+        Assert.That(Install(world, colony, crate).Accepted, Is.True);
+        Assert.That(construction.BuildQueue, Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, "fast-factory"), Is.Empty);
+    }
+
+    /// <summary>A site-only design is assembled in place: the head makes the inputs the site is short of, for each one queued.</summary>
+    [TestCase(true, 40)]
+    [TestCase(false, 0)]
+    public void AssemblingASiteDesign_ShortOfPlastic_TheHeadMakesItForEach(bool head, int batches)
+    {
+        var world = NewWorld();
+        var colony = Colony(world);
+        colony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 5 });
+        if (head)
+            SeatHead(world, colony);
+        var site = Facility(world, ComponentMountType.PlanetInstallation);
+
+        Assert.That(Install(world, colony, site).Accepted, Is.True);
+        Assert.That(Install(world, colony, site).Accepted, Is.True);
+
+        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(2));
+        Assert.That(Jobs(colony, RefineryId).Sum(j => j.NumberOrdered), Is.EqualTo(batches), "two sites, 40 plastic each, 2 a batch");
+    }
+
     [Test]
     public void FactoryJob_OfSeveral_QueuesFeedersForTheWholeOrder()
     {

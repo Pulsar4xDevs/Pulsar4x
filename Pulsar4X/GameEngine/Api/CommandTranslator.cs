@@ -3762,9 +3762,12 @@ namespace Pulsar4X.Engine.Api
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, mountTarget));
             }
 
+            if (colony && LocalConstructionJob.IsCrate(design))
+                return InstallCrateOf(faction, factionInfo, commanded, design);
+
             if (!LocalConstructionJob.IsSiteOnly(design))
                 return CommandResult.Reject(colony
-                    ? "That design is carried as cargo. Queue a crate from the warehouse."
+                    ? "That design is carried as cargo and cannot be installed on a colony."
                     : "That design is carried as cargo. Queue a crate from the hold.");
 
             // Assembling a site-only design from resources is new production; mounting a crate above is not.
@@ -3784,6 +3787,31 @@ namespace Pulsar4X.Engine.Api
             if (GeoSurveyLevels.InstallRefusal(design, assembleTarget) is { } assembleTargetRefusal)
                 return CommandResult.Reject(assembleTargetRefusal);
             return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design, assembleTarget));
+        }
+
+        /// <summary>
+        /// Installs one <paramref name="design"/> on the colony: a crate from the warehouse no queued job has claimed, else the
+        /// industry head has one built on the line that suits it best (<see cref="ColonyAutomation.LineFor"/>), its inputs too,
+        /// and it goes on the installation queue when it is done.
+        /// </summary>
+        private CommandResult InstallCrateOf(Entity faction, FactionInfoDB factionInfo, Entity colony, Pulsar4X.Components.ComponentDesign design)
+        {
+            if (GeoSurveyLevels.InstallRefusal(design, colony) is { } refusal)
+                return CommandResult.Reject(refusal);
+            if (FacilityUpgrade.FreeCrate(colony, design) is { } crate)
+                return Dispatch(AddToConstructionQueueOrder.CreateMount(colony, crate));
+            if (!ColonyAutomation.RunsIndustry(colony))
+                return CommandResult.Reject($"No crate of {design.Name} in the warehouse (it is carried as cargo), and no industry head to have one made.");
+            if (design.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
+            if (!factionInfo.IndustryDesigns.ContainsKey(design.UniqueID))
+                return CommandResult.Reject($"{design.Name} has not been researched yet.");
+
+            var job = new IndustryJob(factionInfo, design.UniqueID) { InstallOn = colony };
+            job.InitialiseJob(1, false);
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry) || ColonyAutomation.LineFor(industry, job) is not { } lineId)
+                return CommandResult.Reject($"No production line here makes {design.Name}.");
+            return Dispatch(IndustryOrder2.CreateNewJobOrder(faction.Id, colony, lineId, job));
         }
 
         private CommandResult TranslateUpgradeFacility(Entity faction, Entity commanded, GameCommand command)
