@@ -157,6 +157,8 @@ namespace Pulsar4X.Client
             // Theme
             Styles.Theme = _theme;
             _theme.Apply();
+            // One corner style across themes: windows round like the function bar and the kit cards inside them.
+            ImGui.GetStyle().WindowRounding = Interface.Widgets.Kit.WindowRounding;
         }
 
         internal event EventHandler<SDL.Event>? MouseMoveOccured;

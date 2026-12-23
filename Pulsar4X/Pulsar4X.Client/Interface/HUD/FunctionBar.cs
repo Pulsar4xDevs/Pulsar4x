@@ -34,8 +34,6 @@ namespace Pulsar4X.Client
         const float IconColumn = 40f;
         const float IconPx = 17f;
         const float SlideSeconds = 0.14f;
-        /// <summary>Space between the status strip along the top and the bar, so the two read as separate pieces.</summary>
-        const float GapBelowStrip = 8f;
         float _expandedWidth;
 
         /// <summary>How far the bar is slid out: 0 icons only, 1 icons and labels. Eased toward the setting each frame.</summary>
@@ -83,7 +81,8 @@ namespace Pulsar4X.Client
             float rowWidth = IconColumn + (_expandedWidth - IconColumn) * ease;
 
             var work = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + GapBelowStrip));
+            // A card like the docked windows: the same gap from the screen's edge and the strip, so its top lines up with theirs.
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X + DockLayout.Gap, Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + DockLayout.Gap));
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 8));
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2));
             ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
@@ -92,12 +91,12 @@ namespace Pulsar4X.Client
                 ImGui.PopStyleVar(3);
                 if (!w.Visible) return;
 
-                // The panel: flush with the screen edge on the left, rounded on the right.
+                // The panel, rounded all round like the windows.
                 var dl = ImGui.GetWindowDrawList();
                 var min = ImGui.GetWindowPos();
                 var max = min + ImGui.GetWindowSize();
-                dl.AddRectFilled(min, max, Kit.U32(Kit.Alpha(Kit.Surface, 0.97f)), 12f, ImDrawFlags.RoundCornersRight);
-                dl.AddRect(min - new Vector2(1, 0), max, Kit.U32(Kit.Line), 12f, ImDrawFlags.RoundCornersRight, 1f);
+                dl.AddRectFilled(min, max, Kit.U32(Kit.Alpha(Kit.Surface, 0.97f)), Kit.WindowRounding);
+                dl.AddRect(min, max, Kit.U32(Kit.Line), Kit.WindowRounding, ImDrawFlags.None, 1f);
 
                 for (int index = 0; index < _buttons.Length; index++)
                 {

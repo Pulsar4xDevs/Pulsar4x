@@ -36,7 +36,7 @@ internal static class TitleBar
         dl.AddRectFilled(min, max, Kit.U32(Kit.Surface), rounding, ImDrawFlags.RoundCornersTop);
         dl.AddLine(new Vector2(min.X, max.Y - 0.5f), new Vector2(max.X, max.Y - 0.5f), Kit.U32(Kit.Line), 1f);
         if (focused)
-            dl.AddLine(new Vector2(min.X + 1, min.Y + 1), new Vector2(max.X - 1, min.Y + 1), Kit.U32(Kit.Alpha(Kit.Accent, 0.55f)), 2f);
+            dl.AddLine(new Vector2(min.X + rounding, min.Y + 1), new Vector2(max.X - rounding, min.Y + 1), Kit.U32(Kit.Alpha(Kit.Accent, 0.55f)), 2f);
 
         // Buttons from the right edge in: close, then the width toggle.
         float right = max.X - 6f;

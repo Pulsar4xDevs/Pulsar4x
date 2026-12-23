@@ -30,7 +30,8 @@ namespace Pulsar4X.Client
             "Ship Design", "Component Designer", "Missile Designer", "Colony Layout",
         };
 
-        const float Gap = 4f;
+        /// <summary>Space between the docked windows, the function bar, the status strip and the screen's edge.</summary>
+        internal const float Gap = 4f;
 
         /// <summary>Gap between the status strip and the detail pane.</summary>
         internal const float DetailTopOffset = 4f;

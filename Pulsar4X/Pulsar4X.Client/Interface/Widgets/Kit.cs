@@ -34,6 +34,9 @@ public static class Kit
 
     // ---- Type -------------------------------------------------------------------------------------------------------
 
+    /// <summary>Corner radius of every window and of the function bar; set on the ImGui style after the theme loads.</summary>
+    public const float WindowRounding = 10f;
+
     public const float BodyPx = 14f;
     public const float SmallPx = 12f;
     public const float TitlePx = 17f;
