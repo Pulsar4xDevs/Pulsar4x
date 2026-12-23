@@ -13,7 +13,7 @@ Commander Command/Nav/Survey XP is quality on relay, recheck, and plan/action *r
 
 Colony growth through a seated administrator is [colony-administrator.md](colony-administrator.md). Those are notes, not an implementation plan.
 
-Decaying memory, urgency × convenience scoring, and showing the player why a unit chose something are designed in [goals-memory-and-convenience.md](goals-memory-and-convenience.md). Design only, not built.
+Decaying memory, urgency × convenience scoring, and showing the player why a unit chose something are described in [goals-memory-and-convenience.md](goals-memory-and-convenience.md). Built, not playtested.
 
 The Ceres faction jobs (chart consignment, standing jobs, buy fuel, sell ore, direct offer) are built. The one left is [ceres-consignment.md](../plans/ceres-consignment.md). They are not logistics plan 13.
 
@@ -196,8 +196,8 @@ Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Brid
 2. **Translator feedback** — after sync `AssignGoal`, `Reject` if goal already Failed; else `Ok(goal.Id)`
 3. **UI** — project `ActiveGoal` / `GivenGoal` + `Message` + action `Details` on snapshots
 4. ~~**Autonomous Decide**~~ — done: `PickAutonomousTask` is wired (old logistics plan 9)
-5. **Interrupt resume** — if `ShouldInterruptForRefuel`, set Active=RefuelAt, keep Given; on Refuel Done restore Given as Active
-6. **`GoalsDB.Clone`** — copy `GivenGoal` as well as `ActiveGoal`
+5. ~~**Interrupt resume**~~ — replaced: a refuel stop is part of the order's own plan (`MoveRefuelStop`), so nothing is interrupted
+6. ~~**`GoalsDB.Clone`**~~ — done: copies `GivenGoal` and the memory book
 
 **Pipeline**
 - [ ] `CanPerform` on planner; retire `PruneImpossibleGoals` switch

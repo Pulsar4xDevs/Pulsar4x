@@ -1,8 +1,8 @@
 # Goals: memory and convenience
 
-Status: **design, 2026-12-23. The open questions were settled on 2026-12-24** ([answers](#settled-questions)); phases 1 to 7 are built in order. It extends [agents-and-goals.md](agents-and-goals.md) and the [AI faction goals spec](../plans/ai-faction-goals-proposal.md).
+Status: **design, 2026-12-23. The open questions were settled on 2026-12-24** ([answers](#settled-questions)). Phases 1 to 7 are built; phases 4 and 6 still need a playtest. It extends [agents-and-goals.md](agents-and-goals.md) and the [AI faction goals spec](../plans/ai-faction-goals-proposal.md).
 
-Paths are relative to `Pulsar4X/`. The "today" statements come from reading the code, not from a playtest. All numbers are starting values to tune.
+Paths are relative to `Pulsar4X/`. The statements about how things were before come from reading the code, not from a playtest. All numbers are starting values to tune.
 
 ## What we want
 
@@ -16,7 +16,7 @@ score = base × urgency × convenience × memory × neglect × commitment
 
 Units and factions share this formula and one small memory class. They keep their separate enums (`GoalType`, `FactionGoalType`) and planners.
 
-## What happens today
+## What happened before (2026-12-23)
 
 ### Units
 
@@ -168,10 +168,12 @@ The brain does not copy what its ships learned. `ExplorePlanner`, `ProspectPlann
 
 | Memory | Change |
 |---|---|
-| `Raided`, `ShipLost` | `Defend` urgency is at least 0.6 × m with no threat in sight. An idle armed ship is stationed at the raided colony. |
+| `Raided`, `ShipLost` | `Defend` urgency is at least 0.6 × m with no threat in sight. An idle armed ship is stationed at the raided colony. Only trouble at or near a colony of our own counts, and only while no armed ship of ours stands there. |
 | `Raided`, `ShipLost` | `Explore`, `Expand` and `Prospect` multiply candidates at that body by 1 − 0.8 × m |
 | `Shortage` | the food and water target (`FoodWaterDays`) for that colony rises by up to 50 %, so `Survive` and the farm option act earlier |
 | `BuildStarved` | `EconomyPlanner.Choose` tries designs that need that material last |
+
+The rules that do not scale with `m` (the guard ship, and "tries last") hold while `m` is at least 0.25.
 
 Defence stays defence. No stance changes and no attacks (decision Q11 of the AI spec).
 
@@ -224,6 +226,8 @@ Rules that keep the offers sensible (`Engine/Orders/OwnWork.cs`):
 - A self-chosen job is **one trip** or one body. Then the captain looks again; with nothing to do, once a day.
 - A captain surveys only bodies within 0.2 AU, the neighborhood a survey fleet works, and none that another of our ships is on.
 - With more than half a tank, `RefuelAt` is offered only alongside a depot. Otherwise an idle ship with no other work would cross the system to add a few percent.
+- A job must leave the ship a way out: enough Δv for another leg like the last one, or fuel to be had where the job ends. Otherwise two ordinary hauls leave a freighter in low Earth orbit with an empty tank.
+- A trade the captain chose buys only what the buyer still wants. A `Trade` order fills the hold, as before.
 - A ship whose fleet order is still open waits for the fleet's next share.
 - The haul of a trade is an estimate until the ship is at the source: a transfer cannot be planned from there yet.
 
@@ -287,7 +291,7 @@ A detour picks the source with the lowest total cost: the fuel burnt to get ther
 
 We count decisions, not ticks, so the recheck interval does not matter. There is no cap: a cap lets a small base weight lose forever. With everything else equal to Economy at 1.0, a bloc's Research (0.6) gets first call after 3 passes, and Explore (0.2) after 17, about 5.5 years. That suits a slow bureaucracy.
 
-Because `neglect` is uncapped, **survival cannot be just another score**. A job is offered only if the ship can fly its next leg, directly or with a refuel stop. A ship therefore cannot choose its way into being stranded, whatever the scores say, and no separate fuel gate is needed.
+Because `neglect` is uncapped, **survival cannot be just another score**. A job is offered only if the ship can fly its next leg, directly or with a refuel stop, and can come away again from where the job ends. A ship therefore cannot choose its way into being stranded, whatever the scores say, and no separate fuel gate is needed.
 
 ### Thrashing
 
@@ -361,7 +365,7 @@ Each phase builds, passes its tests and is useful alone. Phases 1 and 2 fix the 
 - **Tests:** new `FactionAiMemoryTests`: a raid between passes raises `Defend`; a burst counts once; a shortage raises that colony's target and then fades; Research gets a turn within the expected passes. `FactionAiTests` still passes (it pins the `FactionGoalType` names and bars `GoalType` from `FactionAiDB`). `ReplayDeterminismTests` still passes. We compare a one-year run before and after, for growth and pass cost.
 
 ### Phase 7: Officer Comms
-- **Files:** `CommsBriefings.cs`, `AgentProcessor.cs`. No foreign faction lines (question 4).
+- **Files:** new `Comms/CaptainReports.cs` (reports wait here, because units plan on several threads, and go out after the step); `CommsBriefings.cs`, `GoalMemory.cs`, `OwnWork.cs`, `AgentProcessor.cs`, `MoveRefuelStop.cs`; `Game.cs`, `MasterTimePulse.cs` and `EngineGameServer.cs` send them. No foreign faction lines (question 4).
 - **Tests:** in `OfficerCommsTests`: the third failure posts once; the 30-day limit holds; computer factions get no messages.
 
 ### Cost and risk
