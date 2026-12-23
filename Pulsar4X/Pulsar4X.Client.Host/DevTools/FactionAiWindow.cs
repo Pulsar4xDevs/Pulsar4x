@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using ImGuiNET;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Client.Interface.Widgets;
@@ -11,7 +12,7 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// Dev tools (AI faction goals Q8): a read-only look at every computer faction's brain, with its profile, pass count,
-    /// next pass, commands sent and refused, faults, pass cost, goal weights from the last pass, and the recent decisions
+    /// next pass, commands sent and refused, faults, pass cost, goal weights from the last pass with their factors, what it remembers, and the recent decisions
     /// with the reason for each and any refusal's cause and fix. Nothing here changes the game.
     /// </summary>
     public class FactionAiWindow : UniquePulsarGuiWindow<FactionAiWindow>
@@ -99,7 +100,7 @@ namespace Pulsar4X.Client
                         ImGui.TableNextColumn();
                         ImGui.Text(db.Passes > 0 ? (db.TotalPassMicroseconds / db.Passes / 1000).ToString("0.00") : "-");
                         ImGui.TableNextColumn();
-                        ImGui.Text(string.Join("  ", db.Weights.Where(kv => kv.Value > 0).OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:0.##}")));
+                        ImGui.Text(string.Join("  ", db.Weights.Where(kv => kv.Value.Score > 0).OrderByDescending(kv => kv.Value.Score).Select(kv => $"{kv.Key} {kv.Value.Score:0.##}")));
                     }
                     ImGui.EndTable();
                 }
@@ -109,6 +110,26 @@ namespace Pulsar4X.Client
                 {
                     ImGui.TextColored(Styles.DescriptiveColor, "Pick a faction to see its recent decisions.");
                     return;
+                }
+
+                ImGui.Separator();
+                foreach (var (goal, weight) in chosen.Db.Weights.OrderByDescending(kv => kv.Value.Score))
+                    ImGui.Text(weight.Numbers() + (chosen.Db.PassedOver.TryGetValue(goal, out int passes) ? $" | passed over {passes} times" : ""));
+                ImGui.TextColored(Styles.DescriptiveColor, "Ease is readiness: what the goal can do this pass. Memory is counted in the urgency.");
+
+                if (chosen.Db.Memory is { Entries.Count: > 0 } memory)
+                {
+                    ImGui.Separator();
+                    var now = game.TimePulse.GameGlobalDateTime;
+                    ImGui.Text($"Remembers ({memory.Entries.Count} of {FactionAiDB.MaxMemories}):");
+                    foreach (var entry in memory.Entries.OrderByDescending(e => MemoryBook.StrengthOf(e, now)))
+                    {
+                        ImGui.Text($"{MemoryBook.StrengthOf(entry, now):0.00} {entry.Kind}"
+                            + (entry.SubjectId >= 0 ? $" #{entry.SubjectId}" : "")
+                            + (entry.OtherId >= 0 ? $" by #{entry.OtherId}" : "")
+                            + (entry.Text.Length > 0 ? " " + entry.Text : "")
+                            + $", {entry.Times} times, last {entry.At:yyyy-MM-dd}");
+                    }
                 }
 
                 ImGui.Separator();
