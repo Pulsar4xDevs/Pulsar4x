@@ -47,15 +47,15 @@ public class FreighterPlan : IGoalPlanner
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
         if (!MarketRun.TryMarket(ship, goal.SourceEntityId, out var source)
             || !MarketRun.TryMarket(ship, goal.DestEntityId, out var dest))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
 
         if (source.FactionOwnerID != ship.FactionOwnerID || dest.FactionOwnerID != ship.FactionOwnerID)
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
 
         if (!MarketRun.TryShipGood(ship, goal.CargoId, out var good))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
         if (good is SpeciesCargo)
-            return PlanResult.Fail(PassengerPlan.NotFreight);
+            return PlanResult.Fail(PassengerPlan.NotFreight, FailCause.Unit);
 
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: true);
     }
@@ -67,8 +67,10 @@ public class FreighterPlan : IGoalPlanner
         dest = null!;
         good = null!;
 
-        long bestUnits = 0;
+        // Units, weighted by how the route went lately. The nearer one breaks a tie.
+        double bestUnits = 0;
         double bestDistance = double.MaxValue;
+        var now = ship.StarSysDateTime;
         var markets = MarketRun.Markets(ship)
             .Where(market => market.FactionOwnerID == ship.FactionOwnerID && market.HasDataBlob<ColonyInfoDB>())
             .ToList();
@@ -104,9 +106,10 @@ public class FreighterPlan : IGoalPlanner
                         continue;
 
                     long free = Math.Max(0, ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(cargo));
-                    long units = Math.Min(buy.BuyQuantity, Math.Min(available, free));
-                    if (units <= 0)
+                    double units = Math.Min(buy.BuyQuantity, Math.Min(available, free));
+                    if (units <= 0 || GoalMemory.AvoidsRoute(ship, from.Id, to.Id, sell.CargoId, now))
                         continue;
+                    units *= GoalMemory.RouteFactor(ship, from, to, sell.CargoId, now);
 
                     if (!TryDistance(ship, from, to, out var distance))
                         continue;

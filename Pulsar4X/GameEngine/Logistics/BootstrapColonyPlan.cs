@@ -167,7 +167,7 @@ public class BootstrapColonyPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(ship, source))
         {
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, source, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 

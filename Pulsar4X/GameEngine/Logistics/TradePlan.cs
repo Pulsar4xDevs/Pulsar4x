@@ -52,16 +52,16 @@ public class TradePlan : IGoalPlanner
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
         if (!MarketRun.TryMarket(ship, goal.SourceEntityId, out var source)
             || !MarketRun.TryMarket(ship, goal.DestEntityId, out var dest))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
 
         if (!FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, source.FactionOwnerID)
             || !FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, dest.FactionOwnerID))
-            return PlanResult.Fail("Trade is not mutual.");
+            return PlanResult.Fail("Trade is not mutual.", FailCause.RouteClosed);
 
         if (!MarketRun.TryShipGood(ship, goal.CargoId, out var good))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
         if (good is SpeciesCargo)
-            return PlanResult.Fail(PassengerPlan.NotFreight);
+            return PlanResult.Fail(PassengerPlan.NotFreight, FailCause.Unit);
 
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: false);
     }
@@ -74,6 +74,7 @@ public class TradePlan : IGoalPlanner
         good = null!;
 
         double bestScore = 0;
+        var now = ship.StarSysDateTime;
         var game = ship.Manager.Game;
         var markets = MarketRun.Markets(ship)
             .Where(market => FactionStanceRules.CanTrade(game, ship.FactionOwnerID, market.FactionOwnerID))
@@ -105,10 +106,13 @@ public class TradePlan : IGoalPlanner
                     if (!MarketBook.TryGet(to, sell.CargoId, out var buy) || buy.BuyQuantity <= 0)
                         continue;
 
+                    if (GoalMemory.AvoidsRoute(ship, from.Id, to.Id, sell.CargoId, now))
+                        continue;
+
                     if (!TryHours(ship, from, to, out var hours))
                         continue;
 
-                    double score = (double)(buy.Bid - sell.Ask) - hours;
+                    double score = ((double)(buy.Bid - sell.Ask) - hours) * GoalMemory.RouteFactor(ship, from, to, sell.CargoId, now);
                     if (score <= bestScore)
                         continue;
 

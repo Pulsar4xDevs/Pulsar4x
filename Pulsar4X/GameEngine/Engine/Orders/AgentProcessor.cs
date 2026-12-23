@@ -56,24 +56,12 @@ public readonly struct PlanResult
     public IReadOnlyList<(Entity Sub, Goal Goal)> SubGoals { get; init; }
     /// <summary>Set when this plan commits a trade or freight pair. Null leaves the goal's route alone.</summary>
     public PlannedRoute? Route { get; init; }
+    /// <summary>Why it failed, beside the message.</summary>
+    public FailCause Cause { get; init; }
 
-    public PlanResult WithRoute(PlannedRoute route) => new()
-    {
-        Status = Status,
-        Message = Message,
-        Actions = Actions,
-        SubGoals = SubGoals,
-        Route = route,
-    };
+    public PlanResult WithRoute(PlannedRoute route) => this with { Route = route };
 
-    public PlanResult WithMessage(string message) => new()
-    {
-        Status = Status,
-        Message = message,
-        Actions = Actions,
-        SubGoals = SubGoals,
-        Route = Route,
-    };
+    public PlanResult WithMessage(string message) => this with { Message = message };
 
     public static PlanResult Continue(params EntityAction[] actions) => new()
     {
@@ -106,10 +94,11 @@ public readonly struct PlanResult
         SubGoals = Array.Empty<(Entity, Goal)>(),
     };
 
-    public static PlanResult Fail(string message) => new()
+    public static PlanResult Fail(string message, FailCause cause = FailCause.Other) => new()
     {
         Status = GoalStatus.Failed,
         Message = message,
+        Cause = cause,
         Actions = Array.Empty<EntityAction>(),
         SubGoals = Array.Empty<(Entity, Goal)>(),
     };
@@ -250,10 +239,14 @@ public class AgentProcessor : IInstanceProcessor
                     bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
                         or GoalType.FleetDeliverShipment or GoalType.FleetPassengers;
                     var mine = SubGoalsOf(managedEntity, goal);
+                    // A body one ship could not survey does not end the order: the planner tries the others and
+                    // says what it skipped. A ship that cannot survey at all still does.
+                    bool Fatal(Goal child) => child.Status == GoalStatus.Failed
+                        && (goal.Type != GoalType.ServeyBodies || child.FailCause == FailCause.Unit);
                     if (!standing && mine.Count > 0 && mine.All(g => g.Status == GoalStatus.Completed))
                         goal.Status = GoalStatus.Completed;
-                    else if (!standing && mine.Any(g => g.Status == GoalStatus.Failed))
-                        Fail(goal, "a subordinate's goal failed");
+                    else if (!standing && mine.Any(Fatal))
+                        Fail(goal, "a subordinate's goal failed", FailCause.Unit);
                     else
                         ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
                     break;
@@ -383,7 +376,10 @@ public class AgentProcessor : IInstanceProcessor
         }
 
         if (goal.Status is GoalStatus.Completed or GoalStatus.Failed)
+        {
             ShipLogBook.NoteOutcome(managedEntity, goal, atDateTime);
+            GoalMemory.NoteOutcome(managedEntity, goal, atDateTime);
+        }
 
         if (goal.Status == GoalStatus.Completed)
             CommanderSkills.GrantForCompleted(managedEntity, goal);
@@ -620,10 +616,11 @@ public class AgentProcessor : IInstanceProcessor
         return "an action failed";
     }
 
-    static void Fail(Goal goal, string message)
+    static void Fail(Goal goal, string message, FailCause cause = FailCause.Other)
     {
         goal.Status = GoalStatus.Failed;
         goal.Message = message;
+        goal.FailCause = cause;
     }
 
     /// <summary>
@@ -645,6 +642,7 @@ public class AgentProcessor : IInstanceProcessor
     {
         if (!string.IsNullOrEmpty(plan.Message))
             goal.Message = plan.Message;
+        goal.FailCause = plan.Cause;
         if (plan.Route != null)
         {
             goal.CargoId = plan.Route.CargoId;

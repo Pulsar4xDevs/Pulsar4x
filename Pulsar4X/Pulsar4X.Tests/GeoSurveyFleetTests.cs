@@ -383,6 +383,47 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void FleetSurvey_SkipsABodyNoShipCanReach_SurveysTheRest_AndSaysSo()
+        {
+            var scene = BuildMarsSurveyFleet();
+            scene.Goal.Status = GoalStatus.Active;
+            scene.Fleet.SetDataBlob(new GoalsDB { ActiveGoal = scene.Goal, GivenGoal = scene.Goal });
+            GiveOwnGoal(scene.Tanker, GoalType.MoveTo, scene.Mars.Id);
+            GeoSurveyLevels.MarkComplete(scene.Mars.GetDataBlob<GeoSurveyableDB>(), scene.Faction.Id, GeoSurveyLevels.CrustLevel);
+            var planner = new ServeyBodyPlanner();
+
+            // One ship failing leaves the body to the other.
+            FailToReach(scene, scene.SurveyorA, scene.Phobos);
+            var plan = planner.Plan(scene.Fleet, scene.Goal, _epoch);
+            Assert.That(plan.SubGoals.Single(s => s.Goal.TargetEntityID == scene.Phobos.Id).Sub.Id, Is.EqualTo(scene.SurveyorB.Id));
+
+            FailToReach(scene, scene.SurveyorB, scene.Phobos);
+            var ids = SurveyTargets(planner.Plan(scene.Fleet, scene.Goal, _epoch));
+            Assert.That(ids, Is.EquivalentTo(new[] { scene.Deimos.Id }));
+
+            GeoSurveyLevels.MarkComplete(scene.Deimos.GetDataBlob<GeoSurveyableDB>(), scene.Faction.Id, GeoSurveyLevels.CrustLevel);
+            plan = planner.Plan(scene.Fleet, scene.Goal, _epoch);
+            Assert.That(plan.Status, Is.EqualTo(GoalStatus.Completed), plan.Message);
+            Assert.That(plan.Message, Is.EqualTo("1 body skipped: could not reach it"));
+        }
+
+        void FailToReach(Scene scene, Entity ship, Entity body)
+        {
+            var failed = new Goal(GoalType.ServeyBodies)
+            {
+                TargetEntityID = body.Id,
+                ParentGoalId = scene.Goal.Id,
+                IssuerEntityId = scene.Fleet.Id,
+                Status = GoalStatus.Failed,
+                FailCause = FailCause.Unreachable,
+            };
+            if (!ship.TryGetDataBlob<GoalsDB>(out var goals))
+                ship.SetDataBlob(goals = new GoalsDB());
+            goals.ActiveGoal = goals.GivenGoal = failed;
+            GoalMemory.NoteOutcome(ship, failed, _epoch);
+        }
+
+        [Test]
         public void ServeyBodyPlanner_DoesNotRetaskATankerOnItsOwnGoal()
         {
             var scene = BuildMarsSurveyFleet();

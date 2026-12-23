@@ -26,7 +26,7 @@ public class MoveGoodsPlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
         if (!managedEntity.HasDataBlob<CargoStorageDB>())
-            return PlanResult.Fail("The ship has no cargo storage.");
+            return PlanResult.Fail("The ship has no cargo storage.", FailCause.Unit);
 
         if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
             && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
@@ -60,7 +60,7 @@ public class MoveGoodsPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(ship, source))
         {
             if (!TryMoveIntoRange(ship, source, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 
@@ -100,7 +100,7 @@ public class MoveGoodsPlan : IGoalPlanner
         {
             if (!TryMoveIntoRange(ship, dest, out var moves, out var reason, goal))
                 return PlanResult.Fail(podsOnly && DropPods.WhyNot(ship, dest, ship.FactionOwnerID) is { } podReason ? podReason
-                    : string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                    : string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 

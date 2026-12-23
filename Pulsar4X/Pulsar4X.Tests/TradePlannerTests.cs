@@ -79,6 +79,23 @@ public class TradePlannerTests
     }
 
     [Test]
+    public void AClosedRoute_IsNotChosenAgain_UntilTheMemoryFades()
+    {
+        var scene = Scene.Build();
+        var goals = new GoalsDB();
+        scene.Ship.SetDataBlob(goals);
+        var now = scene.Ship.StarSysDateTime;
+        goals.Remember(MemoryKind.RouteClosed, now, scene.Earth.Id, scene.Mars.Id, "iron");
+
+        var plan = new TradePlan().Plan(scene.Ship, new Goal(GoalType.Trade), now);
+        Assert.That(plan.Message, Is.EqualTo("no route"));
+
+        goals.Memory!.Entries.Single().At = now.AddDays(-30);
+        plan = new TradePlan().Plan(scene.Ship, new Goal(GoalType.Trade), now);
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message);
+    }
+
+    [Test]
     public void HostileMarket_IsNotACandidate()
     {
         var scene = Scene.Build(marsFriendly: false, bid: 1000);

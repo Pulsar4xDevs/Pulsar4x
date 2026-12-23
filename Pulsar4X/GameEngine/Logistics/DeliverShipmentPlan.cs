@@ -31,7 +31,7 @@ public class DeliverShipmentPlan : IGoalPlanner
         if (!ship.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
         if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold))
-            return PlanResult.Fail("The ship has no cargo storage.");
+            return PlanResult.Fail("The ship has no cargo storage.", FailCause.Unit);
         var game = ship.Manager?.Game;
         if (game == null)
             return PlanResult.Fail("Non supported entity");
@@ -107,7 +107,7 @@ public class DeliverShipmentPlan : IGoalPlanner
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, source, out var moves, out var reason, goal))
             {
                 Unclaim(game, ship, goal);
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             }
             return PlanResult.Continue(moves);
         }
@@ -167,7 +167,7 @@ public class DeliverShipmentPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(ship, dest))
         {
             if (!MoveGoodsPlan.TryMoveIntoRange(ship, dest, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 

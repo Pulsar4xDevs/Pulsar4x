@@ -259,6 +259,15 @@ public class Goal
     public string Name = "";
     public GoalStatus Status = GoalStatus.Planning;
     public string Message = "";
+    /// <summary>Why the goal failed, for the memory. Set by the agent beside <see cref="Message"/>.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public FailCause FailCause;
+    /// <summary>
+    /// Fleet survey. Body id to the ships that failed there under this order, so the fleet tries another ship, or skips
+    /// the body and says so. Null until a ship fails.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public Dictionary<int, List<int>>? FailedAt;
     /// <summary>The player cancelled this order. The agent does not plan it again.</summary>
     public bool PlayerCancelled;
     /// <summary>The entity that handed this goal down. -1 when the player gave it.</summary>

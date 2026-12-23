@@ -65,7 +65,7 @@ public class PassengerPlan : IGoalPlanner
             return PlanResult.Fail("low on fuel");
 
         if (!HasBerths(managedEntity))
-            return PlanResult.Fail(NoBerths);
+            return PlanResult.Fail(NoBerths, FailCause.Unit);
 
         var ship = managedEntity;
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
@@ -82,7 +82,7 @@ public class PassengerPlan : IGoalPlanner
         if (handed)
         {
             if (goal.Message == MarketRun.ShareInFlight)
-                return PlanResult.Done("share delivered");
+                return PlanResult.Done(MarketRun.ShareDelivered);
             if (!TryColony(ship, goal.SourceEntityId, out var from) || !TryColony(ship, goal.DestEntityId, out var to)
                 || !int.TryParse(goal.CargoId, NumberStyles.None, CultureInfo.InvariantCulture, out int species))
                 return PlanResult.Done("share closed");
@@ -105,7 +105,7 @@ public class PassengerPlan : IGoalPlanner
                 return PlanResult.Fail(SameBodyRoute);
             if (!FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, from.FactionOwnerID)
                 || !FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, to.FactionOwnerID))
-                return PlanResult.Fail("Trade is not mutual.");
+                return PlanResult.Fail("Trade is not mutual.", FailCause.RouteClosed);
             if (!TryChoose(ship, ship, goal, new Dictionary<(int, int, int), long>(), out var fixedRun))
                 return HoldAt(ship, from, goal);
             return Leg(ship, from, to.Id, fixedRun.SpeciesId, PassengerSide.Board, fixedRun.People, goal);
@@ -141,6 +141,7 @@ public class PassengerPlan : IGoalPlanner
         bool fixedRoute = goal.FixedPassengerRoute && goal.SourceEntityId >= 0 && goal.DestEntityId >= 0;
         double bestScore = 0;
         double bestApproach = double.MaxValue;
+        var now = ship.StarSysDateTime;
         foreach (var origin in Origins(reachUnit))
         {
             if (fixedRoute && origin.Id != goal.SourceEntityId)
@@ -165,16 +166,21 @@ public class PassengerPlan : IGoalPlanner
                     continue;
                 if (!LogisticsSpan.ContractReaches(reachUnit, origin, dest))
                     continue;
+                string species = row.SpeciesId.ToString(CultureInfo.InvariantCulture);
+                // The player's own route is flown whatever the ship remembers.
+                if (!fixedRoute && GoalMemory.AvoidsRoute(ship, origin.Id, dest.Id, species, now))
+                    continue;
                 if (!TradePlan.TryHours(ship, origin, dest, out var hours))
                     continue;
                 if (!double.IsFinite(hours) || hours > NoWarpHours)
                     hours = NoWarpHours;
 
                 long people = Math.Min(left, berths);
-                double score = people * (double)SpeciesCargo.FareCreditsPerPerson / (1.0 + Math.Max(0, hours));
+                double score = people * (double)SpeciesCargo.FareCreditsPerPerson / (1.0 + Math.Max(0, hours))
+                    * GoalMemory.RouteFactor(ship, origin, dest, species, now);
                 // A free ship stays on the route it is flying while people still wait there.
                 if (!fixedRoute && goal.SourceEntityId == origin.Id && goal.DestEntityId == dest.Id
-                    && goal.CargoId == row.SpeciesId.ToString(CultureInfo.InvariantCulture))
+                    && goal.CargoId == species)
                     score = double.MaxValue;
                 double approach = MarketRun.DistanceMeters(ship, origin);
                 if (score < bestScore || (score == bestScore && approach >= bestApproach))
@@ -227,7 +233,7 @@ public class PassengerPlan : IGoalPlanner
     static PlanResult Move(Entity ship, Entity colony, Goal goal)
     {
         if (!MovePlanner.TryBuildMoveActions(ship, colony, out var actions, out var reason, goal) || actions.Count == 0)
-            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);
     }
 

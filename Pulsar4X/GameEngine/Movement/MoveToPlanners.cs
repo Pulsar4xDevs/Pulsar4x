@@ -102,7 +102,7 @@ public class MoveToPlan : IGoalPlanner
             return refuel;
 
         if (!MovePlanner.TryBuildMoveActions(ship, requested, out var actions, out string reason, atDateTime, goal))
-            return PlanResult.Fail(reason);
+            return PlanResult.Fail(reason, FailCause.Unreachable);
 
         if (actions.Count == 0)
             return PlanResult.Done(reason);

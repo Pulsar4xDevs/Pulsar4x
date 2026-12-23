@@ -77,14 +77,14 @@ public class BuyFuelPlan : IGoalPlanner
 
         // Crew plan phase 5: no buying while the player's balance is negative.
         if (Pulsar4X.Factions.FactionSpending.IsBlocked(managedEntity))
-            return PlanResult.Fail(Pulsar4X.Factions.FactionSpending.FundsNegative);
+            return PlanResult.Fail(Pulsar4X.Factions.FactionSpending.FundsNegative, FailCause.Unit);
 
         if (!TryQuote(managedEntity, goal.TargetEntityID, out var market, out var cargoId, out var units))
         {
             // The purchase was already handed off. This wake is the one after it finished.
             if (goal.Status == GoalStatus.Active && goal.DestEntityId > 0)
                 return PlanResult.Done("fuel bought");
-            return PlanResult.Fail("nothing to buy");
+            return PlanResult.Fail("nothing to buy", FailCause.Dry);
         }
 
         // DestEntityId marks the market this goal has already bought from, so the next wake stops.
@@ -94,7 +94,7 @@ public class BuyFuelPlan : IGoalPlanner
         if (!MarketExchangeAction.InRange(managedEntity, market))
         {
             if (!TryMoveIntoRange(managedEntity, market, out var moves, out var reason, goal))
-                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+                return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
             return PlanResult.Continue(moves);
         }
 

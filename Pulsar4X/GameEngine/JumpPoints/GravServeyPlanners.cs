@@ -35,7 +35,7 @@ public class ScanAnomalyPlan : IGoalPlanner
         PlanResult plan = PlanResult.Fail("unknown fail");
         if (!ship.HasOrChildHasAbility<JPSurveyAbilityDB>())
         {
-            plan = PlanResult.Fail("no Grav-survey capability");
+            plan = PlanResult.Fail("no Grav-survey capability", FailCause.Unit);
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
@@ -77,7 +77,7 @@ public class ScanAnomalyPlan : IGoalPlanner
             }
             else
             {
-                plan = PlanResult.Fail(moveReason);
+                plan = PlanResult.Fail(moveReason, FailCause.Unreachable);
             }
         }
         

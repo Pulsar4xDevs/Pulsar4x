@@ -38,11 +38,11 @@ public class ServeyBodyPlanner : IGoalPlanner
 
         if (!ship.HasOrChildHasAbility<GeoSurveyAbilityDB>())
         {
-            plan = HasPassiveSensor(ship) ? PlanSensorPass(ship, goal) : PlanResult.Fail("no geo-survey capability");
+            plan = HasPassiveSensor(ship) ? PlanSensorPass(ship, goal) : PlanResult.Fail("no geo-survey capability", FailCause.Unit);
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
-            plan = PlanResult.Fail("no action queue");
+            plan = PlanResult.Fail("no action queue", FailCause.Unit);
         }
         else if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var targetEntity) ||
                  !targetEntity.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
@@ -78,7 +78,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             }
             else
             {
-                plan = PlanResult.Fail(moveReason);
+                plan = PlanResult.Fail(moveReason, FailCause.Unreachable);
             }
         }
 
@@ -104,7 +104,7 @@ public class ServeyBodyPlanner : IGoalPlanner
     PlanResult PlanSensorPass(Entity ship, Goal goal)
     {
         if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
-            return PlanResult.Fail("no action queue");
+            return PlanResult.Fail("no action queue", FailCause.Unit);
         if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var body) || !body.HasDataBlob<GeoSurveyableDB>())
             return PlanResult.Fail("Not a valid target");
         if (GeoSurveyLevels.CanFoundColony(body, ship.FactionOwnerID))
@@ -129,7 +129,7 @@ public class ServeyBodyPlanner : IGoalPlanner
         }
         if (MovePlanner.TryBuildMoveActions(ship, body, out var moveActions, out var moveReason, goal))
             return PlanResult.Continue(moveActions);
-        return PlanResult.Fail(moveReason);
+        return PlanResult.Fail(moveReason, FailCause.Unreachable);
     }
 
     /// <summary>
@@ -143,6 +143,8 @@ public class ServeyBodyPlanner : IGoalPlanner
     /// A flagged fleet tanker is sent to orbit the parent (<see cref="GoalType.MoveTo"/>).
     /// Does not mutate <paramref name="goal"/> — agent applies the returned status.
     /// Re-entrant: skips ships already working this parent goal; skips POIs already assigned.
+    /// A body a ship could not reach goes to another ship. One no ship can reach is skipped and counted in the message.
+    /// The body the player named is always tried, whatever the ships remember.
     /// </summary>
     public PlanResult PlanSubGoals(Entity fleet, Goal goal)
     {
@@ -158,6 +160,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             : CollectSurveyPois(targetEntity, CommandSpan.Effective(fleet), fleet.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(fleet));
 
         var claimedPoiIds = new HashSet<int>();
+        var surveyors = new List<Entity>();
         var freeShips = new List<Entity>();
         bool tankerInFlight = false;
 
@@ -177,6 +180,11 @@ public class ServeyBodyPlanner : IGoalPlanner
             // An automated ship follows hand-downs from a Flag Bridge only (docs/plans/bridge-levels-review.md).
             if (!CommandGate.FollowsFleet(subunit, fleet))
                 continue;
+            // The ship itself is the problem. Its failed goal stays for the agent's rollup to see.
+            if (subunit.TryGetDataBlob<GoalsDB>(out var held) && held.ActiveGoal is { Status: GoalStatus.Failed, FailCause: FailCause.Unit } failed
+                && failed.ParentGoalId == goal.Id)
+                continue;
+            surveyors.Add(subunit);
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
@@ -190,10 +198,20 @@ public class ServeyBodyPlanner : IGoalPlanner
             freeShips.Add(subunit);
         }
 
+        bool Skips(Entity ship, Entity poi)
+            => (goal.FailedAt != null && goal.FailedAt.TryGetValue(poi.Id, out var failedShips) && failedShips.Contains(ship.Id))
+                || (poi.Id != targetEntity.Id && GoalMemory.Avoids(ship, poi.Id, fleet.StarSysDateTime));
+
         var remaining = new List<Entity>();
+        int skipped = 0;
         foreach (var poi in pointsOfInterest)
         {
-            if (!claimedPoiIds.Contains(poi.Id))
+            if (claimedPoiIds.Contains(poi.Id))
+                continue;
+            var able = surveyors.FindAll(ship => CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)));
+            if (able.Count > 0 && able.TrueForAll(ship => Skips(ship, poi)))
+                skipped++;
+            else
                 remaining.Add(poi);
         }
 
@@ -208,7 +226,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             double bestDist = double.MaxValue;
             foreach (var ship in freeShips)
             {
-                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
+                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)) || Skips(ship, poi))
                     continue;
                 double d = ship.GetDataBlob<PositionDB>()
                     .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
@@ -250,10 +268,20 @@ public class ServeyBodyPlanner : IGoalPlanner
         if (claimedPoiIds.Count > 0 || tankerInFlight || remaining.Count > 0)
             return PlanResult.Continue(new List<(Entity subordinate, Goal goal)>());
 
+        if (skipped > 0)
+            return PlanResult.Done(SkippedText(skipped));
         return PlanResult.Done(pointsOfInterest.Count == 0
             ? "nothing left to survey"
             : "all bodies already assigned or complete");
     }
+
+    const string SkippedMark = " skipped: could not reach ";
+
+    static string SkippedText(int bodies)
+        => bodies == 1 ? "1 body" + SkippedMark + "it" : bodies + " bodies" + SkippedMark + "them";
+
+    /// <summary>The finished survey left bodies out, and its message says how many.</summary>
+    internal static bool SaysSkipped(Goal goal) => goal.Message.Contains(SkippedMark, StringComparison.Ordinal);
 
     static bool TryGetFleetTanker(FleetDB fleetDB, out Entity tanker)
     {

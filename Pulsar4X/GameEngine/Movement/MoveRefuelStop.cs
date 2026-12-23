@@ -180,7 +180,7 @@ public static class MoveRefuelStop
 
         void Consider(Entity e)
         {
-            if (e == null || e == ship || !e.IsValid)
+            if (e == null || e == ship || !e.IsValid || GoalMemory.AvoidsDepot(ship, e.Id, ship.StarSysDateTime))
                 return;
             if (!e.TryGetDataBlob<CargoStorageDB>(out var store) || store.GetUnitsStored(fuel, false) < freeUnits)
                 return;

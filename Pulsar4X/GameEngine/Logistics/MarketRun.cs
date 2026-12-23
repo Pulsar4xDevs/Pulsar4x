@@ -80,6 +80,11 @@ static class MarketRun
     /// <summary>Copied onto a fleet child's goal while its one load is aboard, so the next wake can complete.</summary>
     public const string ShareInFlight = "share in flight";
 
+    /// <summary>The one load landed. The memory reads this to call the route good; a share that closed unloaded does not say it.</summary>
+    public const string ShareDelivered = "share delivered";
+
+    public static PlanResult ListingGone() => PlanResult.Fail("listing gone", FailCause.RouteClosed);
+
     /// <summary>
     /// One load for a fleet-handed child. A player-issued goal (no parent) keeps the leaf fail messages.
     /// </summary>
@@ -92,10 +97,10 @@ static class MarketRun
             held = HeldUnits(store, good);
 
         if (handed && share > 0 && held == 0 && goal.Message == ShareInFlight)
-            return PlanResult.Done("share delivered");
+            return PlanResult.Done(ShareDelivered);
 
         if (!MarketBook.TryGet(source, cargoId, out var sell) || !MarketBook.TryGet(dest, cargoId, out var buy))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : ListingGone();
 
         if (handed && held == 0 && (sell.SellQuantity <= 0 || buy.BuyQuantity <= 0))
             return PlanResult.Done("share closed");
@@ -132,7 +137,7 @@ static class MarketRun
         if (PackedCargo.In(store, good) is { } packed && store.GetUnitsStored(packed, includeEscro: false) is > 0 and var packs)
         {
             if (!MarketBook.TryGet(dest, cargoId, out var buyPacked))
-                return PlanResult.Fail("listing gone");
+                return ListingGone();
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket,
                 Math.Min(packs * packed.UnitsPerPack, buyPacked.BuyQuantity), goal, packedInDropPods: true);
         }
@@ -141,12 +146,12 @@ static class MarketRun
         if (held > 0)
         {
             if (!MarketBook.TryGet(dest, cargoId, out var buyHeld))
-                return PlanResult.Fail("listing gone");
+                return ListingGone();
             return ExchangeOrMove(ship, dest, cargoId, MarketSide.SellToMarket, Math.Min(held, buyHeld.BuyQuantity), goal);
         }
 
         if (!MarketBook.TryGet(source, cargoId, out var sell) || !MarketBook.TryGet(dest, cargoId, out var buy))
-            return PlanResult.Fail("listing gone");
+            return ListingGone();
 
         bool pack = PacksForTrip(ship, dest, good);
         long free = store.GetFreeUnitSpace(good);
@@ -186,7 +191,7 @@ static class MarketRun
         }
 
         if (!MovePlanner.TryBuildMoveActions(ship, market, out var actions, out var reason, goal) || actions.Count == 0)
-            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);
     }
 
