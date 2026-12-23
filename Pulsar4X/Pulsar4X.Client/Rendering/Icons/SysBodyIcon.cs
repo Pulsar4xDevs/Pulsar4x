@@ -40,6 +40,10 @@ namespace Pulsar4X.Client
         float[]? _lumps;
         // The close-up detail tiles: of the generated look, and of the premade picture (an Earth-like body's only).
         BodyDetailTiles? _detailTiles, _photoTiles;
+        // The close-up tiles of its clouds alone.
+        BodyDetailTiles? _cloudTiles;
+        // When the close-up detail textures were first drawn (they fade in from then), seconds on CloudClock; -1 before.
+        double _groundShownAt = -1;
         // When the whole-sphere cloud texture was first drawn (it fades in from then), seconds on CloudClock; -1 before.
         double _cloudsShownAt = -1;
         static readonly System.Diagnostics.Stopwatch CloudClock = System.Diagnostics.Stopwatch.StartNew();
@@ -66,6 +70,9 @@ namespace Pulsar4X.Client
             _photoTiles = old._photoTiles;
             old._detailTiles = null;
             old._photoTiles = null;
+            _cloudTiles = old._cloudTiles;
+            old._cloudTiles = null;
+            _groundShownAt = old._groundShownAt;
         }
 
         /// <summary>When the whole-sphere clouds started fading in (seconds on the cloud clock), -1 before they showed; for the tests.</summary>
@@ -376,30 +383,35 @@ namespace Pulsar4X.Client
             return t * t * (3 - 2 * t);
         }
 
+        // The detail tile's place for this view.
+        static DetailBounds TileBounds(double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes, double maxHalfDeg)
+        {
+            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
+            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
+            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
+            return BodyDetailTiles.BoundsFor(lat, lon, halfAngle, maxHalfDeg);
+        }
+
         // Map-zoom item 7: the surface's detail tile round the middle of the view, faded in with the zoom. A rocky or small body's
         // generated look only; an Earth-like body's (clouds, or a land/sea mask) also of its premade picture, with a fine coast
-        // and clouds (Earth detail job).
+        // (Earth detail job).
         (DetailOverlay under, DetailOverlay over) DetailTiles(IntPtr renderer, double cx, double cy, double radius, int viewW, int viewH, in BodyAxes axes,
             bool generated)
         {
             double weight = DetailTileWeight(radius);
             if (weight <= 0 || _surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surfaceParams)
                 return (default, default);
-            var clouds = CloudField.Has(surfaceParams) ? CloudField.For(surfaceParams.Seed) : null;
-            bool earthLike = clouds != null || _maskPath != null;
+            bool earthLike = CloudField.Has(surfaceParams) || _maskPath != null;
             if (!generated && (_maskPath == null || _texturePath == null))
                 return (default, default);
-            var (bx, by, bz) = SpherePatch.ScreenToBody(viewW / 2.0, viewH / 2.0, cx, cy, radius, axes);
-            double lat = Math.Asin(Math.Clamp(bz, -1, 1)) * 180 / Math.PI, lon = Math.Atan2(by, bx) * 180 / Math.PI;
-            double halfAngle = Math.Min(60, 0.5 * Math.Sqrt((double)viewW * viewW + (double)viewH * viewH) / radius * 180 / Math.PI);
-            var bounds = earthLike || !generated ? BodyDetailTiles.BoundsFor(lat, lon, halfAngle, EarthDetail.MaxHalfDeg) : BodyDetailTiles.BoundsFor(lat, lon, halfAngle);
+            var bounds = TileBounds(cx, cy, radius, viewW, viewH, axes, earthLike || !generated ? EarthDetail.MaxHalfDeg : 45);
             var coast = _maskPath != null ? EarthDetail.TryCoast(_maskPath, surfaceParams.Seed) : null;
             if (!generated)
             {
                 if (coast == null || EarthDetail.TryPhoto(_texturePath!) is not { } photo)
                     return (default, default);
                 _photoTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
-                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, clouds, b), bounds, weight);
+                return _photoTiles.Get(renderer, b => EarthDetail.FillPhoto(photo, coast, b), bounds, weight);
             }
             if (BodySurfaceCache.Shared.TrySurface(surfaceParams, _maskPath) is not { } surface)
                 return (default, default);
@@ -411,7 +423,48 @@ namespace Pulsar4X.Client
             if (_maskPath != null && coast == null)
                 return (default, default);
             _detailTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
-            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, clouds, b), bounds, weight);
+            return _detailTiles.Get(renderer, b => EarthDetail.FillGenerated(surface, coast, b), bounds, weight);
+        }
+
+        /// <summary>
+        /// How much of the clouds shows with <paramref name="viewM"/> metres of ground from the top of the window to the bottom: all from
+        /// 150 km, none within 15 km, where the camera is down under them (a colony's pad, a ferry lifting off).
+        /// </summary>
+        public static double CloudShow(double viewM) => viewM > 0 ? PlanetaryTraffic.Smooth(Math.Log10(viewM / 15e3)) : 0;
+
+        // Close-up ground detail 1224: what the patch lays its detail textures by. The kinds of ground are read from the body's own surface
+        // (or its fine coast), never changed.
+        Func<double, double, double, float>? _waterAt, _coverAt;
+
+        GroundLook GroundLookFor(IntPtr renderer, double radius)
+        {
+            double weight = GroundDetail.Weight(radius, MapLod.FineTextureWidth);
+            if (_surface is not { Style: SurfaceStyle.Rocky or SurfaceStyle.Small } surface)
+                return default;
+            var family = GroundDetail.FamilyOf(SurfaceKind.Rock, _pressureAtm);
+            // Asked for before it shows, so it is ready when it does.
+            var ground = GroundDetail.TryTexture(family, renderer);
+            if (weight <= 0 || ground == IntPtr.Zero)
+                return default;
+            if (surface.HydroExtentPercent > 0 && _waterAt == null)
+            {
+                if (_maskPath != null && EarthDetail.TryCoast(_maskPath, surface.Seed) is { } coast)
+                    _waterAt = (x, y, z) => coast.IsLand(x, y, z, 8) ? 0 : 1;
+                else if (_maskPath == null && BodySurfaceCache.Shared.TrySurface(surface) is { } made)
+                    _waterAt = (x, y, z) => GroundDetail.FamilyOf(made.SampleAt(x, y, z).Kind, _pressureAtm) == GroundFamily.Ocean ? 1 : 0;
+                else
+                    return default;
+            }
+            if (CloudField.Has(surface) && _coverAt == null)
+            {
+                var clouds = CloudField.For(surface.Seed);
+                _coverAt = (x, y, z) => clouds.At(x, y, z, 0).cover;
+            }
+            if (_groundShownAt < 0)
+                _groundShownAt = CloudClock.Elapsed.TotalSeconds;
+            weight *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _groundShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
+            return new GroundLook(ground, GroundDetail.TryTexture(GroundFamily.Ocean, renderer), GroundDetail.TryTexture(GroundFamily.Cloud, renderer),
+                (float)weight, _waterAt, _coverAt);
         }
 
         /// <summary>The textured sphere (and its air); false when no texture is ready yet, so the caller draws a disc.</summary>
@@ -465,8 +518,18 @@ namespace Pulsar4X.Client
                         _cloudsShownAt = CloudClock.Elapsed.TotalSeconds;
                     cloudAlpha *= Math.Clamp((CloudClock.Elapsed.TotalSeconds - _cloudsShownAt) / BodyDetailTiles.FadeSeconds, 0, 1);
                 }
+                var layer = default(CloudLayer);
+                double show = WorldRadiusM > 0 ? CloudShow(viewH / radius * WorldRadiusM) : 1;
+                if (clouds != IntPtr.Zero && cloudAlpha > 0 && show > 0)
+                {
+                    var field = CloudField.For(_surface.Seed);
+                    _cloudTiles ??= new BodyDetailTiles(EarthDetail.TileSize);
+                    var (cloudUnder, cloudOver) = _cloudTiles.Get(renderer, b => EarthDetail.FillClouds(field, b),
+                        TileBounds(cx, cy, radius, viewW, viewH, axes, EarthDetail.MaxHalfDeg), cloudAlpha);
+                    layer = new CloudLayer(clouds, (float)cloudAlpha, cloudUnder, cloudOver, (float)show);
+                }
                 _patch.Draw(renderer, texture, texWidth, cx, cy, radius, viewW, viewH, axes, lightView, (255, 255, 255), shade, _haze, under, over,
-                    clouds, (float)cloudAlpha);
+                    layer, GroundLookFor(renderer, radius));
             }
             else
             {
