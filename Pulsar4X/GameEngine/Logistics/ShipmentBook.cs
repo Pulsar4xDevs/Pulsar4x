@@ -364,6 +364,9 @@ public static class ShipmentBook
                 && seller.TryGetDataBlob<CargoStorageDB>(out var lotStore))
                 price = Pulsar4X.Industry.ScrapRecycling.AssayedPrice(game, fillBid ? buyerInfo : sellerInfo, item,
                     Blends.Of(lotStore, item), price, marketSells: !fillBid);
+            // An NPC buying from someone else's asks has no market of its own to price the lot: it assays it and passes a dear one by.
+            if (!fillBid && !sameFaction && Pulsar4X.Industry.ScrapRecycling.OverAssay(game, buyerInfo, buyer.FactionOwnerID, item, Blends.Of(sellerDb, item), price))
+                continue;
 
             if (take > 0 && !sameFaction && price > 0)
             {

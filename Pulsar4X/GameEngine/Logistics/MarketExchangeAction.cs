@@ -209,6 +209,15 @@ public class MarketExchangeAction : EntityAction
                 marketSells: Side == MarketSide.BuyFromMarket);
 
         bool crossFaction = shipFaction != marketFaction;
+        // An NPC ship buying from a market it does not run assays the lot itself, and passes a dear one by.
+        if (!colonists && crossFaction && Side == MarketSide.BuyFromMarket
+            && game.Factions.TryGetValue(shipFaction, out var assayOwner) && assayOwner.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)
+            && source.TryGetDataBlob<CargoStorageDB>(out var askedStore)
+            && Pulsar4X.Industry.ScrapRecycling.OverAssay(game, buyerInfo, shipFaction, sourceGood, Blends.Of(askedStore, sourceGood), price))
+        {
+            Fail("The lot asks more than it melts for");
+            return;
+        }
         // Colonist fares are paid by migrants to the carrier on delivery; do not require the
         // destination or origin faction to afford a Bid/Ask up front.
         if (!colonists && crossFaction && price > 0)

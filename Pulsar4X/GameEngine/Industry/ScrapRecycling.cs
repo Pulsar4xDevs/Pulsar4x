@@ -226,6 +226,14 @@ public static class ScrapRecycling
         return Math.Min(listed, cap);
     }
 
+    /// <summary>
+    /// True when an NPC faction should not buy this lot: the seller asks more than the lot's own blend melts for. The NPC assays
+    /// what it buys on a market it does not run, and leaves a dear lot alone rather than pay less than the ask.
+    /// </summary>
+    public static bool OverAssay(Game game, FactionInfoDB buyer, int buyerFactionId, ICargoable good, IReadOnlyDictionary<string, double>? lotMix, decimal price)
+        => game.LocalHumanFactionId >= 0 && buyerFactionId != game.LocalHumanFactionId && IsAssayed(good)
+           && price > Math.Round(LotPrice(game, buyer, good, lotMix), 2, MidpointRounding.AwayFromZero);
+
     static long MassOf(FactionInfoDB? info, string id)
         => info?.Data.CargoGoods.GetAny(id) is { MassPerUnit: > 0 } good ? good.MassPerUnit : 1;
 
