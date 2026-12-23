@@ -19,15 +19,21 @@ namespace Pulsar4X.Factions.Ai
     {
         /// <summary>
         /// A ship with no unfinished goal of its own and nothing queued. A given order stays on the ship once it is done
-        /// (<see cref="AgentProcessor"/>), so a completed or failed goal counts as idle.
+        /// (<see cref="AgentProcessor"/>), so a completed or failed goal counts as idle. So does a job the captain chose: an order
+        /// replaces it, or the brain could no longer command its own ships.
         /// </summary>
         internal static bool IsIdle(Entity ship)
         {
-            if (ship.TryGetDataBlob<GoalsDB>(out var goals) && (Unfinished(goals.ActiveGoal) || Unfinished(goals.GivenGoal)))
-                return false;
-            if (ship.TryGetDataBlob<ActionQueueDB>(out var orders) && orders.ActionList.Count > 0)
-                return false;
-            return true;
+            string? ownWorkId = null;
+            if (ship.TryGetDataBlob<GoalsDB>(out var goals))
+            {
+                if (goals.ActiveGoal is { SelfChosen: true } own)
+                    ownWorkId = own.Id;
+                else if (Unfinished(goals.ActiveGoal) || Unfinished(goals.GivenGoal))
+                    return false;
+            }
+            return !ship.TryGetDataBlob<ActionQueueDB>(out var orders)
+                || orders.ActionList.All(action => ownWorkId != null && action.ParentGoalId == ownWorkId);
         }
 
         static bool Unfinished(Goal? goal) => goal != null && goal.Status is not (GoalStatus.Completed or GoalStatus.Failed);

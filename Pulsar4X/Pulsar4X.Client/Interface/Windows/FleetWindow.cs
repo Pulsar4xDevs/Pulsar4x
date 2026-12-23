@@ -807,6 +807,15 @@ namespace Pulsar4X.Client
             if (!manual && TakesReach(selectedIssueOrderType))
                 DisplayReach();
 
+            if (orderShip != null && !orderShip.Automated)
+            {
+                bool initiative = orderShip.CaptainsInitiative;
+                if (ImGui.Checkbox("Captain's initiative###initiative-" + orderShip.Id, ref initiative))
+                    SubmitFleetCommand(new SetCaptainsInitiativeCommand(orderShip.Id, initiative));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("When idle, the captain picks the ship's next job: haul, trade, passengers, survey nearby or refuel.\nAny order you give replaces it.");
+            }
+
             if (orderShip != null)
             {
                 ImGui.SeparatorText("Plotted moves");

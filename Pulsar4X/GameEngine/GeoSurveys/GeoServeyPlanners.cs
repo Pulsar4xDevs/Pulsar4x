@@ -32,9 +32,47 @@ public class ServeyBodyPlanner : IGoalPlanner
         return PlanResult.Fail("Non supported entity");
     }
 
+    /// <summary>
+    /// The nearest body a captain could survey, inside <see cref="AsteroidSurveyRadius_m"/>, the neighborhood a survey fleet
+    /// works. A body another of our ships is on is left to it.
+    /// </summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        if (!unit.HasOrChildHasAbility<GeoSurveyAbilityDB>() || !unit.TryGetDataBlob<PositionDB>(out var here))
+            return false;
+
+        int tier = GeoSurveyLevels.ShipSurveyTier(unit);
+        var taken = new HashSet<int>();
+        foreach (var ship in unit.Manager.GetAllEntitiesWithDataBlob<GoalsDB>())
+        {
+            if (ship.FactionOwnerID == unit.FactionOwnerID && ship.Id != unit.Id
+                && ship.GetDataBlob<GoalsDB>().ActiveGoal is { Type: GoalType.ServeyBodies } theirs
+                && theirs.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+                taken.Add(theirs.TargetEntityID);
+        }
+
+        var near = new List<(Entity body, double distance)>();
+        foreach (var body in unit.Manager.GetAllEntitiesWithDataBlob<GeoSurveyableDB>())
+        {
+            if (taken.Contains(body.Id) || !CanScan(body, unit.FactionOwnerID, tier) || !body.TryGetDataBlob<PositionDB>(out var pos))
+                continue;
+            double distance = pos.GetDistanceTo_m(here);
+            if (distance <= AsteroidSurveyRadius_m && !GoalMemory.Avoids(unit, body.Id, at))
+                near.Add((body, distance));
+        }
+        near.Sort((a, b) => a.distance != b.distance ? a.distance.CompareTo(b.distance) : a.body.Id.CompareTo(b.body.Id));
+        for (int i = 0; i < near.Count && i < OwnWork.MaxCandidates; i++)
+        {
+            if (OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = near[i].body.Id }, at, out offer))
+                return true;
+        }
+        return false;
+    }
+
     public PlanResult PlanActions(Entity ship, Goal goal)
     {
-        PlanResult plan = PlanResult.Fail("unknown fail");
+        PlanResult plan =PlanResult.Fail("unknown fail");
 
         if (!ship.HasOrChildHasAbility<GeoSurveyAbilityDB>())
         {

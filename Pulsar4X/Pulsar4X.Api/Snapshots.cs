@@ -3370,6 +3370,8 @@ public sealed record ShipSnapshot(
     public string CommanderPortraitSpecies { get; init; } = "";
 
     public GoalSnapshot? Goal { get; init; }
+    /// <summary>The captain picks work when the ship is idle (<see cref="SetCaptainsInitiativeCommand"/>).</summary>
+    public bool CaptainsInitiative { get; init; }
     public IReadOnlyList<OrderSnapshot> Orders { get; init; } = Array.Empty<OrderSnapshot>();
 
     /// <summary>This hull's own geo-survey kit. A fleet flag is "any child can".</summary>

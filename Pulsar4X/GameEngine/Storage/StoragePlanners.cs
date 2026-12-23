@@ -30,6 +30,32 @@ public class RefuelShipPlanner : IGoalPlanner
         return PlanResult.Fail("Non supported entity");
     }
 
+    /// <summary>
+    /// The easiest of our own depots and tankers that can fill the tank. A ship with more than half a tank tops up only
+    /// where it already is: it is not worth a trip.
+    /// </summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        if (!FuelSituation.TryGetFuelMass(unit, out var fuel, out double stored, out double capacity) || !(capacity > 0)
+            || stored / capacity >= MoveRefuelStop.FullEnough)
+            return false;
+
+        bool found = false;
+        foreach (var depot in MoveRefuelStop.Candidates(unit, fuel, unit.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel), null))
+        {
+            if (!OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = depot.Id }, at, out var here))
+                continue;
+            if (stored / capacity > 0.5 && (here.Hours > 0 || here.FuelShare > 0))
+                continue;
+            if (found && OwnWork.Convenience(here) <= OwnWork.Convenience(offer))
+                continue;
+            offer = here;
+            found = true;
+        }
+        return found;
+    }
+
     public PlanResult PlanActions(Entity ship, Goal goal)
     {
         if (!FuelSituation.TryGetFuelMass(ship, out var fuel, out _, out _))

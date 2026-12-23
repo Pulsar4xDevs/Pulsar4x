@@ -171,9 +171,9 @@ public static class MoveRefuelStop
 
     /// <summary>
     /// Own colonies in this system and a fleet tanker that can fill the tank, nearest first.
-    /// A source on the destination itself is left out: the trip there is the problem.
+    /// A source on the destination itself is left out: the trip there is the problem. No destination leaves none out.
     /// </summary>
-    static List<Entity> Candidates(Entity ship, ICargoable fuel, long freeUnits, Entity destination)
+    internal static List<Entity> Candidates(Entity ship, ICargoable fuel, long freeUnits, Entity? destination)
     {
         var found = new List<(Entity entity, double distance)>();
         var here = ship.TryGetDataBlob<PositionDB>(out var shipPos) ? shipPos.AbsolutePosition : Vector3.Zero;

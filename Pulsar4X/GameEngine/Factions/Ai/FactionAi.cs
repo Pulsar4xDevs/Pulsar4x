@@ -165,6 +165,9 @@ namespace Pulsar4X.Factions.Ai
                     ctx.Goal = planner.Goal;
                     planner.Plan(ctx);
                 }
+
+                // Last, so the brain's own orders go to ships that are still idle.
+                ctx.LetCaptainsChoose();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

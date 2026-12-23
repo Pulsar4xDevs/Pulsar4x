@@ -219,6 +219,14 @@ convenience = 0.25 + 1.25 / (1 + cost)
 
 `MovePlanner.Evaluate` is expensive, so each planner shortlists at most 8 candidates by straight-line distance first, as `MoveRefuelStop.MaxCandidates` does.
 
+Rules that keep the offers sensible (`Engine/Orders/OwnWork.cs`):
+
+- A self-chosen job is **one trip** or one body. Then the captain looks again; with nothing to do, once a day.
+- A captain surveys only bodies within 0.2 AU, the neighborhood a survey fleet works, and none that another of our ships is on.
+- With more than half a tank, `RefuelAt` is offered only alongside a depot. Otherwise an idle ship with no other work would cross the system to add a few percent.
+- A ship whose fleet order is still open waits for the fleet's next share.
+- The haul of a trade is an estimate until the ship is at the source: a transfer cannot be planned from there yet.
+
 **Example.** An idle freighter has a 5-day warp haul: 0.40 × 1 × 0.88 = **0.35**. Its tank is at 30 %, so refuel urgency is 1.5.
 
 - Depot in the same orbit: 0.20 × 1.5 × 1.50 = **0.45**. It tops up first, then hauls.
@@ -284,7 +292,7 @@ Because `neglect` is uncapped, **survival cannot be just another score**. A job 
 ### Thrashing
 
 1. **Rechecks do not re-decide.** The 30-minute recheck only looks after the job in hand. A full comparison happens when the unit is idle or a self-chosen job reaches a step boundary (the `boundary` branch in `AgentProcessor`).
-2. **Commitment.** The current self-chosen job scores × 1.25, so a rival must be clearly better.
+2. **Commitment.** The current self-chosen job scores × 1.25, so a rival must be clearly better. Keeping the job is not a new decision: only a job that is taken up adds to the others' neglect. At its work site the ship finishes.
 3. **Cargo aboard locks the job.** A ship that has loaded finishes the delivery. A refuel stop on the way is part of the delivery.
 4. **Given orders are never compared.** A refuel stop is a step inside the order, not a rival to it ([question 2](#settled-questions)).
 

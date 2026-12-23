@@ -4455,6 +4455,7 @@ namespace Pulsar4X.Engine.Api
                 CommanderPortraitRole = captainPortrait.role,
                 CommanderPortraitSpecies = captainPortrait.species,
                 Goal = ProjectGoals(ship),
+                CaptainsInitiative = ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.CaptainsInitiative,
                 Orders = ProjectOrders(ship),
                 CanGeoSurvey = ship.HasGeoSurveyAbility(),
                 CanGravSurvey = ship.HasJPSurveyAbililty(),

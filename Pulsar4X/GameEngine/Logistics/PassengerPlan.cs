@@ -76,13 +76,15 @@ public class PassengerPlan : IGoalPlanner
             if (!TryColony(ship, goal.DestEntityId, out var landAt))
                 return PlanResult.Fail("Nowhere to land the passengers aboard.");
             var land = Leg(ship, landAt, goal.SourceEntityId, aboardSpecies, PassengerSide.Land, aboard, goal);
-            return handed && land.Status == GoalStatus.Active ? land.WithMessage(MarketRun.ShareInFlight) : land;
+            return (handed || goal.SelfChosen) && land.Status == GoalStatus.Active ? land.WithMessage(MarketRun.ShareInFlight) : land;
         }
+
+        // A fleet's share, or a run the captain chose, is one trip.
+        if ((handed || goal.SelfChosen) && goal.Message == MarketRun.ShareInFlight)
+            return PlanResult.Done(MarketRun.ShareDelivered);
 
         if (handed)
         {
-            if (goal.Message == MarketRun.ShareInFlight)
-                return PlanResult.Done(MarketRun.ShareDelivered);
             if (!TryColony(ship, goal.SourceEntityId, out var from) || !TryColony(ship, goal.DestEntityId, out var to)
                 || !int.TryParse(goal.CargoId, NumberStyles.None, CultureInfo.InvariantCulture, out int species))
                 return PlanResult.Done("share closed");
@@ -113,7 +115,12 @@ public class PassengerPlan : IGoalPlanner
 
         // Free-roaming: keep a route while people still wait on it, else pick the best one in reach.
         if (!TryChoose(ship, ship, goal, new Dictionary<(int, int, int), long>(), out var run))
+        {
+            // A captain does not wait for passengers of their own accord.
+            if (goal.SelfChosen)
+                return PlanResult.Fail(NobodyWaiting, FailCause.RouteClosed);
             return PlanResult.Continue(new List<EntityAction> { WaitOrder.ForDuration(ship, WaitStep) }, NobodyWaiting);
+        }
         var board = Leg(ship, run.Origin, run.Destination.Id, run.SpeciesId, PassengerSide.Board, run.People, goal);
         if (board.Status != GoalStatus.Active)
             return board;
@@ -123,6 +130,26 @@ public class PassengerPlan : IGoalPlanner
             SourceEntityId = run.Origin.Id,
             DestEntityId = run.Destination.Id,
         });
+    }
+
+    /// <summary>The best waiting run the ship can fly. One it cannot fly is counted as taken, and the next best is tried.</summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        var claimed = new Dictionary<(int Origin, int Dest, int Species), long>();
+        for (int i = 0; i < OwnWork.MaxCandidates && TryChoose(unit, unit, new Goal(Type), claimed, out var run); i++)
+        {
+            var goal = new Goal(Type)
+            {
+                CargoId = run.SpeciesId.ToString(CultureInfo.InvariantCulture),
+                SourceEntityId = run.Origin.Id,
+                DestEntityId = run.Destination.Id,
+            };
+            if (OwnWork.TryPrice(unit, goal, at, out offer))
+                return true;
+            claimed[(run.Origin.Id, run.Destination.Id, run.SpeciesId)] = long.MaxValue;
+        }
+        offer = default;
+        return false;
     }
 
     /// <summary>

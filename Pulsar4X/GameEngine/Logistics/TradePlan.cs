@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
@@ -38,14 +39,17 @@ public class TradePlan : IGoalPlanner
         if (MarketRun.HasRoute(goal))
             return FollowRoute(managedEntity, goal);
 
-        if (!TryChooseRoute(managedEntity, out var route, out var source, out var dest, out var good))
+        if (Routes(managedEntity).FirstOrDefault() is not { } best)
             return PlanResult.Fail("no route");
 
-        var leg = MarketRun.NextLeg(managedEntity, source, dest, route.CargoId, good, goal: goal);
+        var leg = MarketRun.NextLeg(managedEntity, best.Source, best.Dest, best.CargoId, best.Good, goal: goal);
         if (leg.Status != GoalStatus.Active)
             return leg;
-        return leg.WithRoute(route);
+        return leg.WithRoute(best.Route);
     }
+
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+        => MarketRun.TryOffer(unit, Type, Routes(unit), at, out offer);
 
     static PlanResult FollowRoute(Entity ship, Goal goal)
     {
@@ -66,14 +70,10 @@ public class TradePlan : IGoalPlanner
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: false);
     }
 
-    static bool TryChooseRoute(Entity ship, out PlannedRoute route, out Entity source, out Entity dest, out ICargoable good)
+    /// <summary>Every pair whose bid covers the trip, best first.</summary>
+    static List<MarketPair> Routes(Entity ship)
     {
-        route = null!;
-        source = null!;
-        dest = null!;
-        good = null!;
-
-        double bestScore = 0;
+        var found = new List<(double Score, MarketPair Pair)>();
         var now = ship.StarSysDateTime;
         var game = ship.Manager.Game;
         var markets = MarketRun.Markets(ship)
@@ -113,24 +113,13 @@ public class TradePlan : IGoalPlanner
                         continue;
 
                     double score = ((double)(buy.Bid - sell.Ask) - hours) * GoalMemory.RouteFactor(ship, from, to, sell.CargoId, now);
-                    if (score <= bestScore)
-                        continue;
-
-                    bestScore = score;
-                    route = new PlannedRoute
-                    {
-                        CargoId = sell.CargoId,
-                        SourceEntityId = from.Id,
-                        DestEntityId = to.Id,
-                    };
-                    source = from;
-                    dest = to;
-                    good = cargo;
+                    if (score > 0)
+                        found.Add((score, new MarketPair(from, to, sell.CargoId, cargo)));
                 }
             }
         }
 
-        return bestScore > 0;
+        return found.OrderByDescending(entry => entry.Score).Select(entry => entry.Pair).ToList();
     }
 
     /// <summary>

@@ -99,14 +99,10 @@ public class AutonomousTradeTests
         AgentProcessor.RunAgentNow(greedy.Ship);
         Assert.That(greedy.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
 
-        var plain = Scene.Build(withPair: false);
-        AgentProcessor.RunAgentNow(plain.Ship);
-        Assert.That(plain.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Freighter));
-
-        var unstaffed = Scene.Build(withPair: false);
-        unstaffed.Ship.RemoveDataBlob<AgentDB>();
-        AgentProcessor.RunAgentNow(unstaffed.Ship);
-        Assert.That(unstaffed.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Freighter));
+        // A job is a real one: with no pair to work, nothing is picked.
+        var idle = Scene.Build(greed: 2f, withPair: false);
+        AgentProcessor.RunAgentNow(idle.Ship);
+        Assert.That(idle.Ship.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
     }
 
     sealed class Scene
@@ -148,7 +144,7 @@ public class AutonomousTradeTests
                 new CargoStorageDB("general-storage", 100000),
                 new PositionDB(here, star),
                 new ActionQueueDB(),
-                new GoalsDB(),
+                new GoalsDB { CaptainsInitiative = true },
                 new WarpAbilityDB { MaxSpeed = 1e9 },
                 new LogiBaseDB { Capacity = 5 },
             };
@@ -158,6 +154,10 @@ public class AutonomousTradeTests
             var ship = Entity.Create(faction.Id);
             system.AddEntity(ship, shipBlobs);
             GiveWarpPower(ship, game);
+            // Only a captain picks work.
+            var captain = People.CommanderFactory.CreateShipCaptain(game);
+            ship.GetDataBlob<ShipInfoDB>().CommanderID = People.CommanderFactory.Create(system, faction.Id, captain).Id;
+            captain.AssignedTo = ship.Id;
 
             Entity? colony = null;
             if (withColony)

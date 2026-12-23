@@ -35,6 +35,13 @@ interface IGoalPlanner
     /// </summary>
     void Cancel(Entity unit, Goal goal, DateTime at, CancelTiming timing)
         => GoalCancel.Apply(unit, goal, at, timing);
+
+    /// <summary>The best job of this type this unit could start now, or false. Only a ship choosing its own work asks.</summary>
+    bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        return false;
+    }
 }
 
 /// <summary>
@@ -148,7 +155,21 @@ public class AgentProcessor : IInstanceProcessor
 
         Goal? goal = goalsDB.ActiveGoal;
         bool idle = goal == null || goal.Status is GoalStatus.Completed or GoalStatus.Failed;
-        if (idle)
+        bool isFleet = managedEntity.HasDataBlob<FleetDB>();
+        bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
+        if (idle && isShip)
+        {
+            var own = OwnWork.MayChoose(managedEntity, goalsDB) ? OwnWork.Choose(managedEntity, goalsDB, atDateTime) : null;
+            if (own == null)
+            {
+                if (goalsDB.CaptainsInitiative && goalsDB.GivenGoal is not { PlayerCancelled: true })
+                    ScheduleAgent(agentHost, atDateTime + OwnWork.IdleLook);
+                return;
+            }
+            TakeUp(managedEntity, goalsDB, own, atDateTime);
+            goal = own;
+        }
+        else if (idle)
         {
             // A player order stays, including one that already finished.
             if (goalsDB.GivenGoal != null)
@@ -158,12 +179,9 @@ public class AgentProcessor : IInstanceProcessor
             if (picked == null)
                 return;
 
-            // AssignGoal would re-enter RunAgentNow and defer the plan. This wake keeps the goal.
             goal = new Goal(picked.Type) { Choice = picked.Choice };
             goal.Choice.Job = ShipLogBook.Phrase(managedEntity, goal);
-            goalsDB.GivenGoal = goal;
-            goalsDB.ActiveGoal = goal;
-            ShipLogBook.Append(managedEntity, atDateTime, ShipLogKind.Own, goal.Choice.Sentence());
+            TakeUp(managedEntity, goalsDB, goal, atDateTime);
         }
 
         if (goal.PlayerCancelled)
@@ -172,8 +190,12 @@ public class AgentProcessor : IInstanceProcessor
             return;
         }
 
-        bool isFleet = managedEntity.HasDataBlob<FleetDB>();
-        bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
+        if (goal.SelfChosen && OwnWork.Better(managedEntity, goalsDB, goal, atDateTime) is { } better)
+        {
+            Replace(managedEntity, goal, atDateTime, "left for a better job");
+            TakeUp(managedEntity, goalsDB, better, atDateTime);
+            goal = better;
+        }
 
         switch (goal.Status)
         {
@@ -381,12 +403,35 @@ public class AgentProcessor : IInstanceProcessor
         {
             ShipLogBook.NoteOutcome(managedEntity, goal, atDateTime);
             GoalMemory.NoteOutcome(managedEntity, goal, atDateTime);
+            // Nothing else wakes a ship whose work is over. A captain with initiative looks for the next job.
+            if (isShip && goalsDB.CaptainsInitiative)
+                ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
         }
 
         if (goal.Status == GoalStatus.Completed)
             CommanderSkills.GrantForCompleted(managedEntity, goal);
     }
-    
+
+    /// <summary>
+    /// The unit starts a job it chose itself. AssignGoal would re-enter RunAgentNow and defer the plan; this wake keeps it.
+    /// The log names the choice when it is not the same job again.
+    /// </summary>
+    static void TakeUp(Entity unit, GoalsDB goals, Goal goal, DateTime at)
+    {
+        string before = goals.GivenGoal?.Choice?.Job ?? "";
+        goals.GivenGoal = goal;
+        goals.ActiveGoal = goal;
+        if (goal.Choice!.Job != before)
+            ShipLogBook.Append(unit, at, ShipLogKind.Own, goal.Choice.Sentence());
+    }
+
+    /// <summary>The planner's best job of this type for the ship. False when there is no planner or no job.</summary>
+    internal static bool TryOffer(GoalType type, Entity ship, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        return _planners.TryGetValue(type, out var planner) && planner.TryOffer(ship, at, out offer);
+    }
+
     // -----------------------------------------------------------------
     // helpers
     // -----------------------------------------------------------------
@@ -450,13 +495,14 @@ public class AgentProcessor : IInstanceProcessor
         // A new player order replaces the ship's old one. Without this the old goal's
         // line kept its goal id after the goal was overwritten: nothing removed it once
         // it finished, and the new goal planned from where the ship was before that line.
+        // A fleet's share does the same to work the captain chose.
         var previous = goals.ActiveGoal;
-        if (when == null
+        if ((when == null || previous is { SelfChosen: true })
             && previous != null
             && !ReferenceEquals(previous, goal)
             && unit.HasDataBlob<ShipInfoDB>()
             && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
-            Replace(unit, previous, unit.StarSysDateTime);
+            Replace(unit, previous, unit.StarSysDateTime, "replaced by a new order");
 
         // Ordered intent + current work. Interrupt later can change Active only.
         goals.GivenGoal = goal;
@@ -491,13 +537,13 @@ public class AgentProcessor : IInstanceProcessor
     /// the rest is dropped. What is left keeps the old goal id. The action queue removes it
     /// when it finishes and wakes the agent, which then plans the new goal.
     /// </summary>
-    static void Replace(Entity ship, Goal previous, DateTime at)
+    static void Replace(Entity ship, Goal previous, DateTime at, string why)
     {
         if (_planners.TryGetValue(previous.Type, out var planner))
             planner.Cancel(ship, previous, at, CancelTiming.WhenConvenient);
         else
             GoalCancel.Apply(ship, previous, at, CancelTiming.WhenConvenient);
-        Fail(previous, "replaced by a new order");
+        Fail(previous, why);
         ShipLogBook.NoteOutcome(ship, previous, at);
     }
 

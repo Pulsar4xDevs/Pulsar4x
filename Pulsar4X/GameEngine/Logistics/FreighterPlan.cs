@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
@@ -33,14 +34,17 @@ public class FreighterPlan : IGoalPlanner
         if (MarketRun.HasRoute(goal))
             return FollowRoute(managedEntity, goal);
 
-        if (!TryChooseRoute(managedEntity, out var route, out var source, out var dest, out var good))
+        if (Routes(managedEntity).FirstOrDefault() is not { } best)
             return PlanResult.Fail("no haul");
 
-        var leg = MarketRun.NextLeg(managedEntity, source, dest, route.CargoId, good, capBuyAtRequest: true, goal: goal);
+        var leg = MarketRun.NextLeg(managedEntity, best.Source, best.Dest, best.CargoId, best.Good, capBuyAtRequest: true, goal: goal);
         if (leg.Status != GoalStatus.Active)
             return leg;
-        return leg.WithRoute(route);
+        return leg.WithRoute(best.Route);
     }
+
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+        => MarketRun.TryOffer(unit, Type, Routes(unit), at, out offer);
 
     static PlanResult FollowRoute(Entity ship, Goal goal)
     {
@@ -60,16 +64,10 @@ public class FreighterPlan : IGoalPlanner
         return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: true);
     }
 
-    static bool TryChooseRoute(Entity ship, out PlannedRoute route, out Entity source, out Entity dest, out ICargoable good)
+    /// <summary>Every pair with units to move, most first, weighted by how the route went lately. The nearer one breaks a tie.</summary>
+    static List<MarketPair> Routes(Entity ship)
     {
-        route = null!;
-        source = null!;
-        dest = null!;
-        good = null!;
-
-        // Units, weighted by how the route went lately. The nearer one breaks a tie.
-        double bestUnits = 0;
-        double bestDistance = double.MaxValue;
+        var found = new List<(double Units, double Distance, MarketPair Pair)>();
         var now = ship.StarSysDateTime;
         var markets = MarketRun.Markets(ship)
             .Where(market => market.FactionOwnerID == ship.FactionOwnerID && market.HasDataBlob<ColonyInfoDB>())
@@ -111,29 +109,13 @@ public class FreighterPlan : IGoalPlanner
                         continue;
                     units *= GoalMemory.RouteFactor(ship, from, to, sell.CargoId, now);
 
-                    if (!TryDistance(ship, from, to, out var distance))
-                        continue;
-                    if (units < bestUnits)
-                        continue;
-                    if (units == bestUnits && distance >= bestDistance)
-                        continue;
-
-                    bestUnits = units;
-                    bestDistance = distance;
-                    route = new PlannedRoute
-                    {
-                        CargoId = sell.CargoId,
-                        SourceEntityId = from.Id,
-                        DestEntityId = to.Id,
-                    };
-                    source = from;
-                    dest = to;
-                    good = cargo;
+                    if (TryDistance(ship, from, to, out var distance))
+                        found.Add((units, distance, new MarketPair(from, to, sell.CargoId, cargo)));
                 }
             }
         }
 
-        return bestUnits > 0;
+        return found.OrderByDescending(entry => entry.Units).ThenBy(entry => entry.Distance).Select(entry => entry.Pair).ToList();
     }
 
     /// <summary>

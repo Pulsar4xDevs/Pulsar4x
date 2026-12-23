@@ -146,7 +146,7 @@ namespace Pulsar4X.Factions.Ai
             foreach (var ship in ctx.Situation.Ships)
             {
                 if (!ship.TryGetDataBlob<GoalsDB>(out var goals) || (goals.GivenGoal ?? goals.ActiveGoal) is not { } goal
-                    || goal.Type != GoalType.Trade || goal.DestEntityId != colony.Id)
+                    || goal.Type != GoalType.Trade || goal.DestEntityId != colony.Id || goal.SelfChosen)
                     continue;
                 if (goal.CargoId == goodId)
                 {

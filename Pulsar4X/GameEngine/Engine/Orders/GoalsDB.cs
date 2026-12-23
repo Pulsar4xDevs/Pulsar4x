@@ -55,6 +55,17 @@ public class GoalsDB : BaseDataBlob
     public MemoryEntry Remember(MemoryKind kind, DateTime now, int subjectId, int otherId = -1, string text = "")
         => (Memory ??= new MemoryBook()).Remember(kind, now, MaxMemories, subjectId, otherId, text);
 
+    /// <summary>
+    /// The "Captain's initiative" switch: an idle ship under a captain picks its own work. Off for player ships until they
+    /// turn it on; a faction brain turns it on for its own.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool CaptainsInitiative { get; set; }
+
+    /// <summary>How many decisions in a row each type had an offer and lost. Cleared when it is chosen.</summary>
+    [JsonProperty]
+    public Dictionary<GoalType, int> PassedOver { get; private set; } = new();
+
     [JsonIgnore]
     public Dictionary<GoalType, float> PersonalityModifiers { get; } = new();
     [JsonIgnore]
@@ -74,6 +85,8 @@ public class GoalsDB : BaseDataBlob
             ActiveGoal = ActiveGoal,
             GivenGoal = GivenGoal,
             Memory = Memory?.Clone(),
+            CaptainsInitiative = CaptainsInitiative,
+            PassedOver = new Dictionary<GoalType, int>(PassedOver),
         };
     }
 }
@@ -268,6 +281,11 @@ public class Goal
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public Dictionary<int, List<int>>? FailedAt;
+    /// <summary>
+    /// The ship's captain chose this job (<see cref="GoalsDB.CaptainsInitiative"/>). It is one trip, and any order replaces it.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool SelfChosen;
     /// <summary>Why the unit chose this job itself. Null for a goal it was given.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public GoalChoice? Choice;
