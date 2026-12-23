@@ -45,6 +45,16 @@ public class GoalsDB : BaseDataBlob
     public Goal? ActiveGoal { get; set; }
     public Goal? GivenGoal { get; set; }
 
+    /// <summary>Most entries one ship or fleet keeps.</summary>
+    public const int MaxMemories = 12;
+
+    /// <summary>What went wrong or well lately. Null until something is remembered.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public MemoryBook? Memory { get; set; }
+
+    public MemoryEntry Remember(MemoryKind kind, DateTime now, int subjectId, int otherId = -1, string text = "")
+        => (Memory ??= new MemoryBook()).Remember(kind, now, MaxMemories, subjectId, otherId, text);
+
     [JsonIgnore]
     public Dictionary<GoalType, float> PersonalityModifiers { get; } = new();
     [JsonIgnore]
@@ -61,7 +71,9 @@ public class GoalsDB : BaseDataBlob
         // dictionaries are rebuilt each pass by the AgentProcessor.
         return new GoalsDB
         {
-            ActiveGoal  = ActiveGoal,
+            ActiveGoal = ActiveGoal,
+            GivenGoal = GivenGoal,
+            Memory = Memory?.Clone(),
         };
     }
 }
