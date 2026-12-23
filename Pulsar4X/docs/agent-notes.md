@@ -523,3 +523,7 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 
 2026-12-23, job industry-v2-followups-1223. `NpcGeoPlan.TryQueueBuild` asks the market for a missing input through `FactionSpawner.RequestHold`, which issues `SetStockRangeCommand` with MarketMin = max(existing, hold) but keeps the existing rule's Max. When the kit holds less than the hold, the command leaves MarketMin at the kit's amount, so no buy-and-hold row covers the lab. Our guess is that `StockRules.SetRange` refuses it, either `RangeRefusal` for a market max below the market min or `FillRefusal`; we did not pin down which. Seen with power harness and control units before the kits were raised to cover a lab (`NpcLabsIndustryTests.ACharteredCompany_ShortOfMaterials_QueuesNothing_AndAsksTheMarket`). Check the command's refusal in `RequestHold` first.
 
+
+### Shuttle follow, staged launch and ground detail: to see in the GUI
+
+2026-12-24, job shuttle-ground-1224. Checked with tests and offscreen pictures only. In the game, look at: Follow Shuttle from pad to ship and back; the booster dropping off an Earth launch (`SpaceportFerryFlight.StageShare`); the ground on a pad (`GroundDetail.Strength` sets how strong each family is); and clouds going as the camera drops below 150 km of view (`SysBodyIcon.CloudShow`). The map has no perspective over one body's ground, so the clouds' shift over it (`SpherePatch.CloudHeightRadii`) is small.

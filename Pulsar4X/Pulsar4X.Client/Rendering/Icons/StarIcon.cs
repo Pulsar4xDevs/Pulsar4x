@@ -130,9 +130,11 @@ namespace Pulsar4X.Client
             Shapes.AddRange(shapes);
         }
 
+        protected override Vector2 ScreenAt(Camera camera) => camera.SphereOnScreen(WorldPosition_m).Centre;
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            var viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
+            var viewRadius = (float)(_bodyRadiusAU * camera.ZoomLevel * camera.SphereOnScreen(WorldPosition_m).Scale);
             _radiusPx = viewRadius;
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(UserOrbitSettings.OrbitBodyType.Star)
@@ -164,7 +166,7 @@ namespace Pulsar4X.Client
             }
             // The centre in double: ViewScreenPos saturates at int range, and zoomed right in on a ship the Sun (1.4e10 px in radius at
             // the zoom cap) drawn round a centre held at 2.1e9 px instead of its true 3e12 px filled the window.
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             double cx = centre.X, cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X, viewH = (int)camera.ViewPortSize.Y;
             double reach = radius * (1 + GlowRadii);
@@ -242,7 +244,7 @@ namespace Pulsar4X.Client
             double radius = DrawnRadiusPx;
             if (radius >= SysBodyIcon.HugeRadiusPx)
                 return;
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             double length = StarLook.BeamLength(radius);
             if (centre.X + length < 0 || centre.Y + length < 0 || centre.X - length > camera.ViewPortSize.X || centre.Y - length > camera.ViewPortSize.Y)
                 return;
@@ -266,7 +268,7 @@ namespace Pulsar4X.Client
         /// </summary>
         void DrawBlackHole(IntPtr renderer, Camera camera)
         {
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             double cx = centre.X, cy = centre.Y;
             double core = StarLook.CoreRadius(_radiusPx, DrawnRadiusPx);
             var (inner, outer) = StarLook.Ring(_star.HasAccretionDisk);

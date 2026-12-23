@@ -57,6 +57,7 @@ namespace Pulsar4X.Client
                 {
                     IsPinnedToEntity = false;
                 }
+                ClearFocus();
                 _camWorldPos_m = value;
             }
         }
@@ -121,7 +122,7 @@ namespace Pulsar4X.Client
         public double RenderZoom { get; set; }
 
         /// <summary>True while the pinned object is within its render distance (drawn in 3D): the view tilts, and a right drag turns it.</summary>
-        public bool PinnedIs3D => IsPinnedToEntity && RenderZoom > 0 && ZoomLevel >= RenderZoom;
+        public bool PinnedIs3D => (IsPinnedToEntity || HasFocus) && RenderZoom > 0 && ZoomLevel >= RenderZoom;
 
         // The tilt's ease: from _easeFrom to _easeTo (0: top-down, 1: the 3D view) over TiltEaseSeconds.
         double _easeFrom, _easeTo, _easeT = TiltEaseSeconds, _ease;
@@ -259,6 +260,15 @@ namespace Pulsar4X.Client
         /// (<see cref="SphereBehindEye"/> at this tilt, turn and <see cref="EyeDistance_m()"/>).</summary>
         public bool IsBehindCamera(Orbital.Vector3 centreM, double radius_m)
         {
+            if (HasFocus)
+            {
+                if (TiltRad == 0)
+                    return false;
+                var (x, y, z) = FromFocus(Flat(centreM));
+                double share = ViewBlend * GroundShareNow(), near = EyeDistance_m() * (1 - NearPlaneFraction);
+                double across2 = x * x + y * y, r2 = radius_m * radius_m;
+                return share * z >= near || across2 < r2 && share * (z + Math.Sqrt(r2 - across2)) >= near;
+            }
             // An orthographic view has no eye to be behind.
             if (PerspectiveBlend == 0)
                 return false;
@@ -305,17 +315,186 @@ namespace Pulsar4X.Client
         /// </summary>
         public bool PinnedOnSurface { get; set; }
 
+        // ----- the focus: a point in space the camera looks at (camera follow), off the map's plane -----
+
+        // The focus, held from the pinned entity as _camWorldPos_m is (null: the camera looks at its point on the map's plane), and
+        // the ball of ground it may be near (radius 0: none).
+        Orbital.Vector3? _focus_m;
+        Orbital.Vector3 _groundCentre;
+        double _groundRadius;
+
         /// <summary>
-        /// Stitched shuttle flight 1223: true while the camera rides a colony Spaceport's ferry
-        /// (<see cref="Rendering.TrafficFollowController.RidesFerry"/>; set each frame by the map). The view is then orthographic as
-        /// for <see cref="PinnedOnSurface"/>: the ferry flies hundreds of kilometres between a pad drawn on its planet's sphere and a
-        /// ship drawn at its own place, and only an orthographic view puts the two, and the ferry between them, where each is.
+        /// True while the camera looks at a point in space (<see cref="LookAt"/>: a followed shuttle or pod) instead of a point on the
+        /// map's plane. Ships are then drawn orthographically about it (<see cref="PerspectiveBlend"/> 0: a shuttle and the ship it
+        /// docks at keep their true sizes and places), and stars and bodies in perspective from its real depth
+        /// (<see cref="SphereOnScreen"/>).
         /// </summary>
-        public bool FerryRide { get; set; }
+        public bool HasFocus => _focus_m.HasValue;
+
+        /// <summary>The point the camera looks at, world metres: the focus, else its point on the map's plane.</summary>
+        public Orbital.Vector3 FocusM => _focus_m is { } f
+            ? (IsPinnedToEntity && _entityPosDB != null ? Flat(_entityPosDB.AbsolutePosition) + f : f)
+            : Flat(CameraWorldPosition);
+
+        static Orbital.Vector3 Flat(Orbital.Vector3 v) => new(v.X, v.Y, 0);
+
+        /// <summary>
+        /// Looks at <paramref name="worldM"/> (its Z its height out of the map; the map's bodies and ships lie at Z 0), over the ground
+        /// of the body centred at <paramref name="groundCentreM"/> of radius <paramref name="groundRadiusM"/> (0: none near). A point
+        /// under the ground is brought up to it. The camera's point on the plane is put where the focus is seen, so all that is drawn
+        /// from it still lines up. Keeps the pin; not a pan.
+        /// </summary>
+        public void LookAt(Orbital.Vector3 worldM, Orbital.Vector3 groundCentreM = default, double groundRadiusM = 0)
+        {
+            _groundCentre = Flat(groundCentreM);
+            _groundRadius = groundRadiusM > 0 ? groundRadiusM : 0;
+            if (_groundRadius > 0)
+            {
+                var up = worldM - _groundCentre;
+                double r = up.Length();
+                if (r < _groundRadius)
+                    worldM = r > 0 ? _groundCentre + up * (_groundRadius / r) : _groundCentre + new Orbital.Vector3(0, 0, _groundRadius);
+            }
+            var pin = IsPinnedToEntity && _entityPosDB != null ? _entityPosDB.AbsolutePosition : Orbital.Vector3.Zero;
+            _focus_m = worldM - Flat(pin);
+            var (_, vy, _) = Rendering.MapFrames.WorldToView(0, 0, worldM.Z, TiltRad, Azimuth);
+            var (x, y) = ScreenToPlane(0, -vy);
+            PlaceAt(new Orbital.Vector3(worldM.X + x, worldM.Y + y, pin.Z));
+        }
+
+        /// <summary>Back to looking at the camera's point on the map's plane.</summary>
+        public void ClearFocus()
+        {
+            _focus_m = null;
+            _groundRadius = 0;
+        }
+
+        /// <summary>
+        /// Turns the view, as a right drag would, no further than it must for the ground under the focus to face the viewer: the
+        /// focus's direction from the ground's centre is brought within <see cref="SteerSlackDegrees"/> of the way to the viewer in
+        /// turn and in tilt, easing over about a third of a second of <paramref name="dtSeconds"/>. A colony's site is then never seen
+        /// edge-on, and what flies over it never behind its planet. Nothing with no focus or no ground.
+        /// </summary>
+        public void SteerOverGround(double dtSeconds)
+        {
+            if (_focus_m == null || !(_groundRadius > 0) || !AutoTilt)
+                return;
+            var up = FocusM - _groundCentre;
+            double length = up.Length();
+            if (!(length > 0))
+                return;
+            const double Deg = Math.PI / 180;
+            double lat = Math.Asin(Math.Clamp(up.Z / length, -1, 1));
+            // The viewer stands toward the screen's bottom: turned by the azimuth, the focus's direction should point there. Near a pole
+            // it points nowhere in particular and any turn does.
+            double pole = Math.Clamp((Math.Abs(lat) / Deg - 65) / 20, 0, 1);
+            double slack = (SteerSlackDegrees + (180 - SteerSlackDegrees) * pole) * Deg;
+            double turn = Math.IEEERemainder(-Math.PI / 2 - Math.Atan2(up.Y, up.X) - _azimuth, 2 * Math.PI);
+            turn = Math.Sign(turn) * Math.Max(0, Math.Abs(turn) - slack);
+            // The viewer's height over the plane is 90° less the tilt.
+            double lift = lat - (Math.PI / 2 - FullTiltRad);
+            lift = Math.Sign(lift) * Math.Max(0, Math.Abs(lift) - SteerSlackDegrees * Deg);
+            Ease(_azimuth + turn, _userTilt - lift, dtSeconds);
+        }
+
+        /// <summary>How far the ground under the focus may be turned from the viewer, degrees each way (<see cref="SteerOverGround"/>).</summary>
+        public const double SteerSlackDegrees = 35;
+
+        /// <summary>Eases the player's turn and tilt change (<see cref="UserOrbit"/>) toward the given ones; exactly there once near.</summary>
+        public void Ease(double azimuth, double userTilt, double dtSeconds)
+        {
+            double k = 1 - Math.Exp(-4 * Math.Max(0, dtSeconds));
+            double turn = Math.IEEERemainder(azimuth - _azimuth, 2 * Math.PI);
+            _azimuth = Math.IEEERemainder(_azimuth + (Math.Abs(turn) < 1e-4 ? turn : k * turn), 2 * Math.PI);
+            double full = MaxTiltDegrees * Math.PI / 180;
+            double tilt = Math.Clamp(userTilt, -full, MaxUserTiltDegrees * Math.PI / 180 - full) - _userTilt;
+            _userTilt += Math.Abs(tilt) < 1e-4 ? tilt : k * tilt;
+        }
+
+        /// <summary>Focus heights, in radii of the ground's body, between which its drawing passes from the ground seen close
+        /// (<see cref="GroundShare"/>) to the whole planet as a ship in orbit sees it.</summary>
+        public const double GroundLowRadii = 2e-4, GroundHighRadii = 0.01;
+
+        /// <summary>
+        /// How much of a body's real depth its drawing takes, 0..1 (1: the plain perspective a pinned ship has). A body is drawn as one
+        /// sphere in one scale; with its centre's depth (thousands of km) that scale is nothing like the ground's just under the focus.
+        /// So low over the ground the sphere takes the ground's own depth behind the focus (0 on the ground: the ground is at the
+        /// focus's scale), and from <see cref="GroundLowRadii"/> to <see cref="GroundHighRadii"/> up it passes over, evenly in zoom, to
+        /// its centre's. A pure function of the focus's height <paramref name="heightM"/>, the depth of the ground behind it, the
+        /// body's centre's depth and radius, and the eye's distance (the zoom).
+        /// </summary>
+        public static double GroundShare(double heightM, double groundDepthM, double centreDepthM, double radiusM, double eyeM)
+        {
+            double centre = Math.Max(Math.Abs(centreDepthM), 1e-3 * radiusM);
+            if (!(centre > 0) || !(eyeM > 0))
+                return 1;
+            double t = Math.Clamp(Math.Log(Math.Max(heightM / radiusM, 1e-12) / GroundLowRadii) / Math.Log(GroundHighRadii / GroundLowRadii), 0, 1);
+            double w = t * t * (3 - 2 * t);
+            if (w >= 1)
+                return 1;
+            double near = Math.Log(eyeM + Math.Clamp(groundDepthM, 0, centre)), far = Math.Log(eyeM + centre);
+            return Math.Clamp((Math.Exp(near + (far - near) * w) - eyeM) / centre, 0, 1);
+        }
+
+        // GroundShare for the focus now.
+        double GroundShareNow()
+        {
+            if (!(_groundRadius > 0))
+                return 1;
+            var up = FocusM - _groundCentre;
+            double r = up.Length(), height = Math.Max(0, r - _groundRadius);
+            var (_, _, z) = Rendering.MapFrames.WorldToView(up.X, up.Y, up.Z, TiltRad, Azimuth);
+            return GroundShare(height, height / Math.Max(0.2, z / Math.Max(r, 1e-9)), z, _groundRadius, EyeDistance_m());
+        }
+
+        /// <summary>
+        /// Where a sphere (a star or a body) centred at <paramref name="centreM"/> is drawn: its centre on screen and the scale of its
+        /// radius over the zoom's. With no focus the plain projection (<see cref="ViewCoordinateV2_m(Orbital.Vector3)"/>,
+        /// <see cref="PerspectiveScale(Orbital.Vector3)"/>). With one, the same perspective from the focus's real depth, close to the
+        /// ground by <see cref="GroundShare"/>. It depends on where the camera looks from and its zoom, never on what is followed.
+        /// </summary>
+        public (Orbital.Vector2 Centre, double Scale) SphereOnScreen(Orbital.Vector3 centreM)
+        {
+            if (!HasFocus)
+                return (ViewCoordinateV2_m(centreM), PerspectiveScale(centreM));
+            var (x, y, z) = FromFocus(Flat(centreM));
+            double scale = FocusScale(z * GroundShareNow());
+            double ppm = ZoomLevel / UniversalConstants.Units.MetersPerAu * scale;
+            var c = ViewPortCenter;
+            return (new Orbital.Vector2(c.X + x * ppm, c.Y - y * ppm), scale);
+        }
+
+        /// <summary>
+        /// Where a point near the focus is drawn in true perspective from the focus's depth (a followed shuttle's trail, its dropped
+        /// booster): screen place and the scale there over the zoom's, 1 at the focus.
+        /// </summary>
+        public (Orbital.Vector2 Screen, double Scale) NearFocus(Orbital.Vector3 worldM)
+        {
+            var (x, y, z) = FromFocus(worldM);
+            double scale = FocusScale(z);
+            double ppm = ZoomLevel / UniversalConstants.Units.MetersPerAu * scale;
+            var c = ViewPortCenter;
+            return (new Orbital.Vector2(c.X + x * ppm, c.Y - y * ppm), scale);
+        }
+
+        (double x, double y, double z) FromFocus(Orbital.Vector3 worldM)
+        {
+            var d = worldM - FocusM;
+            return Rendering.MapFrames.WorldToView(d.X, d.Y, d.Z, TiltRad, Azimuth);
+        }
+
+        double FocusScale(double zView)
+        {
+            double eye = EyeDistance_m();
+            if (TiltRad == 0 || !(eye > 0) || !double.IsFinite(eye))
+                return 1;
+            return eye / Math.Max(eye - ViewBlend * zView, eye * NearPlaneFraction);
+        }
 
         /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
-        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or riding a ferry (<see cref="FerryRide"/>).</summary>
-        public double PerspectiveBlend => PinnedOnSurface || FerryRide ? 0 : ViewBlend;
+        /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or looking at a point in space (<see cref="HasFocus"/>, whose
+        /// stars and bodies have their own: <see cref="SphereOnScreen"/>).</summary>
+        public double PerspectiveBlend => PinnedOnSurface || HasFocus ? 0 : ViewBlend;
 
         /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
         const double MinPanScaleY = 0.08715574274765817; // cos(85°)
@@ -482,6 +661,7 @@ namespace Pulsar4X.Client
 
         public void Unpin()
         {
+            ClearFocus();
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
             PinnedOnSurface = false;
@@ -493,6 +673,7 @@ namespace Pulsar4X.Client
         /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
         internal void PinToPositionForTest(int entityId, IPosition position)
         {
+            ClearFocus();
             _entityPosDB = position;
             _camWorldPos_m = new Orbital.Vector3();
             IsPinnedToEntity = true;
@@ -502,6 +683,7 @@ namespace Pulsar4X.Client
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
         {
+            ClearFocus();
             _entityPosDB = new SnapshotPosition(state, systemId, entityId);
             _camWorldPos_m = new Orbital.Vector3(); //zero on it.
             IsPinnedToEntity = true;
@@ -512,6 +694,7 @@ namespace Pulsar4X.Client
         /// model centre the camera without an engine entity reference.</summary>
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
+            ClearFocus();
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
         }
 
@@ -551,6 +734,7 @@ namespace Pulsar4X.Client
 
         public void RestoreState(CameraState state, string systemId, GlobalUIState uiState)
         {
+            ClearFocus();
             _camWorldPos_m = state.Position;
             ZoomLevel = state.ZoomLevel;
 
@@ -766,8 +950,7 @@ namespace Pulsar4X.Client
         {
             ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
-            _camWorldPos_m.X += dx * UniversalConstants.Units.MetersPerAu / ZoomLevel;
-            _camWorldPos_m.Y += dy * UniversalConstants.Units.MetersPerAu / ZoomLevel;
+            Shift(dx * UniversalConstants.Units.MetersPerAu / ZoomLevel, dy * UniversalConstants.Units.MetersPerAu / ZoomLevel);
             PanOccured?.Invoke(this, _camWorldPos_m);
         }
 
@@ -792,9 +975,17 @@ namespace Pulsar4X.Client
             var before = WorldCoordinate_m(x, y);
             ZoomLevel = zoom;
             var after = WorldCoordinate_m(x, y);
-            _camWorldPos_m.X += before.X - after.X;
-            _camWorldPos_m.Y += before.Y - after.Y;
+            Shift(before.X - after.X, before.Y - after.Y);
             PanOccured?.Invoke(this, _camWorldPos_m);
+        }
+
+        // Moves the camera's point over the map's plane, and what it looks at (HasFocus) with it.
+        void Shift(double dx, double dy)
+        {
+            _camWorldPos_m.X += dx;
+            _camWorldPos_m.Y += dy;
+            if (_focus_m is { } f)
+                _focus_m = new Orbital.Vector3(f.X + dx, f.Y + dy, f.Z);
         }
 
 
@@ -854,6 +1045,7 @@ namespace Pulsar4X.Client
                 hash = hash * 23 + AutoTilt.GetHashCode();
                 hash = hash * 23 + TiltRad.GetHashCode();
                 hash = hash * 23 + Azimuth.GetHashCode();
+                hash = hash * 23 + _focus_m.GetHashCode();
                 return hash;
             }
         }

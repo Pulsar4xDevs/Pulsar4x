@@ -10,7 +10,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Camera follow 1222: the "Follow Drop Pod / Shuttle" button and the camera riding on the vehicle
-/// (<see cref="TrafficFollowController"/>), and the map-plane offsets the traffic layer gives it (<see cref="PlanetaryTrafficLayer.PlaneOffset"/>).
+/// (<see cref="TrafficFollowController"/>), and the places the traffic layer gives it (<see cref="PlanetaryTrafficLayer.FromFrame"/>).
 /// </summary>
 [TestFixture]
 public class TrafficFollowTests
@@ -219,7 +219,7 @@ public class TrafficFollowTests
 
     [TestCase(0.0, 0.0)]
     [TestCase(300.0, -40.0)]
-    public void PlaneOffset_PutsAFramePoint_InTheMiddleOfTheScreen(double dragX, double dragY)
+    public void LookingAtAFramePoint_PutsItInTheMiddleOfTheScreen(double dragX, double dragY)
     {
         var camera = new Camera(() => new Vector2(1280, 720));
         camera.SetPinnedForTest(true);
@@ -230,11 +230,11 @@ public class TrafficFollowTests
         double radiusM = 6.371e6;
         var v = new Vector3(0.4, -0.7, 0.3);
 
-        camera.PlaceAt(PlanetAt + PlanetaryTrafficLayer.PlaneOffset(camera, v, radiusM));
+        v *= 1.5 / v.Length();
+        camera.LookAt(PlanetAt + PlanetaryTrafficLayer.FromFrame(camera, v, radiusM), PlanetAt, radiusM);
 
-        var centre = camera.ViewCoordinateV2_m(PlanetAt);
-        double radiusPx = camera.ViewDistanceAt(Distance.MToAU(radiusM), PlanetAt);
-        var frame = new PlanetFrame(centre.X, centre.Y, radiusPx, default);
+        var (centre, scale) = camera.SphereOnScreen(PlanetAt);
+        var frame = new PlanetFrame(centre.X, centre.Y, Distance.MToAU(radiusM) * camera.ZoomLevel * scale, default);
         var drawn = frame.ToScreen(v);
         Assert.That(drawn.X, Is.EqualTo(640).Within(0.5), "x");
         Assert.That(drawn.Y, Is.EqualTo(360).Within(0.5), "y");

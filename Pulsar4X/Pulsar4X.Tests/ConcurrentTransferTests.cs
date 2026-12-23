@@ -190,6 +190,8 @@ public class ConcurrentTransferTests
         var cargoOnly = CargoShuttles.ViewOf(_ship);
         Assert.That(cargoOnly, Is.Not.Null, "the Spaceport's shuttles fly the cargo to a ship with no bay");
         Assert.That(cargoOnly!.Fuel || cargoOnly.FuelAlongside, Is.False, "cargo alone: no refuelling");
+        Assert.That(cargoOnly.Manifest, Is.EqualTo(new[] { new Pulsar4X.Api.CargoManifestLine(_goods.Name, goods, goods * (double)_goods.MassPerUnit, true) }),
+            "the manifest: the goods, going aboard");
 
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
         Assert.That(_ship.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(2), "precondition: the fuel runs beside the cargo");

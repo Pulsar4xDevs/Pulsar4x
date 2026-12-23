@@ -22,6 +22,12 @@ namespace Pulsar4X.Client.Rendering
     public readonly record struct DetailOverlay(IntPtr Texture, DetailBounds Bounds, float Alpha);
 
     /// <summary>
+    /// A body's clouds to draw over a sphere patch: the whole-sphere cloud texture laid as the surface's (<see cref="CloudField"/>) and how
+    /// strong it is, the finer cloud tiles that take over from it (<see cref="EarthDetail.FillClouds"/>), and how much of them all shows.
+    /// </summary>
+    public readonly record struct CloudLayer(IntPtr Texture, float Alpha, DetailOverlay Under, DetailOverlay Over, float Show);
+
+    /// <summary>
     /// Map-zoom item 7: a generated body's surface gains detail as the map zooms in past its texture. Around the middle of the
     /// view a tile (<see cref="Size"/> texels square) of the same generated surface is filled in the background with more
     /// noise octaves (<see cref="BodySurface.SampleAt(double, double, double, int)"/>) and a little hill shading, and faded in
@@ -104,7 +110,7 @@ namespace Pulsar4X.Client.Rendering
             }
             if (_previous == null && _pending is { Pixels: { } px } ready)
             {
-                ready.Texture = Create(renderer, px, _size);
+                ready.Texture = Create(renderer, px, _size, "BodyDetailTiles");
                 ready.Pixels = null;
                 ready.ReadyAt = now;
                 _previous = _current;
@@ -181,10 +187,11 @@ namespace Pulsar4X.Client.Rendering
             return pixels;
         }
 
-        static unsafe IntPtr Create(IntPtr renderer, byte[] pixels, int size)
+        /// <summary>A square, smoothly scaled, blended texture of RGBA <paramref name="pixels"/>, tracked as <paramref name="owner"/>'s.</summary>
+        internal static unsafe IntPtr Create(IntPtr renderer, byte[] pixels, int size, string owner)
         {
             var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, size, size);
-            SdlTextureTracker.TrackCreate(texture, "BodyDetailTiles", size, size);
+            SdlTextureTracker.TrackCreate(texture, owner, size, size);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)

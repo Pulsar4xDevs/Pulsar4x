@@ -154,6 +154,7 @@ public static class CargoShuttles
         SurfaceLaunch.Leg leg = default;
         double totalKg = 0, leftKg = 0;
         bool anyFuel = false, anyCargo = false;
+        var manifest = new List<CargoManifestLine>();
         foreach (var line in transfer.Lines)
         {
             var data = line.TransferData;
@@ -175,6 +176,11 @@ public static class CargoShuttles
             foreach (var (item, amount) in data.OrderedToTransfer)
                 if (item != null)
                     totalKg += Math.Abs(amount) * item.MassPerUnit;
+            // A positive amount goes into the primary end.
+            foreach (var (item, amount) in data.OrderedToTransfer)
+                if (item != null && amount != 0)
+                    manifest.Add(new CargoManifestLine(item.Name, Math.Abs(amount), Math.Abs(amount) * (double)item.MassPerUnit,
+                        amount > 0 == (data.PrimaryEntity == ship)));
             foreach (var held in data.EscroHeldInPrimary)
                 leftKg += Math.Max(0, held.mass);
             foreach (var held in data.EscroHeldInSecondary)
@@ -222,6 +228,7 @@ public static class CargoShuttles
         {
             Fuel = anyFuel && !anyCargo,
             FuelAlongside = anyFuel && anyCargo,
+            Manifest = manifest,
         };
     }
 

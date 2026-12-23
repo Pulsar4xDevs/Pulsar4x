@@ -304,8 +304,9 @@ namespace Pulsar4X.Client
             }
 
             // Only a ship on screen asks for and builds its model (the box round its hull, by its length every way).
+            // One whose shuttle the camera follows is built wherever it is: its model draws the shuttle, hundreds of km off.
             if (lengthPx >= MapLod.ShipModelMinPx
-                && camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0)
+                && (ShuttlesFollowed || camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0))
                 && _modelSource?.Invoke() is { } model)
             {
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
@@ -317,7 +318,7 @@ namespace Pulsar4X.Client
                 var size = camera.ViewPortSize;
                 var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
                     _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
-                ShuttlesToPlane(camera);
+                ShowShuttles();
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
                     Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
@@ -503,6 +504,9 @@ namespace Pulsar4X.Client
                 var ferry = SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport);
                 foreach (var f in _ferries)
                 {
+                    // On its climb or its way down the planetary layer draws it, with its plume and its booster.
+                    if (f.Pose.ShipWeight < 1)
+                        continue;
                     var route = f.Route;
                     if (f.Hold is { } hold)
                     {
@@ -553,8 +557,8 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Stitched shuttle flight 1223: a colony Spaceport's ferries flying for this ship's transfer this frame, from the colony's pad
         /// up to the ship's docking points and back (<see cref="SpaceportFerryFlight"/>), whether or not the ship is drawn; empty with
-        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws them while it is shown
-        /// (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
+        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws those between the gate and
+        /// the dock while it is shown (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
         /// </summary>
         internal IReadOnlyList<SpaceportFerry> Ferries => _ferries;
 
@@ -636,7 +640,7 @@ namespace Pulsar4X.Client
                 if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
                     continue;
                 var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
-                    CargoShuttle.VisitorLaneShare * length, _envelope, length);
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2 };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];
                 if (hold is { } h)
@@ -671,23 +675,16 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Camera follow 1222: the shuttles drawn this frame, each with its group (the bay's number; -1 for a colony Spaceport's),
-        /// its number, its round trip's share flown, and where to put the camera's point to have it in the middle of the screen:
-        /// map-plane metres from the ship (<see cref="TrafficFollowController"/>).
+        /// its number, its round trip's share flown, and where it is: world metres from the ship, its height out of the map included
+        /// (<see cref="TrafficFollowController"/>).
         /// </summary>
         internal List<(int Group, int Index, Vector3 OffsetM, double Phase)> ShuttlesShown { get; } = new();
 
-        // The placed shuttles as map-plane offsets from the ship: the point whose screen offset matches the shuttle's as the model is
-        // drawn (ShipModelRenderer.Build: turned by the heading and the view's turn, Y shortened by the tilt, Z raised by it).
-        void ShuttlesToPlane(Camera camera)
+        void ShowShuttles()
         {
-            double h = _lastHeading + camera.Azimuth, ch = Math.Cos(h), sh = Math.Sin(h);
-            double ct = Math.Cos(camera.TiltRad), st = Math.Sin(camera.TiltRad);
+            var ship = FerryToWorld((0, 0, 0));
             foreach (var (group, p) in _placed)
-            {
-                double wx = p.At.X * ch - p.At.Y * sh, wy = p.At.X * sh + p.At.Y * ch;
-                var (px, py) = camera.ScreenToPlane(wx, -(wy * ct + p.At.Z * st));
-                ShuttlesShown.Add((group, p.Index, new Vector3(px, py, 0), p.Phase));
-            }
+                ShuttlesShown.Add((group, p.Index, FerryToWorld(p.At) - ship, p.Phase));
         }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
