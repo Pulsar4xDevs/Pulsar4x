@@ -465,7 +465,7 @@ namespace Pulsar4X.Client
                     bits.Add("orbiting " + parent);
             }
             else if (e.GetView<StarView>() is { } star)
-                bits.Add($"{star.SpectralType}{star.SpectralSubDivision} {star.LuminosityClass} star");
+                bits.Add(star.TypeDescription.Length > 0 ? StarText.Kind(star) : StarText.Kind(star) + " star");
             else if (e.Kind == BodyKind.Colony)
             {
                 string? on = e.GetView<ColonyView>()?.PlanetEntityId is { } pid ? _system?.GetEntity(pid)?.GetView<NameView>()?.Name : null;
@@ -694,16 +694,27 @@ namespace Pulsar4X.Client
         {
             var star = e.GetView<StarView>();
             var mass = e.GetView<MassVolumeView>();
-            if (star != null)
-                State($"Habitable zone {star.MinHabitableRadiusAu:0.##} to {star.MaxHabitableRadiusAu:0.##} AU", Kit.Muted,
+            if (star is { HasHabitableZone: true })
+                State("Habitable zone " + StarText.HabitableZone(star), Kit.Muted,
                     "Planets orbiting in this band can hold liquid water.");
+            else if (star != null)
+                State("No habitable zone", Kit.Muted, star.IsBlackHole
+                    ? "A black hole gives no light: its planets are frozen and solar panels make nothing."
+                    : "A neutron star's light is X-rays: no distance from it is mild, and solar panels make nothing.");
             var facts = new List<Fact>();
             if (star != null)
             {
-                facts.Add(new("Class", star.SpectralClass, Kit.Text, star.LuminosityClassDescription));
-                facts.Add(new("Surface", star.SurfaceTemperatureC.ToString("#,##0") + " °C", Kit.Text));
-                facts.Add(new("Luminosity", $"{star.Luminosity:0.###} Sun", Kit.Text));
-                if (star.PeakWavelengthNm > 0)
+                facts.Add(new("Class", star.SpectralClass, Kit.Text, star.TypeDescription.Length > 0 ? star.TypeDescription : star.LuminosityClassDescription));
+                if (!star.IsBlackHole)
+                    facts.Add(new("Surface", star.SurfaceTemperatureC.ToString("#,##0") + " °C", Kit.Text));
+                facts.Add(new("Luminosity", StarText.Luminosity(star.Luminosity) + (star.Luminosity > 0 ? " Sun" : ""), Kit.Text));
+                if (star.HighEnergyLuminosity > 0)
+                    facts.Add(new(star.IsPulsar ? "Beams" : "X-rays", StarText.Luminosity(star.HighEnergyLuminosity) + " Sun", Kit.Text, star.IsPulsar
+                        ? "X-rays and radio from the two beams, averaged over a turn. A radio receiver hears them across the system."
+                        : "X-rays from the hot gas falling into the black hole."));
+                if (star.SpinPeriodS > 0)
+                    facts.Add(new("Spin", StarText.Spin(star.SpinPeriodS), Kit.Text));
+                if (star.PeakWavelengthNm > 0 && star.HasHabitableZone)
                     facts.Add(new("Best solar", star.PeakWavelengthNm.ToString("0") + " nm", Kit.Text,
                         "Peak emission wavelength. Tune solar panels near this for the best output."));
                 facts.Add(new("Age", Stringify.Quantity(star.AgeYears) + " years", Kit.Text));
