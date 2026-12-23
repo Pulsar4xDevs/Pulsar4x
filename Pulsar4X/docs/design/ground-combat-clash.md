@@ -12,7 +12,7 @@ on the components there. What a hit does comes from the [duel tables](ground-com
 |---|---|
 | `BattleTerrain` | 6 x 4 km in cells of 50 m: height, kind of ground, regolith depth, cover |
 | `GroundGroup` (mod data) | What moves: a rifle section of 10, a tank squad of 3, a gun, a column of 4 trucks |
-| `GroupState` | A group before and after a clash: members and their conditions, place, suppression, cohesion, digging, ammunition |
+| `GroupState` | A group before and after a clash: members and their conditions, place, suppression, morale and mood, digging, ammunition |
 | `ClashSetup` | The seed, the clash's number in the battle, terrain, air density, objective and two sides |
 | `ClashReport` | Both sides at the start and end, and every event between. The events applied to the start give the end |
 | `ClashLog` | The report as text |
@@ -31,11 +31,33 @@ does not alter a battle under way.
 4. **Movement.** All at once, a cell's length at a time.
 5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
    from the duel table for the side it met and its speed there.
-6. **Suppression, then cohesion.** Every round adds suppression, hit or miss. Suppressed at 35: half speed and half fire. Pinned at 70: no
-   movement and a quarter of the fire. It falls by 10 in a beat without incoming fire. Losses and being pinned cost cohesion. A group
-   withdraws below 30, an army when half of its groups with guns have.
+6. **Suppression, then morale.** Every round adds suppression, hit or miss. Suppressed at 35: half speed and half fire. Pinned at 70: no
+   movement and a quarter of the fire. It falls by 10 in a beat without incoming fire. Then morale, below.
 
 Digging in goes from level 0 to 3 while a group holds still, helps only in the 90° arc in front, and is lost by moving or turning.
+
+## Morale
+
+Each group has morale from 0 to 100, and a mood that follows from it:
+
+| Mood | When | What it does |
+|---|---|---|
+| Steady | 60 or more | |
+| Shaken | below 60 | does not go forward, fires three quarters |
+| Routing | below 30 | runs home, does not fire. Rallies to shaken at 45 |
+| Broken | below 5, or half of its members out | leaves the battle for good |
+
+What changes it in a beat:
+
+- **Losses.** 100 times the share of the group lost in the beat, plus 350 times the square of that share. So four men of ten cost 96 when
+  they go at once and 54 one by one. Someone hurt, or a vehicle that lost its gun or tracks, counts for 0.3.
+- **Down:** pinned 4, suppressed 1, all fire from the side 2, all fire from behind 4 (part of the fire, part of it), and 2 for each
+  neighbour within 300 m that runs, up to three.
+- **Up:** a steady neighbour 0.3, each dug-in level 0.2, being steady 0.2, a beat without fire 0.5. A routing group gets 6 a beat once
+  nobody has shot at it for two beats.
+
+An army withdraws when the average morale of the groups that came able to fight is below 30. Those that rout, are broken or have left
+count as 0. This replaces slice 2's fixed limit of half the groups.
 
 ## The same seed gives the same clash
 
@@ -49,18 +71,17 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 
 | Test | Target | Result |
 |---|---|---|
-| C1 flanking | objective taken at least 1.5 times as often as from in front | 72.0 % against 24.0 %: 3.0 times |
-| C2 pinning | without suppression that advantage at least halves | 17.5 % against 9.5 %: 1.84 times, 8 points instead of 48 |
-| C3 losses | under 15 % out in the median even fight | 14.0 % |
+| C1 flanking | objective taken at least 1.5 times as often as from in front | 75.5 % against 17.0 %: 4.4 times |
+| C2 pinning | without suppression that advantage at least halves | 3.5 % against 3.5 %: none left |
+| C3 losses | under 15 % out in the median even fight | 12.7 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | half in the first hour; from behind the same |
 | C5 time | 120 groups in under 50 ms | 24 ms |
 
 These are first values, set by trying them out. What was learnt on the way:
 
-- **Compare on more than 200 seeds when tuning.** One set of values passed C2 on seeds 1 to 200 and failed it on 800 others. The values
-  here give 76 against 24 %, and 19 against 10 % without suppression, on seeds 1001 to 1500.
-- **The army's limit is 0.5, not the plan's 0.4.** Of a side's 11 groups with guns, 5 are tanks and anti-tank guns, so at 0.4 an army
-  broke from those alone, before its infantry had fought, and C2 failed.
+- **Compare on more than 200 seeds when tuning.** One set of slice 2's values passed C2 on seeds 1 to 200 and failed it on 800 others.
+- **With morale, an attack without suppression hardly ever succeeds.** The defenders are never pinned, so they never run. C2 therefore
+  compares how many attacks more succeed, and how many times as often only when at least 5 % of the frontal ones do.
 - **C3 is close to its limit.** A change that makes fire deadlier will probably break it.
 - **C4 is about fire from in front.** Two lines 800 m wide and 400 m apart fire aslant at each other, past the edge of the dug-in arc, and
   digging in then helps little. The test uses lines within each other's arc, and no trucks, which leave their holes to bring ammunition.

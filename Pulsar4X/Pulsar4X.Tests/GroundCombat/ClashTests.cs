@@ -53,7 +53,9 @@ public class ClashTests
         Assert.That(frontal, Is.GreaterThan(0.05), "a frontal attack is not hopeless");
         Assert.That(flank, Is.GreaterThanOrEqualTo(1.5 * frontal), "C1");
         Assert.That(flankWithout - frontalWithout, Is.LessThanOrEqualTo((flank - frontal) / 2), "C2, attacks more that succeed");
-        Assert.That(flankWithout / frontalWithout - 1, Is.LessThanOrEqualTo((flank / frontal - 1) / 2), "C2, how many times as often");
+        // How many times as often says nothing when a handful of the 200 succeed.
+        if (frontalWithout >= 0.05)
+            Assert.That(flankWithout / frontalWithout - 1, Is.LessThanOrEqualTo((flank / frontal - 1) / 2), "C2, how many times as often");
     }
 
     [Test]
@@ -71,7 +73,7 @@ public class ClashTests
     /// everyone is in everyone's front arc (with them, much of the fire is aslant and comes in past the edge of what was dug), and without
     /// the trucks, which leave what they dug to bring ammunition and here have no hill to do it behind.
     /// </summary>
-    static ClashSetup FiringLine(ClashTestField field, int seed, double dugIn, bool fromBehind)
+    internal static ClashSetup FiringLine(ClashTestField field, int seed, double dugIn, bool fromBehind)
     {
         List<GroupState> Middle(List<GroupState> force) => force.Where(g => Math.Abs(g.PositionM.Y - 2000) < 400 && g.GroupDesignId != "supply-column").ToList();
         var terrain = field.Terrain(seed);
@@ -191,7 +193,7 @@ public class ClashTests
                         groups[x.GroupId] = groups[x.GroupId] with { PositionM = x.ToM, FacingDeg = x.FacingDeg };
                         break;
                     case GroupActed x: groups[x.GroupId] = groups[x.GroupId] with { Action = x.Action }; break;
-                    case GroupPressed x: groups[x.GroupId] = groups[x.GroupId] with { Suppression = x.Suppression, Cohesion = x.Cohesion, DugIn = x.DugIn }; break;
+                    case GroupPressed x: groups[x.GroupId] = groups[x.GroupId] with { Suppression = x.Suppression, Morale = x.Morale, DugIn = x.DugIn, Mood = x.Mood }; break;
                     case GroupWithdrew x: groups[x.GroupId] = groups[x.GroupId] with { Withdrawn = true }; break;
                     case GroupFired x: ammo[x.GroupId][x.RoundId] -= x.Rounds; break;
                     case GroupResupplied x: ammo[x.GroupId][x.RoundId] += x.Rounds; break;

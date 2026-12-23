@@ -16,7 +16,7 @@ public static class ClashLog
         var names = report.Sides.SelectMany(s => s.Start.Select(g => (g.Id, Name: $"{s.Name} {data.GroundGroups[g.GroupDesignId].Name} {g.Id}"))).ToDictionary(g => g.Id, g => g.Name);
         string Round(string id) => data.GroundRounds[id].Name;
         var actions = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => g.Action);
-        var minds = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => (g.Suppression, Level: (int)g.DugIn));
+        var minds = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => (g.Suppression, Level: (int)g.DugIn, g.Mood));
         var rules = data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!;
         string State(double suppression) => suppression >= rules.PinnedAt ? "is pinned" : suppression >= rules.SuppressedAt ? "is suppressed" : "is steady again";
 
@@ -42,6 +42,7 @@ public static class ClashLog
                             GroupAction.DigIn => "holds and digs in.",
                             GroupAction.Withdraw => "falls back.",
                             GroupAction.Resupply => "brings up supplies.",
+                            GroupAction.Rout => "runs.",
                             _ => actions[x.GroupId] is GroupAction.Advance or GroupAction.Flank ? "stops." : "holds.",
                         });
                         actions[x.GroupId] = x.Action;
@@ -57,12 +58,20 @@ public static class ClashLog
                             + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(hits[(x.GroupId, x.TargetId, x.RoundId)], data)})."));
                         break;
                     case GroupPressed x:
-                        var (suppression, level) = minds[x.GroupId];
+                        var (suppression, level, mood) = minds[x.GroupId];
                         if (State(suppression) != State(x.Suppression))
                             lines.Add($"{names[x.GroupId]} {State(x.Suppression)}.");
                         if ((int)(x.DugIn + 1e-6) is var now && now > level)
                             lines.Add($"{names[x.GroupId]} is dug in, level {now}.");
-                        minds[x.GroupId] = (x.Suppression, now);
+                        if (x.Mood != mood)
+                            lines.Add($"{names[x.GroupId]} " + x.Mood switch
+                            {
+                                GroupMood.Steady => "has steadied.",
+                                GroupMood.Shaken => mood == GroupMood.Routing ? "rallies." : "is shaken.",
+                                GroupMood.Routing => "ROUTS.",
+                                _ => "is broken.",
+                            });
+                        minds[x.GroupId] = (x.Suppression, now, x.Mood);
                         break;
                     case GroupResupplied x:
                         lines.Add($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {names[x.FromGroupId]}.");
@@ -96,7 +105,7 @@ public static class ClashLog
         {
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; cohesion {g.Cohesion:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => $"{a.Value} x {(a.Key == ClashRunner.Supplies ? "kg supplies" : Round(a.Key))}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => $"{a.Value} x {(a.Key == ClashRunner.Supplies ? "kg supplies" : Round(a.Key))}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
         }
         return text.ToString();
     }

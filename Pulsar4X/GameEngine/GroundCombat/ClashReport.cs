@@ -29,7 +29,7 @@ public sealed record GroupFired(int Beat, int GroupId, int TargetId, string Roun
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group's state of mind and its digging after the beat, given only when one changed.</summary>
-public sealed record GroupPressed(int Beat, int GroupId, double Suppression, double Cohesion, double DugIn) : GroupEvent(Beat, GroupId);
+public sealed record GroupPressed(int Beat, int GroupId, double Suppression, double Morale, double DugIn, GroupMood Mood) : GroupEvent(Beat, GroupId);
 
 public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, string RoundId, int Rounds) : GroupEvent(Beat, GroupId);
 

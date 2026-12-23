@@ -16,6 +16,20 @@ public enum GroupAction
     Withdraw,
     /// <summary>A truck on its way to a group that is short of ammunition, or handing it over.</summary>
     Resupply,
+    /// <summary>Running from the fight, back turned, not firing.</summary>
+    Rout,
+}
+
+/// <summary>The state a group's morale has brought it to.</summary>
+public enum GroupMood
+{
+    Steady,
+    /// <summary>Fires less, and does not go forward.</summary>
+    Shaken,
+    /// <summary>Runs. It can rally when nobody has shot at it for some beats.</summary>
+    Routing,
+    /// <summary>Shattered: it never comes back to this battle.</summary>
+    Broken,
 }
 
 /// <summary>How many members of one design are in one condition.</summary>
@@ -24,11 +38,14 @@ public readonly record struct GroupMembers(string DesignId, GroundCondition Cond
 /// <summary>A group between clashes, and at the start and end of one.</summary>
 /// <param name="Id">Its number in the battle, the same in every clash. Never an entity id: random draws are keyed by it.</param>
 /// <param name="FacingDeg">0 is +X (east), 90 is +Y (north). A dug-in group is dug in towards it.</param>
+/// <param name="Morale">Will to fight, 0 to 100. It carries over from clash to clash.</param>
 /// <param name="DugIn">Level 0 to 3; the part after the point is work on the next level.</param>
 /// <param name="Ammo">Rounds left, by round id.</param>
 /// <param name="Withdrawn">It has given up the fight: on its way off the field, or gone from it.</param>
+/// <param name="Mood">What its morale has made of it. Not the morale alone: a routing group needs more to rally than it had when it ran.</param>
 public sealed record GroupState(int Id, string GroupDesignId, int CompanyId, Vec2d PositionM, double FacingDeg, IReadOnlyList<GroupMembers> Members,
-    double Suppression, double Cohesion, double DugIn, IReadOnlyDictionary<string, int> Ammo, GroupAction Action, bool Withdrawn = false)
+    double Suppression, double Morale, double DugIn, IReadOnlyDictionary<string, int> Ammo, GroupAction Action, bool Withdrawn = false,
+    GroupMood Mood = GroupMood.Steady)
 {
     /// <summary>A fresh group at full strength with all its ammunition.</summary>
     public static GroupState Fresh(int id, GroundGroupBlueprint group, int companyId, Vec2d at, double facingDeg, double dugIn, ClashRunner runner)

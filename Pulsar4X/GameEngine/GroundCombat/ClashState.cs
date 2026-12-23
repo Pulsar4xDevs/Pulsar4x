@@ -33,14 +33,17 @@ internal sealed class ClashState
         public int EntersAt;
 
         public Vec2d At, Facing;
-        public double Suppression, Cohesion, DugIn;
+        public double Suppression, Morale, DugIn;
+        public GroupMood Mood;
+        /// <summary>Beats since somebody last shot at it.</summary>
+        public int QuietBeats = 1000;
         public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
         public GroupAction Action;
         public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
         // As the events so far tell it.
         public (Vec2d At, Vec2d Facing) ToldPlace;
         public GroupAction ToldAction;
-        public (double Suppression, double Cohesion, double DugIn) ToldMind;
+        public (double Suppression, double Morale, double DugIn, GroupMood Mood) ToldMind;
 
         public Vec2d[] Route = Array.Empty<Vec2d>();
         public int Leg;
@@ -55,6 +58,8 @@ internal sealed class ClashState
         /// <summary>Whole levels, with room for the rounding of the parts that add up to one.</summary>
         public int DugInLevel => (int)(DugIn + 1e-6);
         public bool InFight => OnMap && !Withdrawn;
+        /// <summary>In the fight and not running from it.</summary>
+        public bool Holds => InFight && Mood < GroupMood.Routing;
         public Vec2d Goal => Route[Leg];
     }
 
@@ -67,6 +72,8 @@ internal sealed class ClashState
     readonly float[,] _shown;
     readonly List<ClashEvent> _events = new();
     readonly Vec2d?[] _calledFor = new Vec2d?[2];
+    /// <summary>By side, the groups with guns that came to this clash able to fight. The army's morale is theirs.</summary>
+    readonly List<Group>[] _fighting = new List<Group>[2];
     readonly int?[] _objectiveBeat = new int?[2], _withdrewBeat = new int?[2];
     readonly ClashRunner.Duel?[,] _duels;
     readonly double[] _chances;
@@ -100,15 +107,15 @@ internal sealed class ClashState
                 Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
                 Pieces = pieces.Select(p => p.Piece).ToArray(), Conditions = pieces.Select(p => p.Condition).ToArray(),
                 EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id),
-                At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Cohesion = g.State.Cohesion,
-                DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
+                At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
+                Mood = g.State.Mood, DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
             };
             foreach (var (round, count) in g.State.Ammo)
                 group.Ammo[round] = count;
             CountMembers(group);
             group.ToldPlace = (group.At, group.Facing);
             group.ToldAction = group.Action;
-            group.ToldMind = (group.Suppression, group.Cohesion, group.DugIn);
+            group.ToldMind = (group.Suppression, group.Morale, group.DugIn, group.Mood);
             return group;
         }).ToArray();
         for (int i = 1; i < _groups.Length; i++)
@@ -210,6 +217,8 @@ internal sealed class ClashState
     {
         foreach (var g in _groups)
             g.OnMap = g.EntersAt <= 0 && !g.Withdrawn && g.Alive.Count > 0;
+        for (int side = 0; side < 2; side++)
+            _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && !g.Withdrawn && g.Alive.Count > 0).ToList();
         Look(everyone: true);
 
         ulong clash = ClashSeed;
@@ -250,7 +259,7 @@ internal sealed class ClashState
         PositionM = g.At, FacingDeg = Degrees(g.Facing),
         Members = g.Pieces.Zip(g.Conditions).GroupBy(m => (m.First.Id, m.Second)).OrderBy(m => m.Key.Id, StringComparer.Ordinal).ThenBy(m => m.Key.Second)
             .Select(m => new GroupMembers(m.Key.Id, m.Key.Second, m.Count())).ToList(),
-        Suppression = g.Suppression, Cohesion = g.Cohesion, DugIn = g.DugIn, Ammo = g.Ammo, Action = g.Action, Withdrawn = g.Withdrawn,
+        Suppression = g.Suppression, Morale = g.Morale, Mood = g.Mood, DugIn = g.DugIn, Ammo = g.Ammo, Action = g.Action, Withdrawn = g.Withdrawn,
     };
 
     // ----- 1. arrivals and strikes -----
@@ -284,6 +293,12 @@ internal sealed class ClashState
         {
             // Pinned groups cannot get away until fire on those who pin them lets them up.
             Act(g, GroupAction.Withdraw, Pinned(g) ? null : g.Goal);
+            return;
+        }
+        if (g.Mood == GroupMood.Routing)
+        {
+            // Once it is out of the fire it stops, and may pull itself together.
+            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : _setup.Sides[g.Side].HomeM);
             return;
         }
         if (Pinned(g))
@@ -321,7 +336,7 @@ internal sealed class ClashState
         {
             double left = Remaining(g);
             bool there = g.Leg == g.Route.Length - 1 && (g.Task == Task.Pin ? left < 50 || inSight <= PinFrom(g) : left < _rules.ObjectiveRadiusM / 2);
-            bool wait = Suppressed(g) || left < MeanRemaining(g) - _rules.WaitForOthersM || (inSight <= _rules.ContactM && (_beat + g.Index) % 2 == 1);
+            bool wait = Suppressed(g) || g.Mood == GroupMood.Shaken || left < MeanRemaining(g) - _rules.WaitForOthersM || (inSight <= _rules.ContactM && (_beat + g.Index) % 2 == 1);
             if (!there)
             {
                 action = wait ? GroupAction.Hold : g.Task == Task.Flank && g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance;
@@ -360,7 +375,7 @@ internal sealed class ClashState
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o.Side == g.Side && o.InFight && o.Task == Task.Hold)
+            if (o.Side == g.Side && o.Holds && o.Task == Task.Hold)
             {
                 sum += (found.At - o.At).Length;
                 count++;
@@ -388,7 +403,7 @@ internal sealed class ClashState
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o != g && o.Side == g.Side && o.Task == g.Task && o.InFight && !Pinned(o))
+            if (o != g && o.Side == g.Side && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o))
             {
                 sum += Remaining(o);
                 count++;
@@ -404,7 +419,7 @@ internal sealed class ClashState
         Group? found = null;
         double least = _rules.ResupplyBelow;
         foreach (var g in _groups)
-            if (g.Side == truck.Side && g.InFight && g.Guns.Count > 0)
+            if (g.Side == truck.Side && g.Holds && g.Guns.Count > 0)
                 foreach (var gun in g.Guns)
                 {
                     double share = (double)g.Ammo.GetValueOrDefault(gun.Round!.UniqueID) / Room(g, gun);
@@ -494,12 +509,12 @@ internal sealed class ClashState
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
     Vec2d? InTheWay(Group g)
     {
-        if (g.Withdrawn || g.Task == Task.Supply)
+        if (!g.Holds || g.Task == Task.Supply)
             return null;
         double nearest = _rules.StandOffM;
         Vec2d? found = null;
         foreach (var e in _groups)
-            if (e.Side != g.Side && e.InFight && !Pinned(e) && (e.At - g.At).Length is var distance && distance < nearest
+            if (e.Side != g.Side && e.Holds && !Pinned(e) && (e.At - g.At).Length is var distance && distance < nearest
                 && _terrain.Shown(g.At, g.Looks.TallM, e.At, e.Looks.TallM).OfB > 0)
                 (nearest, found) = (distance, e.At);
         return found;
@@ -525,7 +540,7 @@ internal sealed class ClashState
         }
         (g.Facing, g.At, g.Moved, g.DugIn) = (Towards(g.At, goal), to, true, 0);
         g.ToGoM = step < left ? g.ToGoM - step : 0;
-        if (g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
+        if (g.Action != GroupAction.Rout && g.Leg < g.Route.Length - 1 && (g.Goal - to).Length < _terrain.CellM)
             g.GoTo = g.Route[++g.Leg];
     }
 
@@ -568,9 +583,10 @@ internal sealed class ClashState
         g.Shots.Clear();
         g.Hits.Clear();
         // On the march round the flank a group that has not been found keeps quiet.
-        if (!g.InFight || (g.Action == GroupAction.Flank && !g.Spotted))
+        if (!g.Holds || (g.Action == GroupAction.Flank && !g.Spotted))
             return;
-        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1);
+        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
+            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
         foreach (var piece in g.Guns)
         {
             var (round, gun) = (piece.Round!, piece.Gun!);
@@ -674,7 +690,7 @@ internal sealed class ClashState
         return hits;
     }
 
-    // ----- 6. suppression, then cohesion, and who gives up -----
+    // ----- 6. suppression, then morale, and who gives up -----
 
     /// <summary>Applies the beat's fire together, in order of group id.</summary>
     void Settle()
@@ -682,6 +698,9 @@ internal sealed class ClashState
         var incoming = new double[_groups.Length];
         var lost = new double[_groups.Length];
         var hit = new bool[_groups.Length];
+        // The suppression that came in from a group's side, and from behind it.
+        var flanking = new double[_groups.Length];
+        var fromBehind = new double[_groups.Length];
         foreach (var g in _groups)
         {
             g.Fired = g.Shots.Count > 0;
@@ -691,6 +710,10 @@ internal sealed class ClashState
                 int target = Array.FindIndex(_groups, e => e.Start.Id == shot.TargetId);
                 incoming[target] += shot.Suppression;
                 hit[target] = true;
+                if (shot.Aspect == GroundAspect.Side)
+                    flanking[target] += shot.Suppression;
+                else if (shot.Aspect == GroundAspect.Rear)
+                    fromBehind[target] += shot.Suppression;
             }
             foreach (var (target, member, round, effect) in g.Hits)
             {
@@ -706,20 +729,38 @@ internal sealed class ClashState
             }
         }
 
+        // Neighbours are read as they were before any of them changes.
+        var neighbours = _groups.Select(g => g.OnMap ? MoraleOfNeighbours(g) : 0).ToArray();
         foreach (var g in _groups)
         {
             if (!g.OnMap)
                 continue;
+            g.QuietBeats = hit[g.Index] ? 0 : g.QuietBeats + 1;
             g.Suppression = hit[g.Index] ? Math.Min(100, g.Suppression + incoming[g.Index]) : Math.Max(0, g.Suppression - _rules.SuppressionFallPerQuietBeat);
-            g.Cohesion = Math.Clamp(g.Cohesion - _rules.CohesionPerLoss * lost[g.Index] / g.Pieces.Length
-                - (Pinned(g) ? _rules.CohesionPerPinnedBeat : Suppressed(g) ? _rules.CohesionPerSuppressedBeat : hit[g.Index] ? 0 : -_rules.CohesionPerQuietBeat), 0, 100);
+
+            double morale = neighbours[g.Index] + _rules.MoralePerDugInLevel * g.DugInLevel - MoraleOfLosses(lost[g.Index] / g.Pieces.Length, _rules);
+            if (incoming[g.Index] > 0)
+                morale -= (_rules.MoralePerFlankedBeat * flanking[g.Index] + _rules.MoralePerRearBeat * fromBehind[g.Index]) / incoming[g.Index];
+            if (Pinned(g))
+                morale -= _rules.MoralePerPinnedBeat;
+            else if (Suppressed(g))
+                morale -= _rules.MoralePerSuppressedBeat;
+            else if (g.Mood == GroupMood.Routing)
+                morale += g.QuietBeats >= _rules.RallyQuietBeats ? _rules.MoralePerRallyBeat : 0;
+            else if (!hit[g.Index])
+                morale += _rules.MoralePerQuietBeat;
+            if (g.Mood == GroupMood.Steady)
+                morale += _rules.MoralePerSteadyBeat;
+            g.Morale = Math.Clamp(g.Morale + morale, 0, 100);
+
             if (g.Action == GroupAction.DigIn && !Suppressed(g))
                 g.DugIn = Math.Min(3, g.DugIn + 1 / _rules.DigBeatsPerLevel * (_terrain.RegolithM[_terrain.CellAt(g.At)] < _rules.DigDepthM ? 0.5 : 1));
             if (lost[g.Index] > 0)
                 CountMembers(g);
-            if ((g.Suppression, g.Cohesion, g.DugIn) != g.ToldMind)
-                _events.Add(new GroupPressed(_beat, g.Start.Id, g.Suppression, g.Cohesion, g.DugIn));
-            g.ToldMind = (g.Suppression, g.Cohesion, g.DugIn);
+            g.Mood = MoodOf(g);
+            if ((g.Suppression, g.Morale, g.DugIn, g.Mood) != g.ToldMind)
+                _events.Add(new GroupPressed(_beat, g.Start.Id, g.Suppression, g.Morale, g.DugIn, g.Mood));
+            g.ToldMind = (g.Suppression, g.Morale, g.DugIn, g.Mood);
 
             if (g.Alive.Count == 0)
             {
@@ -735,21 +776,28 @@ internal sealed class ClashState
                     _events.Add(new GroupLeft(_beat, g.Start.Id));
                 }
             }
-            else if (g.Cohesion < _rules.WithdrawBelowCohesion)
-                GiveUp(g, "it has had enough");
+            else if (g.Mood == GroupMood.Broken)
+                GiveUp(g, "it is broken");
+            else if (g.Mood == GroupMood.Routing && (g.At - _setup.Sides[g.Side].HomeM).Length < _terrain.CellM)
+            {
+                GiveUp(g, "it has run from the field");
+                g.OnMap = false;
+                _events.Add(new GroupLeft(_beat, g.Start.Id));
+            }
             else if (g.Task != Task.Supply && !CanFight(g))
                 GiveUp(g, "it has no weapon left");
         }
 
         for (int side = 0; side < 2; side++)
         {
-            var groups = _groups.Where(g => g.Side == side).ToList();
-            int fighting = groups.Count(g => g.Task != Task.Supply);
-            if (_withdrewBeat[side] == null && fighting > 0 && groups.Count(g => g.Withdrawn && g.Task != Task.Supply) >= _rules.ArmyWithdrawsAtShare * fighting)
+            // Those who run, are broken or are gone count for nothing, and those who still stand for the morale they have.
+            var fighting = _fighting[side];
+            if (_withdrewBeat[side] == null && fighting.Count > 0
+                && fighting.Sum(g => g.Withdrawn || g.Mood >= GroupMood.Routing ? 0 : g.Morale) < _rules.ArmyWithdrawsBelowMorale * fighting.Count)
             {
                 _withdrewBeat[side] = _beat;
                 _events.Add(new ArmyWithdrew(_beat, side));
-                foreach (var g in groups.Where(g => !g.Withdrawn))
+                foreach (var g in _groups.Where(g => g.Side == side && !g.Withdrawn))
                     GiveUp(g, "the army withdraws");
             }
         }
@@ -757,13 +805,45 @@ internal sealed class ClashState
         {
             if (_objectiveBeat[side] != null || _setup.Sides[side].Plan == ClashPlan.Hold)
                 continue;
-            bool CanHold(Group g) => g.InFight && !Pinned(g) && g.Task != Task.Supply && (g.At - _setup.ObjectiveM).Length <= _rules.ObjectiveRadiusM;
+            bool CanHold(Group g) => g.Holds && !Pinned(g) && g.Task != Task.Supply && (g.At - _setup.ObjectiveM).Length <= _rules.ObjectiveRadiusM;
             var taker = _groups.FirstOrDefault(g => g.Side == side && CanHold(g));
             if (taker == null || _groups.Any(g => g.Side != side && CanHold(g)))
                 continue;
             _objectiveBeat[side] = _beat;
             _events.Add(new ObjectiveTaken(_beat, side, taker.Start.Id));
         }
+    }
+
+    /// <summary>
+    /// Morale that losing <paramref name="share"/> of the group in one beat costs. It counts with its square as well: three men gone at
+    /// once shake a section far more than one now and two later.
+    /// </summary>
+    internal static double MoraleOfLosses(double share, GroundClashRulesBlueprint rules) => rules.MoralePerLoss * share + rules.MoraleShock * share * share;
+
+    /// <summary>What a group's friends nearby do to its morale in a beat: those who run pull at it, one who stands firm steadies it.</summary>
+    double MoraleOfNeighbours(Group g)
+    {
+        int running = 0;
+        bool supported = false;
+        foreach (var o in _groups)
+            if (o != g && o.Side == g.Side && o.OnMap && o.Task != Task.Supply && (o.At - g.At).Length <= _rules.NeighbourM)
+            {
+                if (o.Mood >= GroupMood.Routing)
+                    running++;
+                else if (o.Holds && o.Mood == GroupMood.Steady && !Pinned(o))
+                    supported = true;
+            }
+        return (supported ? _rules.MoralePerSupportedBeat : 0) - _rules.MoralePerRoutingNeighbour * Math.Min(running, _rules.MostRoutingNeighbours);
+    }
+
+    /// <summary>The state its morale and losses bring a group to. Running, it needs more to rally than it had when it ran.</summary>
+    GroupMood MoodOf(Group g)
+    {
+        if (g.Mood == GroupMood.Broken || g.Morale < _rules.BreaksBelow || g.Pieces.Length - g.Alive.Count >= _rules.ShatteredAtLossShare * g.Pieces.Length)
+            return GroupMood.Broken;
+        if (g.Morale < _rules.RoutsBelow || (g.Mood == GroupMood.Routing && g.Morale < _rules.RalliesAt))
+            return GroupMood.Routing;
+        return g.Morale < _rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
     }
 
     /// <summary>The group goes home, back the way it came.</summary>

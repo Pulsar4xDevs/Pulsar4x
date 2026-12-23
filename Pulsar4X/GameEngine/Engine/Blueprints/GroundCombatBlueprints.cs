@@ -185,10 +185,6 @@ namespace Pulsar4X.Blueprints
         // ----- time and ending -----
         public int Beats { get; set; }
         public double BeatMinutes { get; set; }
-        /// <summary>A group with less cohesion than this withdraws.</summary>
-        public double WithdrawBelowCohesion { get; set; }
-        /// <summary>An army withdraws when this share of its groups with guns have withdrawn or are lost. Supply columns do not count.</summary>
-        public double ArmyWithdrawsAtShare { get; set; }
         /// <summary>An attacker has the objective with a group within this distance of it that can fight, and no defender there who can.</summary>
         public double ObjectiveRadiusM { get; set; }
 
@@ -206,14 +202,54 @@ namespace Pulsar4X.Blueprints
         /// <summary>For groups of vehicles, against 1 for people.</summary>
         public double VehicleSuppressionShare { get; set; }
 
-        // ----- cohesion, 0 to 100 -----
-        /// <summary>Cohesion lost when the whole group is lost; part of the group, part of this.</summary>
-        public double CohesionPerLoss { get; set; }
+        // ----- morale, 0 to 100 -----
+        /// <summary>A group with less morale than this is shaken: it fires less and does not go forward.</summary>
+        public double ShakenBelow { get; set; }
+        public double ShakenFireShare { get; set; }
+        /// <summary>With less than this it routs: it runs home and does not fire.</summary>
+        public double RoutsBelow { get; set; }
+        /// <summary>A routing group that has this much again stops running and is only shaken.</summary>
+        public double RalliesAt { get; set; }
+        /// <summary>It gets morale back only after this many beats without anybody shooting at it.</summary>
+        public int RallyQuietBeats { get; set; }
+        public double MoralePerRallyBeat { get; set; }
+        /// <summary>With less than this it is broken for good, and leaves the field.</summary>
+        public double BreaksBelow { get; set; }
+        /// <summary>And so it is when this share of its members are out, whatever its morale.</summary>
+        public double ShatteredAtLossShare { get; set; }
+        /// <summary>
+        /// An army withdraws when the average morale of its groups with guns is less than this. Those that rout, are broken or have left
+        /// count as 0. Counted are the groups that came to the clash able to fight.
+        /// </summary>
+        public double ArmyWithdrawsBelowMorale { get; set; }
+        /// <summary>Morale lost when the whole group is lost; part of the group, part of this.</summary>
+        public double MoralePerLoss { get; set; }
+        /// <summary>
+        /// The shock of losses that come at once: this times the square of the share of the group lost in one beat, on top of
+        /// <see cref="MoralePerLoss"/>. The same losses spread over many beats cost far less.
+        /// </summary>
+        public double MoraleShock { get; set; }
         /// <summary>What a member counts for who was wounded, or lost a weapon or the power to move, against 1 for one who is out.</summary>
         public double HurtLossShare { get; set; }
-        public double CohesionPerPinnedBeat { get; set; }
-        public double CohesionPerSuppressedBeat { get; set; }
-        public double CohesionPerQuietBeat { get; set; }
+        public double MoralePerPinnedBeat { get; set; }
+        public double MoralePerSuppressedBeat { get; set; }
+        /// <summary>Lost in a beat when all the fire on it comes from the side; part of the fire, part of this.</summary>
+        public double MoralePerFlankedBeat { get; set; }
+        /// <summary>And from behind.</summary>
+        public double MoralePerRearBeat { get; set; }
+        /// <summary>Lost in a beat for each group of its side near it that is running.</summary>
+        public double MoralePerRoutingNeighbour { get; set; }
+        public int MostRoutingNeighbours { get; set; }
+        /// <summary>How near another group is a neighbour.</summary>
+        public double NeighbourM { get; set; }
+        /// <summary>Gained in a beat with a steady neighbour that is not pinned.</summary>
+        public double MoralePerSupportedBeat { get; set; }
+        /// <summary>Gained in a beat for each level it is dug in.</summary>
+        public double MoralePerDugInLevel { get; set; }
+        /// <summary>Gained in a beat by a steady group.</summary>
+        public double MoralePerSteadyBeat { get; set; }
+        /// <summary>Gained in a beat in which nobody shoots at it.</summary>
+        public double MoralePerQuietBeat { get; set; }
 
         // ----- movement -----
         public double PersonSpeedMs { get; set; }
