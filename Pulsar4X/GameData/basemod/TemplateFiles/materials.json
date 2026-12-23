@@ -903,5 +903,48 @@
       "WealthCost": 0,
       "OutputAmount": 100
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "zero-g-alloy",
+      "Name": "Zero-G Alloy",
+      "Description": "Titanium with tungsten held in suspension, which only stays mixed without weight: 85 kg of titanium and 20 kg of tungsten make 100 kg. Stronger than titanium for its mass; used for armour. Only a Zero-G Module makes it.",
+      "PartMatUniqueID": "zero-g-alloy",
+      "VolumePerUnit": 0.000192678,
+      "ResourceCosts": {
+        "titanium": 85,
+        "tungsten": 20
+      },
+      "IndustryPointCosts": 200,
+      "EnergyCost": 2000,
+      "IndustryTypeID": "zero-g",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "zero-g-crystal",
+      "Name": "Zero-G Crystal",
+      "Description": "Large flawless semiconductor and optical crystals, grown without convection or the weight of the melt: 100 kg of silicon and 5 kg of rare earths make 100 kg. Only a Zero-G Module makes it.",
+      "VolumePerUnit": 0.00042,
+      "ResourceCosts": {
+        "silicon": 100,
+        "rare-earth-elements": 5
+      },
+      "IndustryPointCosts": 400,
+      "EnergyCost": 4000,
+      "IndustryTypeID": "zero-g",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
   }
 ]

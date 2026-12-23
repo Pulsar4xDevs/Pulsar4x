@@ -58,6 +58,7 @@ namespace Pulsar4X.Industry
                 IndustryTypeRates = IndustryPoints,
                 Name = componentInstance.Name,
                 Sector = componentInstance.Design.TryGetAttribute<SectorAtb>(out var sector) ? sector.Sector : null,
+                Orbital = componentInstance.Design.HasAttribute<OrbitalAtb>(),
             };
 
             if (!parentEntity.TryGetDataBlob<IndustryAbilityDB>(out var db))

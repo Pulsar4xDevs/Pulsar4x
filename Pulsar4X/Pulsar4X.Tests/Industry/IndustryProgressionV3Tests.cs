@@ -13,8 +13,10 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Names;
+using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Tests;
@@ -316,5 +318,90 @@ public class IndustryProgressionV3Tests
         Assert.That(Sectors.SectorOf(info.ComponentDesigns["default-design-Cockpit"]), Is.Null);
         Assert.That(Sectors.SectorOf(Design("default-design-missile-srb")), Is.EqualTo(Sectors.Munitions));
         Assert.That(Sectors.SectorOf(Recipe("consumer-goods")), Is.Null);
+    }
+
+    // ---- chunk 3: orbit ----
+
+    [TestCase("zero-g-alloy")]
+    [TestCase("zero-g-crystal")]
+    public void AZeroGGood_ConservesMass_AndOnlyAZeroGModuleMakesIt(string id)
+    {
+        ANewRecipe_NeverMakesMassFromNothing(id);
+        var earth = PlayerOn("Earth");
+        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        Assert.That(IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID), Is.Null, "no line on the ground");
+        earth.AddComponent(Design("default-design-zero-g-module"));
+        var line = industry.ProductionLines[IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID)!];
+        Assert.That(line.Orbital);
+        Assert.That(line.IndustryTypeRates["zero-g"], Is.EqualTo(100));
+    }
+
+    [Test]
+    public void AnOrbitalFacility_NeedsASpaceport_AndNoLocalBulk()
+    {
+        var bare = Colonies().First(c => !c.HasDataBlob<LaunchComplexDB>());
+        var earth = PlayerOn("Earth");
+        foreach (var id in new[] { "default-design-zero-g-module", "default-design-orbital-drydock" })
+        {
+            var design = Design(id);
+            Assert.That(GeoSurveyLevels.InstallRefusal(design, earth), Is.Null, id);
+            Assert.That(GeoSurveyLevels.InstallRefusal(design, bare), Is.EqualTo(OrbitalAtb.NeedsSpaceport), id);
+            Assert.That(design.ResourceCosts.Keys, Is.SubsetOf(Parts), "it is lifted, so it is all parts");
+        }
+    }
+
+    [Test]
+    public void AGroundSlipStopsAt250Tonnes_AndADrydockGoesPastIt()
+    {
+        var info = _player.GetDataBlob<FactionInfoDB>();
+        info.Data.Unlock("orbital-drydock");
+        for (int i = 0; i < 60; i++)
+            info.Data.IncrementTechLevel("tech-shipyard-slip-max-size");
+        double Slip(string template)
+        {
+            var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, _player.GetDataBlob<FactionTechDB>());
+            var slip = designer.ComponentDesignProperties["Slip Size"];
+            slip.SetMax();
+            return slip.MaxValue;
+        }
+        Assert.That(Slip("shipyard"), Is.EqualTo(250_000));
+        Assert.That(Slip("orbital-drydock"), Is.GreaterThan(1_000_000));
+    }
+
+    [Test]
+    public void AHullInADrydock_LeavesWithNoFreePad_AndBurnsItsLaunchFuel()
+    {
+        var earth = PlayerOn("Earth");
+        var info = Info(earth);
+        earth.AddComponent(Design("default-design-orbital-drydock"));
+        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var dock = industry.ProductionLines.Values.Single(l => l.Orbital);
+        Assert.That(dock.MaxVolume, Is.EqualTo(340_000));
+        var launch = earth.GetDataBlob<LaunchComplexDB>();
+        foreach (var pad in launch.Pads.Values)
+            pad.MaxTonnage = 1; // nothing fits a pad any more
+        var ship = info.ShipDesigns["default-ship-design-freighter"];
+        dock.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = ship.UniqueID, Name = "Heavy", Mass = ship.MassPerUnit });
+        Assert.That(LaunchComplexProcessor.HoldReason(earth, ship.MassPerUnit), Is.EqualTo(LaunchComplexProcessor.OverTonnage), "a ground slip could not launch it");
+        Assert.That(LaunchComplexProcessor.HoldReason(earth, ship.MassPerUnit, orbital: true), Is.Empty);
+
+        double Fuel() => launch.Pads.Values.Select(p => p.LaunchFuel).Distinct().Sum(id => earth.GetDataBlob<CargoStorageDB>().GetMassStored(Good(earth, id), false));
+        double before = Fuel();
+        new LaunchComplexProcessor().ProcessEntity(earth, 86400);
+        Assert.That(dock.Hulls, Is.Empty);
+        Assert.That(Fuel(), Is.LessThan(before));
+        Assert.That(earth.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>().Any(s => s.GetDataBlob<NameDB>().DefaultName == "Heavy" || s.GetName(_player.Id) == "Heavy"));
+    }
+
+    [Test]
+    public void ZeroGArmour_IsStrongerThanTitanium_ForItsMass()
+    {
+        var mats = _game.StartingGameData.ParticleMaterials;
+        var armour = _game.StartingGameData.Armor["zero-g-armor"];
+        Assert.That(armour.ResourceID, Is.EqualTo("zero-g-alloy"));
+        var alloy = mats["zero-g-alloy"];
+        var titanium = mats["titanium"];
+        Assert.That(alloy.YieldStrength / alloy.Density, Is.GreaterThan(titanium.YieldStrength / titanium.Density));
+        Assert.That(1 / Recipe("zero-g-alloy").VolumePerUnit, Is.EqualTo(alloy.Density).Within(1), "the good's density is its material's");
     }
 }

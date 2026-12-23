@@ -194,8 +194,8 @@ namespace Pulsar4X.Factions
 
         public string GetName(string id)
         {
-            if(LockedArmor.ContainsKey(id)) return CargoGoods[LockedArmor[id].ResourceID].Name;
-            if(Armor.ContainsKey(id)) return CargoGoods[Armor[id].ResourceID].Name;
+            if(LockedArmor.ContainsKey(id)) return ArmorName(LockedArmor[id]);
+            if(Armor.ContainsKey(id)) return ArmorName(Armor[id]);
             if(LockedCargoTypes.ContainsKey(id)) return LockedCargoTypes[id].Name;
             if(CargoTypes.ContainsKey(id)) return CargoTypes[id].Name;
             if(LockedComponentTemplates.ContainsKey(id)) return LockedComponentTemplates[id].Name;
@@ -209,6 +209,10 @@ namespace Pulsar4X.Factions
 
             return string.Empty;
         }
+
+        /// <summary>An armour's name is its material's, which may still be locked (zero-g alloy in the tech list).</summary>
+        string ArmorName(ArmorBlueprint armor)
+            => (CargoGoods.GetAny(armor.ResourceID) ?? LockedCargoGoods.GetAny(armor.ResourceID))?.Name ?? armor.ResourceID;
 
         public bool IsResearchable(string id)
         {

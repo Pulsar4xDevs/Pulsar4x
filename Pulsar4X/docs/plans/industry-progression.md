@@ -129,7 +129,7 @@ Six part families, facilities first:
 
 - **Built.** pressure-vessel, precision-assembly and Precision Works; ship components move to parts; armor stays raw.
 - **Built.** Fertiliser and its routes; population scrap; Hydroponics and Bio-lab; Construction Yard; Munitions Plant.
-- Stations: Zero-G Module, zero-g-alloy and zero-g-crystal, zero-G armor, orbital drydock and the surface mass cap.
+- **Built.** Stations: Zero-G Module, zero-g-alloy and zero-g-crystal, zero-G armor, orbital drydock and the surface mass cap.
 - Research gates, administrator automation tiers, optional lab instruments, NTP from water.
 
 ## 6. Open questions
@@ -235,13 +235,21 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 - New site-built specialists: **Hydroponics Hall** and **Bio-lab** (`bio`: food, medical supplies, bioleaching), **Construction Yard** (`construction`: installations and Concrete, from `tech-construction-yards`) and **Munitions Plant** (`munitions`: explosives, missile parts, ordnance, from `tech-munitions-production`). A generalist still does everything they do.
 - `explosives` (75 hydrocarbons + 30 plastic). Missile parts moved to parts and explosives at twice their mass; they used to cost eight times it in stainless steel.
 
+**Orbit.**
+- An orbital facility (`OrbitalAtb`) is a colony facility that hangs over its colony. It needs a Spaceport to go up, is made of parts only, and shares the colony's stores, power and crew. This is not [stations.md](stations.md): no station design, no new entity, nothing a colony does not own.
+- **Zero-G Module** (`tech-orbital-industry`): the only maker of `zero-g-alloy` (85 titanium + 20 tungsten) and `zero-g-crystal` (100 silicon + 5 rare earths). The alloy makes **zero-G armor** (`tech-zero-g-armor`), stronger than titanium for its mass; its material numbers are our estimate.
+- **Orbital Drydock** (`tech-orbital-drydock`): a slip four times what the same slip research gives on the ground. As in stations.md, a finished hull leaves with no pad and no tonnage limit. It still burns the launch fuel of its mass, for shuttling the parts up.
+- **Surface mass cap**: a slip on the ground stops at 250 t however much slip research we have (33 levels in; it used to run on to 585 t). Every stock hull is far below that.
+
 Defaults we took:
 - The two precision parts are open from the start and only their building is gated.
 - Biosolids, population scrap and fertiliser use have fixed shares in code, not tech levels. Fertiliser is worth nothing to a colony that has no farm, so its biosolids stop at 1,000 kg there.
+- The surface cap is one number for every body, not scaled by gravity, and covers hulls only.
 
 Left for later:
 - NPC company kits and the `expanse-flashpoint`, `orbital-strike-qa` and `testing` scenarios did not get stocks of the new parts.
 - No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
+- Lifting an orbital facility itself is not charged launch fuel. A free-standing station with its own stores stays with stations.md. NPCs do not plan for orbital facilities or the new specialists.
 
 ### Follow-ups
 

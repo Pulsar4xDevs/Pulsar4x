@@ -3231,7 +3231,7 @@ namespace Pulsar4X.Engine.Api
                         : hull.DesignId;
                     hulls.Add(new YardHullView(
                         hull.DesignId, designName, hull.Name, hull.Mass,
-                        LaunchComplexProcessor.HoldReason(entity, hull.Mass)));
+                        LaunchComplexProcessor.HoldReason(entity, hull.Mass, line.Orbital)));
                 }
 
                 lines.Add(new ProductionLineView(lineId, line.Name, currentRate)

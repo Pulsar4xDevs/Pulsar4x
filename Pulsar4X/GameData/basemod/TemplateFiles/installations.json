@@ -1779,9 +1779,9 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg)'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg). A slip on the ground stops at 250 t: a heavier hull cannot stand under its own weight and lift off. An Orbital Drydock goes further.'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "TechData('tech-shipyard-slip-max-size') + 80000",
+          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 250000)",
           "MinFormula": "1000",
           "StepFormula": "1000",
           "PropertyFormula": "85000"
@@ -8725,6 +8725,413 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs('bio')",
           "AttributeType": "Pulsar4X.Industry.SectorAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "zero-g-module",
+      "Name": "Zero-G Module",
+      "Formulas": {
+        "Description": "An orbital workshop over the colony: makes the Zero-G Alloy and Zero-G Crystal that no factory on the ground can. Lifted by the Spaceport the colony must have; it uses the colony's stores, power and crew.",
+        "Mass": "PropertyValue('Size') * 1",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.08 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
+      },
+      "ResourceCost": {
+        "light-structure": "[Mass] * 0.35",
+        "pressure-vessel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.10",
+        "electric-motor": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "Albedo": 0.35,
+          "Hardness": "Heavy",
+          "HeightM": 18,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "light-structure": 0.4
+            },
+            "Rise": {
+              "Form": "Wall",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "assembly-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.6,
+            "H": 0.75,
+            "Resources": {
+              "light-structure": 1.0,
+              "pressure-vessel": 1.0,
+              "precision-assembly": 1.0,
+              "control-unit": 1.0
+            },
+            "Rise": {
+              "Form": "Sawtooth",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "roof-bays",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.08,
+            "W": 0.54,
+            "H": 0.65,
+            "Thickness": 0.04,
+            "Resources": {
+              "light-structure": 0.3
+            },
+            "Rise": {
+              "Form": "Block",
+              "Base": 0.62,
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "machine-shop",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.45,
+            "Resources": {
+              "electric-motor": 1.0,
+              "power-harness": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "loading-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.3,
+            "Resources": {
+              "light-structure": 0.2
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "chimney",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.05,
+            "H": 0.08,
+            "Resources": {
+              "light-structure": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1.6
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 12"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the factory can turn into work: 10 kWh per construction point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Zero-G Points') * 10 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Size of the module'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "10000",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Zero-G Points",
+          "DescriptionFormula": "'Daily points for zero-g recipes'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Construction Points",
+          "GuiHint": "None",
+          "DataDict": {
+            "zero-g": "PropertyValue('Zero-G Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground station of the module, m²: its lot on the colony layout. The module itself is in orbit.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "DBargsOrbital",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs()",
+          "AttributeType": "Pulsar4X.Industry.OrbitalAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "orbital-drydock",
+      "Name": "Orbital Drydock",
+      "Formulas": {
+        "Description": "A shipyard in orbit over the colony. Its slip takes hulls four times the mass a slip on the ground can, and a finished hull leaves with no launch pad and no tonnage limit; shuttling its parts up burns the same launch fuel as lifting its mass. Needs a Spaceport on the colony.",
+        "Mass": "PropertyValue('Slip Size') * 2",
+        "Volume": "PropertyValue('Slip Size')",
+        "HTK": "0.5",
+        "CrewReq": "PropertyValue('Crew Size')",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Slip Size') / 85000, 1.1)",
+        "BuildPointCost": "20000 * Pow(PropertyValue('Slip Size') / 85000, 1.15)"
+      },
+      "ResourceCost": {
+        "light-structure": "[Mass] * 0.40",
+        "structural-steel": "[Mass] * 0.25",
+        "electric-motor": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 3.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "shipyard",
+          "Albedo": 0.35,
+          "Hardness": "Heavy",
+          "HeightM": 60,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "slipway",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.44,
+            "Resources": {
+              "light-structure": 1.0
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.08
+            }
+          },
+          {
+            "Id": "gantry-north",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.08,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 0.5
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "gantry-south",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.03,
+            "W": 0.7,
+            "H": 0.08,
+            "Resources": {
+              "structural-steel": 1.0,
+              "light-structure": 0.5
+            },
+            "Rise": {
+              "Form": "Mast",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "fabrication-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.77,
+            "W": 0.21,
+            "H": 0.75,
+            "Resources": {
+              "light-structure": 1.0,
+              "power-harness": 1.0,
+              "electric-motor": 1.0,
+              "control-unit": 1.0
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 75 kWh per assembly point per day plus a 250 kW yard hotel load (cranes, lighting, gantries), drawn in full while a hull is built; idle it draws 20 %. Refits share the yard and add nothing.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Ship Assembly Points') * 75) / 24 + 250 * Pow(PropertyValue('Slip Size') / 85000, 0.85)"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the yard can turn into work: 5 kWh per assembly point plus 50 kW hotel. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Ship Assembly Points') * 5) / 24 + 50 * Pow(PropertyValue('Slip Size') / 85000, 0.85)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Ship Assembly Points",
+          "Better": "Higher",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Crew Size') * 0.2"
+        },
+        {
+          "Name": "Slip Size",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground, with no 250 t cap'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "(TechData('tech-shipyard-slip-max-size') + 80000) * 4",
+          "MinFormula": "1000",
+          "StepFormula": "1000",
+          "PropertyFormula": "340000"
+        },
+        {
+          "Name": "Crew Size",
+          "DescriptionFormula": "'More crew leads to faster build times'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "100000",
+          "MinFormula": "250",
+          "StepFormula": "250",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "Refit Points",
+          "Better": "Higher",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Crew Size') * 0.005"
+        },
+        {
+          "Name": "db",
+          "GuiHint": "None",
+          "DataDict": {
+            "ship-assembly": "PropertyValue('Ship Assembly Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict], PropertyValue('Slip Size'))",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Construction",
+          "GuiHint": "None",
+          "DataDict": {
+            "ship-refit": "PropertyValue('Refit Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.ConstructionAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground station of the drydock, m²: its lot on the colony layout. The dock itself is in orbit.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2000"
+        },
+        {
+          "Name": "DBargsOrbital",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs()",
+          "AttributeType": "Pulsar4X.Industry.OrbitalAtb"
         }
       ]
     }

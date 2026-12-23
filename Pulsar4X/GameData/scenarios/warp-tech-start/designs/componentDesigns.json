@@ -1723,5 +1723,33 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-zero-g-module",
+      "Name": "Zero-G Module",
+      "TemplateId": "zero-g-module",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "TemplateId": "orbital-drydock",
+      "Properties": [
+        {
+          "Key": "Slip Size",
+          "Value": 340000
+        }
+      ]
+    }
   }
 ]

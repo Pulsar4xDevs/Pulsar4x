@@ -47,14 +47,17 @@ namespace Pulsar4X.Ships
         public const string OverTonnage = "Tonnage over the pad";
 
         /// <summary>
-        /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel.
+        /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel. A hull in an
+        /// <paramref name="orbital"/> yard needs no free pad and no tonnage, only the fuel that carries its parts up.
         /// </summary>
-        public static string HoldReason(Entity colony, long mass)
+        public static string HoldReason(Entity colony, long mass, bool orbital = false)
         {
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
             if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
                 return NoFreePad;
+            if (orbital)
+                return PadToOrbit(colony, launch, mass) != null ? "" : NotEnoughOf(FuelName(colony, launch.Pads.Values.First().LaunchFuel));
 
             bool anyFits = false;
             LaunchPad? firstFree = null;
@@ -256,6 +259,11 @@ namespace Pulsar4X.Ships
             {
                 if (!line.IndustryTypeRates.ContainsKey(CoreIds.ShipAssembly))
                     continue;
+                if (line.Orbital)
+                {
+                    ReleaseOrbitalHulls(launchDB, colony, line);
+                    continue;
+                }
                 foreach (var hull in line.Hulls)
                     waiting.Add((line, hull));
             }
@@ -282,6 +290,23 @@ namespace Pulsar4X.Ships
                 }
             }
         }
+
+        /// <summary>
+        /// A hull finished in an orbital yard is already up: it leaves with no free pad and no tonnage limit. Its parts were
+        /// shuttled up in small loads, so it still burns the launch fuel of its mass, at the first pad whose fuel covers it.
+        /// </summary>
+        static void ReleaseOrbitalHulls(LaunchComplexDB launchDB, Entity colony, IndustryAbilityDB.ProductionLine line)
+        {
+            foreach (var hull in line.Hulls.ToArray())
+            {
+                if (PadToOrbit(colony, launchDB, hull.Mass) is { } pad && TryLaunchHull(colony, hull, pad))
+                    line.Hulls.Remove(hull);
+            }
+        }
+
+        /// <summary>The first pad whose launch fuel in stock lifts <paramref name="mass"/> to low orbit, or null.</summary>
+        static LaunchPad? PadToOrbit(Entity colony, LaunchComplexDB launchDB, long mass)
+            => launchDB.Pads.Values.FirstOrDefault(pad => HasFuel(colony, mass, pad));
 
         static bool TryLaunchHull(Entity colony, IndustryAbilityDB.YardHull hull, LaunchPad pad)
         {

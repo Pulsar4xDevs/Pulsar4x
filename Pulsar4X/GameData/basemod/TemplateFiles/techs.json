@@ -51,6 +51,7 @@
           "tech-advanced-recycling",
           "tech-precision-manufacturing",
           "tech-munitions-production",
+          "tech-orbital-industry",
           "tech-construction-yards"
         ]
       }
@@ -1069,7 +1070,7 @@
     "Payload": {
       "UniqueID": "tech-shipyard-slip-max-size",
       "Name": "Shipyard Slip Maximum Size",
-      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard. Needs Industrial Base.",
+      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard, up to 250 t on the ground, and of the Orbital Drydock at four times the rate. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 100,
       "DataFormula": "(1 + [Level]) * 5000",
@@ -1622,6 +1623,79 @@
         "1": [
           "explosives",
           "munitions-plant"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-industry",
+      "Name": "Orbital Industry",
+      "Description": "Workshops that hang in orbit over a colony with a Spaceport: opens the Zero-G Module and Zero-G Alloy. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-module",
+          "zero-g",
+          "zero-g-alloy",
+          "tech-orbital-drydock",
+          "tech-zero-g-armor",
+          "tech-zero-g-crystals"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "Description": "A slip in orbit builds hulls far too heavy for one on the ground, and needs no launch pad: opens the Orbital Drydock. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Unlocks": {
+        "1": [
+          "orbital-drydock"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-armor",
+      "Name": "Zero-G Armour",
+      "Description": "Rolling and welding Zero-G Alloy into hull plate: opens Zero-G Alloy armour. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-armor"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-crystals",
+      "Name": "Zero-G Crystal Growth",
+      "Description": "Slow growth of large flawless crystals without convection: opens Zero-G Crystal. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "zero-g-crystal"
         ]
       }
     }
