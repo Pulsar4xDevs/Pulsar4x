@@ -234,6 +234,8 @@ public class StitchedShuttleFlightTests
     sealed class Map
     {
         public DateTime Now;
+        // The side of the planet the ship is on, quarter turns.
+        public int Quarter;
         public readonly Moving ShipPosition = new();
         public readonly SysBodyIcon Body;
         public readonly ShipIcon Ship;
@@ -263,7 +265,7 @@ public class StitchedShuttleFlightTests
         // stays on the viewer's side for the whole round trip and the ferry is never behind the planet's disc.
         public void MoveShip()
         {
-            double angle = -0.9 + 7670 / 50 / (R + AltitudeM) * (Now - Start).TotalSeconds;
+            double angle = -0.9 + Quarter * Math.PI / 2 + 7670 / 50 / (R + AltitudeM) * (Now - Start).TotalSeconds;
             ShipPosition.At = PlanetAt + new Vector3(Math.Cos(angle), Math.Sin(angle), 0) * (R + AltitudeM);
         }
 
@@ -303,8 +305,43 @@ public class StitchedShuttleFlightTests
             Camera.SnapView();
         }
 
-        public FollowCamera FollowCamera() => new(Camera.CameraWorldPosition, Camera.ZoomLevel,
+        public Vector3 Site => FerryGround.Of(PlanetAt, Body.SurfaceInWorld(Lat, Lon), ColonyPadAnchor.SiteCentre).PadM;
+
+        public FollowCamera FollowCamera() => new(!Camera.HasFocus && Camera.PinnedOnSurface ? Site : Camera.FocusM, Camera.ZoomLevel,
             Camera.IsPinnedToEntity ? Camera.PinnedEntityGuid : null, Camera.ManualPans);
+
+        // One frame of a follow as the map runs it (SystemMapRendering.Update): the view tilted and turned, the followed ferry flown on
+        // to now, the camera on it, then everything placed on screen.
+        public void Follow(TrafficFollowController follow, double realDt)
+        {
+            MoveShip();
+            Camera.AdvanceView(realDt);
+            Camera.SteerOverGround(realDt);
+            if (follow.Target is { } target)
+            {
+                Ship.FlyFerries();
+                Traffic.RefreshFerry(target, Ship);
+            }
+            if (follow.Step(realDt, FollowCamera(), Traffic.Vehicles, Anchor) is { } command)
+            {
+                if (command.Zoom is { } z)
+                    Camera.SetZoomLevel((float)z);
+                Camera.LookAt(command.WorldM, PlanetAt, R);
+            }
+            Traffic.Followed = follow.Target;
+            Frame();
+        }
+
+        // Follows ferry 0 with the game paused until the camera has settled on it.
+        public TrafficFollowController Settle()
+        {
+            var follow = new TrafficFollowController();
+            Frame();
+            follow.Start(Vehicle(0), new[] { ShipId }, "sys", FollowCamera(), Anchor);
+            for (int i = 0; i < 240; i++)
+                Follow(follow, 1.0 / 60);
+            return follow;
+        }
     }
 
     static readonly DateTime Start = new(2060, 3, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -334,10 +371,9 @@ public class StitchedShuttleFlightTests
         Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1));
 
         // The camera is on the pad as the patch draws it; the ferry's vehicle puts it right there, in the middle of the screen.
-        Assert.That((map.ShipPosition.At + vehicle.OffsetM - map.Camera.CameraWorldPosition).Length(), Is.LessThan(1 / ppm),
-            "the ferry stands on the drawn pad, to the pixel");
+        Assert.That((map.ShipPosition.At + vehicle.OffsetM - ferry.AtM).Length(), Is.LessThan(1 / ppm), "the vehicle is where the ferry is");
         var (screen, _, _) = PlanetaryTrafficLayer.FerryOnScreen(map.Camera, map.Body.Frame(map.Camera), new Vector3(PlanetAt.X, PlanetAt.Y, 0), R,
-            ferry.AtM, 0, default, default, 0);
+            ferry.AtM, 0, map.ShipPosition.At, default, 0);
         Assert.That(screen.X, Is.EqualTo(640).Within(0.5));
         Assert.That(screen.Y, Is.EqualTo(360).Within(0.5));
     }
@@ -371,7 +407,6 @@ public class StitchedShuttleFlightTests
         var offer = TrafficFollowController.Offer(map.Traffic.Vehicles, focus);
         Assert.That(offer?.Key.Kind, Is.EqualTo(TrafficVehicleKind.Shuttle), "the button offers a ferry");
         follow.Start(map.Vehicle(0), focus, "sys", map.FollowCamera(), map.Anchor);
-        Assert.That(follow.RidesFerry, Is.True);
         double zoom = map.Camera.ZoomLevel;
 
         const double realDt = 1.0 / 60, gameDt = 2;
@@ -380,21 +415,7 @@ public class StitchedShuttleFlightTests
         for (; frame < 4000; frame++)
         {
             map.Now = map.Now.AddSeconds(gameDt);
-            map.MoveShip();
-            // As the map does: the view orthographic on a ferry ride, the ridden ferry flown on to now, then the camera placed.
-            map.Camera.FerryRide = follow.RidesFerry;
-            if (follow.RidesFerry && follow.Target is { } target)
-            {
-                map.Ship.FlyFerries();
-                map.Traffic.RefreshFerry(target, map.Ship, map.Camera);
-            }
-            if (follow.Step(realDt, map.FollowCamera(), map.Traffic.Vehicles, map.Anchor) is { } command)
-            {
-                if (command.Zoom is { } z)
-                    map.Camera.SetZoomLevel((float)z);
-                map.Camera.PlaceAt(command.WorldM);
-            }
-            map.Frame();
+            map.Follow(follow, realDt);
 
             var ferry = map.Ferry(0);
             if (stages.Count == 0 || stages[^1] != ferry.Pose.Stage)
@@ -403,13 +424,14 @@ public class StitchedShuttleFlightTests
                 break;
             Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Following), $"still following at frame {frame}");
             Assert.That(follow.Target, Is.EqualTo(key), "the same ferry all the way");
-            Assert.That(map.Camera.PerspectiveBlend, Is.EqualTo(0), "orthographic on the ride");
+            Assert.That(map.Camera.HasFocus, Is.True, "looking at the ferry, not at the map's plane");
             var vehicle = map.Vehicle(0);
             Assert.That(vehicle.Shown, Is.True, $"drawn at frame {frame} ({ferry.Pose.Stage})");
             if (frame * realDt > TrafficFollowController.TransitionSeconds + 0.05)
             {
-                double ppm = TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel);
-                Assert.That((map.ShipPosition.At + vehicle.OffsetM - map.Camera.CameraWorldPosition).Length() * ppm, Is.LessThan(1),
+                var (screen, scale) = map.Camera.NearFocus(ferry.AtM);
+                Assert.That(scale, Is.EqualTo(1).Within(1e-6), "at its true size");
+                Assert.That((screen - new Vector2(640, 360)).Length(), Is.LessThan(1),
                     $"the ferry in the middle of the screen, to the pixel, at frame {frame} ({ferry.Pose.Stage})");
                 Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1), $"and drawn there at frame {frame} ({ferry.Pose.Stage})");
             }
@@ -419,5 +441,154 @@ public class StitchedShuttleFlightTests
         Assert.That(stages, Is.EqualTo(new[] { FerryStage.OnPad, FerryStage.Ascent, FerryStage.Approach, FerryStage.Docked,
             FerryStage.Departure, FerryStage.Descent, FerryStage.Landed }), "pad, up, docked, down, pad");
         Assert.That(map.Camera.ZoomLevel, Is.EqualTo(zoom), "the player's zoom kept");
+    }
+
+    // ---- what the ride shows: the ferry framed, and the planet under it by the camera's height alone ----
+
+    static double At(FerryStage stage) => stage switch
+    {
+        FerryStage.OnPad => 0.05 * Liftoff, // still fading in, out of the hangar
+        FerryStage.Ascent => Liftoff + 0.5 * (GateIn - Liftoff),
+        FerryStage.Approach => 0.5 * (GateIn + Arrive),
+        FerryStage.Docked => 0.5 * (Arrive + Leave),
+        FerryStage.Departure => 0.5 * (Leave + GateOut),
+        FerryStage.Descent => 0.5 * (GateOut + Touchdown),
+        _ => 0.5 * (Touchdown + 1),
+    };
+
+    // Paused, from a pinned ship on either side of its planet (the far one has the planet between the ship and the viewer: nothing
+    // of the flight was drawn from there).
+    [Test]
+    public void Following_WhilePaused_FramesTheFerryAtEveryStage([Values] FerryStage stage, [Values(0, 1, 2, 3)] int quarter)
+    {
+        var map = new Map(AtPhase(At(stage))) { Quarter = quarter };
+        map.PinToShip();
+        var follow = map.Settle();
+        Assert.That(SpaceportFerryFlight.StageAt(At(stage)), Is.EqualTo(stage));
+        Assert.That(map.Ferry(0).Pose.Stage, Is.EqualTo(stage));
+        if (stage != FerryStage.Landed)
+            Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Following));
+        else
+            return; // down: it lingers and goes back
+        var (screen, scale) = map.Camera.NearFocus(map.Ferry(0).AtM);
+        Assert.That((screen - new Vector2(640, 360)).Length(), Is.LessThan(0.5), "in the middle of the screen");
+        double lengthPx = L * TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel) * scale;
+        Assert.That(lengthPx, Is.InRange(TrafficFollowController.FerryMinPx, TrafficFollowController.FerryMaxPx), "big enough to see, small enough to frame");
+        Assert.That(map.Vehicle(0).Shown, Is.True);
+        Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1), "and drawn");
+        var up = map.Camera.FocusM - PlanetAt;
+        var (_, _, facing) = MapFrames.WorldToView(up.X / up.Length(), up.Y / up.Length(), up.Z / up.Length(), map.Camera.TiltRad, map.Camera.Azimuth);
+        Assert.That(facing, Is.GreaterThan(0.6), "the ground under it faces the viewer: no tile seen edge-on");
+    }
+
+    // The playtest's clue: at the ship the ride kept the ground's scale, the planet 1e7 px across. It must be what a pinned ship sees.
+    [Test]
+    public void AtTheShip_ThePlanetIsDrawnAsWhenPinnedToTheShip()
+    {
+        var map = new Map(AtPhase(At(FerryStage.Docked)));
+        map.PinToShip();
+        map.Settle();
+        var ridden = map.Body.Frame(map.Camera);
+
+        var pinned = new Map(map.Now);
+        pinned.PinToShip();
+        pinned.Camera.SetZoomLevel(map.Camera.ZoomLevel);
+        pinned.Camera.Ease(map.Camera.UserOrbit.Azimuth, map.Camera.UserOrbit.Tilt, 1e3);
+        pinned.Frame();
+        var still = pinned.Body.Frame(pinned.Camera);
+        Assert.That(ridden.RadiusPx, Is.EqualTo(still.RadiusPx).Within(1e-3 * still.RadiusPx));
+        Assert.That(ridden.CentreX, Is.EqualTo(still.CentreX).Within(1));
+        Assert.That(ridden.CentreY, Is.EqualTo(still.CentreY).Within(1));
+        Assert.That(ridden.RadiusPx, Is.LessThan(20 * 720), "a planet, not a wall of texture");
+    }
+
+    // The planet's drawing knows nothing of the follow: the same point, zoom and view give the same drawing.
+    [Test]
+    public void ThePlanetsDrawing_DependsOnlyOnTheCamera([Values(0.0, 500.0, 2e4, 4e5)] double heightM, [Values(0.4, 4.0)] double ppm)
+    {
+        var map = new Map(AtPhase(0));
+        var up = (map.Site - PlanetAt) * (1 / R);
+        PlanetFrame See(bool pinned, double fromHeight)
+        {
+            var camera = new Camera(() => new Vector2(1280, 720));
+            if (pinned)
+                camera.PinToPositionForTest(ShipId, map.ShipPosition);
+            camera.SetZoomLevel((float)(ppm * MetresPerAu));
+            camera.RenderZoom = 1;
+            camera.LookAt(PlanetAt + up * (R + fromHeight), PlanetAt, R);
+            camera.SnapView();
+            camera.LookAt(PlanetAt + up * (R + heightM), PlanetAt, R);
+            map.Body.OnFrameUpdate(camera.GetZoomMatrix(), camera);
+            return map.Body.Frame(camera);
+        }
+        var fromBelow = See(true, 0);
+        var fromAbove = See(false, 1e6);
+        Assert.That(fromAbove.RadiusPx, Is.EqualTo(fromBelow.RadiusPx).Within(1e-6 * fromBelow.RadiusPx));
+        Assert.That(fromAbove.CentreX, Is.EqualTo(fromBelow.CentreX).Within(0.5));
+        Assert.That(fromAbove.CentreY, Is.EqualTo(fromBelow.CentreY).Within(0.5));
+    }
+
+    // From the ground's own scale on the pad down to the whole planet's, shrinking all the way up with no step.
+    [Test]
+    public void ThePlanet_FallsAwaySmoothly_AsTheCameraClimbs()
+    {
+        const double eye = 100, depth = 0.8 * R;
+        static double Scale(double h) => eye / (eye + depth * Camera.GroundShare(h, h, depth, R, eye));
+        Assert.That(Scale(0), Is.EqualTo(1).Within(1e-9), "on the ground, at the ground's scale");
+        Assert.That(Camera.GroundShare(0.01 * R, 0.01 * R, depth, R, eye), Is.EqualTo(1), "high up, a pinned ship's perspective");
+        double last = 1;
+        for (double h = 1; h < 0.02 * R; h *= 1.01)
+        {
+            double s = Scale(h);
+            Assert.That(s, Is.LessThanOrEqualTo(last * (1 + 1e-9)), $"never growing at {h}");
+            Assert.That(s, Is.GreaterThan(0.93 * last), $"no jump at {h}");
+            last = s;
+        }
+    }
+
+    // A colony tile stays a tile: on the pad its square sides keep their lengths and right angle, to what a view 35° off allows.
+    [Test]
+    public void OnThePad_TheColonysTilesAreNotSheared([Values(-40.0, 0.0, 20.0, 65.0)] double lat, [Values(-170.0, -60.0, 0.0, 100.0)] double lon)
+    {
+        var map = new Map(AtPhase(0));
+        var frame = map.Body.SurfaceInWorld(lat, lon);
+        var camera = new Camera(() => new Vector2(1280, 720));
+        camera.SetZoomLevel((float)(4 * MetresPerAu));
+        camera.RenderZoom = 1;
+        var site = PlanetAt + frame.OffsetM(0, 0, 0);
+        camera.LookAt(site, PlanetAt, R);
+        camera.SnapView();
+        for (int i = 0; i < 240; i++)
+            camera.SteerOverGround(1.0 / 60);
+        camera.LookAt(site, PlanetAt, R);
+        var seen = map.Body.SurfaceInView(camera, lat, lon);
+        double cross = Math.Abs(seen.East.X * seen.North.Y - seen.East.Y * seen.North.X);
+        Assert.That(cross, Is.GreaterThan(0.6), "a tile keeps most of its area on screen");
+    }
+
+    [Test]
+    public void TheFerrysZoom_IsThePlayers_WhileTheFerryReadsWell()
+    {
+        double perM = MetresPerAu;
+        Assert.That(TrafficFollowController.FerryZoom(L, 4 * perM), Is.EqualTo(0), "56 px: kept");
+        Assert.That(TrafficFollowController.FerryZoom(L, 0.001 * perM) * L / perM, Is.EqualTo(TrafficFollowController.FerryLengthPx).Within(1e-3), "a speck: brought in");
+    }
+
+    // Let go part way, the camera keeps looking where it did; a drag moves it on; a pin ends it.
+    [Test]
+    public void LettingGo_KeepsTheView_UntilSomethingIsPinned()
+    {
+        var map = new Map(AtPhase(At(FerryStage.Ascent)));
+        map.PinToShip();
+        map.Settle().Release();
+        var before = map.Body.Frame(map.Camera);
+        map.Camera.LookAt(map.Camera.FocusM, PlanetAt, R);
+        map.Frame();
+        Assert.That(map.Body.Frame(map.Camera).RadiusPx, Is.EqualTo(before.RadiusPx).Within(1e-6 * before.RadiusPx));
+        var focus = map.Camera.FocusM;
+        map.Camera.WorldOffset_m(100, 0);
+        Assert.That((map.Camera.FocusM - focus).Length() * TrueScaleOutline.PixelsPerMetre(map.Camera.ZoomLevel), Is.EqualTo(100).Within(0.5));
+        map.PinToShip();
+        Assert.That(map.Camera.HasFocus, Is.False);
     }
 }

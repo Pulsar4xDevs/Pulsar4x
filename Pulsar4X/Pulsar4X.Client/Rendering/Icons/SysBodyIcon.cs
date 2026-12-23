@@ -87,7 +87,7 @@ namespace Pulsar4X.Client
         /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
         internal PlanetFrame Frame(Camera camera)
         {
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             var (lwx, lwy) = _light?.DirectionFrom(WorldPosition_m) ?? (0, 0);
             return new PlanetFrame(centre.X, centre.Y, _viewRadius, Axes(lwx, lwy, camera));
         }
@@ -198,16 +198,18 @@ namespace Pulsar4X.Client
         }
 
 
+        protected override Orbital.Vector2 ScreenAt(Camera camera) => camera.SphereOnScreen(WorldPosition_m).Centre;
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            _viewRadius = _bodyRadiusAU * camera.ZoomLevel * camera.PerspectiveScale(WorldPosition_m);
+            (_screenCentre, double scale) = camera.SphereOnScreen(WorldPosition_m);
+            _viewRadius = _bodyRadiusAU * camera.ZoomLevel * scale;
             var bodyType = UserOrbitSettings.FromBodyKind(_bodyType);
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(bodyType)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, bodyType);
             _drawRadius = Math.Max(_viewRadius, minPixels);
             Scale = (float)_drawRadius * 0.01f;
-            _screenCentre = camera.ViewCoordinateV2_m(WorldPosition_m);
             base.OnFrameUpdate(matrix, camera);
         }
 
@@ -298,7 +300,7 @@ namespace Pulsar4X.Client
             double radius = _drawRadius;
             // The centre in double (ViewScreenPos saturates at int range): a far body's huge radius round a saturated centre
             // would cover the window (StarIcon.Draw).
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
             double cx = centre.X;
             double cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X;

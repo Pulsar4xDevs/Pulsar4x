@@ -141,6 +141,21 @@ namespace Pulsar4X.Client.Rendering
             return flat > 1e-9 ? (dock.X + dx / flat * reach, dock.Y + dy / flat * reach, dock.Z) : dock;
         }
 
+        /// <summary>The stage a ferry is in at <paramref name="phase"/> (0..1, wrapped) of its round trip.</summary>
+        public static FerryStage StageAt(double phase)
+        {
+            phase = double.IsFinite(phase) ? phase - Math.Floor(phase) : 0;
+            if (phase < Arrive)
+            {
+                double c = phase / Arrive;
+                return c < PadShare ? FerryStage.OnPad : c < PadShare + HopShare ? FerryStage.Ascent : FerryStage.Approach;
+            }
+            if (phase < Leave)
+                return FerryStage.Docked;
+            double d = (phase - Leave) / (1 - Leave);
+            return d < ApproachShare ? FerryStage.Departure : d < ApproachShare + HopShare ? FerryStage.Descent : FerryStage.Landed;
+        }
+
         /// <summary>
         /// The ferry at <paramref name="phase"/> (0..1, wrapped) of its round trip along <paramref name="route"/>. Every stage meets
         /// the next at the same place and heading, so it is drawn without a jump at any zoom.

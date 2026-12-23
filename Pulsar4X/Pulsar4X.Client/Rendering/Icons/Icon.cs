@@ -86,12 +86,15 @@ namespace Pulsar4X.Client
 
         }
 
+        /// <summary>Where the icon's middle is on screen: its place on the map's plane; a star's or body's is its sphere's.</summary>
+        protected virtual Vector2 ScreenAt(Camera camera) => camera.ViewCoordinateV2_m(WorldPosition_m);
+
         public virtual void OnFrameUpdate(Matrix matrix, Camera camera)
         {
 
 
             ViewScreenPos = camera.ViewCoordinate_m(WorldPosition_m);
-            var pos = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var pos = ScreenAt(camera);
             var mirrorMtx = Matrix.IDMirror(true, false);
             var scaleMtx = Matrix.IDScale(Scale, Scale);
             var posMtx = Matrix.IDTranslate(pos.X, pos.Y);

@@ -382,7 +382,14 @@ public sealed record CargoShuttleView(
     /// one view (their masses summed); <see cref="Fuel"/> is then false.
     /// </summary>
     public bool FuelAlongside { get; init; }
+
+    /// <summary>Every good the transfer moves, as ordered (the cargo manifest beside the camera follow).</summary>
+    public IReadOnlyList<CargoManifestLine> Manifest { get; init; } = Array.Empty<CargoManifestLine>();
 }
+
+/// <summary>One good of a transfer: <paramref name="Units"/> of it weighing <paramref name="Kg"/>, going aboard the ship
+/// (<paramref name="ToShip"/>) or off it to the other end.</summary>
+public sealed record CargoManifestLine(string Name, long Units, double Kg, bool ToShip);
 
 /// <summary>
 /// Prefab drop pods exit 1219: a ship's drop pods leaving it and falling to the colony below, for the system map (view data only;
@@ -398,7 +405,11 @@ public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) :
 /// One way: a pod never comes back up.
 /// </summary>
 public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
-    DateTime StartedAt, double GapS, double FlightS, bool Running);
+    DateTime StartedAt, double GapS, double FlightS, bool Running)
+{
+    /// <summary>What the drop's pods carry, all of them together.</summary>
+    public IReadOnlyList<CargoManifestLine> Manifest { get; init; } = Array.Empty<CargoManifestLine>();
+}
 
 /// <summary>
 /// Cargo planes 1222: goods this colony sent to another colony on its body, shown as cargo planes flying between them (view data
