@@ -6,6 +6,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
@@ -158,6 +159,23 @@ public class GoalMemoryTests
 
         Assert.That(order.Status, Is.EqualTo(GoalStatus.Failed));
         Assert.That(Book.Find(MemoryKind.Failed, _fleet.Id), Is.Not.Null);
+    }
+
+    [Test]
+    public void TheOwner_SeesWhatIsSkippedAndUntilWhen_AnotherFactionDoesNot()
+    {
+        int rock = NextRock();
+        End(GoalType.ServeyBodies, rock, GoalStatus.Failed, FailCause.Unreachable);
+        End(GoalType.ServeyBodies, rock, GoalStatus.Failed, FailCause.Unreachable);
+        _ship.GetDataBlob<GoalsDB>().ActiveGoal = new Goal(GoalType.Trade) { Choice = new GoalChoice { Job = "Trade", Urgency = 2 } };
+
+        var projector = new GameProjector(_ship.Manager.Game);
+        string why = projector.ProjectEntity(_ship, _ship.FactionOwnerID).GetView<OrdersView>()!.goal.Why;
+        Assert.That(why, Does.StartWith("Chose Trade: it is needed soon.\nSkipping "));
+        Assert.That(why, Does.Contain("could not reach it, 2 tries. Will try again about "));
+
+        int stranger = _ship.Manager.Game.Factions.Keys.First(id => id != _ship.FactionOwnerID);
+        Assert.That(projector.ProjectEntity(_ship, stranger)?.GetView<OrdersView>(), Is.Null);
     }
 
     [Test]

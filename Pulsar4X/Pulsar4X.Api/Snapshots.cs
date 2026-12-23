@@ -3228,6 +3228,12 @@ public sealed record GoalSnapshot(
 {
     /// <summary>Set once the player has cancelled. The buttons hide, and a transit may still be finishing.</summary>
     public bool PlayerCancelled { get; init; }
+
+    /// <summary>
+    /// Why the unit chose this job itself, and what it leaves alone for now. Empty when there is nothing to say. For the
+    /// owner only, like the rest of the goal.
+    /// </summary>
+    public string Why { get; init; } = "";
 }
 
 

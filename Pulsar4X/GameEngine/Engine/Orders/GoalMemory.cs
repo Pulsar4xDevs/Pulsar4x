@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -219,6 +220,61 @@ static class GoalMemory
             book.Strength(MemoryKind.Danger, now, BodyOf(source)),
             book.Strength(MemoryKind.Danger, now, BodyOf(dest)));
         return Math.Clamp(1 + GoodRouteWeight * good - DangerWeight * danger, WorstFactor, 1 + GoodRouteWeight);
+    }
+
+    // ------------------------------------------------------------------ explain
+
+    /// <summary>Most skipped targets the tooltip names.</summary>
+    const int SkipLines = 3;
+
+    /// <summary>
+    /// For the unit's owner: why it chose the job in hand, then what it leaves alone for now, and until when. Empty when
+    /// there is nothing to say.
+    /// </summary>
+    public static string Why(Entity unit, GoalsDB goals, DateTime now)
+    {
+        var lines = new List<string>();
+        if (goals.ActiveGoal?.Choice is { } choice)
+            lines.Add(choice.Sentence());
+        if (goals.Memory != null)
+        {
+            var blocking = goals.Memory.Entries
+                .FindAll(entry => entry.Kind is MemoryKind.Unreachable or MemoryKind.Failed or MemoryKind.Dry or MemoryKind.RouteClosed
+                    && MemoryBook.StrengthOf(entry, now) >= MemoryBook.BlockStrength);
+            blocking.Sort((a, b) => MemoryBook.BlocksUntil(b).CompareTo(MemoryBook.BlocksUntil(a)));
+            foreach (var entry in blocking)
+            {
+                if (lines.Count >= SkipLines + 1)
+                    break;
+                if (SkipLine(unit, entry) is { } line)
+                    lines.Add(line);
+            }
+        }
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>"Skipping Ellie: could not reach it, 2 tries. Will try again about 14 March 2051."</summary>
+    static string? SkipLine(Entity unit, MemoryEntry entry)
+    {
+        if (unit.Manager == null || !unit.Manager.TryGetGlobalEntityById(entry.SubjectId, out var subject))
+            return null;
+        string name = subject.GetName(unit.FactionOwnerID);
+        if (entry.OtherId >= 0)
+        {
+            if (!unit.Manager.TryGetGlobalEntityById(entry.OtherId, out var other))
+                return null;
+            name += " to " + other.GetName(unit.FactionOwnerID);
+        }
+        string reason = entry.Kind switch
+        {
+            MemoryKind.Unreachable => "could not reach it",
+            MemoryKind.Dry => "nothing left to load there",
+            MemoryKind.RouteClosed => "the trade there closed",
+            _ => "could not finish there",
+        };
+        string tries = entry.Times == 1 ? "1 try" : entry.Times + " tries";
+        return $"Skipping {name}: {reason}, {tries}. Will try again about "
+            + MemoryBook.BlocksUntil(entry).ToString("d MMMM yyyy", CultureInfo.InvariantCulture) + ".";
     }
 
     static int BodyOf(Entity place)

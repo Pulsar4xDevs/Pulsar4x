@@ -4699,7 +4699,7 @@ namespace Pulsar4X.Client
                 now.Length == 0 ? Kit.Faint : colour, Kit.SmallPx + 1);
             ImGui.Dummy(new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), ImGui.GetTextLineHeight()));
             if (goal != null && ImGui.IsItemHovered())
-                PlainText.Tooltip(goal.Message.Length > 0 ? $"{goal.Status}: {goal.Message}" : goal.Status);
+                PlainText.Tooltip(GoalTip(goal) is { Length: > 0 } tip ? $"{goal.Status}: {tip}" : goal.Status);
             ImGui.TableNextColumn();
             int queued = orders.Count(o => !o.IsFinished);
             if (queued > 0)

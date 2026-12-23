@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System;
 using Pulsar4X.Engine;
 using Pulsar4X.Logistics;
 using Pulsar4X.Storage;
@@ -6,35 +6,14 @@ using Pulsar4X.Storage;
 namespace GameEngine.Engine.Orders;
 
 /// <summary>
-/// Orient step: build effective goal weights from base × capability × personality × orders × context.
-/// Drives (e.g. DontRunOutOfFuel) do not become GivenGoals; they push task weights (RefuelAt).
+/// Orient step: score each task type for a unit as base × urgency (docs/design/goals-memory-and-convenience.md).
+/// Base is the role, the orders from above and the personality, each trait once. Urgency is need only.
+/// Drives (e.g. DontRunOutOfFuel, MakeProfit) do not become GivenGoals; they push task weights.
 /// </summary>
 public static class GoalWeighting
 {
-    /// <summary>
-    /// Context multipliers for this unit right now. Keyed by the *task* they boost.
-    /// </summary>
-    public static Dictionary<GoalType, float> BuildContextModifiers(Entity unit, AgentDB? agent)
-    {
-        var ctx = new Dictionary<GoalType, float>();
-
-        float caution = agent?.Caution ?? 1f;
-        var fuel = FuelSituation.Observe(unit);
-        float refuelMul = FuelSituation.RefuelContextMultiplier(fuel, caution);
-        if (refuelMul > 0)
-            ctx[GoalType.RefuelAt] = refuelMul;
-
-        // Drive DontRunOutOfFuel is represented by the RefuelAt context score, not a separate plan.
-        // MakeProfit and HelpOwn are the same kind of push onto Trade and Freighter (and Passengers).
-        float greed = agent?.Greed ?? 1f;
-        ctx[GoalType.Trade] = GoalsDB.BaseWeights[GoalType.MakeProfit] * greed;
-        ctx[GoalType.Freighter] = GoalsDB.BaseWeights[GoalType.HelpOwn];
-        // Fares are profit too. A liner (berths and no other hold) can do nothing else, so it takes the full push; a cargo ship
-        // with a few berths keeps hauling and trading first.
-        ctx[GoalType.Passengers] = GoalsDB.BaseWeights[GoalType.MakeProfit] * greed * (PassengerPlan.CarriesFreight(unit) ? 0.5f : 1f);
-
-        return ctx;
-    }
+    /// <summary>RefuelAt is a task that is not in <see cref="GoalsDB.BaseWeights"/>.</summary>
+    const float RefuelBase = 0.2f;
 
     /// <summary>
     /// Full Orient pass into <see cref="GoalsDB.EffectiveGoals"/>.
@@ -49,86 +28,92 @@ public static class GoalWeighting
         else
             goalsDB.CapabilityModifiers[GoalType.RefuelAt] = -1f;
 
-        var context = BuildContextModifiers(unit, agentDB);
-
         goalsDB.EffectiveGoals.Clear();
-
-        // Tasks that participate in autonomous selection: BaseWeights + RefuelAt (task, low base).
-        foreach (var kvp in GoalsDB.BaseWeights)
-            WriteEffective(goalsDB, kvp.Key, kvp.Value, agentDB, context);
-
-        // RefuelAt is a task not in BaseWeights (player/fleet issued + context-driven).
-        if (!goalsDB.EffectiveGoals.ContainsKey(GoalType.RefuelAt))
-            WriteEffective(goalsDB, GoalType.RefuelAt, baseWeight: 0.2f, agentDB, context);
+        foreach (var (type, weight) in GoalsDB.BaseWeights)
+            WriteEffective(goalsDB, unit, type, weight, agentDB);
+        WriteEffective(goalsDB, unit, GoalType.RefuelAt, RefuelBase, agentDB);
     }
 
-    static void WriteEffective(
-        GoalsDB goalsDB,
-        GoalType type,
-        float baseWeight,
-        AgentDB? agentDB,
-        Dictionary<GoalType, float> context)
+    static void WriteEffective(GoalsDB goalsDB, Entity unit, GoalType type, float baseWeight, AgentDB? agentDB)
     {
-        float multiplier = 1f;
-
-        if (goalsDB.CapabilityModifiers.TryGetValue(type, out var cap))
-            multiplier *= cap;
-        if (multiplier < 0)
+        if (goalsDB.CapabilityModifiers.TryGetValue(type, out var cap) && cap < 0)
         {
             goalsDB.EffectiveGoals[type] = new Goal(type) { Weight = -1f };
             return;
         }
 
+        float weight = baseWeight * RoleMultiplier(unit, type);
         if (agentDB != null)
-            multiplier *= PersonalityMultiplier(agentDB, type);
-
+            weight *= PersonalityMultiplier(agentDB, type);
         if (goalsDB.OrdersModifiers.TryGetValue(type, out var orders))
-            multiplier *= orders;
+            weight *= orders;
 
-        if (context.TryGetValue(type, out var ctx))
-            multiplier *= ctx;
-
-        goalsDB.EffectiveGoals[type] = new Goal(type)
-        {
-            Weight = baseWeight * multiplier,
-        };
+        var choice = new GoalChoice { Base = weight, Urgency = Urgency(unit, type) };
+        goalsDB.EffectiveGoals[type] = new Goal(type) { Weight = (float)choice.Score, Choice = choice };
     }
 
-    static float PersonalityMultiplier(AgentDB agent, GoalType type) => type switch
+    /// <summary>MakeProfit and HelpOwn are drives: they push Trade, Freighter and Passengers.</summary>
+    static float RoleMultiplier(Entity unit, GoalType type) => type switch
     {
-        GoalType.StayAlive or GoalType.DontRunOutOfFuel or GoalType.RefuelAt
-            => 1f * agent.Caution,
-        GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ServeyBodies or GoalType.ScanAnomalies
-            => 1f * agent.Curiosity,
-        GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers
-            => 1f * agent.Greed,
-        GoalType.Attack or GoalType.Patrol or GoalType.Scout
-            => 1f * agent.Aggression,
+        GoalType.Trade => GoalsDB.BaseWeights[GoalType.MakeProfit],
+        GoalType.Freighter => GoalsDB.BaseWeights[GoalType.HelpOwn],
+        // Fares are profit too. A liner (berths and no other hold) can do nothing else, so it takes the full push; a cargo ship
+        // with a few berths keeps hauling and trading first.
+        GoalType.Passengers => GoalsDB.BaseWeights[GoalType.MakeProfit] * (PassengerPlan.CarriesFreight(unit) ? 0.5f : 1f),
         _ => 1f,
     };
 
+    /// <summary>Greed is for the captain's own profit, so it does not touch Freighter, which serves the faction.</summary>
+    static float PersonalityMultiplier(AgentDB agent, GoalType type) => type switch
+    {
+        GoalType.StayAlive or GoalType.DontRunOutOfFuel or GoalType.RefuelAt
+            => Math.Max(0.25f, agent.Caution),
+        GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ServeyBodies or GoalType.ScanAnomalies
+            => agent.Curiosity,
+        GoalType.MakeProfit or GoalType.Trade or GoalType.Passengers
+            => agent.Greed,
+        GoalType.Attack or GoalType.Patrol or GoalType.Scout
+            => agent.Aggression,
+        _ => 1f,
+    };
+
+    /// <summary>How badly the unit needs this job now. Drive DontRunOutOfFuel is the need to RefuelAt, not a separate plan.</summary>
+    static double Urgency(Entity unit, GoalType type)
+        => type == GoalType.RefuelAt ? FuelSituation.RefuelContextMultiplier(FuelSituation.Observe(unit)) : 1;
+
     /// <summary>
     /// Autonomous Decide: highest-weight *task* with weight &gt; 0, or null if nothing worth doing.
+    /// Its <see cref="Goal.Choice"/> names the runner-up.
     /// Does not override an existing non-terminal GivenGoal — caller policy decides interrupts.
     /// </summary>
     public static Goal? PickAutonomousTask(GoalsDB goalsDB)
     {
         Goal? best = null;
+        Goal? second = null;
         foreach (var g in goalsDB.EffectiveGoals.Values)
         {
-            if (!GoalRoles.IsTask(g.Type))
-                continue;
-            if (g.Weight <= 0)
+            if (!GoalRoles.IsTask(g.Type) || g.Weight <= 0)
                 continue;
             if (best == null || g.Weight > best.Weight)
+            {
+                second = best;
                 best = g;
+            }
+            else if (second == null || g.Weight > second.Weight)
+                second = g;
+        }
+
+        if (best?.Choice != null && second != null)
+        {
+            best.Choice.RunnerUp = second.Name;
+            best.Choice.RunnerUpScore = second.Weight;
         }
         return best;
     }
 
     /// <summary>
     /// True when RefuelAt context urgency should interrupt a non-refuel GivenGoal.
-    /// Threshold is soft; Caution lowers the bar (multiplied into context already).
+    /// Threshold is soft; Caution lowers the bar (multiplied into the base already).
     /// </summary>
     public static bool ShouldInterruptForRefuel(GoalsDB goalsDB, Goal? current)
     {

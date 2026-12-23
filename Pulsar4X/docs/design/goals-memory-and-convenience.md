@@ -296,7 +296,7 @@ Each decision leaves a small `GoalChoice` on the goal: the six factors, the scor
 RefuelAt Ceres Depot 0.45 = base 0.20 × urgency 1.50 × ease 1.50 × memory 1.00 × neglect 1.00 × commit 1.00 | next: Freighter 0.35
 ```
 
-The player's sentence is built from the factor furthest from 1 (the largest `|ln factor|`), plus the runner-up when it is close. Text and numbers come from the same record, so they cannot disagree.
+The player's sentence is built from the factor furthest from 1 (the largest `|ln factor|`), plus the runner-up when it is close. `base` is left out: it is what the unit is like, the same every time, so it is the reason only when no other factor stands out. Text and numbers come from the same record, so they cannot disagree.
 
 ## 3. Telling the player why
 

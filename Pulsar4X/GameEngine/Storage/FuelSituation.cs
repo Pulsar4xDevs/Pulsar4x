@@ -155,9 +155,9 @@ public static class FuelSituation
 
     /// <summary>
     /// Context multiplier for <see cref="GoalType.RefuelAt"/> from tank state (drive DontRunOutOfFuel).
-    /// 1 = no urgency; rises sharply as fraction falls. Scaled by commander Caution if provided.
+    /// Need only: rises sharply as the fraction falls. The captain's Caution is in the base weight.
     /// </summary>
-    public static float RefuelContextMultiplier(FuelSnapshot snap, float caution = 1f)
+    public static float RefuelContextMultiplier(FuelSnapshot snap)
     {
         if (!snap.HasFuelSystem)
             return 0f; // cannot refuel what we don't burn
@@ -172,6 +172,6 @@ public static class FuelSituation
         if (snap.IsCritical)
             urgency = Math.Max(urgency, 3.5f);
 
-        return urgency * Math.Max(0.25f, caution);
+        return urgency;
     }
 }

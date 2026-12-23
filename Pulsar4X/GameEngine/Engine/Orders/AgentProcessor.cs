@@ -159,9 +159,11 @@ public class AgentProcessor : IInstanceProcessor
                 return;
 
             // AssignGoal would re-enter RunAgentNow and defer the plan. This wake keeps the goal.
-            goal = new Goal(picked.Type);
+            goal = new Goal(picked.Type) { Choice = picked.Choice };
+            goal.Choice.Job = ShipLogBook.Phrase(managedEntity, goal);
             goalsDB.GivenGoal = goal;
             goalsDB.ActiveGoal = goal;
+            ShipLogBook.Append(managedEntity, atDateTime, ShipLogKind.Own, goal.Choice.Sentence());
         }
 
         if (goal.PlayerCancelled)
@@ -780,9 +782,7 @@ public class AgentProcessor : IInstanceProcessor
     }
 
     // ===================================================================
-    // Weighting helpers (kept from the utility-AI sketch; not yet used by the
-    // concrete MoveTo path — they drive autonomous goal *selection*, which is
-    // the next layer to wire in).
+    // Which task types this unit can do at all, for GoalWeighting.
     // ===================================================================
 
     public static void PruneImpossibleGoals(GoalsDB goalsDB, Entity entity)
@@ -822,53 +822,6 @@ public class AgentProcessor : IInstanceProcessor
             if (!canDo)
                 goalsDB.CapabilityModifiers[type] = -1f;
         }
-    }
-
-    public static void RecalculateEffectiveGoals(GoalsDB goalsDB, AgentDB? agentDB)
-    {
-        goalsDB.EffectiveGoals.Clear();
-
-        foreach (var kvp in GoalsDB.BaseWeights)
-        {
-            GoalType type = kvp.Key;
-            float baseWeight = kvp.Value;
-
-            float multiplier = 1.0f;
-
-            // Capability layer (pruning)
-            multiplier *= GetModifier(goalsDB.CapabilityModifiers, type);
-
-            // Personality layer
-            if (agentDB != null)
-                multiplier *= GetPersonalityMultiplier(agentDB, type);
-
-            // Orders from superior
-            multiplier *= GetModifier(goalsDB.OrdersModifiers, type);
-
-            float finalWeight = baseWeight * multiplier;
-
-            goalsDB.EffectiveGoals[type] = new Goal(type)
-            {
-                Weight = finalWeight
-            };
-        }
-    }
-
-    private static float GetModifier(Dictionary<GoalType, float> modifiers, GoalType type)
-    {
-        return modifiers.TryGetValue(type, out var value) ? value : 1.0f;
-    }
-
-    private static float GetPersonalityMultiplier(AgentDB agent, GoalType type)
-    {
-        return type switch
-        {
-            GoalType.StayAlive or GoalType.DontRunOutOfFuel => 1.0f * agent.Caution,
-            GoalType.ExploreJP or GoalType.SurveySystem or GoalType.ScanAnomalies => 1.0f * agent.Curiosity,
-            GoalType.MakeProfit or GoalType.Trade or GoalType.Freighter or GoalType.Passengers => 1.0f * agent.Greed,
-            GoalType.Attack or GoalType.Patrol or GoalType.Scout => 1.0f * agent.Aggression,
-            _ => 1.0f
-        };
     }
 
     // Example commander assignment
