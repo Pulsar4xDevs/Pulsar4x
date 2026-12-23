@@ -2922,6 +2922,9 @@ public sealed record ConstructionJobView(
     /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
     public string TargetName { get; init; } = "";
 
+    /// <summary>"Not enough RP-1" while an orbital facility waits for the launch fuel that lifts its next parts. Else empty.</summary>
+    public string WaitReason { get; init; } = "";
+
     /// <summary>Design the job builds. With <see cref="ComponentId"/>, names the job for a move command.</summary>
     public string DesignId { get; init; } = "";
 

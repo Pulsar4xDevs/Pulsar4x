@@ -346,7 +346,7 @@ namespace Pulsar4X.Client
             Kit.TextAt(p + new Vector2(14, 10), $"#{i + 1}", Kit.Faint, Kit.SmallPx);
             Kit.TextFit(p + new Vector2(44, 8), job.Name, w * 0.4f, Kit.Text, Kit.BodyPx);
             string how = (job.Kind == "Mount" ? "mount a crate" : "assemble") + (job.TargetName.Length > 0 ? " on " + job.TargetName : "");
-            Kit.TextAt(p + new Vector2(44, 30), how, Kit.Faint, Kit.SmallPx);
+            Kit.TextAt(p + new Vector2(44, 30), job.WaitReason.Length > 0 ? job.WaitReason : how, job.WaitReason.Length > 0 ? Kit.Warning : Kit.Faint, Kit.SmallPx);
             Kit.DrawBar(dl, p + new Vector2(w * 0.47f, 14), new Vector2(w * 0.25f, 8), (float)job.Progress, Kit.Warning);
             Kit.TextAt(p + new Vector2(w * 0.47f, 30), $"{job.PointsAccumulated:N0} / {job.PointCost:N0} pts", Kit.Faint, Kit.SmallPx);
             string eta = construction.PointsPerDay > 0 ? Days((double)before / construction.PointsPerDay) : "never: no rate";

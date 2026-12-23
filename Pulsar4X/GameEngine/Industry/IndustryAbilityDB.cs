@@ -36,6 +36,11 @@ namespace Pulsar4X.Industry
             public string? RepeatItemId;
             /// <summary>Batches of <see cref="RepeatItemId"/> finished in a row, less idle days; 0 to <see cref="RepeatEfficiency.MaxBatches"/>.</summary>
             public int RepeatBatches;
+            /// <summary>
+            /// The part of a line point a finished batch or a day left unused on a line that does other than one job point a line point
+            /// (a specialist's sector rate, practice). The next job on the line starts with it, so 1.5x is 1.5x however small the batch.
+            /// </summary>
+            public double PointCredit;
         }
 
         public Dictionary<string, ProductionLine> ProductionLines { get; } = new ();

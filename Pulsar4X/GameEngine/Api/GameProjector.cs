@@ -3055,13 +3055,23 @@ namespace Pulsar4X.Engine.Api
         // ----- industry / local construction -----
 
         // The job's current item's inputs the stockpile is short of. Shares IndustryTools.InputShortfalls and
-        // FastestLineId with the industry head's chaining, so a one-click queue matches what chaining would do.
+        // the line choice (ColonyAutomation, when someone runs the industry) with the head's chaining, so a one-click queue
+        // matches what chaining would do.
         private static IReadOnlyList<MissingInputView> ProjectMissingInputs(
             Entity colony, IndustryAbilityDB industry, CargoStorageDB? storage, FactionInfoDB factionInfo, IndustryJob job)
         {
             var required = IndustryTools.RemainingResourceDemand(job);
             if (required.Count == 0)
                 return Array.Empty<MissingInputView>();
+
+            string? LineFor(IConstructableDesign builder, int batches)
+            {
+                if (!ColonyAutomation.RunsIndustry(colony))
+                    return IndustryTools.FastestLineId(industry, builder.IndustryTypeID);
+                var feeder = new IndustryJob(builder);
+                feeder.InitialiseJob((ushort)Math.Clamp(batches, 1, ushort.MaxValue), false);
+                return ColonyAutomation.LineFor(industry, feeder);
+            }
 
             var views = new List<MissingInputView>();
             foreach (var shortfall in IndustryTools.InputShortfalls(colony, required, storage, job))
@@ -3075,7 +3085,7 @@ namespace Pulsar4X.Engine.Api
                     Stored = storage?.GetUnitsStoredByDesign(shortfall.Item, false) ?? 0,
                 };
                 if (shortfall.Builder is { } builder
-                    && IndustryTools.FastestLineId(industry, builder.IndustryTypeID) is { } lineId)
+                    && LineFor(builder, shortfall.QueueQuantity) is { } lineId)
                 {
                     var line = industry.ProductionLines[lineId];
                     view = view with
@@ -3639,15 +3649,20 @@ namespace Pulsar4X.Engine.Api
             foreach (var job in construction.BuildQueue)
             {
                 string targetName = "";
+                var site = entity;
                 if (job.TargetEntityId != 0
                     && entity.Manager != null
                     && entity.Manager.TryGetEntityById(job.TargetEntityId, out var target))
+                {
                     targetName = target.GetName(factionId);
+                    site = target;
+                }
 
                 queue.Add(new ConstructionJobView(
                     job.Design.Name, job.Kind, job.PointCost, job.PointsAccumulated, job.CurrentItemProgress)
                 {
                     TargetName = targetName,
+                    WaitReason = OrbitalAtb.LiftWait(job, site),
                     DesignId = job.Design.UniqueID,
                     ComponentId = job.Instance?.ID,
                 });
@@ -3694,6 +3709,8 @@ namespace Pulsar4X.Engine.Api
                     if (available < amount)
                         missing.Add(ResolveItemName(factionInfo, resourceId));
                 }
+                if (!isShip && OrbitalAtb.LiftFuel(design, entity) is { Kg: > 0 } lift && SpaceportFuel.Available_kg(entity, lift.FuelId) < lift.Kg)
+                    missing.Add(ResolveItemName(factionInfo, lift.FuelId));
 
                 sites.Add(new ConstructionSiteView(design.UniqueID, design.Name, design.IndustryPointCosts)
                 {

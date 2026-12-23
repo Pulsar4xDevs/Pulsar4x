@@ -287,13 +287,15 @@ namespace Pulsar4X.Industry
                         var totalIPEquvelent = totalResourcesUsed * pointPerResource;
 
                         int pointsToUse = 0;
-                        industryPointsToUse = Math.Min(industryPointsRemaining[designInfo.IndustryTypeID],
-                            sector == 1 ? batchJob.ProductionPointsLeft : (float)Math.Ceiling(batchJob.ProductionPointsLeft / sector));
+                        // At a rate other than 1 the line's unused part of a point carries over (ProductionLine.PointCredit).
+                        double linePointsLeft = sector == 1 ? batchJob.ProductionPointsLeft
+                            : Math.Max(0, Math.Ceiling(batchJob.ProductionPointsLeft / sector - prodLine.PointCredit - 1e-9));
+                        industryPointsToUse = (float)Math.Min(industryPointsRemaining[designInfo.IndustryTypeID], linePointsLeft);
                         if (totalResourceStillReq == 0 || resourceSum <= 0)
                         {
                             // A design with 0 build points (a tiny design whose build cost cut to 0) is done once its
                             // inputs are in: spend nothing rather than pushing its points below 0 and never finishing.
-                            pointsToUse = batchJob.ProductionPointsLeft <= 0 ? 0 : Math.Max((int)industryPointsToUse, 1);
+                            pointsToUse = batchJob.ProductionPointsLeft <= 0 || linePointsLeft <= 0 ? 0 : Math.Max((int)industryPointsToUse, 1);
                         }
                         else
                         {
@@ -310,7 +312,8 @@ namespace Pulsar4X.Industry
                             break;
                         }
 
-                        double energyPerPoint = batchJob.EnergyPerPoint * energyFactor * sector * sectorEnergy;
+                        double energyPerJobPoint = energyFactor * sectorEnergy;
+                        double energyPerPoint = batchJob.EnergyPerPoint * energyPerJobPoint * sector;
                         if (energyPerPoint > 0 && pointsToUse > 0)
                         {
                             double affordable = Math.Floor((energyBudget - energyUsed) / energyPerPoint + 1e-9);
@@ -319,12 +322,20 @@ namespace Pulsar4X.Industry
                             if (pointsToUse <= 0)
                                 break; // the line's energy for today is spent
                         }
-                        energyUsed += pointsToUse * energyPerPoint;
-                        batchJob.EnergyUsed += pointsToUse * energyPerPoint;
-                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor * sector * sectorEnergy;
 
                         //construct only enough for the amount of resources we have.
-                        batchJob.ProductionPointsLeft -= sector == 1 ? pointsToUse : Math.Min(Math.Max(0, batchJob.ProductionPointsLeft), (long)Math.Max(pointsToUse >= 1 ? 1 : 0, Math.Round(pointsToUse * sector)));
+                        long jobPoints = pointsToUse;
+                        if (sector != 1)
+                        {
+                            double linePoints = pointsToUse + prodLine.PointCredit;
+                            jobPoints = Math.Min(Math.Max(0, batchJob.ProductionPointsLeft), (long)Math.Floor(linePoints * sector + 1e-6));
+                            prodLine.PointCredit = Math.Max(0, linePoints - jobPoints / sector);
+                        }
+                        batchJob.ProductionPointsLeft -= jobPoints;
+                        // Energy and fuel follow the job points done, so the carried part of a point costs nothing twice.
+                        energyUsed += jobPoints * batchJob.EnergyPerPoint * energyPerJobPoint;
+                        batchJob.EnergyUsed += jobPoints * batchJob.EnergyPerPoint * energyPerJobPoint;
+                        fuelUsed += jobPoints * batchJob.FuelPerPoint * energyPerJobPoint;
                         industryPointsRemaining[designInfo.IndustryTypeID] -= pointsToUse;
 
                         if(pointsToUse >= 1 || totalResourcesUsed > 0)
@@ -825,7 +836,7 @@ namespace Pulsar4X.Industry
         {
             if (TrySplitJob(industrydb, job))
                 return true;
-            var lineId = ColonyAutomation.BestLineId(industrydb, job) ?? FastestLineId(industrydb, job.TypeID);
+            var lineId = ColonyAutomation.LineFor(industrydb, job);
             if (lineId == null)
                 return false;
             AddJob(industrydb, lineId, job);

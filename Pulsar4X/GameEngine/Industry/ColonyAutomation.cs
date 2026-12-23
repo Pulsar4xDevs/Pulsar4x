@@ -49,12 +49,23 @@ public static class ColonyAutomation
     }
 
     /// <summary>
+    /// The line a job goes to when nobody picked one by hand: the tiers' line (<see cref="BestLineId"/>), else the plain fastest
+    /// one. Null when no line makes it. Shared by the jobs an industry head or administrator queues and the one-click
+    /// "make this input" button, so both land on the same line.
+    /// </summary>
+    internal static string? LineFor(IndustryAbilityDB industry, IndustryJob job)
+        => BestLineId(industry, job) ?? IndustryTools.FastestLineId(industry, job.TypeID);
+
+    /// <summary>
     /// The line an automated job goes to: null below tier 2 (the caller takes <see cref="IndustryTools.FastestLineId"/>) or when
     /// no line makes it.
     /// </summary>
     internal static string? BestLineId(IndustryAbilityDB industry, IndustryJob job)
     {
         int tier = Tier(industry.OwningEntity);
+        // Nobody drags an NPC's jobs to the right line by hand, so one that has put up a specialist uses it as at tier 2.
+        if (tier < SectorTier && IsNpc(industry.OwningEntity) && industry.ProductionLines.Values.Any(l => l.Sector != null))
+            tier = SectorTier;
         if (tier < SectorTier || Info(industry.OwningEntity) is not { } info
             || !info.IndustryDesigns.TryGetValue(job.ItemGuid, out var design))
             return null;
@@ -77,6 +88,9 @@ public static class ColonyAutomation
     static double Rate(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         => line.IndustryTypeRates.GetValueOrDefault(design.IndustryTypeID)
            * Sectors.PointFactor(line, design) * RepeatEfficiency.Factor(line, design);
+
+    static bool IsNpc(Entity? colony)
+        => colony?.Manager?.Game is { LocalHumanFactionId: >= 0 } && !Pulsar4X.Logistics.StockRules.IsPlayerColony(colony);
 
     static FactionInfoDB? Info(Entity? colony)
         => colony is { IsValid: true, Manager: not null } && colony.Manager.Game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
