@@ -241,6 +241,12 @@ namespace Pulsar4X.Engine
         /// <summary>Makes this game <see cref="Current"/> on this thread until the returned scope is disposed.</summary>
         public Scope EnterScope() => new(this);
 
+        /// <summary>
+        /// Makes this game the last one made on this thread (the <see cref="Current"/> fallback), as if it had been made or
+        /// loaded here. For a game built on a worker thread and then handed to the UI thread.
+        /// </summary>
+        public void AdoptOnThisThread() => t_lastMade = new WeakReference<Game>(this);
+
         public readonly struct Scope : IDisposable
         {
             readonly Game? _previous;

@@ -102,10 +102,7 @@ namespace Pulsar4X.Client
                 if (HeroRow("menu-continue", new Vector2(x, y), Kit.Glyph.Play, "Continue", $"{latest.Name}  ·  saved {Ago(latest.Written)}"))
                 {
                     var load = LoadGame.GetInstance();
-                    if (load.LoadLatest())
-                        SetActive(false);
-                    else
-                        load.SetActive(true);
+                    load.LoadLatest(onShown: () => SetActive(false), onFailed: () => load.SetActive(true));
                 }
                 y += 84 + 14;
             }
@@ -485,11 +482,7 @@ namespace Pulsar4X.Client
         private void Quickstart()
         {
             _quickstartError = "";
-            var error = NewGameMenu.QuickstartGame();
-            if (error == null)
-                IsActive = false;
-            else
-                _quickstartError = error;
+            NewGameMenu.QuickstartGame(onShown: () => IsActive = false, onFailed: error => _quickstartError = error);
         }
 
         private void Save()

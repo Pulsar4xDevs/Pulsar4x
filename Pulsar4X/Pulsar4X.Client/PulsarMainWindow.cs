@@ -327,6 +327,9 @@ namespace Pulsar4X.Client
 
             // Render the maneuver node panel overlay (if active)
             _state.DisplayManeuverNodePanel();
+
+            // Over everything while a game is built or read.
+            LoadingScreen.Draw(_state);
         }
 
         private void DisplaySimulationFault()
