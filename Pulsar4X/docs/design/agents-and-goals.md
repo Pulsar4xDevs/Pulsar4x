@@ -13,6 +13,8 @@ Commander Command/Nav/Survey XP is quality on relay, recheck, and plan/action *r
 
 Colony growth through a seated administrator is [colony-administrator.md](colony-administrator.md). Those are notes, not an implementation plan.
 
+Decaying memory, urgency × convenience scoring, and showing the player why a unit chose something are designed in [goals-memory-and-convenience.md](goals-memory-and-convenience.md). Design only, not built.
+
 The Ceres faction jobs (chart consignment, standing jobs, buy fuel, sell ore, direct offer) are built. The one left is [ceres-consignment.md](../plans/ceres-consignment.md). They are not logistics plan 13.
 
 Remote buy and sell at a friendly office is built as sealed shipments; the rules are in [colony-bootstrap-and-shipments.md](colony-bootstrap-and-shipments.md). Not logistics plan 13. The buyer is any logistics office that can trade, player or not. The buyer pays the goods at seal time and posts one `IntelKind.Haul` row with the freight fee. `DeliverShipment` is the goal half: a free ship claims that row, does not call `MarketExchange`, and is paid the fee on delivery. Do not interrupt a ship that already has an order. Do not give the colony a second `ActiveGoal`. Do not re-decide the package or who pays.
