@@ -128,6 +128,11 @@ namespace Pulsar4X.Client.Rendering
                 {
                     var group = groups[t];
                     tile = armour ? ShipTile.Door : TileOf(part, group);
+                    if (tile == ShipTile.Door)
+                    {
+                        DoorLeaf(a, b, c, group, pieces);
+                        return;
+                    }
                     a.Uv = OnPart(a.At, n, tile, group) / Scale;
                     b.Uv = OnPart(b.At, n, tile, group) / Scale;
                     c.Uv = OnPart(c.At, n, tile, group) / Scale;
@@ -210,6 +215,8 @@ namespace Pulsar4X.Client.Rendering
             public Vector3 Min = new(float.MaxValue), Max = new(float.MinValue);
             public float Radius;
             public bool Round;
+            /// <summary>The box (y, z) of its corners nearer its aft end, and of those nearer its fore end: a door on a tapering hull is wider at one.</summary>
+            public Vector2 AftMin = new(float.MaxValue), AftMax = new(float.MinValue), ForeMin = new(float.MaxValue), ForeMax = new(float.MinValue);
         }
 
         /// <summary>The solid each triangle belongs to: triangles of one part that share a corner.</summary>
@@ -261,6 +268,15 @@ namespace Pulsar4X.Client.Rendering
                 g.Round = skew[root] > 0.3f * area[root];
                 g.Radius = MathF.Max(0.01f, MathF.Max(g.Max.Y - g.Min.Y, g.Max.Z - g.Min.Z) / 2);
                 of[t] = g;
+                for (int k = 0; k < 3; k++)
+                {
+                    var p = PointOf(t, k);
+                    var across = new Vector2(p.Y, p.Z);
+                    if (2 * p.X < g.Min.X + g.Max.X)
+                        (g.AftMin, g.AftMax) = (Vector2.Min(g.AftMin, across), Vector2.Max(g.AftMax, across));
+                    else
+                        (g.ForeMin, g.ForeMax) = (Vector2.Min(g.ForeMin, across), Vector2.Max(g.ForeMax, across));
+                }
             }
             return of;
 
@@ -351,6 +367,51 @@ namespace Pulsar4X.Client.Rendering
                     Fan(cell[..m], new SkinPiece { Tile = tile }, pieces);
                 }
             }
+        }
+
+        /// <summary>Metres of door tile across a leaf's shorter side, as near as the two limits under it allow.</summary>
+        const float DoorAcrossM = 3.2f;
+        /// <summary>The least and most metres of door tile to a metre of texture elsewhere: beyond these its lines would blur or shimmer.</summary>
+        const float DoorCoarsest = 0.7f, DoorFinest = 1.25f;
+
+        /// <summary>
+        /// Adds a triangle of a bay door's leaf (<paramref name="g"/>). The door tile is a corner of a leaf, laid inward from its
+        /// edges: the leaf is cut across its middle both ways and each quarter drawn from its own corner, so the striped frame
+        /// follows every edge whatever the leaf's size and the quarters meet as mirror images.
+        /// </summary>
+        void DoorLeaf(SkinCorner a, SkinCorner b, SkinCorner c, PartGroup g, List<SkinPiece> pieces)
+        {
+            var size = g.Max - g.Min;
+            // Across the leaf: along its chord, measured on whichever of y and z it covers more of (an open leaf lies flat).
+            bool upright = size.Z > size.Y;
+            var leaf = new Vector2(size.X, MathF.Sqrt(size.Y * size.Y + size.Z * size.Z)) / Scale;
+            var tile = ShipTextureAtlas.Tile(ShipTile.Door);
+            float k = Math.Clamp(DoorAcrossM / MathF.Max(MathF.Min(leaf.X, leaf.Y), 1e-3f), DoorCoarsest, DoorFinest);
+            // Short of the tile's far side, where the frame comes round again.
+            k = MathF.Min(k, 2 * (tile.Metres - 0.5f) / MathF.Max(leaf.X, leaf.Y));
+            var half = k * leaf / 2;
+
+            Span<SkinCorner> whole = stackalloc SkinCorner[3] { a, b, c }, part = stackalloc SkinCorner[MaxCorners], quarter = stackalloc SkinCorner[MaxCorners];
+            foreach (ref var corner in whole)
+            {
+                // A leaf's corners are all at one end or the other.
+                float along = (corner.At.X - g.Min.X) / size.X;
+                var (low, high) = along < 0.5f ? (g.AftMin, g.AftMax) : (g.ForeMin, g.ForeMax);
+                float up = upright ? (corner.At.Z - low.Y) / (high.Y - low.Y) : (corner.At.Y - low.X) / (high.X - low.X);
+                corner.Uv = new Vector2(2 * along - 1, 2 * up - 1) * half;
+            }
+            foreach (float sx in stackalloc float[] { -1, 1 })
+                foreach (float sy in stackalloc float[] { -1, 1 })
+                {
+                    int n = Cut(whole, part, new Vector2(sx, 0), 0, true);
+                    n = Cut(part[..n], quarter, new Vector2(0, sy), 0, true);
+                    for (int i = 0; i < n; i++)
+                    {
+                        var inward = Vector2.Clamp(half - Vector2.Abs(quarter[i].Uv), Vector2.Zero, half) / tile.Metres;
+                        quarter[i].Uv = tile.Uv(inward.X, inward.Y);
+                    }
+                    Fan(quarter[..n], new SkinPiece { Tile = ShipTile.Door }, pieces);
+                }
         }
 
         // The part of a bare piece inside a region of paint, in the paint's colour: the plates show through as they are the same texture.

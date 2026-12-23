@@ -15,6 +15,7 @@ namespace Pulsar4X.Client.Rendering
         Engine,
         /// <summary>Foil and metal bands, for rounded parts of no other kind.</summary>
         Tank,
+        /// <summary>A bay door's leaf from its edges inward: hazard-striped frame, then ribs and hinges.</summary>
         Door,
         /// <summary>Smaller, plainer plating, for boxy parts of no other kind.</summary>
         Plate,
@@ -71,14 +72,15 @@ namespace Pulsar4X.Client.Rendering
         {
             var t = new AtlasTile[Enum.GetValues<ShipTile>().Length];
             t[(int)ShipTile.Hull] = new(0, 0, 1024, 32, 1.13f);
-            t[(int)ShipTile.Radiator] = new(1024, 0, 512, 16, 1.35f);
-            t[(int)ShipTile.Solar] = new(1536, 0, 512, 16, 1.75f);
-            t[(int)ShipTile.Engine] = new(1024, 512, 512, 16, 1.5f);
-            t[(int)ShipTile.Tank] = new(1536, 512, 512, 16, 1.18f);
-            t[(int)ShipTile.Door] = new(0, 1024, 512, 16, 1.2f);
+            t[(int)ShipTile.Radiator] = new(1024, 0, 512, 16, 1.65f);
+            t[(int)ShipTile.Solar] = new(1536, 0, 512, 16, 1.95f);
+            t[(int)ShipTile.Engine] = new(1024, 512, 512, 16, 1.56f);
+            t[(int)ShipTile.Tank] = new(1536, 512, 512, 16, 1.38f);
+            // A little under its due: more would wash out the plate inside the dark-striped frame.
+            t[(int)ShipTile.Door] = new(0, 1024, 512, 16, 1.3f);
             t[(int)ShipTile.Plate] = new(512, 1024, 512, 16, 1.13f);
-            t[(int)ShipTile.Machined] = new(1024, 1024, 512, 16, 1.2f);
-            t[(int)ShipTile.Lattice] = new(1536, 1024, 256, 8, 1.45f);
+            t[(int)ShipTile.Machined] = new(1024, 1024, 512, 16, 1.36f);
+            t[(int)ShipTile.Lattice] = new(1536, 1024, 256, 8, 1.66f);
             t[(int)ShipTile.Craft] = new(1792, 1024, 256, 8, 1.05f);
             t[(int)ShipTile.White] = new(1536, 1280, 256, 32, 1f);
             t[(int)ShipTile.Streak] = new(1792, 1280, 256, 16, 1f);

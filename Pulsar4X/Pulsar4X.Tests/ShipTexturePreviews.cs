@@ -84,6 +84,16 @@ public class ShipTexturePreviews
             for (int i = 0; i < 2; i++)
                 Clip(r, 750 * i, 800, 750, 800, () => Ship(r, shown[i].Model, shown[i].Name + ", stern", 750 * i, 800, 750, 800, 3, lengthPx: 4200, focus: 0.03));
         });
+        // Each kind of outside part as a drum 5 m long, side by side with a bit of hull between: few designs show them all.
+        var kinds = new[] { ExternalPartKind.Engine, ExternalPartKind.Other, ExternalPartKind.Radiator, ExternalPartKind.Solar, ExternalPartKind.Weapon, ExternalPartKind.Antenna };
+        var drums = new ModelMeshBuilder();
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            drums.Revolve(new[] { 6.0 * i - 17.5, 6.0 * i - 12.5 }, new[] { 2.5, 2.5 }, (byte)kinds[i]);
+            drums.Revolve(new[] { 6.0 * i - 12.5, 6.0 * i - 11.5 }, new[] { 2.5, 2.5 }, ShipMapModel.Hull);
+        }
+        var parts = drums.ToMesh();
+        Sheet(folder, "parts.png", 1800, 800, r => Ship(r, new ShipMapModel(parts, parts, 160, 160, 160), string.Join(", ", kinds), 0, 0, 1800, 800, 3));
         Sheet(folder, "zoom.png", 1500, 700, r =>
         {
             int x = 20;

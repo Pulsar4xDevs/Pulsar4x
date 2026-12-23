@@ -214,145 +214,222 @@ namespace Pulsar4X.Client.Rendering
 
         // ---- The other surfaces (x along the part, y across it, metres) ----
 
-        // Louvres 0.2 m apart, a coolant pipe every 2 m across them, and a frame every 4 m.
+        // Copper louvres 0.2 m apart: a dark gap, a burnished lip, then the blade. A coolant header every 2 m across them, clamped down
+        // every 0.8 m, and a frame every 4 m.
         static Ink Radiator(float x, float y)
         {
-            float fin = y / 0.2f % 1;
-            float v = fin < 0.22f ? 0.42f : 0.66f + 0.32f * fin;
-            float pipe = MathF.Abs(Near(x, 2) - 0);
-            if (pipe < 0.09f)
-                v = 0.62f + 0.38f * MathF.Sqrt(1 - pipe * pipe / 0.0081f);
-            v *= 1 - 0.55f * Line(pipe - 0.1f, 0.012f);
-            float frame = MathF.Abs(Near(y, 4));
-            if (frame < 0.08f)
-                v = 0.88f;
-            v *= 1 - 0.55f * Line(frame - 0.085f, 0.012f);
-            // Hotter, so a little more discoloured, near the pipes.
-            float heat = MathF.Exp(-pipe / 0.35f);
-            return new Ink(v, v * (1 - 0.06f * heat), v * (1 - 0.13f * heat));
+            float fin = y / 0.2f % 1, pipe = MathF.Abs(Near(x, 2)), frame = MathF.Abs(Near(y, 4));
+            // Hottest beside the headers.
+            float heat = MathF.Exp(-pipe / 0.4f);
+            Ink ink = fin < 0.24f ? new Ink(0.36f, 0.29f, 0.25f)
+                : fin < 0.4f ? new Ink(1, 0.88f, 0.72f)
+                : Mix(new Ink(0.84f, 0.7f, 0.56f), new Ink(1, 0.74f, 0.46f), heat).Times(1.06f - 0.2f * fin);
+            if (pipe < 0.11f)
+            {
+                ink = new Ink(0.95f, 0.9f, 0.84f).Times(0.55f + 0.45f * MathF.Sqrt(1 - pipe * pipe / 0.0121f));
+                float clamp = MathF.Abs(Near(y - 0.4f, 0.8f));
+                ink = ink.Times(1 + 0.12f * Line(clamp, 0.05f) - 0.5f * Line(clamp - 0.075f, 0.01f));
+            }
+            ink = ink.Times(1 - 0.6f * Line(pipe - 0.125f, 0.014f));
+            if (frame < 0.09f)
+            {
+                float dx = Near(x - 0.25f, 0.5f);
+                ink = new Ink(0.92f, 0.9f, 0.88f).Times(1 - 0.45f * Dot(MathF.Sqrt(dx * dx + frame * frame), 0.016f));
+            }
+            return ink.Times(1 - 0.6f * Line(frame - 0.1f, 0.014f));
         }
 
-        // Half-metre cells with cut corners and two busbars, on a pale grid; a module frame every 2 m.
+        // Half-metre indigo cells with cut corners, fine silver traces and two gold busbars; a pale module frame every 2 m with a gold
+        // collector just inside it.
         static Ink Solar(float x, float y)
         {
-            float cx = MathF.Abs(Near(x - 0.25f, 0.5f)), cy = MathF.Abs(Near(y - 0.25f, 0.5f));
-            bool inCell = cx < 0.232f && cy < 0.232f && cx + cy < 0.42f;
-            int ix = (int)(x / 0.5f), iy = (int)(y / 0.5f);
+            float nx = Near(x - 0.25f, 0.5f), ny = Near(y - 0.25f, 0.5f), cx = MathF.Abs(nx), cy = MathF.Abs(ny);
+            var gold = new Ink(1, 0.8f, 0.4f);
             Ink ink;
-            if (inCell)
+            if (cx < 0.236f && cy < 0.236f && cx + cy < 0.43f)
             {
-                float v = 0.5f + 0.1f * Hash(ix, iy, 21) + 0.1f * (x / 0.5f % 1);
-                ink = new Ink(0.72f * v, 0.86f * v, 1.05f * v);
-                float bus = MathF.Abs(MathF.Abs(Near(y - 0.25f, 0.5f)) - 0.09f);
-                float w = 0.55f * Line(bus, 0.006f);
-                ink = new Ink(ink.R + w * (0.9f - ink.R), ink.G + w * (0.92f - ink.G), ink.B + w * (0.95f - ink.B));
+                // Each cell a shade apart, with a sheen across it.
+                float v = 0.36f + 0.1f * Hash((int)(x / 0.5f), (int)(y / 0.5f), 21) + 0.12f * (nx + ny + 0.5f);
+                ink = new Ink(0.6f * v, 0.82f * v, 1.3f * v);
+                ink = Mix(ink, new Ink(0.6f, 0.72f, 0.95f), 0.3f * Line(Near(x, 0.0625f), 0.002f));
+                ink = Mix(ink, gold, 0.9f * Line(cy - 0.09f, 0.007f));
             }
             else
-                ink = new Ink(0.86f, 0.9f, 0.96f);
+                ink = new Ink(0.3f, 0.34f, 0.44f);
             float frame = MathF.Min(MathF.Abs(Near(x, 2)), MathF.Abs(Near(y, 2)));
-            if (frame < 0.04f)
+            ink = Mix(ink, gold, Line(frame - 0.085f, 0.014f));
+            if (frame < 0.045f)
                 ink = new Ink(1, 1, 1);
-            return ink.Times(1 - 0.6f * Line(frame - 0.05f, 0.01f));
+            return ink.Times(1 - 0.65f * Line(frame - 0.055f, 0.01f));
         }
 
-        // x is metres in from the nozzle's lip: soot, blue, violet, straw, then bare ribbed metal with its cooling channels.
+        // x is metres in from the nozzle's lip: soot, blue, violet, bronze, straw, then bare metal; cooling tubes run up it, and hoops
+        // hold them, every third one a broad bolted band.
         static Ink Engine(float x, float y)
         {
             float wobble = 0.09f * (Noise(x, y, 0.5f, 0.4f, 8, 31) - 0.5f);
             // The tile repeats: its last half metre runs back into the lip's soot.
-            float t = x > 7.5f ? 0 : x + wobble;
-            Ink heat = Ramp(t);
-            float channel = y / 0.125f % 1;
-            float v = 0.9f + 0.1f * MathF.Sin(MathF.PI * channel);
-            v *= 1 - 0.28f * Line(Near(y, 0.125f), 0.008f);
-            // Stiffening rings: a lit top and a shadow under.
-            float ring = Near(x - 0.45f, 0.6f);
-            v *= 1 + 0.2f * Line(ring, 0.02f) - 0.45f * Line(ring - 0.045f, 0.014f);
+            Ink heat = Ramp(x > 7.5f ? 0 : x + wobble);
+            // Round tubes with a dark joint between.
+            float tube = 2 * Near(y - 0.0625f, 0.125f) / 0.125f;
+            float v = 0.62f + 0.44f * MathF.Sqrt(MathF.Max(0, 1 - tube * tube));
             v += 0.05f * (Noise(x, y, 0.25f, 0.06f, 8, 33) - 0.5f);
+            // The lip is a plain rolled edge.
+            if (x < 0.07f)
+                v = 1.25f;
+            if (x < 7.5f)
+            {
+                float hoop = MathF.Abs(Near(x - 0.45f, 0.6f));
+                bool broad = (int)MathF.Round((x - 0.45f) / 0.6f) % 3 == 2;
+                float half = broad ? 0.085f : 0.032f;
+                if (hoop < half)
+                {
+                    v = 1.14f - 0.2f * hoop / half;
+                    if (broad)
+                        v *= 1 - 0.5f * Dot(MathF.Sqrt(hoop * hoop + MathF.Pow(Near(y, 0.25f), 2)), 0.018f);
+                }
+                v *= 1 - 0.55f * Line(hoop - half - 0.012f, 0.012f);
+            }
             return heat.Times(v);
 
             static Ink Ramp(float t)
             {
-                ReadOnlySpan<float> stops = stackalloc float[] { 0.06f, 0.24f, 0.5f, 0.78f, 1.05f, 1.6f };
+                ReadOnlySpan<float> stops = stackalloc float[] { 0.1f, 0.42f, 0.8f, 1.2f, 1.65f, 2.3f };
                 ReadOnlySpan<Ink> inks = stackalloc Ink[]
                 {
-                    new(0.26f, 0.25f, 0.25f), new(0.42f, 0.55f, 0.92f), new(0.62f, 0.5f, 0.8f),
-                    new(0.92f, 0.66f, 0.4f), new(0.86f, 0.78f, 0.6f), new(0.74f, 0.75f, 0.78f),
+                    new(0.27f, 0.26f, 0.27f), new(0.4f, 0.54f, 0.94f), new(0.66f, 0.5f, 0.86f),
+                    new(0.94f, 0.66f, 0.42f), new(0.88f, 0.79f, 0.6f), new(0.76f, 0.77f, 0.8f),
                 };
                 if (t <= stops[0])
                     return inks[0];
                 for (int i = 1; i < stops.Length; i++)
                     if (t < stops[i])
-                    {
-                        float f = Step(stops[i - 1], stops[i], t);
-                        Ink a = inks[i - 1], b = inks[i];
-                        return new Ink(a.R + f * (b.R - a.R), a.G + f * (b.G - a.G), a.B + f * (b.B - a.B));
-                    }
+                        return Mix(inks[i - 1], inks[i], Step(stops[i - 1], stops[i], t));
                 return inks[^1];
             }
         }
 
-        // Quilted foil between metal bands a metre apart.
+        // Crinkled gold foil between bolted metal straps a metre apart, taped every 2 m; one bay in four carries a cream and orange
+        // marking band.
         static Ink Tank(float x, float y)
         {
-            float band = MathF.Abs(Near(x, 1));
-            if (band < 0.07f)
+            float strap = MathF.Abs(Near(x, 1));
+            if (strap < 0.075f)
             {
-                float metal = 0.9f + 0.1f * (1 - band / 0.07f);
-                float bolt = 1 - Step(0.014f, 0.014f + Texel, MathF.Sqrt(band * band + MathF.Pow(Near(y, 0.25f), 2)));
-                return new Ink(metal, metal, metal).Times(1 - 0.4f * bolt);
+                float bolt = Dot(MathF.Sqrt(strap * strap + MathF.Pow(Near(y, 0.25f), 2)), 0.016f);
+                return Ink.Grey((0.88f + 0.12f * (1 - strap / 0.075f)) * (1 - 0.45f * bolt));
             }
-            float fold = MathF.Min(MathF.Abs(Near(x + y, 0.5f)), MathF.Abs(Near(x - y, 0.5f)));
-            float v = 0.86f + 0.14f * (Noise(x, y, 0.16f, 0.16f, 8, 41) - 0.5f) - 0.09f * Line(fold, 0.014f);
-            v *= 1 - 0.5f * Line(band - 0.08f, 0.012f);
-            v *= 1 - 0.3f * Line(Near(y, 2), 0.01f);
-            return new Ink(v, 0.955f * v, 0.84f * v);
+            float mark = MathF.Abs(Near(x - 2.5f, 4));
+            Ink ink;
+            if (mark < 0.3f)
+                ink = mark < 0.13f ? new Ink(0.9f, 0.5f, 0.32f) : new Ink(0.97f, 0.95f, 0.88f);
+            else
+            {
+                // Creases: the ridges of two sizes of noise, sharp where the foil folds.
+                float big = MathF.Abs(2 * Noise(x, y, 0.2f, 0.2f, 8, 41) - 1), small = MathF.Abs(2 * Noise(x, y, 0.08f, 0.08f, 8, 43) - 1);
+                ink = Mix(new Ink(0.74f, 0.61f, 0.36f), new Ink(1, 0.9f, 0.62f), 1 - 0.6f * big - 0.4f * small);
+                float tape = MathF.Abs(Near(y - 1, 2));
+                if (tape < 0.05f)
+                    ink = new Ink(0.95f, 0.87f, 0.66f);
+                ink = ink.Times(1 - 0.3f * Line(tape - 0.055f, 0.008f));
+            }
+            ink = ink.Times(1 - 0.55f * Line(mark - 0.305f, 0.012f));
+            // The strap's shadow, and the foil pulled down beside it.
+            return ink.Times((1 - 0.55f * Line(strap - 0.087f, 0.013f)) * (1 - 0.16f * MathF.Exp(-(strap - 0.075f) / 0.06f)));
         }
 
-        // Heavy slabs a metre wide with a raised rib down each, tie bars across and big bolts.
+        // A bay door's leaf, laid from its edges inward (ShipSkin mirrors it about the leaf's middle, so the frame runs round every
+        // side): a steel lip, a hazard-striped band, then the recessed plate with ribs across it, hinge blocks and their actuators.
         static Ink Door(float x, float y)
         {
-            float slab = x % 1, edge = MathF.Min(slab, 1 - slab);
-            float v = 0.86f + 0.06f * (Hash((int)x, (int)(y / 2), 51) - 0.5f) + 0.04f * (Noise(x, y, 0.1f, 0.8f, 8, 53) - 0.5f);
-            float rib = MathF.Abs(slab - 0.5f);
-            if (rib < 0.11f)
-                v += 0.08f;
-            v *= 1 - 0.4f * Line(rib - 0.115f, 0.014f);
-            float bar = MathF.Abs(Near(y, 2));
-            if (bar < 0.09f)
-                v = 0.8f;
-            v *= 1 - 0.5f * Line(bar - 0.095f, 0.014f);
-            float dx = edge - 0.2f, dy = MathF.Abs(Near(y - 0.25f, 0.5f));
-            v *= 1 - 0.4f * (1 - Step(0.024f, 0.024f + Texel, MathF.Sqrt(dx * dx + dy * dy)));
-            v += 0.1f * Line(slab - 0.045f, 0.01f);
-            v *= 1 - 0.78f * (1 - Step(0.028f, 0.028f + Texel, edge));
-            return Ink.Grey(v);
+            float inY = MathF.Abs(Near(y, 8)), edge = MathF.Min(MathF.Abs(Near(x, 8)), inY);
+            float wear = 0.05f * (Noise(x, y, 0.1f, 0.8f, 8, 53) - 0.5f);
+            const float lip = 0.08f, band = 0.36f;
+            if (edge < lip)
+                return Ink.Grey((0.95f + wear) * (1 - 0.65f * (1 - Step(0.02f, 0.02f + Texel, edge))) * (1 - 0.6f * Line(edge - lip, 0.01f)));
+            if (edge < band)
+            {
+                // Leaning stripes, the paint a little scuffed.
+                float stripe = MathF.Abs(Near(x + y, 0.5f)) - 0.125f;
+                var paint = Mix(new Ink(1, 0.71f, 0.16f), new Ink(0.17f, 0.17f, 0.18f), Step(-Texel, Texel, stripe));
+                return paint.Times((1 + 2 * wear) * (1 - 0.6f * Line(edge - lip, 0.01f)));
+            }
+
+            float v = 0.8f + wear + 0.05f * (Hash((int)x, (int)(y / 2), 51) - 0.5f);
+            // Ribs a metre apart, each a raised strip between two dark lines, and a cross beam every 2 m.
+            float rib = MathF.Abs(Near(x - 0.5f, 1));
+            if (rib < 0.1f)
+                v += 0.13f;
+            v *= 1 - 0.42f * Line(rib - 0.112f, 0.014f);
+            float beam = MathF.Abs(Near(y, 2));
+            if (beam < 0.1f)
+                v = 0.9f * (1 - 0.45f * Dot(MathF.Sqrt(beam * beam + MathF.Pow(Near(x, 0.5f), 2)), 0.022f));
+            v *= 1 - 0.5f * Line(beam - 0.11f, 0.014f);
+            // The band stands proud of the plate and shades its edge.
+            v *= 1 - 0.38f * MathF.Exp(-(edge - band) / 0.09f);
+
+            // Hinge blocks along the leaf's long edges, an actuator running in from each.
+            float along = Near(x - 1, 2);
+            float rod = RoundedBox(along, inY - band - 0.42f, 0.05f, 0.24f, 0.04f);
+            if (rod < 0)
+                v = 1 - 4 * MathF.Abs(along);
+            v *= 1 - 0.6f * Line(rod - 0.012f, 0.012f);
+            float block = RoundedBox(along, inY - band - 0.14f, 0.2f, 0.15f, 0.03f);
+            if (block < 0)
+            {
+                float dx = MathF.Abs(along) - 0.13f, dy = inY - band - 0.14f;
+                v = 0.96f * (1 - 0.55f * Dot(MathF.Sqrt(dx * dx + dy * dy), 0.026f));
+            }
+            v *= 1 - 0.6f * Line(block - 0.012f, 0.012f);
+            return Ink.Grey(v * (1 - 0.7f * Line(edge - band, 0.016f)));
         }
 
-        // Turned metal: a collar every metre, fine grooves between, flats along it.
+        // Turned metal: a bolted collar every metre, every fourth of brass, and fine grooves between. One bay in four has cooling
+        // slots, another a red marking ring.
         static Ink Machined(float x, float y)
         {
             float collar = MathF.Abs(Near(x, 1));
             float v = 0.85f + 0.05f * (Hash((int)x, (int)y, 61) - 0.5f) + 0.05f * (Noise(x, y, 0.03f, 1, 8, 63) - 0.5f);
+            var ink = Ink.Grey(1);
             if (collar < 0.1f)
-                v = 0.97f - 0.4f * (1 - Step(0.014f, 0.014f + Texel, MathF.Sqrt(collar * collar + MathF.Pow(Near(y, 0.2f), 2))));
+            {
+                v = 1 - 0.8f * collar - 0.45f * Dot(MathF.Sqrt(collar * collar + MathF.Pow(Near(y, 0.2f), 2)), 0.016f);
+                if (MathF.Abs(Near(x, 4)) < 0.1f)
+                    ink = new Ink(1, 0.83f, 0.5f);
+            }
             else
-                v *= 1 - 0.16f * Line(Near(x, 0.2f), 0.008f);
-            v *= 1 - 0.55f * Line(collar - 0.105f, 0.013f);
-            v *= 1 - 0.35f * Line(Near(y, 1), 0.01f);
-            return Ink.Grey(v);
+            {
+                float bay = Near(x - 1.5f, 4), across = Near(y - 0.125f, 0.25f), ring = MathF.Abs(Near(x - 3.5f, 4));
+                float slot = RoundedBox(bay, across, 0.26f, 0.05f, 0.04f);
+                if (slot < 0)
+                    v = 0.36f + 0.2f * Step(0, 0.04f, across);
+                else if (ring < 0.09f)
+                    ink = new Ink(0.95f, 0.42f, 0.3f);
+                else if (MathF.Abs(bay) > 0.34f)
+                    v *= 1 - 0.18f * Line(Near(x, 0.2f), 0.008f);
+                v *= 1 - 0.4f * Line(slot - 0.012f, 0.01f);
+                v *= 1 - 0.45f * Line(ring - 0.1f, 0.01f);
+                v *= 1 - 0.35f * Line(Near(y, 1), 0.01f);
+            }
+            return ink.Times(v * (1 - 0.55f * Line(collar - 0.108f, 0.013f)));
         }
 
-        // A dish's mesh: a square lattice 0.2 m apart with heavier ribs every metre.
+        // A dish's mesh: wires 0.2 m apart, copper ribs every metre with a crossed brace between, and a pale insulator where ribs meet.
         static Ink Lattice(float x, float y)
         {
+            float nx = MathF.Abs(Near(x, 1)), ny = MathF.Abs(Near(y, 1)), rib = MathF.Min(nx, ny);
             float wire = MathF.Min(MathF.Abs(Near(x, 0.2f)), MathF.Abs(Near(y, 0.2f)));
-            float rib = MathF.Min(MathF.Abs(Near(x, 1)), MathF.Abs(Near(y, 1)));
-            float v = 0.56f + 0.32f * Line(wire, 0.022f);
+            float brace = MathF.Min(MathF.Abs(Near(x + y, 1)), MathF.Abs(Near(x - y, 1))) / MathF.Sqrt(2);
+            float v = 0.46f + 0.3f * Line(wire, 0.018f);
+            v *= 1 - 0.4f * Line(brace - 0.035f, 0.012f);
+            var ink = Ink.Grey(brace < 0.028f ? 0.9f : v);
             if (rib < 0.05f)
-                v = 1;
-            v *= 1 - 0.4f * Line(rib - 0.055f, 0.012f);
-            return Ink.Grey(v);
+                ink = new Ink(1, 0.85f, 0.62f).Times(1.02f - 2 * rib);
+            ink = ink.Times(1 - 0.5f * Line(rib - 0.058f, 0.012f));
+            float boss = MathF.Sqrt(nx * nx + ny * ny) - 0.12f;
+            if (boss < 0)
+                ink = new Ink(1, 0.98f, 0.93f);
+            return ink.Times(1 - 0.5f * Line(boss, 0.012f));
         }
 
         static Ink Craft(float x, float y)
@@ -461,6 +538,11 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>A line where <paramref name="distance"/> is 0: 1 within <paramref name="half"/> of it, gone a texel further out.</summary>
         static float Line(float distance, float half) => 1 - Step(half, half + Texel, MathF.Abs(distance));
+
+        /// <summary>A round spot, such as a bolt head: 1 within <paramref name="radius"/> of its middle, gone a texel further out.</summary>
+        static float Dot(float distance, float radius) => 1 - Step(radius, radius + Texel, distance);
+
+        static Ink Mix(Ink a, Ink b, float f) => new(a.R + f * (b.R - a.R), a.G + f * (b.G - a.G), a.B + f * (b.B - a.B));
 
         /// <summary>The distance outside a rounded box about the origin (negative inside).</summary>
         static float RoundedBox(float x, float y, float halfW, float halfH, float radius)
