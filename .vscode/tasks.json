@@ -4,6 +4,23 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "build game",
+            "detail": "Only the game (Pulsar4X.Client.Host and what it references): skips the tests, benchmarks and playthrough runner.",
+            "command": "dotnet",
+            "type": "shell",
+            "args": [
+                "build",
+                "/property:GenerateFullPaths=true",
+                "/consoleloggerparameters:NoSummary",
+                "${workspaceFolder}/Pulsar4X/Pulsar4X.Client.Host/Pulsar4X.Client.Host.csproj"
+            ],
+            "group": { "kind": "build", "isDefault": true },
+            "presentation": {
+                "reveal": "silent"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
             "label": "build",
             "command": "dotnet",
             "type": "shell",
