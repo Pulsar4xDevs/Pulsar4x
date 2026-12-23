@@ -44,8 +44,6 @@ namespace Pulsar4X.Client
         /// <summary>The key for each function, in bar order: 1 to 9, 0, then -.</summary>
         internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" };
 
-        Function? _active;
-
         // The docked windows that were open last frame; one that has just opened pushes the others out of the panel.
         readonly HashSet<string> _openLastFrame = new();
 
@@ -104,7 +102,9 @@ namespace Pulsar4X.Client
                 for (int index = 0; index < _buttons.Length; index++)
                 {
                     var (function, glyph, label, tip, tutorialId) = _buttons[index];
-                    bool lit = _active == function && IsOpen(function);
+                    // Lit by what is open, not by what this bar opened: the status strip, its alerts and other windows open
+                    // these too. The panel holds one window at a time (KeepOneInPanel), so at most one row lights.
+                    bool lit = IsOpen(function);
                     bool clicked = Row($"##fn-{function}", glyph, label, Keys[index], lit, rowWidth, ease);
                     if (tutorialId != null)
                         TutorialHighlight.Item(tutorialId);
@@ -259,24 +259,14 @@ namespace Pulsar4X.Client
         {
             if (wide)
                 DockLayout.Wide = true;
-            if (_active == function && IsOpen(function) && !wide)
-            {
+            if (IsOpen(function) && !wide)
                 Close(function);
-                _active = null;
-            }
             else
-            {
                 Open(function);
-                _active = function;
-            }
         }
 
-        /// <summary>Open a function as its button would, and light its button.</summary>
-        internal void Activate(Function function)
-        {
-            Open(function);
-            _active = function;
-        }
+        /// <summary>Open a function as its button would (its button lights because its window is open).</summary>
+        internal void Activate(Function function) => Open(function);
 
         /// <summary>The functions in bar order with their labels, for the command palette.</summary>
         internal static IEnumerable<(Function Function, string Label, string Tip)> Functions()

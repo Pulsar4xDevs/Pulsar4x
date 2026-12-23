@@ -85,6 +85,17 @@ namespace Pulsar4X.Client
             Shot("tb-d-floating-dragged");
             yield return 2;
 
+            // Opened from elsewhere (the status strip calls SetActive), the function's row still lights.
+            SystemWindow.GetInstance().SetActive(false);
+            LedgerWindow.GetInstance().SetActive(true);
+            yield return SettleFrames;
+            Shot("fb-f-finance-from-strip");
+            yield return 2;
+            ResearchWindow.GetInstance().SetActive(true);
+            yield return SettleFrames;
+            Shot("fb-g-research-from-strip");
+            yield return 2;
+
             _state.GameSettings.FunctionBarCollapsed = wasCollapsed;
         }
     }
