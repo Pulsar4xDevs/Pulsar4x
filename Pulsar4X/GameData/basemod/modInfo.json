@@ -25,6 +25,7 @@
     "TemplateFiles/kinetics.json",
     "TemplateFiles/pointdefence.json",
     "systemGenSettings.json",
-    "asteroidInterior.json"
+    "asteroidInterior.json",
+    "groundCombat.json"
   ]
 }

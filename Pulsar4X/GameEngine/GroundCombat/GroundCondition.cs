@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>What a member of a group has lost. None (0) is a hit without effect.</summary>
+[Flags]
+public enum GroundCondition
+{
+    NoEffect = 0,
+    WeaponOut = 1,
+    MobilityOut = 2,
+    /// <summary>A person: wounded. A vehicle: one of the crew is.</summary>
+    CrewHurt = 4,
+    /// <summary>A person: dead or incapacitated. A vehicle: nobody left to fight it, or destroyed.</summary>
+    Out = 8,
+    /// <summary>A vehicle's ammunition went off and wrecked it. Always with <see cref="Out"/>.</summary>
+    Catastrophic = 16,
+}
+
+/// <summary>Turns an engine's part damage into conditions. The engine says how hurt each part is; what that means is decided here only.</summary>
+public static class GroundConditions
+{
+    /// <summary>How many different sets of flags there are: a row counts its shots in an array of this length, by the flags' value.</summary>
+    public const int Combinations = 32;
+
+    public static GroundCondition Classify(GroundTarget target, IReadOnlyList<ComponentDamage> damage, GroundCombatRulesBlueprint rules)
+    {
+        var lostShare = damage.Where(d => target.Roles.ContainsKey(d.SlotId)).ToDictionary(d => d.SlotId, d => d.Destroyed ? 1.0 : 1.0 - d.NewHealth);
+        if (lostShare.Count == 0)
+            return GroundCondition.NoEffect;
+        bool Lost(string slot, GroundPartRole role) => lostShare.TryGetValue(slot, out double share) && share >= rules.LostAtDamage[role];
+        bool AnyLost(GroundPartRole role) => target.Roles.Any(r => r.Value == role && Lost(r.Key, role));
+        bool Hurt(string slot) => lostShare.TryGetValue(slot, out double share) && share >= rules.HurtAtDamage;
+
+        var result = GroundCondition.NoEffect;
+        if (AnyLost(GroundPartRole.Weapon) || AnyLost(GroundPartRole.WeaponArm))
+            result |= GroundCondition.WeaponOut;
+        if (AnyLost(GroundPartRole.Mobility))
+            result |= GroundCondition.MobilityOut;
+        if (target.IsPerson)
+        {
+            if (target.Roles.Keys.Any(Hurt))
+                result |= GroundCondition.CrewHurt;
+            if (AnyLost(GroundPartRole.Vital))
+                result |= GroundCondition.Out;
+            return result;
+        }
+
+        var crew = target.Roles.Where(r => r.Value == GroundPartRole.Crew).Select(r => r.Key).ToList();
+        if (crew.Any(Hurt))
+            result |= GroundCondition.CrewHurt;
+        if (crew.Count > 0 && crew.All(slot => Lost(slot, GroundPartRole.Crew)))
+            result |= GroundCondition.Out;
+        var others = target.Roles.Where(r => r.Value != GroundPartRole.Ammunition).Select(r => r.Key).ToList();
+        if (AnyLost(GroundPartRole.Ammunition)
+            && others.Count(slot => lostShare.TryGetValue(slot, out double share) && share >= 1) >= rules.CatastrophicAtShare * others.Count)
+            result |= GroundCondition.Out | GroundCondition.Catastrophic;
+        return result;
+    }
+
+    /// <summary>A second hit on a member already in <paramref name="before"/>: both sets of flags, and hurt twice is out.</summary>
+    public static GroundCondition Add(GroundCondition before, GroundCondition hit)
+    {
+        var both = before | hit;
+        return (before & hit & GroundCondition.CrewHurt) != 0 ? both | GroundCondition.Out : both;
+    }
+}

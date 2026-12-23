@@ -35,6 +35,11 @@ namespace Pulsar4X.Modding
             NpcCompanyKit,
             NpcCompanySettings,
             AsteroidInterior,
+            BodyPlan,
+            GroundRound,
+            GroundComponent,
+            GroundDesign,
+            GroundCombatRules,
         }
         public enum OperationType { Default, Remove }
         public enum CollectionOperationType { Add, Remove, Overwrite }
@@ -144,6 +149,21 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.AsteroidInterior:
                     instruction.Data = jObject["Payload"].ToObject<AsteroidInteriorBlueprint>();
+                    break;
+                case ModInstruction.DataType.BodyPlan:
+                    instruction.Data = jObject["Payload"].ToObject<BodyPlanBlueprint>();
+                    break;
+                case ModInstruction.DataType.GroundRound:
+                    instruction.Data = jObject["Payload"].ToObject<GroundRoundBlueprint>();
+                    break;
+                case ModInstruction.DataType.GroundComponent:
+                    instruction.Data = jObject["Payload"].ToObject<GroundComponentBlueprint>();
+                    break;
+                case ModInstruction.DataType.GroundDesign:
+                    instruction.Data = jObject["Payload"].ToObject<GroundDesignBlueprint>();
+                    break;
+                case ModInstruction.DataType.GroundCombatRules:
+                    instruction.Data = jObject["Payload"].ToObject<GroundCombatRulesBlueprint>();
                     break;
                 default:
                     // Left null for the loader to report with the mod and file it is reading.

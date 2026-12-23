@@ -1411,5 +1411,135 @@
       "VapourHeatCapacity": 1400,
       "Source": "Thrumbrood soft tissue (organs, gut, biomass). Placeholder numbers for Tweaker, after animal soft tissue, mostly water: density 1050 kg/m^3, heat capacity 3500 J/(kg K) and conductivity 0.5 W/(m K) (water-like), almost no yield strength (0.1 MPa); melting and boiling as water; sound speed 1540 m/s (soft tissue, ultrasound value); vapour as steam. It does not burn. Not made by industry: grown or salvaged."
     }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "human-tissue",
+      "PartMatID": 41,
+      "Density": 1050,
+      "ThermalCapacity": 3500,
+      "ThermalConductivity": 0.5,
+      "MeltingPoint": 400,
+      "MeltingZeroPoint": 400,
+      "YieldStrength": 200000,
+      "TensileStrength": 0.5,
+      "HardnessBrinell": 0.15,
+      "SoundSpeed": 1540,
+      "Emissivity": 0.95,
+      "MolarMass": 0.018,
+      "Source": "Human soft tissue (muscle and organs), for ground combat. Rounded working values, not one measured sample: density 1050 kg/m^3, heat capacity 3500 J/(kg K), conductivity 0.5 W/(m K) and sound speed 1540 m/s are the usual soft tissue values; the strengths (yield 0.2 MPa, tensile 0.5 MPa) are of the order of muscle's. Tissue does not melt: 400 K stands for when it is cooked through. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "human-skin",
+      "PartMatID": 42,
+      "Density": 1100,
+      "ThermalCapacity": 3500,
+      "ThermalConductivity": 0.4,
+      "MeltingPoint": 420,
+      "MeltingZeroPoint": 420,
+      "YieldStrength": 5000000,
+      "TensileStrength": 15,
+      "HardnessBrinell": 4,
+      "Emissivity": 0.98,
+      "MolarMass": 0.018,
+      "Source": "Human skin, for ground combat. Rounded working values: density 1100 kg/m^3; tensile strength 15 MPa, inside the wide published range for skin (about 5 to 30 MPa); heat values near soft tissue. 420 K stands for when it chars. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "cloth",
+      "PartMatID": 43,
+      "Density": 600,
+      "ThermalCapacity": 1300,
+      "ThermalConductivity": 0.06,
+      "MeltingPoint": 520,
+      "MeltingZeroPoint": 520,
+      "YieldStrength": 20000000,
+      "TensileStrength": 30,
+      "Emissivity": 0.8,
+      "HeatOfCombustion": 17000000,
+      "IgnitionTemperature": 680,
+      "StoichO2PerKg": 1.18,
+      "Source": "Heavy woven cotton (uniforms, canvas), for ground combat. Rounded working values: the bulk density of the weave 600 kg/m^3, tensile strength 30 MPa over the whole sheet, heat of combustion 17 MJ/kg and 1.18 kg of oxygen per kg as cellulose. It chars and does not melt: 520 K."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "aramid",
+      "PartMatID": 44,
+      "Density": 1400,
+      "ThermalCapacity": 1420,
+      "ThermalConductivity": 0.25,
+      "MeltingPoint": 770,
+      "MeltingZeroPoint": 770,
+      "YieldStrength": 500000000,
+      "TensileStrength": 600,
+      "HardnessBrinell": 150,
+      "Emissivity": 0.9,
+      "Source": "Pressed aramid fibre sheet (soft vests, helmets), for ground combat. Working values for a laminate, far below the single fibre's strength of about 3.6 GPa: tensile 600 MPa, yield 500 MPa, density 1400 kg/m^3. The hardness of 150 HB is an equivalent chosen for the penetration rules, not a measurement. It decomposes near 770 K. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "armour-steel",
+      "PartMatID": 45,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 900000000,
+      "TensileStrength": 1050,
+      "HardnessBrinell": 320,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.15,
+      "Emissivity": 0.8,
+      "Source": "Rolled homogeneous armour steel, for vehicles. Rounded typical values: hardness 320 HB, tensile about 1050 MPa, yield about 900 MPa, elongation 15 %; heat values of low alloy steel."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "hard-steel",
+      "PartMatID": 46,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 1250000000,
+      "TensileStrength": 1550,
+      "HardnessBrinell": 500,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.1,
+      "Emissivity": 0.8,
+      "Source": "High hardness steel (500 HB class), for rifle plates and anti-tank shot. Rounded typical values: tensile about 1550 MPa, yield about 1250 MPa, elongation 10 %; heat values of low alloy steel. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "round-steel",
+      "PartMatID": 47,
+      "Density": 7850,
+      "ThermalCapacity": 470,
+      "ThermalConductivity": 45,
+      "MeltingPoint": 1773,
+      "MeltingZeroPoint": 1773,
+      "YieldStrength": 1100000000,
+      "TensileStrength": 1400,
+      "HardnessBrinell": 400,
+      "YoungsModulus": 207000000000,
+      "FractureStrain": 0.1,
+      "Emissivity": 0.8,
+      "Source": "Steel of a rifle bullet, standing for the whole bullet (jacket, core and filler together), for ground combat. Rounded typical values for a 400 HB steel: tensile about 1400 MPa, yield about 1100 MPa. As used in the person-sized tests of DamageSim3D."
+    }
   }
 ]

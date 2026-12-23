@@ -44,6 +44,12 @@ namespace Pulsar4X.Modding
         public Dictionary<string, NpcCompanySettingsBlueprint> NpcCompanySettings { get; set; } = new ();
         /// <summary>The splitting doom asteroid's interior, fracture and tracking data (basemod asteroidInterior.json).</summary>
         public Dictionary<string, AsteroidInteriorBlueprint> AsteroidInteriors { get; set; } = new ();
+        // Ground combat (basemod groundCombat.json).
+        public Dictionary<string, BodyPlanBlueprint> BodyPlans { get; set; } = new ();
+        public Dictionary<string, GroundRoundBlueprint> GroundRounds { get; set; } = new ();
+        public Dictionary<string, GroundComponentBlueprint> GroundComponents { get; set; } = new ();
+        public Dictionary<string, GroundDesignBlueprint> GroundDesigns { get; set; } = new ();
+        public Dictionary<string, GroundCombatRulesBlueprint> GroundCombatRules { get; set; } = new ();
 
         /// <summary>Namespace of the scenario applied on top of the mods, if any. Null on
         /// stores that loaded no scenario and on saves from before this field existed.</summary>

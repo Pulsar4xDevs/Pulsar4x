@@ -1,0 +1,406 @@
+[
+  {
+    "Type": "GroundCombatRules",
+    "Payload": {
+      "UniqueID": "ground-combat-rules",
+      "ShotsPerCell": 200,
+      "EarlyStopShots": 50,
+      "SpeedBands": [
+        { "FromShare": 0.85, "SampledShare": 0.93 },
+        { "FromShare": 0.6, "SampledShare": 0.72 },
+        { "FromShare": 0, "SampledShare": 0.45 }
+      ],
+      "LostAtDamage": {
+        "Vital": 0.5,
+        "WeaponArm": 0.4,
+        "Crew": 0.5,
+        "Weapon": 0.3,
+        "Mobility": 0.3,
+        "Ammunition": 1.0
+      },
+      "HurtAtDamage": 0.1,
+      "CatastrophicAtShare": 0.5,
+      "HullDownShareOfVehicle": 0.35,
+      "HullDownShareOfPerson": 0.3,
+      "SimpleWreckEnergyOfPersonJPerKg": 500,
+      "SimpleWreckEnergyOfVehicleJPerKg": 3000,
+      "SimpleRoofMultiplier": 2
+    }
+  },
+  {
+    "Type": "BodyPlan",
+    "Payload": {
+      "UniqueID": "human-body",
+      "Species": [ "species-human" ],
+      "Stations": [
+        { "XM": 0.0, "HalfWidthM": 0.16, "HalfHeightM": 0.07 },
+        { "XM": 0.85, "HalfWidthM": 0.27, "HalfHeightM": 0.10 },
+        { "XM": 1.05, "HalfWidthM": 0.27, "HalfHeightM": 0.12 },
+        { "XM": 1.42, "HalfWidthM": 0.27, "HalfHeightM": 0.13 },
+        { "XM": 1.50, "HalfWidthM": 0.08, "HalfHeightM": 0.08 },
+        { "XM": 1.58, "HalfWidthM": 0.09, "HalfHeightM": 0.10 },
+        { "XM": 1.74, "HalfWidthM": 0.09, "HalfHeightM": 0.10 },
+        { "XM": 1.80, "HalfWidthM": 0.05, "HalfHeightM": 0.05 }
+      ],
+      "SkinMaterial": "human-skin",
+      "SkinMm": 2,
+      "Parts": [
+        { "Id": "brain", "Role": "Vital", "Material": "human-tissue", "MassKg": 1.5, "HitPoints": 2, "Form": "Sphere", "CentreM": [1.67, 0, 0], "SizeM": [0.17, 0.14, 0.14] },
+        { "Id": "heart-lungs", "Role": "Vital", "Material": "human-tissue", "MassKg": 6, "HitPoints": 3, "Form": "Column", "CentreM": [1.25, 0, 0.01], "SizeM": [0.28, 0.28, 0.16] },
+        { "Id": "spine", "Role": "Vital", "Material": "human-tissue", "MassKg": 1.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.205, 0, -0.09], "SizeM": [0.49, 0.03, 0.03] },
+        { "Id": "abdomen", "Role": "Minor", "Material": "human-tissue", "MassKg": 7, "HitPoints": 4, "Form": "Column", "CentreM": [0.98, 0, 0.01], "SizeM": [0.22, 0.28, 0.15] },
+        { "Id": "left-arm", "Role": "WeaponArm", "Material": "human-tissue", "MassKg": 3.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.13, 0.215, 0], "SizeM": [0.54, 0.08, 0.08] },
+        { "Id": "right-arm", "Role": "WeaponArm", "Material": "human-tissue", "MassKg": 3.5, "HitPoints": 3, "Form": "Cylinder", "CentreM": [1.13, -0.215, 0], "SizeM": [0.54, 0.08, 0.08] },
+        { "Id": "left-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, 0.085, 0], "SizeM": [0.81, 0.12, 0.12] },
+        { "Id": "right-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, -0.085, 0], "SizeM": [0.81, 0.12, 0.12] }
+      ],
+      "SimpleCutM": 1.25,
+      "SimpleCutThicknessM": 0.5
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-rifle",
+      "Name": "5.56 mm rifle round",
+      "CalibreMm": 5.56,
+      "MassKg": 0.004,
+      "MuzzleSpeedMs": 940,
+      "DragCoefficient": 0.3,
+      "Material": "round-steel"
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-75mm-ap",
+      "Name": "75 mm armour-piercing shot",
+      "CalibreMm": 75,
+      "MassKg": 6.8,
+      "MuzzleSpeedMs": 790,
+      "DragCoefficient": 0.3,
+      "Material": "hard-steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "uniform",
+      "Name": "Uniform",
+      "Kind": "WornArmour",
+      "MassKg": 2.5,
+      "Layers": [
+        { "Zones": [ "Bow", "Dorsal", "Ventral", "Broadside", "Stern" ], "Material": "cloth", "ThicknessMm": 1, "GapMm": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "rifle-plates",
+      "Name": "Rifle plates",
+      "Kind": "WornArmour",
+      "MassKg": 9,
+      "Layers": [
+        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 12, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "fragment-vest",
+      "Name": "Fragment vest",
+      "Kind": "WornArmour",
+      "MassKg": 4,
+      "Layers": [
+        { "Zones": [ "Dorsal", "Ventral", "Broadside" ], "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "helmet",
+      "Name": "Helmet",
+      "Kind": "WornArmour",
+      "MassKg": 1.4,
+      "Layers": [
+        { "Zones": [ "Bow" ], "Material": "aramid", "ThicknessMm": 9, "GapMm": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "rifle",
+      "Name": "Rifle",
+      "Kind": "Gun",
+      "MassKg": 3.6,
+      "Round": "round-rifle"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "rifle-magazines",
+      "Name": "Rifle magazines",
+      "Kind": "Ammunition",
+      "MassKg": 4
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tank-hull",
+      "Name": "Tank hull and turret",
+      "Kind": "Hull",
+      "MassKg": 24000,
+      "Hull": {
+        "Stations": [
+          { "XM": -3.3, "HalfWidthM": 1.6, "HalfHeightM": 0.95 },
+          { "XM": -2.8, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
+          { "XM": 2.5, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
+          { "XM": 3.3, "HalfWidthM": 1.55, "HalfHeightM": 0.45 }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 100 },
+          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 50 },
+          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 45 },
+          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 20 }
+        ],
+        "Bays": [
+          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.4, 1.7, 0.8] },
+          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.1, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
+          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.4, 1.8, 1.1] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tank-engine",
+      "Name": "Tank engine",
+      "Kind": "Engine",
+      "MassKg": 1300,
+      "HitPoints": 70,
+      "SizeM": [1.5, 1.1, 0.9],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tank-track",
+      "Name": "Track and road wheels",
+      "Kind": "RunningGear",
+      "MassKg": 2800,
+      "HitPoints": 80,
+      "SizeM": [5.0, 0.38, 0.65],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gun-75mm",
+      "Name": "75 mm gun",
+      "Kind": "Gun",
+      "MassKg": 1000,
+      "HitPoints": 50,
+      "SizeM": [1.5, 0.4, 0.4],
+      "Material": "steel",
+      "Round": "round-75mm-ap"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-75mm",
+      "Name": "75 mm shell rack",
+      "Kind": "Ammunition",
+      "MassKg": 160,
+      "HitPoints": 30,
+      "SizeM": [0.8, 0.55, 0.5],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-box-75mm",
+      "Name": "75 mm shell box",
+      "Kind": "Ammunition",
+      "MassKg": 60,
+      "HitPoints": 60,
+      "SizeM": [0.75, 0.4, 0.3],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "crewman",
+      "Name": "Crew member",
+      "Kind": "Crew",
+      "MassKg": 85,
+      "HitPoints": 3,
+      "SizeM": [0.5, 0.5, 0.8],
+      "Material": "human-tissue"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gun-carriage",
+      "Name": "Gun carriage and shield",
+      "Kind": "Hull",
+      "MassKg": 500,
+      "Hull": {
+        "Stations": [
+          { "XM": -1.5, "HalfWidthM": 1.0, "HalfHeightM": 0.7 },
+          { "XM": 1.5, "HalfWidthM": 1.0, "HalfHeightM": 0.7 }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 8 },
+          { "Zones": [ "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "cloth", "ThicknessMm": 1 }
+        ],
+        "Bays": [
+          { "Id": "mount", "Accepts": [ "Gun" ], "CentreM": [0.65, 0, 0.15], "SizeM": [1.5, 0.4, 0.4] },
+          { "Id": "left-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, 0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
+          { "Id": "right-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, -0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
+          { "Id": "behind-the-shield", "Accepts": [ "Crew" ], "CentreM": [-0.75, 0, 0], "SizeM": [1.2, 1.3, 0.9] },
+          { "Id": "ready-shells", "Accepts": [ "Ammunition" ], "CentreM": [0.6, 0, -0.45], "SizeM": [0.8, 0.9, 0.4] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "gun-wheel",
+      "Name": "Gun wheel",
+      "Kind": "RunningGear",
+      "MassKg": 90,
+      "HitPoints": 60,
+      "SizeM": [0.6, 0.2, 0.6],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "truck-body",
+      "Name": "Truck body",
+      "Kind": "Hull",
+      "MassKg": 3000,
+      "Hull": {
+        "Stations": [
+          { "XM": -3.5, "HalfWidthM": 1.2, "HalfHeightM": 1.2 },
+          { "XM": 2.3, "HalfWidthM": 1.2, "HalfHeightM": 1.2 },
+          { "XM": 3.5, "HalfWidthM": 1.1, "HalfHeightM": 0.6 }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1.5 }
+        ],
+        "Bays": [
+          { "Id": "bonnet", "Accepts": [ "Engine" ], "CentreM": [2.8, 0, -0.15], "SizeM": [1.1, 1.0, 0.8] },
+          { "Id": "cab", "Accepts": [ "Crew" ], "CentreM": [1.75, 0, 0.15], "SizeM": [0.8, 1.6, 0.9] },
+          { "Id": "bed", "Accepts": [ "Ammunition", "Cargo" ], "CentreM": [-1.2, 0, 0.1], "SizeM": [4.4, 1.8, 1.6] },
+          { "Id": "front-axle", "Accepts": [ "RunningGear" ], "CentreM": [1.7, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] },
+          { "Id": "rear-axle", "Accepts": [ "RunningGear" ], "CentreM": [-2.4, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "truck-engine",
+      "Name": "Truck engine",
+      "Kind": "Engine",
+      "MassKg": 600,
+      "HitPoints": 40,
+      "SizeM": [1.0, 0.8, 0.8],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "truck-axle",
+      "Name": "Axle and wheels",
+      "Kind": "RunningGear",
+      "MassKg": 400,
+      "HitPoints": 70,
+      "SizeM": [0.9, 1.4, 0.4],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "ammunition-crate",
+      "Name": "Ammunition crate",
+      "Kind": "Ammunition",
+      "MassKg": 400,
+      "HitPoints": 60,
+      "SizeM": [1.0, 0.8, 0.7],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "rifle-soldier",
+      "Name": "Rifle soldier",
+      "Species": "species-human",
+      "Components": [ "uniform", "rifle", "rifle-magazines" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "rifle-soldier-armoured",
+      "Name": "Rifle soldier in body armour",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "rifle", "rifle-magazines" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "tank",
+      "Name": "Tank",
+      "Components": [
+        "tank-hull", "gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
+        "shell-rack-75mm", "shell-rack-75mm", "shell-rack-75mm", "shell-rack-75mm"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "anti-tank-gun",
+      "Name": "Anti-tank gun",
+      "Components": [
+        "gun-carriage", "gun-75mm", "gun-wheel", "gun-wheel", "crewman", "crewman", "crewman", "crewman", "shell-box-75mm", "shell-box-75mm"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "supply-truck",
+      "Name": "Supply truck",
+      "Components": [
+        "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "crewman",
+        "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate", "ammunition-crate"
+      ]
+    }
+  }
+]

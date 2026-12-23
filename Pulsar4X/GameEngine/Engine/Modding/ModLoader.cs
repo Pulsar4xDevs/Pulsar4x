@@ -789,6 +789,21 @@ namespace Pulsar4X.Modding
                 case ModInstruction.DataType.AsteroidInterior:
                     ApplyModGeneric<AsteroidInteriorBlueprint>(baseData.AsteroidInteriors, mod, modNamespace);
                     break;
+                case ModInstruction.DataType.BodyPlan:
+                    ApplyModGeneric<BodyPlanBlueprint>(baseData.BodyPlans, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.GroundRound:
+                    ApplyModGeneric<GroundRoundBlueprint>(baseData.GroundRounds, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.GroundComponent:
+                    ApplyModGeneric<GroundComponentBlueprint>(baseData.GroundComponents, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.GroundDesign:
+                    ApplyModGeneric<GroundDesignBlueprint>(baseData.GroundDesigns, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.GroundCombatRules:
+                    ApplyModGeneric<GroundCombatRulesBlueprint>(baseData.GroundCombatRules, mod, modNamespace);
+                    break;
             }
         }
 

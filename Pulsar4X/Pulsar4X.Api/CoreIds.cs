@@ -121,6 +121,8 @@ public static class CoreIds
     public const string NpcCompanySettings = "npc-company-settings";
     /// <summary>The doom asteroid's interior and fracture data; else the only entry, else built-in defaults.</summary>
     public const string AsteroidInterior = "asteroid-interior";
+    /// <summary>Ground combat's tunable numbers. No fallback: ground combat stops with an error without it.</summary>
+    public const string GroundCombatRules = "ground-combat-rules";
     public const string CeresDepotColony = "colony-ceres-depot";
 
     /// <summary>
