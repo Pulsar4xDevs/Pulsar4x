@@ -4,13 +4,14 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The hybrid market for blended goods (industry-water slice 3), drawn in the Market tab's detail pane when scrap,
-    /// food or luxury goods is selected. Every lot the colony can buy in its system is graded from its blend: grade
+    /// The hybrid market for blended goods (industry-water slice 3), drawn on the Market panel's page for scrap,
+    /// food or luxury goods. Every lot the colony can buy in its system is graded from its blend: grade
     /// buckets (Scrap Bulk / Industrial / High-Grade / Exotic; Food Basic / Fresh / Gourmet; Luxuries Common / Fine /
     /// Rare), each bought from its cheapest lot, then the assayed lots one by one (melt value and vs-melt for scrap,
     /// origin, distance, rarity and value for luxuries). A buy takes a proportional slice of the seller's pile, so the
@@ -40,20 +41,18 @@ namespace Pulsar4X.Client
             return state;
         }
 
-        /// <summary>True when the detail pane shows the price chart instead of the hybrid view for this good.</summary>
+        /// <summary>True when the good's page shows the price chart instead of the hybrid view for this good.</summary>
         public static bool ShowsChart(int colonyId, string cargoId) => Of(colonyId, cargoId).Chart;
 
-        /// <summary>"Hybrid · Chart" switch on the detail heading.</summary>
+        static readonly string[] Modes = { "Grades and lots", "Price chart" };
+
+        /// <summary>The switch on the good's page between the hybrid market and the price chart.</summary>
         public static void DrawModeToggle(int colonyId, string cargoId)
         {
             var state = Of(colonyId, cargoId);
-            BlendUi.Dim("View:");
-            ImGui.SameLine();
-            if (ImGui.RadioButton("Hybrid##blend-mode", !state.Chart))
-                state.Chart = false;
-            ImGui.SameLine();
-            if (ImGui.RadioButton("Chart##blend-mode", state.Chart))
-                state.Chart = true;
+            int mode = state.Chart ? 1 : 0;
+            if (Kit.Segmented("blend-mode", ref mode, Modes))
+                state.Chart = mode == 1;
         }
 
         /// <summary>The lots of one good, cheapest first.</summary>
@@ -93,25 +92,6 @@ namespace Pulsar4X.Client
             double worth = lot.Blend.CargoId == BlendMath.ScrapId ? lot.Blend.MeltPerUnit
                 : lot.Blend.CargoId == BlendMath.LuxuryId ? lot.Blend.ValuePerUnit : 0;
             return worth > 0 ? (double)lot.Ask / worth - 1 : null;
-        }
-
-        /// <summary>Indented grade rows under a blended good in the goods list: each grade with its lowest ask.</summary>
-        public static void DrawGradeRows(BlendedMarketView view, string cargoId)
-        {
-            foreach (var bucket in Buckets(view, cargoId))
-            {
-                ImGui.TableNextRow();
-                ImGui.TableNextColumn();
-                BlendUi.Dim("    ▸ " + bucket.Grade + (bucket.Lots > 0 ? "" : " (none)"));
-                ImGui.TableNextColumn();
-                ImGui.TableNextColumn();
-                if (bucket.Lots > 0)
-                    BlendUi.Dim(bucket.AskFrom.ToString("0.###"));
-            }
-            int assayed = LotsOf(view, cargoId).Count;
-            ImGui.TableNextRow();
-            ImGui.TableNextColumn();
-            BlendUi.Dim($"    ▾ {(cargoId == BlendMath.LuxuryId ? "Origin" : "Assayed")} lots ({assayed})");
         }
 
         public static void Draw(EntitySnapshot colony, BlendedMarketView view, MarketGoodView? ownListing, string cargoId, string goodName, GlobalUIState uiState)
@@ -170,9 +150,7 @@ namespace Pulsar4X.Client
             state.Amount = Math.Max(1, state.Amount);
             if (cargoId == BlendMath.ScrapId && own != null)
             {
-                ImGui.SameLine();
-                ImGui.TextUnformatted("|");
-                ImGui.SameLine();
+                Kit.SameLineIfFits(ImGui.CalcTextSize("Sell at melt value").X + 16f, 12f);
                 if (ImGui.Button("Sell at melt value"))
                 {
                     uiState.GameClient?.SubmitCommandAsync(new SetMarketListingCommand(
@@ -180,13 +158,13 @@ namespace Pulsar4X.Client
                         ownListing?.BuyQuantity ?? 0, ownListing?.Bid ?? 0, ownListing?.Reserve ?? 0));
                 }
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip($"List your {Stringify.Mass(own.Units * own.MassPerUnitKg)} of scrap at its melt value here, {own.MeltPerUnit:0.###} cr/u.");
+                    PlainText.Tooltip($"List your {Stringify.Mass(own.Units * own.MassPerUnitKg)} of scrap at its melt value here, {own.MeltPerUnit:0.###} cr/u.");
                 ImGui.SameLine();
                 BlendUi.Dim($"≈ {own.MeltPerUnit:0.###} cr/u");
             }
             if (cargoId == BlendMath.LuxuryId)
             {
-                ImGui.SameLine();
+                Kit.SameLineIfFits(ImGui.CalcTextSize("Sort: best value").X + 32f, 12f);
                 ImGui.Checkbox("Sort: best value", ref state.BestValueFirst);
             }
         }
@@ -196,12 +174,12 @@ namespace Pulsar4X.Client
             bool food = cargoId == BlendMath.FoodId;
             if (!ImGui.BeginTable("##blend-grades", food ? 6 : 5, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
                 return;
-            ImGui.TableSetupColumn("Grade", ImGuiTableColumnFlags.WidthFixed, 110f);
-            ImGui.TableSetupColumn("Offered", ImGuiTableColumnFlags.WidthFixed, 80f);
+            ImGui.TableSetupColumn("Grade", ImGuiTableColumnFlags.WidthFixed, 76f);
+            ImGui.TableSetupColumn("Offered", ImGuiTableColumnFlags.WidthFixed, 60f);
             ImGui.TableSetupColumn("Typical mix", ImGuiTableColumnFlags.WidthStretch);
             if (food)
                 ImGui.TableSetupColumn("Variety", ImGuiTableColumnFlags.WidthFixed, 60f);
-            ImGui.TableSetupColumn("Ask from", ImGuiTableColumnFlags.WidthFixed, 70f);
+            ImGui.TableSetupColumn("Ask from", ImGuiTableColumnFlags.WidthFixed, 58f);
             ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 44f);
             ImGui.TableHeadersRow();
             foreach (var bucket in buckets)
@@ -215,7 +193,7 @@ namespace Pulsar4X.Client
                 ImGui.TableNextColumn();
                 if (bucket.Lots > 0)
                 {
-                    BlendUi.Bar(bucket.Mix, 160f);
+                    BlendUi.Bar(bucket.Mix, Math.Min(160f, ImGui.GetContentRegionAvail().X));
                     BlendUi.Dim(BlendUi.TopShares(bucket.Mix));
                 }
                 else
@@ -232,7 +210,7 @@ namespace Pulsar4X.Client
                 if (bucket.Cheapest != null && ImGui.SmallButton("Buy"))
                     Buy(colony, bucket.Cheapest, state.Amount, uiState);
                 if (bucket.Cheapest != null && ImGui.IsItemHovered())
-                    ImGui.SetTooltip($"Buy {state.Amount:N0} units from the cheapest {bucket.Grade} lot ({bucket.Cheapest.SellerName}).");
+                    PlainText.Tooltip($"Buy {state.Amount:N0} units from the cheapest {bucket.Grade} lot ({bucket.Cheapest.SellerName}).");
                 ImGui.PopID();
             }
             ImGui.EndTable();
@@ -246,22 +224,28 @@ namespace Pulsar4X.Client
                 return;
             }
             bool lux = cargoId == BlendMath.LuxuryId, scrap = cargoId == BlendMath.ScrapId;
-            int columns = lux ? 9 : scrap ? 7 : 6;
+            // A narrow panel leaves out the mix (hover a lot for it) and, for luxuries, the mass, distance and rarity.
+            bool wide = ImGui.GetContentRegionAvail().X >= 560f;
+            int columns = (lux ? 9 : scrap ? 7 : 6) - (wide ? 0 : lux ? 3 : 1);
             if (!ImGui.BeginTable("##blend-lots", columns, ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH))
                 return;
             ImGui.TableSetupColumn(lux ? "Lot / Seller" : "Lot / Source", ImGuiTableColumnFlags.WidthStretch);
             if (lux)
             {
                 ImGui.TableSetupColumn("Grade", ImGuiTableColumnFlags.WidthFixed, 44f);
-                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, 56f);
-                ImGui.TableSetupColumn("Dist.", ImGuiTableColumnFlags.WidthFixed, 52f);
-                ImGui.TableSetupColumn("Rarity", ImGuiTableColumnFlags.WidthFixed, 44f);
+                if (wide)
+                {
+                    ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, 56f);
+                    ImGui.TableSetupColumn("Dist.", ImGuiTableColumnFlags.WidthFixed, 72f);
+                    ImGui.TableSetupColumn("Rarity", ImGuiTableColumnFlags.WidthFixed, 44f);
+                }
                 ImGui.TableSetupColumn("Value", ImGuiTableColumnFlags.WidthFixed, 48f);
             }
             else
             {
                 ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, 56f);
-                ImGui.TableSetupColumn(scrap ? "Composition" : "Mix", ImGuiTableColumnFlags.WidthFixed, 124f);
+                if (wide)
+                    ImGui.TableSetupColumn(scrap ? "Composition" : "Mix", ImGuiTableColumnFlags.WidthFixed, 124f);
                 if (scrap)
                     ImGui.TableSetupColumn("Melt", ImGuiTableColumnFlags.WidthFixed, 48f);
                 else
@@ -294,12 +278,15 @@ namespace Pulsar4X.Client
                 {
                     ImGui.TableNextColumn();
                     BlendUi.Colored(GradeColor(lot.Blend.Grade), lot.Blend.Grade);
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(Stringify.Mass(kg));
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted(lot.DistanceAu <= 0 ? "local" : lot.DistanceAu < 0.1 ? $"{lot.DistanceAu:0.0000} AU" : $"{lot.DistanceAu:0.##} AU");
-                    ImGui.TableNextColumn();
-                    ImGui.TextUnformatted($"×{lot.Rarity:0.0}");
+                    if (wide)
+                    {
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(Stringify.Mass(kg));
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted(lot.DistanceAu <= 0 ? "local" : lot.DistanceAu < 0.1 ? $"{lot.DistanceAu:0.0000} AU" : $"{lot.DistanceAu:0.##} AU");
+                        ImGui.TableNextColumn();
+                        ImGui.TextUnformatted($"×{lot.Rarity:0.0}");
+                    }
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(lot.Blend.ValuePerUnit.ToString("0.##"));
                 }
@@ -307,9 +294,12 @@ namespace Pulsar4X.Client
                 {
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(Stringify.Mass(kg));
-                    ImGui.TableNextColumn();
-                    BlendUi.Bar(lot.Blend.Shares, 120f);
-                    BlendUi.Dim(BlendUi.TopShares(lot.Blend.Shares, 1));
+                    if (wide)
+                    {
+                        ImGui.TableNextColumn();
+                        BlendUi.Bar(lot.Blend.Shares, 120f);
+                        BlendUi.Dim(BlendUi.TopShares(lot.Blend.Shares, 1));
+                    }
                     ImGui.TableNextColumn();
                     if (scrap)
                         ImGui.TextUnformatted(lot.Blend.MeltPerUnit.ToString("0.###"));
@@ -328,7 +318,7 @@ namespace Pulsar4X.Client
                 if (ImGui.SmallButton("Buy"))
                     Buy(colony, lot, state.Amount, uiState);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip($"Buy {Math.Min(state.Amount, lot.Units):N0} units from {lot.SellerName}: a proportional slice of this lot's mix.");
+                    PlainText.Tooltip($"Buy {Math.Min(state.Amount, lot.Units):N0} units from {lot.SellerName}: a proportional slice of this lot's mix.");
                 ImGui.PopID();
             }
             ImGui.EndTable();

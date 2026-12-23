@@ -52,8 +52,8 @@ public class MultiFactionEarthTests
 
     static long Pop(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
 
-    [TestCase(WarpTechStart, "default-design-fission-plant-75", 6110)]
-    [TestCase(EarlyTech, "default-design-thermal-plant-75", 6100)]
+    [TestCase(WarpTechStart, "default-design-fission-plant-75", 5569)]
+    [TestCase(EarlyTech, "default-design-thermal-plant-75", 5525)]
     public void BothStarts_PlaceThreeBlocsOnEarth_BesideTheSmallCompany(string scenario, string plant, long expectedCrewReq)
     {
         var (game, player) = Start(scenario);
@@ -69,6 +69,8 @@ public class MultiFactionEarthTests
         // 6,110 CrewReq on warp-tech Earth's installations (it was 6,127 with the 75 MW plant).
         // Early-tech swaps the 75 MW thermal plant (37.5 crew, 37 as a long) for a 7 MW
         // plant (still the template floor of 10 crew), so the company is 6,100.
+        // Since then the sensor rework's crew formula (14 Dec: a 250 t sensor needs 34, it was about 558) and the Launch
+        // Complex folded into the Spaceport (19 Dec, its 50 crew gone): 5,569 on warp-tech Earth, 5,525 on early-tech.
         long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");
@@ -121,7 +123,11 @@ public class MultiFactionEarthTests
             Assert.That(info.Data.LockedTechs.Keys, Is.SupersetOf(playerInfo.Data.LockedTechs.Keys.Except(extras)), name);
         }
         if (scenario == EarlyTech)
-            Assert.That(Colonies(game), Has.Count.EqualTo(4), "no modern blocs or outposts left in Early Tech");
+        {
+            // Earth's company and three blocs, and Luna Concord, back in Early Tech since 22 Dec 2026 (c5c0a5d9c).
+            Assert.That(Colonies(game), Has.Count.EqualTo(5), "no modern blocs or outposts left in Early Tech");
+            Assert.That(Colonies(game).Count(c => BodyName(c) == "Luna"), Is.EqualTo(1), "Luna Concord");
+        }
     }
 
     [Test]

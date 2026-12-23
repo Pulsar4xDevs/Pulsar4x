@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 using Stringify = Pulsar4X.Api.Stringify;
 
 namespace Pulsar4X.Client
@@ -81,26 +82,31 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// The one-line badge after a warehouse row: hover shows the breakdown; a click pins it open under the row.
+        /// The one-line badge on a stock row, cut to <paramref name="width"/> when given: hover shows the breakdown; a click
+        /// pins it open under the row. It is a button of its own, so it can sit on a clickable table row.
         /// </summary>
-        public static void Badge(string key, BlendView blend)
+        public static void Badge(string key, BlendView blend, float width = 0)
         {
             bool pinned = Pinned.Contains(key);
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextUnformatted((pinned ? "▾ " : "▸ ") + blend.Badge);
-            ImGui.PopStyleColor();
-            if (ImGui.IsItemHovered() && !pinned)
+            var text = Kit.Measure(blend.Badge, Kit.SmallPx);
+            float w = text.X + 16f;
+            if (width > 0)
+                w = Math.Clamp(w, 20f, Math.Max(20f, width));
+            var p = ImGui.GetCursorScreenPos();
+            bool clicked = ImGui.InvisibleButton("##blend-" + key, new Vector2(w, text.Y));
+            bool hovered = ImGui.IsItemHovered();
+            var color = pinned || hovered ? Kit.Text : Kit.Muted;
+            Kit.DrawGlyph(ImGui.GetWindowDrawList(), pinned ? Kit.Glyph.Down : Kit.Glyph.ChevronRight, p + new Vector2(5f, text.Y * 0.5f), 9f, Kit.U32(color));
+            Kit.TextFit(p + new Vector2(16f, 0), blend.Badge, w - 16f, color, Kit.SmallPx);
+            if (hovered && !pinned)
             {
                 ImGui.BeginTooltip();
                 Breakdown(blend);
                 Dim("Click to pin open.");
                 ImGui.EndTooltip();
             }
-            if (ImGui.IsItemClicked())
-            {
-                if (!Pinned.Remove(key))
-                    Pinned.Add(key);
-            }
+            if (clicked && !Pinned.Remove(key))
+                Pinned.Add(key);
         }
 
         /// <summary>Pins a badge open (dev autotest; a click does the same).</summary>
@@ -128,10 +134,10 @@ namespace Pulsar4X.Client
             Bar(blend.Shares, 320f, 10f);
             if (ImGui.BeginTable("##blend-breakdown", 4, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg))
             {
-                ImGui.TableSetupColumn(blend.CargoId == BlendMath.ScrapId ? "Constituent" : "Origin", ImGuiTableColumnFlags.WidthFixed, 190f);
-                ImGui.TableSetupColumn("Share", ImGuiTableColumnFlags.WidthFixed, 50f);
-                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, 80f);
-                ImGui.TableSetupColumn(blend.CargoId == BlendMath.LuxuryId ? "Value cr/u" : blend.CargoId == BlendMath.ScrapId ? "Price cr/kg" : "", ImGuiTableColumnFlags.WidthFixed, 80f);
+                ImGui.TableSetupColumn(blend.CargoId == BlendMath.ScrapId ? "Constituent" : "Origin", ImGuiTableColumnFlags.WidthFixed, 160f);
+                ImGui.TableSetupColumn("Share", ImGuiTableColumnFlags.WidthFixed, 44f);
+                ImGui.TableSetupColumn("Mass", ImGuiTableColumnFlags.WidthFixed, 64f);
+                ImGui.TableSetupColumn(blend.CargoId == BlendMath.LuxuryId ? "Value cr/u" : blend.CargoId == BlendMath.ScrapId ? "Price cr/kg" : "", ImGuiTableColumnFlags.WidthFixed, 72f);
                 ImGui.TableHeadersRow();
                 foreach (var share in blend.Shares)
                 {

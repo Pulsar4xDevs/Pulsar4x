@@ -39,4 +39,10 @@ public sealed record DevToolRegistration(
     /// <summary>Sort position among toolbar buttons; the built-in buttons run 130–190, so
     /// smaller puts a tool in front of them.</summary>
     public int Order { get; init; } = 1000;
+
+    /// <summary>For a designer: loads the design with this id, or a new design when the id is null. It does not show a window.</summary>
+    public Action<string?>? OpenDesign { get; init; }
+
+    /// <summary>For a designer: draws it inside the current window (the Design panel), without its own list of designs.</summary>
+    public Action? DrawDesigner { get; init; }
 }

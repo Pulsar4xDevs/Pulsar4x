@@ -452,7 +452,7 @@ namespace Pulsar4X.Client
             }
             ImGui.TextUnformatted(WaterPerPersonText(needs.WaterPerPersonToday));
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Last month's average: " + needs.WaterPerPersonMonth.ToString("0.#", CultureInfo.InvariantCulture)
+                PlainText.Tooltip("Last month's average: " + needs.WaterPerPersonMonth.ToString("0.#", CultureInfo.InvariantCulture)
                     + " kg a day.\nUnder 1 kg people die of thirst; under 4 the colony is short; under 10 they ration (and leave if another need goes unmet);"
                     + "\nabove 10 they use the water buildings' spare output, up to 200 kg, for a satisfaction bonus.");
 

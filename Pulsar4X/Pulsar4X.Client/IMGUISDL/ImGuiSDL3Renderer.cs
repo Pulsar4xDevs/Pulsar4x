@@ -44,6 +44,11 @@ public class ImGuiSDL3Renderer : IDisposable
 
     public unsafe void NewFrame()
     {
+        // The atlas is sampled with nearest filtering, but ImGui's textured anti-aliased lines need bilinear filtering:
+        // with nearest they come out with a dotted fringe under every thin border. Draw them as geometry instead. Set
+        // each frame because the UI scaler restores a saved copy of the style.
+        ImGui.GetStyle().AntiAliasedLinesUseTex = false;
+
         // Apply any texture requests left over from the previous frame. New requests also appear during a frame
         // (ImGui bakes glyphs when text is first drawn, and may grow or replace the atlas), so RenderDrawData
         // processes the draw data's texture list again before drawing.

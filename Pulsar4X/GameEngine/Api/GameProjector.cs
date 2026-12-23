@@ -990,7 +990,8 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The viewing faction's sensor contact on <paramref name="e"/>, or null.</summary>
         private static Pulsar4X.Sensors.SensorContact? ContactOf(Entity e, int factionId)
         {
-            if (e.Manager == null || e.FactionOwnerID == factionId)
+            // HasSensorContact first: GetSensorContacts adds a table for the faction, and throws for a viewer with none (-1).
+            if (e.Manager == null || e.FactionOwnerID == factionId || !e.Manager.HasSensorContact(factionId, e.Id))
                 return null;
             return e.Manager.GetSensorContacts(factionId).TryGetSensorContact(e.Id, out var contact) && contact?.SensorInfo != null ? contact : null;
         }
@@ -1901,6 +1902,7 @@ namespace Pulsar4X.Engine.Api
                 totalCount,
                 armorThickness)
             {
+                DesignId = shipInfo.Design?.UniqueID ?? "",
                 CrewByComponent = crewRows,
                 CommanderPortraitSeed = captainPortrait.seed,
                 CommanderPortraitRole = captainPortrait.role,
@@ -1964,7 +1966,7 @@ namespace Pulsar4X.Engine.Api
                 TotalFuelKg = thrust.TotalFuel_kg,
                 FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
-                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo)
+                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo) && shipInfo.Design != null
                     ? Pulsar4X.Movement.ThrusterSound.Of(shipInfo.Design.Components, ship.Manager?.Game?.StartingGameData)
                     : ThrusterSoundProfile.Default,
             };
@@ -2910,6 +2912,9 @@ namespace Pulsar4X.Engine.Api
 
                     long? available = deposit.Amount.For(factionMask);
                     long bodyAnnual = MiningHelper.BodyAnnualProduction(colonyInfo.PlanetEntity, mineralId, layer);
+                    long? room = storage != null && storage.TypeStores.ContainsKey(mineral.CargoTypeID)
+                        ? storage.GetFreeUnitSpace(mineral)
+                        : null;
                     rows.Add(new MineralMiningRow(
                         mineralId,
                         mineral.Name,
@@ -2923,14 +2928,53 @@ namespace Pulsar4X.Engine.Api
                     {
                         BodyAnnualProduction = bodyAnnual,
                         YearsToDepletion = MiningHelper.YearsToDepletion(available, bodyAnnual),
+                        StoreRoom = room,
                     });
                 }
             }
 
+            // The mines here by design, and every mine design the faction could build.
+            var mineralNames = game.StartingGameData.Minerals.ToDictionary(m => m.Key, m => m.Value.Name);
+            var installed = new Dictionary<string, (ComponentDesign Design, int Count)>();
+            if (colony.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)
+                && instancesDB.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mineInstances))
+            {
+                foreach (var instance in mineInstances)
+                {
+                    var design = instance.Design;
+                    installed[design.UniqueID] = (design, installed.TryGetValue(design.UniqueID, out var seen) ? seen.Count + 1 : 1);
+                }
+            }
+            var mines = installed.Values.Select(m => ToMineDesignView(m.Design, m.Count, mineralNames)).OrderBy(m => m.Layer).ThenBy(m => m.Name).ToList();
+            var mineDesigns = factionInfo.ComponentDesigns.Values
+                .Where(d => d.IsValid && !d.IsObsolete && d.HasAttribute<MineResourcesAtbDB>())
+                .Select(d => ToMineDesignView(d, 0, mineralNames))
+                .OrderBy(m => m.Layer).ThenBy(m => m.Name).ToList();
+
             return new ColonyMiningView(mining?.NumberOfMines ?? 0)
             {
                 Minerals = rows.OrderBy(r => r.Name).ThenBy(r => r.Layer).ToList(),
+                Mines = mines,
+                MineDesigns = mineDesigns,
+                Infrastructure = InfrastructureProcessor.GetEfficiency(colony),
+                Power = Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.Mining),
+                Staff = Workforce.Share(colony, StaffTier.Mining),
+                Needs = ColonyNeeds.OutputFactor(colony),
             };
+        }
+
+        /// <summary>A mine design's layer and products: those at its top rate are main products, the rest by-products.</summary>
+        private static MineDesignView ToMineDesignView(ComponentDesign design, int count, IReadOnlyDictionary<string, string> mineralNames)
+        {
+            var atb = design.GetAttribute<MineResourcesAtbDB>();
+            var layer = GeoSurveyLevels.TryParseLayer(atb.Layer, out var parsed) ? parsed : DepositLayer.Crust;
+            var rates = atb.ResourcesPerEconTick ?? new Dictionary<string, long>();
+            long top = rates.Count > 0 ? rates.Values.Max() : 0;
+            string Name(string id) => mineralNames.TryGetValue(id, out var name) ? name : id;
+            var main = rates.Where(r => r.Value >= top).Select(r => Name(r.Key)).OrderBy(n => n).ToList();
+            var by = rates.Where(r => r.Value < top).Select(r => Name(r.Key)).OrderBy(n => n).ToList();
+            // A mine digs once a day (MineResourcesProcessor.RunFrequency).
+            return new MineDesignView(design.UniqueID, design.Name, layer, count, main, by, top * 365);
         }
 
         private static RecruitmentView? ToRecruitmentView(Entity colony, int factionId)
@@ -3089,6 +3133,8 @@ namespace Pulsar4X.Engine.Api
                         percent, job.ProductionPointsLeft)
                     {
                         RemainingRequirements = requirements,
+                        DesignId = job.Refit == null && job.Recycle == null ? job.ItemGuid : "",
+                        WaitReason = job.Refit == null && job.Recycle == null ? job.WaitReason ?? "" : "",
                         MissingInputs = ProjectMissingInputs(entity, industry, storage, factionInfo, job),
                         CrewRequired = factionInfo.IndustryDesigns.TryGetValue(job.ItemGuid, out var jobDesign) && jobDesign is ShipDesign jobShip
                             ? jobShip.CrewReq : 0,
@@ -3163,6 +3209,7 @@ namespace Pulsar4X.Engine.Api
                         isColonyInstallation && hasInstallationRate)
                     {
                         Costs = costs,
+                        LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
@@ -3269,6 +3316,9 @@ namespace Pulsar4X.Engine.Api
                     pads.Add(new LaunchPadStateView(pad.MaxTonnage, pad.ShipDesignId == null)
                     {
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
+                        ShipName = pad.ShipName ?? "",
+                        ShipDesignName = padDesign?.Name ?? "",
+                        ShipMass = (long)pad.ShipMass,
                         Reason = LaunchComplexProcessor.PadHoldReason(entity, pad),
                         CrewRequired = required,
                         CrewToBoard = board,
@@ -3866,7 +3916,28 @@ namespace Pulsar4X.Engine.Api
                 scientists.Add(ProjectCommander(commander, commanderDB, data, factionId));
             }
 
-            return new ResearchSnapshot { Categories = categories, Techs = techs, Scientists = scientists };
+            // The whole tree: held techs and locked ones, each with what every level opens.
+            var tree = new List<TechTreeEntrySnapshot>(data.Techs.Count + data.LockedTechs.Count);
+            void AddToTree(Tech tech, bool locked)
+            {
+                var opens = new List<TechTreeOpensSnapshot>();
+                foreach (var (level, ids) in tech.Unlocks.OrderBy(u => u.Key))
+                    foreach (var id in ids)
+                    {
+                        string name = data.GetName(id);
+                        opens.Add(new TechTreeOpensSnapshot(level, id, name.Length > 0 ? name : id));
+                    }
+                string categoryName = _game.TechCategories.TryGetValue(tech.Category, out var category) ? category.Name : "";
+                tree.Add(new TechTreeEntrySnapshot(tech.UniqueID, tech.Name, tech.Description ?? "", tech.Category ?? "", categoryName,
+                    tech.Level, tech.MaxLevel, locked) { Opens = opens });
+            }
+            foreach (var tech in data.Techs.Values)
+                AddToTree(tech, false);
+            foreach (var tech in data.LockedTechs.Values)
+                if (!data.Techs.ContainsKey(tech.UniqueID))
+                    AddToTree(tech, true);
+
+            return new ResearchSnapshot { Categories = categories, Techs = techs, Scientists = scientists, Tree = tree };
         }
 
         // ----- commanders -----
@@ -4121,10 +4192,37 @@ namespace Pulsar4X.Engine.Api
                 });
             }
 
+            var ships = info.ShipDesigns.Values
+                .OrderBy(d => d.Name, StringComparer.Ordinal)
+                .Select(d => new ShipDesignSummary(d.UniqueID, d.Name)
+                {
+                    Version = d.DesignVersion,
+                    IsObsolete = d.IsObsolete,
+                    IsValid = d.IsValid,
+                    MassPerUnit = d.MassPerUnit,
+                    CrewRequired = d.CrewReq,
+                    CreditCost = d.CreditCost,
+                    IndustryPoints = d.IndustryPointCosts,
+                    ComponentCount = d.Components.Sum(c => c.count),
+                })
+                .ToList();
+
+            var missiles = info.MissileDesigns.Values
+                .OrderBy(d => d.Name, StringComparer.Ordinal)
+                .Select(d => new MissileDesignSummary(d.UniqueID, d.Name)
+                {
+                    Version = d.DesignVersion,
+                    IsObsolete = d.IsObsolete,
+                    MassPerUnit = d.MassPerUnit,
+                })
+                .ToList();
+
             return new ComponentDesignsSnapshot
             {
                 Templates = templates,
                 Designs = designs,
+                ShipDesigns = ships,
+                MissileDesigns = missiles,
                 BootstrapDefaults = BootstrapDefaultList(info),
             };
         }

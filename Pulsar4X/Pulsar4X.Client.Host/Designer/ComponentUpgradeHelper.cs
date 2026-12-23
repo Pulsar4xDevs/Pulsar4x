@@ -243,6 +243,7 @@ public static class ComponentUpgradeHelper
         "Mass",
         "Volume",
         "Crew Required",
+        "Ground Attack Accuracy", // a miss distance, m
         "Cost",
         "Research",
         "Production",
@@ -298,6 +299,9 @@ public static class ComponentUpgradeHelper
         "Fighter Construction Points",
         "Ordnance Construction Points",
         "Ship Assembly Points",
+        "Ship Launch Mass",
+        "Salvage Rate",
+        "Salvage Range",
         "Refit Points",
         "Support Colonists",
         "Storage Amount",

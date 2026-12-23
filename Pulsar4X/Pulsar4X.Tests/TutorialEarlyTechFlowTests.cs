@@ -123,7 +123,7 @@ public class TutorialEarlyTechFlowTests
         Assert.That(design.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
         Assert.That(design.SpeakerEntityId, Is.EqualTo(officer.Id), "Starship I's new captain");
         Assert.That(design.SpeakerTitle, Does.Contain("Starship I"));
-        Assert.That(Projected().TutorialTargets, Is.EqualTo("toolbar:ship-design > shipdesign-save"));
+        Assert.That(Projected().TutorialTargets, Is.EqualTo("function:Design > design-new:ship-design > shipdesign-save"));
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "no starting design carries cargo");
         var starship = Info.ShipDesigns["early-ship-design-starship"];
         var components = starship.Components.Select(c => new ShipComponentCount(c.design.UniqueID, c.count)).ToList();
@@ -135,7 +135,7 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Projected().TutorialStepId, Is.EqualTo("build"), "saving a cargo design finishes the step");
 
         TutorialDirector.ShipyardLine(_player, out var yardLineId);
-        Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + yardLineId).And.Contain("production-new-refit:" + yardLineId));
+        Assert.That(Projected().TutorialTargets, Does.Contain("production-new-job:" + yardLineId).And.Contain("production-refit:" + yardLineId));
         Assert.That(Message("build").Body, Does.Contain("Ship Yard").And.Contain("Move to").And.Not.Contain("{"));
         var refitAtLuna = Submit(new QueueShipRefitCommand(Earth.Id, yardLineId, ship.Id, Array.Empty<int>(), Array.Empty<int>()));
         Assert.That(refitAtLuna.Accepted, Is.False);
@@ -158,7 +158,7 @@ public class TutorialEarlyTechFlowTests
         var colonyDesign = Message("colony-design");
         Assert.That(colonyDesign.SpeakerEntityId, Is.EqualTo(officer.Id));
         Assert.That(colonyDesign.Body, Does.Contain("Component Designer").And.Contain("Prefab Warehouse").And.Not.Contain("{"));
-        Assert.That(Projected().TutorialTargets, Is.EqualTo("toolbar:component-design > componentdesign-template:"
+        Assert.That(Projected().TutorialTargets, Is.EqualTo("function:Design > design-new:component-design > componentdesign-template:"
             + TutorialDirector.TutorialPrefabTemplateId + " > componentdesign-save"));
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the stock Prefab Warehouse is not the player's design");
         var created = Submit(new CreateComponentDesignCommand(_player.Id, TutorialDirector.TutorialPrefabTemplateId, "Luna Warehouse",
@@ -187,7 +187,7 @@ public class TutorialEarlyTechFlowTests
 
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "cargo-drop-pods")).Accepted, Is.True);
         Assert.That(Message("migration").SpeakerEntityId, Is.EqualTo(officer.Id), "the captain explains migration");
-        Assert.That(Projected().TutorialTargets, Does.EndWith("colony-tab:Shipping"));
+        Assert.That(Projected().TutorialTargets, Does.EndWith("stock-section:hauls"));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "migration")).Accepted, Is.True);
         Assert.That(Message("done").SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator));
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);

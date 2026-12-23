@@ -130,7 +130,10 @@ public class ComponentShapeTests
                 bool thruster = part.HasAttribute<Pulsar4X.Movement.NewtonionThrustAtb>();
                 var forms = shape.Zones.Select(z => ComponentShapes.FormOf(shape, z, thruster)).ToList();
                 double own = ShipDesignLayout.OwnVolumeOf(part, shape, forms);
-                if (!Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
+                // A packed shuttlebay's solids stand the bay's height over its zones' plan areas (ShuttlebayPack.SolidVolumeM3,
+                // shuttlebay rework 1219), not its design volume, which is unchanged.
+                bool packedBay = shape.Placement.SpansBeam && Pulsar4X.Storage.ShuttlebayPack.Of(part) != null;
+                if (!packedBay && !Near(own, Math.Max(ShipDesignLayout.MinSlotVolumeM3, part.VolumePerUnit)))
                     failures.Add($"{name}: own volume {own:0.###} is not its design volume {part.VolumePerUnit:0.###}");
                 var drawn = modules.Select(m => m.ZoneId).ToHashSet();
                 double expected = own * shape.Zones.Select((z, i) => drawn.Contains(z.Id) ? ZoneSolids.OwnShare(shape, forms, i) : 0).Sum();

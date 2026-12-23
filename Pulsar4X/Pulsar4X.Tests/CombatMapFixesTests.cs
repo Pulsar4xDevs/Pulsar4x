@@ -246,7 +246,9 @@ public class CombatMapFixesTests
                 var thrust = icon.ThrustLineEnd_m;
                 if (dv.Length() > 0 && newton.ThrustNewtons > 0)
                 {
-                    Assert.That(thrust.Length(), Is.EqualTo(0.1 * newton.ThrustNewtons).Within(1e-3),
+                    // The map draws the line seen from above: a burn with some Z (missiles fly in 3D since 17 Dec) shows shorter.
+                    var dv3 = new Vector3(newton.ManeuverDeltaVMps.X, newton.ManeuverDeltaVMps.Y, newton.ManeuverDeltaVMps.Z);
+                    Assert.That(thrust.Length(), Is.EqualTo(0.1 * newton.ThrustNewtons * dv.Length() / dv3.Length()).Within(1e-3),
                         $"t{t} missile {missile.Id}: thrust line length");
                     Assert.That(AngleDeg(thrust, dv), Is.LessThan(1e-3), $"t{t} missile {missile.Id}: thrust along the burn");
                     thrusts++;

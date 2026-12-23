@@ -131,7 +131,7 @@ namespace Pulsar4X.Colonies
             }
 
             var surface = body.HasDataBlob<SystemBodyInfoDB>() ? BodySurfaces.SurfaceFor(body) : null;
-            var random = new Random(unchecked(seed * 1_000_003 + colony.Id));
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(seed), "colony-site", colony.Id));
             (double Lat, double Lon) best = (0, 0);
             double bestGap = -1;
             bool bestDry = false;

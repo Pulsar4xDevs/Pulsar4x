@@ -26,7 +26,7 @@ public class ComponentVolumeNormalizationTests
     static readonly HashSet<string> Hollow = new()
     {
         "general-cargo-hold", "fuel-tank", "ordnance-cargo-hold", "cargo-Shuttlebay", "passenger-hold",
-        "crew-quarters", "ship-command", "ship-construction", "solarArray",
+        "crew-quarters", "ship-command", "ship-construction", "solarArray", "salvage-module",
     };
 
     static ModDataStore _store = null!;

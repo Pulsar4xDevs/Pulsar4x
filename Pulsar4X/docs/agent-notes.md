@@ -68,6 +68,14 @@ Everything is linked from [master-plan.md](master-plan.md): the work queue, the 
 
 2026-12-23, job tests-luna-check-1223. Seen in lunaAttempt3.sav. Luna gave up its Power & Propulsion Lab on 2050-05-15, but `EconomyPlanner.Release` only put back the stock rules' market minimums. The bid rows `Bid` had set (`SetMarketPolicyCommand`, Min = Max) stayed, so at 2051-01-11 Luna still bid for 5,000 copper at 15 and 30,000 Concrete at 2.64 (154,200 cr) with 162,146 cr left. The build intent now records each bid row it set (`RaisedBid`, with the row before). `Release` clears or restores those rows, and it carries on over later passes (`Releasing`) when the 5-command budget runs out, even while Survive holds or the money is short. Test: `FactionAiTests.AGivenUpBuilding_WithdrawsTheBidsItRaised`. A save made before the fix keeps its stale rows; they can be cleared by hand in the colony's market window.
 
+### Burn now runs out of memory when zoomed in on a ship
+
+2026-12-18, ui-work. `OrbitOrderIcon.Draw` (Pulsar4X.Client/Rendering/Icons/OrbitOrderIcon.cs) built a Bresenham point list for the SOI and target-body circles at their screen radius. After a zoom-and-pin on a ship, that radius is millions of pixels, and opening Change Orbit (Burn now) ended the process with "Out of memory.". The circles are now skipped above 20,000 px (`MaxCircleRadius`). The ellipse outline has a fixed number of segments and still draws. The same crash was reachable on DamageBranch from the entity card's zoom icon.
+
+### Nav Control "+Apsis" moves the time back
+
+2026-12-17, UI slice 4: both "+Apsis" buttons in `NavWindow` now move the burn date forward half a period (they subtracted it); "Availible" typo fixed.
+
 ### Ground strikes ignore the air
 
 2026-12-16, job impact-trajectory. Kinetic ground strikes now come down through the air: `GroundStrike.Strike` runs each kinetic round through `ThroughTheAir` (`AtmosphericEntry` with the round's PartMat), so the damage takes the slowed, ablated round, or an air burst at its height. Airless bodies are unchanged (plans/colony-impact.md §4.3).
@@ -430,6 +438,58 @@ armoured Dart (5 mm `stainless-steel-armor`) still loses `fuel`, `m00.0` and `m0
 fails the same on the DamageSim3D plugin before this job (engine 6e75361) and after it (78123cd), so it is not the engine update.
 Look at the armoured missile scene (skin thickness or material reaching DamageSim3D) or the wrapper's plate mapping. Not changed.
 
+
+### "Destroy" in the cargo and installation right-click menus does nothing
+
+2026-12-17, UI inventory. `CargoStorageDBDisplay.cs:110` and `ComponentInstancesDBDisplay.cs:67` draw a red "Destroy" menu item with an
+empty body. Either wire a command or remove the item. Not changed.
+
+### PowerGenWindow cannot be opened
+
+2026-12-17, UI inventory. Its only entry is `EntityUIWindowSelector`, and nothing calls `EntityUIWindowSelector.GetInstance()`, so the
+window is unreachable. `PowerGenWindow` also reads `_uiState.LastClickedEntity`, not the entity it was opened for. The power tabs in the
+Colony and Fleet windows cover the same data. See [design/ui-inventory.md](design/ui-inventory.md). Not changed.
+
+### Dev autotests that turn the tutorial off save that into the player's settings
+
+2026-12-17, UI work. `DevAutotest.BodyScenes`, `.DesignerFixes`, `.Map3D`, `.Map3DEarthLimb` and `.Map3DEarthShip` set
+`GameSettings.ShowTutorial = false` ("not saved: the run never saves settings"), but `PulsarMainWindow.Exit` saves the game
+settings, so `game-settings.json` keeps `ShowTutorial: false` and the next real game starts with no tutorial. `DevAutotest.UiFrame`
+puts the old value back before it ends; the others do not. Not changed.
+
+### ACharter_StartsWithASmallConstructionSite_ALab_AndTheFacilityItsOutputNeeds("food", ...) finds two labs
+
+2026-12-17, seen on `ui-work` (engine unchanged from DamageBranch `785c83114` but for tutorial text). The test expects one lab entity
+owned by the company and gets 2. The other cases of the test pass. Not looked into.
+
+### EverythingWorking_IsCovered_WithASensibleMargin is just over its range
+
+2026-12-17, seen on `ui-work` (engine unchanged from DamageBranch `785c83114` but for tutorial text). "lab + factory + refinery + yard +
+working mines + idle offices": expected in range (9200, 9600), was 9637.11. Not looked into.
+
+### Full test run on `ui-work` fails about twenty engine, damage and plugin tests
+
+2026-12-18. The first full run on this branch (the earlier runs were filtered) failed at least these, none in code the UI work touched
+(the engine changes are tutorial text, the design snapshot and `ShipView.DesignId`): MissileTrajectory_OnTheMap_..., CombatMarker_SavesAndLoads_...,
+MidCombatSave_WhileMissilesLaunch_... and _WithMissilesInFlight_..., EveryBasemodDisplayStatTheTableKnows_DeclaresTheSameBetter
+(missile-electronics-suite Ground Attack Accuracy declares Lower), Launch_DrawsTheLargestSpeciesPoolFirst (573 against 100573),
+EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions(WarpTechStart) ((8, 14, 2) against (14, 14, 2)), FindTemplateSourceFile_WalksUpToGameData
+(a `/` in the path on Windows), the nine engine-plugin loader tests, DamageSim3D_ResolvesAHitOnAMissile_..., Engine_HasNoUnseededRandomnessOutsideTheKnownSites
+(ColonySites.cs:134, CommsBriefings.cs:112, DamageEngineAutoTuner.cs:136) and Client_NoLongerCallsImGuiBlockSliders (slider calls in the damage and
+layout-style windows). They look like DamageBranch state, not checked against `785c83114`. Not looked into.
+2026-12-18, a filtered run (Design|Missile|Tutorial) also failed, each again when run alone: ShipsCarryTheirHullOutline_AndMissilesTheirBodySize,
+RollWeights_AreTheSquareRootOfTheTechCount_AndDesignsGetsTheMean (3 expected, 4), GuidanceTick_BusReleasesLiveMissiles_... (2 expected, 4),
+SaveAndLoad_KeepsEachLaunchersMissile, AStrikeTime_LaunchesNow_..., TheBrake_IsTheDesignsChoice_... and LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_...
+The branch's engine changes since `785c83114` are only the design snapshot, `ShipView.DesignId` and tutorial text.
+2026-12-18, after merging DamageBranch `9a905b301` into `ui-work`: the full run fails 42 of 5150, and the same 42 fail on `9a905b301`
+alone (built and run in a separate worktree), so they come with DamageBranch, not the UI work. Besides the ones above: CombatMarker_SavesAndLoads,
+Broadside_ChipsTheCargoHold (Xerxes), QuickstartEarthColony_HasALogisticsOffice, Freight_ForAStockShip_FromTheMoveCostHook, the three Flashpoint
+combat runs (AFewMinutesOfCombat, WithoutPointDefence_Hydra..., SolFlashpoint_LaunchedInterceptors), WarpTechStart_WarpShipsHaveAJumpDrive,
+BothStarts_PlaceThreeBlocsOnEarth (both starts), EarthToMars_CapturesWithin450Days, EarthColony_RoundTripsTheSavedGame,
+EarthSlice_HasTheSeaOfTheImpactPoint, and four tech-tree tests (EveryStaticTech_IsInADefinedCategory, TheRoots_AreTheSevenFoundations,
+TheTree_HasNoCycle, RollWeights). Not looked into.
+2026-12-18, after merging DamageBranch `968606c92`: the full run fails 50 of 5389, and the same 50 fail on `968606c92` alone (5388 tests there), so again none come from the UI work.
+
 ### Most of a ship hit's time is rebuilding its damage scene
 
 2026-12-18, job combatstall-1217. In the Flashpoint fight each DamageSim3D hit (`DamageService.ResolveQueued`) took, over 10 game seconds a few seconds in: `ShipSceneBuilder.Build` 237 ms, the engine's `PrepareScene` from the saved state 824 ms, `Resolve` 92 ms, `CaptureState` 280 ms (105 hits). Early on `Resolve` is larger (1,051 of 1,544 ms in the first 10 s), but the rebuild, restore and save around each hit are most of the cost. A ship hit several times in a step goes through all of it once per hit (one hit per ship per round). Keeping a ship's prepared scene between hits (while its scene hash is unchanged) would remove most of it, but only gives the same outcomes if DamageSim3D's `PrepareScene(scene, CaptureState(p))` is the same as `p`. That is a question for the DamageSim3D repo (do not hand-edit `lib/DamageSim3D`). Not built; ask Jon first.
@@ -445,6 +505,20 @@ Look at the armoured missile scene (skin thickness or material reaching DamageSi
 ### Removing a component recalculates before the part is gone
 
 2026-12-19, job spaceport-shuttlebay-1219. `Entity.RemoveComponent` calls each attribute's `OnComponentUninstallation` before `ComponentInstancesDB.RemoveComponentInstance`. `CargoTransferAtb` and the storage attributes recalculate there (`StorageSpaceProcessor.RecalcVolumeCapacityAndRates`), so they still count the removed part. A colony whose Spaceport is scrapped or destroyed keeps its transfer rate and range, and a ship that loses a cargo hold keeps its capacity, until something else recalculates. Seen in the spaceport-shuttlebay autotest, which now recalculates again after removing Earth's Spaceport. The fix is to run the hooks after the instance is removed, but every attribute's uninstall hook would then see the part already gone. Not changed: ask Jon first.
+
+### The UI-frame autotest leaves ShowTutorial off when it dies
+
+2026-12-18, ui-work. `DevAutotest.UiFrame` turns `GameSettings.ShowTutorial` off for its run and puts the player's value back
+only at its last step. A run that ends early (the burn-window out-of-memory crash did) leaves it off in the saved settings,
+and the next tutorial autotest never starts the tutorial. It was set back by hand. Restoring it on any exit, or not saving
+settings during autotests, would fix it.
+
+### MissingInputsPin and MissingInputsPanel have no caller in the game
+
+2026-12-18, ui-work. The Production window's second pass removed `ColonyProductionDisplay`, the last game code that drew
+`MissingInputsPin` (and through it `MissingInputsPanel`). Both remain, with their tests (`MissingInputsPinTests`,
+`IndustryChainingTests` uses `MissingInputsPin.StockText`). The Production window shows a waiting job's shortfall and fix
+itself (docs/design/ui-production-window.md). Delete them and their tests, or reuse them, when someone decides.
 
 ### Shuttlebays' own volume no longer matches their design volume
 
@@ -523,7 +597,7 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 
 2026-12-23, job tests-luna-check-1223. `ShipSceneBuilder.BoxWidths` skips the top-corner widening when the hold box's top does not fit under the hull (`top <= 1e-3`) and lowers the roof instead. Once it just fits, the widening goes straight to its cap (`BoxTopWiden`, x1.1). The stock Freighter crossed that line with 031b2d297: 0.24 m deeper, 0.92 m wider (9.56 to 10.48 m half-width). If the jump shows on the model, the widening could rise smoothly from 0 at the threshold. That would change hull shapes, so it is left alone.
 
-### The determinism scan flags four seeded Random sites
+### The determinism scan flags four seeded Random sites (fixed)
 
 2026-12-23, job doom-alert-luna-economy-1223. With the CommsBriefings Guid gone, `DeterministicGenerationTests.Engine_HasNoUnseededRandomnessOutsideTheKnownSites` still fails on `Colonies/ColonySites.cs:134`, `Factions/Ai/FactionAi.cs:135` and `Factions/Ai/PirateSpawner.cs:42` (all `new Random(<seed from MasterSeed or ids>)`, so seeded, but the scan matches `new Random(`) and `Damage/DamageEngineAutoTuner.cs:136` (`DateTime.UtcNow` as a measured time stamp). They need adding to the test's known list with a reason, or switching to the game's seeded generator.
 
@@ -539,3 +613,29 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 
 2026-12-23, job industry-v2-followups-1223. `NpcGeoPlan.TryQueueBuild` asks the market for a missing input through `FactionSpawner.RequestHold`, which issues `SetStockRangeCommand` with MarketMin = max(existing, hold) but keeps the existing rule's Max. When the kit holds less than the hold, the command leaves MarketMin at the kit's amount, so no buy-and-hold row covers the lab. Our guess is that `StockRules.SetRange` refuses it, either `RangeRefusal` for a market max below the market min or `FillRefusal`; we did not pin down which. Seen with power harness and control units before the kits were raised to cover a lab (`NpcLabsIndustryTests.ACharteredCompany_ShortOfMaterials_QueuesNothing_AndAsksTheMarket`). Check the command's refusal in `RequestHold` first.
 
+### DevBranch test pass 1223: what was fixed, what needs Jon, what is still open
+
+2026-12-23, job devbranch-tests-1223, at DevBranch `077b2aabc`. Code and data fixed: `EnergySolarGenProcessor` skips a ship destroyed earlier in the step (its energy interrupt fired after its datablobs were gone: about ten combat tests threw `KeyNotFound EnergyGenAbilityDB`); `GameProjector.ToThrustView` with a null design (seated-captain orders), `ContactOf` asking `HasSensorContact` before `GetSensorContacts` (viewer -1); `MagazineAtb` loads a saved bool `Ejectable` through a private `[JsonConstructor]`; `ColonySites`, `FactionAi` and `PirateSpawner` draw from `Pcg32Random`/`SeedTree` (the rolls differ from the old `System.Random` ones, still seeded); the damage auto-tuner's time stamp is on the scan's known list; every client slider goes through `DotSlider` (the replay's play-time and zoom sliders keep a log scale via `SliderDoubleLog`); `Ship Launch Mass` is Higher-is-better; `EnergyPricing.ReferenceHauler` 52,245 kg (the live miner); the Early Tech Lunar Prospector has 3 bunks for its 3 crew. Tests brought up to date with the data and code of 19-23 Dec: crew berths and Starship life support, research category counts, Luna's four farms, Earth company crew (sensor crew formula, Launch Complex gone), prefab power (solar day and night), the captain portrait (Early Tech's captain starts ashore), the missile thrust line (seen from above), the pinned-slot relayout (beads on a string), shuttlebay solids (stand the bay's height), the warp life-support warning (kW per crew set by the test).
+
+Needs Jon (not changed):
+- `QuickstartEarthColony_HasALogisticsOffice`: the 85 t starting slip (15 Nov) is smaller than the stock Freighter (86.9 t), Tanker (109 t), Gunship (131 t) and Dropship (134 t).
+- `WarpTechStart_WarpShipsHaveAJumpDrive_...` ("Serial Peacemaker"): Jump Drive 1k carries 100 t of hull; the gunship, dropship and tanker are heavier since the 72 t reactor (17 Dec).
+- The Flashpoint missile tests (see "Ceres fight: point defence shoots down every missile"): `MidCombatSave_WhileMissilesLaunch` and `_WithMissilesInFlight`, `SolFlashpoint_LaunchedInterceptors_...`, `MissileTrajectory_OnTheMap_...` (6 icons, wants over 50), `LauncherThatCeasedFire_...` ("a missile targets Medina"), `MissilesAreDrawnWhereTheEngineHasThem_AfterALongTick`, `FirstSecond_...` (Medina's fire controls target the MCRN Donnager and six have no target at 1 s; the start gives every fire control a target, nearest first).
+
+Still open, not looked into far:
+- `NpcLabsIndustryTests.ACharter_...("food", ...)`: the food company gets two lab entities (both ResearcherDB, one owner); the other kits get one.
+- `CeresDirectOfferTests.FullDepot_SellsTheWholeHoldToTheNextOffice`: the ship's active goal is MineAsteroids (DestEntityId -1) and its hold has no iron after the test's setup.
+- `SaveFormatTests.AGzipSave_RunsTheUnlockRecheck_...`: the load takes 20 entity ids (1299 to 1319).
+- `ReplayDeterminismTests.ThreadedRun_EqualsSingleThreadedRun`: the threaded run hands out 20 more cargoable ids (nextCargo 25891 against 25871); everything else matches.
+- `ComponentDesigner` test `SetValueFromInput_ParsesInvariantDecimal_...`: a NullReferenceException; the catch at `ComponentDesigner.SetAttributes` calls `arg.GetType()` on a null constructor argument, which hides the real MissingMethodException.
+- `Broadside_ChipsTheCargoHold_...` (Xerxes, Medina): the broadside rod at the hold's centre leaves the hold untouched (1.0).
+- `ArmorBreachProjectionTests.PlateIds...` (armor.5.0 below its block) and `MapOutlineSnapshotTests.ShipsCarryTheirHullOutline_...` (a Pella-class Raider Other part protrudes at (35.64, -0.55)).
+
+- Loads take 20 entity ids (1295 to 1315 on a fresh warp-tech game): `ALoad_TakesNoEntityIds`, `SaveToFile_WritesGzip_...`, `AnOldPlainJsonSave_StillLoads_...` and `AGzipSave_RunsTheUnlockRecheck_...` all fail on it, and probably `SaveLoadThenContinue_EqualsContinuingWithoutTheSave` and the threaded run's 20 extra cargoable ids too. One cause to find.
+- Tech tree: `TheTree_HasNoCycle_...` (`tech-compressed-air` hangs under no foundation or weapon root), `TheRoots_AreTheSevenFoundations_...`, `EveryStaticTech_IsInADefinedCategory_...` ("Designs has no static tech; the weapon categories stay empty") and `RollWeights_...` (sensors 4, wants 3), likely from the 21-22 Dec launcher and detector techs.
+- Missiles and strikes: `LaunchMissile_GivesTheMissileTheLaunchersRealVelocity_...`, `TheBrake_IsTheDesignsChoice_...`, `GuidanceTick_BusReleasesLiveMissiles_...` (4, wants 2), `AStrikeTime_LaunchesNow_...` (the colony is not struck), `SaveAndLoad_KeepsEachLaunchersMissile` (the `Ejectable` bool, fixed by the `MagazineAtb` constructor; not rerun).
+- Others seen once on the unmodified branch: `EarthSlice_HasTheSeaOfTheImpactPoint_NoneOnLand`, `CaptainMove_WritesTheGoalAndEachAction_AndSurvivesSave` (NRE, likely the null-design `ToThrustView`, fixed; not rerun), `ColonyShipDiff_MountsTheBayWhenItIsInCargo`, three determinism tests that compare whole saves (`AfterAPreview_...`, `TwoRunsWithoutAnyPreview_...`, `GeneratingInThisLoadContext_...`), `FirstPlanetScan_...`, `EarthColony_RoundTripsTheSavedGame`, `SimpleBurn_Capture_OnAClockwiseOrbit_...`, the two active-sensor echo tests (13.6, wants 16 for half the range), `TheCreatures_LeaveAWrecksCargo_ForSalvors`, `ANewDesign_IsAPrototype_UntilItsDesignResearchIsDone`, `AnOldSave_WithoutASeedTree_...` (its save file is not in the repo) and `ZoneMassesMatchResourceCostForEveryTemplate` (prefab-power silicon, noted before).
+
+### Tests that lag the industry data on IndustryReworkBranch
+
+2026-12-23, merge of DevBranch `b3c347f8a` into IndustryReworkBranch `6d0374c88`. These fail with the same values at `6d0374c88` alone, and all but the first two pass at `b3c347f8a`, so their expected values predate the industry work: `ACharter_StartsWithASmallConstructionSite_...("food", ...)` and `WarpTechStart_WarpShipsHaveAJumpDrive_...` (both also fail on DevBranch, noted above); six of `EarlyTechPowerSizingTests` (every demand is about 0.6 MW over its range); `EarlyStart_` and `WarpStart_PlayerEarth_ChainsOnDayOne` (one job, wants more); `BothStarts_PlaceThreeBlocsOnEarth_...` (Early Tech crew 7,113, wants 5,525); `StockPrefabWarehouse_KeepsItsCosts` (now built from facility parts). `OutpostsStartOnCrates_AndOnlyLunaAndCeresKeepCityHall` fails on `default-design-warehouse-luna`, added by `1c257af1f`; it was not rerun on the parents. The chaining two may be a real change in what the head queues: look before changing the number.

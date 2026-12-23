@@ -34,14 +34,14 @@ namespace Pulsar4X.Client
             {typeof(ZoomToThisBlankMenuHelper), "Zoom to this"},
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
-            {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
+            {typeof(ChangeCurrentOrbitWindow), "Burn now..."},
             {typeof(FireControlBlankMenuHelper), "Fire Control" },
             {typeof(RenameWindow), "Rename"},
             {typeof(CreateTransferWindow), "Cargo"},
             {typeof(GotoSystemBlankMenuHelper), "Go to system"},
             {typeof(SelectPrimaryBlankMenuHelper), "Select as primary"},
-            {typeof(NavWindow), "Nav Window"},
-            {typeof(OrdersListWindow), "Orders Window"}
+            {typeof(NavWindow), "Burn planner..."},
+            {typeof(OrdersListWindow), "Orders"}
         };
         internal bool IsGameLoaded => GameClient != null;
 
@@ -96,10 +96,11 @@ namespace Pulsar4X.Client
                 Camera.ZoomLevel = zoom;
 
             RaiseGameLoaded();
-            TimeControl.GetInstance().SetActive();
+            TimeControl.GetInstance().SetActive(false);
+            StatusStrip.GetInstance().SetActive();
+            FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
-            Selector.GetInstance().SetActive();
-            EntityFilterBar.GetInstance().SetActive();
+            Navigator.GetInstance().SetActive();
         }
 
         internal bool ShowMetrixWindow;

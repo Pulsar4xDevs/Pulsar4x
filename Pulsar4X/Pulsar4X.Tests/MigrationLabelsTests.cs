@@ -104,7 +104,7 @@ public class MigrationLabelsTests
         Assert.That(migration.Body, Does.Contain("no Logistics Office").And.Contain("room").And.Contain("same system"));
         Assert.That(migration.Body, Does.Contain("higher wages").And.Contain("open jobs").And.Contain("wage level"));
         Assert.That(migration.Body, Does.Contain("Passenger Quarters").And.Contain("Passengers goal").And.Contain("trading partner"));
-        Assert.That(migration.Body, Does.Contain("Shipping tab").And.Contain(MigrationLabels.Badge));
-        Assert.That(migration.Targets, Does.EndWith("colony-tab:Shipping"));
+        Assert.That(migration.Body, Does.Contain("Relocations and hauls").And.Contain(MigrationLabels.Badge));
+        Assert.That(migration.Targets, Does.EndWith("stock-section:hauls"));
     }
 }

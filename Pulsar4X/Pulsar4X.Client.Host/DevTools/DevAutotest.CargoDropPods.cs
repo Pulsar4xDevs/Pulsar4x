@@ -213,8 +213,8 @@ namespace Pulsar4X.Client
             Shot("cdp-d-mars-stores");
             yield return 2;
             transfer.SetActive(false);
-            var colonies = ColonyManagementWindow.GetInstance();
-            colonies.OpenLayout(marsColony.Id, activation.SystemId);
+            var colonies = ColonyLayoutWindow.GetInstance();
+            colonies.Open(marsColony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("cdp-d-mars-landing", new[] { (1.0, "reentry"), (4.4, "parachutes"), (11.0, "landed") }))
                 yield return shot;
             DropPodLandingAnimation.AutotestTime = null;

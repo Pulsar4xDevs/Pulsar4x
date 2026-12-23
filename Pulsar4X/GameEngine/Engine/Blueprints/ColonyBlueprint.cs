@@ -26,6 +26,11 @@ public class ColonyBlueprint : Blueprint
     public double? LatitudeDeg { get; set; }
     /// <inheritdoc cref="LatitudeDeg"/>
     public double? LongitudeDeg { get; set; }
+    /// <summary>
+    /// A player colony (no <see cref="OwnerFaction"/>) takes its <see cref="Name"/> instead of "Planet HQ". Off by default: start
+    /// colonies keep the HQ name (their blueprint names, such as "Default Earth Start", name the start option, not the colony).
+    /// </summary>
+    public bool UseName { get; set; }
     /// <summary>Name of the faction that owns the placed colony. Presence of this field keeps the colony out of the player start list and creates that faction.</summary>
     public string? OwnerFaction { get; set; }
     public string? OwnerAbbreviation { get; set; }

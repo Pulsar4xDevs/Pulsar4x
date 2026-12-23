@@ -50,7 +50,7 @@ namespace Pulsar4X.Client
                     + "    From " + from
                     + "    To " + to);
                 PlainText.Wrapped("Ship " + ClaimantName(system, row));
-                IntelDisplay.HaulButtons(office.Id, row, canEdit, uiState);
+                IntelDisplay.HaulButtons(office.Id, row, canEdit, system, uiState);
                 ImGui.PopID();
                 ImGui.Spacing();
             }

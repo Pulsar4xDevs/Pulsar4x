@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client
 {
@@ -68,9 +69,6 @@ namespace Pulsar4X.Client
         }
 
         static readonly Dictionary<int, OfficeUi> Ui = new();
-
-        /// <summary>The hybrid market of the office being drawn (blended goods, industry-water slice 3); null when none.</summary>
-        static BlendedMarketView? _blended;
 
         /// <summary>One chart range for every office, so 3M (or a custom span) stays selected when you switch markets.</summary>
         static readonly MarketRangeState SharedRange = new();
@@ -144,7 +142,6 @@ namespace Pulsar4X.Client
             }
 
             var ui = Office(entity.Id);
-            _blended = entity.GetView<BlendedMarketView>();
             var listed = new List<MarketGoodView>();
             foreach (var good in market.Goods)
             {
@@ -419,9 +416,6 @@ namespace Pulsar4X.Client
                 if (ImGui.IsItemClicked())
                     selectedId = good.CargoId;
                 ImGui.PopID();
-                // A selected blended good opens into its grades in the hybrid market.
-                if (selected && !ui.Compare && _blended != null && BlendedMarketDisplay.IsBlended(good.CargoId))
-                    BlendedMarketDisplay.DrawGradeRows(_blended, good.CargoId);
             }
 
             ImGui.EndTable();
@@ -503,19 +497,6 @@ namespace Pulsar4X.Client
             {
                 ImGui.Text("No listings.");
                 return;
-            }
-
-            // Blended goods (scrap, food, luxuries) open in the hybrid market: grade buckets and assayed lots.
-            if (_blended != null && !ui.Compare && BlendedMarketDisplay.IsBlended(selectedId))
-            {
-                BlendedMarketDisplay.DrawModeToggle(entity.Id, selectedId);
-                if (!BlendedMarketDisplay.ShowsChart(entity.Id, selectedId))
-                {
-                    BlendedMarketDisplay.Draw(entity, _blended, selectedGood, selectedId, selectedGood?.Name ?? selectedChoice?.Name ?? selectedId, uiState);
-                    if (market.CanEdit)
-                        DrawEditor(entity.Id, market, selectedGood, selectedId, ui, uiState);
-                    return;
-                }
             }
 
             var shownIds = ShownCargoIds(ui, listed, selectedId);
@@ -685,7 +666,8 @@ namespace Pulsar4X.Client
             DateTime? earliest,
             List<MarketGoodView> listed,
             MarketHistoryView? history,
-            List<string> shownIds)
+            List<string> shownIds,
+            bool swatches = true)
         {
             float rowLeft = ImGui.GetCursorPosX();
             float maxX = rowLeft + ImGui.GetContentRegionAvail().X;
@@ -795,18 +777,19 @@ namespace Pulsar4X.Client
                 state.ApplyFieldEdit(fromEdited, toEdited);
             }
 
-            DrawLegend(ui, listed, history, shownIds, CurrentRange(ui, now, earliest));
+            DrawLegend(ui, listed, history, shownIds, CurrentRange(ui, now, earliest), swatches);
         }
 
         static void DrawLegend(
-            OfficeUi ui, List<MarketGoodView> listed, MarketHistoryView? history, List<string> shownIds, MarketChartRange range)
+            OfficeUi ui, List<MarketGoodView> listed, MarketHistoryView? history, List<string> shownIds, MarketChartRange range,
+            bool swatches = true)
         {
             bool quoteMid = false;
             bool any = false;
             bool lines = ui.Compare || !ui.Candles;
             float spacing = ImGui.GetStyle().ItemSpacing.X;
             float maxX = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
-            if (ui.Compare)
+            if (ui.Compare && swatches)
             {
                 int colorIndex = 0;
                 foreach (var good in listed)
@@ -958,10 +941,15 @@ namespace Pulsar4X.Client
 
         static void EmptyChart(float chartH)
         {
-            ImGui.TextUnformatted("No trades recorded yet.");
-            float rest = chartH - ImGui.GetTextLineHeightWithSpacing();
-            if (rest > 0f)
-                ImGui.Dummy(new Vector2(1f, rest));
+            // The chart's own frame, so an empty chart keeps its place and size.
+            float width = ImGui.GetContentRegionAvail().X;
+            var min = ImGui.GetCursorScreenPos();
+            var draw = ImGui.GetWindowDrawList();
+            draw.AddRectFilled(min, min + new Vector2(width, chartH), ImGui.ColorConvertFloat4ToU32(MarketChart.Background), 3f);
+            const string note = "No trades recorded here yet.";
+            var size = Kit.Measure(note, Kit.SmallPx);
+            Kit.TextAt(min + new Vector2((width - size.X) * 0.5f, (chartH - size.Y) * 0.5f), note, Kit.Faint, Kit.SmallPx);
+            ImGui.Dummy(new Vector2(width, chartH));
         }
 
         static void DrawEditor(
@@ -1100,21 +1088,8 @@ namespace Pulsar4X.Client
             ImGui.TextUnformatted(text);
         }
 
-        static bool Segment(string label, bool on)
-        {
-            // The selected segment is a solid fill with white text, so it reads on the dark theme.
-            if (on)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.20f, 0.47f, 0.82f, 1f));
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, new Vector4(0.26f, 0.55f, 0.92f, 1f));
-                ImGui.PushStyleColor(ImGuiCol.ButtonActive, new Vector4(0.16f, 0.40f, 0.72f, 1f));
-                ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(1f, 1f, 1f, 1f));
-            }
-            bool pressed = ImGui.Button(label);
-            if (on)
-                ImGui.PopStyleColor(4);
-            return pressed;
-        }
+        /// <summary>A chart toggle, drawn as a kit chip (selected: accent outline and fill).</summary>
+        static bool Segment(string label, bool on) => Kit.Chip(label + "###seg-" + label, on);
 
         static float CompareColumnWidth()
         {
@@ -1123,7 +1098,8 @@ namespace Pulsar4X.Client
 
         static float ButtonWidth(string label)
         {
-            return ImGui.CalcTextSize(label).X + ImGui.GetStyle().FramePadding.X * 2f;
+            // As wide as the kit chip Segment draws.
+            return Kit.Measure(label, Kit.SmallPx).X + 22f;
         }
 
         static string FitName(string name)
@@ -1160,8 +1136,104 @@ namespace Pulsar4X.Client
             ImGui.EndTooltip();
         }
 
-        /// <summary>Dev autotest: select a good in an office's list (as a click on its row would).</summary>
-        public static void AutotestSelect(int officeId, string cargoId) => Office(officeId).SelectedId = cargoId;
+        /// <summary>
+        /// The Market panel's chart for one good at an office: Candles or Line, the range presets and dates, Compare with chips
+        /// for the office's other listings, then the plot, <paramref name="chartH"/> tall. The range is shared by every office.
+        /// </summary>
+        internal static void DrawChart(EntitySnapshot entity, MarketView market, MarketHistoryView? history, DateTime now, string cargoId, float chartH)
+        {
+            var ui = Office(entity.Id);
+            var listed = new List<MarketGoodView>();
+            foreach (var good in market.Goods)
+            {
+                if (!good.Relocation)
+                    listed.Add(good);
+            }
+            var addable = new List<MarketGoodChoice>();
+            foreach (var choice in market.Addable)
+            {
+                if (!IsListed(choice.CargoId, listed))
+                    addable.Add(choice);
+            }
+            DropStaleChecks(ui, listed);
+            ui.SelectedId = cargoId;
+            if (listed.Count < 2)
+                ui.Compare = false;
+
+            ImGui.PushID("market-chart-" + entity.Id);
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, Kit.Sunken);
+            ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 6f);
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 8f));
+            if (listed.Count >= 2)
+            {
+                if (Segment("Compare", ui.Compare))
+                {
+                    ui.Compare = !ui.Compare;
+                    if (ui.Compare && ui.Checked.Count == 0 && IsListed(cargoId, listed))
+                        ui.Checked.Add(cargoId);
+                }
+                Kit.Tip("Plot several of this office's listings together.");
+                ImGui.SameLine(0f, 14f);
+            }
+            var shownIds = ShownCargoIds(ui, listed, cargoId);
+            DateTime? earliest = EarliestDay(history, shownIds);
+            DrawChartControls(ui, now, earliest, listed, history, shownIds, swatches: false);
+            if (ui.Compare)
+            {
+                // One chip per listing, in its line's colour; a chip adds or drops the good.
+                float right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+                for (int i = 0; i < listed.Count; i++)
+                {
+                    var good = listed[i];
+                    bool on = ui.Checked.Contains(good.CargoId);
+                    float w = Kit.Measure(good.Name, Kit.SmallPx).X + 22f;
+                    if (i > 0)
+                    {
+                        ImGui.SameLine(0f, 6f);
+                        if (ImGui.GetCursorScreenPos().X + w > right)
+                            ImGui.NewLine();
+                    }
+                    if (Kit.Chip(good.Name + "###cmp-" + good.CargoId, on, null, on ? Palette[i % Palette.Length] : null))
+                        MarketChartData.ToggleCompare(ui.Checked, good.CargoId);
+                }
+            }
+            ImGui.PopStyleVar(2);
+            ImGui.PopStyleColor();
+
+            var range = CurrentRange(ui, now, CurrentEarliest(ui, history, listed, cargoId));
+            DrawPlot(ui, history, listed, addable, cargoId, range, chartH);
+            ImGui.PopID();
+        }
+
+        static DateTime? CurrentEarliest(OfficeUi ui, MarketHistoryView? history, List<MarketGoodView> listed, string cargoId)
+            => EarliestDay(history, ShownCargoIds(ui, listed, cargoId));
+
+        /// <summary>The last traded price of a good at an office, or null when it has not traded.</summary>
+        internal static decimal? LastTrade(MarketHistoryView? history, string cargoId)
+            => MarketChartData.TryLastTrade(DaysFor(history, cargoId), out decimal close) ? close : null;
+
+        /// <summary>"+0.12 · +4.0% this month" over the chart's range, or null; <paramref name="down"/> when it fell.</summary>
+        internal static string? RangeChange(int officeId, MarketHistoryView? history, string cargoId, DateTime now, out bool down)
+        {
+            down = false;
+            var ui = Office(officeId);
+            var range = CurrentRange(ui, now, EarliestDay(history, new List<string> { cargoId }));
+            if (!MarketChartData.TryRangeChange(DaysFor(history, cargoId), range.From, range.To, out var change))
+                return null;
+            down = change.Absolute < 0;
+            string text = Signed(change.Absolute, "0.00");
+            if (change.HasPercent)
+                text += " · " + Signed(change.Percent, "0.0") + "%";
+            return text + " " + RangePhrase(ui);
+        }
+
+        /// <summary>Show <paramref name="cargoId"/> in the office's detail, out of compare mode.</summary>
+        internal static void Select(int officeId, string cargoId)
+        {
+            var ui = Office(officeId);
+            ui.SelectedId = cargoId;
+            ui.Compare = false;
+        }
 
         static OfficeUi Office(int entityId)
         {
@@ -1173,7 +1245,7 @@ namespace Pulsar4X.Client
             return ui;
         }
 
-        static int OfficeSlots(MarketView market)
+        internal static int OfficeSlots(MarketView market)
         {
             int count = 0;
             foreach (var good in market.Goods)

@@ -46,6 +46,22 @@ namespace Pulsar4X.Client
             return true;
         }
 
+        /// <summary>Opens the designer on the component design <paramref name="designId"/>, with its template picked, or as it was when the id is null.</summary>
+        // Opened with no design: the embedded designer shows the template list to start from.
+        bool _newComponent;
+
+        internal void Open(string? designId)
+        {
+            _newComponent = designId == null;
+            var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
+            var design = designId == null ? null : snapshot?.Designs.FirstOrDefault(d => d.Id == designId);
+            var template = design == null ? null : snapshot!.Templates.FirstOrDefault(t => t.Id == design.TemplateId);
+            if (design == null || template == null)
+                return;
+            selectedTemplate = template;
+            ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
+        }
+
         private static void RefreshDerivedData(ComponentDesignsSnapshot snapshot)
         {
             designs = snapshot;
@@ -96,46 +112,47 @@ namespace Pulsar4X.Client
             using (var w = Window.Scope("Component Designer", ref IsActive, _flags))
             {
                 if (w.Visible)
-                {
-                    var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
-                    if (snapshot != null && !ReferenceEquals(snapshot, designs))
-                        RefreshDerivedData(snapshot);
-
-                    Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-                    var firstChildSize = new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y);
-                    var secondChildSize = new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y);
-                    var thirdChildSize = new Vector2(windowContentSize.X * 0.7f - (windowContentSize.X * 0.01f), windowContentSize.Y);
-
-                    if(ImGui.BeginChild("ComponentDesignSelection", firstChildSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayTemplateSelection();
-                    }
-                    ImGui.EndChild();
-                    ImGui.SameLine();
-                    if (ImGui.BeginChild("ComponentSelection", secondChildSize, ImGuiChildFlags.Borders))
-                    {
-                        DisplayComponentList();
-                    }
-                    ImGui.EndChild();
-                    ImGui.SameLine();
-                    if (ImGui.BeginChild("ComponentDesign", thirdChildSize, ImGuiChildFlags.None))
-                    {
-                        if(selectedTemplate != null)
-                        {
-                            ComponentDesignDisplay.GetInstance().Display(_uiState);
-                        }
-                    }
-                    ImGui.EndChild();
-
-
-                    ImGui.SameLine();
-                    //ImGui.SetCursorPosY(27f); // FIXME: this should somehow be calculated
-
-
-
-            
-                }
+                    DrawContent(true);
             }
+        }
+
+        /// <summary>
+        /// The designer inside another window (the Design panel), without its list of saved designs. The template list
+        /// shows only for a new component, which starts from one.
+        /// </summary>
+        internal void DrawEmbedded() => DrawContent(false);
+
+        void DrawContent(bool withList)
+        {
+            var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
+            if (snapshot != null && !ReferenceEquals(snapshot, designs))
+                RefreshDerivedData(snapshot);
+
+            Vector2 windowContentSize = ImGui.GetContentRegionAvail();
+            bool templates = withList || _newComponent;
+            float designShare = withList ? 0.7f : templates ? 0.85f : 1f;
+            if (templates)
+            {
+                if (ImGui.BeginChild("ComponentDesignSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
+                    DisplayTemplateSelection();
+                ImGui.EndChild();
+                ImGui.SameLine();
+            }
+            if (withList)
+            {
+                if (ImGui.BeginChild("ComponentSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
+                    DisplayComponentList();
+                ImGui.EndChild();
+                ImGui.SameLine();
+            }
+            if (ImGui.BeginChild("ComponentDesign", new Vector2(windowContentSize.X * designShare - (windowContentSize.X * 0.01f), windowContentSize.Y), ImGuiChildFlags.None))
+            {
+                if (selectedTemplate != null)
+                    ComponentDesignDisplay.GetInstance().Display(_uiState);
+                else
+                    ImGui.TextDisabled("Pick a template to start from.");
+            }
+            ImGui.EndChild();
         }
 
         void DisplayTemplateSelection()

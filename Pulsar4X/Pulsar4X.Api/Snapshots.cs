@@ -1359,6 +1359,9 @@ public sealed record ShipView(
     /// <summary>0 when the ship has no armor.</summary>
     double ArmorThicknessMm = 0) : IComponentView
 {
+    /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
+    public string DesignId { get; init; } = "";
+
     /// <summary>
     /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
     /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
@@ -2240,7 +2243,38 @@ public sealed record ColonyMiningView(int NumberOfMines)
     : IComponentView
 {
     public IReadOnlyList<MineralMiningRow> Minerals { get; init; } = Array.Empty<MineralMiningRow>();
+
+    /// <summary>The mines installed here, one row per design, with how many of it.</summary>
+    public IReadOnlyList<MineDesignView> Mines { get; init; } = Array.Empty<MineDesignView>();
+
+    /// <summary>Every mine design the faction has and has not marked obsolete (Count 0), for "build mines here".</summary>
+    public IReadOnlyList<MineDesignView> MineDesigns { get; init; } = Array.Empty<MineDesignView>();
+
+    /// <summary>
+    /// What scales the mines' rate when they dig, each 0..1 (1 is no loss): infrastructure capacity, the mining power
+    /// tier's share of demand, the mining staffing share, and food and water. <see cref="MineralMiningRow.AnnualProduction"/>
+    /// is before these; multiply by <see cref="OutputFactor"/> for what the mines dig at today's factors.
+    /// </summary>
+    public double Infrastructure { get; init; } = 1;
+    public double Power { get; init; } = 1;
+    public double Staff { get; init; } = 1;
+    public double Needs { get; init; } = 1;
+    public double OutputFactor => Infrastructure * Power * Staff * Needs;
 }
+
+/// <summary>
+/// A mine design: its layer, what it digs as main products (at its top rate) and as by-products, and its rate for one
+/// mine before accessibility and the colony's factors, kg a year. <see cref="Count"/> is how many are installed (0 for a
+/// design in <see cref="ColonyMiningView.MineDesigns"/>).
+/// </summary>
+public sealed record MineDesignView(
+    string DesignId,
+    string Name,
+    DepositLayer Layer,
+    int Count,
+    IReadOnlyList<string> MainMinerals,
+    IReadOnlyList<string> ByProducts,
+    long KgPerYear);
 
 public sealed record MineralMiningRow(
     int MineralId,
@@ -2260,6 +2294,10 @@ public sealed record MineralMiningRow(
     /// <summary>Years until <see cref="AvailableToMine"/> runs out at <see cref="BodyAnnualProduction"/>.
     /// Null when nothing on the body mines it or the amount is not surveyed.</summary>
     public double? YearsToDepletion { get; init; }
+
+    /// <summary>Units the colony's stores can still take of this mineral; null when it has no store for its cargo type.
+    /// A main product stops when this is 0; a by-product is thrown away.</summary>
+    public long? StoreRoom { get; init; }
 }
 
 /// <summary>A cohort's kind. A cohort is never idle. Idle remains so an old snapshot still reads.</summary>
@@ -2439,6 +2477,15 @@ public sealed record SpaceportFuelOption(string FuelId, string Name, double Exha
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
 {
+    /// <summary>The ship on the pad. Empty when the pad is free.</summary>
+    public string ShipName { get; init; } = "";
+
+    /// <summary>The design of the ship on the pad. Empty when the pad is free.</summary>
+    public string ShipDesignName { get; init; } = "";
+
+    /// <summary>Mass of the ship on the pad, kg (the same unit as <see cref="MaxTonnage"/>). 0 when free.</summary>
+    public long ShipMass { get; init; }
+
     /// <summary>Display name of the propellant this pad burns, from its Spaceport design.</summary>
     public string LaunchFuel { get; init; } = "";
 
@@ -2617,6 +2664,12 @@ public sealed record IndustryJobView(
     /// <summary>What the job still needs (names pre-resolved), for status tooltips.</summary>
     public IReadOnlyList<ResourceRequirement> RemainingRequirements { get; init; } = Array.Empty<ResourceRequirement>();
 
+    /// <summary>The design the job makes (the line's <see cref="ConstructibleItemView.DesignId"/>). Empty for refit and recycle jobs.</summary>
+    public string DesignId { get; init; } = "";
+
+    /// <summary>Why a production job waits when it is not an input, e.g. a sifting job on a body with nothing to sift. Empty otherwise.</summary>
+    public string WaitReason { get; init; } = "";
+
     /// <summary>
     /// Owning faction only. The inputs this job's current item needs more of than the colony's stockpile holds,
     /// raw resources and buildable parts alike (empty when nothing is short, and for refit jobs). Each entry says
@@ -2759,6 +2812,12 @@ public sealed record ConstructibleItemView(
     bool CanAutoInstall)
 {
     public IReadOnlyList<IndustryCostItem> Costs { get; init; } = Array.Empty<IndustryCostItem>();
+
+    /// <summary>
+    /// Industry points a day this line puts into the design's industry type, before power, staffing and infrastructure
+    /// scale it. 0 when the line has no rate for that type.
+    /// </summary>
+    public double LinePointsPerDay { get; init; }
 
     /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
     public string AutoInstallReason { get; init; } = "";
@@ -3029,7 +3088,34 @@ public sealed class ResearchSnapshot
     public IReadOnlyList<TechCategorySnapshot> Categories { get; init; } = Array.Empty<TechCategorySnapshot>();
     public IReadOnlyList<TechSnapshot> Techs { get; init; } = Array.Empty<TechSnapshot>();
     public IReadOnlyList<CommanderSnapshot> Scientists { get; init; } = Array.Empty<CommanderSnapshot>();
+
+    /// <summary>
+    /// The whole tech tree as the faction sees it: every tech, locked ones too, with what each of its levels opens. The
+    /// research window lays it out; <see cref="Techs"/> stays the list of techs the faction holds.
+    /// </summary>
+    public IReadOnlyList<TechTreeEntrySnapshot> Tree { get; init; } = Array.Empty<TechTreeEntrySnapshot>();
 }
+
+/// <summary>
+/// One tech in the tree. <see cref="Locked"/>: no tech the faction holds has opened it yet. <see cref="Level"/> of
+/// <see cref="MaxLevel"/>: researched levels (done when they are equal).
+/// </summary>
+public sealed record TechTreeEntrySnapshot(
+    string Id,
+    string Name,
+    string Description,
+    string CategoryId,
+    string CategoryName,
+    int Level,
+    int MaxLevel,
+    bool Locked)
+{
+    /// <summary>What each level opens: other techs, and parts, goods and facilities (named).</summary>
+    public IReadOnlyList<TechTreeOpensSnapshot> Opens { get; init; } = Array.Empty<TechTreeOpensSnapshot>();
+}
+
+/// <summary>An id a tech opens on reaching <see cref="Level"/>, with its display name.</summary>
+public sealed record TechTreeOpensSnapshot(int Level, string Id, string Name);
 
 // --------------------------------------------------------------------------------------------
 // Component design (faction-scoped). The interactive designer runs CLIENT-side (formula evaluation
@@ -3038,12 +3124,14 @@ public sealed class ResearchSnapshot
 // replays the submitted inputs onto a fresh engine designer and registers the result.
 // --------------------------------------------------------------------------------------------
 
-/// <summary>The faction's component-design surface: the templates it can design from and the
-/// designs it has already created.</summary>
+/// <summary>The faction's design surface: the component templates it can design from, and the
+/// component, ship and missile designs it has.</summary>
 public sealed class ComponentDesignsSnapshot
 {
     public IReadOnlyList<ComponentTemplateSummary> Templates { get; init; } = Array.Empty<ComponentTemplateSummary>();
     public IReadOnlyList<ComponentDesignSummary> Designs { get; init; } = Array.Empty<ComponentDesignSummary>();
+    public IReadOnlyList<ShipDesignSummary> ShipDesigns { get; init; } = Array.Empty<ShipDesignSummary>();
+    public IReadOnlyList<MissileDesignSummary> MissileDesigns { get; init; } = Array.Empty<MissileDesignSummary>();
     /// <summary>
     /// The crate list a fleet Bootstrap order starts from, in priority order, from mod data. Only designs this
     /// faction has and that can be crated are listed.
@@ -3112,6 +3200,29 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
 
     /// <summary>The faction marked this design obsolete (SetComponentDesignObsoleteCommand).</summary>
     public bool IsObsolete { get; init; }
+}
+
+/// <summary>One of the faction's ship designs. Ships built from it carry its id in <see cref="ShipView.DesignId"/>.</summary>
+public sealed record ShipDesignSummary(string Id, string Name)
+{
+    public int Version { get; init; }
+    public bool IsObsolete { get; init; }
+    /// <summary>False when the design cannot fly as drawn (the ship designer lists the reasons).</summary>
+    public bool IsValid { get; init; }
+    public long MassPerUnit { get; init; }
+    public int CrewRequired { get; init; }
+    public int CreditCost { get; init; }
+    public long IndustryPoints { get; init; }
+    /// <summary>Components in the design, counting each copy.</summary>
+    public int ComponentCount { get; init; }
+}
+
+/// <summary>One of the faction's missile designs.</summary>
+public sealed record MissileDesignSummary(string Id, string Name)
+{
+    public int Version { get; init; }
+    public bool IsObsolete { get; init; }
+    public long MassPerUnit { get; init; }
 }
 
 /// <summary>One player-set designer property value: numeric for sliders/ranges/enums, a string id

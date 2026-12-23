@@ -136,8 +136,8 @@ namespace Pulsar4X.Client
             }
 
             // ---- the ground landing animation is still there ----
-            var colonies = ColonyManagementWindow.GetInstance();
-            colonies.OpenLayout(drops[0].Item2.colony.Id, activation.SystemId);
+            var colonies = ColonyLayoutWindow.GetInstance();
+            colonies.Open(drops[0].Item2.colony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("dpx-mars-side", new[] { (2.6, "reentry-late"), (4.4, "parachutes") }))
                 yield return shot;
             DropPodLandingAnimation.AutotestTime = null;

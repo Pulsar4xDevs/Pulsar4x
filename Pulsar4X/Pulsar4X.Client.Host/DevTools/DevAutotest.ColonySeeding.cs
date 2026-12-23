@@ -155,7 +155,7 @@ namespace Pulsar4X.Client
             yield return 2;
 
             // ---- c: the self-setting-up kit: the office and the infrastructure ----
-            var colonies = ColonyManagementWindow.GetInstance();
+            var colonies = ColonyLayoutWindow.GetInstance();
             foreach (var crate in new[] { infraCrate, officeCrate })
             {
                 transfer.SetLeft(freighter.Id, activation.SystemId); // clears the selection
@@ -170,10 +170,12 @@ namespace Pulsar4X.Client
                     LogTransferState(freighter, colony);
             }
             transfer.SetActive(false);
-            colonies.OpenLayout(colony.Id, activation.SystemId);
+            ProductionPanel.GetInstance().SetActive(false);
+            colonies.Open(colony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("cs-c-office", new[] { (4.4, "parachutes"), (7.4, "touchdown"), (11.0, "landed") }))
                 yield return shot;
-            colonies.OpenConstruction(colony.Id, activation.SystemId);
+            colonies.SetActive(false);
+            ProductionPanel.GetInstance().OpenInstallations(colony.Id, activation.SystemId);
             yield return SettleFrames;
             Shot("cs-c-construction-no-workforce");
             yield return 2;
@@ -188,7 +190,8 @@ namespace Pulsar4X.Client
             }
             var ground = colony.GetDataBlob<CargoStorageDB>();
             Log("Packed on Mars Landing: " + string.Join(", ", packed.Select(c => $"{c.Design.Name} {ground.GetUnitsStored(c, false)}")));
-            colonies.OpenLayout(colony.Id, activation.SystemId);
+            ProductionPanel.GetInstance().SetActive(false);
+            colonies.Open(colony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("cs-c-packed-auto-mine", new[] { (7.4, "touchdown"), (11.0, "landed") }))
                 yield return shot;
             foreach (var crate in packed)
@@ -196,12 +199,14 @@ namespace Pulsar4X.Client
                 if (!game.OrderHandler.HandleOrder(Pulsar4X.Industry.Orders.AddToConstructionQueueOrder.CreateMount(colony, crate)))
                     Log($"Mounting {crate.Design.Name} was refused");
             }
-            colonies.OpenConstruction(colony.Id, activation.SystemId);
+            colonies.SetActive(false);
+            ProductionPanel.GetInstance().OpenInstallations(colony.Id, activation.SystemId);
             StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             yield return SettleFrames;
             Shot("cs-c-construction-queued-no-workforce");
             yield return 2;
             colonies.SetActive(false);
+            ProductionPanel.GetInstance().SetActive(false);
 
             // ---- d: the colonists, by drop pod ----
             transfer.SetLeft(freighter.Id, activation.SystemId);
@@ -218,7 +223,8 @@ namespace Pulsar4X.Client
             var landing = colony.GetDataBlob<DropPodLandingsDB>().Landings.LastOrDefault();
             Log($"Colonists on Mars Landing after {(game.TimePulse.GameGlobalDateTime - start).TotalMinutes:0} min: {Workforce.PopulationOf(colony)}; "
                 + (landing == null ? "no landing record" : $"record: {landing.Units} x {landing.Name} in {landing.Pods} pods, people {landing.People}"));
-            colonies.OpenLayout(colony.Id, activation.SystemId);
+            ProductionPanel.GetInstance().SetActive(false);
+            colonies.Open(colony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("cs-d-colonists", new[] { (2.6, "reentry"), (4.4, "parachutes"), (7.4, "touchdown"), (11.0, "landed") }))
                 yield return shot;
 
@@ -229,18 +235,21 @@ namespace Pulsar4X.Client
                 StepTo(game, start + TimeSpan.FromDays(day));
                 Log(FormattableString.Invariant($"Day {day}: Industry staff {Workforce.Share(colony, StaffTier.Industry):0.##}, power {LocalConstructionProcessor.PowerShare(colony):0.##}, rate {LocalConstructionProcessor.ColonyRate(colony):0.##}; ")
                     + $"queue: {string.Join("; ", queue.BuildQueue.Select(j => $"{j.Design.Name} {j.PointsAccumulated}/{j.PointCost}"))}; note: {LocalConstructionProcessor.ColonyRateNote(colony) ?? "(none)"}");
-                colonies.OpenConstruction(colony.Id, activation.SystemId);
+                colonies.SetActive(false);
+                ProductionPanel.GetInstance().OpenInstallations(colony.Id, activation.SystemId);
                 yield return SettleFrames;
                 Shot($"cs-c-construction-day-{day}");
                 yield return 2;
             }
-            colonies.OpenLayout(colony.Id, activation.SystemId);
+            ProductionPanel.GetInstance().SetActive(false);
+            colonies.Open(colony.Id, activation.SystemId);
             DropPodLandingAnimation.AutotestTime = null;
             ColonyLayoutDisplay.AutotestReplay = false;
             yield return SettleFrames;
             Shot("cs-c-layout-seeded");
             yield return 2;
             colonies.SetActive(false);
+            ProductionPanel.GetInstance().SetActive(false);
 
             // ---- e: with the Spaceport assembled, the bay can work here ----
             Log($"Colony Ship bay over Mars Landing now: {LocalConstructionProcessor.MountBlockedReason(colonyShip, colony, faction.Id) ?? "(in range)"}");

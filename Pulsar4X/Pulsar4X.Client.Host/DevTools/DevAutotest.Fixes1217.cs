@@ -54,20 +54,20 @@ namespace Pulsar4X.Client
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
 
             // ---- item 2: the Production tab's Queue button at 1280 x 720 ----
-            var colonies = ColonyManagementWindow.GetInstance();
-            colonies.SetActive(true);
+            var home = _state.GameClient?.Galaxy.GetSystem(activation.SystemId)?.Entities
+                .FirstOrDefault(e => e.Kind == BodyKind.Colony && e.Relation == OwnerRelation.Owned && e.GetView<IndustryView>() != null);
+            var production = ProductionPanel.GetInstance();
+            production.Open(home?.Id, activation.SystemId);
             yield return 20;
-            var industry = colonies.SelectedColonyId is { } colonyId
-                ? _state.GameClient?.Galaxy.GetSystem(activation.SystemId)?.GetEntity(colonyId)?.GetView<IndustryView>()
-                : null;
+            var industry = home?.GetView<IndustryView>();
             var line = industry?.ProductionLines.FirstOrDefault(l => l.Constructibles.Any(d => d.DesignId == TutorialDirector.TutorialFacilityId));
             if (line == null)
                 Log("No production line makes " + TutorialDirector.TutorialFacilityId);
             else
             {
                 string design = TutorialDirector.TutorialFacilityId;
-                TutorialHighlight.SetTargets("fixes-1217", $"colony-tab:Production > production-new-job:{line.Id} > production-design-combo > production-design:{design} > production-queue:{design}");
-                foreach (var prefix in new[] { "colony-tab:Production", "production-new-job", "production-design-combo", "production-design:" })
+                TutorialHighlight.SetTargets("fixes-1217", $"production-new-job:{line.Id} > production-design:{design} > production-queue:{design}");
+                foreach (var prefix in new[] { "production-new-job", "production-design:" })
                     foreach (int wait in Fixes1217Click(prefix))
                         yield return wait;
                 yield return 20;
@@ -77,7 +77,7 @@ namespace Pulsar4X.Client
                 yield return 2;
                 TutorialHighlight.SetTargets(null, null);
             }
-            colonies.SetActive(false);
+            production.SetActive(false);
             yield return 10;
 
             // ---- item 5: the map zoomed all the way in on Starship I ----

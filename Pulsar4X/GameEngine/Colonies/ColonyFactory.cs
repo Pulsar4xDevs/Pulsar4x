@@ -117,8 +117,9 @@ namespace Pulsar4X.Colonies
             var blobs = new List<BaseDataBlob>();
 
             string planetName = systemBody.GetDataBlob<NameDB>().GetName(faction.Id);
-            // Player starts keep the "Planet HQ" name. A placed faction colony uses the blueprint name.
-            string colonyName = !string.IsNullOrEmpty(colonyBlueprint.OwnerFaction) && !string.IsNullOrEmpty(colonyBlueprint.Name)
+            // Player starts keep the "Planet HQ" name unless the blueprint asks for its own (UseName). A placed faction colony
+            // uses the blueprint name.
+            string colonyName = (!string.IsNullOrEmpty(colonyBlueprint.OwnerFaction) || colonyBlueprint.UseName) && !string.IsNullOrEmpty(colonyBlueprint.Name)
                 ? colonyBlueprint.Name
                 : $"{planetName} {DEFAULT_SUFFIX}";
             NameDB name = new NameDB(colonyName);

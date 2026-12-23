@@ -142,7 +142,8 @@ public class ScenarioSelectionTests
         var colonies = result!.Value.game.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .ToList();
-        Assert.That(colonies, Has.Count.EqualTo(4), "the early company plus three early Earth blocs");
+        // Luna Concord is back in Early Tech since 22 Dec 2026 (c5c0a5d9c).
+        Assert.That(colonies, Has.Count.EqualTo(5), "the early company, three early Earth blocs and Luna Concord");
         colonies = colonies.Where(c => c.FactionOwnerID == result.Value.faction.Id).ToList();
         Assert.That(colonies, Has.Count.EqualTo(1));
         Assert.That(colonies[0].GetDataBlob<NameDB>().GetName(result.Value.faction.Id),

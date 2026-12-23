@@ -124,10 +124,10 @@ namespace Pulsar4X.Client
             transfer.SetActive(false);
 
             // ---- the six-pod salvo of a Prefab Auto Mine onto bare Mars ----
-            var colonies = ColonyManagementWindow.GetInstance();
+            var colonies = ColonyLayoutWindow.GetInstance();
             if (!RunUntilLanded(game, marsColony, mine, TimeSpan.FromMinutes(30)))
                 Log("The Prefab Auto Mine did not land");
-            colonies.OpenLayout(marsColony.Id, activation.SystemId);
+            colonies.Open(marsColony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("dp-mars-mine", new[] { (0.9, "reentry"), (2.6, "reentry-late"), (4.4, "parachutes"), (7.4, "touchdown"), (11.0, "landed") }))
                 yield return shot;
 
@@ -147,7 +147,7 @@ namespace Pulsar4X.Client
             }
             Log(FormattableString.Invariant($"Mars Landing after the drop: lifts {SurfaceLaunch.Rate(marsColony, marsShip):0.##} kg/s to orbit; ordinary cargo down {SurfaceLaunch.Rate(marsShip, marsColony):0.##} kg/s; ")
                 + $"lift blocked: {SurfaceLaunch.BlockedReason(marsColony, marsShip, faction.Id) ?? "(no)"}");
-            colonies.OpenLayout(marsColony.Id, activation.SystemId);
+            colonies.Open(marsColony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("dp-mars-spaceport", new[] { (1.0, "reentry"), (4.0, "parachutes"), (7.6, "touchdown") }))
                 yield return shot;
 
@@ -168,7 +168,7 @@ namespace Pulsar4X.Client
             transfer.SetActive(false);
             if (!RunUntilLanded(game, lunaColony, spaceport, TimeSpan.FromMinutes(30)))
                 Log("The Prefab Spaceport did not land on Luna");
-            colonies.OpenLayout(lunaColony.Id, activation.SystemId);
+            colonies.Open(lunaColony.Id, activation.SystemId);
             foreach (var shot in AnimationShots("dp-luna-spaceport", new[] { (1.2, "retro-high"), (4.0, "retro-low"), (6.0, "retro-dust"), (7.8, "touchdown") }))
                 yield return shot;
             DropPodLandingAnimation.AutotestTime = null;

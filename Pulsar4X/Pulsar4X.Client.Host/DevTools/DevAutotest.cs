@@ -112,7 +112,7 @@ namespace Pulsar4X.Client
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (BlendedMarketFrom() ? BlendedMarketScript() : CargoDropPodsFrom() ? CargoDropPodsScript() : ColonySeedingFrom() ? ColonySeedingScript() : DesignerLayoutAFrom() ? DesignerLayoutAScript() : ColoniseCardFrom() ? ColoniseCardScript() : TargetBodyFrom() ? TargetBodyScript() : DropPodExitFrom() ? DropPodExitScript() : DropPodsFrom() ? DropPodsScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarMountsFrom() ? SolarMountsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (BlendedMarketFrom() ? BlendedMarketScript() : UiFrameFrom() ? UiFrameScript() : CargoDropPodsFrom() ? CargoDropPodsScript() : ColonySeedingFrom() ? ColonySeedingScript() : DesignerLayoutAFrom() ? DesignerLayoutAScript() : ColoniseCardFrom() ? ColoniseCardScript() : TargetBodyFrom() ? TargetBodyScript() : DropPodExitFrom() ? DropPodExitScript() : DropPodsFrom() ? DropPodsScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarMountsFrom() ? SolarMountsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -204,7 +204,6 @@ namespace Pulsar4X.Client
             yield return 90;
 
             int shot = 0;
-            var queueAt = System.Numerics.Vector2.Zero;
             string? Step() => _state.GameClient?.Galaxy.Comms.TutorialStepId;
             IEnumerable<int> Snap(string what)
             {
@@ -222,8 +221,6 @@ namespace Pulsar4X.Client
                     yield break;
                 }
                 Log($"step {Step()}: click {id} at {at.X:0},{at.Y:0}");
-                if (id.StartsWith("production-queue", StringComparison.Ordinal))
-                    queueAt = at;
                 var io = ImGuiNET.ImGui.GetIO();
                 io.AddMousePosEvent(at.X, at.Y);
                 yield return 2;
@@ -246,20 +243,6 @@ namespace Pulsar4X.Client
                     _state.GameClient?.SubmitCommandAsync(new AdvanceTutorialCommand(_state.FactionId, stepId));
                 }
                 yield return 20;
-            }
-            // With the head seated, tick "Repeat this job?" on the new-job form (left of and above its Queue button) to show
-            // that no stock level field comes with it any more.
-            IEnumerable<int> TickRepeat()
-            {
-                var io = ImGuiNET.ImGui.GetIO();
-                var at = queueAt + new System.Numerics.Vector2(-79f, -63f);
-                Log($"step {Step()}: tick Repeat at {at.X:0},{at.Y:0}");
-                io.AddMousePosEvent(at.X, at.Y);
-                yield return 2;
-                io.AddMouseButtonEvent(0, true);
-                yield return 2;
-                io.AddMouseButtonEvent(0, false);
-                yield return 10;
             }
             // The warehouse step: Ctrl-click the Plastic row's Make tag and type the level the step asks for.
             IEnumerable<int> TypeMake(string cargoId, long level)
@@ -317,15 +300,18 @@ namespace Pulsar4X.Client
                 Snap("comms"), Next("welcome"),
                 Snap("outline"), Click("selector-body"),
                 Snap("outline"), Click("card-zoom"),
-                Snap("outline"), Click("toolbar:colony"),
-                Snap("outline"), Click("colony-tab:Production"),
-                Snap("new-job"), Click("production-new-job"), Snap("combo"), Click("production-design-combo"),
+                Snap("outline"), Click("selector-colony"),
+                Snap("outline"), Click("function:Production"),
+                Snap("new-job"), Click("production-new-job"),
                 Snap("design"), Click("production-design:" + TutorialDirector.TutorialFacilityId), Snap("queue"), Click("production-queue"),
+                Snap("location"), Click("production-location"),
                 Snap("seat"), Click("industry-seat"), Snap("chooser"), Click("assign-person"), Click("assign-confirm"),
-                TickRepeat(), Snap("head-seated-repeat-ticked"), Click("colony-tab:Warehouse"),
+                Snap("stock"), Click("function:Stock"), Snap("location"), Click("stock-location"),
+                Snap("goods"), Click("warehouse-slider:"),
                 Snap("sliders"), TypeMake(TutorialDirector.TutorialItemId, TutorialDirector.TutorialMakeTarget), Snap("make-set"),
-                Snap("tab"), Click("colony-tab:Market"), Snap("seat"), Click("market-seat"), Click("assign-person"), Click("assign-confirm"),
-                Snap("tab"), Click("colony-tab:Warehouse"), Snap("sliders"), Next("warehouse-market"),
+                Snap("market"), Click("function:Market"), Snap("office"), Click("market-office"),
+                Snap("seat"), Click("market-seat"), Click("assign-person"), Click("assign-confirm"),
+                Snap("stock"), Click("function:Stock"), Click("stock-location"), Click("warehouse-slider:"), Snap("sliders"), Next("warehouse-market"),
                 OpenFleetsOnAnotherFleet(), Snap("fleet-window-before"), Click("selector-ship"),
                 Snap("fleet-window-jumped"), Click("card-fleet"), Snap("orders-tab"), Click("fleet-tab:Orders"),
                 Snap("geo-survey"), Click("fleet-plot:GeoSurvey"), Snap("target"), Click("geosurvey-button-node"),
@@ -339,6 +325,7 @@ namespace Pulsar4X.Client
                 Snap("comms"), Next("prefabs"),
                 Snap("comms"), Next("refuel"),
                 Snap("comms"), Next("cargo-drop-pods"),
+                Snap("comms"), Next("migration"),
                 Snap("comms"), Next("done")))
                 yield return wait;
             Log($"tutorial ended on step '{Step()}', state {_state.GameClient?.Galaxy.Comms.TutorialState}");

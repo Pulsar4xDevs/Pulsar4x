@@ -114,6 +114,11 @@ namespace Pulsar4X.Api
         /// <returns></returns>
         public static string Power(double amountInKw, string format = "0.###")
         {
+            // A deficit takes the unit of its size: -151,960 kW is -151.96 MW, not -151959583 mW.
+            if (amountInKw < 0)
+                return "-" + Power(-amountInKw, format);
+            if (amountInKw == 0)
+                return "0 KW";
             string stringPower = "0 Kw";
             if (amountInKw >= 1e12)
             {

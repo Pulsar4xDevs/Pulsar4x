@@ -24,11 +24,12 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Industry-water slice 3 shots, in the Warp Tech quickstart. Every other logistics office in Sol is given blended
         /// scrap, food and luxury goods with made-up mixes and a sell listing; the player's Earth colony gets its own piles.
-        /// Then the Market tab with Scrap (grade buckets, assayed lots, an appraisal), with Food and with Luxury Goods, and
-        /// the Warehouse tab with the blended rows' badges and the scrap breakdown pinned open.
+        /// Then the Market panel with every grade folded out, with Scrap (grade buckets, assayed lots, an appraisal), with Food and with Luxury Goods, and
+        /// the Stock panel with the blended rows' badges and the scrap breakdown pinned open.
         /// </summary>
         IEnumerable<int> BlendedMarketScript()
         {
+            _window.Maximize();
             yield return 30;
             _state.GameSettings.ShowTutorial = false; // not saved: the run never saves settings
             var lifecycle = GameLifecycle.Instance ?? throw new InvalidOperationException("no game lifecycle");
@@ -54,13 +55,19 @@ namespace Pulsar4X.Client
             _state.SetActiveSystem(activation.SystemId, refresh: true);
             yield return 30;
 
-            var window = ColonyManagementWindow.GetInstance();
-            window.SelectColony(home.Id, activation.SystemId);
-            window.SetActive(true);
-            yield return 20;
-            TutorialHighlight.SetTargets("blended-market", "colony-tab:Market");
-            foreach (int wait in Fixes1217Click("colony-tab:Market"))
-                yield return wait;
+            var marketPanel = MarketPanel.GetInstance();
+            foreach (var id in new[] { BlendMath.ScrapId, BlendMath.FoodId, BlendMath.LuxuryId })
+                marketPanel.AutotestShowGrades(id);
+            marketPanel.Open(home.Id);
+            DockLayout.Wide = true;
+            yield return 30;
+            Shot("market-grades");
+            yield return 4;
+            marketPanel.Open(home.Id, BlendMath.ScrapId);
+            yield return 30;
+            Shot("market-scrap-wide");
+            yield return 4;
+            DockLayout.Wide = false;
 
             var market = _state.GameClient?.Galaxy.GetSystem(activation.SystemId)?.GetEntity(home.Id)?.GetView<BlendedMarketView>();
             Log($"Hybrid market at {NameOf(home)}: {market?.Lots.Count ?? 0} lots, own blends {market?.Own.Count ?? 0}");
@@ -69,7 +76,7 @@ namespace Pulsar4X.Client
 
             foreach (var (cargoId, tag) in new[] { (BlendMath.ScrapId, "market-scrap"), (BlendMath.FoodId, "market-food"), (BlendMath.LuxuryId, "market-luxuries") })
             {
-                MarketTabDisplay.AutotestSelect(home.Id, cargoId);
+                marketPanel.Open(home.Id, cargoId);
                 yield return 30;
                 Shot(tag);
                 yield return 4;
@@ -77,20 +84,23 @@ namespace Pulsar4X.Client
 
             foreach (var id in new[] { BlendMath.ScrapId, BlendMath.FoodId })
                 BlendUi.Pin(home.Id + ":" + id);
-            TutorialHighlight.SetTargets(null, null);
-            yield return 2;
-            TutorialHighlight.SetTargets("blended-warehouse", "colony-tab:Warehouse");
-            foreach (int wait in Fixes1217Click("colony-tab:Warehouse"))
-                yield return wait;
+            marketPanel.SetActive(false);
+            var stock = StockPanel.GetInstance();
+            stock.Open(home.Id);
+            DockLayout.Wide = true;
             foreach (var (search, tag) in new[] { ("Scrap", "warehouse-scrap"), ("Food", "warehouse-food") })
             {
-                WarehouseTabDisplay.AutotestSearch(search);
+                stock.AutotestSearch(search);
                 yield return 30;
                 Shot(tag);
                 yield return 4;
             }
-            WarehouseTabDisplay.AutotestSearch("");
-            TutorialHighlight.SetTargets(null, null);
+            stock.AutotestSearch("");
+            stock.OpenGood(home.Id, BlendMath.FoodId);
+            yield return 30;
+            Shot("stock-food-page");
+            yield return 4;
+            DockLayout.Wide = false;
         }
 
         /// <summary>The made-up lots: each other office in Sol sells one pile of each blended good it is given.</summary>

@@ -224,8 +224,7 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
                 {
                     if (colony.Relation == OwnerRelation.Owned)
                     {
-                        ColonyManagementWindow.GetInstance().SetActive(true);
-                        ColonyManagementWindow.GetInstance().SelectColony(colony.Id, _uiState.SelectedStarSystemId);
+                        Navigation.Select(colony, _uiState.SelectedStarSystemId);
                     }
                     else
                     {

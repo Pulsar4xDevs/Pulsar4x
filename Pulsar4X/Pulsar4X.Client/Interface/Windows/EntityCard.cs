@@ -37,6 +37,10 @@ namespace Pulsar4X.Client
             if (manager.NamedWindowsByType.TryGetValue(typeof(EntityCard), out var windowList))
             {
                 var cards = windowList.Cast<EntityCard>().ToList();
+                // A kept pane stays on its entity whatever is selected next.
+                if (EntityCard.Kept && cards.FirstOrDefault(c => c.IsShowing) is { } kept)
+                    return kept;
+                EntityCard.Kept = false;
                 var chosen = PreferExistingCard(cards, entity.EntityId, entity.SystemId);
                 if (chosen != null)
                 {
@@ -89,6 +93,21 @@ namespace Pulsar4X.Client
         public string SystemId { get; private set; }
         public string Title { get; private set; } = "Unknown";
 
+        /// <summary>The pane stays on its entity while others are selected (the header's Keep button).</summary>
+        internal static bool Kept;
+
+        /// <summary>The navigator keeps at least this much height above the card.</summary>
+        internal const float NavigatorKeeps = 220f;
+
+        private static float _screenTop;
+        private static int _screenTopFrame = -10;
+
+        /// <summary>
+        /// Screen y of the card's top edge while a card is on screen (set last frame or this one), else null. The Navigator
+        /// stops above it: they share the screen's right edge, the Navigator on top and the card under it.
+        /// </summary>
+        internal static float? ScreenTop => _screenTopFrame >= ImGui.GetFrameCount() - 1 ? _screenTop : null;
+
         // Re-resolved each frame: system snapshots are replaced wholesale by server pushes.
         private EntitySnapshot? _entity;
         private IClientSystem? _system;
@@ -99,12 +118,16 @@ namespace Pulsar4X.Client
 
         // Animation constants
         private const float AnimationDuration = 0.2f; // seconds
-        private const float BottomMargin = 4f;
         private const float RightMargin = 4f;
 
-        // The Selector reads this so its list stops at the top of the open card.
-        internal float ScreenTop { get; private set; }
-        private float _laidOutHeight = 220f;
+        enum Section { Overview, Log }
+        private Section _section = Section.Overview;
+        private int _logShownId = -1;
+        private int _logShownCount;
+        private const float DetailWidth = 400f;
+        private const float BottomMargin = 6f;
+        private float _laidOutHeight = 200f;
+
 
         // Animation state
         private enum AnimationState { Closed, Opening, Open, Closing }
@@ -224,14 +247,9 @@ namespace Pulsar4X.Client
 
             UpdateAnimation();
 
-            // Don't render if fully closed. A window that just finished closing drops its
-            // claim on the bottom edge. One that was already closed leaves the live card alone.
-            if (_animationState == AnimationState.Closed)
-            {
-                if (!IsActive)
-                    ScreenTop = 0;
+            // Don't render if fully closed. Wide mode and the docked tools cover the map, so the card waits under them.
+            if (_animationState == AnimationState.Closed || DockLayout.Wide || DockLayout.ToolOpen || DockLayout.DesignerOpen)
                 return;
-            }
 
             _system = _uiState.GameClient?.Galaxy.GetSystem(SystemId);
             _entity = _system?.GetEntity(EntityId);
@@ -241,81 +259,774 @@ namespace Pulsar4X.Client
             {
                 IsActive = false;
                 _animationState = AnimationState.Closed;
-                ScreenTop = 0;
                 return;
             }
 
             _bodyType = UserOrbitSettings.FromBodyKind(_entity.Kind);
             _commander = FindCommander();
             Title = _entity.GetView<NameView>()?.Name ?? "Unknown";
+            _accentColor = GetAccentColor();
 
-            // The card hugs its summary and sits on the bottom edge of the work area.
-            float width = 480f;
-            float height = _laidOutHeight;
+            // The card sits in the screen's bottom-right corner, under the Navigator (which stops above it) and above the log,
+            // and slides in from the right edge. It hugs its content: measured each frame, then pinned to the bottom so it
+            // grows upward, leaving the Navigator at least its search, chips and a few rows.
             var work = ImGui.GetMainViewport();
-            float workHeight = work.WorkSize.Y > 0 ? work.WorkSize.Y : work.Size.Y;
-            float maxHeight = MaxLaidOutHeight(48f, workHeight);
-            float workRight = work.WorkPos.X + work.WorkSize.X;
-            float workBottom = work.WorkPos.Y + work.WorkSize.Y;
-            float finalX = workRight - width - RightMargin;
-            float currentX = workRight + (finalX - workRight) * _animationProgress;
-            float y = workBottom - height - BottomMargin;
-            _flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize;
-            ImGui.SetNextWindowSizeConstraints(new Vector2(width, 48f), new Vector2(width, maxHeight));
-            ImGui.SetNextWindowPos(new Vector2(currentX, y), ImGuiCond.Always);
-            ImGui.SetNextWindowBgAlpha(0.85f);
+            float top = Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + NavigatorKeeps;
+            float bottom = DockLayout.Bottom - BottomMargin;
+            float workHeight = Math.Max(0f, bottom - top);
+            float maxHeight = MaxLaidOutHeight(48f, workHeight, 0f);
+            float paneRight = work.WorkPos.X + work.WorkSize.X;
+            float finalX = paneRight - DetailWidth - RightMargin;
+            float currentX = paneRight + (finalX - paneRight) * _animationProgress;
+            float height = Math.Min(_laidOutHeight, maxHeight);
+            _flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.AlwaysAutoResize
+                | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing;
+            ImGui.SetNextWindowSizeConstraints(new Vector2(DetailWidth, 48f), new Vector2(DetailWidth, maxHeight));
+            ImGui.SetNextWindowPos(new Vector2(currentX, bottom - height), ImGuiCond.Always);
 
-            var accentColor = GetAccentColor();
+            ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Alpha(Kit.Canvas, 0.96f));
+            ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 12f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
 
-            // Remove window border
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
-
-            // Accent-colored collapsing headers
-            ImGui.PushStyleColor(ImGuiCol.Header,
-                new Vector4(accentColor.X * 0.15f, accentColor.Y * 0.15f, accentColor.Z * 0.15f, 0.5f));
-            ImGui.PushStyleColor(ImGuiCol.HeaderHovered,
-                new Vector4(accentColor.X * 0.25f, accentColor.Y * 0.25f, accentColor.Z * 0.25f, 0.7f));
-            ImGui.PushStyleColor(ImGuiCol.HeaderActive,
-                new Vector4(accentColor.X * 0.2f, accentColor.Y * 0.2f, accentColor.Z * 0.2f, 0.8f));
-
-            // Track if window is closed via the X button
             bool windowOpen = true;
             string kindLabel = _commander != null ? _commander.Kind.ToString() : _bodyType.ToDescription();
             using (var w = Window.Scope(Title + " (" + kindLabel + ")" + "###" + EntityId, ref windowOpen, _flags))
             {
                 if (w.Visible)
                 {
-                    _accentColor = accentColor;
-                    DrawWindowAccents(accentColor);
-                    DisplayHeader(accentColor);
-                    DisplayContent();
-                    // Measure content, not GetWindowSize: a card pinned to the bottom cannot grow down,
-                    // so a too-short first frame would otherwise freeze the height and clip the links.
-                    float actual = ImGui.GetCursorPos().Y + ImGui.GetStyle().WindowPadding.Y;
-                    actual = ClampLaidOutHeight(actual, 48f, workHeight);
-                    float pinnedY = workBottom - actual - BottomMargin;
-                    ImGui.SetWindowPos(new Vector2(currentX, pinnedY));
+                    ImGui.PopStyleVar(3);
+                    ImGui.PopStyleColor(2);
+                    Kit.PushBody();
+                    ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 8));
+                    ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 8f);
+                    Glance();
+                    ImGui.PopStyleVar(2);
+                    Kit.PopFont();
+                    // Measure content, not the window: a card pinned to the bottom grows upward, so a short first frame
+                    // would otherwise freeze the height and clip it.
+                    float actual = ImGui.GetCursorPosY() + ImGui.GetStyle().WindowPadding.Y;
+                    actual = ClampLaidOutHeight(actual, 48f, workHeight, 0f);
+                    ImGui.SetWindowPos(new Vector2(currentX, bottom - actual));
                     _laidOutHeight = actual;
-                    ScreenTop = pinnedY;
-            
+                    _screenTop = bottom - actual;
+                    _screenTopFrame = ImGui.GetFrameCount();
+                }
+                else
+                {
+                    ImGui.PopStyleVar(3);
+                    ImGui.PopStyleColor(2);
                 }
             }
 
-            ImGui.PopStyleColor(3);
-            ImGui.PopStyleVar();
-
-            // Handle close button click
             if (!windowOpen && _animationState != AnimationState.Closing)
+                SetActive(false);
+        }
+
+        // ---- The glance ----------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// What the selected thing is and how it stands, at a glance (docs/design/ui-entity-card.md): who and what, one line
+        /// on its state in words, a few figures, the parts that need a hand, and the verb that opens its full window.
+        /// </summary>
+        private void Glance()
+        {
+            var e = _entity!;
+            Head();
+            if (_section == Section.Log && LogOwner() != null)
+            {
+                DisplayLog();
+                Actions();
+                return;
+            }
+
+            if (_commander != null)
+            {
+                Kit.PushInherited();
+                DisplayHelpers.PersonCard(_uiState, _commander, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
+                Kit.PopInherited();
+                Actions();
+                return;
+            }
+
+            // A foreign contact: what our sensors make of it (identification ladder, estimates, its spectrum).
+            if (e.GetView<ContactView>() is { } contact)
+            {
+                Kit.PushInherited();
+                SensorContactPanel.Display(contact);
+                Kit.PopInherited();
+            }
+
+            switch (_bodyType)
+            {
+                case UserOrbitSettings.OrbitBodyType.Ship:
+                    ShipGlance(e);
+                    break;
+                case UserOrbitSettings.OrbitBodyType.Star:
+                    StarGlance(e);
+                    break;
+                case UserOrbitSettings.OrbitBodyType.Planet:
+                case UserOrbitSettings.OrbitBodyType.DwarfPlanet:
+                case UserOrbitSettings.OrbitBodyType.Moon:
+                case UserOrbitSettings.OrbitBodyType.Asteroid:
+                case UserOrbitSettings.OrbitBodyType.Comet:
+                    BodyGlance(e);
+                    break;
+                case UserOrbitSettings.OrbitBodyType.Colony:
+                    ColonyGlance(e);
+                    break;
+                default:
+                    OtherGlance(e);
+                    break;
+            }
+            Actions();
+        }
+
+        /// <summary>The kind's glyph, the name, what it is and where; zoom, follow, keep and close on the right.</summary>
+        private void Head()
+        {
+            var e = _entity!;
+            float start = ImGui.GetCursorPosY();
+            Kit.IconTile(KindGlyph(), _accentColor, 38);
+            ImGui.SameLine(0, 12);
+            ImGui.BeginGroup();
+            float textW = ImGui.GetContentRegionAvail().X - 4 * 26 - 8;
+            var p = ImGui.GetCursorScreenPos();
+            Kit.TextFit(p, Title, textW, Kit.Text, Kit.TitlePx + 1);
+            Kit.TextFit(p + new Vector2(0, Kit.TitlePx + 6), Subline(e), textW, Kit.Muted, Kit.SmallPx);
+            ImGui.Dummy(new Vector2(textW, Kit.TitlePx + Kit.SmallPx + 8));
+            ImGui.EndGroup();
+
+            ImGui.SameLine();
+            Kit.RightAlign(4 * 26 - 2);
+            // Each icon sets its own y: after RightAlign's SameLine, ImGui puts a SameLine item on the line's first y, so
+            // only the first would take the offset and the rest would sit higher.
+            float iconY = start + 6;
+            ImGui.SetCursorPosY(iconY);
+            ImGui.PushID(EntityId);
+            if (Kit.IconButton("##headerzoom", Kit.Glyph.Search, GlobalUIState.NamesForMenus[typeof(ZoomToThisBlankMenuHelper)]))
+                MapZoomTo.ZoomAndPin(_uiState, new EntityState(e, SystemId));
+            TutorialHighlight.Item("card-zoom", EntityId);
+            ImGui.SameLine(0, 2);
+            ImGui.SetCursorPosY(iconY);
+            if (Kit.IconButton("##headerpin", Kit.Glyph.Scan, GlobalUIState.NamesForMenus[typeof(PinCameraBlankMenuHelper)]))
+                _uiState.Camera.PinToEntity(EntityId, SystemId, _uiState);
+            TutorialHighlight.Item("card-pin", EntityId);
+            ImGui.SameLine(0, 2);
+            ImGui.SetCursorPosY(iconY);
+            if (Kit.IconButton("##headerkeep", Kit.Glyph.Flag, Kept
+                    ? "Kept: this card stays on this while you select others. Click to let it follow the selection again."
+                    : "Keep this card on this while you select others on the map or in the Navigator.", Kept ? Kit.Accent : null))
+                Kept = !Kept;
+            ImGui.SameLine(0, 2);
+            ImGui.SetCursorPosY(iconY);
+            if (Kit.IconButton("##headerclose", Kit.Glyph.Cross, "Close"))
             {
                 SetActive(false);
+                Kept = false;
+            }
+            ImGui.PopID();
+            ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), start + 42));
+            ImGui.Dummy(Vector2.Zero);
+        }
+
+        private Kit.Glyph KindGlyph()
+        {
+            if (_commander != null) return Kit.Glyph.Person;
+            return _bodyType switch
+            {
+                UserOrbitSettings.OrbitBodyType.Ship => Kit.Glyph.Rocket,
+                UserOrbitSettings.OrbitBodyType.Star => Kit.Glyph.Sun,
+                UserOrbitSettings.OrbitBodyType.Planet or UserOrbitSettings.OrbitBodyType.DwarfPlanet
+                    or UserOrbitSettings.OrbitBodyType.Moon => Kit.Glyph.Globe,
+                UserOrbitSettings.OrbitBodyType.Asteroid or UserOrbitSettings.OrbitBodyType.Comet => Kit.Glyph.Pick,
+                UserOrbitSettings.OrbitBodyType.Colony => Kit.Glyph.Grid,
+                _ => Kit.Glyph.Box,
+            };
+        }
+
+        /// <summary>"Survey Cruiser · orbiting Earth", "Moon of Jupiter", "G2 V star", "Colony on Earth · Terran Union".</summary>
+        private string Subline(EntitySnapshot e)
+        {
+            var bits = new List<string>();
+            string? parent = GetParent()?.GetView<NameView>()?.Name;
+            if (_commander != null)
+            {
+                bits.Add((_commander.RankName ?? "Rank " + _commander.Rank) + " · " + _commander.Kind);
+                if (!string.IsNullOrEmpty(_commander.AssignmentName)) bits.Add(_commander.AssignmentName!);
+            }
+            else if (e.GetView<ShipView>() is { } ship)
+            {
+                bits.Add(string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName);
+                if (e.GetView<WarpMovingView>() is { } warp)
+                    bits.Add("warping at " + Stringify.Velocity(warp.SpeedMps));
+                else if (parent != null)
+                    bits.Add("orbiting " + parent);
+            }
+            else if (e.GetView<StarView>() is { } star)
+                bits.Add($"{star.SpectralType}{star.SpectralSubDivision} {star.LuminosityClass} star");
+            else if (e.Kind == BodyKind.Colony)
+            {
+                string? on = e.GetView<ColonyView>()?.PlanetEntityId is { } pid ? _system?.GetEntity(pid)?.GetView<NameView>()?.Name : null;
+                bits.Add(on != null ? "Colony on " + on : "Colony");
+            }
+            else if (e.GetView<BodyView>() is { } body)
+            {
+                string type = _bodyType.ToDescription();
+                bits.Add(parent != null && _bodyType == UserOrbitSettings.OrbitBodyType.Moon ? $"{type} of {parent}"
+                    : parent != null ? $"{type} · orbits {parent}" : type);
+            }
+            else
+                bits.Add(_bodyType.ToDescription());
+            if (e.Relation != OwnerRelation.Owned && e.FactionId >= 0 && _uiState.GameClient?.Galaxy is { } galaxy
+                && (e.Kind == BodyKind.Ship || e.Kind == BodyKind.Colony))
+                bits.Add(ForeignEntities.FactionName(galaxy.Stances, e.FactionId));
+            return string.Join(" · ", bits);
+        }
+
+        /// <summary>A dot and one line on how it stands, in words; grey when all is well.</summary>
+        private static void State(string text, Vector4 colour, string tip = "")
+        {
+            var p = ImGui.GetCursorScreenPos();
+            float w = ImGui.GetContentRegionAvail().X;
+            var dl = ImGui.GetWindowDrawList();
+            dl.AddCircleFilled(p + new Vector2(4, Kit.BodyPx * 0.5f + 2), 4f, Kit.U32(colour));
+            Kit.TextFit(p + new Vector2(16, 1), text, w - 16, colour == Kit.Muted || colour == Kit.Faint ? Kit.Muted : Kit.Text, Kit.BodyPx);
+            ImGui.Dummy(new Vector2(w, Kit.BodyPx + 4));
+            if (tip.Length > 0)
+                Kit.Tip(tip);
+        }
+
+        /// <summary>A figure for the grid. <paramref name="Glyph"/> set draws the value as a status label (a pill) with that glyph.</summary>
+        private readonly record struct Fact(string Label, string Value, Vector4 Colour, string Tip = "", Action? Click = null, Kit.Glyph? Glyph = null);
+
+        /// <summary>Figures three to a row: a small label over the value. A fact with a click opens or selects what it names.</summary>
+        private static void Facts(List<Fact> facts)
+        {
+            if (facts.Count == 0) return;
+            float w = ImGui.GetContentRegionAvail().X;
+            const int columns = 3;
+            float cell = (w - (columns - 1) * 8) / columns;
+            float rowH = Kit.SmallPx + Kit.BodyPx + 10;
+            var dl = ImGui.GetWindowDrawList();
+            for (int r = 0; r < facts.Count; r += columns)
+            {
+                var row = ImGui.GetCursorScreenPos();
+                for (int c = 0; c < columns && r + c < facts.Count; c++)
+                {
+                    var f = facts[r + c];
+                    var p = row + new Vector2(c * (cell + 8), 0);
+                    bool hover = ImGui.IsMouseHoveringRect(p, p + new Vector2(cell, rowH)) && ImGui.IsWindowHovered();
+                    if (f.Click != null)
+                    {
+                        if (hover) dl.AddRectFilled(p - new Vector2(4, 2), p + new Vector2(cell, rowH - 2), Kit.U32(Kit.SurfaceHover), 6f);
+                        if (hover && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) f.Click();
+                    }
+                    Kit.TextAt(p, f.Label.ToUpperInvariant(), Kit.Faint, Kit.SmallPx - 1);
+                    if (f.Glyph is { } glyph)
+                    {
+                        ImGui.SetCursorScreenPos(p + new Vector2(0, Kit.SmallPx + 1));
+                        Kit.Pill(f.Value, f.Colour, glyph: glyph);
+                    }
+                    else
+                        Kit.TextFit(p + new Vector2(0, Kit.SmallPx + 2), f.Value, cell - 4, f.Click != null && hover ? Kit.Accent : f.Colour, Kit.BodyPx);
+                    if (hover && (f.Tip.Length > 0 || f.Click != null))
+                        PlainText.Tooltip(f.Tip.Length > 0 ? f.Tip : "Open");
+                }
+                ImGui.SetCursorScreenPos(row);
+                ImGui.Dummy(new Vector2(w, rowH));
             }
         }
 
-        /// <summary>
-        /// Upper bound for the card height: at least <paramref name="minHeight"/>, even when the
-        /// work area is missing or shorter than that (WorkSize.Y can be 0, which used to make
-        /// Math.Clamp throw because max &lt; min).
-        /// </summary>
+        /// <summary>A tile for one function of a colony or ship: its name, and how it stands in words. Click opens it there.</summary>
+        private static bool FunctionTile(string id, Kit.Glyph glyph, string label, string now, Vector4 colour, float width)
+        {
+            var size = new Vector2(width, 44);
+            bool clicked = Kit.BeginTile(id, size, out var min, out bool hovered);
+            var dl = ImGui.GetWindowDrawList();
+            Kit.DrawGlyph(dl, glyph, min + new Vector2(18, 22), 14, Kit.U32(colour == Kit.Muted ? Kit.Faint : colour));
+            Kit.TextFit(min + new Vector2(34, 6), label, width - 52, Kit.Text, Kit.SmallPx + 1);
+            Kit.TextFit(min + new Vector2(34, 24), now, width - 52, colour, Kit.SmallPx);
+            if (hovered)
+                Kit.DrawGlyph(dl, Kit.Glyph.ChevronRight, min + new Vector2(width - 14, 22), 10, Kit.U32(Kit.Muted));
+            Kit.EndTile(min, size);
+            Kit.Tip("Open " + label + " here");
+            return clicked;
+        }
+
+        /// <summary>Tiles two to a row.</summary>
+        private static void Tiles(List<(string Id, Kit.Glyph Glyph, string Label, string Now, Vector4 Colour, Action Open)> tiles)
+        {
+            float w = (ImGui.GetContentRegionAvail().X - 8) / 2;
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                var t = tiles[i];
+                if (i % 2 == 1) ImGui.SameLine(0, 8);
+                if (FunctionTile(t.Id, t.Glyph, t.Label, t.Now, t.Colour, w))
+                    t.Open();
+            }
+        }
+
+        // ---- Ships ----
+
+        private void ShipGlance(EntitySnapshot e)
+        {
+            var ship = e.GetView<ShipView>();
+            bool own = e.Relation == OwnerRelation.Owned;
+
+            // State: what it is doing.
+            if (e.GetView<ShipRefitView>() is { } refit)
+                State($"Refitting at {refit.YardName}: {refit.PointsAccumulated} of {refit.PointCost}", Kit.Accent,
+                    RefitJobDisplay.PartsText(new RefitJobInfo(0, "", "", "") { Removing = refit.Removing, Mounting = refit.Mounting }));
+            else if (RecycleUi.FindShipLock(e.Id, _uiState.GameClient?.Galaxy) is { } recycling)
+                State($"Being taken apart at {recycling.YardName}", Kit.Warning, RecycleUi.ReturnsText(recycling.Returns));
+            else if (ship?.Automated == true)
+                State("Automated: no bridge, takes no orders", Kit.Muted);
+            else if (e.GetView<OrdersView>() is { } orders)
+            {
+                // The action running now (else the next queued), labelled as the Orders window labels it (ADA-345).
+                var next = orders.Orders.FirstOrDefault(o => o.IsRunning) ?? orders.Orders.FirstOrDefault(o => !o.IsFinished);
+                if (orders.goal.Name.Length > 0)
+                {
+                    var colour = orders.goal.Status is "Failing" ? Kit.Danger : orders.goal.Status is "Holding" ? Kit.Warning : Kit.Accent;
+                    State($"{orders.goal.Name} · {orders.goal.Status.ToLowerInvariant()}", colour, orders.goal.Message);
+                    if (next != null)
+                        Kit.Small("Now: " + WaitOrderUi.OrderLabel(next), Kit.Muted);
+                }
+                else if (next != null)
+                {
+                    int more = orders.Orders.Count(o => !o.IsFinished) - 1;
+                    State(WaitOrderUi.OrderLabel(next) + (more > 0 ? $", then {more} more" : ""), Kit.Accent, next.Details);
+                }
+                else
+                    State(own ? "Idle: nothing queued" : "No orders seen", Kit.Muted);
+                // Its step and how far along: "Burn 2 of 3", with a thin bar.
+                if (next != null && !string.IsNullOrEmpty(next.PhaseText))
+                    OrderRowProgress.PhaseLine(next.PhaseText, next.PhaseProgress);
+                else if (next?.Progress is { } done && done > 0)
+                    Kit.Bar((float)done, Kit.Accent, -1, 4);
+            }
+
+            // Three rows: who runs it; how far it can go (fuel, then the Δv that buys); what it carries and its state.
+            var facts = new List<Fact>();
+            if (ship != null && !ship.Automated)
+            {
+                bool noCaptain = string.IsNullOrEmpty(ship.CommanderName);
+                facts.Add(new("Captain", noCaptain ? "none" : ship.CommanderName!, noCaptain && own ? Kit.Warning : Kit.Text,
+                    noCaptain && own ? "Without a captain every trip is plotted by hand. Seat one in Fleets & Orders." : ""));
+                if (own)
+                {
+                    bool under = CrewRules.IsUnderCrewed(ship);
+                    facts.Add(new("Crew", CrewBars.Indicator(ship), under ? Kit.Warning : Kit.Text, under ? ship.CrewNote : ""));
+                }
+            }
+            if (e.GetView<ShipPowerView>() is { } power)
+            {
+                var (words, _, tip) = ShipPowerDisplay.ShortState(power);
+                double served = ShipPowerTotals.Share(power);
+                facts.Add(new("Power", words, served >= 1 ? Kit.Text : power.LoadsWaitOnCharge || PowerRing.BatteryCovers(power) ? Kit.Warning : Kit.Danger, tip));
+            }
+            while (facts.Count % 3 != 0) facts.Add(new("", "", Kit.Text));
+
+            if (e.GetView<ThrustView>() is { } thrust)
+            {
+                string fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "fuel" : thrust.FuelName;
+                if (thrust.FuelCapacityKg > 0)
+                {
+                    double tank = Math.Clamp(thrust.TotalFuelKg / thrust.FuelCapacityKg, 0, 1);
+                    facts.Add(new("Fuel", tank <= 0 ? "empty" : $"{tank * 100:0}% full", tank < 0.25 ? (tank <= 0 ? Kit.Danger : Kit.Warning) : Kit.Text,
+                        $"{Stringify.Mass(thrust.TotalFuelKg)} of {Stringify.Mass(thrust.FuelCapacityKg)} of {fuelName} in the tanks."
+                        + (tank < 0.25 && own ? " Refuel at a colony with it in store." : "")));
+                }
+                else
+                    facts.Add(new("Fuel", thrust.TotalFuelKg > 0 ? Stringify.Mass(thrust.TotalFuelKg) : "no tanks", Kit.Muted, ""));
+                double share = thrust.MaxDeltaVMps > 0 ? thrust.DeltaVMps / thrust.MaxDeltaVMps : 1;
+                facts.Add(new("Δv", Stringify.Velocity(thrust.DeltaVMps), share < 0.25 ? Kit.Warning : Kit.Text,
+                    "Velocity change the fuel aboard buys at the mass aboard now"
+                    + (thrust.MaxDeltaVMps > 0 ? $"; {Stringify.Velocity(thrust.MaxDeltaVMps)} on full tanks." : ".")));
+            }
+            if (own && e.GetView<CargoStorageView>() is { } storage)
+            {
+                var (used, max) = ShipHolds.CargoVolume(storage);
+                if (max > 0)
+                    facts.Add(new("Cargo hold", used <= 0 ? "empty" : $"{used / max * 100:0}% full", Kit.Text,
+                        $"{Stringify.Volume(used)} of {Stringify.Volume(max)} used, {Stringify.Mass(ShipHolds.CargoMassKg(storage))} aboard. Fuel tanks are counted under Fuel."));
+                else
+                    facts.Add(new("Cargo hold", "none", Kit.Muted, "No cargo holds: it carries only its fuel."));
+            }
+            while (facts.Count % 3 != 0) facts.Add(new("", "", Kit.Text));
+
+            if (ship != null && ship.TotalComponents > 0)
+                facts.Add(PartsStatus(ship));
+            while (facts.Count > 0 && facts[^1].Label.Length == 0) facts.RemoveAt(facts.Count - 1);
+            if (!own && ship != null && ship.TotalComponents == 0 && facts.Count == 0)
+                Kit.Small("Our sensors see little more than its shape.", Kit.Faint);
+            Facts(facts);
+
+            if (own)
+            {
+                Kit.PushInherited();
+                SalvageDisplay.DisplayOwn(e, _uiState);
+                Kit.PopInherited();
+            }
+        }
+
+/// <summary>The ship's parts as a status label: Intact, Worn, Damaged, Crippled or Disabled, with the count in the tip.</summary>
+        private static Fact PartsStatus(ShipView ship)
+        {
+            int total = ship.TotalComponents, working = ship.OperationalComponents, down = total - working;
+            double health = ship.AverageComponentHealth;
+            var (word, colour, glyph) =
+                working == 0 ? ("Disabled", Kit.Danger, Kit.Glyph.Cross)
+                : down * 2 >= total ? ("Crippled", Kit.Danger, Kit.Glyph.Warning)
+                : down > 0 ? (down == 1 ? "1 part down" : $"{down} parts down", Kit.Warning, Kit.Glyph.Warning)
+                : health < 0.99 ? ("Worn", Kit.Warning, Kit.Glyph.Wrench)
+                : ("Intact", Kit.Success, Kit.Glyph.Check);
+            string tip = $"{working} of {total} parts working, average health {health * 100:0}%."
+                + (ship.ArmorThicknessMm > 0 ? $" Armour {ship.ArmorThicknessMm:0.#} mm." : " No armour.");
+            return new Fact("Condition", word, colour, tip, Glyph: glyph);
+        }
+
+        // ---- Stars ----
+
+        private void StarGlance(EntitySnapshot e)
+        {
+            var star = e.GetView<StarView>();
+            var mass = e.GetView<MassVolumeView>();
+            if (star != null)
+                State($"Habitable zone {star.MinHabitableRadiusAu:0.##} to {star.MaxHabitableRadiusAu:0.##} AU", Kit.Muted,
+                    "Planets orbiting in this band can hold liquid water.");
+            var facts = new List<Fact>();
+            if (star != null)
+            {
+                facts.Add(new("Class", star.SpectralClass, Kit.Text, star.LuminosityClassDescription));
+                facts.Add(new("Surface", star.SurfaceTemperatureC.ToString("#,##0") + " °C", Kit.Text));
+                facts.Add(new("Luminosity", $"{star.Luminosity:0.###} Sun", Kit.Text));
+                if (star.PeakWavelengthNm > 0)
+                    facts.Add(new("Best solar", star.PeakWavelengthNm.ToString("0") + " nm", Kit.Text,
+                        "Peak emission wavelength. Tune solar panels near this for the best output."));
+                facts.Add(new("Age", Stringify.Quantity(star.AgeYears) + " years", Kit.Text));
+            }
+            if (mass != null)
+            {
+                facts.Add(new("Mass", Stringify.CelestialMass(mass.MassKg), Kit.Text));
+                facts.Add(new("Radius", Stringify.Distance(mass.RadiusMetres), Kit.Text));
+            }
+            Facts(facts);
+            Kit.PushInherited();
+            DisplaySurveyInfo();
+            Kit.PopInherited();
+        }
+
+        // ---- Planets, moons and small bodies ----
+
+        private void BodyGlance(EntitySnapshot e)
+        {
+            var geo = e.GetView<GeoSurveyView>();
+            var colony = GetColony();
+            bool ownColony = colony?.Relation == OwnerRelation.Owned;
+            bool small = _bodyType is UserOrbitSettings.OrbitBodyType.Asteroid or UserOrbitSettings.OrbitBodyType.Comet;
+
+            if (ownColony)
+                State("Your colony: " + (colony!.GetView<NameView>()?.Name ?? "colony"), Kit.Muted);
+            else if (geo != null)
+            {
+                int level = GeoSurveyUi.EffectiveLevel(geo);
+                string survey = GeoSurveyUi.Summary(geo);
+                if (level <= 0 && !geo.HasSurveyStarted)
+                    State("Not surveyed: send a ship with a geo surveyor", Kit.Muted);
+                else
+                    State("Survey: " + survey, geo.HasSurveyStarted && GeoSurveyUi.StageProgressText(geo).Length > 0 ? Kit.Accent : Kit.Muted,
+                        GeoSurveyUi.Tooltip(geo));
+            }
+
+            var facts = new List<Fact>();
+            if (e.GetView<BodyView>() is { } body && !small)
+            {
+                facts.Add(new("Gravity", $"{body.GravityMetresPerSec2 / 9.81:0.##} g", Kit.Text, $"{body.GravityMetresPerSec2:0.##} m/s²."));
+                facts.Add(new("Surface", $"{body.SurfaceTemperatureC:0} °C", Kit.Text));
+                facts.Add(new("Day", DayText(body.DayLength), Kit.Text, body.AxialTiltDegrees != 0 ? $"Axial tilt {body.AxialTiltDegrees:0.#}°." : ""));
+            }
+            if (e.GetView<MassVolumeView>() is { } mass)
+            {
+                facts.Add(new("Mass", Stringify.CelestialMass(mass.MassKg), Kit.Text));
+                facts.Add(new("Radius", Stringify.Distance(mass.RadiusMetres), Kit.Text));
+            }
+            if (GetParent() is { } parent)
+                facts.Add(new("Orbits", parent.GetView<NameView>()?.Name ?? "?", Kit.Text, "Select it",
+                    () => _uiState.EntityClicked(parent.Id, SystemId, MouseButtons.Primary)));
+            Facts(facts);
+
+            if (small)
+            {
+                Kit.PushInherited();
+                DoomAsteroidDisplay.Display(_system, e, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
+                Kit.PopInherited();
+            }
+
+            DisplayLayerSurvey(geo);
+            if (!GeoSurveyUi.HasCrust(geo))
+            {
+                Kit.PushInherited();
+                IntelDisplay.OfferLine(_system, e.Id, IntelKind.Geo, "geo chart", _uiState);
+                Kit.PopInherited();
+            }
+
+            // The colony's own functions are one click on: its tile above opens its card.
+            ColoniesOnBody(e);
+
+            bool surveyed = GeoSurveyUi.HasRecon(geo);
+            Kit.PushInherited();
+            if (surveyed && !ownColony && e.GetView<AtmosphereView>() is { } atmosphere && ImGui.CollapsingHeader("Atmosphere##card-atmo"))
+                atmosphere.Display();
+            if (surveyed && e.GetView<MineralDepositsView>() is { } deposits && ImGui.CollapsingHeader("Minerals##card-minerals"))
+                deposits.Display(e.Id, geo);
+            DisplaySurveyInfo();
+            Kit.PopInherited();
+        }
+
+        private static string DayText(TimeSpan day)
+            => day.TotalHours <= 0 ? "—" : day.TotalHours < 48 ? $"{day.TotalHours:0.#} hours" : $"{day.TotalDays:0.#} days";
+
+        /// <summary>The colonies on this body, yours first, each a tile that selects it.</summary>
+        private void ColoniesOnBody(EntitySnapshot e)
+        {
+            if (_system == null || e.Kind == BodyKind.Colony) return;
+            var own = ForeignEntities.OwnedColoniesOn(_system.Entities, e.Id);
+            var foreign = ForeignEntities.ForeignColoniesOn(_system.Entities, e.Id);
+            if (own.Count + foreign.Count == 0) return;
+            Kit.Eyebrow("Colonies here");
+            float w = (ImGui.GetContentRegionAvail().X - 8) / 2;
+            int i = 0;
+            var galaxy = _uiState.GameClient?.Galaxy;
+            foreach (var colony in own.Concat(foreign))
+            {
+                if (i++ % 2 == 1) ImGui.SameLine(0, 8);
+                bool mine = colony.Relation == OwnerRelation.Owned;
+                string name = colony.GetView<NameView>()?.Name ?? "Colony";
+                long pop = colony.GetView<ColonyView>()?.Population ?? 0;
+                string now = (mine ? "yours" : galaxy != null ? ForeignEntities.FactionName(galaxy.Stances, colony.FactionId) : "another faction")
+                    + (pop > 0 ? " · " + Stringify.Quantity(pop) + " people" : "");
+                if (FunctionTile("colony-" + colony.Id, Kit.Glyph.Grid, name, now, Kit.Muted, w) && SystemId != null)
+                    Navigation.Select(colony, SystemId);
+                if (mine)
+                    TutorialHighlight.Item("card-colony", colony.Id);
+            }
+        }
+
+        // ---- Colonies ----
+
+        private void ColonyGlance(EntitySnapshot e)
+        {
+            var view = e.GetView<ColonyView>();
+            bool own = e.Relation == OwnerRelation.Owned;
+            var facts = new List<Fact>();
+            if (view != null)
+                facts.Add(new("People", Stringify.Quantity(view.Population), Kit.Text));
+            if (own)
+            {
+                if (e.GetView<ColonyPowerView>() is { } power)
+                {
+                    double balance = power.Generation_kW - power.Demand_kW;
+                    facts.Add(new("Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0 ? Kit.Danger : Kit.Text,
+                        $"Makes {Stringify.Power(power.Generation_kW)}, needs {Stringify.Power(power.Demand_kW)}."));
+                }
+                if (e.GetView<InfrastructureView>() is { HasInstalledInfrastructure: true } infra)
+                    facts.Add(new("Output", $"{infra.Efficiency * 100:0}%", infra.CapacityAvailable < 0 ? Kit.Warning : Kit.Text,
+                        $"Infrastructure: {infra.CapacityRequired:N0} needed of {infra.CapacityProvided:N0} built."
+                        + (infra.CapacityAvailable < 0 ? " Over capacity: build more to bring output back." : "")));
+                else
+                    facts.Add(new("Output", "no infrastructure", Kit.Warning, "Build infrastructure for the colony to produce."));
+            }
+
+            // State: the colony's problems in words, from its functions.
+            var problems = own ? Problems(e) : new List<string>();
+            if (problems.Count > 0)
+                State(problems.Count == 1 ? problems[0] : $"{problems.Count} things need you: " + string.Join(", ", problems), Kit.Warning);
+            else
+                State(own ? "Running: nothing needs you" : "Another faction's colony", Kit.Muted);
+            Facts(facts);
+
+            if (own && view != null && SystemId != null)
+            {
+                var p0 = ImGui.GetCursorPosY();
+                Kit.Small("Administrator", Kit.Faint);
+                ImGui.SameLine(0, 10);
+                ImGui.SetCursorPosY(p0 - 3);
+                Kit.PushInherited();
+                AdministratorChooser.Button(view, e.Id, SystemId, _uiState);
+                if (_uiState.GameClient?.Galaxy is { } galaxy)
+                    AdministratorChooser.Draw(galaxy, _uiState);
+                Kit.PopInherited();
+            }
+            if (own)
+            {
+                ColonyFunctions(e);
+                Kit.PushInherited();
+                SalvageDisplay.DisplayOwn(e, _uiState);
+                Kit.PopInherited();
+            }
+        }
+
+        /// <summary>The colony's functions with a problem, in a few words each.</summary>
+        private static List<string> Problems(EntitySnapshot colony)
+        {
+            var list = new List<string>();
+            if (colony.GetView<IndustryView>() is { } industry)
+            {
+                int shortJobs = industry.ProductionLines.Sum(l => l.Jobs.Count(j => j.MissingResources || j.MissingInputs.Count > 0));
+                if (shortJobs > 0) list.Add(shortJobs == 1 ? "a job is short" : $"{shortJobs} jobs short");
+            }
+            if (EmptyPosts(colony) is > 0 and var empty)
+                list.Add(empty == 1 ? "a post is empty" : $"{empty} posts empty");
+            if (colony.GetView<ColonyPowerView>() is { } power && power.Generation_kW < power.Demand_kW)
+                list.Add("power short");
+            if (colony.GetView<CargoStorageView>() is { Stores.Count: > 0 } cargo)
+            {
+                double max = cargo.Stores.Sum(s => s.MaxVolume), used = max - cargo.Stores.Sum(s => s.FreeVolume);
+                if (max > 0 && used / max > 0.95) list.Add("stores full");
+            }
+            return list;
+        }
+
+        private static int EmptyPosts(EntitySnapshot colony)
+        {
+            if (colony.GetView<ColonyView>() is not { } view) return 0;
+            int empty = 0;
+            if (view.HasAdministrativePost && view.AdministratorId < 0) empty++;
+            if (colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
+            if (colony.GetView<MarketView>() != null && view.MarketHeadId < 0) empty++;
+            return empty;
+        }
+
+        /// <summary>A tile per function of a colony of yours: how it stands, and a click to open it on this colony.</summary>
+        private void ColonyFunctions(EntitySnapshot colony)
+        {
+            var tiles = new List<(string, Kit.Glyph, string, string, Vector4, Action)>();
+            if (colony.GetView<IndustryView>() is { } industry)
+            {
+                int jobs = industry.ProductionLines.Sum(l => l.Jobs.Count);
+                int shortJobs = industry.ProductionLines.Sum(l => l.Jobs.Count(j => j.MissingResources || j.MissingInputs.Count > 0));
+                string now = jobs == 0 ? "idle" : jobs == 1 ? "1 job" : $"{jobs} jobs";
+                if (shortJobs > 0) now += $", {shortJobs} short";
+                tiles.Add(("fn-prod", Kit.Glyph.Wrench, "Production", now, shortJobs > 0 ? Kit.Warning : Kit.Muted,
+                    () => ProductionPanel.GetInstance().Open(colony.Id, SystemId)));
+            }
+            if (colony.GetView<ColonyMiningView>() is { } mining)
+                tiles.Add(("fn-mine", Kit.Glyph.Pick, "Mining & Survey", mining.NumberOfMines == 1 ? "1 mine" : $"{mining.NumberOfMines:N0} mines", Kit.Muted,
+                    () => MiningPanel.GetInstance().Open(colony.GetView<ColonyView>()?.PlanetEntityId)));
+            if (colony.GetView<CargoStorageView>() is { Stores.Count: > 0 } cargo)
+            {
+                double max = cargo.Stores.Sum(st => st.MaxVolume), used = max - cargo.Stores.Sum(st => st.FreeVolume);
+                tiles.Add(("fn-stock", Kit.Glyph.Box, "Stock", max > 0 ? $"{used / max * 100:0}% full" : "no storage",
+                    max > 0 && used / max > 0.95 ? Kit.Warning : Kit.Muted, () => StockPanel.GetInstance().Open(colony.Id)));
+            }
+            if (colony.GetView<MarketView>() is { } market)
+                tiles.Add(("fn-market", Kit.Glyph.Coins, "Market", $"{MarketTabDisplay.OfficeSlots(market)} of {market.Capacity} listed", Kit.Muted,
+                    () => MarketPanel.GetInstance().Open(colony.Id)));
+            if (colony.GetView<ColonyView>() != null)
+            {
+                int empty = EmptyPosts(colony);
+                tiles.Add(("fn-people", Kit.Glyph.Person, "People", empty == 0 ? "all posts held" : empty == 1 ? "1 post empty" : $"{empty} posts empty",
+                    empty > 0 ? Kit.Warning : Kit.Muted, () => PeoplePanel.GetInstance().Open(workforce: false)));
+            }
+            if (colony.GetView<ColonyPowerView>() is { } power)
+            {
+                double balance = power.Generation_kW - power.Demand_kW;
+                tiles.Add(("fn-power", Kit.Glyph.Bolt, "Power", (balance >= 0 ? "+" : "") + Stringify.Power(balance), balance < 0 ? Kit.Danger : Kit.Muted,
+                    () => PowerPanel.GetInstance().Open(colony.Id)));
+            }
+            if (tiles.Count == 0) return;
+            Kit.Eyebrow("At " + (colony.GetView<NameView>()?.Name ?? "this colony"));
+            Tiles(tiles);
+        }
+
+        // ---- Anything else: debris, salvage, a jump point ----
+
+        private void OtherGlance(EntitySnapshot e)
+        {
+            Kit.PushInherited();
+            if (e.HasView<DebrisCloudView>())
+                DoomAsteroidDisplay.Display(_system, e, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
+            else if (SalvageUi.IsSalvage(e))
+                SalvageDisplay.Display(_system, e, _uiState);
+            Kit.PopInherited();
+            var facts = new List<Fact>();
+            if (!e.HasView<DebrisCloudView>() && e.GetView<MassVolumeView>() is { } mass)
+            {
+                facts.Add(new("Mass", Stringify.Mass(mass.MassKg), Kit.Text));
+                facts.Add(new("Radius", Stringify.Distance(mass.RadiusMetres), Kit.Text));
+            }
+            if (GetParent() is { } parent)
+                facts.Add(new("Orbits", parent.GetView<NameView>()?.Name ?? "?", Kit.Text, "Select it",
+                    () => _uiState.EntityClicked(parent.Id, SystemId, MouseButtons.Primary)));
+            Facts(facts);
+            ColoniesOnBody(e);
+            Kit.PushInherited();
+            if (GeoSurveyUi.ShowMinerals(e.GetView<GeoSurveyView>()) && e.GetView<MineralDepositsView>() is { } deposits
+                && ImGui.CollapsingHeader("Minerals##card-minerals"))
+                deposits.Display(e.Id, e.GetView<GeoSurveyView>());
+            DisplaySurveyInfo();
+            Kit.PopInherited();
+        }
+
+        // ---- The verbs ----
+
+        /// <summary>Whose log the Log button shows: a ship of yours, or your colony here.</summary>
+        private EntitySnapshot? LogOwner()
+        {
+            if (_entity == null || _commander != null) return null;
+            var owner = _entity is { Kind: BodyKind.Ship, Relation: OwnerRelation.Owned } ? _entity : GetColony();
+            return owner?.GetView<ShipLogView>() != null ? owner : null;
+        }
+
+        /// <summary>The verb that opens the full window, then Layout and Log where they exist.</summary>
+        private void Actions()
+        {
+            var e = _entity!;
+            bool any = false;
+            ImGui.Dummy(new Vector2(0, 0));
+            if (_section == Section.Overview)
+            {
+                if (_commander == null && e.Kind == BodyKind.Ship)
+                {
+                    if (e.Relation == OwnerRelation.Owned)
+                    {
+                        if (Kit.Button("Give orders##card-fleet", Kit.Tone.Primary, Kit.Glyph.Play))
+                            FleetWindow.GetInstance().OrderShip(EntityId);
+                        TutorialHighlight.Item("card-fleet", EntityId);
+                        Kit.Tip("Fleets & Orders on this ship: orders, captain, cargo and its design.");
+                    }
+                    else if (Kit.Button("Inspect##card-inspect", Kit.Tone.Secondary, Kit.Glyph.Search))
+                        FleetWindow.GetInstance().InspectShip(EntityId, SystemId);
+                    any = true;
+                }
+                var colony = GetColony();
+                if (colony?.GetView<ColonyLayoutView>() != null && colony.Relation == OwnerRelation.Owned)
+                {
+                    if (any) ImGui.SameLine(0, 8);
+                    if (Kit.Button("Site layout##card-layout", Kit.Tone.Secondary, Kit.Glyph.Grid))
+                        ColonyLayoutWindow.GetInstance().Open(colony.Id, SystemId);
+                    Kit.Tip("The colony's site in 3D, over the map (Esc to come back).");
+                    any = true;
+                }
+            }
+            if (LogOwner() != null)
+            {
+                if (any) ImGui.SameLine(0, 8);
+                bool log = _section == Section.Log;
+                if (Kit.Button(log ? "Back to overview##card-log" : "Log##card-log", Kit.Tone.Ghost, log ? Kit.Glyph.ChevronLeft : Kit.Glyph.List))
+                    _section = log ? Section.Overview : Section.Log;
+                any = true;
+            }
+            if (!any)
+            {
+                // Nothing to open: the pad keeps the card's bottom edge off the last line.
+                ImGui.Dummy(new Vector2(0, 0));
+            }
+        }
+
         public static float MaxLaidOutHeight(float minHeight, float workHeight, float margin = 8f)
             => Math.Max(minHeight, Math.Max(0f, workHeight) - margin);
 
@@ -328,176 +1039,6 @@ namespace Pulsar4X.Client
             if (actual > maxHeight)
                 return maxHeight;
             return actual;
-        }
-
-        private void DrawWindowAccents(Vector4 accentColor)
-        {
-            var drawList = ImGui.GetWindowDrawList();
-            var winPos = ImGui.GetWindowPos();
-            var winSize = ImGui.GetWindowSize();
-
-            // Top accent strip
-            drawList.AddRectFilled(
-                winPos,
-                new Vector2(winPos.X + winSize.X, winPos.Y + 3f),
-                ImGui.ColorConvertFloat4ToU32(accentColor));
-        }
-
-        private void DisplayHeader(Vector4 accentColor)
-        {
-            var drawList = ImGui.GetWindowDrawList();
-            var winPos = ImGui.GetWindowPos();
-            var winSize = ImGui.GetWindowSize();
-            var contentStart = ImGui.GetCursorScreenPos();
-            float startLocalY = ImGui.GetCursorPosY();
-            float pinBtnSize = 16f;
-
-            // Measure title line height with the header font
-            ImGui.PushFont(Styles.MediumFont, 16f);
-            float titleLineHeight = ImGui.GetTextLineHeight();
-            ImGui.PopFont();
-
-            // Entity subtitle (ship class, spectral type, body sub-type)
-            string subtitle = GetEntitySubtitle();
-            bool hasSubtitle = subtitle.Length > 0;
-
-            // Second row always reserved for subtitle text + action buttons
-            float textLineHeight = ImGui.GetTextLineHeight();
-            float btnTotalHeight = pinBtnSize + ImGui.GetStyle().FramePadding.Y * 2;
-            float secondRowHeight = Math.Max(textLineHeight, btnTotalHeight) + 4f;
-
-            // Header dimensions
-            float headerPad = 8f;
-            float headerContentHeight = titleLineHeight + secondRowHeight;
-            float headerTop = contentStart.Y - headerPad;
-            float headerBottom = contentStart.Y + headerContentHeight + headerPad;
-
-            // Header background (dark tinted with entity accent color)
-            drawList.AddRectFilled(
-                new Vector2(winPos.X, headerTop),
-                new Vector2(winPos.X + winSize.X, headerBottom),
-                ImGui.ColorConvertFloat4ToU32(
-                    new Vector4(accentColor.X * 0.12f, accentColor.Y * 0.12f, accentColor.Z * 0.12f, 0.6f)));
-
-            // Left accent bar
-            drawList.AddRectFilled(
-                new Vector2(winPos.X, headerTop),
-                new Vector2(winPos.X + 3f, headerBottom),
-                ImGui.ColorConvertFloat4ToU32(accentColor));
-
-            // Bottom accent line
-            drawList.AddLine(
-                new Vector2(winPos.X, headerBottom),
-                new Vector2(winPos.X + winSize.X, headerBottom),
-                ImGui.ColorConvertFloat4ToU32(
-                    new Vector4(accentColor.X, accentColor.Y, accentColor.Z, 0.4f)),
-                1f);
-
-            // Row 1: Title (left) + action buttons (right)
-            float framePadX = ImGui.GetStyle().FramePadding.X * 2;
-            float btnSpacing = 4f;
-            float closeBtnWidth = pinBtnSize + framePadX;
-            float pinBtnWidth = pinBtnSize + framePadX;
-            float zoomBtnWidth = pinBtnSize + framePadX;
-            float totalBtnsWidth = zoomBtnWidth + btnSpacing + pinBtnWidth + btnSpacing + closeBtnWidth;
-            float btnX = winSize.X - ImGui.GetStyle().WindowPadding.X - totalBtnsWidth;
-            float btnY = startLocalY + (titleLineHeight - btnTotalHeight) * 0.5f;
-
-            ImGui.PushFont(Styles.MediumFont, 16f);
-            ImGui.TextUnformatted(Title.ToUpper());
-            ImGui.PopFont();
-
-            // Zoom-to-this, then pin, then close (right-aligned on row 1)
-            ImGui.SetCursorPos(new Vector2(btnX, btnY));
-            ImGui.PushID(EntityId);
-            ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
-                new Vector4(accentColor.X * 0.3f, accentColor.Y * 0.3f, accentColor.Z * 0.3f, 0.5f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive,
-                new Vector4(accentColor.X * 0.4f, accentColor.Y * 0.4f, accentColor.Z * 0.4f, 0.7f));
-            if (ImGui.ImageButton("##headerzoom", _uiState.Img_ZoomToThis().ToTextureRef(), new Vector2(pinBtnSize, pinBtnSize)))
-            {
-                if (_entity != null)
-                    MapZoomTo.ZoomAndPin(_uiState, new EntityState(_entity, SystemId));
-            }
-            TutorialHighlight.Item("card-zoom", EntityId);
-            ImGui.PopStyleColor(3);
-            if (ImGui.IsItemHovered())
-                DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(ZoomToThisBlankMenuHelper)]);
-
-            ImGui.SameLine(0, btnSpacing);
-            ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
-                new Vector4(accentColor.X * 0.3f, accentColor.Y * 0.3f, accentColor.Z * 0.3f, 0.5f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive,
-                new Vector4(accentColor.X * 0.4f, accentColor.Y * 0.4f, accentColor.Z * 0.4f, 0.7f));
-            if (ImGui.ImageButton("##headerpin", _uiState.Img_Pin().ToTextureRef(), new Vector2(pinBtnSize, pinBtnSize)))
-            {
-                _uiState.Camera.PinToEntity(EntityId, SystemId, _uiState);
-            }
-            TutorialHighlight.Item("card-pin", EntityId);
-            ImGui.PopStyleColor(3);
-            if (ImGui.IsItemHovered())
-                DisplayHelpers.SetTooltipUnformatted(GlobalUIState.NamesForMenus[typeof(PinCameraBlankMenuHelper)]);
-
-            // Close button
-            ImGui.SameLine(0, btnSpacing);
-            ImGui.PushStyleColor(ImGuiCol.Button, Styles.InvisibleColor);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered,
-                new Vector4(0.8f, 0.2f, 0.2f, 0.5f));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive,
-                new Vector4(0.9f, 0.1f, 0.1f, 0.7f));
-            if (ImGui.Button("X##headerclose", new Vector2(pinBtnSize + framePadX, pinBtnSize + ImGui.GetStyle().FramePadding.Y * 2)))
-            {
-                SetActive(false);
-            }
-            ImGui.PopStyleColor(3);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("Close");
-            ImGui.PopID();
-
-            // Row 2: Subtitle (left) + type label (right)
-            float secondRowY = startLocalY + titleLineHeight;
-            ImGui.SetCursorPosY(secondRowY);
-
-            if (hasSubtitle)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text,
-                    new Vector4(accentColor.X * 0.8f, accentColor.Y * 0.8f, accentColor.Z * 0.8f, 0.6f));
-                ImGui.TextUnformatted(subtitle);
-                ImGui.PopStyleColor();
-            }
-
-
-            // Ensure cursor is past the header background. SetCursorPos past the last
-            // submitted item asserts unless a later item grows the window. A person, or
-            // any other sparse entity, may submit nothing after this header.
-            float headerLocalBottom = startLocalY + headerContentHeight + headerPad * 2;
-            if (ImGui.GetCursorPosY() < headerLocalBottom)
-                ImGui.SetCursorPosY(headerLocalBottom);
-            ImGui.Dummy(Vector2.Zero);
-        }
-
-        private string GetEntitySubtitle()
-        {
-            if (_entity == null) return "";
-
-            if (_commander != null)
-            {
-                string rank = _commander.RankName ?? "Rank " + _commander.Rank;
-                return rank;
-            }
-            if (_entity.GetView<ShipView>() is { } ship)
-                return ship.DesignName;
-            if (_entity.GetView<StarView>() is { } star)
-                return star.SpectralClass;
-            if (_entity.GetView<BodyView>() is { } body)
-            {
-                if (GetParent() is { } parent)
-                    return "Orbiting: " + (parent.GetView<NameView>()?.Name ?? "Unknown");
-                return body.BodyType;
-            }
-            return "";
         }
 
         private EntitySnapshot? GetParent()
@@ -536,179 +1077,19 @@ namespace Pulsar4X.Client
             return null;
         }
 
-        private void DisplayCommander(CommanderSnapshot person)
+        private void DisplayLog()
         {
-            var now = _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow;
-            DisplayHelpers.PersonCard(_uiState, person, now);
-            DisplayOrders();
-        }
-
-        private void DisplayContent()
-        {
-            if (_entity == null) return;
-
-            if (_commander != null)
-            {
-                DisplayCommander(_commander);
-                return;
-            }
-
-            // A foreign contact: what our sensors make of it (identification ladder, estimates, its spectrum).
-            if (_entity.GetView<ContactView>() is { } contact)
-                SensorContactPanel.Display(contact);
-
-            switch (_bodyType)
-            {
-                case UserOrbitSettings.OrbitBodyType.Ship:
-                    DisplayShipContent();
-                    break;
-                case UserOrbitSettings.OrbitBodyType.Star:
-                    DisplayStarContent();
-                    break;
-                case UserOrbitSettings.OrbitBodyType.Planet:
-                case UserOrbitSettings.OrbitBodyType.DwarfPlanet:
-                case UserOrbitSettings.OrbitBodyType.Moon:
-                    DisplaySystemBodyContent();
-                    break;
-                case UserOrbitSettings.OrbitBodyType.Asteroid:
-                case UserOrbitSettings.OrbitBodyType.Comet:
-                    DisplaySmallBodyContent();
-                    break;
-                case UserOrbitSettings.OrbitBodyType.Colony:
-                    DisplayColonyContent();
-                    break;
-                default:
-                    DisplayGenericContent();
-                    break;
-            }
-        }
-
-        /// <summary>
-        /// Owned and visible foreign colonies both open Colony Management. Foreign ones
-        /// open view-only there (market and shipping included).
-        /// </summary>
-        private void DisplayColonyManagementLinks()
-        {
-            if (_entity == null || _system == null) return;
-
-            if (_entity.Kind == BodyKind.Colony)
-            {
-                ImGui.Spacing();
-                if (ImGui.Button("Colony Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                {
-                    var window = ColonyManagementWindow.GetInstance();
-                    window.SelectColony(_entity.Id, SystemId);
-                    window.SetActive(true);
-                }
-                TutorialHighlight.Item("card-colony", _entity.Id);
-                return;
-            }
-
-            var ownedOnBody = ForeignEntities.OwnedColoniesOn(_system.Entities, _entity.Id);
-            var foreignOnBody = ForeignEntities.ForeignColoniesOn(_system.Entities, _entity.Id);
-            if (ownedOnBody.Count > 0)
-            {
-                ImGui.TextUnformatted("Your colonies");
-                foreach (var colony in ownedOnBody)
-                {
-                    string name = colony.GetView<NameView>()?.Name ?? "Colony";
-                    if (ImGui.Button(name + "##colony-link-" + colony.Id,
-                        new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    {
-                        var window = ColonyManagementWindow.GetInstance();
-                        window.SelectColony(colony.Id, SystemId);
-                        window.SetActive(true);
-                    }
-                    TutorialHighlight.Item("card-colony", colony.Id);
-                }
-            }
-
-            if (foreignOnBody.Count > 0)
-            {
-                ImGui.TextUnformatted("Other factions");
-                foreach (var colony in foreignOnBody)
-                {
-                    string name = colony.GetView<NameView>()?.Name ?? "Colony";
-                    if (ImGui.Button(name + "##foreign-colony-link-" + colony.Id,
-                        new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    {
-                        var window = ColonyManagementWindow.GetInstance();
-                        window.SelectColony(colony.Id, SystemId);
-                        window.SetActive(true);
-                    }
-                }
-            }
-        }
-
-        // --- Shared Helpers ---
-
-        private void DisplayOrbitInfo()
-        {
-            var parent = GetParent();
-            if (parent == null) return;
-
-            ImGui.Columns(2, "##orbit-info", true);
-            if (_entity!.GetView<WarpMovingView>() is { } warping)
-            {
-                DisplayHelpers.PrintRow("Warping", Stringify.Velocity(warping.SpeedMps));
-            }
-            else
-            {
-                DisplayHelpers.PrintFormattedCell("Orbiting");
-                if (ImGui.SmallButton(parent.GetView<NameView>()?.Name ?? "Unknown"))
-                {
-                    _uiState.EntityClicked(parent.Id, _uiState.SelectedStarSystemId, MouseButtons.Primary);
-                }
-                ImGui.NextColumn();
-                ImGui.Separator();
-            }
-            ImGui.Columns(1);
-        }
-
-        private void DisplayOrders()
-        {
-            var orders = _entity?.GetView<OrdersView>()?.Orders;
-            if (orders == null || orders.Count == 0) return;
-
-            if (ImGui.CollapsingHeader("Actions", ImGuiTreeNodeFlags.DefaultOpen))
-            {
-                if (ImGui.BeginTable("OrdersTable", 3, Styles.TableFlags))
-                {
-                    ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthStretch, 0.1f);
-                    ImGui.TableSetupColumn("Order", ImGuiTableColumnFlags.WidthStretch, 0.3f);
-                    ImGui.TableSetupColumn("Details", ImGuiTableColumnFlags.WidthStretch, 0.6f);
-                    ImGui.TableHeadersRow();
-
-                    for (int i = 0; i < orders.Count; i++)
-                    {
-                        ImGui.TableNextColumn();
-                        ImGui.TextUnformatted((i + 1).ToString());
-                        ImGui.TableNextColumn();
-                        OrderRowProgress.DrawBehindLabel(orders[i].Progress, OrderRowProgress.LabelLines(orders[i]));
-                        ImGui.TextUnformatted(WaitOrderUi.OrderLabel(orders[i]));
-                        if (ImGui.IsItemHovered())
-                        {
-                            ImGui.BeginTooltip();
-                            ImGui.TextUnformatted("IsRunning: " + orders[i].IsRunning);
-                            ImGui.TextUnformatted("IsFinished: " + orders[i].IsFinished);
-                            ImGui.EndTooltip();
-                        }
-                        if (!string.IsNullOrEmpty(orders[i].PhaseText))
-                            OrderRowProgress.PhaseLine(orders[i].PhaseText, orders[i].PhaseProgress);
-                        ImGui.TableNextColumn();
-                        ImGui.TextUnformatted(orders[i].Details);
-                    }
-
-                    ImGui.EndTable();
-                }
-            }
+            var owner = _entity!.Kind == BodyKind.Ship ? _entity : GetColony();
+            if (ImGui.BeginChild("##card-log", new Vector2(0, 320f)))
+                ShipLogDisplay.Draw(owner, _uiState.GameSettings.ShipLogFilter, ref _logShownId, ref _logShownCount);
+            ImGui.EndChild();
         }
 
         /// <summary>Forking survey tree for this body's ship stages, colony-infrastructure gate, and facility layers.</summary>
         private void DisplayLayerSurvey(GeoSurveyView? geo)
         {
             if (geo == null) return;
-            SectionLabel("SURVEY");
+            Kit.Eyebrow("Survey");
             ImGui.Indent();
             var colony = GetColony();
             var infrastructure = colony?.GetView<InfrastructureView>();
@@ -779,520 +1160,6 @@ namespace Pulsar4X.Client
             {
                 Displays.GravitationalAnomlay(gravSurvey, _entity, _system, _uiState);
             }
-        }
-
-        private void DisplayProgressIndicator()
-        {
-            if (_entity == null) return;
-
-            var colony = GetColony();
-
-            // The survey tree lives in DisplayLayerSurvey and stays visible after a colony is
-            // established, because mantle and seabed surveys happen on an installed colony.
-            // This method only shows the live infrastructure overview once the colony is online.
-            var infrastructure = colony?.GetView<InfrastructureView>();
-            if (colony != null && infrastructure is { HasInstalledInfrastructure: true })
-                DisplayInfrastructureOverview(colony, infrastructure);
-        }
-
-        private void DisplayInfrastructureOverview(EntitySnapshot colony, InfrastructureView infrastructure)
-        {
-            bool overCapacity = infrastructure.CapacityAvailable < 0;
-
-            string colonyName = colony.GetView<NameView>()?.Name ?? "";
-            SectionLabel(string.IsNullOrWhiteSpace(colonyName) ? "COLONY" : colonyName.ToUpperInvariant());
-
-            // Single-line overview: capacity used vs provided, and the resulting output.
-            // TextUnformatted: the literal '%' would be read as a printf specifier by ImGui.Text.
-            string summary = $"{infrastructure.CapacityRequired:N0} / {infrastructure.CapacityProvided:N0} capacity"
-                + $" · {infrastructure.Efficiency * 100:0}% output";
-
-            const float cardPadding = 8f;
-            float cardHeight = cardPadding * 2f + ImGui.GetTextLineHeightWithSpacing() * 2f;
-
-            ImGui.PushStyleColor(ImGuiCol.ChildBg,
-                new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.06f));
-            ImGui.PushStyleColor(ImGuiCol.Border,
-                new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.35f));
-            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 4f);
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(cardPadding, cardPadding));
-
-            if (ImGui.BeginChild("##infra-card", new Vector2(0f, cardHeight),
-                ImGuiChildFlags.Borders, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Infrastructure");
-                ImGui.PopStyleColor();
-
-                ImGui.PushStyleColor(ImGuiCol.Text, overCapacity ? Styles.BadColor : Styles.DescriptiveColor);
-                ImGui.TextUnformatted(summary);
-                ImGui.PopStyleColor();
-            }
-            ImGui.EndChild();
-
-            ImGui.PopStyleVar(2);
-            ImGui.PopStyleColor(2);
-        }
-
-        // --- Layout Helpers ---
-
-        private void SectionLabel(string label)
-        {
-            ImGui.Spacing();
-            var drawList = ImGui.GetWindowDrawList();
-            var pos = ImGui.GetCursorScreenPos();
-            float availWidth = ImGui.GetContentRegionAvail().X;
-            var labelSize = ImGui.CalcTextSize(label);
-            float lineY = pos.Y + labelSize.Y * 0.5f;
-
-            ImGui.PushStyleColor(ImGuiCol.Text,
-                new Vector4(_accentColor.X * 0.7f, _accentColor.Y * 0.7f, _accentColor.Z * 0.7f, 0.8f));
-            ImGui.TextUnformatted(label);
-            ImGui.PopStyleColor();
-
-            drawList.AddLine(
-                new Vector2(pos.X + labelSize.X + 8f, lineY),
-                new Vector2(pos.X + availWidth, lineY),
-                ImGui.ColorConvertFloat4ToU32(
-                    new Vector4(_accentColor.X, _accentColor.Y, _accentColor.Z, 0.15f)));
-        }
-
-        private Vector4 GetHealthColor(float value)
-        {
-            if (value >= 0.75f) return Styles.GoodColor;
-            if (value >= 0.50f) return Styles.OkColor;
-            if (value >= 0.25f) return Styles.MediocreColor;
-            return Styles.BadColor;
-        }
-
-        private void DrawRadialIndicator(
-            ImDrawListPtr drawList, Vector2 center, float radius, float ringThickness,
-            float value, string label, string centerText, bool isPlaceholder,
-            string? extraTooltip = null)
-        {
-            RadialIndicator.Draw(drawList, center, radius, ringThickness, value, label, centerText,
-                isPlaceholder, _accentColor, GetHealthColor(value), extraTooltip);
-        }
-
-        private void DisplayShipStatusRow()
-        {
-            float radius = 22f;
-            float ringThickness = 4f;
-            float indicatorSpacing = 16f;
-            float indicatorWidth = radius * 2f + indicatorSpacing;
-            float availWidth = ImGui.GetContentRegionAvail().X;
-
-            var cursorPos = ImGui.GetCursorScreenPos();
-            float centerY = cursorPos.Y + radius + 4f;
-            var drawList = ImGui.GetWindowDrawList();
-
-            var ship = _entity!.GetView<ShipView>();
-            var thrust = _entity.GetView<ThrustView>();
-
-            float htkValue = 0f;
-            string htkText = "-";
-            float compValue = 0f;
-            string compText = "-";
-            float armorValue = 0f;
-            string armorText = "N/A";
-            bool armorPlaceholder = true;
-
-            if (ship != null && ship.TotalComponents > 0)
-            {
-                htkValue = (float)ship.AverageComponentHealth;
-                htkText = (htkValue * 100f).ToString("0") + "%";
-                compValue = (float)ship.OperationalComponents / ship.TotalComponents;
-                compText = ship.OperationalComponents + "/" + ship.TotalComponents;
-            }
-
-            if (ship != null && ship.ArmorThicknessMm > 0)
-            {
-                armorPlaceholder = false;
-                armorValue = 1.0f;
-                armorText = ship.ArmorThicknessMm.ToString("0.#") + "mm";
-            }
-
-            // Owner-only: the projector sends ShipPowerView only to the ship's owner.
-            var power = _entity.GetView<ShipPowerView>();
-            int rings = power != null ? 6 : 5;
-            float span = indicatorWidth * (rings - 1) + radius * 2f;
-            if (power != null && PowerStorage.HasStorage(power))
-                span += PowerStorage.ExtraWidth(true);
-            float x0 = cursorPos.X + Math.Max(0f, (availWidth - span) * 0.5f) + radius;
-
-            DeltaVRing.DrawAt(drawList, new Vector2(x0, centerY), radius, ringThickness, thrust, _accentColor);
-            DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth, centerY),
-                radius, ringThickness, htkValue, "HTK", htkText, false);
-            DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth * 2f, centerY),
-                radius, ringThickness, compValue, "COMP", compText, false);
-            DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth * 3f, centerY),
-                radius, ringThickness, armorValue, "ARMOR", armorText, armorPlaceholder);
-            DrawRadialIndicator(drawList, new Vector2(x0 + indicatorWidth * 4f, centerY),
-                radius, ringThickness, 0f, "SHIELD", "N/A", true);
-            if (power != null)
-                PowerRing.DrawAt(drawList, new Vector2(x0 + indicatorWidth * 5f, centerY), radius, ringThickness,
-                    power, _accentColor);
-
-            ImGui.InvisibleButton("##statusRow", new Vector2(availWidth, radius * 2f + 24f));
-        }
-
-        // --- Type-Specific Content ---
-
-        private void DisplayShipContent()
-        {
-            var ship = _entity!.GetView<ShipView>();
-
-            DisplayShipStatusRow();
-
-            string captain = ship?.Automated == true
-                ? CrewRules.AutomatedLabel
-                : string.IsNullOrEmpty(ship?.CommanderName) ? "No captain" : ship!.CommanderName!;
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextUnformatted(ship?.Automated == true ? "Crew" : "Captain");
-            ImGui.PopStyleColor();
-            ImGui.SameLine();
-            ImGui.TextUnformatted(captain);
-
-            DisplayOwnerRow();
-
-            if (_entity.GetView<OrdersView>() is { } ordersView)
-            {
-                string line = "Idle";
-                string detail = "";
-                string message = "";
-                // The action running now (else the next in the queue), labelled and stepped as the Orders window shows it.
-                var current = ordersView.Orders.FirstOrDefault(o => o.IsRunning) ?? ordersView.Orders.FirstOrDefault();
-                bool goal = ordersView.goal.Name.Length > 0;
-                if (goal)
-                {
-                    line = ordersView.goal.Name;
-                    detail = ordersView.goal.Status;
-                    message = ordersView.goal.Message;
-                }
-                else if (current != null)
-                {
-                    line = WaitOrderUi.OrderLabel(current);
-                    if (ordersView.Orders.Count > 1)
-                        detail = "+" + (ordersView.Orders.Count - 1);
-                }
-
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Now");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                if (!goal && current != null)
-                    OrderRowProgress.DrawBehindLabel(current.Progress, 1);
-                ImGui.TextUnformatted(line);
-                bool hoverLine = ImGui.IsItemHovered();
-                if (detail.Length > 0)
-                {
-                    ImGui.SameLine();
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.TextUnformatted(detail);
-                    ImGui.PopStyleColor();
-                }
-                if (hoverLine && message.Length > 0)
-                    PlainText.Tooltip(message);
-
-                if (current != null)
-                {
-                    if (goal)
-                    {
-                        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                        ImGui.TextUnformatted("Action");
-                        ImGui.PopStyleColor();
-                        ImGui.SameLine();
-                        OrderRowProgress.DrawBehindLabel(current.Progress, 1);
-                        ImGui.TextUnformatted(WaitOrderUi.OrderLabel(current));
-                        if (ordersView.Orders.Count > 1)
-                        {
-                            ImGui.SameLine();
-                            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                            ImGui.TextUnformatted("+" + (ordersView.Orders.Count - 1));
-                            ImGui.PopStyleColor();
-                        }
-                    }
-                    if (!string.IsNullOrEmpty(current.PhaseText))
-                    {
-                        ImGui.Indent();
-                        OrderRowProgress.PhaseLine(current.PhaseText, current.PhaseProgress);
-                        ImGui.Unindent();
-                    }
-                }
-            }
-
-            var parent = GetParent();
-            if (parent != null)
-            {
-                if (_entity.GetView<WarpMovingView>() is { } warping)
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.TextUnformatted("Warping");
-                    ImGui.PopStyleColor();
-                    ImGui.SameLine();
-                    ImGui.TextUnformatted(Stringify.Velocity(warping.SpeedMps));
-                }
-                else
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.TextUnformatted("Orbiting");
-                    ImGui.PopStyleColor();
-                    ImGui.SameLine();
-                    if (ImGui.SmallButton(parent.GetView<NameView>()?.Name ?? "Unknown"))
-                        _uiState.EntityClicked(parent.Id, _uiState.SelectedStarSystemId, MouseButtons.Primary);
-                }
-            }
-
-            if (_entity.GetView<ShipRefitView>() is { } refit)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Refit");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                ImGui.TextUnformatted(refit.YardName + "  " + refit.PointsAccumulated + " / " + refit.PointCost);
-                if (ImGui.IsItemHovered())
-                {
-                    var info = new RefitJobInfo(0, "", "", "")
-                    {
-                        Removing = refit.Removing,
-                        Mounting = refit.Mounting,
-                    };
-                    PlainText.Tooltip(RefitJobDisplay.PartsText(info));
-                }
-            }
-            else if (RecycleUi.FindShipLock(_entity.Id, _uiState.GameClient?.Galaxy) is { } recycling)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Recycling");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                ImGui.TextUnformatted(recycling.YardName + "  " + recycling.JobName);
-                if (ImGui.IsItemHovered())
-                {
-                    var tip = RecycleUi.ReturnsText(recycling.Returns);
-                    if (!string.IsNullOrEmpty(recycling.WaitReason))
-                        tip = tip + "\n" + RecycleUi.WaitReasonText(recycling.WaitReason);
-                    PlainText.Tooltip(tip);
-                }
-            }
-
-            if (_entity.Relation == OwnerRelation.Owned)
-            {
-                SalvageDisplay.DisplayOwn(_entity, _uiState);
-                ImGui.Spacing();
-                if (ImGui.Button("Fleet & Ship Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    FleetWindow.GetInstance().OrderShip(EntityId);
-                TutorialHighlight.Item("card-fleet", EntityId);
-            }
-            else
-            {
-                ImGui.Spacing();
-                if (ImGui.Button("Fleet & Ship Management", new Vector2(ImGui.GetContentRegionAvail().X, 0)))
-                    FleetWindow.GetInstance().InspectShip(EntityId, SystemId);
-            }
-        }
-
-        private void DisplayOwnerRow()
-        {
-            if (_entity == null || _entity.Relation == OwnerRelation.Owned)
-                return;
-            var galaxy = _uiState.GameClient?.Galaxy;
-            if (galaxy == null)
-                return;
-
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.TextUnformatted("Owner");
-            ImGui.PopStyleColor();
-            ImGui.SameLine();
-            ImGui.TextUnformatted(ForeignEntities.FactionName(galaxy.Stances, _entity.FactionId));
-        }
-
-        private void DisplayStarContent()
-        {
-            var star = _entity!.GetView<StarView>();
-            var massVolume = _entity.GetView<MassVolumeView>();
-
-            ImGui.Columns(2, "##star-info", true);
-
-            if (star != null)
-            {
-                DisplayHelpers.PrintRow("Spectral Type", star.SpectralType + star.SpectralSubDivision);
-                DisplayHelpers.PrintRow("Class", star.SpectralClass);
-                DisplayHelpers.PrintRow("Temperature", star.SurfaceTemperatureC.ToString("#,##0") + " °C");
-                if (star.PeakWavelengthNm > 0)
-                {
-                    DisplayHelpers.PrintRow(
-                        "Ideal Solar Wavelength",
-                        star.PeakWavelengthNm.ToString("0") + " nm",
-                        "Peak emission wavelength (Wien's law). Tune solar panels near this wavelength for best output.");
-                }
-                DisplayHelpers.PrintRow("Luminosity", star.Luminosity + " " + star.LuminosityClass + " (" + star.LuminosityClassDescription + ")");
-                DisplayHelpers.PrintRow("Age", Stringify.Quantity(star.AgeYears));
-            }
-
-            if (massVolume != null)
-            {
-                DisplayHelpers.PrintRow("Mass", Stringify.CelestialMass(massVolume.MassKg));
-                DisplayHelpers.PrintRow("Radius", Stringify.Distance(massVolume.RadiusMetres));
-                DisplayHelpers.PrintRow("Density", massVolume.DensityGramsPerCm3.ToString("##0.000") + " g/cm³");
-            }
-
-            if (star != null)
-            {
-                DisplayHelpers.PrintRow("Habitable Zone", star.MinHabitableRadiusAu.ToString("0.##") + " - " + star.MaxHabitableRadiusAu.ToString("0.##") + " AU");
-            }
-
-            ImGui.Columns(1);
-
-            DisplayOrbitInfo();
-            DisplaySurveyInfo();
-        }
-
-        private void DisplaySystemBodyContent()
-        {
-            var geoView = _entity!.GetView<GeoSurveyView>();
-            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
-            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
-
-            DisplayProgressIndicator();
-            DisplayLayerSurvey(geoView);
-            if (!GeoSurveyUi.HasCrust(geoView))
-                IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
-
-            if (_entity.GetView<BodyView>() is { } body)
-            {
-                ImGui.TextUnformatted(body.GravityMetresPerSec2.ToString("0.##") + " m/s²  ·  "
-                    + body.SurfaceTemperatureC.ToString("0.#") + " °C");
-            }
-            if (_entity.GetView<MassVolumeView>() is { } massVolume)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted(Stringify.CelestialMass(massVolume.MassKg)
-                    + "  ·  " + Stringify.Distance(massVolume.RadiusMetres));
-                ImGui.PopStyleColor();
-            }
-
-            bool ownedColony = GetColony()?.Relation == OwnerRelation.Owned;
-            // Atmosphere and the rest of the body live on the colony summary once someone is there.
-            if (isGeoSurveyed && !ownedColony && _entity.GetView<AtmosphereView>() is { } atmosphereView)
-                atmosphereView.Display();
-
-            DisplayColonyManagementLinks();
-
-            if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
-                && ImGui.CollapsingHeader("Minerals"))
-            {
-                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
-            }
-
-            DisplaySurveyInfo();
-        }
-
-        private void DisplaySmallBodyContent()
-        {
-            var geoView = _entity!.GetView<GeoSurveyView>();
-            // Basics and minerals show from recon on; the geo chart is only worth buying while crust is unknown.
-            bool isGeoSurveyed = GeoSurveyUi.HasRecon(geoView);
-
-            DisplayProgressIndicator();
-            DisplayLayerSurvey(geoView);
-            if (!GeoSurveyUi.HasCrust(geoView))
-                IntelDisplay.OfferLine(_system, _entity.Id, IntelKind.Geo, "geo chart", _uiState);
-
-            if (_entity.GetView<BodyView>() is { } body)
-                ImGui.TextUnformatted(body.BodyType);
-
-            if (_entity.GetView<MassVolumeView>() is { } massVolume)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted(Stringify.CelestialMass(massVolume.MassKg)
-                    + "  ·  " + Stringify.Distance(massVolume.RadiusMetres));
-                ImGui.PopStyleColor();
-            }
-
-            DoomAsteroidDisplay.Display(_system, _entity, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
-
-            DisplayColonyManagementLinks();
-
-            if (isGeoSurveyed && _entity.GetView<MineralDepositsView>() is { } deposits
-                && ImGui.CollapsingHeader("Minerals"))
-            {
-                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
-            }
-
-            DisplaySurveyInfo();
-        }
-
-        private void DisplayColonyContent()
-        {
-            if (_entity!.GetView<ColonyView>() is { } colonyView)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted("Population");
-                ImGui.PopStyleColor();
-                ImGui.SameLine();
-                ImGui.TextUnformatted(Stringify.Quantity(colonyView.Population));
-                DisplayOwnerRow();
-            }
-
-            if (_entity.Relation == OwnerRelation.Owned)
-            {
-                if (_entity.GetView<InfrastructureView>() is { HasInstalledInfrastructure: true } infrastructure)
-                {
-                    bool overCapacity = infrastructure.CapacityAvailable < 0;
-                    string summary = $"{infrastructure.CapacityRequired:N0} / {infrastructure.CapacityProvided:N0}"
-                        + $"  ·  {infrastructure.Efficiency * 100:0}% output";
-                    ImGui.PushStyleColor(ImGuiCol.Text, overCapacity ? Styles.BadColor : Styles.DescriptiveColor);
-                    ImGui.TextUnformatted(summary);
-                    ImGui.PopStyleColor();
-                }
-                else
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    ImGui.TextUnformatted("No infrastructure");
-                    ImGui.PopStyleColor();
-                }
-
-                if (_entity.GetView<ColonyPowerView>() is { } power)
-                    PowerRing.Draw("##colonyPowerRing", power, _accentColor);
-                SalvageDisplay.DisplayOwn(_entity, _uiState);
-            }
-
-            DisplayOrbitInfo();
-            DisplayColonyManagementLinks();
-        }
-
-        private void DisplayGenericContent()
-        {
-            // A debris cloud is no body: its own lines stand in for mass and radius.
-            if (_entity!.HasView<DebrisCloudView>())
-            {
-                DoomAsteroidDisplay.Display(_system, _entity, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? DateTime.UtcNow);
-                DisplayOrbitInfo();
-                return;
-            }
-            if (_entity!.GetView<MassVolumeView>() is { } massVolume)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                ImGui.TextUnformatted(Stringify.Mass(massVolume.MassKg)
-                    + "  ·  " + Stringify.Distance(massVolume.RadiusMetres));
-                ImGui.PopStyleColor();
-            }
-            if (SalvageUi.IsSalvage(_entity))
-                SalvageDisplay.Display(_system, _entity, _uiState);
-
-            DisplayOrbitInfo();
-            DisplayOrders();
-            DisplayColonyManagementLinks();
-
-            if (GeoSurveyUi.ShowMinerals(_entity.GetView<GeoSurveyView>())
-                && _entity.GetView<MineralDepositsView>() is { } deposits
-                && ImGui.CollapsingHeader("Minerals"))
-            {
-                deposits.Display(_entity.Id, _entity.GetView<GeoSurveyView>());
-            }
-
-            DisplaySurveyInfo();
         }
     }
 }

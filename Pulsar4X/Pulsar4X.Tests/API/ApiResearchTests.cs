@@ -58,6 +58,26 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void ProjectResearch_Tree_HoldsLockedTechs_AndWhatEachLevelOpens()
+        {
+            var session = Connect();
+            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            var research = _projector.ProjectResearch(session.FactionId)!;
+
+            // Every tech, held or locked, once.
+            Assert.That(research.Tree.Select(e => e.Id), Is.Unique);
+            Assert.That(research.Tree.Count(e => e.Locked), Is.EqualTo(data.LockedTechs.Keys.Count(id => !data.Techs.ContainsKey(id))));
+            Assert.That(research.Tree.Count(e => !e.Locked), Is.EqualTo(data.Techs.Count));
+
+            // A tech's Opens are its blueprint's unlocks, level by level, named.
+            var source = data.Techs.Values.Concat(data.LockedTechs.Values).First(t => t.Unlocks.Count > 0);
+            var entry = research.Tree.Single(e => e.Id == source.UniqueID);
+            var expected = source.Unlocks.SelectMany(u => u.Value.Select(id => (u.Key, id))).OrderBy(x => x.Key).ThenBy(x => x.id).ToList();
+            Assert.That(entry.Opens.Select(o => (o.Level, o.Id)).OrderBy(x => x.Level).ThenBy(x => x.Id).ToList(), Is.EqualTo(expected));
+            Assert.That(entry.Opens.All(o => o.Name.Length > 0), Is.True, "every opened id has a name, or its id");
+        }
+
+        [Test]
         public void Research_lab_commands_drive_queue_and_funding_and_push_a_refresh()
         {
             var session = Connect();

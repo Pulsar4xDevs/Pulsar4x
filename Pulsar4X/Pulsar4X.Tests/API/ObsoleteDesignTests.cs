@@ -117,6 +117,27 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void The_design_snapshot_lists_ship_designs_with_their_obsolete_flag_and_drops_a_deleted_one()
+        {
+            var session = Connect();
+            var (_, shipId) = MakeDesigns(session);
+
+            var listed = _projector.ProjectComponentDesigns(session.FactionId)!.ShipDesigns.Single(d => d.Id == shipId);
+            Assert.That(listed.Name, Is.EqualTo("Old Hull"));
+            Assert.That(listed.IsObsolete, Is.False);
+            Assert.That(listed.ComponentCount, Is.EqualTo(1));
+
+            var on = _server.SubmitCommand(session, new SetShipDesignObsoleteCommand(session.FactionId, shipId));
+            Assert.That(on.Accepted, Is.True, on.RejectionReason);
+            Assert.That(_projector.ProjectComponentDesigns(session.FactionId)!.ShipDesigns
+                .Single(d => d.Id == shipId).IsObsolete, Is.True);
+
+            var delete = _server.SubmitCommand(session, new DeleteShipDesignCommand(session.FactionId, shipId));
+            Assert.That(delete.Accepted, Is.True, delete.RejectionReason);
+            Assert.That(_projector.ProjectComponentDesigns(session.FactionId)!.ShipDesigns.Any(d => d.Id == shipId), Is.False);
+        }
+
+        [Test]
         public void Unknown_design_ids_are_a_clear_rejection()
         {
             var session = Connect();
