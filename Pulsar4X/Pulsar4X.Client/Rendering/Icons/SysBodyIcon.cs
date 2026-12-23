@@ -83,6 +83,9 @@ namespace Pulsar4X.Client
         /// <summary>The surface air pressure, atm (0 airless).</summary>
         internal double PressureAtm => _pressureAtm;
 
+        /// <summary>The body's surface gravity, m/s^2 (0 with no mass known).</summary>
+        internal double GravityMps2 { get; }
+
         /// <summary>Planetary traffic 1222: the body as drawn now (centre and radius on screen, its axes in the view, spin and axial
         /// tilt included), for drawing things round it in its own frame (<see cref="PlanetFrame"/>).</summary>
         internal PlanetFrame Frame(Camera camera)
@@ -108,6 +111,8 @@ namespace Pulsar4X.Client
             _axialTiltRad = (body?.AxialTiltDegrees ?? 0) * Math.PI / 180;
             _poleAzimuthRad = (body?.PoleAzimuthDeg ?? 0) * Math.PI / 180;
             _pressureAtm = air?.PressureAtm ?? 0;
+            if (entity.GetView<MassVolumeView>() is { RadiusMetres: > 0 } mass)
+                GravityMps2 = UniversalConstants.Science.GravitationalConstant * mass.MassKg / (mass.RadiusMetres * mass.RadiusMetres);
             _rimColour = RimColour(_surface, air);
             _haze = HazeFor(_surface, body, _pressureAtm, Distance.AuToMt(bodyRadiusAU), _rimColour);
             if (surfaceView?.Rings is { } rings && bodyRadiusAU > 0)

@@ -504,6 +504,9 @@ namespace Pulsar4X.Client
                 var ferry = SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport);
                 foreach (var f in _ferries)
                 {
+                    // On its climb or its way down the planetary layer draws it, with its plume and its booster.
+                    if (f.Pose.ShipWeight < 1)
+                        continue;
                     var route = f.Route;
                     if (f.Hold is { } hold)
                     {
@@ -554,8 +557,8 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Stitched shuttle flight 1223: a colony Spaceport's ferries flying for this ship's transfer this frame, from the colony's pad
         /// up to the ship's docking points and back (<see cref="SpaceportFerryFlight"/>), whether or not the ship is drawn; empty with
-        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws them while it is shown
-        /// (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
+        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws those between the gate and
+        /// the dock while it is shown (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
         /// </summary>
         internal IReadOnlyList<SpaceportFerry> Ferries => _ferries;
 
@@ -637,7 +640,7 @@ namespace Pulsar4X.Client
                 if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
                     continue;
                 var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
-                    CargoShuttle.VisitorLaneShare * length, _envelope, length);
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2 };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];
                 if (hold is { } h)

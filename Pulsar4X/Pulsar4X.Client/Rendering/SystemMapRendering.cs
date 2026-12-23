@@ -308,7 +308,7 @@ namespace Pulsar4X.Client.Rendering
                 if (ColonyPin.Site(colony) is not { } site || site.BodyId != bodyId)
                     return null;
                 var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony!.GetView<ColonyLayoutView>());
-                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad);
+                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad) with { GravityMps2 = body.GravityMps2 };
             };
         }
 

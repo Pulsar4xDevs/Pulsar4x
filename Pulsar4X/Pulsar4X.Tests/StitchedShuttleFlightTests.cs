@@ -20,6 +20,9 @@ public class StitchedShuttleFlightTests
 {
     const double R = 6.371e6, L = SpaceportShuttle.LengthM, AltitudeM = 400e3, MetresPerAu = 1.495978707e11;
 
+    // Surface gravities, m/s^2.
+    const double Earth = 9.81, Mars = 3.71, Luna = 1.62;
+
     // ---- the flight itself, in the ship's frame ----
 
     // The planet 400 km below the ship to starboard; a pad on a turned, tilted body somewhere on the ship's side of it.
@@ -27,13 +30,13 @@ public class StitchedShuttleFlightTests
     static readonly HullEnvelope Hull = new(new double[] { -40, -8, 40, -8, 40, 8, -40, 8 }, -6, 6);
     static readonly (double X, double Y, double Z) NearDock = (5, -12, 0), FarDock = (5, 12, 0);
 
-    static FerryRoute Route((double X, double Y, double Z) dock, HullEnvelope? hull = null)
+    static FerryRoute Route((double X, double Y, double Z) dock, HullEnvelope? hull = null, double gravity = Earth)
     {
         var frame = ColonySurfaceFrame.InWorld(30, 40, 1.1, 0.4, 0.2, R);
         var pad = new ColonyPadAnchor(12, -20, 6, ColonyPadSource.SpaceportPad);
         var at = frame.OffsetM(pad);
         return new FerryRoute(Centre, R, (Centre.X + at.X, Centre.Y + at.Y, Centre.Z + at.Z), T(frame.Up), T(frame.North), dock,
-            CargoShuttle.VisitorLaneShare * L, hull, L);
+            CargoShuttle.VisitorLaneShare * L, hull, L) { GravityMps2 = gravity };
     }
 
     static (double X, double Y, double Z) T(Vector3 v) => (v.X, v.Y, v.Z);
@@ -62,7 +65,10 @@ public class StitchedShuttleFlightTests
         {
             var stand = SpaceportFerryFlight.Pose(share * Liftoff, route);
             Assert.That(stand.Stage, Is.EqualTo(FerryStage.OnPad));
-            Assert.That(Dist(stand.At, route.Pad), Is.LessThan(1e-9), "on the pad");
+            var stack = SpaceportShuttle.BoosterLengths * L;
+            var onTop = (route.Pad.X + route.PadUp.X * stack, route.Pad.Y + route.PadUp.Y * stack, route.Pad.Z + route.PadUp.Z * stack);
+            Assert.That(Dist(stand.At, onTop), Is.LessThan(1e-6), "on its booster on the pad");
+            Assert.That(Dist(SpaceportFerryFlight.Pose(share * Liftoff, Route(NearDock, gravity: Luna)).At, route.Pad), Is.LessThan(1e-9), "or on the pad itself");
             Assert.That(Angle(stand.Heading, route.PadUp), Is.LessThan(1e-9), "nose up the pad's normal");
             Assert.That(stand.ShipWeight, Is.EqualTo(0));
         }
@@ -93,7 +99,7 @@ public class StitchedShuttleFlightTests
             Assert.That(altitude, Is.GreaterThan(lastHeight), $"always climbing at {phase}");
             lastHeight = altitude;
             double tilt = Angle(pose.Heading, route.PadUp);
-            if (phase < Liftoff + hop * SpaceportFerryFlight.VerticalShare)
+            if (phase < Liftoff + hop * SpaceportFerryFlight.VerticalShare(route))
             {
                 double across = Math.Sqrt(Math.Max(0, Dot(off, off) - height * height));
                 Assert.That(across, Is.LessThan(0.5), $"straight up the normal at {phase}");
@@ -105,12 +111,143 @@ public class StitchedShuttleFlightTests
         Assert.That(lastTilt, Is.GreaterThan(0.3), "pitched well over half way up");
     }
 
+    // The ferry at share s of its climb.
+    static FerryPose Climb(double s, in FerryRoute route) => SpaceportFerryFlight.Pose(Liftoff + Arrive * SpaceportFerryFlight.HopShare * s, route);
+
+    // How far a pose's nose leans from straight up where it is.
+    static double Lean(in FerryPose pose, in FerryRoute route)
+    {
+        double r = Dist(pose.At, route.Centre);
+        return Angle(pose.Heading, ((pose.At.X - route.Centre.X) / r, (pose.At.Y - route.Centre.Y) / r, (pose.At.Z - route.Centre.Z) / r));
+    }
+
+    [Test]
+    public void TheClimb_IsAGravityTurn_NoseAlongItsVelocity_LeaningOverMoreAndMore([Values(Earth, Mars, Luna, 0.01)] double gravity)
+    {
+        var route = Route(NearDock, gravity: gravity);
+        double last = 0;
+        for (int i = 1; i < 2000; i++)
+        {
+            double s = i / 2000.0;
+            var pose = Climb(s, route);
+            var before = Climb(s - 1e-5, route).At;
+            var after = Climb(s + 1e-5, route).At;
+            double n = Dist(before, after);
+            Assert.That(Angle(pose.Heading, ((after.X - before.X) / n, (after.Y - before.Y) / n, (after.Z - before.Z) / n)), Is.LessThan(0.01),
+                $"nose along its velocity at {s}");
+            if (s > 0.65)
+                continue;
+            double lean = Lean(pose, route);
+            Assert.That(lean, Is.GreaterThanOrEqualTo(last - 1e-4), $"never standing up again at {s}");
+            Assert.That(lean - last, Is.LessThan(0.02), $"no kink at {s}");
+            last = lean;
+        }
+        Assert.That(last * 180 / Math.PI, Is.GreaterThan(70), "mostly along the ground by the end of the burn");
+        // The speed along the ground is gathered late: far more of it after the booster is gone than under it.
+        double Along(double s) => Math.Acos(Math.Clamp(Dot(Out(Climb(s, route).At, route), route.PadUp), -1, 1));
+        Assert.That(Along(0.6) - Along(0.5), Is.GreaterThan(4 * (Along(0.3) - Along(0.2))));
+    }
+
+    static (double X, double Y, double Z) Out((double X, double Y, double Z) at, in FerryRoute route)
+    {
+        double r = Dist(at, route.Centre);
+        return ((at.X - route.Centre.X) / r, (at.Y - route.Centre.Y) / r, (at.Z - route.Centre.Z) / r);
+    }
+
+    [Test]
+    public void FromALighterBody_ItTurnsOverLater_AndGoesUpInOneStage()
+    {
+        var earth = Route(NearDock, gravity: Earth);
+        var luna = Route(NearDock, gravity: Luna);
+        Assert.That(SpaceportFerryFlight.VerticalShare(luna), Is.GreaterThan(1.5 * SpaceportFerryFlight.VerticalShare(earth)));
+        foreach (double s in new[] { 0.12, 0.2, 0.3 })
+            Assert.That(Lean(Climb(s, luna), luna), Is.LessThan(Lean(Climb(s, earth), earth)), $"steeper at {s}");
+        for (int i = 0; i < 1000; i++)
+        {
+            Assert.That(SpaceportFerryFlight.Pose(i / 1000.0, luna).Booster, Is.Null);
+            Assert.That(SpaceportFerryFlight.Pose(i / 1000.0, Route(NearDock, gravity: Mars)).Booster, Is.Null);
+        }
+        Assert.That(Climb(SpaceportFerryFlight.StageShare + 0.5 * SpaceportFerryFlight.StageGapShare, luna).Thrust, Is.EqualTo(1), "one long burn");
+    }
+
+    [Test]
+    public void TheBooster_IsDroppedOnce_KeepsItsSpeed_AndFallsBackToTheGround()
+    {
+        var route = Route(NearDock);
+        const double stage = SpaceportFerryFlight.StageShare;
+        var under = Climb(stage - 1e-9, route);
+        var off = Climb(stage + 1e-9, route);
+        Assert.That(under.Booster!.Value.Attached, Is.True);
+        Assert.That(off.Booster!.Value.Attached, Is.False);
+        Assert.That(Dist(under.Booster.Value.At, off.Booster.Value.At), Is.LessThan(0.1), "let go where it was");
+        Assert.That(Angle(under.Booster.Value.Heading, off.Booster.Value.Heading), Is.LessThan(2e-3));
+        Assert.That(Dist(under.At, off.At), Is.LessThan(0.1), "the ferry flies on without a jump");
+        Assert.That(Dist(under.At, under.Booster.Value.At), Is.EqualTo(SpaceportFerryFlight.BoosterOffset * L).Within(1e-3), "right behind the ferry's tail");
+
+        // Its speed at the drop: the climb's.
+        const double step = 1e-6;
+        var going = Climb(stage + step, route).Booster!.Value.At;
+        var gone = Climb(stage - step, route).Booster!.Value.At;
+        double ahead = Dist(going, off.Booster.Value.At), behind = Dist(off.Booster.Value.At, gone);
+        Assert.That(ahead, Is.EqualTo(behind).Within(0.02 * behind));
+        double Apart(double u)
+        {
+            var pose = Climb(stage + u, route);
+            return Dist(pose.At, pose.Booster!.Value.At) / L;
+        }
+        Assert.That(Apart(0.01), Is.InRange(3, 8), "half a minute on it is still in a follow camera's view");
+        Assert.That(Apart(0.1) * L, Is.GreaterThan(1e4), "and later far behind");
+
+        // The plumes: the booster's dies, the ferry's lights after a gap.
+        Assert.That(off.Booster.Value.Thrust, Is.EqualTo(1).Within(1e-6));
+        Assert.That(off.Thrust, Is.EqualTo(0), "coasting clear");
+        Assert.That(Climb(stage + 3 * SpaceportFerryFlight.StageGapShare, route).Thrust, Is.EqualTo(1).Within(1e-9), "its own engines lit");
+        Assert.That(Climb(stage + SpaceportFerryFlight.BoosterBurnoutShare, route).Booster!.Value.Thrust, Is.EqualTo(0).Within(1e-9));
+
+        double lastGap = 0, lastAlpha = 1, top = 0, height = 0;
+        bool falling = false;
+        for (int i = 1; i < 1000; i++)
+        {
+            var pose = Climb(stage + SpaceportFerryFlight.BoosterFallShare * i / 1000, route);
+            var b = pose.Booster!.Value;
+            double gap = Dist(b.At, pose.At), h = Dist(b.At, route.Centre) - R;
+            Assert.That(gap, Is.GreaterThan(lastGap), "left behind");
+            Assert.That(b.Alpha, Is.LessThanOrEqualTo(lastAlpha));
+            Assert.That(h, Is.GreaterThan(-100), "not into the ground");
+            if (falling)
+                Assert.That(h, Is.LessThan(height), "once it falls it falls");
+            falling |= i > 1 && h < height;
+            (lastGap, lastAlpha, height) = (gap, b.Alpha, h);
+            top = Math.Max(top, h);
+        }
+        Assert.That(height, Is.LessThan(0.02 * top), "down at the ground");
+        Assert.That(lastAlpha, Is.LessThan(1e-3), "and faded out");
+        Assert.That(Climb(stage + SpaceportFerryFlight.BoosterFallShare + 1e-9, route).Booster, Is.Null);
+        for (int i = 0; i <= 100; i++)
+            Assert.That(SpaceportFerryFlight.Pose(Arrive + (1 - Arrive) * i / 100.001, route).Booster, Is.Null, "it comes back alone");
+    }
+
+    [Test]
+    public void TheDroppedBooster_IsDrawnBesideTheFollowedFerry()
+    {
+        double Phase(double s) => Liftoff + (GateIn - Liftoff) * s;
+        var map = new Map(AtPhase(Phase(SpaceportFerryFlight.StageShare - 0.002)));
+        map.PinToShip();
+        map.Settle();
+        Assert.That(map.Traffic.BoostersDropped, Is.EqualTo(0), "still under the ferry");
+        map = new Map(AtPhase(Phase(SpaceportFerryFlight.StageShare + 0.001)));
+        map.PinToShip();
+        map.Settle();
+        Assert.That(map.Ferry(0).Pose.Booster, Is.Not.Null);
+        Assert.That(map.Traffic.BoostersDropped, Is.EqualTo(1));
+    }
+
     // Every stage meets the next without a jump in place or attitude, over or under the hull, with the dock near or far.
     [TestCase(false)]
     [TestCase(true)]
     public void TheWholeRoundTrip_IsOneContinuousFlight(bool farSide)
     {
-        var route = Route(farSide ? FarDock : NearDock, Hull);
+        var route = Route(farSide ? FarDock : NearDock, Hull, farSide ? Luna : Earth);
         foreach (double b in new[] { Liftoff, GateIn, Arrive, Leave, GateOut, Touchdown })
         {
             var before = SpaceportFerryFlight.Pose(b - 1e-9, route);
@@ -256,7 +393,7 @@ public class StitchedShuttleFlightTests
             MoveShip();
             var view = new CargoShuttleView(ColonyId, PlanetId, R, null, 1e6, 10, 0, 0);
             Ship = new ShipIcon(ShipPosition, null, (200, 200, 200), null, shuttles: view, shuttlePartner: new StaticPosition(PlanetAt),
-                clock: () => Now, ferryGround: () => FerryGround.Of(Body.WorldPosition_m, Body.SurfaceInWorld(Lat, Lon), Pad));
+                clock: () => Now, ferryGround: () => FerryGround.Of(Body.WorldPosition_m, Body.SurfaceInWorld(Lat, Lon), Pad) with { GravityMps2 = Body.GravityMps2 });
             _ships[ShipId] = Ship;
             _bodies[PlanetId] = Body;
         }
@@ -370,10 +507,12 @@ public class StitchedShuttleFlightTests
         Assert.That(vehicle.Shown, Is.True, "drawn at building scale");
         Assert.That(map.Traffic.LastDrawn, Is.GreaterThanOrEqualTo(1));
 
-        // The camera is on the pad as the patch draws it; the ferry's vehicle puts it right there, in the middle of the screen.
+        // The camera is on the pad as the patch draws it; the ferry stands right there, in the middle of the screen, on its booster.
         Assert.That((map.ShipPosition.At + vehicle.OffsetM - ferry.AtM).Length(), Is.LessThan(1 / ppm), "the vehicle is where the ferry is");
+        var up = map.Ship.FerryToWorld(ferry.Route.PadUp) - map.Ship.FerryToWorld((0, 0, 0));
         var (screen, _, _) = PlanetaryTrafficLayer.FerryOnScreen(map.Camera, map.Body.Frame(map.Camera), new Vector3(PlanetAt.X, PlanetAt.Y, 0), R,
-            ferry.AtM, 0, map.ShipPosition.At, default, 0);
+            ferry.AtM - up * (SpaceportShuttle.BoosterLengths * L),
+            0, map.ShipPosition.At, default, 0);
         Assert.That(screen.X, Is.EqualTo(640).Within(0.5));
         Assert.That(screen.Y, Is.EqualTo(360).Within(0.5));
     }

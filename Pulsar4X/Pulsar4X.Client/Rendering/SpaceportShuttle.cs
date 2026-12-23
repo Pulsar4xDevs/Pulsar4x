@@ -1,3 +1,4 @@
+using System;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
@@ -50,6 +51,50 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far the ferry's flat belly lies below its middle, in its lengths (the body's bottom in <see cref="Model"/>):
         /// where its refuelling hose leaves it (<see cref="RefuelHose.PortOf"/>).</summary>
         public const double BellyShare = 0.08;
+
+        /// <summary>The booster's length, in ferry lengths.</summary>
+        public const double BoosterLengths = 1.5;
+
+        /// <summary>
+        /// The first stage a ferry is launched on from a heavy planet (<see cref="SpaceportFerryFlight.HasBooster"/>), scaled as the ferry's
+        /// <see cref="Model"/> is (<see cref="BoosterLengths"/> long), nose along +X, middle at the origin: an off-white tank with a charcoal
+        /// open top and skirt, a blue band, four fins and three engine bells.
+        /// </summary>
+        public static readonly Mesh3D Booster = BuildBooster();
+
+        static Mesh3D BuildBooster()
+        {
+            var b = new ModelMeshBuilder();
+            const double half = BoosterLengths / 2, radius = 0.15;
+            void Ring(double from, double to, double r0, double r1, byte part)
+                => b.RevolveAlong(from, 0, 0, 1, 0, 0, new[] { 0, to - from }, new[] { r0, r1 }, part);
+            Ring(-half + 0.08, -half + 0.22, radius * 1.1, radius, HeatShield);
+            Ring(-half + 0.22, 0.42, radius, radius, Hull);
+            Ring(0.42, 0.5, radius, radius, Stripe);
+            Ring(0.5, 0.62, radius, radius, Hull);
+            Ring(0.62, half - 0.04, radius, 0.11, HeatShield);
+            for (int k = 0; k < 3; k++)
+            {
+                double a = 2 * Math.PI * k / 3;
+                b.RevolveAlong(-half + 0.08, 0.07 * Math.Cos(a), 0.07 * Math.Sin(a), -1, 0, 0, new[] { 0, 0.08 }, new[] { 0.03, 0.055 }, HeatShield);
+            }
+            // Fins: out from the skirt, a thin slab each, swept.
+            for (int k = 0; k < 4; k++)
+            {
+                double a = Math.PI / 4 + Math.PI / 2 * k, c = Math.Cos(a), s = Math.Sin(a);
+                var xs = new[] { -half + 0.04, -half + 0.4 };
+                var ys = new double[2][];
+                var zs = new double[2][];
+                for (int j = 0; j < 2; j++)
+                {
+                    double inner = radius * 0.9, outer = j == 0 ? 0.32 : 0.17, t = 0.012;
+                    ys[j] = new[] { inner * c - t * s, outer * c - t * s, outer * c + t * s, inner * c + t * s };
+                    zs[j] = new[] { inner * s + t * c, outer * s + t * c, outer * s - t * c, inner * s - t * c };
+                }
+                b.Loft(xs, ys, zs, (_, _) => Stripe, Stripe);
+            }
+            return b.ToMesh();
+        }
 
         /// <summary>The model drawn for <paramref name="variant"/>.</summary>
         public static Mesh3D ModelFor(ShuttleVariant variant) => variant == ShuttleVariant.Spaceport ? Model : CargoShuttle.Model;

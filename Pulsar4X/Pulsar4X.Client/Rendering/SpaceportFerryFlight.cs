@@ -9,7 +9,7 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>Standing on the colony's pad, nose up, its engines lighting.</summary>
         OnPad,
-        /// <summary>Climbing from the pad to the gate below the ship: straight up, then over toward the ship.</summary>
+        /// <summary>Climbing from the pad to the gate below the ship: straight up, then a gravity turn over toward the ship.</summary>
         Ascent,
         /// <summary>From the gate in to the ship's docking point (over the hull when it is in the way).</summary>
         Approach,
@@ -31,7 +31,19 @@ namespace Pulsar4X.Client.Rendering
     /// placed against on a perspective screen) and its height above the ground (<see cref="AltitudeM"/>).
     /// </summary>
     public readonly record struct FerryPose((double X, double Y, double Z) At, (double X, double Y, double Z) Heading,
-        (double X, double Y, double Z) Up, FerryStage Stage, double Thrust, double Alpha, double ShipWeight, double AltitudeM);
+        (double X, double Y, double Z) Up, FerryStage Stage, double Thrust, double Alpha, double ShipWeight, double AltitudeM)
+    {
+        /// <summary>The first stage under the ferry, or falling away from it; null with none (a single stage, or burnt up).</summary>
+        public FerryBooster? Booster { get; init; }
+    }
+
+    /// <summary>
+    /// A ferry's first-stage booster (<see cref="SpaceportFerryFlight.HasBooster"/>), in its route's frame: its middle, its nose and
+    /// its top (unit), its engines' <paramref name="Thrust"/> (0..1; while <paramref name="Attached"/> they are the stack's), how
+    /// solidly it is drawn, and which end's drawing it is placed against (as <see cref="FerryPose.ShipWeight"/>).
+    /// </summary>
+    public readonly record struct FerryBooster((double X, double Y, double Z) At, (double X, double Y, double Z) Heading,
+        (double X, double Y, double Z) Up, bool Attached, double Thrust, double Alpha, double ShipWeight);
 
     /// <summary>
     /// The two ends of one Spaceport ferry's flight, all in one frame (the ship's: metres from its middle, +X its nose, +Y port, +Z out
@@ -42,7 +54,12 @@ namespace Pulsar4X.Client.Rendering
     /// </summary>
     public readonly record struct FerryRoute((double X, double Y, double Z) Centre, double RadiusM, (double X, double Y, double Z) Pad,
         (double X, double Y, double Z) PadUp, (double X, double Y, double Z) PadNorth, (double X, double Y, double Z) Dock, double LaneM,
-        HullEnvelope? Hull, double LengthM);
+        HullEnvelope? Hull, double LengthM)
+    {
+        /// <summary>The planet's surface gravity, m/s^2: how the climb turns over and whether it takes a booster
+        /// (<see cref="SpaceportFerryFlight.HasBooster"/>).</summary>
+        public double GravityMps2 { get; init; }
+    }
 
     /// <summary>
     /// One Spaceport ferry a ship flies this frame (<see cref="ShipIcon.Ferries"/>): its number (the same from pad to ship and back:
@@ -61,6 +78,9 @@ namespace Pulsar4X.Client.Rendering
     /// </summary>
     public readonly record struct FerryGround(Vector3 CentreM, double RadiusM, Vector3 PadM, Vector3 Up, Vector3 North)
     {
+        /// <summary>The body's surface gravity, m/s^2 (<see cref="SysBodyIcon.GravityMps2"/>).</summary>
+        public double GravityMps2 { get; init; }
+
         /// <summary>The pad <paramref name="pad"/> of a site whose world ground frame is <paramref name="frame"/> on a body centred at
         /// <paramref name="bodyCentreM"/>.</summary>
         public static FerryGround Of(Vector3 bodyCentreM, in ColonySurfaceFrame frame, ColonyPadAnchor pad)
@@ -84,11 +104,18 @@ namespace Pulsar4X.Client.Rendering
     /// the last <see cref="PadShare"/> landed on the pad, fading out.
     /// </para>
     /// <para>
-    /// The climb (<see cref="Hop"/>) is round the planet's centre: straight up off the pad along its normal
-    /// (<see cref="VerticalShare"/>), then pitching gently over the ground toward the ship, the height rising steadily, and the last
-    /// <see cref="RadialShare"/> straight out from the planet into the gate, at the speed the approach starts with. The descent flies
-    /// the same path the other way, nose first, flips tail first between <see cref="FlipStartShare"/> and <see cref="FlipEndShare"/> of
-    /// the way down and lands on its landing burn, nose up along the pad's normal.
+    /// The climb (<see cref="Hop"/>) is a gravity turn round the planet's centre: straight up off the pad along its normal
+    /// (<see cref="VerticalShare"/>), a smooth kick over toward the ship, then mostly along the ground, gathering speed, the nose along
+    /// its velocity; the last <see cref="RadialShare"/> is straight out from the planet into the gate, at the speed the approach starts
+    /// with. The descent flies the same path the other way, nose first, flips tail first between <see cref="FlipStartShare"/> and
+    /// <see cref="FlipEndShare"/> of the way down and lands on its landing burn, nose up along the pad's normal.
+    /// </para>
+    /// <para>
+    /// No design says how a ferry is staged, so the planet does: from one with <see cref="BoosterGravityMps2"/> or more (Earth, Venus)
+    /// it stands on a booster (<see cref="FerryBooster"/>), dropped at <see cref="StageShare"/> of the climb. The booster keeps the
+    /// speed it had and falls back to the ground, its plume dying, while the ferry lights its own engines after
+    /// <see cref="StageGapShare"/>. From a lighter body (Mars, Luna, an asteroid) the ferry goes up in one stage, and rises further
+    /// and more steeply before it turns over, having little weight to hold up. It always comes back alone.
     /// </para>
     /// </summary>
     public static class SpaceportFerryFlight
@@ -105,8 +132,39 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>How far the gate is from the docking point, in ferry lengths (less when the ship is that low).</summary>
         public const double GateLengths = 40;
 
-        /// <summary>Share of the climb flown straight up along the pad's normal.</summary>
-        public const double VerticalShare = 0.12;
+        /// <summary>Surface gravity from which a ferry is launched on a booster, m/s^2: between Mars (3.7) and Venus (8.9).</summary>
+        public const double BoosterGravityMps2 = 5;
+
+        /// <summary>Share of the climb at which the booster is dropped.</summary>
+        public const double StageShare = 0.3;
+
+        /// <summary>Share of the climb between dropping the booster and the ferry's own engines lighting.</summary>
+        public const double StageGapShare = 0.012;
+
+        /// <summary>Share of the climb the dropped booster takes to fall to the ground (faded out by then).</summary>
+        public const double BoosterFallShare = 0.35;
+
+        /// <summary>Share of the climb over which the dropped booster's plume dies.</summary>
+        public const double BoosterBurnoutShare = 0.03;
+
+        /// <summary>Share of the climb over which the dropped booster goes from drifting back beside the ferry (so the parting is seen by a
+        /// camera on the ferry) to falling on its own.</summary>
+        public const double BoosterPartShare = 0.2;
+
+        /// <summary>How fast the dropped booster drifts back from the ferry at first, ferry lengths per whole climb.</summary>
+        public const double BoosterDrift = 300;
+
+        /// <summary>From the ferry's middle back to its booster's, in ferry lengths.</summary>
+        public const double BoosterOffset = 0.5 + SpaceportShuttle.BoosterLengths / 2;
+
+        /// <summary>True when a ferry is launched on a booster from a planet of this surface gravity.</summary>
+        public static bool HasBooster(double gravityMps2) => gravityMps2 >= BoosterGravityMps2;
+
+        // 0 for a body with next to no weight, 1 from Venus' or Earth's.
+        static double Heavy(in FerryRoute route) => CargoShuttle.Smooth((route.GravityMps2 - 1) / 7);
+
+        /// <summary>Share of the climb flown straight up along the pad's normal: longer the lighter the body.</summary>
+        public static double VerticalShare(in FerryRoute route) => 0.16 - 0.08 * Heavy(route);
 
         /// <summary>Share of the climb, at its end, flown straight out from the planet into the gate.</summary>
         public const double RadialShare = 0.12;
@@ -122,6 +180,12 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>Share of the way down by which it is tail first, its landing burn lit.</summary>
         public const double FlipEndShare = 0.6;
+
+        // The climb starts with the ferry on top of its booster, when it has one.
+        static FerryRoute Launch(in FerryRoute route)
+            => HasBooster(route.GravityMps2)
+                ? route with { Pad = CargoShuttle.Add3(route.Pad, CargoShuttle.Scale(route.PadUp, SpaceportShuttle.BoosterLengths * route.LengthM)) }
+                : route;
 
         static double Arrive => CargoShuttle.VisitorArriveShare;
 
@@ -176,21 +240,24 @@ namespace Pulsar4X.Client.Rendering
             if (phase < Arrive)
             {
                 double c = phase / Arrive;
+                var launch = Launch(route);
                 if (c < PadShare)
                 {
                     // Standing on the pad: fading in over its first third there, then its engines lighting.
                     double u = c / PadShare;
                     double alpha = CargoShuttle.Smooth(u / 0.3);
                     double thrust = CargoShuttle.Smooth((u - 0.3) / 0.7);
-                    return Make(route.Pad, route.PadUp, FerryStage.OnPad, thrust, alpha, 0, route);
+                    return WithBooster(Make(launch.Pad, route.PadUp, FerryStage.OnPad, thrust, alpha, 0, route), 0, gateIn, launch);
                 }
                 if (c < PadShare + HopShare)
                 {
                     double s = (c - PadShare) / HopShare;
-                    var at = Hop(s, gateIn, route);
-                    var heading = s < VerticalShare ? route.PadUp : HopDirection(s, gateIn, route);
+                    var at = Hop(s, gateIn, launch);
+                    var heading = s < VerticalShare(route) ? route.PadUp : HopDirection(s, gateIn, launch);
                     double thrust = 1 - CargoShuttle.Smooth((s - CutoffShare) / CutoffFadeShare);
-                    return Make(at, heading, FerryStage.Ascent, thrust, 1, CargoShuttle.Smooth(s), route);
+                    if (s >= StageShare && HasBooster(route.GravityMps2))
+                        thrust *= CargoShuttle.Smooth((s - StageShare - StageGapShare) / StageGapShare);
+                    return WithBooster(Make(at, heading, FerryStage.Ascent, thrust, 1, CargoShuttle.Smooth(s), route), s, gateIn, launch);
                 }
                 double t = (c - PadShare - HopShare) / ApproachShare;
                 var (legAt, tangent, routed) = CargoShuttle.Leg(gateIn, dockIn, 1 - (1 - t) * (1 - t), route.Hull, true, length);
@@ -213,7 +280,7 @@ namespace Pulsar4X.Client.Rendering
                 // The way down: the climb's path backwards (s from the gate's 1 to the pad's 0).
                 double q = (d - ApproachShare) / HopShare, s = 1 - q;
                 var at = Hop(s, gateOut, route);
-                var travel = s < VerticalShare ? Neg(route.PadUp) : Neg(HopDirection(s, gateOut, route));
+                var travel = s < VerticalShare(route) ? Neg(route.PadUp) : Neg(HopDirection(s, gateOut, route));
                 var heading = travel;
                 if (q >= FlipEndShare)
                     heading = Neg(travel);
@@ -237,37 +304,99 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
+        // The ferry's pose with its booster at s of the climb: under it up to StageShare, then falling from where and as fast as it was.
+        static FerryPose WithBooster(in FerryPose pose, double s, (double X, double Y, double Z) gate, in FerryRoute launch)
+        {
+            if (!HasBooster(launch.GravityMps2) || s >= StageShare + BoosterFallShare)
+                return pose;
+            double behind = -BoosterOffset * launch.LengthM;
+            if (s < StageShare)
+                return pose with
+                {
+                    Booster = new FerryBooster(CargoShuttle.Add3(pose.At, CargoShuttle.Scale(pose.Heading, behind)), pose.Heading, pose.Up,
+                        true, pose.Thrust, pose.Alpha, pose.ShipWeight),
+                };
+            const double step = 1e-4;
+            var plane = PlaneOf(gate, launch);
+            var (radius, turn) = Climb(StageShare, plane, gate, launch);
+            var (radius0, turn0) = Climb(StageShare - step, plane, gate, launch);
+            double rising = (radius - radius0) / step, turning = (turn - turn0) / step;
+            // The pull that brings it down to the pad's height in BoosterFallShare, whatever height it was dropped at.
+            const double fallS = BoosterFallShare;
+            double pull = 2 * (radius - plane.R0 + rising * fallS) / (fallS * fallS);
+            double u = s - StageShare;
+            var from = plane.At(radius + rising * u - 0.5 * pull * u * u, turn + turning * u, launch.Centre);
+            double part = Math.Min(1, u / BoosterPartShare);
+            var beside = CargoShuttle.Sub(pose.At, CargoShuttle.Scale(pose.Heading, BoosterDrift * u * launch.LengthM));
+            from = CargoShuttle.Lerp(beside, from, part * part * part * (part * (6 * part - 15) + 10));
+            var dropped = HopDirection(StageShare, gate, launch);
+            var outward = Unit(CargoShuttle.Sub(from, launch.Centre));
+            double fallen = u / fallS;
+            // Tipping back upright as it falls: tail first.
+            var heading = CargoShuttle.Unit(CargoShuttle.Lerp(dropped, outward, CargoShuttle.Smooth(fallen)), outward);
+            return pose with
+            {
+                Booster = new FerryBooster(CargoShuttle.Add3(from, CargoShuttle.Scale(dropped, behind)), heading, UpFor(heading, launch.PadNorth),
+                    false, 1 - CargoShuttle.Smooth(u / BoosterBurnoutShare), 1 - CargoShuttle.Smooth((fallen - 0.75) / 0.25),
+                    CargoShuttle.Smooth(StageShare) * (1 - fallen)),
+            };
+        }
+
+        // The plane the climb is flown in, round the planet's centre: out through the pad (Out, unit, R0 metres), across from there toward
+        // the gate (Across, unit), the gate's distance (R1) and how far round it is (Angle).
+        readonly record struct ClimbPlane((double X, double Y, double Z) Out, (double X, double Y, double Z) Across, double R0, double R1, double Angle)
+        {
+            public (double X, double Y, double Z) At(double radius, double turn, (double X, double Y, double Z) centre)
+                => CargoShuttle.Add3(centre, CargoShuttle.Add3(CargoShuttle.Scale(Out, radius * Math.Cos(turn)), CargoShuttle.Scale(Across, radius * Math.Sin(turn))));
+        }
+
+        static ClimbPlane PlaneOf((double X, double Y, double Z) gate, in FerryRoute route)
+        {
+            var from = CargoShuttle.Sub(route.Pad, route.Centre);
+            var to = CargoShuttle.Sub(gate, route.Centre);
+            double r0 = CargoShuttle.Length(from), r1 = CargoShuttle.Length(to);
+            var a = Unit(from);
+            var b = Unit(to);
+            double cos = Math.Clamp(Dot(a, b), -1, 1);
+            var across = CargoShuttle.Sub(b, CargoShuttle.Scale(a, cos));
+            if (CargoShuttle.Length(across) < 1e-9)
+                across = CargoShuttle.Sub(route.PadNorth, CargoShuttle.Scale(a, Dot(route.PadNorth, a)));
+            return new ClimbPlane(a, CargoShuttle.Unit(across, Square(a)), r0, r1, Math.Acos(cos));
+        }
+
         /// <summary>
-        /// The climb's place at <paramref name="s"/> (0 on the pad, 1 at <paramref name="gate"/>) round the planet's centre: straight up
-        /// for <see cref="VerticalShare"/>, then over the ground by a smootherstep of the angle, done <see cref="RadialShare"/> before the
-        /// end; the height a cubic from rest on the pad to the gate's, rising at the end as fast as the approach starts
-        /// (<see cref="ApproachShare"/>: its first metres at twice the gate's distance over its time).
+        /// The climb's place at <paramref name="s"/> (0 on the pad, 1 at <paramref name="gate"/>) round the planet's centre
+        /// (<see cref="Climb"/>).
         /// </summary>
         public static (double X, double Y, double Z) Hop(double s, (double X, double Y, double Z) gate, in FerryRoute route)
         {
             s = Math.Clamp(s, 0, 1);
-            var from = CargoShuttle.Sub(route.Pad, route.Centre);
-            var to = CargoShuttle.Sub(gate, route.Centre);
-            double r0 = CargoShuttle.Length(from), r1 = CargoShuttle.Length(to);
-            if (!(r0 > 0) || !(r1 > 0))
+            var plane = PlaneOf(gate, route);
+            if (!(plane.R0 > 0) || !(plane.R1 > 0))
                 return CargoShuttle.Lerp(route.Pad, gate, s);
-            var a = CargoShuttle.Scale(from, 1 / r0);
-            var b = CargoShuttle.Scale(to, 1 / r1);
-            double cos = Math.Clamp(Dot(a, b), -1, 1), angle = Math.Acos(cos);
-            var across = CargoShuttle.Sub(b, CargoShuttle.Scale(a, cos));
-            if (CargoShuttle.Length(across) < 1e-9)
-                across = CargoShuttle.Sub(route.PadNorth, CargoShuttle.Scale(a, Dot(route.PadNorth, a)));
-            across = CargoShuttle.Unit(across, Square(a));
-            // A smootherstep, so it pitches over gently off the vertical and comes round gently into the radial.
-            double w = Math.Clamp((s - VerticalShare) / (1 - VerticalShare - RadialShare), 0, 1);
-            double turn = angle * w * w * w * (w * (6 * w - 15) + 10);
-            double height = r1 - r0;
-            // The slope of the height at the gate (per s) that matches the approach's first speed (per leg share).
+            var (radius, turn) = Climb(s, plane, gate, route);
+            return plane.At(radius, turn, route.Centre);
+        }
+
+        // How far from the planet's centre and how far round it from the pad the climb is at s. The height is a cubic from rest on the pad
+        // to the gate's, rising at the end as fast as the approach starts (ApproachShare: its first metres at twice the gate's distance over
+        // its time). The way round starts after VerticalShare and is done RadialShare before the end, in two parts: the kick, about as far
+        // as the climb is high (so it leans over at the same pace however far the ship is), and the run, the rest, which gathers speed late.
+        static (double Radius, double Turn) Climb(double s, in ClimbPlane plane, (double X, double Y, double Z) gate, in FerryRoute route)
+        {
+            double height = plane.R1 - plane.R0;
             double gateM = CargoShuttle.Length(CargoShuttle.Sub(gate, route.Dock));
             double m = height > 1e-6 ? Math.Clamp(2 * gateM / ApproachShare * HopShare / height, 0, 3) : 0;
             double rise = s * s * (3 - 2 * s) + m * (s * s * s - s * s);
-            var dir = CargoShuttle.Add3(CargoShuttle.Scale(a, Math.Cos(turn)), CargoShuttle.Scale(across, Math.Sin(turn)));
-            return CargoShuttle.Add3(route.Centre, CargoShuttle.Scale(dir, r0 + height * rise));
+
+            double vertical = VerticalShare(route);
+            double w = Math.Clamp((s - vertical) / (1 - vertical - RadialShare), 0, 1);
+            double kick = w * w * w * (w * (6 * w - 15) + 10);
+            double run = w * w * w * w * w * w * (84 + w * (-216 + w * (189 - 56 * w)));
+            double range = plane.Angle * plane.R0;
+            double kickM = (0.8 + 0.7 * Heavy(route)) * Math.Max(0, height);
+            double kickShare = kickM + range > 0 ? kickM / (kickM + range) : 0;
+            return (plane.R0 + height * rise, plane.Angle * (kickShare * kick + (1 - kickShare) * run));
         }
 
         // The climb's direction of travel at s (toward the gate), from either side of it.
