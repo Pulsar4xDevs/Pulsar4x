@@ -57,13 +57,17 @@
           "Value": "K"
         },
         {
-          "Weight": 76.45,
+          "Weight": 53.87,
           "Value": "M"
         },
-        {
-          "Weight": 0.11997,
-          "Value": "M"
-        }
+        { "Weight": 6.0, "Value": "D" },
+        { "Weight": 4.0, "Value": "L" },
+        { "Weight": 8.0, "Value": "T" },
+        { "Weight": 4.0, "Value": "Y" },
+        { "Weight": 0.05, "Value": "W" },
+        { "Weight": 0.1, "Value": "C" },
+        { "Weight": 0.4, "Value": "NS" },
+        { "Weight": 0.15, "Value": "BH" }
       ],
       "StarTypeDistributionForFakeStars": [
         {
@@ -79,26 +83,154 @@
           "Value": "A"
         },
         {
-          "Weight": 15.0,
+          "Weight": 14.0,
           "Value": "F"
         },
         {
-          "Weight": 50.0,
+          "Weight": 46.0,
           "Value": "G"
         },
         {
-          "Weight": 15.0,
+          "Weight": 14.0,
           "Value": "K"
         },
         {
-          "Weight": 10.0,
+          "Weight": 13.7,
           "Value": "M"
         },
+        { "Weight": 3.5, "Value": "D" },
+        { "Weight": 1.5, "Value": "L" },
+        { "Weight": 1.0, "Value": "T" },
+        { "Weight": 0.5, "Value": "Y" },
+        { "Weight": 0.1, "Value": "W" },
+        { "Weight": 0.15, "Value": "C" },
+        { "Weight": 0.4, "Value": "NS" },
+        { "Weight": 0.15, "Value": "BH" }
+      ],
+      "EvolvedStars": [
         {
-          "Weight": 5.0,
-          "Value": "M"
+          "SpectralType": "B",
+          "LuminosityClass": "Ia",
+          "RealChance": 0.005,
+          "FakeChance": 0.05,
+          "Mass_kg": { "Min": 2.98271E+31, "Max": 5.96541E+31 },
+          "Radius_AU": { "Min": 0.0697571, "Max": 0.209271 },
+          "Temperature_C": { "Min": 10727.0, "Max": 24727.0 },
+          "Age_yr": { "Min": 3E+06, "Max": 1.2E+07 },
+          "OrbitalDistance_AU": { "Min": 2.0, "Max": 400.0 },
+          "PlanetGenerationRatio": 0.3
+        },
+        {
+          "SpectralType": "A",
+          "LuminosityClass": "Ia",
+          "RealChance": 0.001,
+          "FakeChance": 0.01,
+          "Mass_kg": { "Min": 1.98847E+31, "Max": 3.97694E+31 },
+          "Radius_AU": { "Min": 0.279028, "Max": 0.930094 },
+          "Temperature_C": { "Min": 7227.0, "Max": 9227.0 },
+          "Age_yr": { "Min": 8E+06, "Max": 2E+07 },
+          "OrbitalDistance_AU": { "Min": 4.0, "Max": 400.0 },
+          "PlanetGenerationRatio": 0.3
+        },
+        {
+          "SpectralType": "F",
+          "LuminosityClass": "IV",
+          "RealChance": 0.02,
+          "FakeChance": 0.04,
+          "Mass_kg": { "Min": 2.38616E+30, "Max": 3.97694E+30 },
+          "Radius_AU": { "Min": 0.00837085, "Max": 0.0139514 },
+          "Temperature_C": { "Min": 5727.0, "Max": 6927.0 },
+          "Age_yr": { "Min": 1E+09, "Max": 4E+09 },
+          "OrbitalDistance_AU": { "Min": 0.2, "Max": 50.0 },
+          "PlanetGenerationRatio": 0.9
+        },
+        {
+          "SpectralType": "G",
+          "LuminosityClass": "III",
+          "RealChance": 0.01,
+          "FakeChance": 0.03,
+          "Mass_kg": { "Min": 2.98271E+30, "Max": 6.95965E+30 },
+          "Radius_AU": { "Min": 0.0232524, "Max": 0.0697571 },
+          "Temperature_C": { "Min": 4627.0, "Max": 5627.0 },
+          "Age_yr": { "Min": 3E+08, "Max": 3E+09 },
+          "OrbitalDistance_AU": { "Min": 0.4, "Max": 50.0 },
+          "PlanetGenerationRatio": 1.0
+        },
+        {
+          "SpectralType": "G",
+          "LuminosityClass": "IV",
+          "RealChance": 0.02,
+          "FakeChance": 0.05,
+          "Mass_kg": { "Min": 1.98847E+30, "Max": 3.57925E+30 },
+          "Radius_AU": { "Min": 0.00837085, "Max": 0.0186019 },
+          "Temperature_C": { "Min": 4827.0, "Max": 5627.0 },
+          "Age_yr": { "Min": 3E+09, "Max": 1E+10 },
+          "OrbitalDistance_AU": { "Min": 0.2, "Max": 50.0 },
+          "PlanetGenerationRatio": 1.8
+        },
+        {
+          "SpectralType": "K",
+          "LuminosityClass": "Ib",
+          "RealChance": 0.0001,
+          "FakeChance": 0.01,
+          "Mass_kg": { "Min": 1.19308E+31, "Max": 2.38616E+31 },
+          "Radius_AU": { "Min": 0.465047, "Max": 1.39514 },
+          "Temperature_C": { "Min": 3427.0, "Max": 4227.0 },
+          "Age_yr": { "Min": 2E+07, "Max": 6E+07 },
+          "OrbitalDistance_AU": { "Min": 4.0, "Max": 200.0 },
+          "PlanetGenerationRatio": 0.4
+        },
+        {
+          "SpectralType": "K",
+          "LuminosityClass": "III",
+          "RealChance": 0.03,
+          "FakeChance": 0.12,
+          "Mass_kg": { "Min": 1.78962E+30, "Max": 4.97118E+30 },
+          "Radius_AU": { "Min": 0.0465047, "Max": 0.186019 },
+          "Temperature_C": { "Min": 3527.0, "Max": 4627.0 },
+          "Age_yr": { "Min": 1E+09, "Max": 1E+10 },
+          "OrbitalDistance_AU": { "Min": 0.6, "Max": 60.0 },
+          "PlanetGenerationRatio": 1.0
+        },
+        {
+          "SpectralType": "K",
+          "LuminosityClass": "IV",
+          "RealChance": 0.01,
+          "FakeChance": 0.04,
+          "Mass_kg": { "Min": 1.78962E+30, "Max": 3.18155E+30 },
+          "Radius_AU": { "Min": 0.0116262, "Max": 0.0232524 },
+          "Temperature_C": { "Min": 4227.0, "Max": 4827.0 },
+          "Age_yr": { "Min": 3E+09, "Max": 1.2E+10 },
+          "OrbitalDistance_AU": { "Min": 0.2, "Max": 50.0 },
+          "PlanetGenerationRatio": 1.8
+        },
+        {
+          "SpectralType": "M",
+          "LuminosityClass": "Ia",
+          "RealChance": 1E-05,
+          "FakeChance": 0.01,
+          "Mass_kg": { "Min": 1.98847E+31, "Max": 4.97118E+31 },
+          "Radius_AU": { "Min": 2.325235, "Max": 4.65047 },
+          "Temperature_C": { "Min": 3027.0, "Max": 3527.0 },
+          "Age_yr": { "Min": 8E+06, "Max": 2.5E+07 },
+          "OrbitalDistance_AU": { "Min": 12.0, "Max": 400.0 },
+          "PlanetGenerationRatio": 0.3
+        },
+        {
+          "SpectralType": "M",
+          "LuminosityClass": "III",
+          "RealChance": 0.001,
+          "FakeChance": 0.08,
+          "Mass_kg": { "Min": 1.59078E+30, "Max": 5.96541E+30 },
+          "Radius_AU": { "Min": 0.186019, "Max": 0.930094 },
+          "Temperature_C": { "Min": 2627.0, "Max": 3427.0 },
+          "Age_yr": { "Min": 1E+09, "Max": 1.2E+10 },
+          "OrbitalDistance_AU": { "Min": 2.5, "Max": 100.0 },
+          "PlanetGenerationRatio": 0.8
         }
       ],
+      "PulsarChance": 0.6,
+      "BlackHoleAccretionChance": 0.1,
       "StarRadiusBySpectralType": {
         "O": {
           "Min": 0.030721407854904716,
@@ -127,7 +259,15 @@
         "M": {
           "Min": 0.00055857105190735851,
           "Max": 0.003258331136126258
-        }
+        },
+        "D": { "Min": 3.72038E-05, "Max": 9.30094E-05 },
+        "C": { "Min": 0.930094, "Max": 2.325235 },
+        "L": { "Min": 0.000372038, "Max": 0.000511552 },
+        "T": { "Min": 0.000372038, "Max": 0.000465047 },
+        "Y": { "Min": 0.000418542, "Max": 0.000511552 },
+        "W": { "Min": 0.0069757, "Max": 0.0139514 },
+        "NS": { "Min": 6.68459E-08, "Max": 1.00269E-07 },
+        "BH": { "Min": 5.92238E-08, "Max": 3.94825E-07 }
       },
       "StarTemperatureBySpectralType": {
         "O": {
@@ -157,7 +297,15 @@
         "M": {
           "Min": 2400.0,
           "Max": 3700.0
-        }
+        },
+        "D": { "Min": 7727.0, "Max": 39727.0 },
+        "C": { "Min": 2127.0, "Max": 3127.0 },
+        "L": { "Min": 1027.0, "Max": 2127.0 },
+        "T": { "Min": 227.0, "Max": 1027.0 },
+        "Y": { "Min": 27.0, "Max": 227.0 },
+        "W": { "Min": 49727.0, "Max": 99727.0 },
+        "NS": { "Min": 599727.0, "Max": 1199727.0 },
+        "BH": { "Min": -273.15, "Max": -273.15 }
       },
       "StarLuminosityBySpectralType": {
         "O": {
@@ -217,7 +365,15 @@
         "M": {
           "Min": 1.59084E+29,
           "Max": 8.948475E+29
-        }
+        },
+        "D": { "Min": 9.94235E+29, "Max": 2.58501E+30 },
+        "C": { "Min": 1.98847E+30, "Max": 7.95388E+30 },
+        "L": { "Min": 1.09366E+29, "Max": 1.49135E+29 },
+        "T": { "Min": 5.96541E+28, "Max": 1.09366E+29 },
+        "Y": { "Min": 2.58501E+28, "Max": 5.96541E+28 },
+        "W": { "Min": 1.98847E+31, "Max": 4.97118E+31 },
+        "NS": { "Min": 2.78386E+30, "Max": 4.17579E+30 },
+        "BH": { "Min": 5.96541E+30, "Max": 3.97694E+31 }
       },
       "StarAgeBySpectralType": {
         "O": {
@@ -247,7 +403,15 @@
         "M": {
           "Min": 0.0,
           "Max": 13200000000.0
-        }
+        },
+        "D": { "Min": 5E+08, "Max": 1.2E+10 },
+        "C": { "Min": 1E+09, "Max": 6E+09 },
+        "L": { "Min": 1E+08, "Max": 1.2E+10 },
+        "T": { "Min": 5E+08, "Max": 1.2E+10 },
+        "Y": { "Min": 1E+09, "Max": 1.3E+10 },
+        "W": { "Min": 2E+06, "Max": 6E+06 },
+        "NS": { "Min": 1E+06, "Max": 1E+10 },
+        "BH": { "Min": 1E+07, "Max": 1.3E+10 }
       },
       "StarSpectralTypePlanetGenerationRatio": {
         "O": 0.6,
@@ -256,7 +420,15 @@
         "F": 0.9,
         "G": 2.1,
         "K": 2.4,
-        "M": 1.8
+        "M": 1.8,
+        "D": 0.35,
+        "C": 0.5,
+        "L": 0.4,
+        "T": 0.3,
+        "Y": 0.2,
+        "W": 0.2,
+        "NS": 0.15,
+        "BH": 0.15
       },
       "SystemBodyMassByType": {
         "GasGiant": {
@@ -354,7 +526,15 @@
         "M": {
           "Min": 0.005,
           "Max": 9.0
-        }
+        },
+        "D": { "Min": 0.005, "Max": 5.0 },
+        "C": { "Min": 5.0, "Max": 100.0 },
+        "L": { "Min": 0.003, "Max": 2.0 },
+        "T": { "Min": 0.002, "Max": 1.0 },
+        "Y": { "Min": 0.002, "Max": 0.6 },
+        "W": { "Min": 2.0, "Max": 200.0 },
+        "NS": { "Min": 0.05, "Max": 5.0 },
+        "BH": { "Min": 0.05, "Max": 10.0 }
       },
       "BodyEccentricityByType": {
         "Asteroid": {

@@ -30,7 +30,7 @@ namespace Pulsar4X.JumpPoints
             var primaryStarInfoDB = gravityRoot.TryGetDataBlob<StarInfoDB>(out var rootInfo)
                 ? rootInfo
                 : anyStar.GetDataBlob<StarInfoDB>();
-            var jpPositionLimits = system.Game.SystemGenSettings.OrbitalDistanceByStarSpectralType[primaryStarInfoDB.SpectralType];
+            var jpPositionLimits = system.Game.SystemGenSettings.RangesFor(primaryStarInfoDB.SpectralType, primaryStarInfoDB.LuminosityClass).OrbitalDistance_AU;
 
             var rng = new Pcg32Random(seed);
             double X = GeneralMath.Lerp(jpPositionLimits, rng.NextDouble());
