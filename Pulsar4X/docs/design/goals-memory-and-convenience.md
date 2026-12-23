@@ -1,6 +1,6 @@
 # Goals: memory and convenience
 
-Status: **design, 2026-12-23. Nothing here is built.** We should settle the [open questions](#open-questions) before phase 4. It extends [agents-and-goals.md](agents-and-goals.md) and the [AI faction goals spec](../plans/ai-faction-goals-proposal.md).
+Status: **design, 2026-12-23. The open questions were settled on 2026-12-24** ([answers](#settled-questions)); phases 1 to 7 are built in order. It extends [agents-and-goals.md](agents-and-goals.md) and the [AI faction goals spec](../plans/ai-faction-goals-proposal.md).
 
 Paths are relative to `Pulsar4X/`. The "today" statements come from reading the code, not from a playtest. All numbers are starting values to tune.
 
@@ -26,6 +26,7 @@ Units and factions share this formula and one small memory class. They keep thei
 | A pick would happen only once. It is stored in `GivenGoal`, so once finished it looks like a finished player order. | same |
 | The pick chooses a type with no target. For a survey ship the first 0.5 weight is `ExploreJP` or `SurveySystem`, which have no planner. `ServeyBodies` would fail with "Not a valid target". | `GoalWeighting.PickAutonomousTask` |
 | The refuel interrupt needs a `RefuelAt` weight of 2.0. The most it reaches at Caution 1 is 0.2 × 3.5 = 0.7. If it did fire, the plan would fail with "low on fuel"; nothing refuels. | `GoalWeighting.ShouldInterruptForRefuel` and the logistics plans |
+| One real refuel stop exists: a `MoveTo` goal that is short of fuel flies to one of our colonies, fills up and then plans the trip, all inside the same goal. Only `MoveTo` uses it, it always fills the tank, and it keeps a flat 15 % of the tank in reserve. | `MoveRefuelStop` |
 | Caution and Greed are multiplied in twice: once in the context, once in `PersonalityMultiplier`. | `GoalWeighting` |
 
 The goldfish loop is already possible in the **standing fleet jobs**. `SurveyStandingPlan` hands a ship the nearest unscanned rock. If that goal fails, the ship is free again, so the next recheck (about 30 minutes) hands it the same rock. `MineStandingPlan` can do the same through `MineAsteroidsPlan.NearestRock`.
@@ -101,7 +102,7 @@ Faction half-lives are long because a bloc thinks only every 120 days.
 
 **Blocking.** At strength 0.5 or more, the target is left out when a unit or planner *chooses* one. A low factor would not be enough: if the bad rock is the only rock, it still wins. The first `Unreachable` blocks for about 15 days. Failing again on each retry settles at about 23 days. That is our backoff, with no retry counter.
 
-**Clearing.** Success at a target removes its blocking entries. A completed `RefuelAt` or `BuyFuel` removes all of that ship's `Unreachable` entries, since a full tank changes the answer.
+**Clearing.** Success at a target removes its blocking entries. Taking on fuel (a completed `RefuelAt` or `BuyFuel`, or a [refuel stop](#refuelling-at-move-boundaries)) removes all of that ship's `Unreachable` entries, since more fuel changes the answer.
 
 **Direct orders ignore memory.** If the player names a target, the ship tries it.
 
@@ -117,7 +118,7 @@ public enum FailCause { Other, Unit, Unreachable, Dry, RouteClosed }
 PlanResult.Fail(string message, FailCause cause = FailCause.Other)
 ```
 
-- `Unit` means the ship itself is the problem (no scanner, no berths, low on fuel). It is not held against the target.
+- `Unit` means the ship itself is the problem (no scanner, no berths). It is not held against the target.
 - `Other` with a target becomes `Failed`, so planners can be tagged one at a time.
 - `PlanResult.WithRoute` and `WithMessage` copy fields by hand and must copy the cause.
 - A failed *action* has only `FailureMessage`, so it counts as `Other` for now.
@@ -131,7 +132,7 @@ PlanResult.Fail(string message, FailCause cause = FailCause.Other)
 | Reader | Change |
 |---|---|
 | `SurveyStandingPlan.NearestUnscanned`, `MineAsteroidsPlan.NearestRock` | skip blocked rocks |
-| `ServeyBodyPlanner.PlanSubGoals` | skip ship and body pairs that are blocked ([question 3](#open-questions)) |
+| `ServeyBodyPlanner.PlanSubGoals` | skip ship and body pairs that are blocked. A player's survey order finishes the rest and reports how many bodies it skipped ([question 3](#settled-questions)) |
 | `TradePlan` and `FreighterPlan` `TryChooseRoute`, `FleetParcel` | skip blocked routes; apply the memory factor to the rest |
 | `MoveRefuelStop.Candidates` | skip `Dry` depots |
 
@@ -224,7 +225,39 @@ convenience = 0.25 + 1.25 / (1 + cost)
 - Depot 20 days away (convenience 0.5): 0.20 × 1.5 × 0.50 = **0.15**. It hauls.
 - Same orbit, tank at 40 % (urgency 1.0): **0.30**. It hauls.
 
-No special rule for "opportunistic refuelling" is needed. The same holds for surveying a nearby moon.
+No special rule for "opportunistic refuelling" is needed. The same holds for surveying a nearby moon. These scores only order the choices of an *idle* ship. Whether a ship has the fuel for a trip is a separate question, answered next.
+
+### Refuelling at move boundaries
+
+We do not refuel at a percentage of the tank. A ship in Newtonian flight cannot turn aside halfway through a transfer, and the same tank fraction is plenty for one leg and hopeless for another. So a ship decides about fuel only at a **move boundary**: before it departs on a leg, and after it arrives. The numbers come from the leg.
+
+**What the leg needs.** With `dry` the mass without usable fuel but *with* the cargo (including cargo about to be loaded), and `ve` the exhaust velocity:
+
+```
+fuel(Δv) = dry × (e^(Δv / ve) − 1)
+need     = fuel(leg Δv × 1.10)
+```
+
+The 10 % margin is on the Δv of the leg, not on the tank. A warp leg needs no reaction mass and never stops.
+
+**How much to take.** Fuel carried to the destination costs fuel to carry: 1 kg there takes `e^(leg Δv / ve)` kg here.
+
+| Destination | We leave with |
+|---|---|
+| has plenty of our fuel, and it costs no more there than `price here × e^(leg Δv / ve)` | just `need`: a partial load, which saves the reaction mass that would haul the rest |
+| has no fuel, too little, or dearer fuel | enough to get there and back. If we have to load at all, we fill the tank |
+
+Our own warehouses and a fleet tanker cost 0. A market we may trade with costs its ask. So between two of our own colonies a ship takes only what the leg needs, and before flying to a dear market it fills up at home.
+
+| Boundary | Rule |
+|---|---|
+| Before departing, alongside fuel | Load what the table says. At a cargo pickup it loads beside the cargo (`FuelTopOff`), counting the mass of the cargo |
+| Before departing, away from fuel | Stop only if the fuel aboard does not cover the leg and its margin, and a stop would fix that: fly to a source we *can* reach, load there, then plan the leg again from there |
+| After arriving | A `MoveTo` order that ends beside our own fuel fills the tank, since the next leg is not known. Every other order decides at its next departure, when the leg is known |
+
+A detour picks the source with the lowest total cost: the fuel burnt to get there plus the price of the fuel we take on. A `Dry` depot is skipped.
+
+**The order is never swapped out.** The stop is part of the order's own plan, as in `MoveRefuelStop` today: each finished step plans the same goal again from where the ship now is. The order keeps its id, a fleet still sees its child working, and there is nothing to restore. The ship log names each stop, and the captain reports a detour in Officer Comms. If no fuel can be reached, the ship flies the leg if it can. If it cannot, the order fails and says how much Δv it lacked.
 
 ### Factions: readiness
 
@@ -246,14 +279,14 @@ No special rule for "opportunistic refuelling" is needed. The same holds for sur
 
 We count decisions, not ticks, so the recheck interval does not matter. There is no cap: a cap lets a small base weight lose forever. With everything else equal to Economy at 1.0, a bloc's Research (0.6) gets first call after 3 passes, and Explore (0.2) after 17, about 5.5 years. That suits a slow bureaucracy.
 
-Because `neglect` is uncapped, **survival cannot be just another score**. When the tank is critical (`FuelSnapshot.IsCritical`, under 15 %) and a refuel offer exists, refuelling wins before anything is scored. This mirrors `Survive`.
+Because `neglect` is uncapped, **survival cannot be just another score**. A job is offered only if the ship can fly its next leg, directly or with a refuel stop. A ship therefore cannot choose its way into being stranded, whatever the scores say, and no separate fuel gate is needed.
 
 ### Thrashing
 
-1. **Rechecks do not re-decide.** The 30-minute recheck looks only at the critical fuel gate. A full comparison happens when the unit is idle or a self-chosen job reaches a step boundary (the `boundary` branch in `AgentProcessor`).
+1. **Rechecks do not re-decide.** The 30-minute recheck only looks after the job in hand. A full comparison happens when the unit is idle or a self-chosen job reaches a step boundary (the `boundary` branch in `AgentProcessor`).
 2. **Commitment.** The current self-chosen job scores × 1.25, so a rival must be clearly better.
-3. **Cargo aboard locks the job.** A ship that has loaded finishes the delivery unless the fuel gate fires.
-4. **Given orders are never compared.** Only the fuel gate can interrupt one ([question 2](#open-questions)), and the order resumes afterwards.
+3. **Cargo aboard locks the job.** A ship that has loaded finishes the delivery. A refuel stop on the way is part of the delivery.
+4. **Given orders are never compared.** A refuel stop is a step inside the order, not a rival to it ([question 2](#settled-questions)).
 
 ### The record of a decision
 
@@ -280,12 +313,12 @@ The player's sentence is built from the factor furthest from 1 (the largest `|ln
 **Officer Comms stays rare.** `OfficerCommsWindow` opens itself for tutorial and alert messages only, so `Event` does not interrupt. We post when:
 
 - a target fails for the third time: "We have tried Ellie three times and cannot make the burn. I would like a tanker or a different rock.";
-- a ship breaks off a given order for fuel, and when it cannot find any;
+- a ship detours for fuel on a given order, and when it lacks the fuel and cannot find any;
 - a ship has nothing left to do because everything is blocked.
 
 The limit is one message per unit per 30 days. The dedupe key includes the month, because `FactionComms.Post` never repeats a key that is still in the inbox.
 
-**Other factions.** Decision Q8 of the AI spec says AI decisions show only in the dev panel and the SpaceMaster log. The plan respects that: the reasons go into `FactionAiDecision.Reason` and `FactionAiWindow`. If we want players to read a rival's mood, that changes Q8 and is [question 4](#open-questions).
+**Other factions.** Decision Q8 of the AI spec says AI decisions show only in the dev panel and the SpaceMaster log. The plan respects that: the reasons go into `FactionAiDecision.Reason` and `FactionAiWindow`. We keep Q8 as it is ([question 4](#settled-questions)).
 
 ## 4. Phases
 
@@ -297,28 +330,30 @@ Each phase builds, passes its tests and is useful alone. Phases 1 and 2 fix the 
 
 ### Phase 2: units remember
 - **Files:** `AgentProcessor.cs` (`FailCause`, the write point); `SurveyStandingPlan.cs`, `GeoServeyPlanners.cs`, `MineAsteroidsPlan.cs`, `TradePlan.cs`, `FreighterPlan.cs`, `FleetParcel.cs`, `MarketRun.cs`, `StoragePlanners.cs`, `MoveRefuelStop.cs`; `DamageService.cs` (`Danger`).
-- **Tests:** new `GoalMemoryTests`: a standing survey fleet whose nearest rock is unreachable takes the next one, and retries the first after the block fades; success clears a block; a full tank clears `Unreachable`; a direct order ignores memory; a cancel writes nothing. `CeresStandingJobTests` still passes.
+- **Tests:** new `GoalMemoryTests`: a standing survey fleet whose nearest rock is unreachable takes the next one, and retries the first after the block fades; success clears a block; a full tank clears `Unreachable`; a direct order ignores memory; a cancel writes nothing; a player's survey order skips an unreachable body, surveys the rest and says how many it skipped. `CeresStandingJobTests` still passes.
 
 ### Phase 3: the record and the reason
 - **Files:** `GoalWeighting.cs` (named factors, each trait once); new `Engine/Orders/GoalChoice.cs`; `Pulsar4X.Api/Snapshots.cs`; `GameProjector.cs`; `FleetWindow.cs`, `FleetWindow.Shell.cs`, `EntityCard.cs`; `AgentDebugDisplay.cs`. Delete the unused `AgentProcessor.RecalculateEffectiveGoals` and its helpers.
 - **Tests:** new `GoalChoiceTests`: the product equals the score; the sentence names the dominant factor; another faction never receives `Why`. `AutonomousTradeTests`, `TradePlannerTests` and `PassengerMigrationGoalTests` still pass.
 
 ### Phase 4: offers, convenience and self-chosen work
-- **Needs:** question 1.
+- **Settled by:** question 1.
 - **Files:** `AgentProcessor.cs` (`TryOffer`, `Goal.SelfChosen`, idle wake, commitment, cargo lock); `GoalWeighting.cs`; the five planners above; `GoalsDB.cs` (`PassedOver`, the initiative switch); `FactionAiTools.IsIdle` (a self-chosen job counts as idle, or the brain could no longer command its own ships); `Commands.cs`, `CommandTranslator.cs`, `CommandGate.cs` and `FleetWindow.cs` for the switch.
 - **Tests:** new `GoalConvenienceTests`: the three freighter cases above; a far job wins within a bounded number of decisions; two near-equal jobs do not alternate over 100 rechecks; a loaded ship delivers; a ship finishes one job and picks another; a cancelled self-chosen job stays cancelled.
 
-### Phase 5: refuel interrupt and resume
-- **Needs:** question 2. This is TODO item 5 in agents-and-goals.
-- **Files:** `AgentProcessor.cs` (set only `ActiveGoal`, then restore `GivenGoal`); `GoalWeighting.ShouldInterruptForRefuel` (the critical gate replaces the 2.0 threshold); the plans that fail with "low on fuel"; `FleetChildDuty.cs` and `AgentProcessor.SubGoalsOf`. Those last two match a child by `ActiveGoal.ParentGoalId`, so an interrupted child would drop out of its fleet's rollup.
-- **Tests:** new `RefuelInterruptTests`: the order resumes with the same goal id; the fleet order neither completes nor fails during the stop; with no reachable fuel the ship carries on and says so.
+### Phase 5: refuelling at move boundaries
+- **Settled by:** question 2. This replaces TODO item 5 in agents-and-goals: nothing is interrupted and nothing needs resuming, because the stop is part of the order.
+- **Files:** new `Movement/LegFuel.cs` (the rocket equation and the "how much to take" table, no entities); `MoveRefuelStop.cs` (the leg rule instead of the 15 % reserve, partial loads, market sources, prices, `Dry` depots); every planner that flies a leg (`MoveToPlanners.cs`, `MarketRun.cs`, `MoveGoodsPlan.cs`, `DeliverShipmentPlan.cs`, `PassengerPlan.cs`, `JumpRoute.cs`, `GeoServeyPlanners.cs`, `GravServeyPlanners.cs`, `MineAsteroidsPlan.cs`); `FuelTopOff.cs`. Delete `GoalWeighting.ShouldInterruptForRefuel` and the "low on fuel" failures.
+- **Tests:** new `LegFuelTests`: need grows with cargo mass; plenty at the destination gives a partial load; none or dearer fuel there gives a full tank. New `RefuelStopTests`: a leg the ship cannot make goes by way of fuel, and the same goal id then flies the trip; the fleet order neither completes nor fails during the stop; with no reachable fuel the order says so; a warp leg never stops. The refuel tests in `PlaytestMovementTests` still pass, reworded for the margin.
+- **Left alone:** the Ceres standing fleets top up between jobs through `BuyFuelPlan.Consider`, which has its own low-tank test. That is an idle top-up at the depot, not a decision about a leg. We can fold it in later.
 
 ### Phase 6: faction memory, readiness and neglect
+- **Settled by:** question 5. A raid stations idle armed ships; it orders no warships.
 - **Files:** `FactionAiDB.cs` (`Memory`, `PassedOver`, last look, copy constructor); new `Factions/Ai/FactionMemory.cs`; `FactionAi.cs`; every `IFactionGoalPlanner`; `FactionAiWindow.cs`.
 - **Tests:** new `FactionAiMemoryTests`: a raid between passes raises `Defend`; a burst counts once; a shortage raises that colony's target and then fades; Research gets a turn within the expected passes. `FactionAiTests` still passes (it pins the `FactionGoalType` names and bars `GoalType` from `FactionAiDB`). `ReplayDeterminismTests` still passes. We compare a one-year run before and after, for growth and pass cost.
 
 ### Phase 7: Officer Comms
-- **Files:** `CommsBriefings.cs`, `AgentProcessor.cs`. Foreign faction lines only if question 4 says so.
+- **Files:** `CommsBriefings.cs`, `AgentProcessor.cs`. No foreign faction lines (question 4).
 - **Tests:** in `OfficerCommsTests`: the third failure posts once; the 30-day limit holds; computer factions get no messages.
 
 ### Cost and risk
@@ -327,16 +362,18 @@ Each phase builds, passes its tests and is useful alone. Phases 1 and 2 fix the 
 - **Balance:** phases 4 and 6 change what NPCs do. Those two need a playtest, not only tests.
 
 ### Not in this design
-Memories attached to a person rather than a ship, sharing memories between factions, new military goals, price finding, and colony administrator personality (see [colony-administrator.md](colony-administrator.md)).
+Warship orders after a raid, reasons for rival factions shown to players, memories attached to a person rather than a ship, sharing memories between factions, new military goals, price finding, and colony administrator personality (see [colony-administrator.md](colony-administrator.md)).
 
-## Open questions
+## Settled questions
 
-1. **Which ships may choose their own work?** Today none do. *Default: a "Captain's initiative" switch on each captained ship, off for the player's ships and on for NPC ships.* The brain sets it with the same command the player uses, which keeps decision Q1 of the AI spec.
+Settled on 2026-12-24.
 
-2. **May a ship break off a player's order to refuel?** *Default: yes, but only under 15 % fuel with a source it can reach. It then resumes the order, and the captain reports it.* The alternative is to report and carry on, which respects the order to the letter and can strand the ship.
+1. **Which ships may choose their own work?** A "Captain's initiative" switch on each captained ship, off for player ships and on for NPC ships. The brain sets it with the same command the player uses, which keeps decision Q1 of the AI spec.
 
-3. **What does a player's survey order do about a body no ship can reach?** Today one failed child fails the whole fleet order. *Default: skip the body, finish the rest, and complete with "2 bodies skipped: could not reach them".* The alternative keeps the hard stop, which is louder but leaves reachable bodies unsurveyed.
+2. **May a ship leave a player's order to refuel?** Yes, at a move boundary, and never because of a tank percentage. A ship decides before it departs (for example beside a cargo pickup) and after it arrives (if there is fuel there). The decision uses the Δv the leg needs with its cargo aboard plus a margin, whether the destination has fuel, and what fuel costs at each end. It may load only part of a tank when the destination has plenty of fuel or cheaper fuel, which saves the reaction mass that would carry the rest. It may make a refuel stop before a leg it could not otherwise fly; the order then carries on, and the captain reports the stop. See [Refuelling at move boundaries](#refuelling-at-move-boundaries).
 
-4. **Should players see why another faction acts?** Q8 says no. *Default: keep Q8 for now.* If we want to relax it, we suggest one vague line per faction in `FactionStanceWindow` ("On guard after losses near Ceres"), only for factions that grant us something, and never weights or plans.
+3. **What does a player's survey order do about a body no ship can reach?** It skips the body, finishes the rest, and completes with "2 bodies skipped: could not reach them".
 
-5. **May raids change what a faction builds?** Stationing existing ships is cheap; ordering warships diverts an economy and shifts the balance. *Default: station ships in phase 6, and leave warship orders for a later step once we have watched a few raids.* If we allow orders, we suggest at most one warship on order at a time, and only when `Survive` is quiet.
+4. **Should players see why another faction acts?** No. We keep Q8: a computer faction's reasons show only in the dev panel and the SpaceMaster log.
+
+5. **May raids change what a faction builds?** Not yet. In phase 6 a raid stations idle armed ships. Warship build orders wait for a later pass, once we have watched a few raids.
