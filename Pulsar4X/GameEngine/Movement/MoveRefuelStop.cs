@@ -36,7 +36,7 @@ readonly record struct FuelStop(FuelSource At, long Units, double LegDeltaV, str
 /// (<see cref="FuelSituation.TryFindFleetTanker"/>).</item>
 /// <item>The stop is part of the order that wanted the leg. Each finished step plans the same goal again from where the ship is.</item>
 /// </list>
-/// The ship log names each stop.
+/// The ship log names each stop, and the captain reports a detour on a given order.
 /// </summary>
 public static class MoveRefuelStop
 {
@@ -158,6 +158,8 @@ public static class MoveRefuelStop
                 return false;
             string text = $"Refuelling at {sourceName} first: {stop.Why}";
             ShipLogBook.Append(ship, now, ShipLogKind.Own, text + ".");
+            if (!goal.SelfChosen)
+                Pulsar4X.Comms.CommsBriefings.FuelDetour(ship, source, stop.Why, now);
             result = PlanResult.Continue(moves, text);
             return true;
         }

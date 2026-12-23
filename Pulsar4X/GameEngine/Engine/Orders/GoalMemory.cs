@@ -2,11 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Logistics;
+using Pulsar4X.Movement;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
@@ -59,7 +61,9 @@ static class GoalMemory
         }
         else if (goal.Status == GoalStatus.Failed)
         {
-            NoteFailure(goals, goal, at);
+            var entry = NoteFailure(goals, goal, at);
+            if (unit.HasDataBlob<ShipInfoDB>() && CaptainReports.Reports(unit))
+                ReportFailure(unit, goal, entry, at);
             if (IssuingFleet(unit, goal) is not { } fleetGoals)
                 return;
             if (goal.FailCause is FailCause.Dry or FailCause.RouteClosed)
@@ -110,18 +114,26 @@ static class GoalMemory
 
     static readonly MemoryKind[] RouteBlocks = { MemoryKind.Unreachable, MemoryKind.Failed, MemoryKind.RouteClosed };
 
-    static void NoteFailure(GoalsDB goals, Goal goal, DateTime at)
+    /// <summary>The captain speaks up at the third failure in one place, and when a given order lacks fuel that is nowhere to be had.</summary>
+    static void ReportFailure(Entity ship, Goal goal, MemoryEntry? entry, DateTime at)
+    {
+        if (entry is { Times: 3 } && NameOf(ship, entry) is { } where)
+            CommsBriefings.KeepsFailing(ship, entry, where, goal.Message, at);
+        else if (!goal.SelfChosen && MovePlanner.DeltaVFrom(goal.Message) > 0)
+            CommsBriefings.LacksFuel(ship, goal.Message, at);
+    }
+
+    /// <summary>The entry it wrote, or null when the failure is not held against a target.</summary>
+    static MemoryEntry? NoteFailure(GoalsDB goals, Goal goal, DateTime at)
     {
         if (goal.FailCause == FailCause.Unit)
-            return;
+            return null;
 
         bool route = MarketRun.HasRoute(goal);
         if (goal.FailCause == FailCause.Dry)
         {
             int depot = route ? goal.SourceEntityId : goal.TargetEntityID;
-            if (depot >= 0)
-                goals.Remember(MemoryKind.Dry, at, depot, text: goal.CargoId);
-            return;
+            return depot >= 0 ? goals.Remember(MemoryKind.Dry, at, depot, text: goal.CargoId) : null;
         }
 
         var kind = goal.FailCause switch
@@ -131,9 +143,8 @@ static class GoalMemory
             _ => MemoryKind.Failed,
         };
         if (route)
-            goals.Remember(kind, at, goal.SourceEntityId, goal.DestEntityId, goal.CargoId);
-        else if (goal.TargetEntityID >= 0)
-            goals.Remember(kind, at, goal.TargetEntityID);
+            return goals.Remember(kind, at, goal.SourceEntityId, goal.DestEntityId, goal.CargoId);
+        return goal.TargetEntityID >= 0 ? goals.Remember(kind, at, goal.TargetEntityID) : null;
     }
 
     /// <summary>The fleet that handed this goal down, when it is in the same system: it learns the facts about the world too.</summary>
@@ -163,6 +174,11 @@ static class GoalMemory
     }
 
     // ------------------------------------------------------------------ read
+
+    /// <summary>The entry leaves a target or a route out for now.</summary>
+    public static bool Blocks(MemoryEntry entry, DateTime now)
+        => entry.Kind is MemoryKind.Unreachable or MemoryKind.Failed or MemoryKind.Dry or MemoryKind.RouteClosed
+            && MemoryBook.StrengthOf(entry, now) >= MemoryBook.BlockStrength;
 
     static MemoryBook? BookOf(Entity unit)
         => unit.TryGetDataBlob<GoalsDB>(out var goals) ? goals.Memory : null;
@@ -238,9 +254,7 @@ static class GoalMemory
             lines.Add(choice.Sentence());
         if (goals.Memory != null)
         {
-            var blocking = goals.Memory.Entries
-                .FindAll(entry => entry.Kind is MemoryKind.Unreachable or MemoryKind.Failed or MemoryKind.Dry or MemoryKind.RouteClosed
-                    && MemoryBook.StrengthOf(entry, now) >= MemoryBook.BlockStrength);
+            var blocking = goals.Memory.Entries.FindAll(entry => Blocks(entry, now));
             blocking.Sort((a, b) => MemoryBook.BlocksUntil(b).CompareTo(MemoryBook.BlocksUntil(a)));
             foreach (var entry in blocking)
             {
@@ -253,18 +267,24 @@ static class GoalMemory
         return string.Join("\n", lines);
     }
 
-    /// <summary>"Skipping Ellie: could not reach it, 2 tries. Will try again about 14 March 2051."</summary>
-    static string? SkipLine(Entity unit, MemoryEntry entry)
+    /// <summary>"Ellie", or "Luna to Ceres" for a route. Null when either is gone.</summary>
+    static string? NameOf(Entity unit, MemoryEntry entry)
     {
         if (unit.Manager == null || !unit.Manager.TryGetGlobalEntityById(entry.SubjectId, out var subject))
             return null;
         string name = subject.GetName(unit.FactionOwnerID);
-        if (entry.OtherId >= 0)
-        {
-            if (!unit.Manager.TryGetGlobalEntityById(entry.OtherId, out var other))
-                return null;
-            name += " to " + other.GetName(unit.FactionOwnerID);
-        }
+        if (entry.OtherId < 0)
+            return name;
+        return unit.Manager.TryGetGlobalEntityById(entry.OtherId, out var other)
+            ? name + " to " + other.GetName(unit.FactionOwnerID)
+            : null;
+    }
+
+    /// <summary>"Skipping Ellie: could not reach it, 2 tries. Will try again about 14 March 2051."</summary>
+    static string? SkipLine(Entity unit, MemoryEntry entry)
+    {
+        if (NameOf(unit, entry) is not { } name)
+            return null;
         string reason = entry.Kind switch
         {
             MemoryKind.Unreachable => "could not reach it",

@@ -209,6 +209,29 @@ public class GoalConvenienceTests
         Assert.That(FactionAiTools.IsIdle(scene.Ship), Is.False);
     }
 
+    [Test]
+    public void ACaptainWithEveryJobBlocked_SaysSo_ButNotOneWithNoJobs()
+    {
+        var scene = Scene.Build(tank: 1, depot: Here);
+        scene.Game.LocalHumanFactionId = scene.Faction.Id;
+        var goals = scene.Ship.GetDataBlob<GoalsDB>();
+        int seller = scene.Depot!.Id;
+        goals.Remember(MemoryKind.RouteClosed, scene.Now, seller, scene.Buyer.Id, scene.Iron.UniqueID);
+
+        scene.SetInitiative(true);
+
+        Assert.That(goals.ActiveGoal, Is.Null, goals.ActiveGoal?.Choice?.Numbers());
+        Assert.That(goals.Memory!.Entries, Has.Count.EqualTo(1), "looking without the memory leaves it alone");
+        Assert.That(scene.Game.CaptainReports.Post(scene.Game), Is.True);
+        Assert.That(Pulsar4X.Comms.FactionComms.Of(scene.Faction).Messages.Single().Title, Is.EqualTo("Nothing left to do"));
+
+        // Nothing for sale: the memory is not what holds the ship back.
+        MarketBook.TryGet(scene.Depot, scene.Iron.UniqueID, out var listing);
+        listing.SellQuantity = 0;
+        AgentProcessor.RunAgentNow(scene.Ship);
+        Assert.That(OwnWork.OnlyMemoryHoldsBack(scene.Ship, goals, scene.Now), Is.False);
+    }
+
     sealed class Scene
     {
         public Game Game = null!;

@@ -64,6 +64,25 @@ static class OwnWork
         => Decide(ship, goals, at, null);
 
     /// <summary>
+    /// A ship that found nothing would have found something, were it not for what it lately failed at. Asks every planner once
+    /// more with an empty memory.
+    /// </summary>
+    public static bool OnlyMemoryHoldsBack(Entity ship, GoalsDB goals, DateTime at)
+    {
+        if (goals.Memory is not { } memory || !memory.Entries.Exists(entry => GoalMemory.Blocks(entry, at)))
+            return false;
+        goals.Memory = null;
+        try
+        {
+            return goals.EffectiveGoals.Any(g => GoalRoles.IsTask(g.Key) && g.Value.Weight > 0 && AgentProcessor.TryOffer(g.Key, ship, at, out _));
+        }
+        finally
+        {
+            goals.Memory = memory;
+        }
+    }
+
+    /// <summary>
     /// A self-chosen job at a step boundary: a clearly better one, or null to carry on. Not while cargo is aboard, and not at
     /// the work site. Rechecks between steps never get here, so a ship does not dither.
     /// </summary>

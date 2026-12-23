@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
@@ -129,6 +130,39 @@ public static class CommsBriefings
             $"Survey complete at {where}. {finding} I recommend we follow it up.",
             now, ship, focus: body, dedupeKey: dedupeKey ?? $"survey:{ship.Id}:{body.Id}:{finding}");
     }
+
+    // ----- a captain about their orders: only what the player can act on, at most once a month a ship (CaptainReports) -----
+
+    /// <summary>The third failure at one place. <paramref name="where"/> names it, or both ends of a route.</summary>
+    internal static void KeepsFailing(Entity ship, MemoryEntry entry, string where, string why, DateTime now)
+    {
+        string trouble = entry.Kind switch
+        {
+            MemoryKind.Unreachable => $"We have tried {where} three times and cannot make the burn. I would like a tanker or a different target.",
+            MemoryKind.Dry => $"We have called at {where} three times and found nothing to load. I would like another source.",
+            MemoryKind.RouteClosed => $"We have tried the run {where} three times and the trade was closed each time. I would like another run.",
+            _ => $"We have tried {where} three times and could not finish there. The last time: {why}. I would like different orders.",
+        };
+        ship.Manager!.TryGetGlobalEntityById(entry.SubjectId, out var focus);
+        ship.Manager.Game.CaptainReports.Add(ship, $"No luck: {where}", trouble, focus, now);
+    }
+
+    /// <summary>A stop for fuel on the way of a given order.</summary>
+    internal static void FuelDetour(Entity ship, Entity source, string why, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "A stop for fuel",
+            $"We are putting in at {source.GetName(ship.FactionOwnerID)} for fuel first: {why}. Then we carry on with your orders.", null, now);
+
+    /// <summary>A given order failed for want of Δv, and no fuel in reach would have helped.</summary>
+    internal static void LacksFuel(Entity ship, string why, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "Not enough fuel",
+            $"We cannot carry out your orders: the trip {why}, and there is no fuel in reach that would get us there. "
+            + "I would like a tanker, or a target nearer by.", null, now);
+
+    /// <summary>A captain who picks their own work would have some, were it not all tried lately.</summary>
+    internal static void NothingLeft(Entity ship, DateTime now)
+        => ship.Manager!.Game.CaptainReports.Add(ship, "Nothing left to do",
+            "Every job I can find is one we have just failed at. I will try them again in time. Until then we are waiting for your orders.",
+            null, now);
 
     /// <summary>
     /// Dev tools: post one sample message so its look can be checked in game. Each call posts a new message.

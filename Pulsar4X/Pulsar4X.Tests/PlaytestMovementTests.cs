@@ -360,5 +360,11 @@ public class PlaytestMovementTests
         Assert.That(plan.Actions.OfType<CargoTransferOrder>(), Is.Empty, "no transfer before alongside: " + plan.Message);
         StringAssert.StartsWith($"Refuelling at {hq.GetName(_faction.Id)} first: the trip to Mars needs", plan.Message);
         Assert.That(Log().Last(), Is.EqualTo(plan.Message + "."));
+
+        // The captain says so in Officer Comms, once.
+        new MoveToPlan().PlanActions(_ship, goal, Now);
+        Assert.That(_game.CaptainReports.Post(_game), Is.True);
+        var report = Pulsar4X.Comms.FactionComms.Of(_faction).Messages.Single(m => m.Title == "A stop for fuel");
+        StringAssert.Contains($"putting in at {hq.GetName(_faction.Id)}", report.Body);
     }
 }

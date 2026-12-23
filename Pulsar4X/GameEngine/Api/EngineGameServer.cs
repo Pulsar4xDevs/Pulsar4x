@@ -579,8 +579,10 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand)
                     PushFaction(session.FactionId);
 
+                // A captain answers an order at once, paused or not.
+                bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
-                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                if (answered || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
                     or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
                     || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
                     PushComms(session.FactionId);

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Comms;
 using Pulsar4X.Datablobs;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
@@ -159,9 +160,12 @@ public class AgentProcessor : IInstanceProcessor
         bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
         if (idle && isShip)
         {
-            var own = OwnWork.MayChoose(managedEntity, goalsDB) ? OwnWork.Choose(managedEntity, goalsDB, atDateTime) : null;
+            bool mayChoose = OwnWork.MayChoose(managedEntity, goalsDB);
+            var own = mayChoose ? OwnWork.Choose(managedEntity, goalsDB, atDateTime) : null;
             if (own == null)
             {
+                if (mayChoose && CaptainReports.Reports(managedEntity) && OwnWork.OnlyMemoryHoldsBack(managedEntity, goalsDB, atDateTime))
+                    CommsBriefings.NothingLeft(managedEntity, atDateTime);
                 if (goalsDB.CaptainsInitiative && goalsDB.GivenGoal is not { PlayerCancelled: true })
                     ScheduleAgent(agentHost, atDateTime + OwnWork.IdleLook);
                 return;
