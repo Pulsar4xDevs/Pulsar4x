@@ -83,6 +83,8 @@ namespace Pulsar4X.Client
         private int _lightPreset;
         /// <summary>Range, m, the sensor triangle view puts its reference targets at.</summary>
         private double _sensorPlotRange_m = 1e8;
+        /// <summary>The preview row under the mouse last frame, whose triangle is lit, and the triangle under the mouse, whose row is.</summary>
+        private string? _hoveredPreviewRow, _pointedTriangle;
         private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass, object? Sensor, int Light) _previewKey;
         /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
         internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
@@ -801,6 +803,7 @@ namespace Pulsar4X.Client
                 _previewKey = key;
                 _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1, presetStar);
             }
+            _pointedTriangle = null;
             if (receiver is { IsEnergyGen: false })
                 GuiSensorPreview(body, receiver, presetStar);
             else if (key.Item2 != null)
@@ -810,14 +813,20 @@ namespace Pulsar4X.Client
             ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
             ImGui.TableSetupColumn("###previewAtValue", ImGuiTableColumnFlags.WidthStretch, 0.55f);
             ImGui.TableHeadersRow();
+            _hoveredPreviewRow = null;
             foreach (var row in _previewRows)
             {
                 ImGui.TableNextColumn();
+                if (row.Label == _pointedTriangle)
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(ImGuiCol.HeaderHovered));
                 ImGui.Text("");
                 ImGui.SameLine();
                 ImGui.TextUnformatted(row.Label);
                 if (ImGui.IsItemHovered())
+                {
+                    _hoveredPreviewRow = row.Label;
                     ImGui.SetTooltip(row.Tooltip);
+                }
                 ImGui.TableNextColumn();
                 if (row.Verdict != PreviewVerdict.None)
                     ImGui.PushStyleColor(ImGuiCol.Text, row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor);
@@ -825,7 +834,10 @@ namespace Pulsar4X.Client
                 if (row.Verdict != PreviewVerdict.None)
                     ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
+                {
+                    _hoveredPreviewRow = row.Label;
                     ImGui.SetTooltip(row.Tooltip);
+                }
             }
             ImGui.EndTable();
         }
@@ -869,7 +881,7 @@ namespace Pulsar4X.Client
                 if (ImGui.InputDouble("Plot range (km)##sensorPlotRange", ref km, 0, 0, "%.0f"))
                     _sensorPlotRange_m = Math.Clamp(km, 1, 1e13) * 1000;
                 var (signals, names) = SensorDesignPreview.TrianglesAt(star, _sensorPlotRange_m);
-                SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names);
+                _pointedTriangle = SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names, highlight: _hoveredPreviewRow);
             }
         }
 

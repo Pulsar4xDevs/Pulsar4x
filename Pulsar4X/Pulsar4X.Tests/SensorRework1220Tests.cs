@@ -260,6 +260,29 @@ public class SensorRework1220Tests
         Assert.That(layout.Y(1e-9), Is.GreaterThan(layout.Y(1e-12)));
     }
 
+    [Test]
+    public void TriangleView_PointingAtATriangle_FindsIt_TheSmallOneInsideABigOneToo()
+    {
+        var signals = new[] { new SpectrumTriangle(300, 1000, 20000, 1e-6), new SpectrumTriangle(900, 1000, 1200, 1e-11), new SpectrumTriangle(30000, 40000, 60000, 1e-9) };
+        var layout = new SensorTriangleLayout(null, signals);
+        Assert.That(layout.SignalAt(signals, layout.X(1000), layout.Y(1e-8)), Is.EqualTo(0), "above the small one, inside the big one");
+        Assert.That(layout.SignalAt(signals, layout.X(1000), layout.Y(5e-12)), Is.EqualTo(1), "inside both: the small one");
+        Assert.That(layout.SignalAt(signals, layout.X(40000), layout.Y(1e-10)), Is.EqualTo(2));
+        Assert.That(layout.SignalAt(signals, layout.X(25000), 0.1), Is.EqualTo(-1), "between two");
+        Assert.That(layout.SignalAt(signals, layout.X(1000), 1), Is.EqualTo(-1), "above them all");
+    }
+
+    [Test]
+    public void SensorDesigner_EveryTriangleHasARowOfTheSameName_SoHoveringOneLightsTheOther()
+    {
+        var star = SensorDesignPreview.Presets[0];
+        var (_, names) = SensorDesignPreview.TrianglesAt(star, 1e8);
+        var rows = SensorDesignPreview.Rows(Body("Earth"), _player.Id, new SensorReceiverAtb(550, 300, 1e-12, 1e-11, 1, 60), star);
+        Assert.That(names, Is.Not.Empty);
+        Assert.That(names, Is.Unique);
+        Assert.That(names, Is.SubsetOf(rows.Select(r => r.Label)));
+    }
+
     // ---- 4. beams, sweeps and EMCON ----
 
     [Test]
