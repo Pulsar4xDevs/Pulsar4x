@@ -438,12 +438,13 @@ public static class TutorialDirector
     /// <summary>The home planet's moon (Luna), which the survey step names; null when it has none.</summary>
     public static Entity? HomeMoon(Entity faction)
     {
-        var planet = HomeColony(faction)?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var planet = HomeColony(faction) is { } home && home.TryGetDataBlob<ColonyInfoDB>(out var homeInfo) ? homeInfo.PlanetEntity : null;
         if (planet?.Manager == null)
             return null;
         foreach (var body in planet.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
         {
-            if (body.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Moon
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            if (systemBodyInfoDB.BodyType == BodyType.Moon
                 && body.TryGetDataBlob<PositionDB>(out var position) && position.Parent == planet)
                 return body;
         }
@@ -574,7 +575,8 @@ public static class TutorialDirector
             return null;
         foreach (var fleet in ship.Manager.GetAllEntitiesWithDataBlob<FleetDB>())
         {
-            if (fleet.GetDataBlob<FleetDB>().GetChildren().Contains(ship))
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            if (fleetDB.GetChildren().Contains(ship))
                 return fleet;
         }
         return null;
@@ -590,7 +592,7 @@ public static class TutorialDirector
 
         Entity? colony = HomeColony(faction);
         Entity? ship = TutorialShip(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         Entity? focus = step.Focus switch
         {
             TutorialFocus.HomeColony => planet,
@@ -612,7 +614,7 @@ public static class TutorialDirector
         if (step.Targets == null)
             return null;
         Entity? colony = HomeColony(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         Entity? ship = TutorialShip(faction);
         TutorialLine(faction, TutorialItemId, out var lineId);
         TutorialLine(faction, TutorialFacilityId, out var facilityLineId);
@@ -647,7 +649,7 @@ public static class TutorialDirector
     static string Fill(string text, Entity faction)
     {
         Entity? colony = HomeColony(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         faction.TryGetDataBlob<FactionInfoDB>(out var info);
         string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
         string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)

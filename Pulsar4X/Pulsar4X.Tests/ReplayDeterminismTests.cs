@@ -296,7 +296,8 @@ public class ReplayDeterminismTests
     {
         var created = GameSetup.NewFromScenario("Data", Scenario, 781);
         var game = created.Game;
-        var designs = created.Faction.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ShipDesigns;
         Assert.That(designs, Is.Not.Empty, "the scenario has a ship design to launch");
         var parent = created.Body;
         var system = parent.Manager!;
@@ -307,7 +308,8 @@ public class ReplayDeterminismTests
             ship = ShipFactory.CreateShip(designs.Values.First(), created.Faction, parent, "");
         Assert.That(RngState(game.GlobalManager), Is.EqualTo(globalBefore), "ship naming must not draw from the global stream");
         Assert.That(RngState(system), Is.Not.EqualTo(systemBefore), "it draws from the system's stream");
-        Assert.That(ship.GetDataBlob<NameDB>().DefaultName, Is.Not.EqualTo(ship.Id.ToString()),
+        if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.Not.EqualTo(ship.Id.ToString()),
             "the default name is the rolled name, not the process-wide id");
     }
 
@@ -320,7 +322,7 @@ public class ReplayDeterminismTests
         var sysB = b.GalaxyGen.StarSystemFactory.CreateSystem(b, "Twin", 42);
         Assert.That(sysA.SeedNode, Is.Not.EqualTo(sysB.SeedNode));
         static List<double> Masses(EntityManager system) =>
-            system.GetAllEntitiesWithDataBlob<MassVolumeDB>().Select(e => e.GetDataBlob<MassVolumeDB>().MassDry).OrderBy(x => x).ToList();
+            system.GetAllEntitiesWithDataBlob<MassVolumeDB>().Select(e => (e.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).OrderBy(x => x).ToList();
         Assert.That(Masses(sysA), Is.Not.EqualTo(Masses(sysB)), "the same system seed must still mix in the master seed");
 
         var s1 = a.GalaxyGen.StarSystemFactory.CreateSystem(a, "One", -1);
@@ -366,7 +368,8 @@ public class ReplayDeterminismTests
             var (game, faction) = GameSetup.LoadSave(copy);
             Assert.That(game.Systems.Count, Is.EqualTo(10), "lunaAttempt has 10 systems");
             Assert.That(game.Factions.Count, Is.EqualTo(11), "lunaAttempt has 11 factions");
-            Assert.That(faction.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("United Earth Corp"));
+            if (!faction.TryGetDataBlob<NameDB>(out var factionNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            Assert.That(factionNameDB.DefaultName, Is.EqualTo("United Earth Corp"));
             Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(new DateTime(2055, 6, 13, 14, 0, 0)));
 
             var managers = new List<EntityManager> { game.GlobalManager };

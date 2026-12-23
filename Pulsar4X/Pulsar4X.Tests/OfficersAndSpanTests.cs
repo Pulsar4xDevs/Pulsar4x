@@ -49,24 +49,27 @@ public class OfficersAndSpanTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
     public void Mount_SchedulesNothing_AndTwoAcademiesAreTwoRows()
     {
         var colony = Colony(2000, out var faction, out _);
-        int before = faction.GetDataBlob<FactionInfoDB>().Commanders.Count;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        int before = factionInfoDB.Commanders.Count;
         int first = Mount(colony);
         int second = Mount(colony);
 
-        var academies = colony.GetDataBlob<NavalAcademyDB>().Academies;
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        var academies = navalAcademyDB.Academies;
         Assert.That(academies, Has.Count.EqualTo(2));
         Assert.That(academies[0].ComponentId, Is.EqualTo(first));
         Assert.That(academies[1].ComponentId, Is.EqualTo(second));
         Assert.That(academies[0].Cohorts, Is.Empty);
         Assert.That(academies[1].Cohorts, Is.Empty);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Commanders, Has.Count.EqualTo(before));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionFactionInfoDB.Commanders, Has.Count.EqualTo(before));
         Assert.That(AcademyInterrupt(colony), Is.False);
     }
 
@@ -76,15 +79,19 @@ public class OfficersAndSpanTests
         var colony = Colony(2000, out var faction, out var species);
         int id = Mount(colony);
 
-        colony.GetDataBlob<ColonyInfoDB>().Population[species.Id] = 1999;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[species.Id] = 1999;
         var refused = NavalAcademyCourse.TryTrain(colony, id, 2);
         Assert.That(refused, Is.EqualTo("The colony has 1999 people. This class needs 2000."));
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().Population[species.Id], Is.EqualTo(1999));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyColonyInfoDB.Population[species.Id], Is.EqualTo(1999));
         Assert.That(Row(colony).Cohorts, Is.Empty);
 
-        colony.GetDataBlob<ColonyInfoDB>().Population[species.Id] = 2000;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB2.Population[species.Id] = 2000;
         Assert.That(NavalAcademyCourse.TryTrain(colony, id, 2), Is.Null);
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().Population[species.Id], Is.EqualTo(1998));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB3)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB3.Population[species.Id], Is.EqualTo(1998));
         var running = Sole(colony);
         Assert.That(running.Kind, Is.EqualTo(AcademyCourseKind.Class));
         Assert.That(running.Count, Is.EqualTo(2));
@@ -92,20 +99,23 @@ public class OfficersAndSpanTests
         Assert.That(AcademyInterrupt(colony), Is.True);
 
         Assert.That(NavalAcademyCourse.TryCancel(colony, id, running.CohortId), Is.Null);
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().Population[species.Id], Is.EqualTo(2000));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB4)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB4.Population[species.Id], Is.EqualTo(2000));
         Assert.That(Row(colony).Cohorts, Is.Empty);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Commanders, Is.Empty);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Commanders, Is.Empty);
 
         Assert.That(NavalAcademyCourse.TryTrain(colony, id, 2), Is.Null);
         var when = Sole(colony).GraduationDate;
         NavalAcademyCourse.Graduate(colony, when);
 
         Assert.That(Row(colony).Cohorts, Is.Empty);
-        var graduates = faction.GetDataBlob<FactionInfoDB>().Commanders;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var graduates = factionInfoDB2.Commanders;
         Assert.That(graduates, Has.Count.EqualTo(2));
         foreach (var person in graduates)
         {
-            var commander = person.GetDataBlob<CommanderDB>();
+            if (!person.TryGetDataBlob<CommanderDB>(out var commander)) throw new KeyNotFoundException(nameof(CommanderDB));
             Assert.That(commander.Rank, Is.EqualTo(1));
             Assert.That(commander.Type, Is.EqualTo(CommanderTypes.Navy));
             Assert.That(commander.AssignedTo, Is.EqualTo(-1));
@@ -122,15 +132,17 @@ public class OfficersAndSpanTests
         int id = Mount(colony);
         int other = Mount(colony);
         int mean = NavalAcademyCourse.SchoolMean(12, 0);
-        var population = colony.GetDataBlob<ColonyInfoDB>().Population;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var population = colonyInfoDB.Population;
 
         var unready = Officer(colony, faction, experience: 0, cap: mean, rank: 1);
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, unready),
             Is.EqualTo("Experience 0. This course needs 8."));
 
         var seated = Officer(colony, faction, experience: 8, cap: mean, rank: 1);
-        var ship = Ship(colony.Manager, faction);
-        seated.GetDataBlob<CommanderDB>().AssignedTo = ship.Id;
+        var ship = Ship(colony.Manager!, faction);
+        if (!seated.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.AssignedTo = ship.Id;
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, seated), Is.EqualTo("This officer is assigned."));
 
         Assert.That(NavalAcademyCourse.TryTrain(colony, id, 1), Is.Null);
@@ -163,24 +175,30 @@ public class OfficersAndSpanTests
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, another),
             Is.EqualTo("This academy has no free seats."));
 
-        int before = faction.GetDataBlob<FactionInfoDB>().Commanders.Count;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        int before = factionInfoDB.Commanders.Count;
         NavalAcademyCourse.Graduate(colony, secondDate);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Commanders, Has.Count.EqualTo(before + 1));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Commanders, Has.Count.EqualTo(before + 1));
         Assert.That(NavalAcademyCourse.IsEnrolled(Game, ensign.Id), Is.True);
-        Assert.That(ensign.GetDataBlob<CommanderDB>().Rank, Is.EqualTo(1));
+        if (!ensign.TryGetDataBlob<CommanderDB>(out var ensignCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(ensignCommanderDB.Rank, Is.EqualTo(1));
         Assert.That(Row(colony).Cohorts, Has.Count.EqualTo(1));
         Assert.That(Row(colony).Cohorts[0].Kind, Is.EqualTo(AcademyCourseKind.Command));
 
         var commandDate = Row(colony).Cohorts[0].GraduationDate;
         NavalAcademyCourse.Graduate(colony, commandDate);
-        Assert.That(ensign.GetDataBlob<CommanderDB>().Rank, Is.EqualTo(4));
+        if (!ensign.TryGetDataBlob<CommanderDB>(out var commanderDB2)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB2.Rank, Is.EqualTo(4));
         Assert.That(Row(colony).Cohorts, Is.Empty);
         Assert.That(NavalAcademyCourse.IsEnrolled(Game, ensign.Id), Is.False);
 
         Assert.That(NavalAcademyCourse.TryTrain(colony, other, 2), Is.Null);
         Assert.That(population[species.Id], Is.EqualTo(4997));
-        Assert.That(colony.GetDataBlob<NavalAcademyDB>().Academies[1].Cohorts, Has.Count.EqualTo(1));
-        Assert.That(colony.GetDataBlob<NavalAcademyDB>().Academies[1].Cohorts[0].Count, Is.EqualTo(2));
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var colonyNavalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        Assert.That(colonyNavalAcademyDB.Academies[1].Cohorts, Has.Count.EqualTo(1));
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        Assert.That(navalAcademyDB.Academies[1].Cohorts[0].Count, Is.EqualTo(2));
         Assert.That(Row(colony).Cohorts, Is.Empty);
     }
 
@@ -192,13 +210,16 @@ public class OfficersAndSpanTests
         Assert.That(NavalAcademyCourse.TryTrain(colony, id, 1), Is.Null);
         AdvanceDays(colony, 1);
         Assert.That(NavalAcademyCourse.TryTrain(colony, id, 1), Is.Null);
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().Population[species.Id], Is.EqualTo(4998));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB.Population[species.Id], Is.EqualTo(4998));
 
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().TryGetComponentsByAttribute<NavalAcademyAtb>(out var parts), Is.True);
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.TryGetComponentsByAttribute<NavalAcademyAtb>(out var parts), Is.True);
         var part = parts.Single(instance => instance.ID == id);
         colony.RemoveComponent(part);
 
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().Population[species.Id], Is.EqualTo(5000));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB2.Population[species.Id], Is.EqualTo(5000));
         Assert.That(colony.HasDataBlob<NavalAcademyDB>(), Is.False);
     }
 
@@ -207,16 +228,17 @@ public class OfficersAndSpanTests
     {
         var colony = Colony(2000, out var faction, out var species);
         Mount(colony);
-        colony.GetDataBlob<ColonyInfoDB>().Population[species.Id] = 1998;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[species.Id] = 1998;
         var when = colony.StarSysDateTime.AddDays(12 * 30);
         var row = Row(colony);
-        row.Cohorts = null;
+        row.Cohorts = null!;
         row.CourseKind = AcademyCourseKind.Class;
         row.PopulationTaken = 2;
         row.SpeciesId = species.Id;
         row.OfficerId = -1;
         row.GraduationDate = when;
-        var db = colony.GetDataBlob<NavalAcademyDB>();
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var db)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
         db.Academies[0] = row;
 
         var settings = new JsonSerializerSettings
@@ -230,7 +252,7 @@ public class OfficersAndSpanTests
         var loaded = JsonConvert.DeserializeObject<NavalAcademyDB>(json, settings);
 
         Assert.That(loaded, Is.Not.Null);
-        Assert.That(loaded.Academies[0].Cohorts, Has.Count.EqualTo(1));
+        Assert.That(loaded!.Academies[0].Cohorts, Has.Count.EqualTo(1));
         Assert.That(loaded.Academies[0].Cohorts[0].Kind, Is.EqualTo(AcademyCourseKind.Class));
         Assert.That(loaded.Academies[0].Cohorts[0].Count, Is.EqualTo(2));
         Assert.That(loaded.Academies[0].Cohorts[0].GraduationDate, Is.EqualTo(when));
@@ -238,7 +260,8 @@ public class OfficersAndSpanTests
 
         colony.SetDataBlob(loaded);
         NavalAcademyCourse.Graduate(colony, when);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Commanders, Has.Count.EqualTo(2));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Commanders, Has.Count.EqualTo(2));
         Assert.That(Row(colony).Cohorts, Is.Empty);
     }
 
@@ -251,12 +274,16 @@ public class OfficersAndSpanTests
         Assert.That(mean, Is.EqualTo(88));
 
         var seated = Officer(colony, faction, experience: 8, cap: mean, rank: 1);
-        var ship = Ship(colony.Manager, faction);
-        seated.GetDataBlob<CommanderDB>().AssignedTo = ship.Id;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = seated.Id;
+        var ship = Ship(colony.Manager!, faction);
+        if (!seated.TryGetDataBlob<CommanderDB>(out var seatedCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        seatedCommanderDB.AssignedTo = ship.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = seated.Id;
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, seated), Is.EqualTo("This officer is assigned."));
-        seated.GetDataBlob<CommanderDB>().AssignedTo = -1;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!seated.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.AssignedTo = -1;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipShipInfoDB.CommanderID = -1;
 
         var ensign = Officer(colony, faction, experience: 8, cap: mean, rank: 1);
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, ensign), Is.Null);
@@ -267,7 +294,7 @@ public class OfficersAndSpanTests
 
         var firstDate = Sole(colony).GraduationDate;
         NavalAcademyCourse.Graduate(colony, firstDate);
-        var promoted = ensign.GetDataBlob<CommanderDB>();
+        if (!ensign.TryGetDataBlob<CommanderDB>(out var promoted)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That(promoted.Rank, Is.EqualTo(4));
         Assert.That(promoted.Experience, Is.EqualTo(8));
         Assert.That(promoted.RankedOn, Is.EqualTo(firstDate));
@@ -277,7 +304,8 @@ public class OfficersAndSpanTests
         var seatedAgain = translator.Translate(faction, ship, new AssignCaptainCommand(ship.Id, ensign.Id));
         Assert.That(seatedAgain.Accepted, Is.True, seatedAgain.RejectionReason);
         promoted.AssignedTo = -1;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB2.CommanderID = -1;
 
         promoted.Experience = 16;
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, ensign), Is.Null);
@@ -289,13 +317,15 @@ public class OfficersAndSpanTests
         var skip = Officer(colony, faction, experience: 16, cap: mean, rank: 1);
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, skip), Is.Null);
         NavalAcademyCourse.Graduate(colony, Sole(colony).GraduationDate);
-        Assert.That(skip.GetDataBlob<CommanderDB>().Rank, Is.EqualTo(4));
-        Assert.That(skip.GetDataBlob<CommanderDB>().Experience, Is.EqualTo(16));
+        if (!skip.TryGetDataBlob<CommanderDB>(out var skipCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(skipCommanderDB.Rank, Is.EqualTo(4));
+        if (!skip.TryGetDataBlob<CommanderDB>(out var commanderDB2)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB2.Experience, Is.EqualTo(16));
 
         var field = Officer(colony, faction, experience: 8, cap: 40, rank: 1);
         Assert.That(NavalAcademyCourse.TryCommand(colony, id, field), Is.Null);
         NavalAcademyCourse.Graduate(colony, Sole(colony).GraduationDate);
-        var raised = field.GetDataBlob<CommanderDB>();
+        if (!field.TryGetDataBlob<CommanderDB>(out var raised)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That(raised.Rank, Is.EqualTo(1));
         Assert.That(raised.Experience, Is.EqualTo(8));
         Assert.That(raised.ExperienceCap, Is.EqualTo(mean));
@@ -327,7 +357,7 @@ public class OfficersAndSpanTests
         // haul in this well); a Flag Bridge with a Flag Officer widens it, capped at the officer's rank.
         var world = HaulWorld();
         var ship = world.Ship;
-        var officer = ship.GetDataBlob<ShipInfoDB>();
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var officer)) throw new KeyNotFoundException(nameof(ShipInfoDB));
 
         SetRank(ship, 6);
         Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Body));
@@ -377,7 +407,7 @@ public class OfficersAndSpanTests
             new GoToBodyCommand(ship.Id, world.Mars.Id));
         if (!plotted.Accepted)
         {
-            Assert.That(plotted.RejectionReason.IndexOf("reach", StringComparison.OrdinalIgnoreCase), Is.LessThan(0));
+            Assert.That(plotted.RejectionReason!.IndexOf("reach", StringComparison.OrdinalIgnoreCase), Is.LessThan(0));
             Assert.That(plotted.RejectionReason.IndexOf("span", StringComparison.OrdinalIgnoreCase), Is.LessThan(0));
         }
     }
@@ -402,7 +432,7 @@ public class OfficersAndSpanTests
         var colony = ColonyFactory.CreateFromBlueprint(
             game, player, species, sol, earth, store.Colonies["colony-earth"]);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.Data.ComponentTemplates.ContainsKey("naval-academy"), Is.True);
         var academy = info.ComponentDesigns["default-design-naval-academy"];
         var atb = academy.GetAttribute<NavalAcademyAtb>();
@@ -415,7 +445,8 @@ public class OfficersAndSpanTests
         Assert.That(atb.CrewSeats, Is.EqualTo(200), "crew plan phase 2: the crew course");
         Assert.That(atb.CrewCourseMonths, Is.EqualTo(3));
         // Crew plan phase 2: Earth starts with the academy mounted, so it can train ship crew.
-        Assert.That(colony.GetDataBlob<NavalAcademyDB>().Academies.Count, Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        Assert.That(navalAcademyDB.Academies.Count, Is.EqualTo(1));
 
         // Bridge levels (docs/plans/bridge-levels-review.md): every Ship Bridge seats a captain at Ship; the Fleet Command Bridge
         // carries a System Flag Deck, and the CIC modules are pure Flag Bridges.
@@ -427,7 +458,7 @@ public class OfficersAndSpanTests
         Assert.That(info.ComponentDesigns["default-design-cic-sector"].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(FlagReach.Sector));
         Assert.That(info.ComponentDesigns["default-design-cic-sector"].HasAttribute<AdminSpaceAtb>(), Is.False);
 
-        var techs = player.GetDataBlob<FactionTechDB>();
+        if (!player.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var bridge = new ComponentDesigner(info.Data.ComponentTemplates["ship-command"], info.Data, techs);
         var deck = bridge.ComponentDesignProperties["Flag Deck"];
         Assert.That(Enum.GetNames(deck.EnumType), Is.EqualTo(new[] { "None", "Well", "System", "Sector" }));
@@ -459,32 +490,36 @@ public class OfficersAndSpanTests
 
     static void SetRank(Entity ship, int rank)
     {
-        int id = ship.GetDataBlob<ShipInfoDB>().CommanderID;
-        Assert.That(ship.Manager.TryGetGlobalEntityById(id, out var officer), Is.True);
-        officer.GetDataBlob<CommanderDB>().Rank = rank;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        int id = shipInfoDB.CommanderID;
+        Assert.That(ship.Manager!.TryGetGlobalEntityById(id, out var officer), Is.True);
+        if (!officer.TryGetDataBlob<CommanderDB>(out var officerCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        officerCommanderDB.Rank = rank;
     }
 
     static HaulScene HaulWorld()
     {
         var faction = FactionFactory.CreateFaction(Game, "SpanHaul-" + Guid.NewGuid().ToString("N"));
-        faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-        var iron = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Unlock("iron");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var iron = factionInfoDB2.Data.CargoGoods.GetAny("iron");
         var system = System("SpanHaul");
-        var star = Body(system, null, "Star", 1.989e30, 6.96e8, Vector3.Zero);
+        var star = Body(system, null!, "Star", 1.989e30, 6.96e8, Vector3.Zero);
         var earth = Body(system, star, "Earth", 5.972e24, 6.371e6, new Vector3(1.5e11, 0, 0));
         var luna = Body(system, earth, "Luna", 7.3e22, 1.7e6, new Vector3(3.8e8, 0, 0));
         var mars = Body(system, star, "Mars", 6.4e23, 3.4e6, new Vector3(2.2e11, 0, 0));
         var next = System("Next");
-        var nextStar = Body(next, null, "Next", 1.989e30, 6.96e8, Vector3.Zero);
+        var nextStar = Body(next, null!, "Next", 1.989e30, 6.96e8, Vector3.Zero);
         Link(faction, system, star, next, nextStar);
 
-        var earthOffice = Office(system, faction, earth, iron, sell: 20, buy: 0, stock: 20);
-        var lunaOffice = Office(system, faction, luna, iron, sell: 0, buy: 20, stock: 0);
-        var marsOffice = Office(system, faction, mars, iron, sell: 0, buy: 20, stock: 0);
-        var neighbor = Office(next, faction, nextStar, iron, sell: 0, buy: 20, stock: 0);
+        var earthOffice = Office(system, faction, earth, iron!, sell: 20, buy: 0, stock: 20);
+        var lunaOffice = Office(system, faction, luna, iron!, sell: 0, buy: 20, stock: 0);
+        var marsOffice = Office(system, faction, mars, iron!, sell: 0, buy: 20, stock: 0);
+        var neighbor = Office(next, faction, nextStar, iron!, sell: 0, buy: 20, stock: 0);
 
         var ship = Entity.Create(faction.Id);
-        double hold = iron.VolumePerUnit * 10;
+        double hold = iron!.VolumePerUnit * 10;
         var cargo = new CargoStorageDB("general-storage", hold) { TransferRangeDv_mps = 1e12 };
         system.AddEntity(ship, new List<BaseDataBlob>
         {
@@ -499,7 +534,8 @@ public class OfficersAndSpanTests
         AutonomousTradeTests.GiveWarpPower(ship, Game);
         var captain = CommanderFactory.CreateShipCaptain(Game);
         var officer = CommanderFactory.Create(system, faction.Id, captain);
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = officer.Id;
         captain.AssignedTo = ship.Id;
 
         return new HaulScene
@@ -560,7 +596,7 @@ public class OfficersAndSpanTests
         });
         gateFrom.SetDataBlob(new JumpPointDB(gateTo));
         gateTo.SetDataBlob(new JumpPointDB(gateFrom));
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!info.KnownSystems.Contains(from.ID))
             info.KnownSystems.Add(from.ID);
         if (!info.KnownSystems.Contains(to.ID))
@@ -573,7 +609,7 @@ public class OfficersAndSpanTests
     {
         faction = FactionFactory.CreateFaction(Game, "Academy-" + Guid.NewGuid().ToString("N"));
         var system = System("Academy");
-        var planet = Body(system, null, "Earth", 5.972e24, 6.371e6, Vector3.Zero);
+        var planet = Body(system, null!, "Earth", 5.972e24, 6.371e6, Vector3.Zero);
         species = Entity.Create(faction.Id);
         system.AddEntity(species, new List<BaseDataBlob> { new NameDB("Human") });
         return ColonyFactory.CreateColony(faction, species, planet, population);
@@ -588,11 +624,12 @@ public class OfficersAndSpanTests
         };
         design.AttributesByType[typeof(NavalAcademyAtb)] = new NavalAcademyAtb(classSize, months);
         colony.AddComponent(design);
-        return colony.GetDataBlob<NavalAcademyDB>().Academies[^1].ComponentId;
+        if (!colony.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        return navalAcademyDB.Academies[^1].ComponentId;
     }
 
     static NavalAcademy Row(Entity colony)
-        => colony.GetDataBlob<NavalAcademyDB>().Academies[0];
+        => (colony.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB) ? navalAcademyDB : throw new KeyNotFoundException(nameof(NavalAcademyDB))).Academies[0];
 
     static AcademyCohort Sole(Entity colony)
     {
@@ -604,15 +641,15 @@ public class OfficersAndSpanTests
 
     static void AdvanceDays(Entity colony, int days)
     {
-        var pulse = colony.Manager.ManagerSubpulses;
+        var pulse = colony.Manager!.ManagerSubpulses;
         var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(field, Is.Not.Null);
-        field.SetValue(pulse, colony.StarSysDateTime.AddDays(days));
+        field!.SetValue(pulse, colony.StarSysDateTime.AddDays(days));
     }
 
     static bool AcademyInterrupt(Entity colony)
     {
-        foreach (var item in colony.Manager.ManagerSubpulses.InstanceProcessorsQueue)
+        foreach (var item in colony.Manager!.ManagerSubpulses.InstanceProcessorsQueue)
         {
             if (item.Item.Item1 == nameof(NavalAcademyProcessor) && item.Item.Item2.Id == colony.Id)
                 return true;
@@ -622,7 +659,7 @@ public class OfficersAndSpanTests
 
     static Entity Officer(Entity colony, Entity faction, int experience, int cap, int rank)
     {
-        var db = CommanderFactory.CreateAcademyGraduate(colony.Manager.Game);
+        var db = CommanderFactory.CreateAcademyGraduate(colony.Manager!.Game);
         db.Experience = experience;
         db.ExperienceCap = cap;
         db.Rank = rank;
@@ -645,7 +682,7 @@ public class OfficersAndSpanTests
     {
         var system = new StarSystem();
         system.Initialize(Game, name + "-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
         return system;
     }
 
@@ -666,15 +703,15 @@ public class OfficersAndSpanTests
 
     sealed class HaulScene
     {
-        public Entity Faction;
-        public Entity Ship;
-        public Entity Star;
-        public Entity Earth;
-        public Entity Luna;
-        public Entity Mars;
-        public Entity EarthOffice;
-        public Entity LunaOffice;
-        public Entity MarsOffice;
-        public Entity NeighborOffice;
+        public Entity Faction = null!;
+        public Entity Ship = null!;
+        public Entity Star = null!;
+        public Entity Earth = null!;
+        public Entity Luna = null!;
+        public Entity Mars = null!;
+        public Entity EarthOffice = null!;
+        public Entity LunaOffice = null!;
+        public Entity MarsOffice = null!;
+        public Entity NeighborOffice = null!;
     }
 }

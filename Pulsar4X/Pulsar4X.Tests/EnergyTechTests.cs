@@ -65,14 +65,15 @@ public class EnergyTechTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
     }
 
-    FactionDataStore Data => _player.GetDataBlob<FactionInfoDB>().Data;
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    FactionDataStore Data => (_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     // ---- each tech's formulas ----
 
@@ -159,7 +160,8 @@ public class EnergyTechTests
     public void EarlyTech_ReachesTheFissionPlant_ThroughNuclearPower()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
 
         data.IncrementTechLevel("tech-electrical-engineering");
         data.IncrementTechLevel("tech-industry-basics");
@@ -264,7 +266,8 @@ public class EnergyTechTests
         ColonyPowerProcessor.Recalc(_earth);
         Assert.That(Power.GridEfficiency, Is.EqualTo(ColonyPowerDB.DefaultGridEfficiency));
         Assert.That(Power.Delivered_kW, Is.EqualTo(Power.Generation_kW * 0.92));
-        var earthPlants = _earth.GetDataBlob<ComponentInstancesDB>().DesignsAndComponentCount.Keys
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var earthPlants = componentInstancesDB.DesignsAndComponentCount.Keys
             .Select(d => d.TryGetAttribute<PowerPlantAtb>(out var p) ? (d.UniqueID, p.Efficiency) : default)
             .Where(p => p.UniqueID != null).ToList();
         Assert.That(earthPlants, Is.Not.Empty);
@@ -278,7 +281,8 @@ public class EnergyTechTests
         AssertPhase3(locked, "all locked");
         // TechData on a tech the faction has not opened evaluates at level 0 instead of throwing.
         var basic = FactionFactory.CreateBasicFaction(_game, "Locked", "LCK", 0);
-        var basicData = basic.GetDataBlob<FactionInfoDB>().Data;
+        if (!basic.TryGetDataBlob<FactionInfoDB>(out var basicFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var basicData = basicFactionInfoDB.Data;
         foreach (var good in basicData.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
             basicData.Unlock(good);
         foreach (var (templateId, eta) in new[] { ("thermal-plant", 0.33), ("oxidiser-turbine", 0.35), ("fission-plant", 0.33) })

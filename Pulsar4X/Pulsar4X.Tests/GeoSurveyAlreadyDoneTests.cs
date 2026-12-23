@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -39,10 +40,11 @@ public class GeoSurveyAlreadyDoneTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Starship I");
         Assert.That(GeoSurveyLevels.ShipSurveyTier(ship), Is.EqualTo(1));
 
-        luna.GetDataBlob<GeoSurveyableDB>().SurveyLevel[faction.Id] = 1;
+        if (!luna.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        geoSurveyableDB.SurveyLevel[faction.Id] = 1;
         var previousGoal = ship.TryGetDataBlob<GoalsDB>(out var before) ? before.GivenGoal : null;
 
         var survey = translator.Translate(faction, ship, new GeoSurveyCommand(ship.Id, luna.Id));

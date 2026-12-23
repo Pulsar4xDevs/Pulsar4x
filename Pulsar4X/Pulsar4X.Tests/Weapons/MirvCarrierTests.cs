@@ -192,14 +192,16 @@ namespace Pulsar4X.Tests.Weapons
             var dart = PlainMissile(kit);
             var bus = kit.Missile("bus", 50, (kit.Srb(), 1), (kit.Bay(dart.UniqueID, 4, 1000), 1));
             var carrier = kit.MissileInFlight(bus, target, new Vector3(20_000, 0, 0));
-            var carrierGuidance = carrier.GetDataBlob<MissileGuidanceDB>();
+            if (!carrier.TryGetDataBlob<MissileGuidanceDB>(out var carrierGuidance)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
             Assert.That(carrierGuidance.ProximityRadius_m, Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultReleaseRange_m), "a bus fuzes at its release range");
 
             var sink = new RecordingImpactSink(new DamageMissileImpactSink(kit.Game));
             MissileImpactSinks.Register(kit.Game, sink);
             var manager = target.Manager;
-            Vector3 busNow = carrier.GetDataBlob<PositionDB>().AbsolutePosition;
-            Vector3 busVelocity = carrier.GetDataBlob<NewtonMoveDB>().CurrentVector_ms;
+            if (!carrier.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 busNow = positionDB.AbsolutePosition;
+            if (!carrier.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+            Vector3 busVelocity = newtonMoveDB.CurrentVector_ms;
             DateTime now = carrier.StarSysDateTime;
 
             new MissileGuidanceProcessor().ProcessEntity(carrier, 5);
@@ -207,9 +209,9 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(carrier.IsValid, Is.False, "the bus is spent");
             Assert.That(sink.Results, Is.Empty, "a bus alone delivers no damage");
 
-            var released = manager.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
+            var released = manager!.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
             Assert.That(released, Has.Count.EqualTo(4));
-            var targets = released.Select(e => e.GetDataBlob<MissileGuidanceDB>().TargetId).ToList();
+            var targets = released.Select(e => (e.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB) ? missileGuidanceDB : throw new KeyNotFoundException(nameof(MissileGuidanceDB))).TargetId).ToList();
             Assert.That(targets.Count(t => t == target.Id), Is.EqualTo(2), "the bus's target first, then in turn");
             Assert.That(targets.Count(t => t == second.Id), Is.EqualTo(2));
             Assert.That(targets, Has.None.EqualTo(ownShip.Id));
@@ -218,21 +220,25 @@ namespace Pulsar4X.Tests.Weapons
             DateTime release = now - TimeSpan.FromSeconds(1.25);
             foreach (var m in released)
             {
-                var g = m.GetDataBlob<MissileGuidanceDB>();
+                if (!m.TryGetDataBlob<MissileGuidanceDB>(out var g)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
                 Assert.That(g.NestingLevel, Is.EqualTo(1));
                 Assert.That(g.Phase, Is.EqualTo(MissileGuidancePhase.Terminal));
                 Assert.That(g.LaunchTime, Is.EqualTo(release).Within(TimeSpan.FromMilliseconds(1)));
                 Assert.That(g.LastSampleTime, Is.EqualTo(release).Within(TimeSpan.FromMilliseconds(1)));
                 Assert.That(g.ProximityRadius_m, Is.EqualTo(0), "a contact dart arms no proximity fuze");
-                Assert.That(m.GetDataBlob<MassVolumeDB>().MassTotal, Is.EqualTo(dart.WetMass).Within(1e-9));
-                Assert.That(m.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.EqualTo(dart.DeltaV_ms).Within(1e-6));
+                if (!m.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                Assert.That(massVolumeDB.MassTotal, Is.EqualTo(dart.WetMass).Within(1e-9));
+                if (!m.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                Assert.That(newtonThrustAbilityDB.DeltaV, Is.EqualTo(dart.DeltaV_ms).Within(1e-6));
 
-                Vector3 push = m.GetDataBlob<NewtonMoveDB>().CurrentVector_ms - busVelocity;
+                if (!m.TryGetDataBlob<NewtonMoveDB>(out var mNewtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                Vector3 push = mNewtonMoveDB.CurrentVector_ms - busVelocity;
                 Assert.That(push.Length(), Is.EqualTo(OrdnanceSubmunitionsPayload.DefaultEjectionSpeed_ms).Within(1e-6));
                 double offAxis = Math.Acos(Vector3.Dot(Vector3.Normalise(push), -Vector3.UnitX)) * 180 / Math.PI;
                 Assert.That(offAxis, Is.InRange(7.5 - 1e-6, 15 + 1e-6));
 
-                double fromBus = (m.GetDataBlob<PositionDB>().AbsolutePosition - busNow).Length();
+                if (!m.TryGetDataBlob<PositionDB>(out var mPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double fromBus = (mPositionDB.AbsolutePosition - busNow).Length();
                 // Positions are absolute, about 1.5e11 m from the star: doubles there are good to some 3e-5 m.
                 Assert.That(fromBus, Is.EqualTo(carrierGuidance.BodyLength_m + 20 * 1.25).Within(1e-3));
             }
@@ -250,7 +256,7 @@ namespace Pulsar4X.Tests.Weapons
             new MissileGuidanceProcessor().ProcessEntity(carrier, 5);
 
             Assert.That(carrier.IsValid, Is.False);
-            Assert.That(target.Manager.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid), Is.Empty);
+            Assert.That(target.Manager!.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid), Is.Empty);
         }
 
         [Test]
@@ -266,14 +272,15 @@ namespace Pulsar4X.Tests.Weapons
 
             new MissileGuidanceProcessor().ProcessEntity(carrier, 5);
 
-            var released = target.Manager.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
+            var released = target.Manager!.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
             Assert.That(released, Has.Count.EqualTo(3));
             foreach (var m in released)
             {
-                var g = m.GetDataBlob<MissileGuidanceDB>();
+                if (!m.TryGetDataBlob<MissileGuidanceDB>(out var g)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
                 Assert.That(g.NestingLevel, Is.EqualTo(1));
                 Assert.That(g.Warheads.Single().Kind, Is.EqualTo(MissileWarheadKind.Submunitions));
-                Assert.That(m.GetDataBlob<MassVolumeDB>().MassTotal, Is.EqualTo(inner.WetMass).Within(1e-9));
+                if (!m.TryGetDataBlob<MassVolumeDB>(out var mMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                Assert.That(mMassVolumeDB.MassTotal, Is.EqualTo(inner.WetMass).Within(1e-9));
             }
         }
     }

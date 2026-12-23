@@ -86,7 +86,8 @@ public class PrefabFacilitiesTests
         Assert.That(luna.GetAttribute<PressureToleranceAtb>().SupportsBodyPressure(0), Is.True);
 
         var ceresBody = NameLookup.GetFirstEntityWithName(sol, "Ceres");
-        double ceresGravity = ceresBody.GetDataBlob<MassVolumeDB>().SurfaceGravity;
+        if (!ceresBody.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double ceresGravity = massVolumeDB.SurfaceGravity;
         var ceres = Design(faction, data, store, "default-design-infrastructure-ceres");
         Assert.That(ceres.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(ceresGravity), Is.True, $"Ceres gravity {ceresGravity}");
         Assert.That(ceres.GetAttribute<PressureToleranceAtb>().SupportsBodyPressure(0), Is.True);
@@ -118,7 +119,8 @@ public class PrefabFacilitiesTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         ColonyFactory.CreateFromBlueprint(game, player, species, sol, earth, store.Colonies["colony-earth"]);
         ColonyFactory.PlacePlayerColonies(game, store, player, species, "colony-earth");
@@ -163,7 +165,7 @@ public class PrefabFacilitiesTests
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
 
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         int site = instances.DesignsAndComponentCount
             .Where(row => row.Key.UniqueID == "default-design-infrastructure-site")
             .Sum(row => row.Value);
@@ -181,7 +183,7 @@ public class PrefabFacilitiesTests
         var (faction, data, store) = Faction();
         data.Unlock("tech-infra-gravity-range");
         data.Unlock("tech-infra-pressure-range");
-        var tech = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var tech)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var site = new ComponentDesigner(store.ComponentTemplates["infrastructure-site"], data, tech, "site-window");
         var prefab = new ComponentDesigner(store.ComponentTemplates["infrastructure"], data, tech, "prefab-window");
         var siteGravity = site.ComponentDesignProperties["Min Gravity"];
@@ -239,7 +241,8 @@ public class PrefabFacilitiesTests
 
     static List<ComponentDesign> SiteOnly(Entity colony)
     {
-        return colony.GetDataBlob<ComponentInstancesDB>().AllDesigns.Values
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        return componentInstancesDB.AllDesigns.Values
             .Where(design => design.ComponentMountType.HasFlag(ComponentMountType.PlanetInstallation)
                 && !design.ComponentMountType.HasFlag(ComponentMountType.ShipCargo))
             .OrderBy(design => design.UniqueID)
@@ -250,7 +253,7 @@ public class PrefabFacilitiesTests
     {
         var body = NameLookup.GetFirstEntityWithName(sol, bodyName);
         return sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == body);
+            .Single(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == body);
     }
 
     static ModDataStore Load()
@@ -269,8 +272,9 @@ public class PrefabFacilitiesTests
         var store = Load();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Locked", "LK", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var tech = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var tech)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var failures = new List<string>();
         foreach (var (id, template) in store.ComponentTemplates)
         {
@@ -286,7 +290,8 @@ public class PrefabFacilitiesTests
         var store = Load();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Prefab", "PF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         return (faction, data, store);

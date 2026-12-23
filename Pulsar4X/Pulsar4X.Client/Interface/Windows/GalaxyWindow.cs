@@ -32,12 +32,12 @@ namespace Pulsar4X.Client
 
         internal static GalaxyWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<GalaxyWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<GalaxyWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new GalaxyWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new GalaxyWindow());
         }
 
         internal override void Display()

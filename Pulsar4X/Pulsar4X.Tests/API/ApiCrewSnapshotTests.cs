@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -47,7 +48,8 @@ public class ApiCrewSnapshotTests
         Assert.That(ships, Is.Not.Empty);
         foreach (var ship in ships)
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             var view = _projector.ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
             // Crew rules phase 1: the need is part crew only (no captain); a bridgeless ship is automated and needs none.
             Assert.That(view.CrewRequired, Is.EqualTo(design.CrewReq), design.Name);
@@ -75,7 +77,8 @@ public class ApiCrewSnapshotTests
         foreach (var snapshot in snapshots.Concat(fleets.SelectMany(f => f.Ships)))
         {
             var entity = ships.Single(s => s.Id == snapshot.Id);
-            var design = entity.GetDataBlob<ShipInfoDB>().Design;
+            if (!entity.TryGetDataBlob<ShipInfoDB>(out var entityShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = entityShipInfoDB.Design;
             Assert.That(snapshot.CrewRequired, Is.EqualTo(design.CrewReq), snapshot.Name);
             Assert.That(snapshot.CrewBerths, Is.EqualTo(design.NeedsCaptain ? design.CrewBerths : 0).Or.EqualTo(design.CrewBerths));
             Assert.That(snapshot.OfficerSlots, Is.EqualTo(design.OfficerSlots));
@@ -108,7 +111,8 @@ public class ApiCrewSnapshotTests
         Assert.That((int)AcademyCourseKind.Crew, Is.EqualTo(3), "after Idle, Class and Command, like the engine's planned value");
 
         var industry = projected.GetView<IndustryView>()!;
-        var designs = _player.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ShipDesigns;
         var shipRows = industry.ProductionLines.SelectMany(l => l.Constructibles).Where(c => designs.ContainsKey(c.DesignId)).ToList();
         Assert.That(shipRows, Is.Not.Empty, "a shipyard line lists ship designs");
         foreach (var row in shipRows)
@@ -130,7 +134,7 @@ public class ApiCrewSnapshotTests
     public void ComponentDesigns_CarryCrewPerCopy()
     {
         var snapshot = _projector.ProjectComponentDesigns(_player.Id)!;
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var laser = snapshot.Designs.Single(d => d.Id == "default-design-laser-weapon");
         Assert.That(laser.CrewRequired, Is.EqualTo(info.InternalComponentDesigns["default-design-laser-weapon"].CrewReq).And.EqualTo(2));
         Assert.That(laser.Berths, Is.EqualTo(0));

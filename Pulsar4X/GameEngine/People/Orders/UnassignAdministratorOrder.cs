@@ -99,10 +99,6 @@ public class UnassignAdministratorOrder : EntityAction
                     _administratorId));
     }
 
-    internal override bool IsFinished()
-    {
-        return true;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

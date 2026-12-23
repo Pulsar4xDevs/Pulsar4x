@@ -119,7 +119,8 @@ public class ScanAnomalyPlan : IGoalPlanner
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
+                if (!subunit.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                claimedPoiIds.Add(goalsDB.ActiveGoal!.TargetEntityID);
                 continue;
             }
 
@@ -156,8 +157,10 @@ public class ScanAnomalyPlan : IGoalPlanner
             double bestDist = double.MaxValue;
             foreach (var poi in remaining)
             {
-                double d = ship.GetDataBlob<PositionDB>()
-                    .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
+                if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!poi.TryGetDataBlob<PositionDB>(out var poiPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double d = positionDB
+                    .GetDistanceTo_m(poiPositionDB);
                 if (d < bestDist)
                 {
                     bestDist = d;

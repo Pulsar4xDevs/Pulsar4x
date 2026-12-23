@@ -32,7 +32,8 @@ public class MissileDamageBodyTests
     {
         _created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         _created.Game.Settings.EnforceSingleThread = true;
-        _info = _created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!_created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _stock = _info.MissileDesigns.Values.ToList();
     }
 
@@ -148,13 +149,15 @@ public class MissileDamageBodyTests
             PointDefenceProcessor.SetMode(ship, PointDefenceMode.PointDefence);
             var design = kit.Missile("pd-dart", 20, (kit.Srb(), 1), (kit.Explosive(), 1));
             var missile = kit.MissileInFlight(design, ship, new Vector3(20_000, 0, 0));
-            missile.GetDataBlob<ProjectileInfoDB>().Count = 30;
+            if (!missile.TryGetDataBlob<ProjectileInfoDB>(out var projectileInfoDB)) throw new KeyNotFoundException(nameof(ProjectileInfoDB));
+            projectileInfoDB.Count = 30;
 
             var watch = Stopwatch.StartNew();
-            PointDefenceProcessor.Engage(ship.Manager, ship.StarSysDateTime);
+            PointDefenceProcessor.Engage(ship.Manager!, ship.StarSysDateTime);
             TestContext.Progress.WriteLine($"PD pass with DamageSim3D: {watch.Elapsed.TotalMilliseconds:0} ms");
 
-            var record = ship.GetDataBlob<PointDefenceDB>().Engagements.Single();
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            var record = pointDefenceDB.Engagements.Single();
             var replays = game.Damage.Replays.Snapshot();
             Assert.That(replays.Count, Is.InRange(1, MissileDamage.DetailedHitsPerPass), "a few strikes through the engine, the rest by the simple rule");
             Assert.That(replays.All(r => r.EngineId == DamageEngineRegistry.DamageSim3DEngineId && r.TargetId == missile.Id), Is.True);
@@ -190,7 +193,7 @@ public class MissileDamageBodyTests
                 game.Damage.ResetEngines();
                 foreach (var (name, scene) in new[]
                          {
-                             (ship.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName, shipScene),
+                             ((ship.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName, shipScene),
                              ("Dart", MissileSceneBuilder.Build(Dart, data, 20)),
                              ("Dart, 5 mm steel", MissileSceneBuilder.Build(armoured, data, 20)),
                          })

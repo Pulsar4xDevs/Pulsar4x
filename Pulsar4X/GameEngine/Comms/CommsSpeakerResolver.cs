@@ -157,7 +157,7 @@ public static class CommsSpeakerResolver
     }
 
     static CommsSpeaker Person(Entity faction, CommsSpeakerRole role, Entity person, string title)
-        => new(role, person.Id, person.GetDataBlob<CommanderDB>().Name, title,
+        => new(role, person.Id, (person.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Name, title,
             Portraits.SeedOf(person), Portraits.RoleOf(person), Portraits.PackFor(person, faction.Id));
 
     /// <summary>The office that speaks when no one holds the post.</summary>

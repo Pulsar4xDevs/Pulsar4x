@@ -33,7 +33,7 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     
     public void ProcessEntity(Entity entity, int deltaSeconds)
     {
-        EnergyGenAbilityDB _energyGenDB = entity.GetDataBlob<EnergyGenAbilityDB>();
+        if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var _energyGenDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         _energyGenDB.MaxOutputFromSolar = ComputeSolarMax(entity);
 
         // Launch leaves Output at 0 and never books an energy interrupt. One call starts that chain.
@@ -51,9 +51,9 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
     
     private static double ComputeSolarMax(Entity entity)
     {
-        var genDB = entity.GetDataBlob<EnergyGenAbilityDB>();
-        var position = entity.GetDataBlob<PositionDB>();
-        return SolarAt(entity.Manager, position.AbsolutePosition, genDB.SolarPanels);
+        if (!entity.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        if (!entity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
+        return SolarAt(entity.Manager!, position.AbsolutePosition, genDB.SolarPanels);
     }
 
     /// <summary>
@@ -84,8 +84,8 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
             double panelAbsorbed = 0;
             foreach (var star in emitters)
             {
-                var starProfile = star.GetDataBlob<SensorProfileDB>();
-                var starPos = star.GetDataBlob<PositionDB>();
+                if (!star.TryGetDataBlob<SensorProfileDB>(out var starProfile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+                if (!star.TryGetDataBlob<PositionDB>(out var starPos)) throw new KeyNotFoundException(nameof(PositionDB));
                 double distance = Vector3.Distance(absolutePosition, starPos.AbsolutePosition);
                 if (distance <= 0) continue;
 

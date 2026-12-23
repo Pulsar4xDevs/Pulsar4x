@@ -31,7 +31,7 @@ namespace Pulsar4X.Client
         private List<string> _existingShipDesignNames = new();
         private List<string> _existingShipDesignIDs = new();
         private string SelectedExistingDesignID = String.Empty;
-        private ShipDesign _workingDesign;
+        private ShipDesign _workingDesign = null!;
         private bool SelectedDesignObsolete;
         private bool SelectedDesignTanker;
 
@@ -125,7 +125,6 @@ namespace Pulsar4X.Client
         private bool _hasFuelStorage;
 
 
-        private bool existingdesignsstatus = true;
         bool DesignChanged = false;
         // The list's rows were reordered: the next update lays the unpinned parts out in the new order.
         bool _listReordered;
@@ -177,12 +176,12 @@ namespace Pulsar4X.Client
 
         internal static ShipDesignWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<ShipDesignWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<ShipDesignWindow>(out var window))
             {
                 return window;
             }
 
-            window = _uiState.AddUniqueWindow(new ShipDesignWindow());
+            window = _uiState.WindowManager.AddUniqueWindow(new ShipDesignWindow());
             window.RefreshComponentDesigns();
             window.RefreshExistingClasses();
             return window;
@@ -1783,8 +1782,8 @@ namespace Pulsar4X.Client
                 }*/
             }
 
-            cstore = StorageSpaceProcessor.CalculatedMaxStorage(_workingDesign);
-            var cargoTransfer = StorageSpaceProcessor.CalcRateAndRange(_workingDesign);
+            cstore = StorageSpaceProcessor.CalculatedMaxStorage(_workingDesign!);
+            var cargoTransfer = StorageSpaceProcessor.CalcRateAndRange(_workingDesign!);
 
 
 

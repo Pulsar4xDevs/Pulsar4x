@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -27,13 +28,14 @@ public class LunaConcordSurvivalTests
         var game = created.Game;
         game.Settings.EnforceSingleThread = true;
         created.System.IncrementExternalObserver(priority: true);
-        var luna = game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
-        var colony = luna.GetDataBlob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
+        var luna = game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var colony = factionInfoDB.Colonies.Single(c => c.IsValid);
         return (game, luna, colony);
     }
 
     static ColonySituation Situation(Game game, Entity luna, Entity colony)
-        => FactionSituation.Build(game, luna, luna.GetDataBlob<FactionInfoDB>(), luna.GetDataBlob<FactionAiDB>(), game.TimePulse.GameGlobalDateTime)
+        => FactionSituation.Build(game, luna, luna.TryGetDataBlob<FactionInfoDB>(out var lunaFactionInfoDB) ? lunaFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB)), luna.TryGetDataBlob<FactionAiDB>(out var factionAiDB) ? factionAiDB : throw new KeyNotFoundException(nameof(FactionAiDB)), game.TimePulse.GameGlobalDateTime)
             .Colonies.Single(c => c.Colony == colony);
 
     [Test]
@@ -53,8 +55,10 @@ public class LunaConcordSurvivalTests
         Assert.That(days, Is.LessThan(stock / people), "fewer days than the people alone would give");
 
         // With room under the food cap the farms run at their full rate.
-        var food = luna.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(ColonyNeeds.Good(colony, ColonyNeeds.FoodId));
-        colony.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(food, 500_000);
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var food = factionInfoDB.Data.CargoGoods.GetAny(ColonyNeeds.Good(colony, ColonyNeeds.FoodId));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.RemoveCargoByUnit(food!, 500_000);
         Assert.That(ColonyNeeds.FarmWaterPerDay(colony), Is.GreaterThan(ColonyNeeds.FoodPerDay(colony)));
     }
 
@@ -62,10 +66,11 @@ public class LunaConcordSurvivalTests
     public void HandsOff_TwoYears_LunaStaysSolvent_AndKeepsItsWater()
     {
         var (game, luna, colony) = Start();
-        var info = luna.GetDataBlob<FactionInfoDB>();
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(FactionSpending.PaysWages(game, luna.Id), Is.True, "Luna runs its own economy and pays its staff");
         Assert.That(FactionSpending.TaxPerPersonPerMonth(game, info), Is.EqualTo(16m));
-        Assert.That(colony.GetDataBlob<ColonyNeedsDB>().IceWaterPerDay, Is.EqualTo(20_000));
+        if (!colony.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+        Assert.That(colonyNeedsDB.IceWaterPerDay, Is.EqualTo(20_000));
         var start = game.TimePulse.GameGlobalDateTime;
         decimal startFunds = info.Money.GetCurrentFunds();
         for (int month = 1; month <= 24; month++)
@@ -74,13 +79,15 @@ public class LunaConcordSurvivalTests
             Assert.That(game.TimePulse.LastFault, Is.Null, game.TimePulse.LastFault?.Report);
             var cs = Situation(game, luna, colony);
             decimal funds = info.Money.GetCurrentFunds();
+            if (!colony.TryGetDataBlob<ColonyWorkforceDB>(out var colonyWorkforceDB)) throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
             TestContext.Out.WriteLine($"{game.TimePulse.GameGlobalDateTime:yyyy-MM-dd} funds {funds:N0} people {cs.People:N0} "
-                + $"staff {colony.GetDataBlob<ColonyWorkforceDB>().Employed:N0} water {ColonyNeeds.Stock(colony, ColonyNeeds.WaterId):N0} ({cs.WaterDays:0} d) "
+                + $"staff {colonyWorkforceDB.Employed:N0} water {ColonyNeeds.Stock(colony, ColonyNeeds.WaterId):N0} ({cs.WaterDays:0} d) "
                 + $"food {ColonyNeeds.Stock(colony, ColonyNeeds.FoodId):N0} ({cs.FoodDays:0} d) running {FactionSpending.MonthlyRunningCosts(game, luna.Id):N0}/mo");
             Assert.That(funds, Is.GreaterThan(0), $"solvent in month {month}");
             Assert.That(cs.WaterDays, Is.GreaterThan(120), $"water above the Survive guard in month {month}");
             Assert.That(cs.FoodDays, Is.GreaterThan(120), $"food above the Survive guard in month {month}");
-            Assert.That(colony.GetDataBlob<ColonyNeedsDB>().ShortSince, Is.Null, $"no shortage in month {month}");
+            if (!colony.TryGetDataBlob<ColonyNeedsDB>(out var colonyColonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+            Assert.That(colonyColonyNeedsDB.ShortSince, Is.Null, $"no shortage in month {month}");
         }
         Assert.That(info.Money.GetCurrentFunds(), Is.GreaterThanOrEqualTo(startFunds), "the levy covers the running costs");
         Assert.That(ColonyNeeds.People(colony), Is.GreaterThan(11_000));

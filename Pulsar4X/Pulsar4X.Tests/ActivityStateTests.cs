@@ -8,8 +8,8 @@ namespace Pulsar4X.Tests
     [TestFixture]
     public class ActivityStateTests
     {
-        private Game _game;
-        private StarSystem[] _distinctSystems;
+        private Game _game = null!;
+        private StarSystem[] _distinctSystems = null!;
 
         [SetUp]
         public void Setup()
@@ -25,7 +25,7 @@ namespace Pulsar4X.Tests
         public void StasisSystemsDoNotAdvanceTime()
         {
             var system = _distinctSystems[0];
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             var timeBefore = system.StarSysDateTime;
 
             _game.TimePulse.TimeStep();
@@ -38,7 +38,7 @@ namespace Pulsar4X.Tests
         public void ForegroundSystemsAdvanceTime()
         {
             var system = _distinctSystems[0];
-            system.SetActivityState(SystemActivityState.Foreground);
+            system.SetActivityStateInternal(SystemActivityState.Foreground);
             var timeBefore = system.StarSysDateTime;
 
             _game.TimePulse.TimeStep();
@@ -51,7 +51,7 @@ namespace Pulsar4X.Tests
         public void BackgroundSystemsAdvanceTime()
         {
             var system = _distinctSystems[0];
-            system.SetActivityState(SystemActivityState.Background);
+            system.SetActivityStateInternal(SystemActivityState.Background);
             var timeBefore = system.StarSysDateTime;
 
             _game.TimePulse.TimeStep();
@@ -72,13 +72,13 @@ namespace Pulsar4X.Tests
         {
             var system = _distinctSystems[0];
 
-            system.SetActivityState(SystemActivityState.Foreground);
+            system.SetActivityStateInternal(SystemActivityState.Foreground);
             Assert.AreEqual(1.0, system.ManagerSubpulses.FrequencyMultiplier);
 
-            system.SetActivityState(SystemActivityState.Background);
+            system.SetActivityStateInternal(SystemActivityState.Background);
             Assert.AreEqual(10.0, system.ManagerSubpulses.FrequencyMultiplier);
 
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             Assert.AreEqual(1.0, system.ManagerSubpulses.FrequencyMultiplier);
         }
 
@@ -86,7 +86,7 @@ namespace Pulsar4X.Tests
         public void CatchUpFromStasisBringsTimeForward()
         {
             var system = _distinctSystems[0];
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
 
             // Advance game time without the stasis system
             _game.TimePulse.TimeStep();
@@ -96,7 +96,7 @@ namespace Pulsar4X.Tests
                 "Stasis system should be behind global time.");
 
             // Promote to Background — should catch up
-            system.SetActivityState(SystemActivityState.Background);
+            system.SetActivityStateInternal(SystemActivityState.Background);
 
             Assert.AreEqual(globalTime, system.StarSysDateTime,
                 "System should catch up to global time after leaving Stasis.");
@@ -107,8 +107,8 @@ namespace Pulsar4X.Tests
         {
             var sourceSystem = _distinctSystems[0];
             var targetSystem = _distinctSystems[1];
-            sourceSystem.SetActivityState(SystemActivityState.Foreground);
-            targetSystem.SetActivityState(SystemActivityState.Stasis);
+            sourceSystem.SetActivityStateInternal(SystemActivityState.Foreground);
+            targetSystem.SetActivityStateInternal(SystemActivityState.Stasis);
 
             Assert.AreEqual(SystemActivityState.Stasis, targetSystem.ActivityState,
                 "Pre-condition: target system should be Stasis.");

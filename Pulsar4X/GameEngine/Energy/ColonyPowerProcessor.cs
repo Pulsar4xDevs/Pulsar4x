@@ -565,7 +565,7 @@ namespace Pulsar4X.Energy
             double demandGen = power.GridEfficiency > 0 ? power.Demand_kW / power.GridEfficiency : 0;
             double eta = power.ChargeEfficiency > 0 ? power.ChargeEfficiency : 1;
             var segments = power.SolarPeak_kW > 0 && seconds > 0
-                ? ColonySunlight.At(colonyEntity, colonyEntity.GetDataBlob<ColonyInfoDB>().PlanetEntity, colonyEntity.StarSysDateTime, seconds).Segments
+                ? ColonySunlight.At(colonyEntity, (colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity, colonyEntity.StarSysDateTime, seconds).Segments
                 : new[] { new ColonySunlight.Segment(seconds, 0) };
 
             // Fuel plants grouped by fuel. A group whose stock cannot cover its share is
@@ -1009,7 +1009,7 @@ namespace Pulsar4X.Energy
                 body?.TryGetDataBlob<PositionDB>(out position);
             if (position == null)
                 return 0;
-            return EnergyGenHotloopProcessor.SolarAt(colonyEntity.Manager, position.AbsolutePosition, new[] { panel });
+            return EnergyGenHotloopProcessor.SolarAt(colonyEntity.Manager!, position.AbsolutePosition, new[] { panel });
         }
 
         /// <summary>

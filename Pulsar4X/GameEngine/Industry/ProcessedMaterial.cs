@@ -48,7 +48,7 @@ namespace Pulsar4X.Industry
 
         public void OnConstructionComplete(Entity industryEntity, CargoStorageDB storage, string productionLine, IndustryJob batchJob, IConstructableDesign designInfo)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             ProcessedMaterial material = (ProcessedMaterial)designInfo;
             if (Sifting.IsSifting(material))
                 Sifting.AddReturns(industryEntity, storage, material);

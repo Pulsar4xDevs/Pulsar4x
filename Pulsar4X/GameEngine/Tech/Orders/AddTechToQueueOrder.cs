@@ -56,7 +56,7 @@ public class AddTechToQueueOrder : EntityAction
     {
         // Finished only after this runs. IsFinished is queried before Execute, so a
         // constant true skips the order and the queue never changes.
-        _isFinished = true;
+        Succeed();
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -78,10 +78,6 @@ public class AddTechToQueueOrder : EntityAction
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshLab(_labEntity);
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

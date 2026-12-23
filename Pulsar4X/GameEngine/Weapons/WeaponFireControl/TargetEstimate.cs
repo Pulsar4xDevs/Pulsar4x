@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Movement;
@@ -37,10 +38,10 @@ namespace Pulsar4X.Weapons
         /// </summary>
         public void Observe(Entity target, Vector3 error_m, DateTime now)
         {
-            var position = target.GetDataBlob<PositionDB>();
+            if (!target.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
             var frame = position.Parent;
             int frameId = frame != null && frame.IsValid && frame.TryGetDataBlob<PositionDB>(out _) ? frame.Id : -1;
-            Vector3 framePosition = frameId >= 0 ? frame!.GetDataBlob<PositionDB>().AbsolutePosition : Vector3.Zero;
+            Vector3 framePosition = frameId >= 0 ? (frame!.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition : Vector3.Zero;
             Vector3 relative = position.AbsolutePosition - framePosition;
 
             double gap = (now - _observationTime).TotalSeconds;

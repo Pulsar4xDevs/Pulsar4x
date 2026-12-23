@@ -18,7 +18,10 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
     public void ProcessEntity(Entity entity, int deltaSeconds)
     {
         if(entity.IsValid)
-            UpdateBeam(entity.GetDataBlob<BeamInfoDB>(), deltaSeconds);
+        {
+            if (!entity.TryGetDataBlob<BeamInfoDB>(out var entityBeamInfoDB)) throw new KeyNotFoundException(nameof(BeamInfoDB));
+            UpdateBeam(entityBeamInfoDB, deltaSeconds);
+        }
     }
 
     public int ProcessManager(EntityManager manager, int deltaSeconds)
@@ -63,7 +66,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         {
             case BeamInfoDB.BeamStates.Fired:
 
-                var tgtPos = beamInfo.TargetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!beamInfo.TargetEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var tgtPos = positionDB.AbsolutePosition;
                 var vectorToTarget = state.AbsolutePosition - tgtPos;
                 var timeToTarget = WeaponUtils.TimeToTarget(vectorToTarget, beamInfo.VelocityVector.Length());
 
@@ -201,7 +205,8 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         var colony = beamInfo.TargetEntity;
         var attacker = colony.Manager.TryGetEntityById(beamInfo.FiredBy, out var firedBy) && firedBy.IsValid ? firedBy : null;
         // Along its own line from where it was fired: the slant range spreads the spot, the slant path through the air takes its share.
-        var site = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var site = colonyPositionDB.AbsolutePosition;
         var line = site - beamInfo.LaunchPosition;
         double rangeM = line.Length();
         double elevation = GroundStrike.ElevationDeg(beamInfo.LaunchPosition, colony);
@@ -248,12 +253,14 @@ public class BeamWeaponProcessor : IFullRateHotloopProcessor
         double apertureM = BeamOptics.DefaultApertureM, double beamQualityM2 = BeamOptics.DefaultBeamQualityM2)
     {
         var nowTime = launchingEntity.StarSysDateTime;
-        var ourAbsPos = launchingEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!launchingEntity.TryGetDataBlob<PositionDB>(out var launchingEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ourAbsPos = launchingEntityPositionDB.AbsolutePosition;
         var targetFuturePosTime =WeaponUtils.PredictTargetPositionAndTime(ourAbsPos, nowTime, targetEntity, beamVelocity);
 
         var normVector = Vector3.Normalise(targetFuturePosTime.pos - ourAbsPos);
         var absVector =  normVector * beamVelocity;
-        var startPos = (PositionDB)launchingEntity.GetDataBlob<PositionDB>().Clone();
+        if (!launchingEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var startPos = (PositionDB)positionDB.Clone();
         var beamlenInMeters = beamLenInSeconds * UniversalConstants.Units.SpeedOfLightInMetresPerSecond;
 
         // Setup the beam entity

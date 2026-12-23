@@ -49,11 +49,11 @@ public static class DeltaVMap
 
     static bool Landable(BodyType type) => type is not (BodyType.GasGiant or BodyType.IceGiant or BodyType.GasDwarf);
 
-    static double Mu(Entity body) => GeneralMath.StandardGravitationalParameter(body.GetDataBlob<MassVolumeDB>().MassDry);
+    static double Mu(Entity body) => GeneralMath.StandardGravitationalParameter((body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry);
 
-    static double LowOrbit(Entity body) => OrbitMath.LowOrbitRadius(body.GetDataBlob<MassVolumeDB>().RadiusInM);
+    static double LowOrbit(Entity body) => OrbitMath.LowOrbitRadius((body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB) ? bodyMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM);
 
-    static double Sma(Entity body) => body.GetDataBlob<OrbitDB>().SemiMajorAxis;
+    static double Sma(Entity body) => (body.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).SemiMajorAxis;
 
     /// <summary>
     /// The map from <paramref name="origin"/> (a planet, or a moon: then its planet is the hub), names as <paramref name="factionId"/>
@@ -70,8 +70,8 @@ public static class DeltaVMap
             return DeltaVMapView.None(system.ID, "the origin does not orbit a star");
 
         var bodies = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .Where(b => Mapped(b.GetDataBlob<SystemBodyInfoDB>().BodyType) && b.HasDataBlob<MassVolumeDB>() && b.HasDataBlob<OrbitDB>()
-                        && b.GetDataBlob<MassVolumeDB>().RadiusInM > 0)
+            .Where(b => Mapped((b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType) && b.HasDataBlob<MassVolumeDB>() && b.HasDataBlob<OrbitDB>()
+                        && (b.TryGetDataBlob<MassVolumeDB>(out var bMassVolumeDB) ? bMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM > 0)
             .ToList();
         var moonsOf = bodies.Where(b => b.GetSOIParentEntity() is { } p && p.HasDataBlob<SystemBodyInfoDB>())
             .GroupBy(b => b.GetSOIParentEntity()!.Id)
@@ -124,7 +124,8 @@ public static class DeltaVMap
 
     static DeltaVBodyLeg Row(Entity body, Entity from, int depth, double transfer, double capture, double fromHub, int factionId)
     {
-        var type = body.GetDataBlob<SystemBodyInfoDB>().BodyType;
+        if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var bodySystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        var type = bodySystemBodyInfoDB.BodyType;
         bool landable = Landable(type);
         var (up, down) = landable ? SpaceportFuel.LowOrbitDv_mps(body) : (0, 0);
         return new DeltaVBodyLeg(body.Id, body.GetName(factionId), from.Id, depth)
@@ -134,7 +135,7 @@ public static class DeltaVMap
             LaunchDv_mps = up,
             LandingDv_mps = down,
             FromHubDv_mps = fromHub,
-            LowOrbitAltitude_m = LowOrbit(body) - body.GetDataBlob<MassVolumeDB>().RadiusInM,
+            LowOrbitAltitude_m = LowOrbit(body) - (body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM,
             Atmosphere = SurfaceLaunch.HasAtmosphere(body),
             Landable = landable,
         };

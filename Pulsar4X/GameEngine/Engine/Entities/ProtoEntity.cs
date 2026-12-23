@@ -46,7 +46,7 @@ public class ProtoEntity : IDataBlobContainer
         DataBlobTypes.Add(dbType);
     }
 
-    public bool TryGetDataBlob<T>(out T? value) where T : BaseDataBlob
+    public bool TryGetDataBlob<T>([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? value) where T : BaseDataBlob
     {
         var type = typeof(T);
 

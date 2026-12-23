@@ -46,12 +46,12 @@ namespace Pulsar4X.Client
 
         internal static TimeControl GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<TimeControl>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<TimeControl>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new TimeControl());
+            return _uiState.WindowManager.AddUniqueWindow(new TimeControl());
         }
 
         private void Submit(TimeControlRequest request) => _uiState.GameClient?.SetTimeControlAsync(request);

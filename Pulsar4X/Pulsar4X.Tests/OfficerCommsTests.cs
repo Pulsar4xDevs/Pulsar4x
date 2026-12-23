@@ -59,10 +59,10 @@ public class OfficerCommsTests
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
-    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+    Entity HomeColony => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Colonies.First(c => c.IsValid);
 
     int ChairHolder(Entity colony)
-        => colony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID;
+        => (colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB) ? adminSpaceDB : throw new KeyNotFoundException(nameof(AdminSpaceDB))).CommanderSeats.First(s => s.CommanderID >= 0).CommanderID;
 
     CommandResult Submit(GameCommand command) => _server.SubmitCommand(_session, command);
 
@@ -79,7 +79,8 @@ public class OfficerCommsTests
         var speaker = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Administrator);
 
         Assert.That(speaker.EntityId, Is.EqualTo(admin));
-        Assert.That(speaker.Title, Is.EqualTo($"Administrator of {colony.GetDataBlob<Pulsar4X.Names.NameDB>().GetName(_player.Id)}"));
+        if (!colony.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB));
+        Assert.That(speaker.Title, Is.EqualTo($"Administrator of {nameDB.GetName(_player.Id)}"));
         Assert.That(speaker.PortraitSeed, Is.Not.EqualTo(0));
         Assert.That(speaker.PortraitRole, Is.EqualTo(PortraitRoles.Administrator));
     }
@@ -88,19 +89,21 @@ public class OfficerCommsTests
     public void Captain_IsTheNamedShipsCaptain_OrAFlagshipsWhenNoneIsNamed()
     {
         var ships = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Where(s => s.FactionOwnerID == _player.Id && s.GetDataBlob<ShipInfoDB>().CommanderID >= 0).ToList();
+            .Where(s => s.FactionOwnerID == _player.Id && (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID >= 0).ToList();
         Assert.That(ships.Count, Is.GreaterThanOrEqualTo(2), "the quickstart has captained ships");
         var named = ships.Last();
 
         var speaker = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Captain, named);
-        Assert.That(speaker.EntityId, Is.EqualTo(named.GetDataBlob<ShipInfoDB>().CommanderID));
+        if (!named.TryGetDataBlob<ShipInfoDB>(out var namedShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(speaker.EntityId, Is.EqualTo(namedShipInfoDB.CommanderID));
         Assert.That(speaker.Title, Does.StartWith("Captain, "));
         Assert.That(speaker.PortraitRole, Is.EqualTo(PortraitRoles.Captain));
 
         var fallbackShip = CommsSpeakerResolver.CaptainedShip(_player);
         Assert.That(fallbackShip, Is.Not.Null);
         var unnamed = CommsSpeakerResolver.Resolve(_player, CommsSpeakerRole.Captain);
-        Assert.That(unnamed.EntityId, Is.EqualTo(fallbackShip!.GetDataBlob<ShipInfoDB>().CommanderID));
+        if (!fallbackShip!.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(unnamed.EntityId, Is.EqualTo(shipInfoDB2.CommanderID));
     }
 
     [Test]
@@ -166,7 +169,8 @@ public class OfficerCommsTests
     [Test]
     public void AsteroidAlert_ComesFromTheAdministrator_FocusesTheRock_AndIsPostedOnce()
     {
-        var rock = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var rock = colonyInfoDB.PlanetEntity;
         var alert = CommsBriefings.AsteroidAlert(_player, rock, Now);
         CommsBriefings.AsteroidAlert(_player, rock, Now);
 
@@ -201,7 +205,8 @@ public class OfficerCommsTests
         Assert.That(comms.TutorialStepId, Is.EqualTo("find-home"));
         Assert.That(comms.TutorialStepTrigger, Is.EqualTo(TutorialTrigger.FocusSelected));
         Assert.That(comms.Messages.Single(m => m.TutorialStepId == "welcome").Dismissed, Is.True);
-        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!HomeColony.TryGetDataBlob<ColonyInfoDB>(out var homeColonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var planet = homeColonyColonyInfoDB.PlanetEntity;
         var findHome = comms.Messages.Single(m => m.TutorialStepId == "find-home");
         Assert.That(findHome.FocusEntityId, Is.EqualTo(planet.Id), "the player is asked to select the home planet");
         Assert.That(findHome.Title, Does.Contain(planet.GetName(_player.Id)));
@@ -245,7 +250,8 @@ public class OfficerCommsTests
     {
         // Warp Tech's first ship is captained and its designs carry cargo: those steps would finish one per tick and flash past.
         var ship = TutorialDirector.TutorialShip(_player)!;
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipShipInfoDB.CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
         var ids = TutorialDirector.Steps.Select(s => s.Id).ToList();
         TutorialDirector.Start(_player, Now);
         while (TutorialDirector.Current(FactionComms.Of(_player)) is { } step && ids.IndexOf(step.Id) <= ids.IndexOf("build"))
@@ -262,7 +268,8 @@ public class OfficerCommsTests
     public void Tutorial_ShipStep_SaysTheCaptainIsAboard_InAStartWhereTheShipHasOne()
     {
         var ship = TutorialDirector.TutorialShip(_player)!;
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.CommanderID, Is.GreaterThanOrEqualTo(0), "the Warp Tech ship has a captain");
         TutorialDirector.Start(_player, Now);
         while (TutorialDirector.Current(FactionComms.Of(_player)) is { } step && step.Id != "ship")
             Assert.That(TutorialDirector.Advance(_player, step.Id, Now), Is.Null, step.Id);
@@ -277,7 +284,8 @@ public class OfficerCommsTests
     public void TutorialTargets_NameRealEntities_AndFollowTheRunningStep()
     {
         TutorialDirector.Start(_player, Now);
-        var planet = HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var planet = colonyInfoDB.PlanetEntity;
         foreach (var step in TutorialDirector.Steps)
         {
             string? targets = TutorialDirector.TargetsFor(_player, step);

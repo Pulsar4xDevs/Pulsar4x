@@ -133,7 +133,7 @@ namespace Pulsar4X.Colonies
             if (FactionSpending.FundsAfterOwed(buyerInfo) < total)
                 return $"The fee is {total:N0} cr; you can spare {Math.Max(0, FactionSpending.FundsAfterOwed(buyerInfo)):N0}.";
 
-            var sellerPool = seller.GetDataBlob<ColonyCrewPoolDB>();
+            if (!seller.TryGetDataBlob<ColonyCrewPoolDB>(out var sellerPool)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
             long moved = 0;
             if (sellerPool.Trained.TryGetValue(speciesId, out long have))
             {

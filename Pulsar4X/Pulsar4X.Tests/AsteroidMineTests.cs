@@ -51,7 +51,7 @@ public class AsteroidMineTests
     public void SetUp()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
         _sys = new StarSystem();
         _sys.Initialize(Game, "Mine-" + Guid.NewGuid().ToString("N"), -1);
         _sys.IncrementExternalObserver(priority: true);
@@ -85,14 +85,16 @@ public class AsteroidMineTests
         Deposit(faction, rock, 50_000);
         Deposit(faction, moon, 50_000);
         Deposit(faction, mars, 50_000);
-        var ship = Miner(star, rock.GetDataBlob<PositionDB>().AbsolutePosition, faction);
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(star, positionDB.AbsolutePosition, faction);
         Park(ship, rock);
 
         var plan = new MineAsteroidsPlan().Plan(ship, new Goal(GoalType.MineAsteroids), _epoch);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Completed), plan.Message);
         Assert.That(plan.Actions.OfType<AsteroidMineOrder>(), Is.Empty);
 
-        rock.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[faction.Id] = 0;
+        if (!rock.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        geoSurveyableDB.GeoSurveyStatus[faction.Id] = 0;
         var mining = new MineAsteroidsPlan().Plan(ship, new Goal(GoalType.MineAsteroids), _epoch);
         Assert.That(mining.Status, Is.EqualTo(GoalStatus.Active), mining.Message);
         Assert.That(mining.Actions.OfType<AsteroidMineOrder>().Single().Target.Id, Is.EqualTo(rock.Id));
@@ -105,7 +107,8 @@ public class AsteroidMineTests
         var star = TestingUtilities.BasicSol(_sys);
         var rock = Body(faction, star, "Rock", BodyType.Asteroid, new Vector3(2e11, 0, 0), surveyed: true);
         var deposit = Deposit(faction, rock, 50_000);
-        var ship = Miner(star, rock.GetDataBlob<PositionDB>().AbsolutePosition, faction);
+        if (!rock.TryGetDataBlob<PositionDB>(out var rockPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(star, rockPositionDB.AbsolutePosition, faction);
         Park(ship, rock);
         var iron = Iron(faction);
 
@@ -137,11 +140,12 @@ public class AsteroidMineTests
         var star = TestingUtilities.BasicSol(_sys);
         var rock = Body(faction, star, "Rock", BodyType.Asteroid, new Vector3(2e11, 0, 0), surveyed: true);
         var deposit = Deposit(faction, rock, 50_000);
-        var ship = Miner(star, rock.GetDataBlob<PositionDB>().AbsolutePosition, faction);
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(star, positionDB.AbsolutePosition, faction);
         Park(ship, rock);
         var iron = Iron(faction);
         // Energy phase 6: a 1 kW plant and a 1 kJ store instead of the test battery.
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.EnergyStoreMax["electricity"] = 1;
         power.EnergyStored["electricity"] = 1;
         power.MaxOutputFromReactor = 1;
@@ -168,9 +172,10 @@ public class AsteroidMineTests
         var star = TestingUtilities.BasicSol(_sys);
         var rock = Body(faction, star, "Rock", BodyType.Asteroid, new Vector3(2e11, 0, 0), surveyed: true);
         var deposit = Deposit(faction, rock, 50_000);
-        var ship = Miner(star, rock.GetDataBlob<PositionDB>().AbsolutePosition, faction);
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(star, positionDB.AbsolutePosition, faction);
         Park(ship, rock);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.EnergyStored["electricity"] = 0;
 
         var order = new AsteroidMineOrder(ship, rock);
@@ -190,11 +195,14 @@ public class AsteroidMineTests
         var home = Body(faction, star, "Home", BodyType.Terrestrial, new Vector3(1.5e11, 0, 0), surveyed: true);
         var rock = Body(faction, star, "Rock", BodyType.Asteroid, new Vector3(3e11, 0, 0), surveyed: true);
         Deposit(faction, rock, 50_000);
-        var ship = Miner(home, home.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(200_000, 0, 0), faction);
+        if (!home.TryGetDataBlob<PositionDB>(out var homePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(home, homePositionDB.AbsolutePosition + new Vector3(200_000, 0, 0), faction);
         FillHold(ship, faction);
 
-        var near = Colony(faction, star, ship.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e9, 0, 0), "general-storage", 1e6);
-        var far = Colony(faction, star, ship.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e12, 0, 0), "general-storage", 1e6);
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var near = Colony(faction, star, shipPositionDB.AbsolutePosition + new Vector3(1e9, 0, 0), "general-storage", 1e6);
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var far = Colony(faction, star, positionDB.AbsolutePosition + new Vector3(1e12, 0, 0), "general-storage", 1e6);
 
         var goal = new Goal(GoalType.MineAsteroids) { TargetEntityID = rock.Id };
         var plan = new MineAsteroidsPlan().Plan(ship, goal, _epoch);
@@ -214,8 +222,10 @@ public class AsteroidMineTests
         Befriend(faction, friend);
         var star = TestingUtilities.BasicSol(_sys);
         var home = Body(faction, star, "Home", BodyType.Terrestrial, new Vector3(1.5e11, 0, 0), surveyed: true);
-        var ship = Miner(home, home.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(200_000, 0, 0), faction);
-        var shipAt = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!home.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(home, positionDB.AbsolutePosition + new Vector3(200_000, 0, 0), faction);
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        var shipAt = positionDB2.AbsolutePosition;
         FillHold(ship, faction);
 
         var buyer = Colony(friend, star, shipAt + new Vector3(1e8, 0, 0), "general-storage", 1e6);
@@ -238,14 +248,18 @@ public class AsteroidMineTests
         Befriend(faction, friend);
         var star = TestingUtilities.BasicSol(_sys);
         var home = Body(faction, star, "Home", BodyType.Terrestrial, new Vector3(1.5e11, 0, 0), surveyed: true);
-        var ship = Miner(home, home.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(200_000, 0, 0), faction);
-        var shipAt = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!home.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(home, positionDB.AbsolutePosition + new Vector3(200_000, 0, 0), faction);
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        var shipAt = positionDB2.AbsolutePosition;
         FillHold(ship, faction);
 
         Colony(faction, star, shipAt + new Vector3(1e8, 0, 0), "fuel-storage", 1e6);
         var buyer = Colony(friend, star, shipAt + new Vector3(1e10, 0, 0), "general-storage", 1e6);
-        friend.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-        friend.GetDataBlob<FactionInfoDB>().Money.AddIncome(
+        if (!friend.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Unlock("iron");
+        if (!friend.TryGetDataBlob<FactionInfoDB>(out var friendFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        friendFactionInfoDB.Money.AddIncome(
             ship.StarSysDateTime, TransactionCategory.InitialInvestment, "test", 100);
 
         var goal = new Goal(GoalType.MineAsteroids);
@@ -263,17 +277,20 @@ public class AsteroidMineTests
         var faction = Faction();
         var star = TestingUtilities.BasicSol(_sys);
         var home = Body(faction, star, "Home", BodyType.Terrestrial, new Vector3(1.5e11, 0, 0), surveyed: true);
-        var ship = Miner(home, home.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(200_000, 0, 0), faction);
+        if (!home.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var ship = Miner(home, positionDB.AbsolutePosition + new Vector3(200_000, 0, 0), faction);
         FillHold(ship, faction);
         long before = Stored(ship, Iron(faction));
-        Colony(faction, star, ship.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e9, 0, 0), "fuel-storage", 10);
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        Colony(faction, star, positionDB2.AbsolutePosition + new Vector3(1e9, 0, 0), "fuel-storage", 10);
 
         var goal = new Goal(GoalType.MineAsteroids);
         AgentProcessor.AssignGoal(ship, goal);
 
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
         Assert.That(goal.Message, Does.Contain("no place"));
-        Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList, Has.Some.InstanceOf<UnloadWaitOrder>());
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList, Has.Some.InstanceOf<UnloadWaitOrder>());
         Assert.That(Stored(ship, Iron(faction)), Is.EqualTo(before));
     }
 
@@ -287,8 +304,10 @@ public class AsteroidMineTests
         var rockB = Body(faction, star, "B", BodyType.Asteroid, new Vector3(4e11, 0, 0), surveyed: true);
         Deposit(faction, rockA, 50_000);
         Deposit(faction, rockB, 50_000);
-        var first = Miner(home, home.GetDataBlob<PositionDB>().AbsolutePosition, faction, "First");
-        var second = Miner(home, rockB.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e8, 0, 0), faction, "Second");
+        if (!home.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var first = Miner(home, positionDB.AbsolutePosition, faction, "First");
+        if (!rockB.TryGetDataBlob<PositionDB>(out var rockBPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var second = Miner(home, rockBPositionDB.AbsolutePosition + new Vector3(1e8, 0, 0), faction, "Second");
         var taken = new Goal(GoalType.MineAsteroids)
         {
             TargetEntityID = rockA.Id,
@@ -313,11 +332,15 @@ public class AsteroidMineTests
         var rockB = Body(faction, star, "B", BodyType.Asteroid, new Vector3(5e11, 0, 0), surveyed: true);
         Deposit(faction, rockA, 50_000);
         Deposit(faction, rockB, 50_000);
-        var shipA = Miner(star, rockA.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e8, 0, 0), faction, "A");
-        var shipB = Miner(star, rockB.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e8, 0, 0), faction, "B");
+        if (!rockA.TryGetDataBlob<PositionDB>(out var rockAPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var shipA = Miner(star, rockAPositionDB.AbsolutePosition + new Vector3(1e8, 0, 0), faction, "A");
+        if (!rockB.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var shipB = Miner(star, positionDB.AbsolutePosition + new Vector3(1e8, 0, 0), faction, "B");
         var fleet = FleetFactory.Create(_sys, faction.Id, "Miners " + Guid.NewGuid().ToString("N"));
-        fleet.GetDataBlob<FleetDB>().AddChild(shipA);
-        fleet.GetDataBlob<FleetDB>().AddChild(shipB);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(shipA);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetFleetDB.AddChild(shipB);
 
         var plan = new MineAsteroidsPlan().Plan(fleet, new Goal(GoalType.MineAsteroids), _epoch);
 
@@ -339,17 +362,20 @@ public class AsteroidMineTests
         Assert.That(blocked.RejectionReason, Does.Contain("captain"));
 
         var captain = CommanderFactory.Create(_sys, faction.Id, CommanderFactory.CreateShipCaptain(Game));
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = captain.Id;
         var allowed = translator.Translate(faction, ship, new MineAsteroidsCommand(ship.Id));
         Assert.That(allowed.Accepted, Is.True, allowed.RejectionReason);
-        Assert.That(ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.MineAsteroids));
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Type, Is.EqualTo(GoalType.MineAsteroids));
     }
 
     [Test]
     public void OpeningTheTech_DoesNotUnlockTheMiner()
     {
         var faction = Faction();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         data.Unlock("tech-asteroid-mining"); // open for research, as a scenario's StartingResearchable does
 
         Assert.That(data.ComponentTemplates.ContainsKey("asteroid-miner"), Is.False);
@@ -363,7 +389,7 @@ public class AsteroidMineTests
         var store = Game.StartingGameData;
         StarSystemFactory.LoadFromBlueprint(Game, store.Systems["system-sol"]);
         var sol = Game.Systems.Single(s => s.ID == "system-sol");
-        sol.SetActivityState(SystemActivityState.Stasis);
+        sol.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var player = FactionFactory.CreateBasicFaction(Game, "UEC-" + Guid.NewGuid().ToString("N"), "UEC", 0);
         player.FactionOwnerID = player.Id;
@@ -372,16 +398,18 @@ public class AsteroidMineTests
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         ColonyFactory.CreateFromBlueprint(Game, player, species, sol, earth, store.Colonies["colony-earth"]);
 
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(data.Techs["tech-asteroid-mining"].Level, Is.EqualTo(1));
         Assert.That(data.ComponentTemplates.ContainsKey("asteroid-miner"), Is.True);
         Assert.That(info.ShipDesigns.ContainsKey("default-ship-design-miner"), Is.True);
 
         var prospector = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(ship => ship.GetDataBlob<NameDB>().GetName(player.Id) == "Prospector I");
+            .Single(ship => (ship.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "Prospector I");
         Assert.That(prospector.HasDataBlob<AsteroidMineAbilityDB>(), Is.True);
-        Assert.That(prospector.GetDataBlob<AsteroidMineAbilityDB>().UnitsPerDay, Is.EqualTo(100));
+        if (!prospector.TryGetDataBlob<AsteroidMineAbilityDB>(out var asteroidMineAbilityDB)) throw new KeyNotFoundException(nameof(AsteroidMineAbilityDB));
+        Assert.That(asteroidMineAbilityDB.UnitsPerDay, Is.EqualTo(100));
     }
 
     Entity Faction()
@@ -391,8 +419,8 @@ public class AsteroidMineTests
 
     static void Befriend(Entity a, Entity b)
     {
-        var left = a.GetDataBlob<FactionInfoDB>();
-        var right = b.GetDataBlob<FactionInfoDB>();
+        if (!a.TryGetDataBlob<FactionInfoDB>(out var left)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!b.TryGetDataBlob<FactionInfoDB>(out var right)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         left.Stances[b.Id] = FactionStance.Friendly;
         right.Stances[a.Id] = FactionStance.Friendly;
         FactionStanceRules.SetGrant(left, b.Id, FactionGrants.Trade, true);
@@ -401,7 +429,8 @@ public class AsteroidMineTests
 
     static Mineral Iron(Entity faction)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("iron");
         return data.CargoGoods.GetMineral("iron");
     }
@@ -409,7 +438,7 @@ public class AsteroidMineTests
     MineralDeposit Deposit(Entity faction, Entity body, long amount)
     {
         var iron = Iron(faction);
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var deposit = new MineralDeposit
         {
             Amount = new Masked<long>(amount, AccessLevel.Full),
@@ -440,7 +469,10 @@ public class AsteroidMineTests
         // SetDataBlob is async void, and the missing parent OrbitDB crashes the test host.
         entity.SetDataBlob(OrbitDB.FromPosition(parent, entity, _epoch));
         if (surveyed)
-            entity.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[faction.Id] = 0;
+        {
+            if (!entity.TryGetDataBlob<GeoSurveyableDB>(out var entityGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            entityGeoSurveyableDB.GeoSurveyStatus[faction.Id] = 0;
+        }
         return entity;
     }
 
@@ -448,14 +480,15 @@ public class AsteroidMineTests
     {
         var ship = MakeFueledWarpShip(parent, absolute, faction, name + Guid.NewGuid().ToString("N"));
         ship.SetDataBlob(new AsteroidMineAbilityDB { UnitsPerDay = 100 });
-        ship.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1e6);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores["general-storage"] = new TypeStore(1e6);
         return ship;
     }
 
     void FillHold(Entity ship, Entity faction)
     {
         var iron = Iron(faction);
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         cargo.TypeStores["general-storage"] = new TypeStore(iron.VolumePerUnit * 10);
         Assert.That(cargo.AddCargoByUnit(iron, 10), Is.EqualTo(10));
         Assert.That(CargoMath.GetFreeUnitSpace(cargo, iron), Is.EqualTo(0));
@@ -463,7 +496,7 @@ public class AsteroidMineTests
 
     static long Stored(Entity ship, Mineral iron)
     {
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         if (!cargo.TypeStores.TryGetValue(iron.CargoTypeID, out var store))
             return 0;
         return store.CurrentStoreInUnits.TryGetValue(iron.ID, out var units) ? units : 0;
@@ -490,7 +523,8 @@ public class AsteroidMineTests
 
     static int PlanetId(Entity colony)
     {
-        return colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        return colonyInfoDB.PlanetEntity.Id;
     }
 
     static void Buyer(Entity colony)
@@ -513,15 +547,18 @@ public class AsteroidMineTests
         // the two-day pulse carries the rock away from a ship that is sitting still.
         if (rock.HasDataBlob<OrbitDB>())
             rock.RemoveDataBlob<OrbitDB>();
-        var pos = ship.GetDataBlob<PositionDB>();
-        pos.AbsolutePosition = rock.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        pos.AbsolutePosition = positionDB.AbsolutePosition;
         pos.MoveType = PositionDB.MoveTypes.None;
-        rock.GetDataBlob<PositionDB>().MoveType = PositionDB.MoveTypes.None;
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB2.MoveType = PositionDB.MoveTypes.None;
     }
 
     void Survey(Entity faction, Entity body)
     {
-        body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[faction.Id] = 0;
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var bodyGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        bodyGeoSurveyableDB.GeoSurveyStatus[faction.Id] = 0;
     }
 
     Entity MakeFueledWarpShip(Entity parent, Vector3 abs, Entity faction, string name)
@@ -556,15 +593,17 @@ public class AsteroidMineTests
             ExhaustVelocity = 10_000,
             FuelBurnRate = 1e9 / 10_000,
         };
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB.MassTotal;
         double dry = wet / Math.Exp(20_000 / thrust.ExhaustVelocity);
         thrust.SetFuel(Math.Max(wet - dry, 1), wet);
         ship.SetDataBlob(thrust);
 
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("methalox");
         var fuel = data.CargoGoods.GetAny("methalox");
-        thrust.FuelType = fuel.UniqueID;
+        thrust.FuelType = fuel!.UniqueID;
         var storage = new CargoStorageDB(fuel.CargoTypeID, 1e12);
         storage.AddCargoByUnit(fuel, 1_000_000);
         ship.SetDataBlob(storage);

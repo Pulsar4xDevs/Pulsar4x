@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
@@ -55,7 +56,10 @@ namespace Pulsar4X.Weapons
             if (target == null)
                 _TargetNameDB = null;
             else
-                _TargetNameDB = target.GetDataBlob<NameDB>();
+            {
+                if (!target.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                _TargetNameDB = nameDB;
+            }
         }
 
         private int _factionOwner;

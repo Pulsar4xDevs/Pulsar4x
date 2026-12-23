@@ -50,9 +50,9 @@ namespace Pulsar4X.Client
 
         internal static MiningPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<MiningPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<MiningPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new MiningPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new MiningPanel());
         }
 
         /// <summary>Open on a body's page (or the body under a colony); with no body, or one this panel does not list, on the mines.</summary>

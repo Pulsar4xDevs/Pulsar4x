@@ -33,7 +33,7 @@ public class SimpleDamageEngineCalibrationTests
     static ShipScene Scene(string name)
     {
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .First(s => s.GetDataBlob<NameDB>().DefaultName.Contains(name, StringComparison.OrdinalIgnoreCase));
+            .First(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName.Contains(name, StringComparison.OrdinalIgnoreCase));
         return ShipSceneBuilder.Build(ship);
     }
 

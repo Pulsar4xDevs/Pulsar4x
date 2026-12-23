@@ -38,19 +38,21 @@ namespace Pulsar4X.Client
             game.Settings.EnforceSingleThread = true;
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
-            var planet = system.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().First(c => c.FactionOwnerID == faction.Id)
-                .GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+            var planet = (system.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().First(c => c.FactionOwnerID == faction.Id).TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).PlanetEntity;
 
             var brood = ThrumbroodFactory.CreateFaction(game);
             // Not a sensor contact of the player's: the brood grants the player its ships' positions, so the map shows the creature.
-            FactionStanceRules.SetGrant(brood.GetDataBlob<FactionInfoDB>(), faction.Id, Pulsar4X.Api.FactionGrants.Positions, true);
+            if (!brood.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            FactionStanceRules.SetGrant(factionInfoDB, faction.Id, Pulsar4X.Api.FactionGrants.Positions, true);
             var creature = ThrumbroodFactory.SpawnLarva(brood, planet);
             ThrumbroodGrowth.Feed(creature, 50_000);
-            var db = creature.GetDataBlob<ThrumbroodDB>();
+            if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
             void Describe(string when)
             {
-                var parts = creature.IsValid ? creature.GetDataBlob<ComponentInstancesDB>().BySlot.Values.ToList() : new List<ComponentInstance>();
-                Log(FormattableString.Invariant($"{when}: stage {db.Stage}, mass {creature.GetDataBlob<MassVolumeDB>().MassDry:0} kg, {parts.Count} parts, design {creature.GetDataBlob<ShipInfoDB>().Design?.Name}"));
+                var parts = creature.IsValid ? (creature.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Values.ToList() : new List<ComponentInstance>();
+                if (!creature.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                if (!creature.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                Log(FormattableString.Invariant($"{when}: stage {db.Stage}, mass {massVolumeDB.MassDry:0} kg, {parts.Count} parts, design {shipInfoDB.Design?.Name}"));
                 foreach (var o in db.Organs)
                     Log(FormattableString.Invariant($"  organ {o.Id} {o.Mass_kg:0} kg component '{o.ComponentId}'"));
                 Log(FormattableString.Invariant($"  armour plates damaged: {ShipArmor.DamagedPlates(creature).Count}"));
@@ -60,7 +62,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             Log($"Creature in the client's snapshot: {_state.GameClient?.Galaxy?.GetSystem(activation.SystemId)?.GetEntity(creature.Id) != null}");
 
             IEnumerable<int> MapAndDesign(string tag)
@@ -94,8 +96,9 @@ namespace Pulsar4X.Client
 
                 // The design in the Ship Design window's 3D view: only when the player's designer knows its armour (the slice B body
                 // is in chitin, which the player has not got, and is on no design list).
-                var design = creature.GetDataBlob<ShipInfoDB>().Design;
-                if (design == null || !faction.GetDataBlob<FactionInfoDB>().Data.Armor.Values.Contains(design.Armor.type))
+                if (!creature.TryGetDataBlob<ShipInfoDB>(out var creatureShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                var design = creatureShipInfoDB.Design;
+                if (design == null || !(faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB) ? factionFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.Armor.Values.Contains(design.Armor.type))
                 {
                     Log($"Designer shot skipped: design {design?.Name}, armour {design?.Armor.type?.UniqueID} not the player's");
                     yield break;
@@ -119,7 +122,8 @@ namespace Pulsar4X.Client
                 yield return f;
 
             // A fight's worth: the mandibles destroyed as by a hit, and the carapace's first plates holed.
-            var mandibles = creature.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            if (!creature.TryGetDataBlob<ComponentInstancesDB>(out var creatureComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var mandibles = creatureComponentInstancesDB.BySlot.Values
                 .FirstOrDefault(c => c.Design.UniqueID.EndsWith("-mandibles", StringComparison.Ordinal));
             if (mandibles?.SlotId != null)
             {

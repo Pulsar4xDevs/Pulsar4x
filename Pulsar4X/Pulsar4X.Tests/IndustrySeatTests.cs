@@ -51,16 +51,18 @@ public class IndustrySeatTests : ApiTestBase
     Entity HireAdmin(Entity colony)
     {
         var faction = _game.Factions[colony.FactionOwnerID];
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[0].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = candidatePoolDB.Candidates[0].Id;
         Assert.That(Recruitment.Hire(faction, colony, id, EngineHireRole.Administrator, out var admin, out _), Is.Null);
-        Assert.That(admin!.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!admin!.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
         return admin;
     }
 
     static int Head(Entity colony) => colony.TryGetDataBlob<IndustrySeatDB>(out var seat) ? seat.HeadId : -1;
 
     static int ChairHolder(Entity colony)
-        => colony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony).CommanderID;
+        => (colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB) ? adminSpaceDB : throw new KeyNotFoundException(nameof(AdminSpaceDB))).CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony).CommanderID;
 
     [Test]
     public void HiredAdmin_CanBeSeated_AsIndustryHead()
@@ -73,9 +75,11 @@ public class IndustrySeatTests : ApiTestBase
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
         Assert.That(Head(colony), Is.EqualTo(admin.Id));
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var adminCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(adminCommanderDB.AssignedTo, Is.EqualTo(colony.Id));
         Assert.That(ChairHolder(colony), Is.EqualTo(-1), "the industry seat is not the city-hall chair");
-        Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("took the industry seat"));
+        if (!colony.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(shipLogDB.Entries.Last().Text, Does.Contain("took the industry seat"));
 
         var view = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
         Assert.That(view.IndustryHeadId, Is.EqualTo(admin.Id));
@@ -95,11 +99,13 @@ public class IndustrySeatTests : ApiTestBase
 
         SeatIndustryHeadOrder.Create(colony, admin.Id).Execute(colony.StarSysDateTime);
         Assert.That(Head(colony), Is.EqualTo(admin.Id));
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(colony.Id));
 
         UnseatIndustryHeadOrder.Create(colony).Execute(colony.StarSysDateTime);
         Assert.That(Head(colony), Is.EqualTo(-1));
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB2)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB2.AssignedTo, Is.EqualTo(-1));
     }
 
     [Test]
@@ -114,8 +120,10 @@ public class IndustrySeatTests : ApiTestBase
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
         Assert.That(Head(colony), Is.EqualTo(-1));
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
-        Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("left the industry seat"));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
+        if (!colony.TryGetDataBlob<ShipLogDB>(out var colonyShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(colonyShipLogDB.Entries.Last().Text, Does.Contain("left the industry seat"));
         var view = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
         Assert.That(view.IndustryHeadId, Is.EqualTo(-1));
         Assert.That(view.IndustryHeadName, Is.Null);
@@ -138,9 +146,11 @@ public class IndustrySeatTests : ApiTestBase
         var loaded = Game.Load(json);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
-        Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(admin.Id));
+        if (!loadedColony.TryGetDataBlob<IndustrySeatDB>(out var industrySeatDB)) throw new KeyNotFoundException(nameof(IndustrySeatDB));
+        Assert.That(industrySeatDB.HeadId, Is.EqualTo(admin.Id));
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(admin.Id, out var loadedAdmin), Is.True);
-        Assert.That(loadedAdmin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!loadedAdmin.TryGetDataBlob<CommanderDB>(out var loadedAdminCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(loadedAdminCommanderDB.AssignedTo, Is.EqualTo(colony.Id));
 
         var loadedProjector = new Pulsar4X.Engine.Api.GameProjector(loaded);
         var view = loadedProjector.ProjectEntity(loadedColony, session.FactionId).GetView<ColonyView>()!;
@@ -166,7 +176,8 @@ public class IndustrySeatTests : ApiTestBase
             Assert.That(Head(target), Is.EqualTo(-1));
         }
         Assert.That(ChairHolder(colony), Is.EqualTo(admin.Id), "the refused seat leaves the chair alone");
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(colony.Id));
 
         // The order refuses the same way and changes nothing.
         SeatIndustryHeadOrder.Create(colony, admin.Id).Execute(colony.StarSysDateTime);
@@ -192,7 +203,8 @@ public class IndustrySeatTests : ApiTestBase
             Assert.That(ChairHolder(target), Is.EqualTo(-1));
         }
         Assert.That(Head(colony), Is.EqualTo(admin.Id), "the refused chair leaves the industry seat alone");
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(colony.Id));
 
         // The existing order refuses the same way.
         AssignAdministratorOrder.Create(colony, admin.Id, "City Hall").Execute(colony.StarSysDateTime);
@@ -231,7 +243,8 @@ public class IndustrySeatTests : ApiTestBase
         Assert.That(notAColony.Accepted, Is.False);
 
         Assert.That(Head(colony), Is.EqualTo(-1));
-        Assert.That(navy.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!navy.TryGetDataBlob<CommanderDB>(out var navyCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(navyCommanderDB.AssignedTo, Is.EqualTo(-1));
     }
 
     [Test]
@@ -248,13 +261,15 @@ public class IndustrySeatTests : ApiTestBase
 
         _server.SubmitCommand(session, new SeatIndustryHeadCommand(a.Id, second.Id));
         Assert.That(Head(a), Is.EqualTo(second.Id));
-        Assert.That(first.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1), "the replaced head is unassigned again");
+        if (!first.TryGetDataBlob<CommanderDB>(out var firstCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(firstCommanderDB.AssignedTo, Is.EqualTo(-1), "the replaced head is unassigned again");
 
         var moved = _server.SubmitCommand(session, new SeatIndustryHeadCommand(b.Id, second.Id));
         Assert.That(moved.Accepted, Is.True, moved.RejectionReason);
         Assert.That(Head(a), Is.EqualTo(-1));
         Assert.That(Head(b), Is.EqualTo(second.Id));
-        Assert.That(second.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(b.Id));
+        if (!second.TryGetDataBlob<CommanderDB>(out var secondCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(secondCommanderDB.AssignedTo, Is.EqualTo(b.Id));
     }
 
     [Test]
@@ -329,9 +344,11 @@ public class IndustrySeatTests : ApiTestBase
         var loaded = Game.Load(json);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
-        Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(-1), "the dead id is dropped on load");
+        if (!loadedColony.TryGetDataBlob<IndustrySeatDB>(out var loadedColonyIndustrySeatDB)) throw new KeyNotFoundException(nameof(IndustrySeatDB));
+        Assert.That(loadedColonyIndustrySeatDB.HeadId, Is.EqualTo(-1), "the dead id is dropped on load");
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(other.Id, out var loadedOther), Is.True);
-        Assert.That(loadedOther.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(admin.Id), "a live head is kept");
+        if (!loadedOther.TryGetDataBlob<IndustrySeatDB>(out var loadedOtherIndustrySeatDB)) throw new KeyNotFoundException(nameof(IndustrySeatDB));
+        Assert.That(loadedOtherIndustrySeatDB.HeadId, Is.EqualTo(admin.Id), "a live head is kept");
     }
 
     [Test]
@@ -348,6 +365,7 @@ public class IndustrySeatTests : ApiTestBase
         var loaded = Game.Load(json);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(colony.Id, out var loadedColony), Is.True);
-        Assert.That(loadedColony.GetDataBlob<IndustrySeatDB>().HeadId, Is.EqualTo(-1));
+        if (!loadedColony.TryGetDataBlob<IndustrySeatDB>(out var industrySeatDB)) throw new KeyNotFoundException(nameof(IndustrySeatDB));
+        Assert.That(industrySeatDB.HeadId, Is.EqualTo(-1));
     }
 }

@@ -52,7 +52,7 @@ public class FactionAppraisalTests
             .First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<NavalAcademyDB>());
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionAppraisal.Result Appraise() => FactionAppraisal.Appraise(_game, _player.Id)!;
     double CreditsPerKWh => EnergyPricing.CreditsPerKWh(_game);
 
@@ -102,9 +102,9 @@ public class FactionAppraisalTests
         var energy = EmbodiedEnergy.For(Info.Data);
         double kWh = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .Where(s => s.FactionOwnerID == _player.Id)
-            .Sum(s => energy.OfDesign(s.GetDataBlob<ShipInfoDB>().Design, Info));
+            .Sum(s => energy.OfDesign((s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design, Info));
         double hullKWh = OwnedColonies().Where(c => c.HasDataBlob<IndustryAbilityDB>())
-            .SelectMany(c => c.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+            .SelectMany(c => (c.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values)
             .SelectMany(l => l.Hulls).Sum(h => energy.PerUnit(h.DesignId, Info));
 
         Assert.That(kWh, Is.GreaterThan(0));
@@ -120,7 +120,8 @@ public class FactionAppraisalTests
         Assume.That(kWh, Is.GreaterThan(0));
         var before = Appraise();
 
-        _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First().Hulls.Add(
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var earthIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        earthIndustryAbilityDB.ProductionLines.Values.First().Hulls.Add(
             new IndustryAbilityDB.YardHull { DesignId = design.UniqueID, Name = "Slip test", Mass = design.MassPerUnit });
         var after = Appraise();
 
@@ -144,7 +145,8 @@ public class FactionAppraisalTests
         Assume.That(expected, Is.GreaterThan(0));
         var before = Appraise();
 
-        _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First().Jobs.Add(job);
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines.Values.First().Jobs.Add(job);
         var after = Appraise();
 
         Assert.That((double)(after.InProduction.Build - before.InProduction.Build), Is.EqualTo(expected * CreditsPerKWh).Within(0.011));
@@ -157,7 +159,8 @@ public class FactionAppraisalTests
     {
         var before = Appraise();
         var design = Info.IndustryDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).First();
-        _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First().Jobs.Add(new IndustryJob(Info, design.UniqueID));
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines.Values.First().Jobs.Add(new IndustryJob(Info, design.UniqueID));
         Assert.That(Appraise().InProduction, Is.EqualTo(before.InProduction));
     }
 
@@ -170,7 +173,8 @@ public class FactionAppraisalTests
         var before = Appraise();
 
         ship.AddComponent(launcher);
-        var weapon = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var weapon = componentInstancesDB.AllComponents.Values
             .Single(c => c.Design == launcher).GetAbilityState<WeaponState>();
         Assert.That(weapon.AssignOrdnance(missile), Is.True);
         var generic = launcher.GetAttribute<GenericWeaponAtb>();
@@ -204,7 +208,7 @@ public class FactionAppraisalTests
     {
         var before = Appraise();
         var iron = Info.Data.CargoGoods.GetAny("iron")!;
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long added = storage.AddCargoByUnit(iron, 1000);
         Assume.That(added, Is.EqualTo(1000), "Earth has room for 1000 iron");
 
@@ -285,14 +289,15 @@ public class FactionAppraisalTests
     [Test]
     public void Population_IsReportedAndNotValued()
     {
-        long heads = OwnedColonies().Sum(c => c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum());
+        long heads = OwnedColonies().Sum(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum());
         var a = Appraise();
 
         Assert.That(heads, Is.GreaterThan(0));
         Assert.That(a.PopulationHeadCount, Is.EqualTo(heads));
         Assert.That(a.Total, Is.EqualTo(Sum(a)));
 
-        var earthPeople = _earth.GetDataBlob<ColonyInfoDB>().Population;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var earthPeople = earthColonyInfoDB.Population;
         int species = earthPeople.Keys.First();
         earthPeople[species] += 1_000_000;
         var more = Appraise();
@@ -305,7 +310,8 @@ public class FactionAppraisalTests
     {
         var before = Appraise();
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.FactionOwnerID == _player.Id);
-        var parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var parts = shipComponentInstancesDB.AllComponents.Values.ToList();
         Assume.That(parts, Is.Not.Empty);
         foreach (var part in parts)
             part.HealthPercent = 0.1f;
@@ -320,9 +326,11 @@ public class FactionAppraisalTests
         decimal owed = Info.AccruedOwed;
         int rows = Info.Money.GetAllTransactions().Count;
         var levels = Info.Data.Techs.Values.ToDictionary(t => t.UniqueID, t => (t.Level, t.ResearchProgress, t.ResearchCost));
-        var cargo = _earth.GetDataBlob<CargoStorageDB>().TypeStores
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var cargo = cargoStorageDB.TypeStores
             .SelectMany(kv => kv.Value.CurrentStoreInUnits.Select(u => (kv.Key, u.Key, u.Value))).ToList();
-        var jobs = _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var jobs = industryAbilityDB.ProductionLines.Values
             .SelectMany(l => l.Jobs.Select(j => (j.JobID, j.ProductionPointsLeft, j.ResourcesRequiredRemaining.Values.Sum()))).ToList();
         int ships = _game.Systems.Sum(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Count);
 
@@ -334,9 +342,11 @@ public class FactionAppraisalTests
         Assert.That(Info.AccruedOwed, Is.EqualTo(owed));
         Assert.That(Info.Money.GetAllTransactions().Count, Is.EqualTo(rows));
         Assert.That(Info.Data.Techs.Values.ToDictionary(t => t.UniqueID, t => (t.Level, t.ResearchProgress, t.ResearchCost)), Is.EqualTo(levels));
-        Assert.That(_earth.GetDataBlob<CargoStorageDB>().TypeStores
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var earthCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(earthCargoStorageDB.TypeStores
             .SelectMany(kv => kv.Value.CurrentStoreInUnits.Select(u => (kv.Key, u.Key, u.Value))).ToList(), Is.EqualTo(cargo));
-        Assert.That(_earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB2)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(industryAbilityDB2.ProductionLines.Values
             .SelectMany(l => l.Jobs.Select(j => (j.JobID, j.ProductionPointsLeft, j.ResourcesRequiredRemaining.Values.Sum()))).ToList(), Is.EqualTo(jobs));
         Assert.That(_game.Systems.Sum(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Count), Is.EqualTo(ships));
     }

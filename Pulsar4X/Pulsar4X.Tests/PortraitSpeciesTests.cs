@@ -37,7 +37,10 @@ public class PortraitSpeciesTests : ApiTestBase
         var species = Entity.Create(factionId);
         _game.GlobalManager.AddEntity(species, new List<BaseDataBlob> { new NameDB("Species " + (pack ?? "none")), db });
         if (addToFaction)
-            _game.Factions[factionId].GetDataBlob<FactionInfoDB>().Species.Add(species);
+        {
+            if (!_game.Factions[factionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Species.Add(species);
+        }
         return species;
     }
 
@@ -59,7 +62,8 @@ public class PortraitSpeciesTests : ApiTestBase
     Entity Person(int factionId, int speciesId = -1, CommanderTypes type = CommanderTypes.Civilian)
     {
         var person = CommanderFactory.Create(_game.GlobalManager, factionId, new CommanderDB("Pat", 1, type));
-        person.GetDataBlob<CommanderDB>().SpeciesId = speciesId;
+        if (!person.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.SpeciesId = speciesId;
         return person;
     }
 
@@ -80,19 +84,21 @@ public class PortraitSpeciesTests : ApiTestBase
         Assert.That(new SpeciesDB().PortraitPack, Is.EqualTo("human"));
 
         var entity = SpeciesFactory.CreateFromBlueprint(_game.Systems[0], bare);
-        Assert.That(entity.GetDataBlob<SpeciesDB>().PortraitPack, Is.EqualTo("human"));
+        if (!entity.TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        Assert.That(speciesDB.PortraitPack, Is.EqualTo("human"));
     }
 
     [Test]
     public void APortraitPackInData_ReachesTheSpeciesEntity_AndItsClone()
     {
         var lizard = Blueprint("{\"UniqueID\":\"s-liz\",\"Name\":\"Lizard\",\"PortraitPack\":\"lizard\"," + Ranges + "}");
-        var db = SpeciesFactory.CreateFromBlueprint(_game.Systems[0], lizard).GetDataBlob<SpeciesDB>();
+        if (!SpeciesFactory.CreateFromBlueprint(_game.Systems[0], lizard).TryGetDataBlob<SpeciesDB>(out var db)) throw new KeyNotFoundException(nameof(SpeciesDB));
         Assert.That(db.PortraitPack, Is.EqualTo("lizard"));
         Assert.That(((SpeciesDB)db.Clone()).PortraitPack, Is.EqualTo("lizard"));
 
         var blank = Blueprint("{\"UniqueID\":\"s-blank\",\"Name\":\"Blank\",\"PortraitPack\":\"\"," + Ranges + "}");
-        Assert.That(SpeciesFactory.CreateFromBlueprint(_game.Systems[0], blank).GetDataBlob<SpeciesDB>().PortraitPack, Is.EqualTo("human"),
+        if (!SpeciesFactory.CreateFromBlueprint(_game.Systems[0], blank).TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        Assert.That(speciesDB.PortraitPack, Is.EqualTo("human"),
             "a blank pack means the default");
     }
 
@@ -138,7 +144,8 @@ public class PortraitSpeciesTests : ApiTestBase
         var person = Person(session.FactionId, species.Id);
         Assert.That(RosterPack(session.FactionId, person), Is.EqualTo("human"));
 
-        species.GetDataBlob<SpeciesDB>().PortraitPack = "scaled";
+        if (!species.TryGetDataBlob<SpeciesDB>(out var speciesSpeciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        speciesSpeciesDB.PortraitPack = "scaled";
         Assert.That(RosterPack(session.FactionId, person), Is.EqualTo("scaled"));
         Assert.That(typeof(CommanderDB).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
             .Select(p => p.Name), Has.None.Contains("Pack"), "no pack is stored on the person");
@@ -148,12 +155,14 @@ public class PortraitSpeciesTests : ApiTestBase
     public void APersonWithNoSpecies_GetsTheFactionsPrimarySpeciesPack()
     {
         var session = Connect();
-        _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Species.Clear(); // the test faction starts with a species of its own
+        if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Clear(); // the test faction starts with a species of its own
         var primary = NewSpecies(session.FactionId, "alien", addToFaction: true);
         NewSpecies(session.FactionId, "human", addToFaction: true); // the second species is not the primary
         var person = Person(session.FactionId);
 
-        Assert.That(person.GetDataBlob<CommanderDB>().SpeciesId, Is.EqualTo(-1));
+        if (!person.TryGetDataBlob<CommanderDB>(out var personCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(personCommanderDB.SpeciesId, Is.EqualTo(-1));
         Assert.That(RosterPack(session.FactionId, person), Is.EqualTo("alien"));
 
         // A species id that no longer resolves falls back the same way.
@@ -166,13 +175,15 @@ public class PortraitSpeciesTests : ApiTestBase
     public void WithNoSpeciesAnywhere_ThePackIsHuman()
     {
         var session = Connect();
-        _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Species.Clear();
+        if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Clear();
         Assert.That(RosterPack(session.FactionId, Person(session.FactionId)), Is.EqualTo("human"));
 
         // A species with no pack on it (as an old save would have) reads human too.
         var plain = NewSpecies(session.FactionId, null, addToFaction: true);
         Assert.That(RosterPack(session.FactionId, Person(session.FactionId)), Is.EqualTo("human"));
-        Assert.That(plain.GetDataBlob<SpeciesDB>().PortraitPack, Is.EqualTo("human"));
+        if (!plain.TryGetDataBlob<SpeciesDB>(out var plainSpeciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        Assert.That(plainSpeciesDB.PortraitPack, Is.EqualTo("human"));
     }
 
     [Test]
@@ -191,7 +202,8 @@ public class PortraitSpeciesTests : ApiTestBase
         var candidate = recruitment.Candidates[0];
         Assert.That(Recruitment.Hire(_game.Factions[session.FactionId], colony, candidate.Id, EngineHireRole.Administrator,
             out var admin, out _), Is.Null);
-        Assert.That(admin!.GetDataBlob<CommanderDB>().SpeciesId, Is.EqualTo(alien.Id));
+        if (!admin!.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.SpeciesId, Is.EqualTo(alien.Id));
         Assert.That(RosterPack(session.FactionId, admin), Is.EqualTo("alien"), "the faction primary is human, so this is the person's own");
     }
 
@@ -235,7 +247,8 @@ public class PortraitSpeciesTests : ApiTestBase
         var session = Connect();
         NewSpecies(session.FactionId, "human", addToFaction: true);
         var colony = MakeColony(session.FactionId, NewSpecies(session.FactionId, "human"));
-        var seat = colony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
+        if (!colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        var seat = adminSpaceDB.CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
         seat.CommanderID = 876_543; // nobody has this id
 
         var view = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;

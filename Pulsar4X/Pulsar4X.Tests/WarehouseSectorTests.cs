@@ -111,7 +111,7 @@ public class WarehouseSectorTests
         // Earth has the refinery, factory and yard; a farm is added so agriculture has a line too.
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol,
             NameLookup.GetFirstEntityWithName(sol, "Earth"), store.Colonies["colony-earth"]);
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         earth.AddComponent(info.ComponentDesigns["default-design-farm-site"]);
 
         var earthView = new GameProjector(game).ProjectEntity(earth, player.Id);

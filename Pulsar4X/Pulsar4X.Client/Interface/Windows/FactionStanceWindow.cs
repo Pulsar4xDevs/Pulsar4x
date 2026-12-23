@@ -30,10 +30,10 @@ namespace Pulsar4X.Client
 
         internal static FactionStanceWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<FactionStanceWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<FactionStanceWindow>(out var window))
                 return window;
 
-            return _uiState.AddUniqueWindow(new FactionStanceWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new FactionStanceWindow());
         }
 
         internal override void Display()

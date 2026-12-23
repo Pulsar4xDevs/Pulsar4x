@@ -37,10 +37,10 @@ namespace Pulsar4X.Client
 
         internal static OfficerCommsWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<OfficerCommsWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var window))
                 return window;
 
-            return _uiState.AddUniqueWindow(new OfficerCommsWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new OfficerCommsWindow());
         }
 
         /// <summary>Open on the newest message (for the dev autotest).</summary>

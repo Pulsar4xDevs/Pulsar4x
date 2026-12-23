@@ -38,7 +38,8 @@ public class MarketHistoryRetentionTests
         var reference = Goods.ToDictionary(g => g, _ => new List<PriceBucket>());
         // Past 90 days + 104 weeks + 120 months, so every tier is in use.
         int totalDays = 13 * 365 + 3;
-        var history = office.GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!office.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var history = logiBaseDB.PriceHistory;
 
         for (int i = 0; i < totalDays; i++)
         {
@@ -129,13 +130,15 @@ public class MarketHistoryRetentionTests
                 RecordDay(office, good, i);
         }
         game.Settings.Retention.MarketPriceHistory.WeeklyWeeks = 20;
-        var before = office.GetDataBlob<LogiBaseDB>().PriceHistory.ToDictionary(kv => kv.Key, kv => Tiers(kv.Value));
+        if (!office.TryGetDataBlob<LogiBaseDB>(out var officeLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var before = officeLogiBaseDB.PriceHistory.ToDictionary(kv => kv.Key, kv => Tiers(kv.Value));
         Assert.That(before["iron"].Weekly, Is.Not.Empty);
 
         var loaded = Load(Game.Save(game));
 
         var loadedOffice = EntityById(loaded, officeId);
-        var after = loadedOffice.GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!loadedOffice.TryGetDataBlob<LogiBaseDB>(out var loadedOfficeLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var after = loadedOfficeLogiBaseDB.PriceHistory;
         Assert.That(after.Keys, Is.EquivalentTo(Goods));
         foreach (var good in Goods)
         {
@@ -169,7 +172,8 @@ public class MarketHistoryRetentionTests
             foreach (var good in Goods)
                 RecordDay(office, good, i);
         }
-        var saved = office.GetDataBlob<LogiBaseDB>().PriceHistory.ToDictionary(kv => kv.Key, kv => kv.Value.Daily.Select(Flat).ToList());
+        if (!office.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var saved = logiBaseDB.PriceHistory.ToDictionary(kv => kv.Key, kv => kv.Value.Daily.Select(Flat).ToList());
         Assert.That(saved["iron"], Has.Count.EqualTo(400));
 
         // Rewrite the save the way an older build wrote it: "History" maps each good to its daily list; no retention settings.
@@ -189,7 +193,8 @@ public class MarketHistoryRetentionTests
 
         Assert.That(loaded.Settings.Retention.MarketPriceHistory.DailyDays, Is.EqualTo(HistoryRetention.DefaultDailyDays));
         var loadedOffice = EntityById(loaded, officeId);
-        var history = loadedOffice.GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!loadedOffice.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB2)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var history = logiBaseDB2.PriceHistory;
         foreach (var good in Goods)
         {
             var tiers = history[good];
@@ -202,7 +207,8 @@ public class MarketHistoryRetentionTests
 
         // The migrated history saves in the new shape and loads the same.
         var resaved = Load(Game.Save(loaded));
-        var again = EntityById(resaved, officeId).GetDataBlob<LogiBaseDB>().PriceHistory;
+        if (!EntityById(resaved, officeId).TryGetDataBlob<LogiBaseDB>(out var logiBaseDB3)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var again = logiBaseDB3.PriceHistory;
         Assert.That(Tiers(again["iron"]), Is.EqualTo(Tiers(history["iron"])));
     }
 
@@ -243,7 +249,7 @@ public class MarketHistoryRetentionTests
 
     static void AdvanceDays(Entity office, int days)
     {
-        var pulse = office.Manager.ManagerSubpulses;
+        var pulse = office.Manager!.ManagerSubpulses;
         var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(field, Is.Not.Null);
         field!.SetValue(pulse, office.StarSysDateTime.AddDays(days));
@@ -254,7 +260,8 @@ public class MarketHistoryRetentionTests
         var colony = game.Systems.Single(s => s.ID == "system-sol").GetAllEntitiesWithDataBlob<ColonyInfoDB>().First();
         if (!colony.HasDataBlob<LogiBaseDB>())
             colony.SetDataBlob(new LogiBaseDB { Capacity = 5 });
-        colony.GetDataBlob<LogiBaseDB>().PriceHistory.Clear();
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var colonyLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        colonyLogiBaseDB.PriceHistory.Clear();
         return colony;
     }
 

@@ -513,7 +513,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     {
         // A new game played in the client stops the clock when the player first sees a doom asteroid and when it hits
         // (docs/plans/doom-asteroid-comms.md). Not a GameSettings default, so headless games and tests keep running.
-        var eventLog = playerFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var eventLog = factionInfoDB.EventLog;
         eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidDetected, true);
         eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidImpact, true);
 

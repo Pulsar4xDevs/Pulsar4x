@@ -40,7 +40,8 @@ public class CombatMapFixesTests
     {
         foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>())
         {
-            var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.AllComponents.Values
                 .Where(c => c.HasAblity<FireControlAbilityState>())
                 .Select(c => c.GetAbilityState<FireControlAbilityState>())
                 .FirstOrDefault(f => f.Target != null && f.Target.IsValid);
@@ -65,7 +66,9 @@ public class CombatMapFixesTests
         var created = NewGame();
         created.Game.TimePulse.TimeStep(created.Game.TimePulse.GameGlobalDateTime.AddSeconds(5));
         var (shooter, target) = EngagedPair(created);
-        var lineOfSight = target.GetDataBlob<PositionDB>().AbsolutePosition - shooter.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!shooter.TryGetDataBlob<PositionDB>(out var shooterPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var lineOfSight = positionDB.AbsolutePosition - shooterPositionDB.AbsolutePosition;
 
         var beam = Fire(created, shooter, target);
 
@@ -87,7 +90,7 @@ public class CombatMapFixesTests
 
         // Each second while it lives: the frozen endpoints drifted 15 km a second off the ships with Ceres.
         int samples = 0;
-        for (int s = 6; s <= 20 && beam.OwningEntity.IsValid; s++)
+        for (int s = 6; s <= 20 && beam.OwningEntity!.IsValid; s++)
         {
             game.TimePulse.TimeStep(start.AddSeconds(s));
             if (!beam.OwningEntity.IsValid)
@@ -96,8 +99,10 @@ public class CombatMapFixesTests
             Assert.That(view, Is.Not.Null);
             var from = new Vector3(view!.StartPosition.X, view.StartPosition.Y, view.StartPosition.Z);
             var to = new Vector3(view.EndPosition.X, view.EndPosition.Y, view.EndPosition.Z);
-            var shooterNow = shooter.GetDataBlob<PositionDB>().AbsolutePosition;
-            var targetNow = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!shooter.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var shooterNow = positionDB.AbsolutePosition;
+            if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var targetNow = targetPositionDB.AbsolutePosition;
             Assert.That((from - shooterNow).Length(), Is.LessThan(1), $"t{s} start on the firer");
             Assert.That((to - targetNow).Length(), Is.LessThan(1), $"t{s} end on the target");
             samples++;
@@ -119,13 +124,14 @@ public class CombatMapFixesTests
             foreach (var guidance in created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())
             {
                 var missile = guidance.OwningEntity;
-                var newton = projector.ProjectEntity(missile, missile.FactionOwnerID).GetView<NewtonMoveView>();
+                var newton = projector.ProjectEntity(missile!, missile!.FactionOwnerID).GetView<NewtonMoveView>();
                 if (newton?.SoiParentId is not int parentId)
                     continue;
-                var pos = missile.GetDataBlob<PositionDB>();
+                if (!missile.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
                 game.GlobalManager.TryGetGlobalEntityById(parentId, out var parent);
+                if (!parent.TryGetDataBlob<PositionDB>(out var parentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
                 var icon = new NewtonMoveIcon(newton, new FixedPosition(pos.AbsolutePosition, pos.RelativePosition),
-                    new FixedPosition(parent.GetDataBlob<PositionDB>().AbsolutePosition, Vector3.Zero),
+                    new FixedPosition(parentPositionDB.AbsolutePosition, Vector3.Zero),
                     UserOrbitSettings.OrbitBodyType.Ship, Settings());
                 CheckConic(icon.Points, newton, pos.RelativePosition, $"t{t} missile {missile.Id}");
                 checkedIcons++;
@@ -188,10 +194,10 @@ public class CombatMapFixesTests
             .ToDictionary(g => g.Key, g => g.Count());
         var missiles = system.GetAllDataBlobsOfType<MissileGuidanceDB>();
         var spent = missiles.Where(m => m.Phase == MissileGuidancePhase.Terminal
-                && m.OwningEntity.TryGetDataBlob<NewtonMoveDB>(out var move) && move.ManuverDeltaV.Length() == 0)
-            .Where(m => m.OwningEntity.Manager.TryGetGlobalEntityById(m.TargetId, out var tgt) && tgt.IsValid
+                && m.OwningEntity!.TryGetDataBlob<NewtonMoveDB>(out var move) && move.ManuverDeltaV.Length() == 0)
+            .Where(m => m.OwningEntity!.Manager!.TryGetGlobalEntityById(m.TargetId, out var tgt) && tgt.IsValid
                 && (m.LastMissilePosition_m - m.LastTargetPosition_m).Length()
-                   < (m.OwningEntity.GetDataBlob<PositionDB>().AbsolutePosition - tgt.GetDataBlob<PositionDB>().AbsolutePosition).Length())
+                   < ((m.OwningEntity.TryGetDataBlob<PositionDB>(out var owningEntityPositionDB) ? owningEntityPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition - (tgt.TryGetDataBlob<PositionDB>(out var tgtPositionDB) ? tgtPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition).Length())
             .ToList();
         TestContext.Out.WriteLine($"1 h step {clock.Elapsed.TotalSeconds:F1} s; entities {system.GetAllEntites().Count}; missiles {missiles.Count}; " +
                                   $"beams {system.GetAllDataBlobsOfType<BeamInfoDB>().Count}; salvos {system.GetAllDataBlobsOfType<KineticSalvoDB>().Count}; " +
@@ -219,14 +225,15 @@ public class CombatMapFixesTests
             foreach (var guidance in created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())
             {
                 var missile = guidance.OwningEntity;
-                var snap = projector.ProjectEntity(missile, missile.FactionOwnerID);
+                var snap = projector.ProjectEntity(missile!, missile!.FactionOwnerID);
                 var newton = snap.GetView<NewtonMoveView>();
                 if (newton?.SoiParentId is not int parentId)
                     continue;
                 Assert.That(snap.HasView<ProjectileView>(), Is.True, "a guided missile is a projectile on the map");
-                var pos = missile.GetDataBlob<PositionDB>();
+                if (!missile.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
                 game.GlobalManager.TryGetGlobalEntityById(parentId, out var parent);
-                var parentPos = new FixedPosition(parent.GetDataBlob<PositionDB>().AbsolutePosition, Vector3.Zero);
+                if (!parent.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var parentPos = new FixedPosition(positionDB.AbsolutePosition, Vector3.Zero);
                 var icon = new NewtonMoveIcon(newton, new FixedPosition(pos.AbsolutePosition, pos.RelativePosition),
                     parentPos, UserOrbitSettings.OrbitBodyType.Ship, Settings(), isMissile: true);
 

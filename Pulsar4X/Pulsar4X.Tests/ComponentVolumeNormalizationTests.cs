@@ -43,8 +43,10 @@ public class ComponentVolumeNormalizationTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
         _faction = FactionFactory.CreateBasicFaction(game, "Volume", "VO", 0);
-        _data = _faction.GetDataBlob<FactionInfoDB>().Data;
-        _tech = _faction.GetDataBlob<FactionTechDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _data = factionInfoDB.Data;
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _tech = factionTechDB;
         foreach (var good in _data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             _data.Unlock(good);
     }

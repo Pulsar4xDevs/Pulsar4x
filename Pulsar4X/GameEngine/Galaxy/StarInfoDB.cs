@@ -126,7 +126,8 @@ namespace Pulsar4X.Galaxy
 
         public void SensorUpdate(SensorInfoDB sensorInfo)
         {
-            Update(sensorInfo.DetectedEntity.GetDataBlob<StarInfoDB>(), sensorInfo);
+            if (!sensorInfo.DetectedEntity.TryGetDataBlob<StarInfoDB>(out var detectedEntityStarInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
+            Update(detectedEntityStarInfoDB, sensorInfo);
         }
 
         void Update(StarInfoDB db, SensorInfoDB sensorInfo)

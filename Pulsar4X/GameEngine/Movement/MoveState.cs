@@ -238,10 +238,15 @@ public class PositionDB : TreeHierarchyDB, IPosition
         }
         else
         {
-            newRelative = currentAbsolute - newParent.GetDataBlob<PositionDB>().AbsolutePosition;
-            var mass = newParent.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!newParent.TryGetDataBlob<PositionDB>(out var newParentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            newRelative = currentAbsolute - newParentPositionDB.AbsolutePosition;
+            if (!newParent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var mass = massVolumeDB.MassTotal;
             if(OwningEntity != null)
-                mass += _owningEntity_.GetDataBlob<MassVolumeDB>().MassTotal;
+            {
+                if (!_owningEntity_.TryGetDataBlob<MassVolumeDB>(out var owningEntity_MassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                mass += owningEntity_MassVolumeDB.MassTotal;
+            }
             SGP = GeneralMath.StandardGravitationalParameter(mass);
         }
         base.SetParent(newParent);
@@ -287,7 +292,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(orbitDB.OwningEntity is null)
             return;
-        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(orbitDB.Parent);
             orbitDB.OwningEntity.SetDataBlob(stateDB);
@@ -307,7 +312,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(orbitDB.OwningEntity is null)
             return;
-        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(orbitDB.Parent);
             orbitDB.OwningEntity.SetDataBlob(stateDB);
@@ -320,7 +325,8 @@ public class MoveStateProcessor : IInstanceProcessor
         stateDB.SGP = orbitDB.GravitationalParameter_m3S2;
         stateDB.GetKeplerElements = orbitDB.GetElements(preCalculatedTrueAnomaly);
         stateDB.RelativePosition2 = orbitDB._position; //(Vector2)orbitDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition;
-        orbitDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition = (Vector3)orbitDB._position;
+        if (!orbitDB.OwningEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.RelativePosition = (Vector3)orbitDB._position;
         stateDB.Velocity = (Vector2)orbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime, preCalculatedTrueAnomaly);
     }
 
@@ -337,7 +343,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(orbitDB.OwningEntity is null)
             return;
-        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!orbitDB.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(orbitDB.Parent);
             orbitDB.OwningEntity.SetDataBlob(stateDB);
@@ -350,7 +356,8 @@ public class MoveStateProcessor : IInstanceProcessor
         stateDB.SGP = orbitDB.GravitationalParameter_m3S2;
         stateDB.GetKeplerElements = orbitDB.GetElements();
         stateDB.RelativePosition2 = orbitDB._position;
-        orbitDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition = (Vector3)orbitDB._position;
+        if (!orbitDB.OwningEntity.TryGetDataBlob<PositionDB>(out var owningEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        owningEntityPositionDB.RelativePosition = (Vector3)orbitDB._position;
         stateDB.Velocity = (Vector2)orbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime);
     }
 
@@ -365,7 +372,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if (movedb.OwningEntity is null)
             return;
-        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(movedb.SOIParent);
             movedb.OwningEntity.SetDataBlob(stateDB);
@@ -375,7 +382,8 @@ public class MoveStateProcessor : IInstanceProcessor
         // Only update parent if it has changed to avoid expensive SetParent operation
         if (stateDB.Parent != movedb.SOIParent)
             stateDB.SetParent(movedb.SOIParent);
-        var myMass = movedb.OwningEntity.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!movedb.OwningEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var myMass = massVolumeDB.MassTotal;
         var pMass = movedb.ParentMass;
         stateDB.SGP = GeneralMath.StandardGravitationalParameter(myMass + pMass);
         var state = OrbitMath.GetStateVectors(movedb.CurrentTrajectory, atDateTime);
@@ -403,7 +411,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(movedb.OwningEntity is null)
             return;
-        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!movedb.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(movedb.SOIParent);
             movedb.OwningEntity.SetDataBlob(stateDB);
@@ -434,7 +442,7 @@ public class MoveStateProcessor : IInstanceProcessor
     {
         if(warpdb.OwningEntity is null)
             return;
-        if(!warpdb.OwningEntity.TryGetDataBlob(out PositionDB stateDB))
+        if(!warpdb.OwningEntity.TryGetDataBlob(out PositionDB? stateDB))
         {
             stateDB = new PositionDB(warpdb._parentEnitity);
             warpdb.OwningEntity.SetDataBlob(stateDB);
@@ -449,22 +457,23 @@ public class MoveStateProcessor : IInstanceProcessor
         stateDB.SGP = stateDB.GetKeplerElements.StandardGravParameter;
         stateDB.RelativePosition2 = warpdb._position;
         stateDB.Velocity = (Vector2)warpdb.CurrentNonNewtonionVectorMS;
-        stateDB.OwningEntity.GetDataBlob<PositionDB>().RelativePosition = (Vector3)warpdb._position;
+        if (!stateDB.OwningEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.RelativePosition = (Vector3)warpdb._position;
     }
 
     public Type GetParameterType => typeof(PositionDB);
     internal override void ProcessEntity(Entity entity, DateTime atDateTime)
     {
 
-        if(entity.TryGetDataBlob(out OrbitDB odb))
+        if(entity.TryGetDataBlob(out OrbitDB? odb))
             ProcessForType(odb, atDateTime);
-        else if(entity.TryGetDataBlob(out OrbitUpdateOftenDB oudb))
+        else if(entity.TryGetDataBlob(out OrbitUpdateOftenDB? oudb))
             ProcessForType(oudb, atDateTime);
-        else if(entity.TryGetDataBlob(out NewtonMoveDB mdb))
+        else if(entity.TryGetDataBlob(out NewtonMoveDB? mdb))
             ProcessForType(mdb, atDateTime);
-        else if(entity.TryGetDataBlob(out NewtonSimpleMoveDB nmdb))
+        else if(entity.TryGetDataBlob(out NewtonSimpleMoveDB? nmdb))
             ProcessForType(nmdb, atDateTime);
-        else if(entity.TryGetDataBlob(out NewtonSimpleMoveDB warpdb))
+        else if(entity.TryGetDataBlob(out WarpMovingDB? warpdb))
             ProcessForType(warpdb, atDateTime);
     }
 
@@ -478,7 +487,7 @@ public class MoveStateProcessor : IInstanceProcessor
     /// <exception cref="ArgumentOutOfRangeException"></exception>
     internal static void ProcessEntityMove(Entity entity, DateTime toDateTime)
     {
-        var movestate = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var movestate)) throw new KeyNotFoundException(nameof(PositionDB));
         switch (movestate.MoveType)
         {
             case PositionDB.MoveTypes.None:

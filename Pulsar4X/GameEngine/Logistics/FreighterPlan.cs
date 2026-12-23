@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -103,7 +104,8 @@ public class FreighterPlan : IGoalPlanner
                     if (!MarketBook.TryGet(to, sell.CargoId, out var buy) || buy.BuyQuantity <= 0)
                         continue;
 
-                    long free = Math.Max(0, ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(cargo));
+                    if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                    long free = Math.Max(0, cargoStorageDB.GetFreeUnitSpace(cargo));
                     long units = Math.Min(buy.BuyQuantity, Math.Min(available, free));
                     if (units <= 0)
                         continue;

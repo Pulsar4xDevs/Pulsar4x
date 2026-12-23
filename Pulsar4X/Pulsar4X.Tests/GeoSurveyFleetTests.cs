@@ -37,7 +37,7 @@ namespace Pulsar4X.Tests
     public class GeoSurveyFleetTests
     {
         private static readonly Game Game = InitializeGame();
-        private StarSystem _sys;
+        private StarSystem _sys = null!;
         private DateTime _epoch;
 
         static Game InitializeGame()
@@ -56,7 +56,7 @@ namespace Pulsar4X.Tests
         public void SetUp()
         {
             foreach (var sys in Game.Systems)
-                sys.SetActivityState(SystemActivityState.Stasis);
+                sys.SetActivityStateInternal(SystemActivityState.Stasis);
             _sys = new StarSystem();
             _sys.Initialize(Game, "Sol", -1);
             _sys.IncrementExternalObserver(priority: true);
@@ -68,16 +68,19 @@ namespace Pulsar4X.Tests
         {
             var sol = TestingUtilities.BasicSol(_sys);
             var faction = FactionFactory.CreateFaction(Game, "survey-save-" + Guid.NewGuid().ToString("N"));
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionInfoDB.Data);
             var body = AddBody(sol, "Survey rock", 1e22, 1_000_000, 1.0, 10000);
-            var abs = body.GetDataBlob<PositionDB>().AbsolutePosition
-                + new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 50_000, 0, 0);
+            if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var abs = positionDB.AbsolutePosition
+                + new Vector3(massVolumeDB.RadiusInM + 50_000, 0, 0);
             var ship = MakeSurveyShip(body, abs, faction, "Surveyor");
             var order = new GeoSurveyOrder(ship, body);
             Assert.IsTrue(Game.OrderHandler.HandleOrder(order));
 
             _sys.ManagerSubpulses.ProcessSystem(_epoch + TimeSpan.FromDays(1) + TimeSpan.FromHours(1));
-            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
             uint stageCost = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
             Assert.IsTrue(geo.GeoSurveyStatus.TryGetValue(faction.Id, out var remaining), "the first day should earn points");
             Assert.Less(remaining, stageCost);
@@ -91,10 +94,11 @@ namespace Pulsar4X.Tests
             var loadedSys = loaded.Systems.Single(s => s.ManagerID == _sys.ManagerID);
             Assert.IsTrue(loadedSys.TryGetEntityById(bodyId, out var loadedBody));
             Assert.IsTrue(loadedSys.TryGetEntityById(shipId, out var loadedShip));
-            var loadedGeo = loadedBody.GetDataBlob<GeoSurveyableDB>();
+            if (!loadedBody.TryGetDataBlob<GeoSurveyableDB>(out var loadedGeo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
             Assert.IsTrue(loadedGeo.GeoSurveyStatus.TryGetValue(faction.Id, out var loadedRemaining));
             Assert.AreEqual(remaining, loadedRemaining);
-            var loadedOrder = loadedShip.GetDataBlob<ActionQueueDB>().ActionList.OfType<GeoSurveyOrder>().Single();
+            if (!loadedShip.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            var loadedOrder = actionQueueDB.ActionList.OfType<GeoSurveyOrder>().Single();
             Assert.AreSame(loadedBody, loadedOrder.Target);
 
             loadedSys.ManagerSubpulses.ProcessSystem(loadedSys.StarSysDateTime + TimeSpan.FromDays(1));
@@ -111,7 +115,7 @@ namespace Pulsar4X.Tests
             Assert.That(order.Details, Is.EqualTo("0%"));
             Assert.That(order.Name, Does.Contain("(0%)"));
 
-            var geo = scene.Mars.GetDataBlob<GeoSurveyableDB>();
+            if (!scene.Mars.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
             uint l1 = GeoSurveyLevels.LevelCost(geo.PointsRequired, 1);
             geo.LevelPointsLeft[scene.Faction.Id] = l1 / 2;
             geo.GeoSurveyStatus[scene.Faction.Id] = l1 / 2;
@@ -125,7 +129,7 @@ namespace Pulsar4X.Tests
         {
             var scene = BuildMarsSurveyFleet();
             var body = scene.Mars;
-            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
             geo.PointsRequired = 1;
 
             var messages = new List<Message>();
@@ -215,9 +219,10 @@ namespace Pulsar4X.Tests
         public void ServeyBodyPlanner_SystemSpan_Star_SurveysBodies_NotTheStar()
         {
             var scene = BuildEarthMoonSurveyFleet(AdminLevel.System, targetEarth: true);
-            var sol = scene.Earth.GetDataBlob<PositionDB>().Parent;
+            if (!scene.Earth.TryGetDataBlob<PositionDB>(out var earthPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var sol = earthPositionDB.Parent;
             Assert.That(sol, Is.Not.Null);
-            sol.SetDataBlob(new StarInfoDB());
+            sol!.SetDataBlob(new StarInfoDB());
             sol.SetDataBlob(new GeoSurveyableDB { PointsRequired = 50 });
             scene.Goal.TargetEntityID = sol.Id;
 
@@ -289,7 +294,8 @@ namespace Pulsar4X.Tests
         {
             var scene = BuildAsteroidSurveyFleet(tanker: false, surveyors: 2);
             AttachBridge(scene.SurveyorA, AdminLevel.Ship);
-            scene.Fleet.GetDataBlob<FleetDB>().FlagShipID = scene.SurveyorA.Id;
+            if (!scene.Fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetFleetDB.FlagShipID = scene.SurveyorA.Id;
 
             var plan = new ServeyBodyPlanner().Plan(scene.Fleet, scene.Goal, _epoch);
             var ids = SurveyTargets(plan);
@@ -301,13 +307,18 @@ namespace Pulsar4X.Tests
         public void ServeyBodyPlanner_PlanetTarget_IgnoresNearbyAsteroid()
         {
             var scene = BuildMarsSurveyFleet();
-            var sol = scene.Mars.GetDataBlob<PositionDB>().Parent!;
-            var marsPos = scene.Mars.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!scene.Mars.TryGetDataBlob<PositionDB>(out var marsPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var sol = marsPositionDB.Parent!;
+            if (!scene.Mars.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var marsPos = positionDB.AbsolutePosition;
             var rock = AddPlacedBody(sol, "Nearby rock", marsPos + new Vector3(0.1 * AuMetres, 0, 0), BodyType.Asteroid);
-            var earth = scene.SurveyorA.GetDataBlob<PositionDB>().Parent!;
-            var earthAbs = earth.GetDataBlob<PositionDB>().AbsolutePosition;
-            var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
-            var fleet = scene.Fleet.GetDataBlob<FleetDB>();
+            if (!scene.SurveyorA.TryGetDataBlob<PositionDB>(out var surveyorAPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var earth = surveyorAPositionDB.Parent!;
+            if (!earth.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+            var earthAbs = positionDB2.AbsolutePosition;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var leoR = earthMassVolumeDB.RadiusInM + 200_000;
+            if (!scene.Fleet.TryGetDataBlob<FleetDB>(out var fleet)) throw new KeyNotFoundException(nameof(FleetDB));
             fleet.AddChild(MakeSurveyShip(earth, earthAbs + new Vector3(leoR, leoR, 0), scene.Faction, "Surveyor C"));
             fleet.AddChild(MakeSurveyShip(earth, earthAbs + new Vector3(-leoR, leoR, 0), scene.Faction, "Surveyor D"));
 
@@ -361,11 +372,13 @@ namespace Pulsar4X.Tests
             Assert.Less(wall.ElapsedMilliseconds, 14000,
                 "ProcessSystem past the first survey tick hung. " + Describe(scene));
             Assert.That(_sys.StarSysDateTime, Is.GreaterThanOrEqualTo(pastTick), Describe(scene));
-            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().HasLevel(scene.Faction.Id, 1), Is.True,
+            if (!scene.Mars.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB.HasLevel(scene.Faction.Id, 1), Is.True,
                 "Mars finishes L1 on the first survey tick (L1+L2 is 690, the kit does 600). " + Describe(scene));
             var secondTick = pastTick + TimeSpan.FromDays(1);
             _sys.ManagerSubpulses.ProcessSystem(secondTick);
-            Assert.That(scene.Mars.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(scene.Faction.Id), Is.True,
+            if (!scene.Mars.TryGetDataBlob<GeoSurveyableDB>(out var marsGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(marsGeoSurveyableDB.IsSurveyComplete(scene.Faction.Id), Is.True,
                 "Mars completes L2 on the second survey tick. " + Describe(scene));
         }
 
@@ -417,29 +430,40 @@ namespace Pulsar4X.Tests
             var rock = AddBody(sol, "Rock", 1e18, 100_000, smaAu: 1.2, geoPoints: 50);
 
             var faction = FactionFactory.CreateFaction(Game, "mixed-tier-" + Guid.NewGuid().ToString("N"));
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionFactionInfoDB.Data);
 
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
             var rockAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(rock, _epoch);
             // Surface ship sits next to the L1 body; the Crust Surveyor is left at Earth, much farther.
             var surface = MakeSurveyShip(rock, rockAbs + new Vector3(20_000, 0, 0), faction, "Surface Surveyor");
-            surface.GetDataBlob<GeoSurveyAbilityDB>().CrustSpeed = 0;
+            if (!surface.TryGetDataBlob<GeoSurveyAbilityDB>(out var geoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+            geoSurveyAbilityDB.CrustSpeed = 0;
             var crust = MakeSurveyShip(earth, earthAbs + new Vector3(200_000, 0, 0), faction, "Crust Surveyor");
             Assert.That(GeoSurveyLevels.ShipSurveyTier(surface), Is.EqualTo(1));
             Assert.That(GeoSurveyLevels.ShipSurveyTier(crust), Is.EqualTo(2));
 
-            GeoSurveyLevels.MarkComplete(rock.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.SurfaceLevel);
-            Assert.That(rock.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.False);
+            if (!rock.TryGetDataBlob<GeoSurveyableDB>(out var rockGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            GeoSurveyLevels.MarkComplete(rockGeoSurveyableDB, faction.Id, GeoSurveyLevels.SurfaceLevel);
+            if (!rock.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB.HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.False);
 
             var fleet = FleetFactory.Create(_sys, faction.Id, "Mixed Survey");
-            fleet.GetDataBlob<FleetDB>().AddChild(surface);
-            fleet.GetDataBlob<FleetDB>().AddChild(crust);
-            fleet.GetDataBlob<FleetDB>().FlagShipID = surface.Id;
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(surface);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.AddChild(crust);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.FlagShipID = surface.Id;
             AttachBridge(surface, AdminLevel.Planet);
             SeatCaptain(surface);
 
-            var closer = surface.GetDataBlob<PositionDB>().GetDistanceTo_m(rock.GetDataBlob<PositionDB>());
-            var farther = crust.GetDataBlob<PositionDB>().GetDistanceTo_m(rock.GetDataBlob<PositionDB>());
+            if (!surface.TryGetDataBlob<PositionDB>(out var surfacePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!rock.TryGetDataBlob<PositionDB>(out var rockPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var closer = surfacePositionDB.GetDistanceTo_m(rockPositionDB);
+            if (!crust.TryGetDataBlob<PositionDB>(out var crustPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var farther = crustPositionDB.GetDistanceTo_m(positionDB);
             Assert.That(closer, Is.LessThan(farther), "the Surface Surveyor must be the closer ship");
 
             var goal = new Goal(GoalType.ServeyBodies) { TargetEntityID = rock.Id };
@@ -464,7 +488,8 @@ namespace Pulsar4X.Tests
         {
             var scene = BuildMarsSurveyFleet();
             GiveOwnGoal(scene.SurveyorA, GoalType.MoveTo, scene.Mars.Id);
-            scene.SurveyorB.GetDataBlob<ActionQueueDB>().Enqueue(new RenameAction());
+            if (!scene.SurveyorB.TryGetDataBlob<ActionQueueDB>(out var surveyorBActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            surveyorBActionQueueDB.Enqueue(new RenameAction());
             var fleetGoal = new Goal(GoalType.MoveTo) { TargetEntityID = scene.Mars.Id };
             var plan = new MoveToPlan().Plan(scene.Fleet, fleetGoal, _epoch);
 
@@ -480,7 +505,8 @@ namespace Pulsar4X.Tests
         {
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
-            scene.SurveyorA.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+            if (!scene.SurveyorA.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = -1;
 
             var blocked = translator.Translate(scene.Faction, scene.SurveyorA,
                 new MoveToBodyCommand(scene.SurveyorA.Id, scene.Mars.Id));
@@ -493,10 +519,12 @@ namespace Pulsar4X.Tests
             var warp = translator.Translate(scene.Faction, scene.SurveyorA,
                 new WarpMoveCommand(scene.SurveyorA.Id, scene.Mars.Id));
             Assert.IsTrue(warp.Accepted, warp.RejectionReason);
-            Assert.IsTrue(scene.SurveyorA.GetDataBlob<ActionQueueDB>().ActionList.Count > 0);
+            if (!scene.SurveyorA.TryGetDataBlob<ActionQueueDB>(out var surveyorAActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.IsTrue(surveyorAActionQueueDB.ActionList.Count > 0);
 
             var captain = CommanderFactory.Create(_sys, scene.Faction.Id, CommanderFactory.CreateShipCaptain(Game));
-            scene.SurveyorB.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+            if (!scene.SurveyorB.TryGetDataBlob<ShipInfoDB>(out var surveyorBShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            surveyorBShipInfoDB.CommanderID = captain.Id;
             var allowed = translator.Translate(scene.Faction, scene.SurveyorB,
                 new MoveToBodyCommand(scene.SurveyorB.Id, scene.Mars.Id));
             Assert.IsTrue(allowed.Accepted, allowed.RejectionReason);
@@ -517,15 +545,18 @@ namespace Pulsar4X.Tests
                 new GoToBodyCommand(scene.SurveyorA.Id, scene.Mars.Id));
             Assert.IsTrue(plotted.Accepted, plotted.RejectionReason);
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
-            Assert.Greater(scene.SurveyorA.GetDataBlob<ActionQueueDB>().ActionList.Count, 0);
+            if (!scene.SurveyorA.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.Greater(actionQueueDB.ActionList.Count, 0);
 
-            scene.SurveyorB.GetDataBlob<ShipInfoDB>().CommanderID =
+            if (!scene.SurveyorB.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID =
                 CommanderFactory.Create(_sys, scene.Faction.Id, CommanderFactory.CreateShipCaptain(Game)).Id;
             var plottedToo = translator.Translate(scene.Faction, scene.SurveyorB,
                 new GoToBodyCommand(scene.SurveyorB.Id, scene.Mars.Id));
             Assert.IsTrue(plottedToo.Accepted, plottedToo.RejectionReason);
             Assert.IsFalse(scene.SurveyorB.TryGetDataBlob<GoalsDB>(out var goals) && goals.ActiveGoal != null);
-            Assert.Greater(scene.SurveyorB.GetDataBlob<ActionQueueDB>().ActionList.Count, 0);
+            if (!scene.SurveyorB.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.Greater(actionQueueDB2.ActionList.Count, 0);
         }
 
         [Test]
@@ -547,9 +578,10 @@ namespace Pulsar4X.Tests
                     7_000_000, 8_000_000,
                     MoveDriveChoice.Warp, DepartureTiming.DepartNow, window, ArrivalKind.Orbit));
             Assert.IsTrue(sent.Accepted, sent.RejectionReason);
-            var goal = scene.SurveyorA.GetDataBlob<GoalsDB>().ActiveGoal;
+            if (!scene.SurveyorA.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            var goal = goalsDB.ActiveGoal;
             Assert.IsNotNull(goal);
-            Assert.AreEqual(MoveDriveChoice.Warp, goal.Mode);
+            Assert.AreEqual(MoveDriveChoice.Warp, goal!.Mode);
             Assert.AreEqual(DepartureTiming.DepartNow, goal.Timing);
             Assert.AreEqual(ArrivalKind.Orbit, goal.Arrival);
             Assert.AreEqual(7_000_000, goal.ArrivalPeriapsis, 0.1);
@@ -615,7 +647,8 @@ namespace Pulsar4X.Tests
             See(scene, scene.Luna);
             var now = scene.SurveyorA.StarSysDateTime;
             var low = MovePlanner.Preview(scene.SurveyorA, scene.Luna, now);
-            double high = scene.Luna.GetDataBlob<MassVolumeDB>().RadiusInM * 8;
+            if (!scene.Luna.TryGetDataBlob<MassVolumeDB>(out var lunaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double high = lunaMassVolumeDB.RadiusInM * 8;
             var up = MovePlanner.Preview(scene.SurveyorA, scene.Luna, now,
                 new MoveOrderOptions(Periapsis: high, Apoapsis: high));
 
@@ -636,7 +669,8 @@ namespace Pulsar4X.Tests
         {
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
-            scene.SurveyorA.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+            if (!scene.SurveyorA.TryGetDataBlob<ShipInfoDB>(out var surveyorAShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            surveyorAShipInfoDB.CommanderID = -1;
             scene.Mars.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
             _sys.ShowNeutralEntityToFaction(scene.Faction.Id, scene.Mars.Id);
             ParkAtBody(scene.SurveyorA, scene.Mars);
@@ -645,7 +679,8 @@ namespace Pulsar4X.Tests
                 new GeoSurveyCommand(scene.SurveyorA.Id, scene.Mars.Id));
             Assert.IsTrue(plotted.Accepted, plotted.RejectionReason);
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
-            Assert.That(scene.SurveyorA.GetDataBlob<ActionQueueDB>().ActionList,
+            if (!scene.SurveyorA.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            Assert.That(actionQueueDB.ActionList,
                 Has.Some.InstanceOf<GeoSurveyOrder>());
         }
 
@@ -656,7 +691,8 @@ namespace Pulsar4X.Tests
             // as a captain's survey goal would (CommandTranslator.PlotGeoSurvey). Still no goal without a captain.
             var scene = BuildMarsSurveyFleet();
             var translator = new CommandTranslator(Game);
-            scene.SurveyorA.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+            if (!scene.SurveyorA.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = -1;
             scene.Mars.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
             _sys.ShowNeutralEntityToFaction(scene.Faction.Id, scene.Mars.Id);
 
@@ -664,7 +700,8 @@ namespace Pulsar4X.Tests
                 new GeoSurveyCommand(scene.SurveyorA.Id, scene.Mars.Id));
             Assert.IsTrue(plotted.Accepted, plotted.RejectionReason);
             Assert.IsFalse(scene.SurveyorA.HasDataBlob<GoalsDB>());
-            var queued = scene.SurveyorA.GetDataBlob<ActionQueueDB>().ActionList;
+            if (!scene.SurveyorA.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            var queued = actionQueueDB.ActionList;
             Assert.That(queued.Count, Is.GreaterThan(1), "the trip comes before the survey");
             Assert.That(queued[0], Is.Not.InstanceOf<GeoSurveyOrder>());
             Assert.That(queued[^1], Is.InstanceOf<GeoSurveyOrder>());
@@ -678,27 +715,36 @@ namespace Pulsar4X.Tests
             var farther = AddBody(sol, "Farther", 1e22, 1_000_000, smaAu: 1.2, geoPoints: 50);
 
             var faction = FactionFactory.CreateFaction(Game, "tier-target-" + Guid.NewGuid().ToString("N"));
-            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(1));
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(factionInfoDB), Is.EqualTo(1));
 
-            var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!sol.TryGetDataBlob<PositionDB>(out var solPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var origin = solPositionDB.AbsolutePosition;
             var ship = MakeSurveyShip(sol, origin + new Vector3(1_000_000, 0, 0), faction, "Surveyor");
             var fleet = FleetFactory.Create(_sys, faction.Id, "Tier Survey");
-            fleet.GetDataBlob<FleetDB>().AddChild(ship);
-            fleet.GetDataBlob<FleetDB>().FlagShipID = ship.Id;
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.FlagShipID = ship.Id;
 
             closer.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
             farther.FactionOwnerID = Pulsar4X.Engine.Game.NeutralFactionId;
             _sys.ShowNeutralEntityToFaction(faction.Id, closer.Id);
             _sys.ShowNeutralEntityToFaction(faction.Id, farther.Id);
 
-            var shipPos = ship.GetDataBlob<PositionDB>();
-            double nearDist = closer.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
-            double farDist = farther.GetDataBlob<PositionDB>().GetDistanceTo_m(shipPos);
+            if (!ship.TryGetDataBlob<PositionDB>(out var shipPos)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!closer.TryGetDataBlob<PositionDB>(out var closerPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double nearDist = closerPositionDB.GetDistanceTo_m(shipPos);
+            if (!farther.TryGetDataBlob<PositionDB>(out var fartherPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double farDist = fartherPositionDB.GetDistanceTo_m(shipPos);
             Assert.That(nearDist, Is.LessThan(farDist), "the L1 body must be the closer of the two");
 
-            GeoSurveyLevels.MarkComplete(closer.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.ReconLevel);
-            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.ReconLevel), Is.True);
-            Assert.That(closer.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.False);
+            if (!closer.TryGetDataBlob<GeoSurveyableDB>(out var closerGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            GeoSurveyLevels.MarkComplete(closerGeoSurveyableDB, faction.Id, GeoSurveyLevels.ReconLevel);
+            if (!closer.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB.HasLevel(faction.Id, GeoSurveyLevels.ReconLevel), Is.True);
+            if (!closer.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB2)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB2.IsSurveyComplete(faction.Id), Is.False);
 
             var tier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
             Assert.That(tier1.Filter(closer), Is.False, "a recon-only ship is done with an L1 body");
@@ -708,14 +754,18 @@ namespace Pulsar4X.Tests
                 "tier-1 skips the closer L1 body and moves on to the unsurveyed one");
 
             ClearWarpOrders(ship, sol, _epoch);
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(faction.GetDataBlob<FactionInfoDB>()), Is.EqualTo(2));
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionInfoDB2.Data);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB3)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Assert.That(GeoSurveyLevels.FactionSurveyTierCap(factionInfoDB3), Is.EqualTo(2));
             var stillTier1 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
             Assert.That(stillTier1.Filter(closer), Is.False,
                 "researching Crust Survey alone does not upgrade a ship that only carries a Surface Surveyor");
 
             // Fitting a Crust Surveyor is what raises the ship's tier.
-            ship.GetDataBlob<GeoSurveyAbilityDB>().CrustSpeed = ship.GetDataBlob<GeoSurveyAbilityDB>().Speed;
+            if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var shipGeoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+            if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var geoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+            shipGeoSurveyAbilityDB.CrustSpeed = geoSurveyAbilityDB.Speed;
             var tier2 = MoveToNearestGeoSurveyAction.CreateCommand(faction.Id, fleet);
             Assert.That(tier2.Filter(closer), Is.True, "a crust-capable ship still has L2 to do on the L1 body");
             Assert.That(tier2.Filter(farther), Is.True);
@@ -747,7 +797,7 @@ namespace Pulsar4X.Tests
             // orbit so the second MoveToNearest can price a cruise.
             if (!ship.HasDataBlob<OrbitDB>())
             {
-                var pos = ship.GetDataBlob<PositionDB>();
+                if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
                 pos.SetParent(parent);
                 ship.SetDataBlob(OrbitDB.FromPosition(parent, ship, epoch));
                 OrbitProcessor.ProcessEntity(ship, epoch);
@@ -758,7 +808,7 @@ namespace Pulsar4X.Tests
         {
             if (ship.HasDataBlob<OrbitDB>())
                 ship.RemoveDataBlob<OrbitDB>();
-            var pos = ship.GetDataBlob<PositionDB>();
+            if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
             pos.SetParent(body);
             pos.RelativePosition = Vector3.Zero;
         }
@@ -777,14 +827,18 @@ namespace Pulsar4X.Tests
             var phobos = AddMoon(mars, "Phobos", 1.07e16, 11_100, sma_m: 9_376_000, geoPoints: 100, e: 0.0151);
             var deimos = AddMoon(mars, "Deimos", 1.51e15, 6_200, sma_m: 23_463_200, geoPoints: 50, e: 0.00033);
 
-            Assert.Contains(phobos, mars.GetDataBlob<PositionDB>().Children.ToList(),
+            if (!mars.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Assert.Contains(phobos, positionDB.Children.ToList(),
                 "Phobos must be a PositionDB child of Mars for PlanSubGoals");
-            Assert.Contains(deimos, mars.GetDataBlob<PositionDB>().Children.ToList(),
+            if (!mars.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+            Assert.Contains(deimos, positionDB2.Children.ToList(),
                 "Deimos must be a PositionDB child of Mars for PlanSubGoals");
 
             var faction = FactionFactory.CreateFaction(Game, "survey-" + Guid.NewGuid().ToString("N"));
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-            var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionInfoDB.Data);
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var leoR = massVolumeDB.RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
 
             var surveyorA = MakeSurveyShip(earth, earthAbs + new Vector3(leoR, 0, 0), faction, "Surveyor A");
@@ -792,15 +846,20 @@ namespace Pulsar4X.Tests
             var tanker = MakeTanker(earth, earthAbs + new Vector3(-leoR, 0, 0), faction, "Tanker");
 
             var fleet = FleetFactory.Create(_sys, faction.Id, "Mars Survey Flotilla");
-            fleet.GetDataBlob<FleetDB>().AddChild(surveyorA);
-            fleet.GetDataBlob<FleetDB>().AddChild(surveyorB);
-            fleet.GetDataBlob<FleetDB>().AddChild(tanker);
-            fleet.GetDataBlob<FleetDB>().FlagShipID = surveyorA.Id;
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(surveyorA);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.AddChild(surveyorB);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.AddChild(tanker);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB4)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB4.FlagShipID = surveyorA.Id;
             AttachBridge(surveyorA, AdminLevel.Planet);
             SeatCaptain(surveyorA);
 
-            var fuel = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-            Assert.IsTrue(FuelSituation.TryFindFleetTanker(surveyorA, fuel, out var tankerId, out var tankerReason),
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var fuel = factionInfoDB2.Data.CargoGoods.GetAny("methalox");
+            Assert.IsTrue(FuelSituation.TryFindFleetTanker(surveyorA, fuel!, out var tankerId, out var tankerReason),
                 tankerReason);
             Assert.AreEqual(tanker.Id, tankerId, "FuelSituation should pick the fleet mate with the most fuel");
 
@@ -826,15 +885,17 @@ namespace Pulsar4X.Tests
             var luna = AddMoon(earth, "Luna", 7.346e22, 1_737_400, sma_m: 384_400_000, geoPoints: 50, e: 0.055);
 
             var faction = FactionFactory.CreateFaction(Game, "luna-" + Guid.NewGuid().ToString("N"));
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
-            var leoR = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionInfoDB.Data);
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var leoR = massVolumeDB.RadiusInM + 200_000;
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, _epoch);
             var surveyorA = MakeSurveyShip(earth, earthAbs + new Vector3(leoR, 0, 0), faction, "Surveyor A");
             var surveyorB = MakeSurveyShip(earth, earthAbs + new Vector3(0, leoR, 0), faction, "Surveyor B");
             var tanker = MakeTanker(earth, earthAbs + new Vector3(-leoR, 0, 0), faction, "Tanker");
 
             var fleet = FleetFactory.Create(_sys, faction.Id, "Earth Moon Survey");
-            var fleetDB = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
             fleetDB.AddChild(surveyorA);
             fleetDB.AddChild(surveyorB);
             fleetDB.AddChild(tanker);
@@ -872,16 +933,18 @@ namespace Pulsar4X.Tests
         AsteroidScene BuildAsteroidSurveyFleet(bool tanker, int surveyors)
         {
             var sol = TestingUtilities.BasicSol(_sys);
-            var origin = sol.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!sol.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var origin = positionDB.AbsolutePosition;
             var anchor = AddPlacedBody(sol, "Anchor", origin + new Vector3(3 * AuMetres, 0, 0), BodyType.Asteroid);
             var near = AddPlacedBody(sol, "Near", origin + new Vector3(3.1 * AuMetres, 0, 0), BodyType.Asteroid);
             var mid = AddPlacedBody(sol, "Mid", origin + new Vector3(3.35 * AuMetres, 0, 0), BodyType.Asteroid);
             var far = AddPlacedBody(sol, "Far", origin + new Vector3(3.8 * AuMetres, 0, 0), BodyType.Asteroid);
 
             var faction = FactionFactory.CreateFaction(Game, "rocks-" + Guid.NewGuid().ToString("N"));
-            GeoSurveyLevels.EnsureCrustSurveyTech(faction.GetDataBlob<FactionInfoDB>().Data);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            GeoSurveyLevels.EnsureCrustSurveyTech(factionInfoDB.Data);
             var fleet = FleetFactory.Create(_sys, faction.Id, "Rock Survey");
-            var fleetDB = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
             Entity first = null!;
             for (int i = 0; i < surveyors; i++)
             {
@@ -931,7 +994,8 @@ namespace Pulsar4X.Tests
 
         Entity AddBody(Entity parent, string name, double mass, double radius_m, double smaAu, uint geoPoints)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = parentMassVolumeDB.MassDry;
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, 0, 0, 0, 0, 0, _epoch);
             var ent = Entity.Create();
             var pos = new PositionDB();
@@ -949,7 +1013,8 @@ namespace Pulsar4X.Tests
 
         Entity AddMoon(Entity parent, string name, double mass, double radius_m, double sma_m, uint geoPoints, double e)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = massVolumeDB.MassDry;
             double smaAu = Distance.MToAU(sma_m);
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, e, 0, 0, 0, 0, _epoch);
             var ent = Entity.Create();
@@ -977,10 +1042,11 @@ namespace Pulsar4X.Tests
 
         static void SeatCaptain(Entity ship, int rank = 6)
         {
-            var db = CommanderFactory.CreateShipCaptain(ship.Manager.Game);
+            var db = CommanderFactory.CreateShipCaptain(ship.Manager!.Game);
             db.Rank = rank;
             var officer = CommanderFactory.Create(ship.Manager, ship.FactionOwnerID, db);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipShipInfoDB.CommanderID = officer.Id;
             db.AssignedTo = ship.Id;
         }
 
@@ -998,9 +1064,12 @@ namespace Pulsar4X.Tests
         Entity MakeTanker(Entity parent, Vector3 abs, Entity faction, string name)
         {
             var ship = MakeFueledWarpShip(parent, abs, faction, name);
-            ship.GetDataBlob<ShipInfoDB>().Tanker = true;
-            var fuel = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-            ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(fuel, 20_000_000);
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.Tanker = true;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var fuel = factionInfoDB.Data.CargoGoods.GetAny("methalox");
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.AddCargoByUnit(fuel!, 20_000_000);
             return ship;
         }
 
@@ -1036,15 +1105,17 @@ namespace Pulsar4X.Tests
                 ExhaustVelocity = 10_000,
                 FuelBurnRate = 1e9 / 10_000,
             };
-            double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double wet = shipMassVolumeDB.MassTotal;
             double dry = wet / Math.Exp(20_000 / thrust.ExhaustVelocity);
             thrust.SetFuel(Math.Max(wet - dry, 1), wet);
             ship.SetDataBlob(thrust);
 
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             data.Unlock("methalox");
             var fuel = data.CargoGoods.GetAny("methalox");
-            thrust.FuelType = fuel.UniqueID;
+            thrust.FuelType = fuel!.UniqueID;
             var storage = new CargoStorageDB(fuel.CargoTypeID, 1e12);
             storage.AddCargoByUnit(fuel, 1_000_000);
             ship.SetDataBlob(storage);

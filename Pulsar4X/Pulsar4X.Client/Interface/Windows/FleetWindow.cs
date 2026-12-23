@@ -210,12 +210,12 @@ namespace Pulsar4X.Client
         }
         internal static FleetWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<FleetWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<FleetWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new FleetWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new FleetWindow());
         }
 
         private void FactionChanged(GlobalUIState uiState)

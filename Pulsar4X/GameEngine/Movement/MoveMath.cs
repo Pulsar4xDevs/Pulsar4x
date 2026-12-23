@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
@@ -23,25 +24,25 @@ public static class MoveMath
     public static Vector3 GetRelativeFutureVelocity(Entity entity, DateTime atDateTime)
     {
 
-        if (entity.HasDataBlob<OrbitDB>())
+        if (entity.TryGetDataBlob<OrbitDB>(out var entityOrbitDB))
         {
-            return entity.GetDataBlob<OrbitDB>().InstantaneousOrbitalVelocityVector_m(atDateTime);
+            return entityOrbitDB.InstantaneousOrbitalVelocityVector_m(atDateTime);
         }
-        if (entity.HasDataBlob<OrbitUpdateOftenDB>())
+        if (entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var orbitUpdateOftenDB))
         {
-            return entity.GetDataBlob<OrbitUpdateOftenDB>().InstantaneousOrbitalVelocityVector_m(atDateTime);
+            return orbitUpdateOftenDB.InstantaneousOrbitalVelocityVector_m(atDateTime);
         }
-        else if (entity.HasDataBlob<NewtonMoveDB>())
+        else if (entity.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB))
         {
-            return NewtonionMovementProcessor.GetRelativeState(entity, entity.GetDataBlob<NewtonMoveDB>(), atDateTime).vel;
+            return NewtonionMovementProcessor.GetRelativeState(entity, newtonMoveDB, atDateTime).vel;
         }
         else if (entity.HasDataBlob<NewtonSimpleMoveDB>())
         {
             return NewtonSimpleProcessor.GetRelativeState(entity, atDateTime).vel;
         }
-        else if (entity.HasDataBlob<WarpMovingDB>())
+        else if (entity.TryGetDataBlob<WarpMovingDB>(out var warpMovingDB))
         {
-            return entity.GetDataBlob<WarpMovingDB>().SavedNewtonionVector;
+            return warpMovingDB.SavedNewtonionVector;
         }
         else if (ParkedVelocity(entity, out var parkedVel))
         {
@@ -76,20 +77,20 @@ public static class MoveMath
     /// <exception cref="Exception"></exception>
     public static Vector3 GetAbsoluteFutureVelocity(Entity entity, DateTime atDateTime)
     {
-        PositionDB posDB = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var posDB)) throw new KeyNotFoundException(nameof(PositionDB));
 
 
-        if (entity.HasDataBlob<OrbitDB>())
+        if (entity.TryGetDataBlob<OrbitDB>(out var orbitDB))
         {
-            return OrbitMath.InstantaneousOrbitalVelocityVector_m(entity.GetDataBlob<OrbitDB>(), atDateTime);
+            return OrbitMath.InstantaneousOrbitalVelocityVector_m(orbitDB, atDateTime);
         }
-        if (entity.HasDataBlob<OrbitUpdateOftenDB>())
+        if (entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var entityOrbitUpdateOftenDB))
         {
-            return OrbitMath.InstantaneousOrbitalVelocityVector_m(entity.GetDataBlob<OrbitUpdateOftenDB>(), atDateTime);
+            return OrbitMath.InstantaneousOrbitalVelocityVector_m(entityOrbitUpdateOftenDB, atDateTime);
         }
-        else if (entity.HasDataBlob<NewtonMoveDB>())
+        else if (entity.TryGetDataBlob<NewtonMoveDB>(out var entityNewtonMoveDB))
         {
-            var vel = NewtonionMovementProcessor.GetRelativeState(entity, entity.GetDataBlob<NewtonMoveDB>(), atDateTime).vel;
+            var vel = NewtonionMovementProcessor.GetRelativeState(entity, entityNewtonMoveDB, atDateTime).vel;
             var parentEntity = posDB.Parent;
             if(parentEntity == null) throw new NullReferenceException("parentEntity cannot be null");
             //recurse
@@ -99,13 +100,14 @@ public static class MoveMath
         {
             return NewtonSimpleProcessor.GetAbsoluteState(entity, atDateTime).vel;
         }
-        else if (entity.HasDataBlob<WarpMovingDB>())
+        else if (entity.TryGetDataBlob<WarpMovingDB>(out var entityWarpMovingDB))
         {
-            return entity.GetDataBlob<WarpMovingDB>().SavedNewtonionVector;
+            return entityWarpMovingDB.SavedNewtonionVector;
         }
         else if (ParkedVelocity(entity, out var parkedVel))
         {
-            var parent = entity.GetDataBlob<PositionDB>().Parent;
+            if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var parent = positionDB.Parent;
             if (parent != null && parent != entity)
                 parkedVel += GetAbsoluteFutureVelocity(parent, atDateTime);
             return parkedVel;
@@ -118,14 +120,14 @@ public static class MoveMath
 
     public static Vector2 GetAbsoluteFuturePosition(Entity entity, DateTime atDateTime)
     {
-        PositionDB position = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         Vector2 pos = new Vector2(0,0);
         switch (position.MoveType)
         {
             case PositionDB.MoveTypes.None:
             {
                 // A colony: its body's place then, plus its site as the body has turned by then (map-zoom item 9).
-                if (ColonySites.RelativePositionAt(entity, atDateTime) is { } site && entity.GetDataBlob<ColonyInfoDB>().PlanetEntity is { } body
+                if (ColonySites.RelativePositionAt(entity, atDateTime) is { } site && (entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is { } body
                     && body.HasDataBlob<PositionDB>())
                     pos = GetAbsoluteFuturePosition(body, atDateTime) + (Vector2)site;
                 else
@@ -160,13 +162,13 @@ public static class MoveMath
 
             case PositionDB.MoveTypes.NewtonComplex:
             {
-                var db = entity.GetDataBlob<NewtonMoveDB>();
+                if (!entity.TryGetDataBlob<NewtonMoveDB>(out var db)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
                 pos = (Vector2)NewtonionMovementProcessor.GetAbsoluteState(entity, db, atDateTime).pos;
             }
                 break;
             case PositionDB.MoveTypes.Warp:
             {
-                var db = entity.GetDataBlob<WarpMovingDB>();
+                if (!entity.TryGetDataBlob<WarpMovingDB>(out var db)) throw new KeyNotFoundException(nameof(WarpMovingDB));
                 if (atDateTime < db.PredictedExitTime)
                 {
                     var t = (atDateTime - db.LastProcessDateTime).TotalSeconds;
@@ -176,7 +178,7 @@ public static class MoveMath
                 {
                     var endOrbit = db.EndpointTargetOrbit;
                     var rpos = (Vector2)OrbitalMath.GetPosition(endOrbit, atDateTime);
-                    pos = GetAbsoluteFuturePosition(db.TargetEntity, atDateTime);
+                    pos = GetAbsoluteFuturePosition(db.TargetEntity!, atDateTime);
                     if (rpos.X is not double.NaN)
                         pos += rpos;
                 }
@@ -192,7 +194,7 @@ public static class MoveMath
 
     public static Vector2 GetRelativeFuturePosition(Entity entity, DateTime atDateTime)
     {
-        PositionDB position = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         Vector2 pos = new Vector2(0,0);
         switch (position.MoveType)
         {
@@ -221,13 +223,13 @@ public static class MoveMath
 
             case PositionDB.MoveTypes.NewtonComplex:
             {
-                var db = entity.GetDataBlob<NewtonMoveDB>();
+                if (!entity.TryGetDataBlob<NewtonMoveDB>(out var db)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
                 pos = (Vector2)NewtonionMovementProcessor.GetRelativeState(entity, db, atDateTime).pos;
             }
                 break;
             case PositionDB.MoveTypes.Warp:
             {
-                var db = entity.GetDataBlob<WarpMovingDB>();
+                if (!entity.TryGetDataBlob<WarpMovingDB>(out var db)) throw new KeyNotFoundException(nameof(WarpMovingDB));
                 if (atDateTime < db.PredictedExitTime)
                 {
                     var t = (atDateTime - db.LastProcessDateTime).TotalSeconds;
@@ -257,12 +259,13 @@ public static class MoveMath
 
     public static (Vector3 pos, Vector3 Velocity) GetRelativeState(Entity entity)
     {
-        var pos = entity.GetDataBlob<PositionDB>().RelativePosition;
+        if (!entity.TryGetDataBlob<PositionDB>(out var entityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var pos = entityPositionDB.RelativePosition;
         var datetime = entity.StarSysDateTime;
         if (entity.HasDataBlob<OrbitDB>())
         {
             datetime = entity.StarSysDateTime;
-            var orbit = entity.GetDataBlob<OrbitDB>();
+            if (!entity.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
 
             var vel = orbit.InstantaneousOrbitalVelocityVector_m(datetime);
             return (pos, vel);
@@ -270,14 +273,13 @@ public static class MoveMath
         if (entity.HasDataBlob<OrbitUpdateOftenDB>())
         {
             datetime = entity.StarSysDateTime;
-            var orbit = entity.GetDataBlob<OrbitUpdateOftenDB>();
+            if (!entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitUpdateOftenDB));
             var vel = orbit.InstantaneousOrbitalVelocityVector_m(datetime);
             return (pos, vel);
         }
 
-        if (entity.HasDataBlob<NewtonMoveDB>())
+        if (entity.TryGetDataBlob<NewtonMoveDB>(out var move))
         {
-            var move = entity.GetDataBlob<NewtonMoveDB>();
 
             var vel = move.CurrentVector_ms;
             return (pos, vel);
@@ -291,11 +293,13 @@ public static class MoveMath
         if (entity.HasDataBlob<ColonyInfoDB>() && Pulsar4X.Colonies.ColonySites.RelativePositionAt(entity, datetime) is { } site)
         {
             // The site as the body has turned now, moving with the ground about the body's pole (map-zoom item 9).
-            return (site, Pulsar4X.Colonies.ColonySites.GroundVelocity(entity.GetDataBlob<ColonyInfoDB>().PlanetEntity, site));
+            if (!entity.TryGetDataBlob<ColonyInfoDB>(out var entityColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            return (site, Pulsar4X.Colonies.ColonySites.GroundVelocity(entityColonyInfoDB.PlanetEntity, site));
         }
-        if (entity.HasDataBlob<ColonyInfoDB>())
+        if (entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB))
         {
-            var daylen = entity.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalSeconds;
+            if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            var daylen = systemBodyInfoDB.LengthOfDay.TotalSeconds;
             // The ground turns about the system's Z axis: a colony at a latitude circles at its distance from that axis.
             var radius = Math.Sqrt(pos.X * pos.X + pos.Y * pos.Y);
             var d = 2 * Math.PI * radius;
@@ -311,9 +315,8 @@ public static class MoveMath
             Vector3 transformedVector = mtx.Transform(vel);
             return (pos, transformedVector);
         }
-        if(entity.HasDataBlob<WarpMovingDB>())
+        if (entity.TryGetDataBlob<WarpMovingDB>(out var warpdb))
         {
-            var warpdb = entity.GetDataBlob<WarpMovingDB>();
             return (pos, warpdb.CurrentNonNewtonionVectorMS);
         }
         else
@@ -331,12 +334,12 @@ public static class MoveMath
 
     public static (Vector3 pos, Vector3 velocity) GetAbsoluteState(Entity entity)
     {
-        var posdb = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var posdb)) throw new KeyNotFoundException(nameof(PositionDB));
         var pos = posdb.AbsolutePosition;
         if (entity.HasDataBlob<OrbitDB>())
         {
             var atDatetime = entity.StarSysDateTime;
-            var orbit = entity.GetDataBlob<OrbitDB>();
+            if (!entity.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             var vel = OrbitMath.InstantaneousOrbitalVelocityVector_m(orbit, atDatetime);
             if (posdb.Parent != null)
             {
@@ -348,7 +351,7 @@ public static class MoveMath
         if (entity.HasDataBlob<OrbitUpdateOftenDB>())
         {
             var atDatetime = entity.StarSysDateTime;
-            var orbit = entity.GetDataBlob<OrbitUpdateOftenDB>();
+            if (!entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitUpdateOftenDB));
             var vel = OrbitMath.InstantaneousOrbitalVelocityVector_m(orbit, atDatetime);
             if (posdb.Parent != null)
             {
@@ -357,9 +360,8 @@ public static class MoveMath
             return (pos, vel);
         }
 
-        if (entity.HasDataBlob<NewtonMoveDB>())
+        if (entity.TryGetDataBlob<NewtonMoveDB>(out var move))
         {
-            var move = entity.GetDataBlob<NewtonMoveDB>();
             var vel = move.CurrentVector_ms;
             return (pos, vel);
         }
@@ -369,9 +371,9 @@ public static class MoveMath
             return  NewtonSimpleProcessor.GetAbsoluteState(entity, entity.StarSysDateTime);
         }
 
-        if(entity.HasDataBlob<WarpMovingDB>())
+        if (entity.TryGetDataBlob<WarpMovingDB>(out var warpMovingDB))
         {
-            var vel = entity.GetDataBlob<WarpMovingDB>().CurrentNonNewtonionVectorMS;
+            var vel = warpMovingDB.CurrentNonNewtonionVectorMS;
             return(pos,vel);
         }
         else
@@ -388,40 +390,42 @@ public static class MoveMath
     /// <returns></returns>
     public static Vector3 GetAbsolutePosition(Entity entity)
     {
-        return entity.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        return positionDB.AbsolutePosition;
     }
 
     public static PositionDB? GetSOIParentPositionDB(Entity entity)
     {
-        return (PositionDB?)entity.GetDataBlob<PositionDB>().ParentDB;
+        if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        return (PositionDB?)positionDB.ParentDB;
     }
 
     public static double GetDistanceBetween(Entity a, Entity b)
     {
-        var dba = a.GetDataBlob<PositionDB>();
-        var dbb = b.GetDataBlob<PositionDB>();
+        if (!a.TryGetDataBlob<PositionDB>(out var dba)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!b.TryGetDataBlob<PositionDB>(out var dbb)) throw new KeyNotFoundException(nameof(PositionDB));
         return (dba.AbsolutePosition - dbb.AbsolutePosition).Length();
     }
     public static double GetDistanceBetween(Entity a, Vector3 absolutePositon)
     {
-        var dba = a.GetDataBlob<PositionDB>();
+        if (!a.TryGetDataBlob<PositionDB>(out var dba)) throw new KeyNotFoundException(nameof(PositionDB));
         return (dba.AbsolutePosition - absolutePositon).Length();
     }
 
     public static Vector3 GetRalitivePosition(Entity a, Entity b)
     {
-        var dba = a.GetDataBlob<PositionDB>();
-        var dbb = b.GetDataBlob<PositionDB>();
+        if (!a.TryGetDataBlob<PositionDB>(out var dba)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!b.TryGetDataBlob<PositionDB>(out var dbb)) throw new KeyNotFoundException(nameof(PositionDB));
         return (dba.AbsolutePosition - dbb.AbsolutePosition);
     }
     public static Vector3 GetRalitivePosition(Entity a, Vector3 absolutePositon)
     {
-        var dba = a.GetDataBlob<PositionDB>();
+        if (!a.TryGetDataBlob<PositionDB>(out var dba)) throw new KeyNotFoundException(nameof(PositionDB));
         return (dba.AbsolutePosition - absolutePositon);
     }
     public static Vector3 GetRalitivePosition(Vector3 absolutePositon, Entity b)
     {
-        var dbb = b.GetDataBlob<PositionDB>();
+        if (!b.TryGetDataBlob<PositionDB>(out var dbb)) throw new KeyNotFoundException(nameof(PositionDB));
         return (absolutePositon - dbb.AbsolutePosition);
     }
 }

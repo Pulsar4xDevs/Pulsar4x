@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -25,7 +26,8 @@ public class ThrumbroodSliceATests
         var drive = Organ(creature, "ion-drive");
         Assume.That(drive.Mass_kg / Db(creature).RecordedOrganMass_kg, Is.LessThan(s.Settings.KillLostOrganShare), "losing it alone does not kill");
         double organs = Db(creature).OrganMass_kg;
-        int parts = creature.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!creature.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        int parts = componentInstancesDB.AllComponents.Count;
 
         creature.RemoveComponent(Part(creature, "ion-drive")!);
         ThrumbroodProcessor.Step(s.System, s.Day(1));
@@ -33,7 +35,8 @@ public class ThrumbroodSliceATests
         Assert.That(creature.IsValid, Is.True);
         Assert.That(drive.Lost, Is.True);
         Assert.That(Part(creature, "ion-drive"), Is.Null, "no component comes back");
-        Assert.That(creature.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(parts - 1));
+        if (!creature.TryGetDataBlob<ComponentInstancesDB>(out var creatureComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(creatureComponentInstancesDB.AllComponents.Count, Is.EqualTo(parts - 1));
         Assert.That(Db(creature).OrganMass_kg, Is.EqualTo(organs - drive.Mass_kg).Within(1e-6), "the mass falls by the organ's");
         Assert.That(Mass(creature), Is.EqualTo(ThrumbroodBody.BodyOf(creature)!.SupportMassKg + Db(creature).OrganMass_kg).Within(1e-6));
 

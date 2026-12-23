@@ -97,7 +97,7 @@ public class MineRateDictTests
         var (faction, data) = Faction(store);
         SetByProducts(data);
 
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = DesignerInputs.Build(
             data, techs, DropdownMineTemplate(),
             new[] { new DesignerInput("Mineral Type", StringValue: "iron") });
@@ -124,7 +124,7 @@ public class MineRateDictTests
         var (faction, data) = Faction(store);
         SetByProducts(data);
 
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = DesignerInputs.Build(
             data, techs, DropdownMineTemplate(),
             new[] { new DesignerInput("Mineral Type", StringValue: "titanium") });
@@ -231,7 +231,7 @@ public class MineRateDictTests
     {
         var store = LoadWarp();
         var (faction, data) = Faction(store);
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = DropdownMineTemplate();
         template.Properties.Single(p => p.Name == "RateFactor").PropertyFormula =
             "MineRateFactor(PropertyValue('Mineral Type'), 1.2)";
@@ -363,7 +363,8 @@ public class MineRateDictTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "MineRateDict-" + Guid.NewGuid().ToString("N"), "MRD", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
             data.Unlock(good);
         return (faction, data);

@@ -843,10 +843,10 @@ public static class Kit
         ImGui.Dummy(size);
     }
 
-    /// <summary>A tile for a number that matters: a small label over a large value, with a line under it.</summary>
+    /// <summary>A tile for a number that matters: a small label over a large value, with a line under it (no line, and a shorter tile, when the note is empty).</summary>
     public static bool StatTile(string id, string label, string value, string note, Vector4 colour, Glyph glyph, float width, bool clickable = false)
     {
-        var size = new Vector2(width, 92);
+        var size = new Vector2(width, note.Length == 0 ? 70 : 92);
         bool clicked = BeginTile(id, size, out var min, out bool hovered, fill: clickable ? null : Surface);
         var dl = ImGui.GetWindowDrawList();
         // The soft colour wash in the corner says which tile is which before reading it.
@@ -854,7 +854,8 @@ public static class Kit
         DrawGlyph(dl, glyph, min + new Vector2(width - 26, 26), 15, U32(colour));
         TextAt(min + new Vector2(16, 13), label.ToUpperInvariant(), Faint, SmallPx);
         TextFit(min + new Vector2(16, 31), value, width - 56, Text, HeroPx);
-        TextFit(min + new Vector2(16, 64), note, width - 30, colour, SmallPx);
+        if (note.Length > 0)
+            TextFit(min + new Vector2(16, 64), note, width - 30, colour, SmallPx);
         EndTile(min, size);
         return clicked && clickable;
 

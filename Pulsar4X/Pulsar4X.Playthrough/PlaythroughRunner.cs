@@ -92,7 +92,8 @@ public static class PlaythroughRunner
         }
         if (report.HaltOnAll)
         {
-            var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var log = factionInfoDB.EventLog;
             foreach (EventType type in Enum.GetValues(typeof(EventType)))
                 log.SetHaltsOn(type, true);
         }
@@ -149,7 +150,8 @@ public static class PlaythroughRunner
     {
         Prepare(game, faction, report);
         var pulse = game.TimePulse;
-        var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionFactionInfoDB.EventLog;
         long eventsBefore = log.Trimmed + log.GetEvents().Count;
         report.StartDate = pulse.GameGlobalDateTime;
         report.DaysRequested = days;

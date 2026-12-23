@@ -28,13 +28,13 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class EventPausePass2Tests
 {
-    Game _game;
-    Entity _faction;
-    StarSystem _alpha;
-    StarSystem _beta;
-    CommandTranslator _translator;
-    FactionEventLog _playerLog;
-    List<(int entityId, DateTime at)> _dropIns;
+    Game _game = null!;
+    Entity _faction = null!;
+    StarSystem _alpha = null!;
+    StarSystem _beta = null!;
+    CommandTranslator _translator = null!;
+    FactionEventLog _playerLog = null!;
+    List<(int entityId, DateTime at)> _dropIns = null!;
 
     [SetUp]
     public void SetUp()
@@ -47,7 +47,8 @@ public class EventPausePass2Tests
         _game.Settings.StrictNewtonion = true;
 
         _faction = FactionFactory.CreateBasicFaction(_game, "United Earth Corp", "UEC", 1000);
-        _playerLog = (FactionEventLog)_faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _playerLog = (FactionEventLog)factionInfoDB.EventLog;
         _translator = new CommandTranslator(_game);
 
         _alpha = AddSystem("Alpha");
@@ -80,9 +81,9 @@ public class EventPausePass2Tests
         Assert.That(_dropIns.Count, Is.EqualTo(1), "drop-in must apply at the halt instant");
         Assert.That(_dropIns[0].at, Is.EqualTo(exit));
         Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False, "ship has arrived");
-        Assert.That(warp.IsFinished(), Is.True);
+        Assert.That(warp.PollFinished(), Is.True);
         Assert.That(circ.IsRunning, Is.False, "circularise must not start in the drop-in pass");
-        Assert.That(circ.IsFinished(), Is.False);
+        Assert.That(circ.PollFinished(), Is.False);
         Assert.That(HasEvent(EventType.WarpExited), Is.True);
         Assert.That(WarpExitedAt(), Is.EqualTo(exit));
 
@@ -90,7 +91,7 @@ public class EventPausePass2Tests
 
         Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
         Assert.That(circ.Status, Is.Not.EqualTo(ActionStatus.Failed), circ.FailureMessage ?? circ.Details);
-        Assert.That(circ.IsRunning || circ.IsFinished(), Is.True, "after unpause the circularise runs");
+        Assert.That(circ.IsRunning || circ.PollFinished(), Is.True, "after unpause the circularise runs");
         Assert.That(_dropIns.Count, Is.EqualTo(1), "drop-in must not run again");
     }
 
@@ -126,7 +127,7 @@ public class EventPausePass2Tests
         _game.TimePulse.TimeStep();
 
         Assert.That(circ.Status, Is.Not.EqualTo(ActionStatus.Failed), circ.FailureMessage ?? circ.Details);
-        Assert.That(circ.IsRunning || circ.IsFinished(), Is.True);
+        Assert.That(circ.IsRunning || circ.PollFinished(), Is.True);
         Assert.That(circ.PauseOnAction, Is.False, "clears after it fires");
         Assert.That(HasEvent(EventType.OrdersHalt), Is.True);
         Assert.That(_playerLog.HaltsOn(EventType.OrdersCompleted), Is.False, "one-shot does not flip the generic setting");
@@ -146,9 +147,9 @@ public class EventPausePass2Tests
         Assert.That(_dropIns.Count, Is.EqualTo(1));
         Assert.That(_dropIns[0].at, Is.EqualTo(exit));
         Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
-        Assert.That(warp.IsFinished(), Is.True);
+        Assert.That(warp.PollFinished(), Is.True);
         Assert.That(circ.Status, Is.Not.EqualTo(ActionStatus.Failed), circ.FailureMessage ?? circ.Details);
-        Assert.That(circ.IsRunning || circ.IsFinished(), Is.True, "circularise starts in the same step when WarpExited is off");
+        Assert.That(circ.IsRunning || circ.PollFinished(), Is.True, "circularise starts in the same step when WarpExited is off");
         Assert.That(HasEvent(EventType.WarpExited), Is.True, "the event is still published");
     }
 
@@ -191,11 +192,12 @@ public class EventPausePass2Tests
         ship.FactionOwnerID = _faction.Id;
         ship.SetDataBlob(new ActionQueueDB());
 
-        double parking = planet.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parking = massVolumeDB.RadiusInM + 200_000;
         var offset = new Vector3(parking, 0, 0);
         var moveDB = new WarpMovingDB(ship, planet, offset, default);
         ship.SetDataBlob(moveDB);
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(pos.Root);
         moveDB.HasStarted = true;
         moveDB.LastProcessDateTime = epoch;
@@ -213,8 +215,10 @@ public class EventPausePass2Tests
         var delta = dest - (Vector3)moveDB._position;
         moveDB.CurrentNonNewtonionVectorMS = Vector3.Normalise(delta) * (delta.Length() / seconds);
 
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double sgp = GeneralMath.StandardGravitationalParameter(
-            ship.GetDataBlob<MassVolumeDB>().MassTotal + planet.GetDataBlob<MassVolumeDB>().MassTotal);
+            shipMassVolumeDB.MassTotal + planetMassVolumeDB.MassTotal);
         double r = offset.Length();
         var tangential = Vector3.Normalise(new Vector3(-offset.Y, offset.X, 0));
         moveDB.SavedNewtonionVector = tangential * Math.Sqrt(sgp / r);
@@ -224,7 +228,8 @@ public class EventPausePass2Tests
         warp.Status = ActionStatus.Running;
         warp.Rehydrate(_game);
         Assert.That(warp.IsRunning, Is.True, "rehydrate binds the in-flight bubble");
-        ship.GetDataBlob<ActionQueueDB>().ActionList.Add(warp);
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.ActionList.Add(warp);
 
         var circ = CirculariseAction.CreateCommand(ship, epoch);
         Assert.That(_game.OrderHandler.HandleOrder(circ), Is.True);
@@ -237,7 +242,7 @@ public class EventPausePass2Tests
     {
         var system = new StarSystem();
         system.Initialize(_game, name);
-        system.SetActivityState(SystemActivityState.Foreground);
+        system.SetActivityStateInternal(SystemActivityState.Foreground);
         system.IncrementExternalObserver(priority: true);
         return system;
     }
@@ -272,7 +277,8 @@ public class EventPausePass2Tests
 
     Entity AddOrbitingBody(StarSystem system, Entity parent, double mass, double radius_m, double smaAu, DateTime epoch)
     {
-        var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var parentMass = parentMassVolumeDB.MassDry;
         var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, 0, 0, 0, 0, 0, epoch);
         var ent = Entity.Create();
         var pos = new PositionDB();
@@ -330,13 +336,12 @@ public class EventPausePass2Tests
         public override string Details => "Probe";
         internal override Entity EntityCommanding => _entity;
         internal override bool IsValidCommand(Game game) => true;
-        internal override bool IsFinished() => _isFinished;
 
         internal override void Execute(DateTime atDateTime)
         {
             Runs++;
-            IsRunning = true;
-            _isFinished = true;
+            MarkRunning();
+            Succeed();
             Status = ActionStatus.Succeeded;
         }
 

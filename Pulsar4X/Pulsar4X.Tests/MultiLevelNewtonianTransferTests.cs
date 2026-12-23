@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -68,14 +69,19 @@ public class MultiLevelNewtonianTransferTests
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
         var starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
-        _earth = starship.GetSOIParentEntity();
-        _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetDefaultName() == "Luna");
+        _earth = starship.GetSOIParentEntity()!;
+        if (!_earth!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        _luna = orbitDB.Children.First(c => c.GetDefaultName() == "Luna");
         var sun = _earth.GetSOIParentEntity();
-        _mars = sun.GetDataBlob<OrbitDB>().Children.First(c => c.GetDefaultName() == "Mars");
+        if (!sun!.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        _mars = orbitDB2.Children.First(c => c.GetDefaultName() == "Mars");
         _ellie = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<DoomsdayAsteroidDB>()).Single();
-        _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-        _fuelKg = starship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _methalox = factionFactionInfoDB.Data.CargoGoods.GetAny("methalox")!;
+        if (!starship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        _fuelKg = cargoStorageDB.GetMassStored(_methalox!, false);
         Assert.That(_fuelKg, Is.GreaterThan(0));
     }
 
@@ -84,7 +90,8 @@ public class MultiLevelNewtonianTransferTests
     {
         var ship = ShipInLowOrbit(_luna, "Luna-Ellie");
         var now = ship.StarSysDateTime;
-        double have = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double have = newtonThrustAbilityDB.DeltaV;
 
         var option = Newtonian(ship, _ellie, now);
         Assert.That(option.Feasible, Is.True, option.Reason);
@@ -109,7 +116,8 @@ public class MultiLevelNewtonianTransferTests
     {
         var ship = ShipInLowOrbit(_luna, "Luna-Ellie-year");
         var from = ship.StarSysDateTime;
-        double have = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var shipNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double have = shipNewtonThrustAbilityDB.DeltaV;
         for (int i = 0; i < 12; i++)
         {
             var now = from.AddHours(i * 731.3);
@@ -131,7 +139,8 @@ public class MultiLevelNewtonianTransferTests
         var option = Newtonian(ship, _mars, now);
         Assert.That(option.Feasible, Is.True, option.Reason);
         Assert.That(option.Reason, Does.Contain("Transfer to Mars").And.Contain("out through Earth's sphere"));
-        Assert.That(option.DeltaV, Is.InRange(1000, ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV), option.Reason);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(option.DeltaV, Is.InRange(1000, newtonThrustAbilityDB.DeltaV), option.Reason);
         TestContext.Out.WriteLine($"Luna to Mars: {option.DeltaV:N0} m/s, {option.Reason}");
     }
 
@@ -143,7 +152,8 @@ public class MultiLevelNewtonianTransferTests
         var option = Newtonian(ship, _luna, now);
         Assert.That(option.Feasible, Is.True, option.Reason);
         Assert.That(option.Reason, Does.Contain("Transfer to Luna").And.Contain("in through Earth's sphere"));
-        Assert.That(option.DeltaV, Is.InRange(1000, ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV), option.Reason);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(option.DeltaV, Is.InRange(1000, newtonThrustAbilityDB.DeltaV), option.Reason);
         TestContext.Out.WriteLine($"Mars to Luna: {option.DeltaV:N0} m/s, {option.Reason}");
     }
 
@@ -159,15 +169,17 @@ public class MultiLevelNewtonianTransferTests
         double soi = _ellie.GetSOI_m();
         var pos = new Vector3(-0.99 * soi, 1000, 0);
         var vel = new Vector3(3300, 0, 0);
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double ellieMass = _ellie.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = massVolumeDB.MassDry;
+        if (!_ellie.TryGetDataBlob<MassVolumeDB>(out var ellieMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double ellieMass = ellieMassVolumeDB.MassDry;
         ship.SetDataBlob(OrbitDB.FromVector(_ellie, myMass, ellieMass, pos, vel, now));
-        var start = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var start)) throw new KeyNotFoundException(nameof(OrbitDB));
         TestContext.Out.WriteLine($"mu {start.GravitationalParameter_m3S2:G4}, e {start.Eccentricity:G4}, a {start.SemiMajorAxis:G4}");
         Assert.That(start.Eccentricity, Is.GreaterThan(1e5), "a hyperbola too thin for the old Kepler solve");
 
         int shipId = ship.Id;
-        string managerId = ship.Manager.ManagerID;
+        string managerId = ship.Manager!.ManagerID;
         double lastX = double.NegativeInfinity;
         bool sawMiddle = false;
         for (int step = 1; step <= 12; step++)
@@ -177,7 +189,8 @@ public class MultiLevelNewtonianTransferTests
             Assert.That(_game.Systems.Single(s => s.ManagerID == managerId).TryGetEntityById(shipId, out ship), Is.True);
             if (ship.GetSOIParentEntity() != _ellie)
                 break;
-            var rel = ship.GetDataBlob<OrbitDB>().GetPosition(_game.TimePulse.GameGlobalDateTime);
+            if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var rel = shipOrbitDB.GetPosition(_game.TimePulse.GameGlobalDateTime);
             Assert.That(rel.X, Is.GreaterThan(lastX + 30_000), $"step {step}: moves about 33 km in 10 s along the line");
             Assert.That(Math.Abs(rel.Y - 1000), Is.LessThan(50), $"step {step}: a straight line 1 km off her centre");
             if (Math.Abs(rel.X) < 20_000)
@@ -188,8 +201,9 @@ public class MultiLevelNewtonianTransferTests
         Assert.That(sawMiddle, Is.True, "passed her closest point");
         Assert.That(ship.GetSOIParentEntity(), Is.Not.EqualTo(_ellie), "left Ellie's sphere");
         var at = _game.TimePulse.GameGlobalDateTime;
-        var fromEllie = OrbitMath.GetAbsolutePosition(ship.GetDataBlob<OrbitDB>(), at)
-            - OrbitMath.GetAbsolutePosition(_ellie.GetDataBlob<OrbitDB>(), at);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var fromEllie = OrbitMath.GetAbsolutePosition(orbitDB, at)
+            - OrbitMath.GetAbsolutePosition(_ellie.TryGetDataBlob<OrbitDB>(out var ellieOrbitDB) ? ellieOrbitDB : throw new KeyNotFoundException(nameof(OrbitDB)), at);
         Assert.That(fromEllie.X, Is.GreaterThan(0.99 * soi), "out the far side of Ellie");
     }
 
@@ -215,12 +229,14 @@ public class MultiLevelNewtonianTransferTests
     {
         int shipId = ship.Id;
         int targetId = target.Id;
-        string managerId = ship.Manager.ManagerID;
+        string managerId = ship.Manager!.ManagerID;
         var plan = Newtonian(ship, target, ship.StarSysDateTime);
         Assert.That(plan.Feasible, Is.True, plan.Reason);
         TestContext.Out.WriteLine($"plan: {plan.DeltaV:N0} m/s, {plan.Reason}");
-        double before = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
-        double fuelBefore = ship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double before = newtonThrustAbilityDB.DeltaV;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double fuelBefore = shipCargoStorageDB.GetMassStored(_methalox, false);
         DateTime arrive = ship.StarSysDateTime.AddSeconds(plan.EtaSeconds);
 
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = targetId };
@@ -257,18 +273,21 @@ public class MultiLevelNewtonianTransferTests
         TestContext.Out.WriteLine("spheres: " + string.Join(" > ", parents));
         TestContext.Out.WriteLine(Describe(ship, last));
         Assert.That(parents.First(), Is.EqualTo(start));
-        Assert.That(parents, Does.Contain(_earth.GetSOIParentEntity().GetDefaultName()), "crossed the Sun's sphere");
+        Assert.That(parents, Does.Contain(_earth.GetSOIParentEntity()!.GetDefaultName()), "crossed the Sun's sphere");
         Assert.That(parents, Does.Contain("Earth"), "passed through Earth's sphere");
         Assert.That(ship.GetSOIParentEntity()?.Id, Is.EqualTo(targetId), Describe(ship, last));
         Assert.That(ship.TryGetDataBlob<OrbitDB>(out var orbit), Is.True, Describe(ship, last));
-        Assert.That(orbit.Eccentricity, Is.LessThan(1), "bound. " + Describe(ship, last));
-        Assert.That(orbit.Periapsis, Is.GreaterThan(target.GetDataBlob<MassVolumeDB>().RadiusInM), "above the surface. " + Describe(ship, last));
+        Assert.That(orbit!.Eccentricity, Is.LessThan(1), "bound. " + Describe(ship, last));
+        if (!target.TryGetDataBlob<MassVolumeDB>(out var targetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(orbit.Periapsis, Is.GreaterThan(targetMassVolumeDB.RadiusInM), "above the surface. " + Describe(ship, last));
         Assert.That(orbit.Apoapsis, Is.LessThan(target.GetSOI_m()), "inside the sphere. " + Describe(ship, last));
         Assert.That(_game.TimePulse.GameGlobalDateTime, Is.LessThan(arrive.AddDays(30)), Describe(ship, last));
 
         // Every burn came out of the tank: Δv spent is what the plan quoted plus the corrections.
-        double spent = before - ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
-        double fuelUsed = fuelBefore - ship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB2)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double spent = before - newtonThrustAbilityDB2.DeltaV;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double fuelUsed = fuelBefore - cargoStorageDB.GetMassStored(_methalox, false);
         TestContext.Out.WriteLine($"spent {spent:N0} m/s ({fuelUsed:N0} kg), planned {plan.DeltaV:N0} m/s, corrections {last?.CorrectionDeltaV ?? 0:N0} m/s");
         Assert.That(fuelUsed, Is.GreaterThan(0));
         Assert.That(spent, Is.GreaterThan(plan.DeltaV * 0.9), "no free Δv");
@@ -286,14 +305,16 @@ public class MultiLevelNewtonianTransferTests
 
         // Circular, prograde, in the body's own orbital plane.
         var now = ship.StarSysDateTime;
-        var bodyOrbit = body.GetDataBlob<OrbitDB>();
+        if (!body.TryGetDataBlob<OrbitDB>(out var bodyOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var bodyPos = bodyOrbit.GetPosition(now);
         var bodyVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(bodyOrbit, now);
         Vector3 n = Vector3.Normalise(Vector3.Cross(bodyPos, bodyVel));
         Vector3 radial = Vector3.Normalise(bodyPos);
         double radius = OrbitMath.LowOrbitRadius(body);
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double bodyMass = body.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = shipMassVolumeDB.MassDry;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double bodyMass = bodyMassVolumeDB.MassDry;
         double sgp = GeneralMath.StandardGravitationalParameter(myMass + bodyMass);
         var pos = radial * radius;
         var vel = Vector3.Normalise(Vector3.Cross(n, pos)) * Math.Sqrt(sgp / radius);

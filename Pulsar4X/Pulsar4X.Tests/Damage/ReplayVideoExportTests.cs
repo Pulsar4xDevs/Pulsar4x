@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Threading;
+using System.Collections.Generic;
 using ImGuiNET;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -247,9 +248,10 @@ public class ReplayVideoExportHeadlessTests
         Assert.That(created, Is.Not.Null);
         var (game, faction) = (created!.Value.game, created.Value.faction);
         game.Settings.EnforceSingleThread = true;
-        var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
+        var planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         return (game, ShipFactory.CreateShip(design, faction, planet, "Replay Export Test"));
     }
 }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -68,14 +69,16 @@ public class MigrationLabelsTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345));
         Assert.That(created, Is.Not.Null);
         var (game, faction) = (created!.Value.game, created.Value.faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var mars = NameLookup.GetFirstEntityWithName(sol, "Mars");
         var design = info.ShipDesigns.Values.Single(d => d.Name == "Freighter");
         design.GetOrCreateLayout(game.StartingGameData);
-        var ship = ShipFactory.CreateShip(design, faction, new Vector3(mars.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), mars, "Freighter");
+        if (!mars.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var ship = ShipFactory.CreateShip(design, faction, new Vector3(massVolumeDB.RadiusInM + 250_000, 0, 0), mars, "Freighter");
         var people = new SpeciesCargo(info.Species[0]);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(people, 50), Is.EqualTo(50));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(people, 50), Is.EqualTo(50));
 
         var cargo = new GameProjector(game).ProjectEntity(ship, faction.Id).GetView<CargoStorageView>();
         Assert.That(cargo, Is.Not.Null);

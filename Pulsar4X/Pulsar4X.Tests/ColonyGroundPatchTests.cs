@@ -336,8 +336,9 @@ public class ColonyGroundPatchLayoutTests
         var (game, faction) = (created!.Value.game, created.Value.faction);
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == faction.Id)
-            .OrderByDescending(c => c.GetDataBlob<ComponentInstancesDB>().AllComponents.Count).First();
-        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.GetDataBlob<ComponentInstancesDB>(), game.StartingGameData));
+            .OrderByDescending(c => (c.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Count).First();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colonyComponentInstancesDB, game.StartingGameData));
 
         var patch = ColonyGroundPatchBuilder.Build(view);
         var points = new List<(double X, double Y, double Z)>();

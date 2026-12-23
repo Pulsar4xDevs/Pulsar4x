@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -40,7 +41,7 @@ public class MarketAppraisalTests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         _server = new EngineGameServer(_game);
         _session = new PlayerSession(Guid.NewGuid(), _player.Id);
     }
@@ -92,7 +93,7 @@ public class MarketAppraisalTests
     [Test]
     public void AppraiseGood_ReportsACycleAndMissingPricesWithoutThrowing()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var steel = info.Data.CargoGoods.GetMaterial("stainless-steel");
         // Point steel at itself so the recipe is a cycle, then restore.
         var original = steel.ResourceCosts.ToDictionary(k => k.Key, k => k.Value);
@@ -119,7 +120,7 @@ public class MarketAppraisalTests
     [Test]
     public void AppraiseGood_ComponentDesign_SumsResourceCostsAtMarketPrices_AndAddsEnergyAndLabour()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         bool IsLeaf(string id)
         {
             if (info.ComponentDesigns.ContainsKey(id))

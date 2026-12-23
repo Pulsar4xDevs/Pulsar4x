@@ -45,22 +45,22 @@ public class EarthWaterTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity PlayerEarth() => Colonies().Single(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB) ? planetEntityNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
 
     void SetStock(Entity c, string id, long units)
     {
-        var storage = c.GetDataBlob<CargoStorageDB>();
+        if (!c.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Info.Data.CargoGoods.GetAny(id)!;
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
         else if (units > have) storage.AddCargoByUnit(good, units - have);
     }
 
-    long Stock(Entity c, string id) => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
+    long Stock(Entity c, string id) => (c.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
 
     [Test]
     public void EarlyTechEarth_StartsDry_AndTheOceanFillsItsStock()
@@ -146,7 +146,7 @@ public class EarthWaterTests
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
 

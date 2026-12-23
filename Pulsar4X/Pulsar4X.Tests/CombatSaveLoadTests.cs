@@ -86,7 +86,8 @@ public class CombatSaveLoadTests
         foreach (var db in system.GetAllDataBlobsOfType<GenericFiringWeaponsDB>())
         {
             var ship = db.OwningEntity!;
-            var comps = ship.GetDataBlob<ComponentInstancesDB>().AllComponents;
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var comps = componentInstancesDB.AllComponents;
             Assert.That(db.WpnIDs.Length, Is.GreaterThan(0), $"{ship.DebuggerDisplay}: firing blob has weapons");
             for (int i = 0; i < db.WpnIDs.Length; i++)
             {

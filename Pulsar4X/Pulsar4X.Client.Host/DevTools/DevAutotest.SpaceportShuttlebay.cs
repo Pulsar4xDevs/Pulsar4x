@@ -39,7 +39,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
 
             // ---- the Component Designer on the Cargo Shuttlebay ----
@@ -121,9 +121,9 @@ namespace Pulsar4X.Client
             int player = lifecycle.Faction?.Id ?? -1;
             var sol = game.Systems.FirstOrDefault(s => s.ID == activation.SystemId);
             var earth = sol?.GetAllEntitiesWithDataBlob<ColonyInfoDB>().FirstOrDefault(c => c.FactionOwnerID == player
-                && c.GetDataBlob<ColonyInfoDB>().PlanetEntity is { IsValid: true } body && body.GetDataBlob<NameDB>().DefaultName == "Earth");
+                && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is { IsValid: true } body && (body.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
             var ship = earth == null ? null : sol!.GetAllEntitiesWithDataBlob<ShipInfoDB>().FirstOrDefault(s => s.FactionOwnerID == player
-                && s.HasDataBlob<CargoStorageDB>() && s.GetSOIParentEntity() == earth.GetDataBlob<ColonyInfoDB>().PlanetEntity);
+                && s.HasDataBlob<CargoStorageDB>() && s.GetSOIParentEntity() == (earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB) ? earthColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity);
             if (earth == null || ship == null)
             {
                 Log("No player Earth colony or ship at Earth for the transfer shot");
@@ -138,7 +138,8 @@ namespace Pulsar4X.Client
                     port.Design.GetAttribute<CargoTransferAtb>().OnComponentUninstallation(earth, port);
                 }
             Log("Removed Earth's Spaceport for the shot: " + (SurfaceLaunch.BlockedReason(earth, ship, player) ?? "(not blocked)"));
-            var item = earth.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(u => u.Value > 0)
+            if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            var item = cargoStorageDB.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(u => u.Value > 0)
                 .Select(u => t.GetCargoables()[u.Key])).FirstOrDefault(c => c is not ComponentInstance);
             var transfer = CreateTransferWindow.GetInstance();
             transfer.SetLeft(earth.Id, activation.SystemId);

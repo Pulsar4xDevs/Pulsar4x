@@ -1072,7 +1072,7 @@ namespace Pulsar4X.Client
                     rendererPtr,
                     _shipTexture,
                     IntPtr.Zero,      // Source rect (null = entire texture)
-                    ref dstRect,
+                    in dstRect,
                     angleDegrees,
                     IntPtr.Zero,      // Center point (null = center of dstRect)
                     SDL.FlipMode.None
@@ -1090,7 +1090,7 @@ namespace Pulsar4X.Client
 
     public class ProjectileIcon : Icon
     {
-        private Shape _flame;
+        private Shape _flame = null!;
 
         public ProjectileIcon(Vector3 position_m) : base(position_m)
         {

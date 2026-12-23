@@ -86,7 +86,7 @@ static class JumpRoute
     /// <summary>
     /// Current leg toward a market in another system: warp to the next known gate, or transit it.
     /// </summary>
-    public static PlanResult LegToward(Entity ship, Entity market, Goal goal = null)
+    public static PlanResult LegToward(Entity ship, Entity market, Goal? goal = null)
     {
         if (!TryConnect(ship, ship, market, out _, out _, out var path))
             return PlanResult.Fail("no path");
@@ -110,7 +110,7 @@ static class JumpRoute
         return PlanResult.Continue(ShipJumpAction.Create(ship, jump));
     }
 
-    static Entity GateInSystem(JPNode node, EntityManager system)
+    static Entity? GateInSystem(JPNode node, EntityManager? system)
     {
         if (InSystem(node.Data.Item1, system) && node.Data.Item1.HasDataBlob<JumpPointDB>())
             return node.Data.Item1;
@@ -119,7 +119,7 @@ static class JumpRoute
         return null;
     }
 
-    static bool InSystem(Entity entity, EntityManager system)
+    static bool InSystem(Entity entity, EntityManager? system)
         => entity != null && entity.Manager == system;
 
     static bool AtGate(Entity ship, Entity gate)

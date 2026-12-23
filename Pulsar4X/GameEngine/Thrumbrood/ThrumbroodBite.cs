@@ -29,7 +29,7 @@ public static class ThrumbroodBite
     {
         if (!target.IsValid || !target.HasDataBlob<ShipInfoDB>() || target.HasDataBlob<ColonyInfoDB>() || target.Manager != creature.Manager)
             return false;
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
         var now = creature.StarSysDateTime;
         if (db.LastBiteAt != default && (now - db.LastBiteAt).TotalSeconds < settings.BiteCycle_s)

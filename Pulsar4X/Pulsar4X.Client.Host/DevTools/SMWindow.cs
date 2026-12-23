@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using ImGuiNET;
@@ -53,12 +53,12 @@ namespace Pulsar4X.Client
         //TODO auth of some kind.
         public static SMWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<SMWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<SMWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new SMWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new SMWindow());
         }
 
         void HardRefresh()
@@ -183,7 +183,8 @@ namespace Pulsar4X.Client
                 }
                 ImGui.EndCombo();
             }
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
 
             ImGui.SameLine();
             ImGui.SetNextItemWidth(180);

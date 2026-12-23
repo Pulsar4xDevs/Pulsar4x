@@ -48,7 +48,8 @@ public abstract class SalvageTestBase
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         // Shuttlebay rework 1219: the stock Starship carried a Light shuttlebay and a bunk for its crew; these tests start from the
         // Starship as it was, without them (a bay is added where a test needs one).
         // Early Tech tutorial 1219: the stock Starship has no cargo hold or shuttle bay now either; the hold these tests load is put back.
@@ -64,7 +65,8 @@ public abstract class SalvageTestBase
     protected Entity Rival(string name = "Rival")
     {
         var rival = FactionFactory.CreateFaction(_game, name);
-        var goods = rival.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        if (!rival.TryGetDataBlob<FactionInfoDB>(out var rivalFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var goods = rivalFactionInfoDB.Data.CargoGoods;
         foreach (var good in _info.Data.CargoGoods.GetAll().Values)
             if (!goods.Contains(good.ID))
             {
@@ -80,7 +82,8 @@ public abstract class SalvageTestBase
 
     protected Entity NewShip(Entity owner, string name, double xOffset = 0, ShipDesign? design = null)
     {
-        double r = _earth.GetDataBlob<MassVolumeDB>().RadiusInM * 6;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = massVolumeDB.RadiusInM * 6;
         return ShipFactory.CreateShip(design ?? _design, owner, new Vector3(r + xOffset, 0, 0), _earth, name);
     }
 
@@ -90,7 +93,7 @@ public abstract class SalvageTestBase
             _design.Components.Where(c => !ShipCrew.IsBridge(c.design) && ShipCrew.BerthsPer(c.design) == 0).ToList(), _design.Armor);
 
     protected static List<ComponentInstance> Parts(Entity ship, Func<ComponentDesign, bool> which)
-        => ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => which(c.Design)).OrderBy(c => c.SlotId).ToList();
+        => (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Where(c => which(c.Design)).OrderBy(c => c.SlotId).ToList();
 
     protected static ComponentInstance[] Bridges(Entity ship) => Parts(ship, ShipCrew.IsBridge).ToArray();
 
@@ -125,9 +128,10 @@ public abstract class SalvageTestBase
     /// <summary>A design made from a basemod template with its default sizes, the template unlocked first.</summary>
     protected ComponentDesign DesignFrom(Entity faction, string templateId, string name, Action<ComponentDesigner>? set = null)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(templateId);
-        var designer = new ComponentDesigner(info.Data.ComponentTemplates[templateId], info.Data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates[templateId], info.Data, factionTechDB);
         set?.Invoke(designer);
         designer.Name = name;
         return designer.CreateDesign(faction);

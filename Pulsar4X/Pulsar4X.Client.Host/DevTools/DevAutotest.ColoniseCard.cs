@@ -40,10 +40,10 @@ namespace Pulsar4X.Client
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
             var sol = game.Systems.Single(s => s.ID == activation.SystemId);
             var bodies = sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>();
-            Entity BodyNamed(string name) => bodies.First(b => b.GetDataBlob<NameDB>().DefaultName == name);
+            Entity BodyNamed(string name) => bodies.First(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
             foreach (var body in bodies.Where(b => b.HasDataBlob<GeoSurveyableDB>()).Take(40))
-                Log($"{NameOf(body)}: survey level {GeoSurveyLevels.GetLevel(body.GetDataBlob<GeoSurveyableDB>(), faction.Id)}, colonizable {body.HasDataBlob<ColonizeableDB>()}");
+                Log($"{NameOf(body)}: survey level {GeoSurveyLevels.GetLevel(body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB) ? geoSurveyableDB : throw new KeyNotFoundException(nameof(GeoSurveyableDB)), faction.Id)}, colonizable {body.HasDataBlob<ColonizeableDB>()}");
 
             var mars = BodyNamed("Mars");
             var luna = BodyNamed("Luna");
@@ -65,9 +65,9 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             Recon(luna);
             Recon(mercury);
             // A minute of game time, so the client's snapshots carry the new survey levels.
@@ -75,8 +75,8 @@ namespace Pulsar4X.Client
             yield return SettleFrames;
 
             // ---- (a) Luna, surveyed and free: the Colonize button under the survey tree ----
-            bool LunaColony() => luna.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-                .Any(c => c.FactionOwnerID == faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == luna);
+            bool LunaColony() => luna.Manager!.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
+                .Any(c => c.FactionOwnerID == faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == luna);
             Log($"Luna colony before: {LunaColony()}");
             _state.WindowManager.ActivateEntityCard(new EntityCardEntity(luna.Id, activation.SystemId));
             yield return 60; // let the card finish sliding in

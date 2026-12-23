@@ -33,7 +33,7 @@ namespace Pulsar4X.Client
         internal int DisplayFrames { get; set; }
 
         internal static Designer3DAutotestWindow GetInstance()
-            => _uiState.TryGetUniqueWindow<Designer3DAutotestWindow>(out var window) ? window : _uiState.AddUniqueWindow(new Designer3DAutotestWindow());
+            => _uiState.WindowManager.TryGetUniqueWindow<Designer3DAutotestWindow>(out var window) ? window : _uiState.WindowManager.AddUniqueWindow(new Designer3DAutotestWindow());
 
         /// <summary>Shows <paramref name="model"/>, framed afresh.</summary>
         internal void Show(ReplayModel3D model, string caption)

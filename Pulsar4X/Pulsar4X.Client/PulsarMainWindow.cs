@@ -32,7 +32,7 @@ namespace Pulsar4X.Client
         public static string ModsPath = "Mods";
         public static string ResourcesPath = "Resources";
         private readonly GlobalUIState _state;
-        private ITheme _theme;
+        private ITheme _theme = null!;
         // Sound: closed (silent, no-op) when there is no audio device. See docs/design/audio.md.
         private readonly Audio.AudioManager _audio;
         private readonly Audio.ThrusterAudio _thrusterAudio;
@@ -159,10 +159,10 @@ namespace Pulsar4X.Client
             _theme.Apply();
         }
 
-        internal event EventHandler<SDL.Event> MouseMoveOccured;
-        internal event EventHandler<SDL.Event> MouseButtonDownOccured;
-        internal event EventHandler<SDL.Event> MouseButtonUpOccured;
-        internal event EventHandler<SDL.Event> MouseWheelOccured;
+        internal event EventHandler<SDL.Event>? MouseMoveOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonDownOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonUpOccured;
+        internal event EventHandler<SDL.Event>? MouseWheelOccured;
 
         public override void HandleEvent(SDL.Event e)
         {
@@ -601,7 +601,7 @@ namespace Pulsar4X.Client
                 H = cached.Height
             };
 
-            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, ref frect);
+            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, in frect);
         }
 
         private static void ClearDebugTextCache()

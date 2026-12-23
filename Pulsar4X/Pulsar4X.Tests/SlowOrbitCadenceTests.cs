@@ -64,8 +64,8 @@ public class SlowOrbitCadenceTests
     static void AssertExactPosition(StarSystem sol, Entity body, string label)
     {
         var now = sol.StarSysDateTime;
-        var orbit = body.GetDataBlob<OrbitDB>();
-        var pos = body.GetDataBlob<PositionDB>();
+        if (!body.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!body.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         var analyticRel = (Vector2)OrbitMath.GetPosition(orbit, OrbitMath.GetTrueAnomaly(orbit, now));
         Assert.That(pos.RelativePosition.X, Is.EqualTo(analyticRel.X), $"{label}: relative X");
         Assert.That(pos.RelativePosition.Y, Is.EqualTo(analyticRel.Y), $"{label}: relative Y");
@@ -132,16 +132,19 @@ public class SlowOrbitCadenceTests
         AssertExactPosition(sol, ceres, "Ceres");
         // A fast moon of a slow planet keeps its own 5-minute cache, but its parent's share of
         // the absolute position is exact.
-        var lunaPos = luna.GetDataBlob<PositionDB>();
-        var earthAbs = (Vector2)OrbitMath.GetAbsolutePosition(earth.GetDataBlob<OrbitDB>(), sol.StarSysDateTime);
+        if (!luna.TryGetDataBlob<PositionDB>(out var lunaPos)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!earth.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var earthAbs = (Vector2)OrbitMath.GetAbsolutePosition(orbitDB, sol.StarSysDateTime);
         var lunaAbs = lunaPos.AbsolutePosition;
         Assert.That(Math.Abs(lunaAbs.X - (earthAbs.X + lunaPos.RelativePosition.X)), Is.LessThanOrEqualTo(1e-12 * earthAbs.Length()));
         Assert.That(Math.Abs(lunaAbs.Y - (earthAbs.Y + lunaPos.RelativePosition.Y)), Is.LessThanOrEqualTo(1e-12 * earthAbs.Length()));
 
         // The cached velocity is the hourly one (the cadence really is slower) ...
-        var earthOrbit = earth.GetDataBlob<OrbitDB>();
-        Assert.That(earth.GetDataBlob<PositionDB>().Velocity, Is.EqualTo((Vector2)earthOrbit.InstantaneousOrbitalVelocityVector_m(hourMark)));
-        Assert.That(earth.GetDataBlob<PositionDB>().Velocity, Is.Not.EqualTo((Vector2)earthOrbit.InstantaneousOrbitalVelocityVector_m(sol.StarSysDateTime)));
+        if (!earth.TryGetDataBlob<OrbitDB>(out var earthOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!earth.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.Velocity, Is.EqualTo((Vector2)earthOrbit.InstantaneousOrbitalVelocityVector_m(hourMark)));
+        if (!earth.TryGetDataBlob<PositionDB>(out var earthPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(earthPositionDB.Velocity, Is.Not.EqualTo((Vector2)earthOrbit.InstantaneousOrbitalVelocityVector_m(sol.StarSysDateTime)));
         // ... while velocity queries by time still solve the orbit.
         var v = MoveMath.GetRelativeFutureVelocity(earth, sol.StarSysDateTime);
         Assert.That((v - earthOrbit.InstantaneousOrbitalVelocityVector_m(sol.StarSysDateTime)).Length(), Is.EqualTo(0));
@@ -149,7 +152,8 @@ public class SlowOrbitCadenceTests
         // An arbitrary future time through the planners' getter.
         var later = sol.StarSysDateTime + TimeSpan.FromMinutes(17.5);
         var f = MoveMath.GetAbsoluteFuturePosition(ceres, later);
-        var a = (Vector2)OrbitMath.GetAbsolutePosition(ceres.GetDataBlob<OrbitDB>(), later);
+        if (!ceres.TryGetDataBlob<OrbitDB>(out var ceresOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var a = (Vector2)OrbitMath.GetAbsolutePosition(ceresOrbitDB, later);
         Assert.That((f - a).Length(), Is.LessThanOrEqualTo(1e-12 * a.Length()));
     }
 
@@ -176,12 +180,12 @@ public class SlowOrbitCadenceTests
         Assert.That(lsol.StarSysDateTime, Is.EqualTo(sol.StarSysDateTime));
         foreach (var name in new[] { "Earth", "Ceres", "Jupiter" })
         {
-            var a = Body(sol, name).GetDataBlob<PositionDB>();
-            var b = Body(lsol, name).GetDataBlob<PositionDB>();
+            if (!Body(sol, name).TryGetDataBlob<PositionDB>(out var a)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!Body(lsol, name).TryGetDataBlob<PositionDB>(out var b)) throw new KeyNotFoundException(nameof(PositionDB));
             Assert.That(b.RelativePosition, Is.EqualTo(a.RelativePosition), name + " position");
             if (b.Velocity != a.Velocity)
             {
-                var o = Body(sol, name).GetDataBlob<OrbitDB>();
+                if (!Body(sol, name).TryGetDataBlob<OrbitDB>(out var o)) throw new KeyNotFoundException(nameof(OrbitDB));
                 for (int m = -600; m <= 0; m += 5)
                 {
                     var t = target + TimeSpan.FromMinutes(m);
@@ -192,7 +196,9 @@ public class SlowOrbitCadenceTests
                 TestContext.Progress.WriteLine($"start {start:u} target {target:u} slow next c={sol.ManagerSubpulses.HotLoopProcessorsNextRun[typeof(OrbitUpdateSlowDB)]:u} l={lsol.ManagerSubpulses.HotLoopProcessorsNextRun[typeof(OrbitUpdateSlowDB)]:u}");
             }
             Assert.That(b.Velocity, Is.EqualTo(a.Velocity), name + " cached velocity");
-            Assert.That(Body(lsol, name).GetDataBlob<OrbitDB>().UpdateSlow, Is.EqualTo(Body(sol, name).GetDataBlob<OrbitDB>().UpdateSlow), name);
+            if (!Body(lsol, name).TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!Body(sol, name).TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+            Assert.That(orbitDB.UpdateSlow, Is.EqualTo(orbitDB2.UpdateSlow), name);
             AssertExactPosition(lsol, Body(lsol, name), name + " after load");
         }
     }
@@ -220,7 +226,8 @@ public class SlowOrbitCadenceTests
         StepTo(loaded, lsol.StarSysDateTime + TimeSpan.FromHours(2) + TimeSpan.FromMinutes(10));
         Assert.That(lsol.GetAllDataBlobsOfType<OrbitUpdateSlowDB>().Count, Is.GreaterThan(400));
         Assert.That(lsol.ManagerSubpulses.HotLoopProcessorsNextRun[typeof(OrbitUpdateSlowDB)], Is.Not.Null);
-        Assert.That(Body(lsol, "Earth").GetDataBlob<OrbitDB>().UpdateSlow, Is.True);
+        if (!Body(lsol, "Earth").TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.UpdateSlow, Is.True);
         AssertExactPosition(lsol, Body(lsol, "Earth"), "Earth");
         AssertExactPosition(lsol, Body(lsol, "Ceres"), "Ceres");
     }
@@ -232,18 +239,20 @@ public class SlowOrbitCadenceTests
         var sol = Sol(game);
         StepTo(game, sol.StarSysDateTime + TimeSpan.FromHours(1));
         var ceres = Body(sol, "Ceres");
-        var old = ceres.GetDataBlob<OrbitDB>();
+        if (!ceres.TryGetDataBlob<OrbitDB>(out var old)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(old.UpdateSlow, Is.True);
 
         // Same elements, new instance (as an orbit change would make).
         var replacement = new OrbitDB(old.Parent, old._parentMass, old._myMass, old.SemiMajorAxis, old.Eccentricity,
             old.Inclination, old.LongitudeOfAscendingNode, old.ArgumentOfPeriapsis, old.MeanAnomalyAtEpoch, old.Epoch);
         ceres.SetDataBlob(replacement);
-        Assert.That(ceres.GetDataBlob<PositionDB>().ExactOrbit, Is.Null, "the getter stops solving the old orbit");
+        if (!ceres.TryGetDataBlob<PositionDB>(out var ceresPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(ceresPositionDB.ExactOrbit, Is.Null, "the getter stops solving the old orbit");
 
         StepTo(game, sol.StarSysDateTime + TimeSpan.FromHours(1)); // a background system's orbit pass is every 50 min
         Assert.That(replacement.SlowChecked && replacement.UpdateSlow, Is.True);
-        Assert.That(ceres.GetDataBlob<PositionDB>().ExactOrbit, Is.SameAs(replacement));
+        if (!ceres.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.ExactOrbit, Is.SameAs(replacement));
         AssertExactPosition(sol, ceres, "Ceres");
     }
 }

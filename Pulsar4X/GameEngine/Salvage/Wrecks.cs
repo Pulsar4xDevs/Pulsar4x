@@ -168,9 +168,12 @@ public static class Wrecks
         if (ship.Manager == null)
             return;
         foreach (var entity in ship.Manager.GetAllEntitiesWithDataBlob<ComponentInstancesDB>())
-            foreach (var part in entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
+        {
+            if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            foreach (var part in componentInstancesDB.AllComponents.Values)
                 if (part.HasAblity<FireControlAbilityState>() && part.GetAbilityState<FireControlAbilityState>() is { } fc && fc.Target?.Id == ship.Id)
                     fc.SetTarget(null!);
+        }
     }
 
     /// <summary>
@@ -188,7 +191,7 @@ public static class Wrecks
         var design = info.Design;
         var now = ship.StarSysDateTime;
         string name = ship.TryGetDataBlob<NameDB>(out var names) ? names.OwnersName : "ship";
-        var instances = ship.GetDataBlob<ComponentInstancesDB>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
         var wreck = new WreckDB
         {
@@ -337,7 +340,7 @@ public static class Wrecks
         });
         boat.SetDataBlob(orbit);
         // Warm bodies and a beacon: about a kilowatt of heat per person.
-        var profile = boat.GetDataBlob<SensorProfileDB>();
+        if (!boat.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         profile.EmittedEMSpectra.Add(new EMData { SourceEntity = boat, WaveForm = InfraredOf(WreckRules.HeatTemperatureK), Magnitude = people * 1000.0 });
         Reveal(manager, seenBy, boat);
         return boat;
@@ -375,7 +378,7 @@ public static class Wrecks
     /// <summary>Brings the wreck's heat up to <paramref name="now"/> and sets its emission.</summary>
     public static void Cool(Entity entity, DateTime now)
     {
-        var wreck = entity.GetDataBlob<WreckDB>();
+        if (!entity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         wreck.Active = wreck.Active && wreck.CrewAboard > 0;
         double days = (now - wreck.HeatAt).TotalDays;
         if (days > 0)
@@ -404,7 +407,7 @@ public static class Wrecks
     /// <summary>Mass of the wreck now, kg: hull left, parts (destroyed ones as their scrap), cargo.</summary>
     public static double MassKg(Entity entity)
     {
-        var wreck = entity.GetDataBlob<WreckDB>();
+        if (!entity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         return wreck.HullMassKg + wreck.Parts.Sum(p => p.MassKg) + CargoMassKg(entity);
     }
 
@@ -414,13 +417,14 @@ public static class Wrecks
         double mass = Math.Max(1, MassKg(entity));
         if (entity.TryGetDataBlob<MassVolumeDB>(out var mv))
             entity.SetDataBlob(MassVolumeDB.NewFromMassAndVolume(mass, Math.Max(1, mv.Volume_m3)));
-        SetHeatEmission(entity, entity.GetDataBlob<WreckDB>());
+        if (!entity.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        SetHeatEmission(entity, wreckDB);
     }
 
     /// <summary>True when nothing is left to salvage: no parts, no hull, no cargo, no one aboard.</summary>
     public static bool IsSpent(Entity entity)
     {
-        var wreck = entity.GetDataBlob<WreckDB>();
+        if (!entity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         return wreck.Parts.Count == 0 && wreck.HullMassKg < 1 && wreck.CrewAboard == 0 && CargoMassKg(entity) <= 0;
     }
 
@@ -438,7 +442,7 @@ public static class Wrecks
     /// <summary>The wreck goes: its cargo is thrown clear as crates (as a destroyed ship's is), any crew aboard die, and those who could see it are told.</summary>
     public static void BreakUp(Entity entity, string why)
     {
-        var wreck = entity.GetDataBlob<WreckDB>();
+        if (!entity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         var manager = entity.Manager;
         if (CargoMassKg(entity) > 0)
             CargoCrates.DropAllCargo(entity);
@@ -455,7 +459,7 @@ public static class Wrecks
     public static Dictionary<string, long> RawOf(Entity wreckEntity, Pulsar4X.Interfaces.IConstructableDesign design, double count = 1)
     {
         var game = wreckEntity.Manager.Game;
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         var info = game.Factions.TryGetValue(wreck.FormerOwnerId, out var owner) && owner.TryGetDataBlob<FactionInfoDB>(out var i) ? i : null;
         return Pulsar4X.Industry.Recycling.ReturnsOf(info, design, WreckRules.RawMaterialShare * count);
     }
@@ -498,7 +502,7 @@ public static class Wrecks
     /// </summary>
     public static WreckTake Take(Entity wreckEntity, double kg, WreckTakeOrder order, Entity? salvor = null)
     {
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         var take = new WreckTake();
         double budget = Math.Max(0, kg);
         var hold = salvor != null && salvor.TryGetDataBlob<CargoStorageDB>(out var h) ? h : null;
@@ -728,7 +732,7 @@ public static class Wrecks
         var empty = Pulsar4X.Damage.Abstractions.DamageResult.Empty("wreck");
         if (!IsWreck(wreckEntity))
             return new DamageApplication(empty, 0, 0, 0, false);
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         double kg = events.Sum(e => Math.Max(0, e.IncomingEnergyJ)) / WreckRules.ShotJoulesPerKg;
         int damaged = 0, destroyed = 0;
         var live = wreck.Parts.Where(p => p.Health > 0).ToList();

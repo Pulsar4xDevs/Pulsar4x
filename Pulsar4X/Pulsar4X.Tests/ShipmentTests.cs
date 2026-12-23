@@ -74,7 +74,7 @@ public class ShipmentTests
         Assert.That(scene.SellerInfo.Money.GetCurrentFunds(), Is.EqualTo(30 * 10 + 10 * 5));
 
         // Two haul rows at half the fee each, and no goal.
-        var book = scene.Buyer.GetDataBlob<LogiBaseDB>();
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         var rows = book.Intel!.Values.Where(r => r.Kind == IntelKind.Haul).ToList();
         Assert.That(rows, Has.Count.EqualTo(2));
         Assert.That(rows.Sum(r => r.Ask), Is.EqualTo(20m));
@@ -104,7 +104,8 @@ public class ShipmentTests
         Assert.That(result.Accepted, Is.False);
         Assert.That(ShipmentBook.At(scene.Seller), Is.Empty);
         Assert.That(scene.Units(scene.Seller, scene.Iron), Is.EqualTo(100));
-        Assert.That(scene.Buyer.GetDataBlob<LogiBaseDB>().Intel?.Values.Any(r => r.Kind == IntelKind.Haul) ?? false, Is.False);
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Intel?.Values.Any(r => r.Kind == IntelKind.Haul) ?? false, Is.False);
         Assert.That(scene.BuyerInfo.Money.GetCurrentFunds(), Is.EqualTo(5m));
     }
 
@@ -152,7 +153,8 @@ public class ShipmentTests
         Assert.That(library.Contains(shipment.UniqueID), Is.False);
         Assert.That(library.Contains(shipment.Lines.Single().Held.UniqueID), Is.False);
         Assert.That(MarketBook.Stock(scene.Seller, scene.Iron), Is.EqualTo(70));
-        Assert.That(scene.Buyer.GetDataBlob<LogiBaseDB>().Intel!.Values.Count(r => r.Kind == IntelKind.Haul), Is.EqualTo(1));
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var buyerLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(buyerLogiBaseDB.Intel!.Values.Count(r => r.Kind == IntelKind.Haul), Is.EqualTo(1));
     }
 
     // ------------------------------------------------------------------ non-market seal and release
@@ -175,7 +177,8 @@ public class ShipmentTests
         Assert.That(scene.Units(scene.Seller, scene.Iron), Is.EqualTo(60));
         Assert.That(scene.SellerInfo.Money.GetAllTransactions().Count, Is.EqualTo(sellerLedger));
         Assert.That(scene.BuyerInfo.Money.GetAllTransactions().Count, Is.EqualTo(buyerLedger));
-        Assert.That(scene.Buyer.GetDataBlob<LogiBaseDB>().Intel?.Count ?? 0, Is.EqualTo(0));
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Intel?.Count ?? 0, Is.EqualTo(0));
         Assert.That(MarketBook.TryGet(scene.Seller, "iron", out var listing) && listing.SellQuantity == 100, Is.True);
     }
 
@@ -193,7 +196,7 @@ public class ShipmentTests
         Assert.That(scene.Units(scene.Seller, scene.Iron), Is.EqualTo(100));
         Assert.That(scene.Units(scene.Seller, scene.Fuel), Is.EqualTo(100));
         Assert.That(ShipmentBook.At(scene.Seller), Is.Empty);
-        var db = scene.Seller.GetDataBlob<CargoStorageDB>();
+        if (!scene.Seller.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(db.TypeStores["general-storage"].FreeVolume,
             Is.EqualTo(db.TypeStores["general-storage"].MaxVolume - scene.Iron.VolumePerUnit * 100).Within(1e-6));
     }
@@ -216,7 +219,8 @@ public class ShipmentTests
         Assert.That(MarketBook.TryGet(scene.Seller, "rp-1", out var fuelListing) && fuelListing.SellQuantity == 100, Is.True);
         Assert.That(scene.BuyerInfo.Money.GetCurrentFunds(), Is.EqualTo(1000m));
         Assert.That(scene.SellerInfo.Money.GetCurrentFunds(), Is.EqualTo(0m));
-        Assert.That(scene.Buyer.GetDataBlob<LogiBaseDB>().Intel!.Values.Any(r => r.Kind == IntelKind.Haul), Is.False);
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Intel!.Values.Any(r => r.Kind == IntelKind.Haul), Is.False);
     }
 
     [Test]
@@ -295,7 +299,8 @@ public class ShipmentTests
         Assert.That(scene.Units(ship, scene.Iron), Is.EqualTo(0));
         Assert.That(scene.CarrierInfo.Money.GetCurrentFunds(), Is.EqualTo(25m));
         Assert.That(scene.BuyerInfo.Money.GetCurrentFunds(), Is.EqualTo(1000m - 300 - 25));
-        Assert.That(scene.Buyer.GetDataBlob<LogiBaseDB>().Intel!.Values.Any(r => r.Kind == IntelKind.Haul), Is.False);
+        if (!scene.Buyer.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Intel!.Values.Any(r => r.Kind == IntelKind.Haul), Is.False);
         Assert.That(ShipmentBook.At(scene.Seller), Is.Empty);
     }
 
@@ -445,7 +450,7 @@ public class ShipmentTests
         public FactionInfoDB CarrierInfo = null!;
 
         public long Units(Entity holder, ICargoable item)
-            => holder.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false);
+            => (holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false);
 
         public CommandResult Seal((string id, long units) a, decimal fee)
             => Seal(new[] { a }, fee);
@@ -471,8 +476,10 @@ public class ShipmentTests
 
         public void InRange()
         {
-            Seller.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-            Buyer.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+            if (!Seller.TryGetDataBlob<CargoStorageDB>(out var sellerCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            sellerCargoStorageDB.TransferRangeDv_mps = 1e12;
+            if (!Buyer.TryGetDataBlob<CargoStorageDB>(out var buyerCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            buyerCargoStorageDB.TransferRangeDv_mps = 1e12;
         }
 
         public static Scene Build(
@@ -497,7 +504,7 @@ public class ShipmentTests
             var factions = new[] { sellerFaction, buyerFaction, carrier }.Distinct().ToList();
             foreach (var faction in factions)
             {
-                var info = faction.GetDataBlob<FactionInfoDB>();
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 info.Data.Unlock("iron");
                 info.Data.Unlock("rp-1");
                 info.Data.Unlock("titanium");
@@ -510,8 +517,8 @@ public class ShipmentTests
                     FactionStanceRules.SetGrant(info, other.Id, FactionGrants.Trade, grant);
                 }
             }
-            var sellerInfo = sellerFaction.GetDataBlob<FactionInfoDB>();
-            var buyerInfo = buyerFaction.GetDataBlob<FactionInfoDB>();
+            if (!sellerFaction.TryGetDataBlob<FactionInfoDB>(out var sellerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!buyerFaction.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (buyerFunds > 0)
                 buyerInfo.Money.AddIncome(game.TimePulse.GameGlobalDateTime, TransactionCategory.InitialInvestment, "test", buyerFunds);
 
@@ -533,12 +540,12 @@ public class ShipmentTests
                 SellerFaction = sellerFaction,
                 BuyerFaction = buyerFaction,
                 Carrier = carrier,
-                Iron = goods.GetAny("iron"),
-                Fuel = goods.GetAny("rp-1"),
-                Titanium = goods.GetAny("titanium"),
+                Iron = goods.GetAny("iron")!,
+                Fuel = goods.GetAny("rp-1")!,
+                Titanium = goods.GetAny("titanium")!,
                 SellerInfo = sellerInfo,
                 BuyerInfo = buyerInfo,
-                CarrierInfo = carrier.GetDataBlob<FactionInfoDB>(),
+                CarrierInfo = (carrier.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))),
             };
             scene.Seller = scene.Colony(sellerFaction, new Vector3(1.496e11, 0, 0), 100000, stockTitanium, seller: true);
             scene.Buyer = scene.Colony(buyerFaction, new Vector3(2.28e11, 0, 0), buyerVolume, 0);
@@ -568,7 +575,8 @@ public class ShipmentTests
             var captain = CommanderFactory.CreateShipCaptain(Game);
             captain.Rank = 6;
             var officer = CommanderFactory.Create(System, owner.Id, captain);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = officer.Id;
             captain.AssignedTo = ship.Id;
             return ship;
         }
@@ -615,9 +623,9 @@ public class ShipmentTests
 
         public static void Drain(Entity holder)
         {
-            var store = holder.GetDataBlob<CargoStorageDB>();
+            if (!holder.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             store.TransferRate = 1_000_000;
-            var blob = holder.GetDataBlob<CargoTransferDB>();
+            if (!holder.TryGetDataBlob<CargoTransferDB>(out var blob)) throw new KeyNotFoundException(nameof(CargoTransferDB));
             var processor = new CargoTransferProcessor();
             for (int i = 0; i < 8; i++)
             {
@@ -627,13 +635,13 @@ public class ShipmentTests
             }
             Assert.That(Empty(blob), Is.True, "transfer escrow did not clear");
             // Finished orders leave the queue on the next pulse, so a second trip can start a new transfer here.
-            holder.Manager.Game.ProcessorManager.GetInstanceProcessor(nameof(ActionQueueProcessor))
+            holder.Manager!.Game.ProcessorManager.GetInstanceProcessor(nameof(ActionQueueProcessor))
                 .ProcessEntity(holder, holder.StarSysDateTime);
         }
 
         static bool Empty(CargoTransferDB blob)
         {
-            foreach (var tup in blob.TransferData.EscroHeldInPrimary)
+            foreach (var tup in blob.TransferData!.EscroHeldInPrimary)
                 if (tup.count > 0)
                     return false;
             foreach (var tup in blob.TransferData.EscroHeldInSecondary)

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -71,11 +72,15 @@ public class SoiCaptureTests
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
         _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
-        _earth = _starship.GetSOIParentEntity();
-        _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetName(_faction.Id) == "Luna");
-        _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-        _fuelKg = _starship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        _earth = _starship.GetSOIParentEntity()!;
+        if (!_earth!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        _luna = orbitDB.Children.First(c => c.GetName(_faction.Id) == "Luna");
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _methalox = factionFactionInfoDB.Data.CargoGoods.GetAny("methalox")!;
+        if (!_starship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        _fuelKg = cargoStorageDB.GetMassStored(_methalox!, false);
         Assert.That(_fuelKg, Is.GreaterThan(0));
         Assert.That(_earth, Is.Not.Null);
         Assert.That(_luna, Is.Not.Null);
@@ -106,8 +111,10 @@ public class SoiCaptureTests
         SnapToWindow(ship, _luna, _earth);
         double planned = PlannedDeltaV(ship, _luna);
         double fuelBefore = Fuel(ship);
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB.MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
 
         var goal = OrderMove(ship, _luna);
         Pulse(30);
@@ -137,13 +144,16 @@ public class SoiCaptureTests
             _game.TimePulse.TimeStep(_game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(10));
             Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
             if (double.IsNaN(entryPeri) && ship.GetSOIParentEntity() == _luna)
-                entryPeri = ship.GetDataBlob<OrbitDB>().Periapsis;
+            {
+                if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                entryPeri = shipOrbitDB.Periapsis;
+            }
         }
 
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Completed), Describe(ship, goal));
         Assert.That(entryPeri, Is.EqualTo(parking).Within(parking * 0.01),
             $"arrival periapsis {entryPeri / 1000:F0} km, parking {parking / 1000:F0} km. {Describe(ship, goal)}");
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(orbit.Periapsis, Is.EqualTo(parking).Within(parking * 0.01), Describe(ship, goal));
         Assert.That(orbit.Eccentricity, Is.LessThan(0.01), Describe(ship, goal));
     }
@@ -169,24 +179,30 @@ public class SoiCaptureTests
         double radial = -Math.Sqrt(speed * speed - tangential * tangential);
         var pos = new Vector3(r, 0, 0);
         var vel = new Vector3(radial, tangential, 0);
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double lunaMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = shipMassVolumeDB.MassDry;
+        if (!_luna.TryGetDataBlob<MassVolumeDB>(out var lunaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double lunaMass = lunaMassVolumeDB.MassDry;
         ship.SetDataBlob(OrbitDB.FromVector(_luna, myMass, lunaMass, pos, vel, now));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Periapsis, Is.EqualTo(rp).Within(1000));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Periapsis, Is.EqualTo(rp).Within(1000));
 
         var transfer = SoiTransferAction.CreateCommand(ship, _luna, now);
         SetField(transfer, "_planned", true);
         SetField(transfer, "_phase", Enum.Parse(typeof(SoiTransferAction).GetNestedType("Phase", BindingFlags.NonPublic)!, "Capture"));
         double fuelBefore = Fuel(ship);
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB.MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var shipNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = shipNewtonThrustAbilityDB.ExhaustVelocity;
 
         transfer.Execute(now);
 
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(orbit.Eccentricity, Is.LessThan(0.01));
         Assert.That(orbit.SemiMajorAxis, Is.EqualTo(parking).Within(1000));
-        Assert.That(ship.GetDataBlob<PositionDB>().RelativePosition.Length(), Is.EqualTo(parking).Within(1000));
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.RelativePosition.Length(), Is.EqualTo(parking).Within(1000));
         double circular = Math.Sqrt(mu / parking);
         double dv = (vel - new Vector3(0, circular, 0)).Length();
         double expected = OrbitMath.TsiolkovskyFuelUse(wet, ve, dv);
@@ -204,7 +220,8 @@ public class SoiCaptureTests
     {
         var a = ShipInLowLunaOrbit("LegA");
         var b = ShipInLowLunaOrbit("LegB");
-        a.GetDataBlob<PositionDB>().RelativePosition = new Vector3(60_000e3, 0, 0);
+        if (!a.TryGetDataBlob<PositionDB>(out var aPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        aPositionDB.RelativePosition = new Vector3(60_000e3, 0, 0);
 
         var leg = SurfaceLaunch.LegOf(a, b);
         Assert.That(leg.Dv_mps, Is.LessThan(1), $"{leg.Dv_mps:F0} m/s between two ships on one low orbit");
@@ -219,8 +236,10 @@ public class SoiCaptureTests
         var ship = ShipInLowLunaOrbit("Return");
         double planned = PlannedDeltaV(ship, _earth);
         double fuelBefore = Fuel(ship);
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB.MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
 
         var goal = OrderMove(ship, _earth);
         Pulse(30);
@@ -239,19 +258,23 @@ public class SoiCaptureTests
     public void LunaToEarth_FromSlightlySubsurfaceOrbit_CapturesWithinThirtyDays()
     {
         var ship = ShipInLowLunaOrbit("ReturnFromUndershoot");
-        double surface = _luna.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_luna.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double surface = massVolumeDB.RadiusInM;
         var moon = MoonState(_luna, ship.StarSysDateTime);
         Vector3 normal = Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));
         PlaceCircular(ship, _luna, normal, moon.pos, surface - 3500);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Periapsis, Is.LessThan(surface));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Periapsis, Is.LessThan(surface));
 
         var preview = MovePlanner.Preview(ship, _earth, ship.StarSysDateTime);
         Assert.That(preview.Feasible, Is.True, preview.Reason);
 
         double planned = PlannedDeltaV(ship, _earth);
         double fuelBefore = Fuel(ship);
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB2.MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
 
         var goal = OrderMove(ship, _earth);
         Pulse(30);
@@ -267,15 +290,18 @@ public class SoiCaptureTests
     {
         var ship = ShipInLunasPlane("Short");
         SnapToWindow(ship, _luna, _earth);
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
-        double dry = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double dry = massVolumeDB.MassDry;
         double want = dry * (Math.Exp(2000.0 / ve) - 1.0);
         double before = Fuel(ship);
         double moved = CargoTransferProcessor.AddRemoveCargoMass(ship, _methalox, want - before);
         Assert.That(moved, Is.EqualTo(want - before).Within(1));
         double fuel = Fuel(ship);
         Assert.That(fuel, Is.EqualTo(want).Within(1));
-        Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.InRange(1800, 2200));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB2)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB2.DeltaV, Is.InRange(1800, 2200));
 
         var now = ship.StarSysDateTime;
         var transfer = MovePlanner.Evaluate(ship, _luna, now).Single(o => o.Mode == MoveMode.NewtonianTransfer);
@@ -349,20 +375,24 @@ public class SoiCaptureTests
         SnapToWindow(ship, _luna, _earth);
         double planned = PlannedDeltaV(ship, _luna);
         double fuelBefore = Fuel(ship);
-        double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double wet = massVolumeDB.MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
         OrderMove(ship, _luna);
         Pulse(0.5);
 
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(_earth), Describe(ship, null));
-        var coasting = ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Single();
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var coasting = actionQueueDB.ActionList.OfType<SoiTransferAction>().Single();
         Assert.That(coasting.Status, Is.EqualTo(ActionStatus.Running), coasting.DetailText);
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(0.1), Describe(ship, null));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.GreaterThan(0.1), Describe(ship, null));
 
         int cargoIds = _game.EntityIDCounter;
         int nextId = _game.NextEntityID;
         int shipId = ship.Id;
-        var managerId = ship.Manager.ManagerID;
+        var managerId = ship.Manager!.ManagerID;
         try
         {
             nextId = _game.NextEntityID;
@@ -374,19 +404,22 @@ public class SoiCaptureTests
             loaded.Settings.EnforceSingleThread = true;
             var loadedSys = loaded.Systems.Single(system => system.ManagerID == managerId);
             Assert.That(loadedSys.TryGetEntityById(shipId, out var loadedShip), Is.True);
-            var resumed = loadedShip.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Single();
+            if (!loadedShip.TryGetDataBlob<ActionQueueDB>(out var loadedShipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            var resumed = loadedShipActionQueueDB.ActionList.OfType<SoiTransferAction>().Single();
             Assert.That(resumed.Status, Is.EqualTo(ActionStatus.Running), resumed.DetailText);
 
             loaded.TimePulse.TimeStep(loaded.TimePulse.GameGlobalDateTime + TimeSpan.FromDays(30));
             Assert.That(loaded.TimePulse.LastFault, Is.Null, loaded.TimePulse.LastFault?.Report);
-            Assert.That(loadedShip.GetSOIParentEntity().Id, Is.EqualTo(_luna.Id), Describe(loadedShip, null));
-            var orbit = loadedShip.GetDataBlob<OrbitDB>();
-            var done = loadedShip.GetDataBlob<ShipLogDB>().Entries.Any(entry => entry.Text.Contains("Arrived at Luna"))
-                || loadedShip.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>()
+            Assert.That(loadedShip.GetSOIParentEntity()!.Id, Is.EqualTo(_luna.Id), Describe(loadedShip, null));
+            if (!loadedShip.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!loadedShip.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            var done = shipLogDB.Entries.Any(entry => entry.Text.Contains("Arrived at Luna"))
+                || (loadedShip.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2) ? actionQueueDB2 : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.OfType<SoiTransferAction>()
                     .Any(action => action.Details.StartsWith("Elliptical orbit"));
             if (!done)
                 Assert.That(orbit.Eccentricity, Is.LessThan(0.05), Describe(loadedShip, null));
-            double used = fuelBefore - loadedShip.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+            if (!loadedShip.TryGetDataBlob<CargoStorageDB>(out var loadedShipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            double used = fuelBefore - loadedShipCargoStorageDB.GetMassStored(_methalox, false);
             double expected = OrbitMath.TsiolkovskyFuelUse(wet, ve, planned);
             Assert.That(used, Is.EqualTo(expected).Within(Math.Max(1, expected * 0.05)), Describe(loadedShip, null));
         }
@@ -430,7 +463,8 @@ public class SoiCaptureTests
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = mars.Id };
         AgentProcessor.AssignGoal(_starship, goal);
         Assert.That(goal.Status, Is.Not.EqualTo(GoalStatus.Failed), goal.Message);
-        Assert.That(_starship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1));
+        if (!_starship.TryGetDataBlob<ActionQueueDB>(out var starshipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(starshipActionQueueDB.ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1));
     }
 
     /// <summary>
@@ -455,13 +489,17 @@ public class SoiCaptureTests
         Vector3 y = Vector3.Cross(normal, x);
         PlaceCircular(ship, _luna, normal, x * Math.Cos(a) + y * Math.Sin(a), OrbitMath.LowOrbitRadius(_luna));
 
-        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double budget = newtonThrustAbilityDB.DeltaV;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!_luna.TryGetDataBlob<OrbitDB>(out var lunaOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
         var plan = SoiTransferMath.Evaluate(
-            ship, _earth, _luna, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget, arrival);
+            ship, _earth, _luna, orbitDB, lunaOrbitDB, now, budget, arrival);
         Assert.That(plan.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), plan.Reason);
 
         double target = arrival > 0 ? arrival : OrbitMath.LowOrbitRadius(_earth);
-        double surface = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double surface = earthMassVolumeDB.RadiusInM;
         double peri = PredictedParentPeriapsis(plan, ship, _luna, _earth);
         var startV = OrbitalMath.GetStateVectors(plan.Start, plan.DepartAt).velocity;
         var endV = OrbitalMath.GetStateVectors(plan.End, plan.DepartAt).velocity;
@@ -495,7 +533,8 @@ public class SoiCaptureTests
         }
         var at = plan.DepartAt.AddSeconds(hi);
         var rel = State3(esc, at);
-        var moonKE = moon.GetDataBlob<OrbitDB>().GetElements();
+        if (!moon.TryGetDataBlob<OrbitDB>(out var moonOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var moonKE = moonOrbitDB.GetElements();
         var m = State3(moonKE, at);
         var parentKE = OrbitalMath.KeplerFromPositionAndVelocity(
             OrbitMath.SGP(parent, ship), rel.pos + m.pos, rel.vel + m.vel, at);
@@ -536,7 +575,8 @@ public class SoiCaptureTests
         var ship = ShipFactory.CreateShip(_design, _faction, parent, name);
         double added = CargoTransferProcessor.AddRemoveCargoMass(ship, _methalox, _fuelKg);
         Assert.That(added, Is.EqualTo(_fuelKg).Within(1), name);
-        Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.GreaterThan(10_000), name);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB.DeltaV, Is.GreaterThan(10_000), name);
         return ship;
     }
 
@@ -549,13 +589,16 @@ public class SoiCaptureTests
             radial = Vector3.Cross(n, new Vector3(0, 0, 1));
         radial = Vector3.Normalise(radial);
         var pos = radial * radius;
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = massVolumeDB.MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = parentMassVolumeDB.MassDry;
         double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
         double speed = Math.Sqrt(sgp / radius);
         var vel = Vector3.Normalise(Vector3.Cross(n, pos)) * speed;
         ship.SetDataBlob(OrbitDB.FromVector(parent, myMass, parentMass, pos, vel, now));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.LessThan(0.01));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.LessThan(0.01));
     }
 
     /// <summary>
@@ -566,23 +609,33 @@ public class SoiCaptureTests
     void SnapToWindow(Entity ship, Entity moon, Entity earth)
     {
         var now = ship.StarSysDateTime;
-        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double budget = newtonThrustAbilityDB.DeltaV;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!moon.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
         var first = SoiTransferMath.Evaluate(
-            ship, moon, earth, ship.GetDataBlob<OrbitDB>(), moon.GetDataBlob<OrbitDB>(), now, budget);
+            ship, moon, earth, orbitDB, orbitDB2, now, budget);
         Assert.That(first.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), first.Reason);
 
-        var shipAt = OrbitalMath.GetStateVectors(ship.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
-        var moonAt = OrbitalMath.GetStateVectors(moon.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
-        double shipMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double moonMass = moon.GetDataBlob<MassVolumeDB>().MassDry;
-        double earthMass = earth.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB3)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var shipAt = OrbitalMath.GetStateVectors(orbitDB3.GetElements(), first.DepartAt);
+        if (!moon.TryGetDataBlob<OrbitDB>(out var orbitDB4)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var moonAt = OrbitalMath.GetStateVectors(orbitDB4.GetElements(), first.DepartAt);
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double shipMass = massVolumeDB.MassDry;
+        if (!moon.TryGetDataBlob<MassVolumeDB>(out var moonMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double moonMass = moonMassVolumeDB.MassDry;
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthMass = massVolumeDB2.MassDry;
         ship.SetDataBlob(OrbitDB.FromVector(
             earth, shipMass, earthMass, shipAt.position, (Vector3)shipAt.velocity, now));
         moon.SetDataBlob(OrbitDB.FromVector(
             earth, moonMass, earthMass, moonAt.position, (Vector3)moonAt.velocity, now));
 
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB5)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!moon.TryGetDataBlob<OrbitDB>(out var orbitDB6)) throw new KeyNotFoundException(nameof(OrbitDB));
         var again = SoiTransferMath.Evaluate(
-            ship, moon, earth, ship.GetDataBlob<OrbitDB>(), moon.GetDataBlob<OrbitDB>(), now, budget);
+            ship, moon, earth, orbitDB5, orbitDB6, now, budget);
         Assert.That(again.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), again.Reason);
         double waitMin = (again.DepartAt - now).TotalMinutes;
         Assert.That(waitMin, Is.GreaterThanOrEqualTo(0).And.LessThan(180),
@@ -616,12 +669,13 @@ public class SoiCaptureTests
     void AssertCaptured(Entity ship, Entity target, Goal goal, double fuelBefore, double wet, double ve, double plannedDv)
     {
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(target), Describe(ship, goal));
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         bool ellipse = LogText(ship).Contains("Elliptical orbit")
-            || ship.GetDataBlob<ActionQueueDB>().ActionList.Any(action => action.Details.StartsWith("Elliptical orbit"));
+            || (ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB) ? shipActionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.Any(action => action.Details.StartsWith("Elliptical orbit"));
         if (!ellipse)
             Assert.That(orbit.Eccentricity, Is.LessThan(0.05), Describe(ship, goal));
-        double surface = target.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!target.TryGetDataBlob<MassVolumeDB>(out var targetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double surface = targetMassVolumeDB.RadiusInM;
         Assert.That(orbit.Periapsis, Is.GreaterThan(surface), Describe(ship, goal));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Completed), Describe(ship, goal));
         double used = fuelBefore - Fuel(ship);
@@ -630,18 +684,21 @@ public class SoiCaptureTests
             $"used {used:F0} kg, tsiolkovsky {expected:F0} kg for {plannedDv:F0} m/s. {Describe(ship, goal)}");
     }
 
-    double Fuel(Entity ship) => ship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+    double Fuel(Entity ship) => (ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetMassStored(_methalox, false);
 
     void DrainTo(Entity ship, double dv)
     {
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
-        double dry = ship.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double dry = massVolumeDB.MassDry;
         double want = dry * (Math.Exp(dv / ve) - 1.0);
         double before = Fuel(ship);
         double moved = CargoTransferProcessor.AddRemoveCargoMass(ship, _methalox, want - before);
         Assert.That(moved, Is.EqualTo(want - before).Within(1));
         Assert.That(Fuel(ship), Is.EqualTo(want).Within(1));
-        Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.EqualTo(dv).Within(dv * 0.1));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB2)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB2.DeltaV, Is.EqualTo(dv).Within(dv * 0.1));
     }
 
     static string DescribePreview(TripPreview preview)
@@ -675,7 +732,8 @@ public class SoiCaptureTests
 
     static (Vector3 pos, Vector3 vel) MoonState(Entity moon, DateTime at)
     {
-        var state = OrbitalMath.GetStateVectors(moon.GetDataBlob<OrbitDB>().GetElements(), at);
+        if (!moon.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var state = OrbitalMath.GetStateVectors(orbitDB.GetElements(), at);
         return (state.position, (Vector3)state.velocity);
     }
 }

@@ -136,7 +136,7 @@ public static class SpaceportFuel
     /// </summary>
     public static double ShipLaunchFuel_kg(Entity colony, Entity planet, double mass_kg, double targetRadius_m, string fuelId)
     {
-        var mv = planet.GetDataBlob<MassVolumeDB>();
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var mv)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double low = OrbitMath.LowOrbitRadius(mv.RadiusInM);
         double r = targetRadius_m > low ? targetRadius_m : low;
         double sgp = GeneralMath.StandardGravitationalParameter(mv.MassDry);

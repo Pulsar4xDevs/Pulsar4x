@@ -75,7 +75,8 @@ public class TechIdMigrationTests
     public void AnOldSave_GetsTheNewIds_InTheTechTreeAndTheUnlockLists()
     {
         var (game, faction, _) = NewGame();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("tech-jumppoint-stabilization"); // one researched, the others still locked
         data.Techs["tech-jumppoint-stabilization"].Level = 1;
         MakeOld(data);
@@ -85,7 +86,7 @@ public class TechIdMigrationTests
         var json = Game.Save(game);
         var loaded = Game.Load(json);
 
-        var after = loaded.Factions.Values.Single(f => f.Id == faction.Id).GetDataBlob<FactionInfoDB>().Data;
+        var after = (loaded.Factions.Values.Single(f => f.Id == faction.Id).TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2) ? factionInfoDB2 : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
         Assert.That(after.Techs.ContainsKey("tech-jumppoint-stabilization"), Is.True);
         Assert.That(after.Techs["tech-jumppoint-stabilization"].UniqueID, Is.EqualTo("tech-jumppoint-stabilization"));
         Assert.That(after.Techs["tech-jumppoint-stabilization"].Level, Is.EqualTo(1), "progress is kept");
@@ -106,7 +107,8 @@ public class TechIdMigrationTests
     public void AnOldSave_HoldingARemovedGateNode_LoadsWithoutIt()
     {
         var (game, faction, _) = NewGame();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         var anyTech = data.LockedTechs.Values.First();
         foreach (var removed in TechIdMigration.Removed)
         {
@@ -123,7 +125,7 @@ public class TechIdMigrationTests
         var json = Game.Save(game);
         var loaded = Game.Load(json);
 
-        var after = loaded.Factions.Values.Single(f => f.Id == faction.Id).GetDataBlob<FactionInfoDB>().Data;
+        var after = (loaded.Factions.Values.Single(f => f.Id == faction.Id).TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
         foreach (var removed in TechIdMigration.Removed)
         {
             Assert.That(after.Techs.ContainsKey(removed), Is.False, removed);

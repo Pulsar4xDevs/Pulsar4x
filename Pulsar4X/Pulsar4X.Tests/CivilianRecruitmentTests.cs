@@ -36,7 +36,7 @@ public class CivilianRecruitmentTests
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false, MasterSeed = seed }, store);
         game.Settings.EnforceSingleThread = true;
         foreach (var sys in game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
         return game;
     }
 
@@ -45,7 +45,7 @@ public class CivilianRecruitmentTests
         faction = FactionFactory.CreateFaction(game, name);
         var system = new StarSystem();
         system.Initialize(game, name + "-system", -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
         var planet = Entity.Create();
         system.AddEntity(planet, new List<BaseDataBlob>
         {
@@ -61,7 +61,7 @@ public class CivilianRecruitmentTests
 
     static Entity Faction(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID];
 
-    static long Pop(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+    static long Pop(Entity colony) => (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum();
 
     static void AddChair(Entity colony)
     {
@@ -112,10 +112,13 @@ public class CivilianRecruitmentTests
     public void StartingColony_HasExactlyOneScientist()
     {
         var game = SolGame(out _);
-        var luna = game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
-        var colony = luna.GetDataBlob<FactionInfoDB>().Colonies.Single();
-        Assert.That(colony.GetDataBlob<TeamsHousedDB>().TeamsByType[TeamTypes.Science], Has.Count.EqualTo(1));
-        Assert.That(luna.GetDataBlob<FactionTechDB>().AllScientists, Has.Count.EqualTo(1));
+        var luna = game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var colony = factionInfoDB.Colonies.Single();
+        if (!colony.TryGetDataBlob<TeamsHousedDB>(out var teamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+        Assert.That(teamsHousedDB.TeamsByType[TeamTypes.Science], Has.Count.EqualTo(1));
+        if (!luna.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        Assert.That(factionTechDB.AllScientists, Has.Count.EqualTo(1));
     }
 
     static Game SolGame(out Entity player)
@@ -153,7 +156,8 @@ public class CivilianRecruitmentTests
         var colony = Colony(game, 400, out _, out _);
         Assert.That(Recruitment.EmptyReason(colony), Is.EqualTo("Fewer than 500 free civilians."));
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Is.Empty);
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(candidatePoolDB.Candidates, Is.Empty);
     }
 
     [Test]
@@ -166,11 +170,13 @@ public class CivilianRecruitmentTests
         Assert.That(Workforce.Civilians(colony), Is.EqualTo(400));
         Assert.That(Recruitment.EmptyReason(colony), Is.EqualTo("Fewer than 500 free civilians."));
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Is.Empty);
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var colonyCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(colonyCandidatePoolDB.Candidates, Is.Empty);
 
         workforce.Employed = 1_000; // 1,000 free: size 1
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates, Has.Count.EqualTo(1));
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(candidatePoolDB.Candidates, Has.Count.EqualTo(1));
         Assert.That(Recruitment.EmptyReason(colony), Is.Null);
     }
 
@@ -201,7 +207,7 @@ public class CivilianRecruitmentTests
         var now = colony.StarSysDateTime;
 
         Recruitment.Refresh(colony, now);
-        var pool = colony.GetDataBlob<CandidatePoolDB>();
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var pool)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
         Assert.That(pool.Candidates, Has.Count.EqualTo(5));
 
         for (int month = 1; month <= 24; month++)
@@ -230,7 +236,7 @@ public class CivilianRecruitmentTests
             for (int i = 0; i < 6; i++)
             {
                 Recruitment.Refresh(colony, now = now.AddDays(30));
-                var pool = colony.GetDataBlob<CandidatePoolDB>();
+                if (!colony.TryGetDataBlob<CandidatePoolDB>(out var pool)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
                 log.Add($"{pool.LastRemoved}/{pool.LastAdded}:" + string.Join(",", pool.Candidates.Select(c => $"{c.Name}|{c.Age}|{c.LabCategory}|{c.MaxLabs}")));
             }
             return log;
@@ -244,7 +250,7 @@ public class CivilianRecruitmentTests
         var game = NewGame(5);
         var colony = Colony(game, 1_000_000, out _, out _);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        var db = colony.GetDataBlob<CandidatePoolDB>();
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var db)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
 
         var settings = new JsonSerializerSettings
         {
@@ -267,14 +273,16 @@ public class CivilianRecruitmentTests
         var game = NewGame(11);
         var colony = Colony(game, 1_000_000, out var faction, out _);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        var candidate = colony.GetDataBlob<CandidatePoolDB>().Candidates[0];
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var candidate = candidatePoolDB.Candidates[0];
         long before = Pop(colony);
 
         Assert.That(Recruitment.Hire(faction, colony, candidate.Id, EngineHireRole.Administrator, out var admin, out _), Is.Null);
 
         Assert.That(Pop(colony), Is.EqualTo(before - 1));
-        Assert.That(colony.GetDataBlob<CandidatePoolDB>().Candidates.Any(c => c.Id == candidate.Id), Is.False);
-        var db = admin!.GetDataBlob<CommanderDB>();
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB2)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(candidatePoolDB2.Candidates.Any(c => c.Id == candidate.Id), Is.False);
+        if (!admin!.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That(db.Type, Is.EqualTo(CommanderTypes.Civilian));
         Assert.That(db.Name, Is.EqualTo(candidate.Name));
         Assert.That(db.AssignedTo, Is.EqualTo(-1));
@@ -287,16 +295,20 @@ public class CivilianRecruitmentTests
         var game = NewGame(12);
         var colony = Colony(game, 1_000_000, out var faction, out _);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        var candidate = colony.GetDataBlob<CandidatePoolDB>().Candidates[0];
-        int scientists = faction.GetDataBlob<FactionTechDB>().AllScientists.Count;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var candidate = candidatePoolDB.Candidates[0];
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        int scientists = factionFactionTechDB.AllScientists.Count;
 
         Assert.That(Recruitment.Hire(faction, colony, candidate.Id, EngineHireRole.LabTechnician, out _, out var sci), Is.Null);
 
         Assert.That(sci!.Name, Is.EqualTo(candidate.Name));
         Assert.That(sci.MaxLabs, Is.EqualTo(candidate.MaxLabs));
         Assert.That(sci.Bonuses.Keys.Single(), Is.EqualTo(candidate.LabCategory));
-        Assert.That(faction.GetDataBlob<FactionTechDB>().AllScientists, Has.Count.EqualTo(scientists + 1));
-        Assert.That(colony.GetDataBlob<TeamsHousedDB>().TeamsByType[TeamTypes.Science], Does.Contain(sci));
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        Assert.That(factionTechDB.AllScientists, Has.Count.EqualTo(scientists + 1));
+        if (!colony.TryGetDataBlob<TeamsHousedDB>(out var colonyTeamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+        Assert.That(colonyTeamsHousedDB.TeamsByType[TeamTypes.Science], Does.Contain(sci));
     }
 
     [Test]
@@ -306,7 +318,8 @@ public class CivilianRecruitmentTests
         var colony = Colony(game, 1_000_000, out _, out _);
         var other = FactionFactory.CreateFaction(game, "Other");
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[0].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = candidatePoolDB.Candidates[0].Id;
         long before = Pop(colony);
 
         Assert.That(Recruitment.Hire(other, colony, id, EngineHireRole.Administrator, out _, out _), Is.Not.Null);
@@ -320,13 +333,16 @@ public class CivilianRecruitmentTests
         var colony = Colony(game, 1_000_000, out var faction, out _);
         AddChair(colony);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[0].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = candidatePoolDB.Candidates[0].Id;
         Recruitment.Hire(faction, colony, id, EngineHireRole.Administrator, out var admin, out _);
 
         Pulsar4X.People.Orders.AssignAdministratorOrder.Create(colony, admin!.Id, "Colony Admin").Execute(colony.StarSysDateTime);
 
-        Assert.That(colony.GetDataBlob<AdminSpaceDB>().CommanderSeats[^1].CommanderID, Is.EqualTo(admin.Id));
-        Assert.That(admin.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
+        if (!colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(adminSpaceDB.CommanderSeats[^1].CommanderID, Is.EqualTo(admin.Id));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(colony.Id));
     }
 
     // Slice 5: AI hiring.
@@ -337,25 +353,31 @@ public class CivilianRecruitmentTests
         var game = NewGame(15);
         var ai = Colony(game, 8_000_000_000, out var aiFaction, out _, "AI");
         var player = Colony(game, 8_000_000_000, out _, out _, "Player");
-        aiFaction.GetDataBlob<FactionInfoDB>().AutoHires = true;
+        if (!aiFaction.TryGetDataBlob<FactionInfoDB>(out var aiFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        aiFactionFactionInfoDB.AutoHires = true;
         AddChair(ai);
         AddChair(player);
 
         Recruitment.Refresh(ai, ai.StarSysDateTime);
         Recruitment.Refresh(player, player.StarSysDateTime);
 
-        Assert.That(ai.GetDataBlob<AdminSpaceDB>().CommanderSeats.All(s => s.CommanderID >= 0), Is.True);
-        Assert.That(player.GetDataBlob<AdminSpaceDB>().CommanderSeats.All(s => s.CommanderID < 0), Is.True);
-        Assert.That(player.GetDataBlob<CandidatePoolDB>().Candidates, Has.Count.EqualTo(5));
+        if (!ai.TryGetDataBlob<AdminSpaceDB>(out var aiAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(aiAdminSpaceDB.CommanderSeats.All(s => s.CommanderID >= 0), Is.True);
+        if (!player.TryGetDataBlob<AdminSpaceDB>(out var playerAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(playerAdminSpaceDB.CommanderSeats.All(s => s.CommanderID < 0), Is.True);
+        if (!player.TryGetDataBlob<CandidatePoolDB>(out var playerCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(playerCandidatePoolDB.Candidates, Has.Count.EqualTo(5));
     }
 
     [Test]
     public void LunaConcord_HiresForItself()
     {
         var game = SolGame(out var player);
-        var luna = game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
-        Assert.That(luna.GetDataBlob<FactionInfoDB>().AutoHires, Is.True);
-        Assert.That(player.GetDataBlob<FactionInfoDB>().AutoHires, Is.False);
+        var luna = game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var lunaFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(lunaFactionInfoDB.AutoHires, Is.True);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(playerFactionInfoDB.AutoHires, Is.False);
     }
 }
 // Slices 3 and 4 through the API.
@@ -408,12 +430,14 @@ public class CivilianRecruitmentApiTests : ApiTestBase
     {
         var session = Connect();
         var colony = MakeColony(session.FactionId, 1_000_000);
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[0].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = candidatePoolDB.Candidates[0].Id;
 
         var result = _server.SubmitCommand(session, new HireCandidateCommand(colony.Id, id, ApiHireRole.LabTechnician));
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(colony.GetDataBlob<TeamsHousedDB>().TeamsByType[TeamTypes.Science].OfType<Scientist>().Any(), Is.True);
+        if (!colony.TryGetDataBlob<TeamsHousedDB>(out var teamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+        Assert.That(teamsHousedDB.TeamsByType[TeamTypes.Science].OfType<Scientist>().Any(), Is.True);
     }
 
     [Test]
@@ -424,17 +448,23 @@ public class CivilianRecruitmentApiTests : ApiTestBase
         var source = MakeColony(session.FactionId, 8_000_000_000);
         var chair = new AdminSpaceDB();
         chair.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.Colony, "Colony Admin"));
-        if (post.HasDataBlob<AdminSpaceDB>()) post.GetDataBlob<AdminSpaceDB>().CommanderSeats.Add(chair.CommanderSeats[0]);
+        if (post.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB))
+        {
+            adminSpaceDB.CommanderSeats.Add(chair.CommanderSeats[0]);
+        }
         else post.SetDataBlob(chair);
         var pick = _projector.ProjectEntity(post, session.FactionId).GetView<RecruitmentView>()!
             .FactionCandidates.First(c => c.ColonyId == source.Id);
-        long sourcePop = source.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!source.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long sourcePop = colonyInfoDB.Population.Values.Sum();
 
         var result = _server.SubmitCommand(session, new HireCandidateCommand(pick.ColonyId, pick.Id, ApiHireRole.Administrator, post.Id));
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(source.GetDataBlob<ColonyInfoDB>().Population.Values.Sum(), Is.EqualTo(sourcePop - 1));
-        var seat = post.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
+        if (!source.TryGetDataBlob<ColonyInfoDB>(out var sourceColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(sourceColonyInfoDB.Population.Values.Sum(), Is.EqualTo(sourcePop - 1));
+        if (!post.TryGetDataBlob<AdminSpaceDB>(out var postAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        var seat = postAdminSpaceDB.CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
         Assert.That(seat.CommanderID, Is.GreaterThanOrEqualTo(0));
         Assert.That(seat.Commander!.Name, Is.EqualTo(pick.Name));
     }
@@ -445,7 +475,8 @@ public class CivilianRecruitmentApiTests : ApiTestBase
         var session = Connect();
         int other = _game.Factions.Keys.First(id => id != session.FactionId);
         var colony = MakeColony(other, 1_000_000);
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[0].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var colonyCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = colonyCandidatePoolDB.Candidates[0].Id;
 
         var result = _server.SubmitCommand(session, new HireCandidateCommand(colony.Id, id, ApiHireRole.Administrator));
         Assert.That(result.Accepted, Is.False);

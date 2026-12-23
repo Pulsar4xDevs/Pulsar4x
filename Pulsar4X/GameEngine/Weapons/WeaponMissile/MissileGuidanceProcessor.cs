@@ -79,7 +79,8 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
-            Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 missilePos = positionDB.AbsolutePosition;
             Vector3 targetPos = targetPosDB.AbsolutePosition;
 
             if (db.HasSample)
@@ -209,8 +210,10 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
-            Vector3 bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
-            Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 bodyPos = bodyPositionDB.AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var missilePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 missilePos = missilePositionDB.AbsolutePosition;
             Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
             Vector3 up = Vector3.Normalise(colonyPos.AbsolutePosition - bodyPos);
             var design = MissileDamage.DesignOf(missile);
@@ -381,7 +384,8 @@ namespace Pulsar4X.Weapons
             if (!db.ParentLink || !missile.Manager!.TryGetGlobalEntityById(db.LaunchedById, out var launcher) || !launcher.IsValid
                 || launcher.Manager != missile.Manager)
                 return false;
-            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = positionDB.AbsolutePosition;
             return (FireControlTracking.PositionOf(launcher) - here).Length() <= db.LinkRange_m
                 && !DataLinkJamming.IsJammed(launcher, missile, missile.StarSysDateTime)
                 && MissileTargeting.Sees(launcher, other);
@@ -401,7 +405,8 @@ namespace Pulsar4X.Weapons
             var manager = missile.Manager!;
             if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) || tank.DeltaV <= ThrustToTargetCmd.MinDeltaV_ms)
                 return false;
-            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = positionDB.AbsolutePosition;
             double sinceSample = (now - db.LastSampleTime).TotalSeconds;
             Vector3 ourVelocity = db.HasSample && sinceSample > 0 ? (here - db.LastMissilePosition_m) / sinceSample : Vector3.Zero;
             double timeLeft = db.MaxFlightTime_s - (now - db.LaunchTime).TotalSeconds;
@@ -564,7 +569,8 @@ namespace Pulsar4X.Weapons
             foreach (var ship in MissileTargeting.HostileShipsSeen(missile, point, reach + ShipReach_m, target.Id))
             {
                 double radius = ship.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
-                list.Add(new MissileLaserTarget(ship.Id, point - ship.GetDataBlob<PositionDB>().AbsolutePosition, radius));
+                if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                list.Add(new MissileLaserTarget(ship.Id, point - shipPositionDB.AbsolutePosition, radius));
             }
             return list;
         }

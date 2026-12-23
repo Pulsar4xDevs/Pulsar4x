@@ -41,12 +41,12 @@ public class ComponentShapeMetrics
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         created.game.Settings.EnforceSingleThread = true;
-        var info = created.faction.GetDataBlob<FactionInfoDB>();
+        if (!created.faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Dump("warp-tech", info.ShipDesigns.Values, created.game.StartingGameData, text, inv);
 
         var expanse = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         expanse.Game.Settings.EnforceSingleThread = true;
-        var designs = expanse.Game.Factions.Values.SelectMany(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.Values)
+        var designs = expanse.Game.Factions.Values.SelectMany(f => (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.Values)
             .Where(d => d.Name.Contains("-class")).GroupBy(d => d.Name).Select(g => g.First());
         Dump("expanse", designs, expanse.Game.StartingGameData, text, inv);
 

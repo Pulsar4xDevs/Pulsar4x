@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
@@ -88,7 +89,8 @@ public class LowThrustDriveTests
     public void IonAndPlasmaTemplates_PassPowerDrawIntoTheAtb()
     {
         var (game, faction, _) = StartSol();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         UnlockCatalogue(faction);
 
         ComponentDesigner.StartResearched = true;
@@ -119,7 +121,8 @@ public class LowThrustDriveTests
 
     static ComponentDesign Design(Entity faction, FactionDataStore data, string templateId)
     {
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB);
         designer.EvalAll();
         return designer.CreateDesign(faction);
     }
@@ -140,7 +143,8 @@ public class LowThrustDriveTests
 
     static void UnlockCatalogue(Entity faction)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         foreach (var id in data.LockedComponentTemplates.Keys.ToList())

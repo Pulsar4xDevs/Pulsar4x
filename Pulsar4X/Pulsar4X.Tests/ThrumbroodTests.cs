@@ -24,7 +24,7 @@ public class ThrumbroodTests
     sealed record Scene(Game Game, Entity Brood, Entity Body, DateTime Start)
     {
         public EntityManager System => Body.Manager!;
-        public ThrumbroodSettings Settings => Brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
+        public ThrumbroodSettings Settings => (Brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB) ? thrumbroodFactionDB : throw new KeyNotFoundException(nameof(ThrumbroodFactionDB))).Settings;
         public DateTime Day(double days) => Start + TimeSpan.FromDays(days);
         public List<Entity> Creatures => System.GetAllEntitiesWithDataBlob<ThrumbroodDB>()
             .Where(e => e.FactionOwnerID == Brood.Id).OrderBy(e => e.Id).ToList();
@@ -38,7 +38,7 @@ public class ThrumbroodTests
         return new Scene(created.Game, brood, created.Body, created.Body.StarSysDateTime);
     }
 
-    static ThrumbroodDB Db(Entity e) => e.GetDataBlob<ThrumbroodDB>();
+    static ThrumbroodDB Db(Entity e) => e.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB));
 
     static List<string> OrganIds(Entity e) => Db(e).Organs.Select(o => o.Id).ToList();
 
@@ -66,7 +66,8 @@ public class ThrumbroodTests
         Assert.That(db.IsQueen, Is.False);
         Assert.That(db.TriggersFired, Is.EqualTo(new[] { 1 }));
         Assert.That(OrganIds(larva), Is.EqualTo(new[] { s.Settings.EvolutionOrgans[0] }));
-        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(s.Settings.NewOrganMass_kg));
+        if (!larva.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB.MassDry, Is.EqualTo(s.Settings.NewOrganMass_kg));
         Assert.That(larva.HasDataBlob<JumpDriveAbilityDB>(), Is.False);
     }
 
@@ -103,7 +104,8 @@ public class ThrumbroodTests
         ThrumbroodGrowth.Grow(larva, 1_000_000);
         Assert.That(Db(larva).Stage, Is.EqualTo(12));
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12), "no organ past the last stage");
-        Assert.That(ThrumbroodGrowth.FireTrigger(s.Brood.GetDataBlob<ThrumbroodFactionDB>(), Db(larva), 5), Is.False, "a fired trigger does not fire again");
+        if (!s.Brood.TryGetDataBlob<ThrumbroodFactionDB>(out var broodThrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        Assert.That(ThrumbroodGrowth.FireTrigger(broodThrumbroodFactionDB, Db(larva), 5), Is.False, "a fired trigger does not fire again");
         Assert.That(Db(larva).Organs.Count, Is.EqualTo(12));
     }
 
@@ -128,7 +130,8 @@ public class ThrumbroodTests
         Assert.That(after.Sum() - before.Sum(), Is.EqualTo(meal).Within(1e-6), "the whole meal went into the existing organs");
         Assert.That(after.Zip(before).Count(p => p.First > p.Second), Is.GreaterThan(1), "the chunks spread over more than one organ");
         // The meal is a growth step (slice B): the mass is the body's supports, laid out again, plus the organs.
-        Assert.That(larva.GetDataBlob<MassVolumeDB>().MassDry,
+        if (!larva.TryGetDataBlob<MassVolumeDB>(out var larvaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(larvaMassVolumeDB.MassDry,
             Is.EqualTo(ThrumbroodBody.BodyOf(larva)!.SupportMassKg + Db(larva).OrganMass_kg).Within(1e-6));
         Assert.That(Db(larva).OrganMass_kg, Is.EqualTo(organsBefore + meal).Within(1e-6));
     }
@@ -352,7 +355,7 @@ public class ThrumbroodTests
         }
         Assert.That(Db(Find(larva)).Stage, Is.EqualTo(4), "5 000 kg is past the 3 500 kg threshold of stage 4");
 
-        var brood = loaded.Factions[s.Brood.Id].GetDataBlob<ThrumbroodFactionDB>();
+        if (!loaded.Factions[s.Brood.Id].TryGetDataBlob<ThrumbroodFactionDB>(out var brood)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
         Assert.That(brood.Settings.MaxPerSystem, Is.EqualTo(7));
         Assert.That(brood.Settings.StageThresholds_kg, Is.EqualTo(new ThrumbroodSettings().StageThresholds_kg), "the defaults are replaced, not appended to");
         Assert.That(brood.Settings.EvolutionOrgans, Is.EqualTo(new ThrumbroodSettings().EvolutionOrgans));

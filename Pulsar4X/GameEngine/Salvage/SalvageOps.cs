@@ -115,7 +115,7 @@ public static class SalvageOps
     /// <summary>Crew still aboard the wreck come off with the salvor (spec item 3).</summary>
     static void TakeWreckCrew(Entity ship, Entity wreckEntity)
     {
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         if (wreck.CrewAboard <= 0)
             return;
         var (rescued, prisoners) = TakeAboard(ship, wreck.CrewAboard, wreck.CrewFactionId);
@@ -143,7 +143,7 @@ public static class SalvageOps
     {
         if (RescueRefusal(ship, boat) != null)
             return 0;
-        var db = boat.GetDataBlob<LifeboatDB>();
+        if (!boat.TryGetDataBlob<LifeboatDB>(out var db)) throw new KeyNotFoundException(nameof(LifeboatDB));
         var (rescued, prisoners) = TakeAboard(ship, db.Crew, db.FactionId);
         Report(ship, $"{ship.GetDefaultName()} picked up the lifeboats of {db.ShipName}: {CrewText(rescued, prisoners)}.");
         boat.Destroy();
@@ -211,7 +211,7 @@ public static class SalvageOps
         }
         TakeWreckCrew(ship, wreck);
         var take = Wrecks.Take(wreck, job.CarryKg + rate * days, WreckTakeOrder.Salvage, ship);
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         // Cutting towards a part heavier than a day's work carries over; never more than the heaviest part left.
         double heaviest = db.Parts.Select(p => p.MassKg).DefaultIfEmpty(0).Max();
         job.CarryKg = Math.Min(take.LeftKg, Math.Max(heaviest, rate));
@@ -243,7 +243,7 @@ public static class SalvageOps
             return NotAWreck;
         if (!ship.HasDataBlob<ShipInfoDB>())
             return NotAShip;
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         if (wreck.Organic)
             return Organic;
         if (wreck.HullIntegrity < WreckRules.ClaimHullIntegrity)
@@ -273,16 +273,18 @@ public static class SalvageOps
         if (ClaimRefusal(ship, wreckEntity) != null)
             return null;
         var game = ship.Manager.Game;
-        var wreck = wreckEntity.GetDataBlob<WreckDB>();
+        if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         var faction = game.Factions[ship.FactionOwnerID];
-        var parent = wreckEntity.GetDataBlob<PositionDB>().Parent!;
-        var orbit = (OrbitDB)wreckEntity.GetDataBlob<OrbitDB>().Clone();
+        if (!wreckEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var parent = positionDB.Parent!;
+        if (!wreckEntity.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var orbit = (OrbitDB)orbitDB.Clone();
         string name = "Prize " + wreck.FormerShipName;
         var prize = ShipFactory.CreateShip(wreck.Design, faction, orbit, parent, name);
 
         // Only the parts the wreck still has, at their health.
         var keep = wreck.Parts.Where(p => p.Health > 0).ToDictionary(p => p.SlotId, p => p.Health, StringComparer.Ordinal);
-        var instances = prize.GetDataBlob<ComponentInstancesDB>();
+        if (!prize.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         foreach (var part in instances.AllComponents.Values.ToList())
         {
             if (part.SlotId != null && keep.TryGetValue(part.SlotId, out var health))
@@ -303,7 +305,7 @@ public static class SalvageOps
 
         // The prize crew, and the crew found aboard.
         int prizeCrew = PrizeCrewFor(wreck);
-        var claimerCrew = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var claimerCrew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         claimerCrew.Aboard -= prizeCrew;
         int aboard = prizeCrew;
         int prisoners = 0;

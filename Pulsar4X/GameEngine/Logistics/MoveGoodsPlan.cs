@@ -182,7 +182,7 @@ public class MoveGoodsPlan : IGoalPlanner
     /// Same approach as a fuel buy. Spawn orbit sits just outside cargo range, so drop to low orbit
     /// when movement has nothing left to fly. Another system takes one jump leg.
     /// </summary>
-    internal static bool TryMoveIntoRange(Entity ship, Entity colony, out List<EntityAction> moves, out string reason, Goal goal = null)
+    internal static bool TryMoveIntoRange(Entity ship, Entity colony, out List<EntityAction> moves, out string reason, Goal? goal = null)
     {
         moves = new List<EntityAction>();
         reason = "";
@@ -385,7 +385,7 @@ public class FleetMoveGoodsPlan : IGoalPlanner
             && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
             return PlanResult.Fail("low on fuel");
 
-        Goal done = null;
+        Goal? done = null;
         foreach (var child in fleet.Children)
         {
             if (!child.TryGetDataBlob<GoalsDB>(out var childGoals) || childGoals.ActiveGoal == null)
@@ -408,7 +408,7 @@ public class FleetMoveGoodsPlan : IGoalPlanner
 
         bool anyShip = false;
         bool anyCargoHull = false;
-        Entity best = null;
+        Entity? best = null;
         double bestDistance = double.MaxValue;
         foreach (var child in fleet.Children)
         {

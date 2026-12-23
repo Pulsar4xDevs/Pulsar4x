@@ -143,10 +143,10 @@ namespace Pulsar4X.Components
         public ComponentDesign CreateDesign(Entity factionEntity)
         {
 
-            FactionInfoDB faction = factionEntity.GetDataBlob<FactionInfoDB>();
+            if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             //set up the research
-            FactionTechDB factionTech = factionEntity.GetDataBlob<FactionTechDB>();
+            if (!factionEntity.TryGetDataBlob<FactionTechDB>(out var factionTech)) throw new KeyNotFoundException(nameof(FactionTechDB));
             Tech tech = new Tech()
             {
                 UniqueID = "tech-" + _design.UniqueID,

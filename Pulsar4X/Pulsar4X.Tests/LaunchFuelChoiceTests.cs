@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -52,7 +53,8 @@ public class LaunchFuelChoiceTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(_sol, store.Species["species-human"]);
         species.FactionOwnerID = _player.Id;
-        _info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _info.Species.Add(species);
         _planet = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, species, _sol, _planet, store.Colonies["colony-earth"]);
@@ -63,13 +65,14 @@ public class LaunchFuelChoiceTests
     long Stock(string id)
     {
         var item = Fuel(id);
-        var store = _earth.GetDataBlob<CargoStorageDB>().TypeStores[item.CargoTypeID];
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var store = cargoStorageDB.TypeStores[item.CargoTypeID];
         return store.CurrentStoreInUnits.TryGetValue(item.ID, out var units) ? units : 0;
     }
 
     void SetStock(string id, double kg)
     {
-        var cargo = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         CargoTransferProcessor.AddRemoveCargoMass(_earth, Fuel(id), -cargo.GetMassStored(Fuel(id), false));
         if (kg > 0)
             CargoTransferProcessor.AddRemoveCargoMass(_earth, Fuel(id), kg);
@@ -79,7 +82,8 @@ public class LaunchFuelChoiceTests
 
     double HermesCost()
     {
-        var hermes = _earth.GetDataBlob<LaunchComplexDB>().LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var hermes = launchComplexDB.LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
         var design = _info.ShipDesigns[hermes.DesignId];
         // ADA-352: the climb at the methalox pad's exhaust velocity (every use here is the methalox pad).
         return SpaceportFuel.ShipLaunchFuel_kg(_earth, _planet, design.MassPerUnit, 0, "methalox");
@@ -87,7 +91,8 @@ public class LaunchFuelChoiceTests
 
     ComponentDesigner SpaceportDesigner(string name)
     {
-        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>())
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, factionTechDB)
         {
             Name = name,
         };
@@ -107,7 +112,7 @@ public class LaunchFuelChoiceTests
     /// <summary>Installs a one-pad methalox Spaceport and takes out the default Spaceport's pads, so Hermes goes to the new one.</summary>
     LaunchPad UseMethaloxPad()
     {
-        var launch = _earth.GetDataBlob<LaunchComplexDB>();
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
         var oldPads = launch.Pads.Keys.ToList();
         _earth.AddComponent(MethaloxComplex(), 1);
         foreach (var id in oldPads)
@@ -118,7 +123,8 @@ public class LaunchFuelChoiceTests
     [Test]
     public void Designer_PicksTheLaunchFuel_WithTheEnginesFuelPicker()
     {
-        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>());
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var playerFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, playerFactionTechDB);
         var fuel = designer.ComponentDesignProperties["Launch Fuel"];
         Assert.That(fuel.GuiHint, Is.EqualTo(GuiHint.GuiFuelTypeSelection));
         Assert.That(fuel.ValueString, Is.EqualTo("rp-1"), "the template default");
@@ -129,11 +135,13 @@ public class LaunchFuelChoiceTests
         Assert.That(design.GetAttribute<LaunchComplexAtb>().AtbDescription(), Does.Contain("methalox"));
 
         // The client's submit path carries the choice to the server's designer.
-        var methaloxDesigner = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, _player.GetDataBlob<FactionTechDB>());
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var methaloxDesigner = new ComponentDesigner(_info.Data.ComponentTemplates["spaceport"], _info.Data, factionTechDB);
         methaloxDesigner.ComponentDesignProperties["Launch Fuel"].SetValueFromString("methalox");
         var inputs = DesignerInputs.Extract(methaloxDesigner);
         Assert.That(inputs.Single(i => i.PropertyName == "Launch Fuel").StringValue, Is.EqualTo("methalox"));
-        var rebuilt = DesignerInputs.Build(_info.Data, _player.GetDataBlob<FactionTechDB>(), _info.Data.ComponentTemplates["spaceport"], inputs);
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB2)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var rebuilt = DesignerInputs.Build(_info.Data, factionTechDB2, _info.Data.ComponentTemplates["spaceport"], inputs);
         Assert.That(rebuilt.ComponentDesignProperties["Launch Fuel"].ValueString, Is.EqualTo("methalox"));
     }
 
@@ -168,7 +176,7 @@ public class LaunchFuelChoiceTests
         designer.EvalAll();
         var design = designer.CreateDesign(_player);
         Assert.That(design.GetAttribute<LaunchComplexAtb>().LaunchFuel, Is.EqualTo(expected));
-        var launch = _earth.GetDataBlob<LaunchComplexDB>();
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
         var before = launch.Pads.Keys.ToList();
         _earth.AddComponent(design, 1);
         var pad = launch.Pads.Single(kv => !before.Contains(kv.Key)).Value;
@@ -180,7 +188,8 @@ public class LaunchFuelChoiceTests
     public void DefaultDesign_BurnsRp1_AndEarthsPadSaysSo()
     {
         Assert.That(_info.ComponentDesigns["default-design-spaceport"].GetAttribute<LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
-        var pads = _earth.GetDataBlob<LaunchComplexDB>().Pads.Values;
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var earthLaunchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var pads = earthLaunchComplexDB.Pads.Values;
         Assert.That(pads.Count, Is.EqualTo(4), "one ship pad per Spaceport launch pad");
         Assert.That(pads.Select(p => p.LaunchFuelId), Is.All.EqualTo("rp-1"));
 

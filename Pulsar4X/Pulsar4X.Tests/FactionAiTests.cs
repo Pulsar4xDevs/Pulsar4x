@@ -51,7 +51,7 @@ public class FactionAiTests
     }
 
     internal static Entity Faction(Game game, string name)
-        => game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == name);
+        => game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
     Entity Faction(string name) => Faction(_game, name);
 
@@ -86,7 +86,7 @@ public class FactionAiTests
         foreach (var (name, kind) in expected)
         {
             Assert.That(Faction(name).TryGetDataBlob<FactionAiDB>(out var db), Is.True, name);
-            Assert.That(db.Kind, Is.EqualTo(kind), name);
+            Assert.That(db!.Kind, Is.EqualTo(kind), name);
         }
         Assert.That(_game.Factions[_game.LocalHumanFactionId].HasDataBlob<FactionAiDB>(), Is.False, "the player has no brain");
         Assert.That(_game.GameMasterFaction.HasDataBlob<FactionAiDB>(), Is.False, "the space master has no brain");
@@ -145,20 +145,22 @@ public class FactionAiTests
         FactionAi.Tick(_game, Now);
         foreach (var faction in _game.Factions.Values.Where(f => FactionAi.HasBrain(_game, f.Id)).ToList())
         {
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             decimal funds = info.Money.GetCurrentFunds();
             var stock = info.Colonies.ToDictionary(c => c.Id, c => c.TryGetDataBlob<CargoStorageDB>(out var s) ? s.TotalStoredMass : 0);
             int techs = info.Data.Techs.Values.Sum(t => t.Level);
 
             FactionAi.RunPass(_game, faction, Now);
 
-            string name = faction.GetDataBlob<NameDB>().DefaultName;
+            if (!faction.TryGetDataBlob<NameDB>(out var factionNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = factionNameDB.DefaultName;
             Assert.That(info.Money.GetCurrentFunds(), Is.LessThanOrEqualTo(funds), name + ": a pass never adds money");
             foreach (var colony in info.Colonies)
                 Assert.That(colony.TryGetDataBlob<CargoStorageDB>(out var s) ? s.TotalStoredMass : 0, Is.LessThanOrEqualTo(stock.GetValueOrDefault(colony.Id)),
                     name + ": a pass never adds goods");
             Assert.That(info.Data.Techs.Values.Sum(t => t.Level), Is.EqualTo(techs), name + ": a pass never grants a tech");
-            Assert.That(faction.GetDataBlob<FactionAiDB>().Faults, Is.Zero, name);
+            if (!faction.TryGetDataBlob<FactionAiDB>(out var factionAiDB)) throw new KeyNotFoundException(nameof(FactionAiDB));
+            Assert.That(factionAiDB.Faults, Is.Zero, name);
         }
     }
 
@@ -169,11 +171,12 @@ public class FactionAiTests
     {
         FactionAi.Tick(_game, Now);
         var luna = Faction("Luna Concord");
-        var info = luna.GetDataBlob<FactionInfoDB>();
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .First(s => s.FactionOwnerID == luna.Id);
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = -1;
         var colony = info.Colonies.First();
         var command = new TradePairCommand(ship.Id, colony.Id, colony.Id, "water");
         var gate = CommandGate.Check(ship, command);
@@ -212,13 +215,13 @@ public class FactionAiTests
     {
         FactionAi.Tick(_game, Now);
         var amc = Faction("Americas Compact");
-        var info = amc.GetDataBlob<FactionInfoDB>();
+        if (!amc.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var lab = NpcGeoPlan.Labs(_game, amc.Id).First();
         string tech = info.Data.Techs.Keys.OrderBy(k => k, StringComparer.Ordinal)
             .First(id => info.Data.IsResearchable(id) && AddTechToQueueOrder.QueueRefusal(info.Data, id) == null);
         var queued = new CommandTranslator(_game).Translate(amc, lab, new AddTechToQueueCommand(lab.Id, tech));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        var researcher = lab.GetDataBlob<ResearcherDB>();
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         Assert.That(researcher.TechQueue.Contains(tech), Is.True);
         Assert.That(researcher.CostPerDay.GetValue(), Is.GreaterThan(0), "a queued lab costs money");
 
@@ -229,7 +232,7 @@ public class FactionAiTests
 
         Assert.That(ctx.LabsStopped, Is.True);
         Assert.That(researcher.TechQueue.Contains(tech), Is.False, "the guard took the tech off the queue, by command");
-        var db = amc.GetDataBlob<FactionAiDB>();
+        if (!amc.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Survive && d.Action == nameof(RemoveTechFromQueueCommand) && d.Accepted), Is.True);
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Research && d.Action == nameof(AddTechToQueueCommand)), Is.False,
             "no new research in the pass that stopped the labs");
@@ -247,19 +250,19 @@ public class FactionAiTests
     {
         FactionAi.Tick(_game, Now);
         var luna = Faction("Luna Concord");
-        var info = luna.GetDataBlob<FactionInfoDB>();
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var colony = info.Colonies.First();
         var lab = FactionAiTools.DesignOfTemplate(info, "research-lab");
         Assert.That(lab, Is.Not.Null);
         // Money for years, so neither Survive nor the build runway holds the Economy goal back.
         info.Money.AddIncome(Now, TransactionCategory.Trade, "test", 1_000_000_000m);
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         db.Builds.Clear();
         var intent = new FactionAiBuildIntent { ColonyId = colony.Id, DesignId = lab!.UniqueID, Since = Now };
         db.Builds.Add(intent);
 
         FactionAi.RunPass(_game, luna, Now.AddDays(1));
-        var policy = colony.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         var added = intent.RaisedBid.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList();
         Assert.That(added, Is.Not.Empty, "the brain bid for a material Luna cannot make");
         foreach (string id in added)
@@ -285,9 +288,11 @@ public class FactionAiTests
         var pirate = PirateSpawner.TrySpawn(_game, Now, new Random(5), out var reason);
         Assert.That(pirate, Is.Not.Null, reason);
         Assert.That(_game.Factions.Count, Is.EqualTo(before + 1));
-        Assert.That(pirate!.GetDataBlob<FactionAiDB>().Kind, Is.EqualTo(FactionAiProfileKind.Pirate));
-        Assert.That(pirate.GetDataBlob<NameDB>().DefaultName, Does.StartWith(PirateSpawner.NamePrefix));
-        var luna = Faction("Luna Concord").GetDataBlob<FactionInfoDB>();
+        if (!pirate!.TryGetDataBlob<FactionAiDB>(out var factionAiDB)) throw new KeyNotFoundException(nameof(FactionAiDB));
+        Assert.That(factionAiDB.Kind, Is.EqualTo(FactionAiProfileKind.Pirate));
+        if (!pirate.TryGetDataBlob<NameDB>(out var pirateNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(pirateNameDB.DefaultName, Does.StartWith(PirateSpawner.NamePrefix));
+        if (!Faction("Luna Concord").TryGetDataBlob<FactionInfoDB>(out var luna)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(FactionSituation.IsHostile(_game, luna, pirate.Id), Is.True, "hostile to the colonies it raids");
         Assert.That(_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Any(s => s.FactionOwnerID == pirate.Id), Is.True);
         Assert.That(PirateSpawner.TrySpawn(_game, Now, new Random(6), out reason), Is.Null, "one pirate band at a time");
@@ -373,7 +378,7 @@ public class FactionAiYearTests
     IEnumerable<(string Name, FactionAiDB Db)> Brains()
         => _on.Factions.Values.Where(f => f.TryGetDataBlob<FactionAiDB>(out _))
             .OrderBy(f => f.Id)
-            .Select(f => (f.GetDataBlob<NameDB>().DefaultName, f.GetDataBlob<FactionAiDB>()));
+            .Select(f => ((f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName, f.TryGetDataBlob<FactionAiDB>(out var factionAiDB) ? factionAiDB : throw new KeyNotFoundException(nameof(FactionAiDB))));
 
     [Test]
     public void TheBrain_CostsLittle_PerPassAndOverTheYear()
@@ -401,7 +406,7 @@ public class FactionAiYearTests
             if (db.Kind != FactionAiProfileKind.Creature)
                 Assert.That(db.Passes, Is.GreaterThan(0), name);
         }
-        Assert.That(_on.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Americas Compact").GetDataBlob<FactionAiDB>().Passes,
+        Assert.That((_on.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact").TryGetDataBlob<FactionAiDB>(out var factionAiDB) ? factionAiDB : throw new KeyNotFoundException(nameof(FactionAiDB))).Passes,
             Is.LessThanOrEqualTo(Days / FactionAiSettings.Profile(FactionAiProfileKind.BureaucraticBloc).IntervalDays + 1), "the bloc thinks slowly");
     }
 
@@ -413,25 +418,29 @@ public class FactionAiYearTests
     [Test]
     public void LunaAndCeres_RunTheNpcEconomy_AndTheBrainTakesTheSurvivalLevers()
     {
-        var luna = _on.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
-        var ceres = _on.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Ceres Depot");
+        var luna = _on.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
+        var ceres = _on.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB2) ? nameDB2 : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Ceres Depot");
         foreach (var f in new[] { luna, ceres })
         {
-            var info = f.GetDataBlob<FactionInfoDB>();
+            if (!f.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.NpcEconomy, Is.True);
             Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.Tax), Is.True, "collects tax");
             Assert.That(info.Money.GetAllTransactions().Any(t => t.Category == TransactionCategory.StaffWages), Is.True, "pays staff");
         }
-        var lunaDb = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var lunaDb)) throw new KeyNotFoundException(nameof(FactionAiDB));
         // Since 2026-12-22 Luna's four farms feed it and it starts with water for the year, so it no longer has to buy them in its first year.
-        var lunaColony = luna.GetDataBlob<FactionInfoDB>().Colonies.First();
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var lunaColony = factionInfoDB.Colonies.First();
         Assert.That(ColonyNeeds.DaysOfStock(lunaColony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(lunaDb.Profile.FoodWaterDays), "Luna's farms feed it");
         Assert.That(lunaDb.Issued, Is.GreaterThan(0));
         foreach (var f in new[] { luna, ceres })
         {
-            var wf = f.GetDataBlob<FactionInfoDB>().Colonies.First().GetDataBlob<ColonyWorkforceDB>();
-            var funds = f.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
-            TestContext.Out.WriteLine($"{f.GetDataBlob<NameDB>().DefaultName}: funds {funds:N0}, staff {wf.Employed:N0} of {wf.Required:N0} (target {wf.Target})");
+            if (!f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!fFactionInfoDB.Colonies.First().TryGetDataBlob<ColonyWorkforceDB>(out var wf)) throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
+            if (!f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var funds = factionInfoDB2.Money.GetCurrentFunds();
+            if (!f.TryGetDataBlob<NameDB>(out var nameDB3)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{nameDB3.DefaultName}: funds {funds:N0}, staff {wf.Employed:N0} of {wf.Required:N0} (target {wf.Target})");
             if (funds < 0)
                 Assert.That(wf.Target, Is.Not.Null.And.LessThan(wf.Required), "broke: lab staff let go by SetStaffTargetCommand");
         }

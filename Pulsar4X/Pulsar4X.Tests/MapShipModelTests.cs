@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
@@ -28,10 +29,10 @@ public class MapShipModelTests
     {
         var (game, system) = NewGame();
         var data = game.StartingGameData;
-        var ships = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Layout != null).ToList();
+        var ships = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Layout != null).ToList();
         Assert.That(ships, Is.Not.Empty);
         int designs = 0;
-        foreach (var group in ships.GroupBy(s => s.GetDataBlob<ShipInfoDB>().Design!))
+        foreach (var group in ships.GroupBy(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design!))
         {
             designs++;
             var design = group.Key;
@@ -68,9 +69,10 @@ public class MapShipModelTests
     {
         var (game, system) = NewGame();
         var projector = new Pulsar4X.Engine.Api.GameProjector(game);
-        var ship = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => s.GetDataBlob<ShipInfoDB>().Design?.Layout != null);
+        var ship = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().First(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Layout != null);
         var view = projector.ProjectSystem(system, ship.FactionOwnerID).Entities.Single(e => e.Id == ship.Id).GetView<ShipView>()!;
-        var model = ShipMapModels.Of(ship.GetDataBlob<ShipInfoDB>().Design!, game.StartingGameData)!;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var model = ShipMapModels.Of(shipShipInfoDB.Design!, game.StartingGameData)!;
         var hullOnly = HullOnly(model.Fine);
 
         const double ppm = 8, cx = 500, cy = 400;
@@ -110,7 +112,8 @@ public class MapShipModelTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var data = created.Game.StartingGameData;
-        var courier = created.Faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.First(d => d.Name == "Cargo Courier");
+        if (!created.Faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var courier = factionInfoDB.ShipDesigns.Values.First(d => d.Name == "Cargo Courier");
         var bead = ShipSceneBuilder.BuildForDesign(courier, data)!.Geometry3D!.Modules.First(v => v.ZoneId == "warp-ring");
         double ringRadius = Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z), tube = bead.HalfExtentsM.X;
 

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -20,7 +21,7 @@ namespace Pulsar4X.Tests
     [TestFixture]
     public class ComponentDesignVersionLoadTests : ApiTestBase
     {
-        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         /// <summary>A costly design (locked, a prototype) and a free one (researched at once).</summary>
         (ComponentDesign locked, ComponentDesign open) TwoDesigns(PlayerSession session)

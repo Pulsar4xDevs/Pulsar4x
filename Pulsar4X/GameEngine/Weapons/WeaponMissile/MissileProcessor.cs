@@ -38,9 +38,9 @@ namespace Pulsar4X.Weapons
             if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
                 return null;
             var atDatetime = launchingEntity.Manager.StarSysDateTime;
-            var parentPositionDB = launchingEntity.GetDataBlob<PositionDB>();
+            if (!launchingEntity.TryGetDataBlob<PositionDB>(out var parentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
 
-            CargoStorageDB cargo = launchingEntity.GetDataBlob<CargoStorageDB>();
+            if (!launchingEntity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             // No ordnance store, or none of this design left (an emptied entry is removed): nothing to launch.
             if (!cargo.TypeStores.TryGetValue(missileDesign.CargoTypeID, out var store)
                 || !store.CurrentStoreInUnits.TryGetValue(missileDesign.ID, out long numMis))
@@ -184,7 +184,7 @@ namespace Pulsar4X.Weapons
         /// </summary>
         static (Vector3 position, Vector3 velocity) EstimateRelativeTo(TargetEstimate estimate, Entity from, Entity target, DateTime at)
         {
-            var fromPosition = from.GetDataBlob<PositionDB>();
+            if (!from.TryGetDataBlob<PositionDB>(out var fromPosition)) throw new KeyNotFoundException(nameof(PositionDB));
             Vector3 relPos = estimate.AbsolutePositionAt(from.Manager!, at) - fromPosition.AbsolutePosition;
             Vector3 relVel;
             if (fromPosition.Parent != null && fromPosition.Parent.Id == estimate.FrameId)
@@ -213,7 +213,7 @@ namespace Pulsar4X.Weapons
                 factionsName += " x" + count;
             }
 
-            var newtmovedb = new NewtonMoveDB(position.Parent, velocity);
+            var newtmovedb = new NewtonMoveDB(position.Parent!, velocity);
             var guidance = new MissileGuidanceDB
             {
                 TargetId = targetId,
@@ -359,7 +359,7 @@ namespace Pulsar4X.Weapons
 
             DateTime now = bus.StarSysDateTime;
             double sinceRelease = Math.Max(0, (now - releaseTime).TotalSeconds);
-            var busPosition = bus.GetDataBlob<PositionDB>();
+            if (!bus.TryGetDataBlob<PositionDB>(out var busPosition)) throw new KeyNotFoundException(nameof(PositionDB));
             Vector3 busNow = busPosition.AbsolutePosition;
             Vector3 busVelocity = bus.TryGetDataBlob<NewtonMoveDB>(out var busMove) ? busMove.CurrentVector_ms : Vector3.Zero;
             int salvo = bus.TryGetDataBlob<ProjectileInfoDB>(out var info) ? Math.Max(1, info.Count) : 1;
@@ -387,7 +387,7 @@ namespace Pulsar4X.Weapons
                     Vector3 dir = EjectionDirection(db.Facing, spec.EjectionCone_deg, i, n, rng);
                     Vector3 push = dir * spec.EjectionSpeed_ms;
                     var aimAt = targets[i % targets.Count];
-                    Vector3 aimAtPos = aimAt == target ? targetAtRelease_m : aimAt.GetDataBlob<PositionDB>().AbsolutePosition;
+                    Vector3 aimAtPos = aimAt == target ? targetAtRelease_m : (aimAt.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
 
                     var position = (PositionDB)busPosition.Clone();
                     position.AbsolutePosition = busNow + dir * db.BodyLength_m + push * sinceRelease;
@@ -437,7 +437,9 @@ namespace Pulsar4X.Weapons
         /// <summary>Velocity of a relative to b. Same SOI parent: parent-relative velocities, else absolute.</summary>
         static Vector3 RelativeVelocity(Entity a, Entity b, DateTime at)
         {
-            if (a.GetDataBlob<PositionDB>().Parent == b.GetDataBlob<PositionDB>().Parent)
+            if (!a.TryGetDataBlob<PositionDB>(out var aPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!b.TryGetDataBlob<PositionDB>(out var bPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (aPositionDB.Parent == bPositionDB.Parent)
                 return MoveMath.GetRelativeFutureVelocity(a, at) - MoveMath.GetRelativeFutureVelocity(b, at);
             return MoveMath.GetAbsoluteFutureVelocity(a, at) - MoveMath.GetAbsoluteFutureVelocity(b, at);
         }

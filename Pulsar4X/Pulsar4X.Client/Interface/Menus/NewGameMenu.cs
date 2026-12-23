@@ -65,12 +65,12 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     internal static NewGameMenu GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<NewGameMenu>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new NewGameMenu());
+        return _uiState.WindowManager.AddUniqueWindow(new NewGameMenu());
     }
 
     internal override void Display()
@@ -558,7 +558,7 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         try
         {
             // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
-            int seed = _uiState.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
+            int seed = _uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
             var activation = screen != null
                 ? _uiState.Lifecycle?.Quickstart(seed, screen._galaxy.Clone(), screen._galaxySize > 0 ? screen._galaxySize : null)
                 : _uiState.Lifecycle?.Quickstart(seed);

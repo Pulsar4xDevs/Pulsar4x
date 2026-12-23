@@ -56,9 +56,13 @@ namespace Pulsar4X.Sensors
             EntityManager manager = entity.Manager;
             Entity faction = entity.Manager.Game.Factions[entity.FactionOwnerID];
 
-            var position = entity.GetDataBlob<PositionDB>();//recever is a componentDB. not a shipDB
+            if (!entity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));//recever is a componentDB. not a shipDB
             if (position == null) //then it's probilby a colony
-                position = entity.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<PositionDB>();
+            {
+                if (!entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                position = positionDB;
+            }
             
             if( entity.TryGetDataBlob<SensorAbilityDB>(out var sensorAbility))
             {
@@ -145,7 +149,7 @@ namespace Pulsar4X.Sensors
                             }
 
                             // Being painted: a torch of theirs reaches this scanner at main-beam strength.
-                            if (!sensorAtb.IsEnergyGen && Emcon.IsPaintedBy(sensorAtb, here, detectableEntity, detectableEntity.GetDataBlob<PositionDB>().AbsolutePosition))
+                            if (!sensorAtb.IsEnergyGen && Emcon.IsPaintedBy(sensorAtb, here, detectableEntity, (detectableEntity.TryGetDataBlob<PositionDB>(out var detectableEntityPositionDB) ? detectableEntityPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition))
                             {
                                 if (sensorMgr.TryGetSensorContact(detectableEntity.Id, out var painter) && painter?.SensorInfo != null)
                                     painter.SensorInfo.PaintingUsAt = atDateTime;

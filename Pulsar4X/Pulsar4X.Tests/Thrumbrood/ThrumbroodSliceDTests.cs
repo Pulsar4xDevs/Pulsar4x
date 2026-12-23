@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -39,11 +40,13 @@ public class ThrumbroodSliceDTests
     /// <summary>A player ship on the creatures' orbit, <paramref name="distance_m"/> ahead of them.</summary>
     static Entity Ship(ThrumbroodScene s, double distance_m, bool armed = false, string name = "Freighter")
     {
-        var design = s.Player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns.Values
             .Where(d => d.Components.Any(c => c.design.HasAttribute<CargoStorageAtb>()))
             .OrderByDescending(d => d.Components.Count).ThenBy(d => d.UniqueID)
             .First();
-        double r = 2 * s.Body.GetDataBlob<MassVolumeDB>().RadiusInM; // where SpawnLarva puts the creatures
+        if (!s.Body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = 2 * massVolumeDB.RadiusInM; // where SpawnLarva puts the creatures
         var ship = ShipFactory.CreateShip(design, s.Player, s.Body, 2 * Math.Asin(distance_m / (2 * r)), name);
         if (armed)
             ship.SetDataBlob(new GenericFiringWeaponsDB(Array.Empty<ComponentInstance>()));
@@ -66,7 +69,8 @@ public class ThrumbroodSliceDTests
         var design = new ComponentDesign { UniqueID = id, Name = id, MassPerUnit = mass, CargoTypeID = "general-storage", ComponentType = "Engine" };
         design.AttributesByType[attribute.GetType()] = attribute;
         var part = new WreckPart("test-" + id, design, 1f);
-        wreck.GetDataBlob<WreckDB>().Parts.Add(part);
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        wreckDB.Parts.Add(part);
         return part;
     }
 
@@ -103,7 +107,8 @@ public class ThrumbroodSliceDTests
         var creature = Creature(s, 4);
         ThrumbroodBody.Kill(sibling);
         var wreck = s.System.GetAllEntitiesWithDataBlob<WreckDB>().Single(w => w.IsValid);
-        Assert.That(wreck.GetDataBlob<WreckDB>().FormerOwnerId, Is.EqualTo(s.Brood.Id));
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckWreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        Assert.That(wreckWreckDB.FormerOwnerId, Is.EqualTo(s.Brood.Id));
         double before = Wrecks.MassKg(wreck);
         double growth = Db(creature).GrowthMass_kg;
 
@@ -171,12 +176,13 @@ public class ThrumbroodSliceDTests
 
         var organ = Organ(creature, ThrumbroodGrowth.JumpOrgan);
         Assert.That(organ.Mass_kg, Is.GreaterThanOrEqualTo(s.Settings.NewOrganMass_kg), "grown in at the new organ mass, and fed since");
-        var ability = creature.GetDataBlob<JumpDriveAbilityDB>();
+        if (!creature.TryGetDataBlob<JumpDriveAbilityDB>(out var ability)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
         Assert.That(ability.MaxJumpMass_kg, Is.EqualTo(organ.Mass_kg * s.Settings.JumpOrgan_MaxMassPerKg).Within(1e-6));
 
         organ.Mass_kg *= 2; // it grows; the next step resizes it, and the ability follows
         ThrumbroodBody.Step(creature, Db(creature), s.Settings);
-        Assert.That(creature.GetDataBlob<JumpDriveAbilityDB>().MaxJumpMass_kg, Is.EqualTo(organ.Mass_kg * s.Settings.JumpOrgan_MaxMassPerKg).Within(1e-6));
+        if (!creature.TryGetDataBlob<JumpDriveAbilityDB>(out var jumpDriveAbilityDB)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
+        Assert.That(jumpDriveAbilityDB.MaxJumpMass_kg, Is.EqualTo(organ.Mass_kg * s.Settings.JumpOrgan_MaxMassPerKg).Within(1e-6));
     }
 
     [Test]
@@ -195,7 +201,8 @@ public class ThrumbroodSliceDTests
         Assert.That(part, Is.Not.Null);
         var cell = part!.Design.GetAttribute<EnergyGenerationAtb>();
         Assert.That(cell.FuelType, Is.EqualTo(s.Settings.BiomassId), "it burns biomass from the stores");
-        Assert.That(young.GetDataBlob<EnergyGenAbilityDB>().MaxOutputFromCells, Is.EqualTo(cell.PowerOutputMax).Within(1e-9));
+        if (!young.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.MaxOutputFromCells, Is.EqualTo(cell.PowerOutputMax).Within(1e-9));
     }
 
     [Test]
@@ -234,7 +241,9 @@ public class ThrumbroodSliceDTests
     {
         var s = Build(settings: new ThrumbroodSettings { WreckEatTime_hours = 0.001 });
         var sibling = s.Creature(4);
-        sibling.GetDataBlob<CargoStorageDB>().AddCargoByUnit(sibling.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(s.Settings.BiomassId), 20);
+        if (!sibling.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!sibling.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        cargoStorageDB.AddCargoByUnit(getFactionOwnerFactionInfoDB.Data.CargoGoods.GetAny(s.Settings.BiomassId)!, 20);
         Creature(s, 4);
         ThrumbroodBody.Kill(sibling);
         var wreck = s.System.GetAllEntitiesWithDataBlob<WreckDB>().Single(w => w.IsValid);
@@ -251,14 +260,16 @@ public class ThrumbroodSliceDTests
         var s = Build(settings: new ThrumbroodSettings { WreckEatTime_hours = 0.001 });
         Creature(s, 4);
         var ship = Ship(s, 1_000);
-        var steel = s.Player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("stainless-steel");
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(steel, 10), Is.EqualTo(10));
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var steel = playerFactionInfoDB.Data.CargoGoods.GetAny("stainless-steel");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.AddCargoByUnit(steel!, 10), Is.EqualTo(10));
         var wreck = Wrecks.WreckAndDestroy(ship, "a test")!;
         double cargo = Wrecks.CargoMassKg(wreck);
 
         ThrumbroodProcessor.Step(s.System, s.Day(1));
 
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.Parts, Is.Empty, "every part eaten");
         Assert.That(db.HullMassKg, Is.Zero);
         Assert.That(wreck.IsValid, Is.True, "the cargo keeps it");
@@ -273,7 +284,8 @@ public class ThrumbroodSliceDTests
         var creature = s.Creature(s.Settings.JumpOrganMinStage);
         ThrumbroodBody.Kill(creature);
         var wreck = s.System.GetAllEntitiesWithDataBlob<WreckDB>().Single(w => w.IsValid);
-        var organ = wreck.GetDataBlob<WreckDB>().Parts.Single(p => p.Design.HasAttribute<JumpDriveAtb>());
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        var organ = wreckDB.Parts.Single(p => p.Design.HasAttribute<JumpDriveAtb>());
         var ship = Ship(s, 1_000, name: "Salvor");
 
         Assert.That(ReverseEngineering.StudyRefusal(ship, new ComponentInstance(organ.Design)), Is.EqualTo(ReverseEngineering.OrganPart));

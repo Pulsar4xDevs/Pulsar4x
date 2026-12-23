@@ -134,13 +134,14 @@ public static class Portraits
         {
             foreach (var person in manager.GetAllEntitiesWithDataBlob<CommanderDB>())
             {
-                var db = person.GetDataBlob<CommanderDB>();
+                if (!person.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
                 if (db.PortraitSeed == 0)
                     db.PortraitSeed = FromId(person.Id);
             }
             foreach (var colony in manager.GetAllEntitiesWithDataBlob<CandidatePoolDB>())
             {
-                foreach (var candidate in colony.GetDataBlob<CandidatePoolDB>().Candidates)
+                if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+                foreach (var candidate in candidatePoolDB.Candidates)
                 {
                     if (candidate.PortraitSeed == 0)
                         candidate.PortraitSeed = FromId(candidate.Id);

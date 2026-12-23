@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
@@ -50,7 +51,10 @@ public class SaveFormatTests
         foreach (var system in game.Systems)
             foreach (var entity in system.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>())
                 if (entity.HasDataBlob<Pulsar4X.Ships.ShipInfoDB>())
-                    return (entity, entity.GetDataBlob<EntityDamageProfileDB>());
+                {
+                    if (!entity.TryGetDataBlob<EntityDamageProfileDB>(out var entityDamageProfileDB)) throw new KeyNotFoundException(nameof(EntityDamageProfileDB));
+                    return (entity, entityDamageProfileDB);
+                }
         Assert.Fail("the start has no ship with a damage profile");
         return default;
     }
@@ -91,7 +95,7 @@ public class SaveFormatTests
         .ToArray();
 
     static EntityDamageProfileDB Loaded(Game loaded, Entity ship)
-        => loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>()).Single(e => e.Id == ship.Id).GetDataBlob<EntityDamageProfileDB>();
+        => loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>()).Single(e => e.Id == ship.Id).TryGetDataBlob<EntityDamageProfileDB>(out var entityDamageProfileDB) ? entityDamageProfileDB : throw new KeyNotFoundException(nameof(EntityDamageProfileDB));
 
     [Test]
     public void SaveToFile_WritesGzip_AndLoadFromFile_RoundTripsIt_WithTheDamageState()
@@ -206,7 +210,8 @@ public class SaveFormatTests
     {
         var game = EarlyTechGame();
         var faction = game.Factions[game.LocalHumanFactionId];
-        var data = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.IncrementTechLevel("tech-industry-basics");
         data.Techs["tech-construction-automation"].Unlocks = new() { [2] = new() { "tech-construction-bay" } };
         data.IncrementTechLevel("tech-construction-automation");
@@ -216,7 +221,8 @@ public class SaveFormatTests
         int ids = game.EntityIDCounter;
 
         var (loadedGame, loadedFaction) = GameSetup.LoadSave(path);
-        Assert.That(loadedFaction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.IsResearchable("tech-construction-bay"), Is.True);
+        if (!loadedFaction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var loadedFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        Assert.That(loadedFactionFactionInfoDB.Data.IsResearchable("tech-construction-bay"), Is.True);
         Assert.That(loadedGame.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
         Assert.That(game.EntityIDCounter, Is.EqualTo(ids), "nor any from the first game");
     }

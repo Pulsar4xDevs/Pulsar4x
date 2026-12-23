@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using Newtonsoft.Json;
@@ -26,8 +27,8 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class IndependentStockRangesTests : WarehouseRangeFixture
 {
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Store => _earth.GetDataBlob<CargoStorageDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    CargoStorageDB Store => _earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
     DateTime Now => _earth.StarSysDateTime;
 
     // A player start has no heads (Jon, 16 Dec 2026): these tests run with an industry head.
@@ -43,7 +44,7 @@ public class IndependentStockRangesTests : WarehouseRangeFixture
 
     (string id, IConstructableDesign design) BuildableGood()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var (id, design) in Info.IndustryDesigns.OrderBy(p => p.Key, StringComparer.Ordinal))
             if (design != null && Info.Data.CargoGoods.Contains(id) && !string.IsNullOrEmpty(design.IndustryTypeID)
                 && design.ResourceCosts != null && design.ResourceCosts.Values.Sum() > 0

@@ -36,9 +36,11 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(scenario);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
-        Assert.That(yard.GetDataBlob<LocalConstructionDB>().RefitPointsPerDay, Is.GreaterThan(0), "the start's yard has a refit rate");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.RefitPointsPerDay, Is.GreaterThan(0), "the start's yard has a refit rate");
 
         var (from, to) = PickPair(yard, info, line);
         var ship = NewShip(yard, faction, from);
@@ -76,8 +78,10 @@ public class RefitIndustryJobTests
             new IndustryProcessor().ProcessEntity(yard, 0);
 
         Assert.That(ShipRefitJob.JobsOf(yard), Is.Empty, "the refit finished");
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(to.UniqueID), "the ship wears the new design");
-        var counts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(to.UniqueID), "the ship wears the new design");
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var counts = componentInstancesDB.AllComponents.Values
             .GroupBy(c => c.Design.UniqueID).ToDictionary(g => g.Key, g => g.Count());
         foreach (var (part, count) in to.Components)
             Assert.That(counts.GetValueOrDefault(part.UniqueID), Is.EqualTo(count), part.Name);
@@ -92,7 +96,7 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(scenario);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var component = info.IndustryDesigns.Values.OfType<ComponentDesign>().First(c => c.IndustryTypeID == "component-construction");
 
         var refused = new CommandTranslator(game).Translate(faction, yard,
@@ -100,7 +104,8 @@ public class RefitIndustryJobTests
 
         Assert.That(refused.Accepted, Is.False);
         Assert.That(refused.RejectionReason, Does.Contain("Shipyards build only ships"));
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var yardIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = yardIndustryAbilityDB.ProductionLines[lineId];
         Assert.That(IndustryTools.LineAccepts(line, component), Is.False);
         Assert.That(IndustryTools.LineAccepts(line, new ShipRefitDesign("Refit", 1)), Is.True);
         Assert.That(line.Jobs, Is.Empty);
@@ -111,8 +116,9 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(WarpTech);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
         var (from, to) = PickPair(yard, info, line);
         var ship = NewShip(yard, faction, from);
         var (remove, mount) = Diff(yard, ship, to);
@@ -126,7 +132,10 @@ public class RefitIndustryJobTests
         if (remove.Count > 0)
             ship.RemoveComponent(gone);
         else
-            yard.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(gone, 1);
+        {
+            if (!yard.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.RemoveCargoByUnit(gone, 1);
+        }
         new IndustryProcessor().ProcessEntity(yard, 0);
         var job = line.Jobs.Single();
         Assert.That(job.Status, Is.EqualTo(Pulsar4X.DataStructures.IndustryJobStatus.MissingResources));
@@ -146,9 +155,10 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(WarpTech);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var quarters = PassengerQuarters(info);
         Assert.That(quarters.CargoTypeID, Is.EqualTo("general-storage"), "a Passenger Quarters part is stored as general cargo");
         Assert.That(storage.TypeStores.ContainsKey(quarters.CargoTypeID), Is.True, "so the warehouse can hold it");
@@ -183,9 +193,10 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(WarpTech);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var quarters = PassengerQuarters(info);
         var ship = NewShip(yard, faction, info.ShipDesigns.Values.First(d => d.MassPerUnit <= line.MaxVolume));
         var part = new ComponentInstance(quarters);
@@ -224,9 +235,10 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(WarpTech);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
-        var colony = yard.GetDataBlob<CargoStorageDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var colony)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var holdDesign = what switch
         {
             "passengers" => PassengerQuarters(info),
@@ -240,7 +252,7 @@ public class RefitIndustryJobTests
         var ship = NewShip(yard, faction, info.ShipDesigns.Values.First(d => d.MassPerUnit <= line.MaxVolume));
         var hold = new ComponentInstance(holdDesign);
         ship.AddComponent(hold);
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var atbData = holdDesign.GetAttribute<CargoStorageAtb>();
         string typeId = atbData.StoreTypeID;
 
@@ -255,7 +267,8 @@ public class RefitIndustryJobTests
         long units = (long)(cargo.TypeStores[typeId].FreeVolume / load.VolumePerUnit);
         Assert.That(cargo.AddCargoByUnit(load, units), Is.GreaterThan(0), "the hold is loaded");
 
-        var other = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.First(c =>
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var other = shipComponentInstancesDB.AllComponents.Values.First(c =>
             c.ID != hold.ID && ShipRefitJob.IsShipPart(c.Design) && !c.Design.HasAttribute<CargoStorageAtb>()
             && !c.Design.HasAttribute<GameEngine.People.AdminSpaceAtb>());
         var fresh = new ComponentInstance(other.Design);
@@ -274,7 +287,7 @@ public class RefitIndustryJobTests
     {
         if (s.Load is SpeciesCargo people)
         {
-            var colonyInfo = s.Yard.GetDataBlob<ColonyInfoDB>();
+            if (!s.Yard.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             s.Game.Systems.First().TryGetGlobalEntityById(people.SpeciesId, out var species);
             long capacity = Pulsar4X.Colonies.MigrationPlanner.Capacity(s.Yard, species);
             Assert.That(capacity, Is.GreaterThan(units), "the colony can house this species");
@@ -290,7 +303,7 @@ public class RefitIndustryJobTests
 
     static long ColonyHolds(HoldScene s)
         => s.Load is SpeciesCargo people
-            ? s.Yard.GetDataBlob<ColonyInfoDB>().Population.GetValueOrDefault(people.SpeciesId)
+            ? (s.Yard.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.GetValueOrDefault(people.SpeciesId)
             : s.Colony.GetUnitsStored(s.Load, false);
 
     static void QueueSwap(HoldScene s)
@@ -433,9 +446,10 @@ public class RefitIndustryJobTests
     {
         var (game, faction) = Start(scenario);
         var (yard, lineId) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var line = yard.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId];
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var line = industryAbilityDB.ProductionLines[lineId];
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var quarters = AnyShipPart(info);
         var ship = NewShip(yard, faction, info.ShipDesigns.Values.First(d => d.MassPerUnit <= line.MaxVolume));
         // No industry head: with one seated the missing part is queued and built by itself (RefitPartsTests).
@@ -464,7 +478,8 @@ public class RefitIndustryJobTests
         RunDays(yard, 60, () => ShipRefitJob.JobsOf(yard).Any());
 
         Assert.That(ShipRefitJob.JobsOf(yard), Is.Empty, "it completed once the part was stored");
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Any(c => c.Design.UniqueID == quarters.UniqueID), Is.True);
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.AllComponents.Values.Any(c => c.Design.UniqueID == quarters.UniqueID), Is.True);
         Assert.That(storage.GetUnitsStored(arrived, false), Is.EqualTo(0));
     }
 
@@ -490,18 +505,21 @@ static ComponentDesign PassengerQuarters(FactionInfoDB info)
     {
         var (game, faction) = Start(scenario);
         var (yard, _) = FindYard(game, faction);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.ShipDesigns.Values.First(d => d.Components.Any(c => c.Item1.HasAttribute<GameEngine.People.AdminSpaceAtb>()));
         var ship = NewShip(yard, faction, design);
-        var seats = ship.GetDataBlob<GameEngine.People.AdminSpaceDB>().CommanderSeats;
+        if (!ship.TryGetDataBlob<GameEngine.People.AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(GameEngine.People.AdminSpaceDB));
+        var seats = adminSpaceDB.CommanderSeats;
         int before = seats.Count;
         Assert.That(before, Is.GreaterThan(0));
-        var bridge = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var bridge = componentInstancesDB.AllComponents.Values
             .First(c => c.Design.HasAttribute<GameEngine.People.AdminSpaceAtb>());
 
         Assert.DoesNotThrow(() => ship.RemoveComponent(bridge));
 
-        Assert.That(ship.GetDataBlob<GameEngine.People.AdminSpaceDB>().CommanderSeats, Has.Count.EqualTo(before - 1));
+        if (!ship.TryGetDataBlob<GameEngine.People.AdminSpaceDB>(out var shipAdminSpaceDB)) throw new KeyNotFoundException(nameof(GameEngine.People.AdminSpaceDB));
+        Assert.That(shipAdminSpaceDB.CommanderSeats, Has.Count.EqualTo(before - 1));
     }
 
     static (Game game, Entity faction) Start(string scenario)
@@ -525,7 +543,7 @@ static ComponentDesign PassengerQuarters(FactionInfoDB info)
             {
                 if (entity.FactionOwnerID != faction.Id || !entity.HasDataBlob<LocalConstructionDB>())
                     continue;
-                foreach (var (id, line) in entity.GetDataBlob<IndustryAbilityDB>().ProductionLines)
+                foreach (var (id, line) in (entity.TryGetDataBlob<IndustryAbilityDB>(out var entityIndustryAbilityDB) ? entityIndustryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines)
                 {
                     if (IndustryTools.IsShipyardLine(line))
                         return (entity, id);
@@ -563,19 +581,23 @@ static ComponentDesign PassengerQuarters(FactionInfoDB info)
 
     static Entity NewShip(Entity yard, Entity faction, ShipDesign design)
     {
-        var planet = yard.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!yard.TryGetDataBlob<ColonyInfoDB>(out var yardColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var planet = yardColonyInfoDB.PlanetEntity;
         var ship = ShipFactory.CreateShip(design, faction, planet, "Refit Subject");
         if (!ship.HasDataBlob<CargoStorageDB>())
             ship.SetDataBlob(new CargoStorageDB());
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        yard.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var yardCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        yardCargoStorageDB.TransferRangeDv_mps = 1e12;
         return ship;
     }
 
     /// <summary>Parts to take off the ship and fresh parts (put in the warehouse) to mount, to turn it into <paramref name="to"/>.</summary>
     static (List<ComponentInstance> remove, List<ComponentInstance> mount) Diff(Entity yard, Entity ship, ShipDesign to)
     {
-        var onShip = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var onShip = componentInstancesDB.AllComponents.Values.ToList();
         var remove = new List<ComponentInstance>();
         var mount = new List<ComponentInstance>();
         var wanted = new Dictionary<string, (ComponentDesign Design, int Count)>();
@@ -586,7 +608,7 @@ static ComponentDesign PassengerQuarters(FactionInfoDB info)
             int need = wanted.TryGetValue(group.Key, out var w) ? w.Count : 0;
             remove.AddRange(group.Skip(need));
         }
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, (design, count)) in wanted)
         {
             int have = onShip.Count(c => c.Design.UniqueID == id);
@@ -603,7 +625,7 @@ static ComponentDesign PassengerQuarters(FactionInfoDB info)
 
     static void StockResources(Entity yard, IndustryAbilityDB.ProductionLine line, FactionInfoDB info)
     {
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var job in line.Jobs.Where(j => j.Refit == null))
         {
             foreach (var (id, amount) in job.ResourcesCosts)

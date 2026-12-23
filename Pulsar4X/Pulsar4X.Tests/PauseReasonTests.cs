@@ -21,12 +21,12 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class PauseReasonTests
 {
-    Game _game;
-    Entity _faction;
-    StarSystem _system;
-    CommandTranslator _translator;
-    FactionEventLog _playerLog;
-    GameProjector _projector;
+    Game _game = null!;
+    Entity _faction = null!;
+    StarSystem _system = null!;
+    CommandTranslator _translator = null!;
+    FactionEventLog _playerLog = null!;
+    GameProjector _projector = null!;
 
     [SetUp]
     public void SetUp()
@@ -38,13 +38,14 @@ public class PauseReasonTests
         _game.Settings.EnableMultiThreading = false;
 
         _faction = FactionFactory.CreateBasicFaction(_game, "United Earth Corp", "UEC", 1000);
-        _playerLog = (FactionEventLog)_faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _playerLog = (FactionEventLog)factionInfoDB.EventLog;
         _translator = new CommandTranslator(_game);
         _projector = new GameProjector(_game);
 
         _system = new StarSystem();
         _system.Initialize(_game, "Sol");
-        _system.SetActivityState(SystemActivityState.Foreground);
+        _system.SetActivityStateInternal(SystemActivityState.Foreground);
         _system.IncrementExternalObserver(priority: true);
     }
 
@@ -124,7 +125,8 @@ public class PauseReasonTests
     public void Npc_faction_event_does_not_stop_the_clock_once_a_human_faction_is_set()
     {
         var npc = FactionFactory.CreateBasicFaction(_game, "Strata Survey", "SS", 100);
-        var npcLog = (FactionEventLog)npc.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!npc.TryGetDataBlob<FactionInfoDB>(out var npcFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var npcLog = (FactionEventLog)npcFactionInfoDB.EventLog;
         Assert.That(npcLog.HaltsOn(EventType.WarpExited), Is.True, "NPCs get the same default halts");
         _game.LocalHumanFactionId = _faction.Id;
         DateTime at = _game.TimePulse.GameGlobalDateTime;
@@ -236,13 +238,12 @@ public class PauseReasonTests
         public override string Details => "Probe";
         internal override Entity EntityCommanding => _entity;
         internal override bool IsValidCommand(Game game) => true;
-        internal override bool IsFinished() => _isFinished;
 
         internal override void Execute(DateTime atDateTime)
         {
             Runs++;
-            IsRunning = true;
-            _isFinished = true;
+            MarkRunning();
+            Succeed();
             Status = ActionStatus.Succeeded;
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Industry;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
@@ -191,7 +192,8 @@ public static class IndustrySeat
             ClearSeat(colony, atDateTime);
 
         seat.HeadId = person.Id;
-        person.GetDataBlob<CommanderDB>().AssignedTo = colony.Id;
+        if (!person.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.AssignedTo = colony.Id;
         ShipLogBook.NoteTookPost(colony, person, atDateTime, "the industry seat");
         return null;
     }

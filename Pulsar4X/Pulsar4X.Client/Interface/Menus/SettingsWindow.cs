@@ -47,12 +47,12 @@ namespace Pulsar4X.Client
         }
         internal static SettingsWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<SettingsWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<SettingsWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new SettingsWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new SettingsWindow());
         }
 
         internal override void Display()

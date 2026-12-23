@@ -68,11 +68,14 @@ public class NewtonianTransferTests
         _game = result!.Value.game;
         _faction = result.Value.faction;
         _starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
-        _earth = _starship.GetSOIParentEntity();
+        _earth = _starship.GetSOIParentEntity()!;
         _now = _starship.StarSysDateTime;
-        _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-        _fuelKg = _starship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _methalox = factionFactionInfoDB.Data.CargoGoods.GetAny("methalox")!;
+        if (!_starship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        _fuelKg = cargoStorageDB.GetMassStored(_methalox!, false);
         Assert.That(_fuelKg, Is.GreaterThan(0));
         Assert.That(_earth, Is.Not.Null);
     }
@@ -107,10 +110,13 @@ public class NewtonianTransferTests
     [Test]
     public void Hohmann_EveryPhase_WaitsWithinASynodicPeriodAndArrives()
     {
-        double shipR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
-        double targetR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM * 6;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double shipR = massVolumeDB.RadiusInM * 2;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double targetR = earthMassVolumeDB.RadiusInM * 6;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double sgp = GeneralMath.StandardGravitationalParameter(
-            _earth.GetDataBlob<MassVolumeDB>().MassDry + _design.MassPerUnit);
+            massVolumeDB2.MassDry + _design.MassPerUnit);
         double synodic = 2 * Math.PI / Math.Abs(
             Math.Sqrt(sgp / Math.Pow(shipR, 3)) - Math.Sqrt(sgp / Math.Pow(targetR, 3)));
 
@@ -146,7 +152,8 @@ public class NewtonianTransferTests
 
     (Entity ship, Entity buddy) PairOnSameRadius(double phaseDeg, OrbitSense sense)
     {
-        double radius = _earth.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM * 2;
         double phase = phaseDeg * Math.PI / 180.0;
         var ship = FuelledShip(CircularPosition(radius, 0), $"{sense}-ship-{phaseDeg}");
         var buddy = FuelledShip(CircularPosition(radius, phase), $"{sense}-buddy-{phaseDeg}");
@@ -161,8 +168,10 @@ public class NewtonianTransferTests
             SetInclination(buddy, radius, phase, 5 * Math.PI / 180);
         }
 
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.LessThan(0.01), sense.ToString());
-        Assert.That(buddy.GetDataBlob<OrbitDB>().Eccentricity, Is.LessThan(0.01), sense.ToString());
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.LessThan(0.01), sense.ToString());
+        if (!buddy.TryGetDataBlob<OrbitDB>(out var buddyOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(buddyOrbitDB.Eccentricity, Is.LessThan(0.01), sense.ToString());
         return (ship, buddy);
     }
 
@@ -185,14 +194,15 @@ public class NewtonianTransferTests
         var ship = ShipFactory.CreateShip(_design, _faction, position, _earth, name);
         double added = CargoTransferProcessor.AddRemoveCargoMass(ship, _methalox, _fuelKg);
         Assert.That(added, Is.EqualTo(_fuelKg).Within(1), name);
-        Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.GreaterThan(1000), name);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB.DeltaV, Is.GreaterThan(1000), name);
         return ship;
     }
 
 
     static void SetIonDrive(Entity ship, double plantKw)
     {
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
         thrust.ExhaustVelocity = 40000;
         thrust.FuelBurnRate = 0.004;
         thrust.ThrustInNewtons = 160;
@@ -208,8 +218,9 @@ public class NewtonianTransferTests
 
     static void SetLowThrust(Entity ship, double acceleration)
     {
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double mass = shipMassVolumeDB.MassTotal;
         Assert.That(mass, Is.GreaterThan(0));
         thrust.ThrustInNewtons = acceleration * mass;
         if (thrust.ExhaustVelocity > 0)
@@ -223,10 +234,12 @@ public class NewtonianTransferTests
 
     void FlipRetrograde(Entity ship)
     {
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var state = OrbitalMath.GetStateVectors(orbit.GetElements(), _now);
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double parentMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = massVolumeDB.MassDry;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = massVolumeDB2.MassDry;
         ship.SetDataBlob(OrbitDB.FromVector(
             _earth, myMass, parentMass,
             state.position, -((Vector3)state.velocity), _now));
@@ -234,8 +247,10 @@ public class NewtonianTransferTests
 
     void SetInclination(Entity ship, double radius, double angle, double inclination)
     {
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double parentMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = massVolumeDB.MassDry;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = massVolumeDB2.MassDry;
         double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
         double speed = Math.Sqrt(sgp / radius);
         var position = new Vector3(
@@ -258,8 +273,9 @@ public class NewtonianTransferTests
             var db = new NewtonSimpleMoveDB(parent!, burn.start, burn.end, burn.at);
             ship.SetDataBlob(db);
 
-            var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-            double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = massVolumeDB.MassTotal;
             // The processor charges the 3D Δv, plane change included.
             var start = OrbitalMath.GetStateVectors3D(burn.start, burn.at);
             var end = OrbitalMath.GetStateVectors3D(burn.end, burn.at);
@@ -275,7 +291,8 @@ public class NewtonianTransferTests
     /// <summary>Same threshold MatchOrbitAction uses for "alongside".</summary>
     static double ArrivalTolerance(Entity target)
     {
-        double radius = target.GetDataBlob<OrbitDB>().SemiMajorAxis;
+        if (!target.TryGetDataBlob<OrbitDB>(out var targetOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double radius = targetOrbitDB.SemiMajorAxis;
         double close = OrbitMath.LowOrbitRadius(target) * 3.0;
         if (!double.IsFinite(radius) || radius <= 0)
             return close;
@@ -283,12 +300,13 @@ public class NewtonianTransferTests
     }
 
     static Vector3 RelativeAt(Entity entity, DateTime at)
-        => OrbitMath.GetPosition(entity.GetDataBlob<OrbitDB>(), at);
+        => OrbitMath.GetPosition(entity.TryGetDataBlob<OrbitDB>(out var entityOrbitDB) ? entityOrbitDB : throw new KeyNotFoundException(nameof(OrbitDB)), at);
 
     [Test]
     public void CircularCoplanar_StaysOnHohmann()
     {
-        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthR = massVolumeDB.RadiusInM;
         var ship = FuelledShip(CircularPosition(earthR * 2, 0), "lambert-circ-ship");
         var buddy = FuelledShip(CircularPosition(earthR * 6, 0.7), "lambert-circ-buddy");
 
@@ -301,7 +319,8 @@ public class NewtonianTransferTests
     [Test]
     public void EccentricTarget_UsesLambertWindow()
     {
-        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthR = massVolumeDB.RadiusInM;
         var ship = FuelledShip(CircularPosition(earthR * 2, 0), "lambert-ecc-ship");
         var buddy = FuelledShip(CircularPosition(earthR * 6, 0), "lambert-ecc-buddy");
         PlaceEllipse(buddy, earthR * 6, 0.3, Math.PI / 2);
@@ -311,14 +330,16 @@ public class NewtonianTransferTests
         Assert.That(newt.HasWindow, Is.True, newt.Reason);
         Assert.That(newt.Reason, Does.Contain("depart "));
         Assert.That(newt.Reason, Does.Contain("arrive "));
-        Assert.That(newt.DepartSeconds, Is.EqualTo(Math.Max(0, (newt.Window.Value.Depart - _now).TotalSeconds)).Within(1.5));
-        Assert.That(buddy.GetDataBlob<OrbitDB>().Eccentricity, Is.EqualTo(0.3).Within(0.02));
+        Assert.That(newt.DepartSeconds, Is.EqualTo(Math.Max(0, (newt.Window!.Value.Depart - _now).TotalSeconds)).Within(1.5));
+        if (!buddy.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.EqualTo(0.3).Within(0.02));
     }
 
     [Test]
     public void PlanFromWindow_BurnMagnitudesMatchTheCell()
     {
-        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthR = massVolumeDB.RadiusInM;
         double shipR = earthR * 2;
         double targetR = earthR * 6;
         var ship = FuelledShip(CircularPosition(shipR, 0), "lambert-plan-ship");
@@ -339,7 +360,7 @@ public class NewtonianTransferTests
             planned += burn.OrbitrelativeDeltaV.Length();
         Assert.That(planned, Is.EqualTo(grid.Best.TotalDeltaV).Within(grid.Best.TotalDeltaV * 0.01));
 
-        var queue = ship.GetDataBlob<ActionQueueDB>();
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         foreach (EntityAction action in actions)
             queue.Enqueue(action);
         Assert.That(queue.ActionList.OfType<NewtonThrustAction>().Count(), Is.GreaterThanOrEqualTo(2));
@@ -349,7 +370,8 @@ public class NewtonianTransferTests
     [Test]
     public void LowTwr_PreviewQuotesEdelbaum_AndFliesTheSpiral()
     {
-        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthR = massVolumeDB.RadiusInM;
         var ship = FuelledShip(CircularPosition(earthR * 2, 0), "lowtwr-ship");
         var buddy = FuelledShip(CircularPosition(earthR * 6, 0.7), "lowtwr-buddy");
 
@@ -369,10 +391,13 @@ public class NewtonianTransferTests
         Assert.That(low.DepartSeconds, Is.GreaterThanOrEqualTo(0));
 
         double mu = OrbitMath.SGP(_earth, ship);
-        double r1 = ship.GetDataBlob<OrbitDB>().SemiMajorAxis;
-        double r2 = buddy.GetDataBlob<OrbitDB>().SemiMajorAxis;
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double r1 = shipOrbitDB.SemiMajorAxis;
+        if (!buddy.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double r2 = orbitDB.SemiMajorAxis;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double mass = massVolumeDB2.MassTotal;
         double expectedDv = Edelbaum.DeltaV(mu, r1, r2);
         double expectedT = Edelbaum.TransferSeconds(expectedDv, mass, thrust.ThrustInNewtons, thrust.ExhaustVelocity, thrust.FuelBurnRate);
         Assert.That(low.DeltaV, Is.EqualTo(expectedDv).Within(1));
@@ -398,7 +423,8 @@ public class NewtonianTransferTests
     [Test]
     public void IonDriveShip_IsLowTwr_AndPreviewQuotesEdelbaum()
     {
-        double earthR = _earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthR = massVolumeDB.RadiusInM;
         var ship = FuelledShip(CircularPosition(earthR * 2, 0), "ion-ship");
         var buddy = FuelledShip(CircularPosition(earthR * 6, 0.7), "ion-buddy");
         SetIonDrive(ship, plantKw: 10000);
@@ -414,7 +440,9 @@ public class NewtonianTransferTests
         Assert.That(low.Feasible, Is.True, low.Reason);
         Assert.That(low.Reason, Does.Contain("Low-thrust spiral"));
         double mu = OrbitMath.SGP(_earth, ship);
-        double expected = Edelbaum.DeltaV(mu, ship.GetDataBlob<OrbitDB>().SemiMajorAxis, buddy.GetDataBlob<OrbitDB>().SemiMajorAxis);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!buddy.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double expected = Edelbaum.DeltaV(mu, orbitDB.SemiMajorAxis, orbitDB2.SemiMajorAxis);
         Assert.That(low.DeltaV, Is.EqualTo(expected).Within(1));
 
         Assert.That(MovePlanner.TryBuildMoveActions(ship, buddy, out var actions, out string why, _now), Is.True, why);
@@ -435,8 +463,10 @@ public class NewtonianTransferTests
 
     void PlaceEllipse(Entity body, double sma, double eccentricity, double trueAnomaly)
     {
-        double myMass = body.GetDataBlob<MassVolumeDB>().MassDry;
-        double parentMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = bodyMassVolumeDB.MassDry;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = massVolumeDB.MassDry;
         double mu = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
         double p = sma * (1 - eccentricity * eccentricity);
         double radius = p / (1 + eccentricity * Math.Cos(trueAnomaly));

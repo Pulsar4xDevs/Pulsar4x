@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -52,7 +53,7 @@ public class DoomAsteroidBeltSightingTests
         _game.Damage.ResetEngines();
         _player = created.faction;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
-        _luna = _game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
+        _luna = _game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
         _miner = FactionAi.ShipDesigns.DesignFor(_game, _luna, AiShipRole.BeltMiner)!;
         Assert.That(_miner.Components.Any(c => c.design.UniqueID == "default-design-passive-sensor-s50"), Is.True);
     }
@@ -77,15 +78,18 @@ public class DoomAsteroidBeltSightingTests
     Entity Rock(double years)
     {
         var rock = SolStartRock(_sol, Earth, years);
-        SensorProfileTools.UpdateReflectionProfile(rock.GetDataBlob<SensorProfileDB>(), SensorProfileTools.Illuminators(_sol), Now);
+        if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        SensorProfileTools.UpdateReflectionProfile(sensorProfileDB, SensorProfileTools.Illuminators(_sol), Now);
         return rock;
     }
 
     /// <summary>A ship of <paramref name="design"/> for <paramref name="owner"/>, <paramref name="offsetM"/> sunward of the rock.</summary>
     Entity ShipNear(Entity rock, Entity owner, double offsetM, string name, ShipDesign? design = null)
     {
-        var rockPos = rock.GetDataBlob<PositionDB>().AbsolutePosition;
-        var sunPos = Sun.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var rockPos = positionDB.AbsolutePosition;
+        if (!Sun.TryGetDataBlob<PositionDB>(out var sunPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var sunPos = sunPositionDB.AbsolutePosition;
         var at = rockPos - sunPos + Vector3.Normalise(sunPos - rockPos) * offsetM;
         return ShipFactory.CreateShip(design ?? _miner, owner, at, Sun, name);
     }
@@ -94,18 +98,18 @@ public class DoomAsteroidBeltSightingTests
         => _player.HasDataBlob<FactionCommsDB>() ? FactionComms.Of(_player).Messages.Count(m => m.DedupeKey == $"asteroid-alert:{rock.Id}") : 0;
 
     int PublicEvents(Entity rock)
-        => _player.GetDataBlob<FactionInfoDB>().EventLog.GetEvents()
+        => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).EventLog.GetEvents()
             .Count(e => e.EventType == EventType.DoomAsteroidDetected && e.EntityId == rock.Id);
 
     [Test]
     public void TheSightingWindow_OpensOnTheSecondToLastBeltPass()
     {
         var rock = Rock(50);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var opens = DoomAsteroidComms.PublicSightingFrom(doom);
         Assert.That((doom.PredictedImpactDate - opens).TotalDays / 365.25, Is.EqualTo(DoomAsteroidComms.PublicSightingYears).Within(1e-6));
         // The rock's orbit takes it to aphelion (in the belt) about 4.4 years before the impact: the window is open then.
-        var orbit = rock.GetDataBlob<OrbitDB>();
+        if (!rock.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double period = orbit.OrbitalPeriod.TotalDays / 365.25;
         Assert.That(period, Is.EqualTo(2.86).Within(0.1));
         Assert.That(1.5 * period, Is.LessThan(DoomAsteroidComms.PublicSightingYears).And.GreaterThan(DoomAsteroidComms.LateDiscoveryYears),
@@ -118,7 +122,7 @@ public class DoomAsteroidBeltSightingTests
     public void AnNpcBeltMinersS50_SeesTheRock_OnItsConfirmingPass_AndMakesItPublic_Once()
     {
         var rock = Rock(4.5);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(Now, Is.GreaterThanOrEqualTo(DoomAsteroidComms.PublicSightingFrom(doom)));
 
         // Far off (a third of an AU) the S50 does not see it: nothing happens.
@@ -164,7 +168,7 @@ public class DoomAsteroidBeltSightingTests
     {
         // 7.25 years out the rock is at its third-to-last aphelion, in the belt, but its course is not called yet.
         var rock = Rock(7.25);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(Now, Is.LessThan(DoomAsteroidComms.PublicSightingFrom(doom)));
         var near = ShipNear(rock, _luna, 1e9, "Early Bird");
         Assert.That(DoomAsteroidComms.SightedBy(near, rock, Now), Is.True, "the sensor does see it");
@@ -179,12 +183,13 @@ public class DoomAsteroidBeltSightingTests
     public void AShipWithoutAMiner_DoesNotCount_AsABeltMiner()
     {
         var rock = Rock(4.5);
-        var info = _luna.GetDataBlob<FactionInfoDB>();
+        if (!_luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var sensorOnly = new ShipDesign(info, "Sensor Picket",
             _miner.Components.Where(c => !c.design.HasAttribute<Pulsar4X.Industry.AsteroidMinerAtb>()).ToList(), _miner.Armor);
         var picket = ShipNear(rock, _luna, 1e9, "Picket", sensorOnly);
         Assert.That(DoomAsteroidComms.SightedBy(picket, rock, Now), Is.False, "a prospector is a passive sensor and a miner");
-        Assert.That(DoomAsteroidComms.CheckBeltSighting(rock, rock.GetDataBlob<DoomsdayAsteroidDB>(), Now), Is.Null);
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(DoomAsteroidComms.CheckBeltSighting(rock, doomsdayAsteroidDB, Now), Is.Null);
         picket.Destroy();
         rock.Destroy();
     }
@@ -193,7 +198,7 @@ public class DoomAsteroidBeltSightingTests
     public void NoMinerSeesIt_TheFourYearFallback_StillMakesItPublic()
     {
         var rock = Rock(50);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         doom.LateDiscoveryDate = DoomAsteroidComms.LateDiscoveryDate(Now, doom.PredictedImpactDate);
         Assert.That(doom.LateDiscoveryDate, Is.EqualTo(doom.PredictedImpactDate.AddDays(-365.25 * DoomAsteroidComms.LateDiscoveryYears)));
         // A miner too far off to see it, on the confirming pass: no sighting.

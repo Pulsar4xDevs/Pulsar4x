@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
@@ -24,7 +25,7 @@ public class CargoStorageAtb : IComponentDesignAttribute
         }
         else
         {
-            var db = parentEntity.GetDataBlob<CargoStorageDB>();
+            if (!parentEntity.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             if (db.TypeStores.ContainsKey(StoreTypeID))
             {
                 db.TypeStores[StoreTypeID].MaxVolume += MaxVolume;

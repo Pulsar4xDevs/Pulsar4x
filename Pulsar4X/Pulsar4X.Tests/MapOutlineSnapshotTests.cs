@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -59,7 +60,8 @@ public class MapOutlineSnapshotTests
             var view = snap?.GetView<ShipView>();
             if (view == null)
                 continue;
-            var design = entity.GetDataBlob<ShipInfoDB>().Design;
+            if (!entity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             Assert.That(view.ExternalParts, Is.Not.Null, $"{view.DesignName} has a layout, so a parts list");
             var again = second.Entities.Single(e => e.Id == entity.Id).GetView<ShipView>()!;
             Assert.That(ReferenceEquals(view.ExternalParts, again.ExternalParts), Is.True, "the parts array is shared across projections");

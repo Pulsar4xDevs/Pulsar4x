@@ -127,8 +127,9 @@ namespace Pulsar4X.Factions.Ai
                 ctx.Note("wait", "no colony while the money or the food is short");
                 return;
             }
-            var home = ctx.Situation.Colonies.FirstOrDefault()?.Colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            var owned = new HashSet<int>(ctx.Situation.Colonies.Select(c => c.Colony.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id ?? -1));
+            var homeColony = ctx.Situation.Colonies.FirstOrDefault()?.Colony;
+            var home = homeColony != null && homeColony.TryGetDataBlob<ColonyInfoDB>(out var homeInfo) ? homeInfo.PlanetEntity : null;
+            var owned = new HashSet<int>(ctx.Situation.Colonies.Select(c => (c.Colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id ?? -1));
             var known = new HashSet<string>(ctx.Info.KnownSystems, StringComparer.Ordinal);
             var body = ctx.Game.Systems
                 .Where(s => known.Contains(s.ID))
@@ -172,7 +173,7 @@ namespace Pulsar4X.Factions.Ai
                     .OrderBy(c => AiGeography.Distance(c, threat))
                     .ThenBy(c => c.Id)
                     .FirstOrDefault();
-                if (colony == null || colony.GetDataBlob<ColonyInfoDB>().PlanetEntity is not { } body)
+                if (colony == null || (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is not { } body)
                     continue;
                 var guard = ctx.Situation.Ships
                     .Where(s => s.Manager?.ManagerID == systemId && AiGeography.HasWeapons(s) && AiGeography.Captained(s) && FactionAiTools.IsIdle(s))
@@ -204,7 +205,7 @@ namespace Pulsar4X.Factions.Ai
                 if (ship.Manager is not StarSystem system || ctx.CommandsLeft <= 0)
                     continue;
                 var targets = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-                    .Where(c => c.FactionOwnerID != ctx.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity is { IsValid: true })
+                    .Where(c => c.FactionOwnerID != ctx.Faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is { IsValid: true })
                     .OrderByDescending(ColonyNeeds.People)
                     .ThenBy(c => c.Id)
                     .Take(3)
@@ -215,7 +216,8 @@ namespace Pulsar4X.Factions.Ai
                     continue;
                 }
                 var target = targets[ctx.Random.Next(targets.Count)];
-                var body = target.GetDataBlob<ColonyInfoDB>().PlanetEntity!;
+                if (!target.TryGetDataBlob<ColonyInfoDB>(out var targetColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                var body = targetColonyInfoDB.PlanetEntity!;
                 ctx.Issue(ship, new MoveToBodyCommand(ship.Id, body.Id), $"raid near {target.GetDefaultName()}", key: "raid:" + ship.Id + ":" + body.Id + ":" + ctx.Db.Passes);
             }
         }

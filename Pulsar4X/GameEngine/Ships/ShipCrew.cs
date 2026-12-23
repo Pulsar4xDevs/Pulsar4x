@@ -86,11 +86,11 @@ namespace Pulsar4X.Ships
             => components?.Sum(c => SlotsPer(c.design) * c.count) ?? 0;
 
         /// <summary>True when a part list has a bridge: it needs a captain. No bridge means automated.</summary>
-        public static bool NeedsCaptain(IEnumerable<(ComponentDesign design, int count)> components)
+        public static bool NeedsCaptain(IEnumerable<(ComponentDesign design, int count)>? components)
             => components?.Any(c => c.design != null && c.count > 0 && IsBridge(c.design)) ?? false;
 
         /// <summary>Σ part crew × count, whatever the design: what the parts would need if a crew ran them.</summary>
-        public static int PartCrew(IEnumerable<(ComponentDesign design, int count)> components)
+        public static int PartCrew(IEnumerable<(ComponentDesign design, int count)>? components)
             => components?.Sum(c => (c.design?.CrewReq ?? 0) * c.count) ?? 0;
 
         /// <summary>Crew the design needs (ShipDesign.CrewReq): the part crew, or 0 for an automated design with no bridge. Excludes the captain.</summary>
@@ -223,7 +223,7 @@ namespace Pulsar4X.Ships
         public static bool Automated(Entity ship)
             => ship != null && ship.HasDataBlob<ShipInfoDB>() && !ship.HasDataBlob<FleetDB>()
                && ship.HasDataBlob<ComponentInstancesDB>() && SplitOf(ship).Automated
-               && ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count > 0;
+               && (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Count > 0;
 
         /// <summary>True when the ship carries crew (every ship made by ShipFactory).</summary>
         public static bool Tracked(Entity ship) => ship.HasDataBlob<ShipCrewDB>();
@@ -536,7 +536,7 @@ namespace Pulsar4X.Ships
         /// house; the captain is not crew and boards only an officer slot), or by <paramref name="count"/> when ≥ 0. Returns how many boarded.</summary>
         public static int TopUp(Entity ship, Entity colony, int count = -1)
         {
-            var db = ship.GetDataBlob<ShipCrewDB>();
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
             int room = Math.Max(0, SplitOf(ship).Capacity - CrewAboard(ship));
             int want = count < 0 ? room : Math.Min(room, count);
             int got = Draw(colony, want);
@@ -547,7 +547,7 @@ namespace Pulsar4X.Ships
         /// <summary>Sends crew down to the colony's pool: everyone but the captain when <paramref name="count"/> is negative. Returns how many left.</summary>
         public static int ToPool(Entity ship, Entity colony, int count = -1)
         {
-            var db = ship.GetDataBlob<ShipCrewDB>();
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
             int crew = Math.Max(0, db.Aboard - CaptainAboard(db));
             int leave = count < 0 ? crew : Math.Min(crew, count);
             db.Aboard -= leave;

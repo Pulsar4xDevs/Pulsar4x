@@ -155,7 +155,7 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
     public void AddComponent(ComponentInstance componentInstance)
     {
         componentInstance.ParentEntity = this;
-        var instancesDB = GetDataBlob<ComponentInstancesDB>();
+        if (!TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         instancesDB.AddComponentInstance(componentInstance);
 
         foreach (var atbkvp in componentInstance.Design.AttributesByType)
@@ -193,7 +193,7 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
     public void RemoveComponent(ComponentInstance instance)
     {
         instance.ParentEntity = this;
-        var instancesDB = GetDataBlob<ComponentInstancesDB>();
+        if (!TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
         foreach (var atbkvp in instance.Design.AttributesByType)
         {
@@ -229,7 +229,10 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
         {
             var v = $"({Id})";
             if (HasDataBlob<NameDB>())
-                v += " " + GetDataBlob<NameDB>().OwnersName;
+            {
+                if (!TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                v += " " + nameDB.OwnersName;
+            }
             return v;
         }
     }

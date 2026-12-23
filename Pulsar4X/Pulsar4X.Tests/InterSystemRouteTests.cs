@@ -34,11 +34,13 @@ public class InterSystemRouteTests
 
         var traded = scene.Trade();
         Assert.That(traded.Accepted, Is.True, traded.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal!.SourceEntityId, Is.EqualTo(scene.FarSell.Id));
         Assert.That(goal.DestEntityId, Is.EqualTo(scene.FarBuy.Id));
 
-        var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queued = actionQueueDB.ActionList;
         Assert.That(queued, Is.Not.Empty);
         Assert.That(queued[0], Is.InstanceOf<WarpMoveAction>());
         Assert.That(((WarpMoveAction)queued[0]).TargetEntityGuid, Is.EqualTo(scene.GateHere.Id));
@@ -53,7 +55,8 @@ public class InterSystemRouteTests
 
         var traded = scene.Trade();
         Assert.That(traded.Accepted, Is.True, traded.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = shipGoalsDB.ActiveGoal;
         Assert.That(goal!.SourceEntityId, Is.EqualTo(scene.FarSell.Id));
         Assert.That(goal.DestEntityId, Is.EqualTo(scene.FarBuy.Id));
         Assert.That(goal.SourceEntityId, Is.Not.EqualTo(scene.HiddenSell.Id));
@@ -67,7 +70,8 @@ public class InterSystemRouteTests
 
         var traded = scene.Trade();
         Assert.That(traded.Accepted, Is.True, traded.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal!.SourceEntityId, Is.EqualTo(scene.LocalSell.Id));
         Assert.That(goal.DestEntityId, Is.EqualTo(scene.LocalBuy.Id));
         Assert.That(goal.SourceEntityId, Is.Not.EqualTo(scene.UnlinkedSell.Id));
@@ -81,11 +85,13 @@ public class InterSystemRouteTests
         var result = new CommandTranslator(scene.Game).Translate(scene.Faction, scene.Ship, new FreighterCommand(scene.Ship.Id));
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal!.Type, Is.EqualTo(GoalType.Freighter));
         Assert.That(goal.SourceEntityId, Is.EqualTo(scene.FarColony.Id));
 
-        var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queued = shipActionQueueDB.ActionList;
         Assert.That(queued[0], Is.InstanceOf<WarpMoveAction>());
         Assert.That(((WarpMoveAction)queued[0]).TargetEntityGuid, Is.EqualTo(scene.GateHere.Id));
     }
@@ -132,22 +138,26 @@ public class InterSystemRouteTests
 
         var moveDB = new WarpMovingDB(ship, gate, Vector3.Zero, default);
         ship.SetDataBlob(moveDB);
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(pos.Root);
         moveDB.HasStarted = true;
         moveDB.LastProcessDateTime = epoch;
         moveDB._position = (Vector2)pos.AbsolutePosition;
-        moveDB.ExitPointAbsolute = gate.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!gate.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        moveDB.ExitPointAbsolute = positionDB.AbsolutePosition;
         moveDB.ExitPointrelative = Vector3.Zero;
         moveDB.PredictedExitTime = epoch + TimeSpan.FromMinutes(5);
         var delta = moveDB.ExitPointAbsolute - (Vector3)moveDB._position;
         moveDB.CurrentNonNewtonionVectorMS = Vector3.Normalise(delta) * (delta.Length() / TimeSpan.FromMinutes(5).TotalSeconds);
 
-        Assert.That(gate.GetDataBlob<PositionDB>().MoveType, Is.EqualTo(PositionDB.MoveTypes.None));
+        if (!gate.TryGetDataBlob<PositionDB>(out var gatePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(gatePositionDB.MoveType, Is.EqualTo(PositionDB.MoveTypes.None));
         Assert.DoesNotThrow(() => WarpMoveProcessor.WarpMove(ship, moveDB, moveDB.PredictedExitTime));
         Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
-        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.EqualTo(gate));
-        Assert.That(ship.GetDataBlob<PositionDB>().MoveType, Is.EqualTo(PositionDB.MoveTypes.None));
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(shipPositionDB.Parent, Is.EqualTo(gate));
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB2.MoveType, Is.EqualTo(PositionDB.MoveTypes.None));
     }
 
     sealed class TestEnergyType : ICargoable
@@ -187,8 +197,9 @@ public class InterSystemRouteTests
             modLoader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
             var game = new Game(new NewGameSettings { MaxSystems = 4, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Data.Unlock("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             var here = SystemWithStar(game, "Here");
             var there = SystemWithStar(game, "There");
@@ -221,7 +232,8 @@ public class InterSystemRouteTests
             BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.System); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(here.System, faction.Id, captain);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = officer.Id;
             captain.AssignedTo = ship.Id;
 
             var scene = new Scene
@@ -306,8 +318,9 @@ public class InterSystemRouteTests
             });
             if (stock > 0)
             {
-                var good = owner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
-                Assert.That(cargo.AddCargoByUnit(good, stock), Is.EqualTo(stock));
+                if (!owner.TryGetDataBlob<FactionInfoDB>(out var ownerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var good = ownerFactionInfoDB.Data.CargoGoods.GetAny("iron");
+                Assert.That(cargo.AddCargoByUnit(good!, stock), Is.EqualTo(stock));
             }
             Assert.That(MarketBook.SetListing(market, new MarketListing
             {

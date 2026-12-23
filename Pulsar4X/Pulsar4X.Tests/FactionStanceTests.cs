@@ -150,7 +150,8 @@ public class FactionStanceTests : ApiTestBase
         Assert.That(rows.Select(r => r.FactionId), Does.Not.Contain(Game.NeutralFactionId));
 
         var row = rows.Single(r => r.FactionId == otherId);
-        var expectedName = _game.Factions[otherId].GetDataBlob<NameDB>().GetName(session.FactionId);
+        if (!_game.Factions[otherId].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        var expectedName = nameDB.GetName(session.FactionId);
         Assert.That(row.Name, Is.EqualTo(expectedName));
         Assert.That(row.Stance, Is.EqualTo(FactionStance.Hostile));
         Assert.That(row.TheirStance, Is.EqualTo(FactionStance.Hostile));
@@ -349,7 +350,7 @@ public class FactionStanceTests : ApiTestBase
         => _game.Factions.Keys.First(id => id != viewerId && id != _game.GameMasterFaction.Id);
 
     FactionInfoDB Info(int factionId)
-        => _game.Factions[factionId].GetDataBlob<FactionInfoDB>();
+        => _game.Factions[factionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     FactionInfoDB OtherInfo(int factionId) => Info(factionId);
 

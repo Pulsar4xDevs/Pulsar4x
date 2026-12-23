@@ -124,7 +124,7 @@ public static class NavalAcademyCourse
         var refusal = CrewRefusal(colony, row, count, speciesId);
         if (refusal != null)
             return refusal;
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
 
         int species;
         if (speciesId >= 0)
@@ -361,7 +361,7 @@ public static class NavalAcademyCourse
         {
             foreach (var colony in system.GetAllEntitiesWithDataBlob<NavalAcademyDB>())
             {
-                var db = colony.GetDataBlob<NavalAcademyDB>();
+                if (!colony.TryGetDataBlob<NavalAcademyDB>(out var db)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
                 for (int i = 0; i < db.Academies.Count; i++)
                 {
                     var row = db.Academies[i];
@@ -390,7 +390,8 @@ public static class NavalAcademyCourse
         {
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             {
-                if (ship.GetDataBlob<ShipInfoDB>().CommanderID == officer.Id)
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                if (shipInfoDB.CommanderID == officer.Id)
                     return true;
             }
         }
@@ -569,14 +570,14 @@ public static class NavalAcademyCourse
     {
         if (colony.Manager == null)
             return;
-        colony.Manager.Game.Messages.Publish(Message.Create(
+        _ = colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             colony.Id,
             colony.Manager.ManagerID,
             colony.FactionOwnerID));
         if (!personnel)
             return;
-        colony.Manager.Game.Messages.Publish(Message.Create(
+        _ = colony.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.PersonnelChanged,
             colony.Id,
             colony.Manager.ManagerID,

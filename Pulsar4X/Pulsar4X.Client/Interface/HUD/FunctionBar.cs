@@ -48,9 +48,9 @@ namespace Pulsar4X.Client
 
         internal static FunctionBar GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<FunctionBar>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<FunctionBar>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new FunctionBar());
+            return _uiState.WindowManager.AddUniqueWindow(new FunctionBar());
         }
 
         internal override void Display()

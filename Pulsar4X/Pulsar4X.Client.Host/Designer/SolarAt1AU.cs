@@ -113,7 +113,7 @@ namespace Pulsar4X.Client
             if (!designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(EnergySolarGenerationAtb) && p.IsEnabled))
                 return null;
             designer.SetAttributes();
-            return designer.TryGetAttribute(out panel) ? panel : null;
+            return designer.TryGetAttribute<EnergySolarGenerationAtb>(out panel) ? panel : null;
         }
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -61,8 +62,9 @@ public class MoveToEllieNewtonianTests
         _faction = result.Value.faction;
         _ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _ellie = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<DoomsdayAsteroidDB>()).Single();
-        Assert.That(_ship.GetSOIParentEntity().GetDefaultName(), Is.EqualTo("Earth"));
-        Assert.That(_ellie.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(0.3), "Ellie's orbit is eccentric");
+        Assert.That(_ship.GetSOIParentEntity()!.GetDefaultName(), Is.EqualTo("Earth"));
+        if (!_ellie.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.GreaterThan(0.3), "Ellie's orbit is eccentric");
     }
 
     /// <summary>
@@ -73,7 +75,8 @@ public class MoveToEllieNewtonianTests
     public void EarthToEllie_PlansATransferWithADeltaV_ThroughThe180DegreeWindows()
     {
         var from = new DateTime(2051, 2, 1);
-        double have = _ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double have = newtonThrustAbilityDB.DeltaV;
         for (int i = 0; i < 60; i++)
         {
             var now = from.AddHours(i * 31.37);
@@ -102,10 +105,11 @@ public class MoveToEllieNewtonianTests
     {
         int shipId = _ship.Id;
         int ellieId = _ellie.Id;
-        string managerId = _ship.Manager.ManagerID;
+        string managerId = _ship.Manager!.ManagerID;
         var plan = MovePlanner.Evaluate(_ship, _ellie, _ship.StarSysDateTime).Single(o => o.Mode == MoveMode.NewtonianTransfer);
         Assert.That(plan.Feasible, Is.True, plan.Reason);
-        double before = _ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var shipNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double before = shipNewtonThrustAbilityDB.DeltaV;
         DateTime arrive = _ship.StarSysDateTime.AddSeconds(plan.EtaSeconds);
 
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = ellieId };
@@ -138,12 +142,14 @@ public class MoveToEllieNewtonianTests
         Assert.That(leftEarth, Is.True, Describe(ship, last));
         Assert.That(ship.GetSOIParentEntity()?.Id, Is.EqualTo(ellieId), Describe(ship, last));
         Assert.That(ship.TryGetDataBlob<OrbitDB>(out var orbit), Is.True, Describe(ship, last));
-        Assert.That(orbit.Eccentricity, Is.LessThan(1), "bound to Ellie. " + Describe(ship, last));
-        Assert.That(orbit.Periapsis, Is.GreaterThan(_ellie.GetDataBlob<MassVolumeDB>().RadiusInM), "above her surface. " + Describe(ship, last));
+        Assert.That(orbit!.Eccentricity, Is.LessThan(1), "bound to Ellie. " + Describe(ship, last));
+        if (!_ellie.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(orbit.Periapsis, Is.GreaterThan(massVolumeDB.RadiusInM), "above her surface. " + Describe(ship, last));
         Assert.That(orbit.Apoapsis, Is.LessThan(_ellie.GetSOI_m()), "inside her sphere. " + Describe(ship, last));
         Assert.That(_game.TimePulse.GameGlobalDateTime, Is.LessThan(arrive.AddDays(30)), Describe(ship, last));
 
-        double spent = before - ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double spent = before - newtonThrustAbilityDB.DeltaV;
         Assert.That(spent, Is.EqualTo(plan.DeltaV + (last?.CorrectionDeltaV ?? 0)).Within(plan.DeltaV * 0.1),
             $"planned {plan.DeltaV:F0} m/s, correction {last?.CorrectionDeltaV ?? 0:F0} m/s. {Describe(ship, last)}");
     }

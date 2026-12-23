@@ -70,7 +70,7 @@ public class PlanetImpactRun
         long vapour = sim.Grid.Leaves.Sum(b => Enumerable.Range(0, Block.S).Sum(s => b.Tag[Block.Vaporised * Block.S + s]));
         long escapedVapour = Enumerable.Range(0, Block.S).Sum(s => sim.EscapedTag[Block.Vaporised * Block.S + s]);
         long escapedMelt = Enumerable.Range(0, Block.S).Sum(s => sim.EscapedTag[Block.Melted * Block.S + s]);
-        double unitKg = BlockGrid.MassUnitKg, unitJ = BlockGrid.EnergyUnitJ;
+        double unitKg = BlockGrid.MassUnitKg;
         var lines = new List<string>
         {
             $"end: {why}",

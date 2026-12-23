@@ -323,6 +323,12 @@ public class AgentProcessor : IInstanceProcessor
                     else
                     {
                         bool boundary = actions.Any(a => a.Status == ActionStatus.Succeeded);
+                        // A Pause box on a line that ended before the ActionQueueProcessor saw it fires here.
+                        foreach (var done in actions)
+                        {
+                            if (done.Status == ActionStatus.Succeeded && done.PauseOnAction)
+                                ActionQueueProcessor.HaltOnOneShot(done, atDateTime, null);
+                        }
                         queue.ActionList.RemoveAll(a =>
                             a.ParentGoalId == goal.Id && a.Status == ActionStatus.Succeeded);
 
@@ -361,7 +367,7 @@ public class AgentProcessor : IInstanceProcessor
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                             if (ticked != null)
                             {
-                                var last = queue.ActionsFor(goal).LastOrDefault(a => !a.IsFinished());
+                                var last = queue.ActionsFor(goal).LastOrDefault(a => !a.PollFinished());
                                 if (last != null)
                                     last.PauseOnAction = true;
                                 else
@@ -407,7 +413,7 @@ public class AgentProcessor : IInstanceProcessor
                                     .SelectMany(a =>
                                     {
                                         try { return a.GetTypes(); }
-                                        catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
+                                        catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null).Select(t => t!); }
                                     })
                                     .Where(t => t is { IsClass: true, IsAbstract: false })
                                     .Where(t => typeof(IGoalPlanner).IsAssignableFrom(t))
@@ -736,7 +742,7 @@ public class AgentProcessor : IInstanceProcessor
                 _agentFollowUp?.Remove(unit.Id);
                 ProcessEntityStatic(unit, atDateTime);
                 passes++;
-                game.Messages.Publish(
+                _ = game.Messages.Publish(
                     Message.Create(
                         MessageTypes.OrdersChanged,
                         unit.Id,

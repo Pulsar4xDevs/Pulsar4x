@@ -1,6 +1,7 @@
 using System;
 using Pulsar4X.Api;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -83,7 +84,7 @@ public class GeoSurveyLevelTests
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "SurveyTier", "ST", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(GeoSurveyLevels.FactionSurveyTierCap(info), Is.EqualTo(1));
         GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
         Assert.That(info.Data.Techs.ContainsKey(GeoSurveyLevels.CrustSurveyTechId), Is.True);
@@ -142,13 +143,13 @@ public class GeoSurveyLevelTests
     {
         var (game, sys, faction, info, body, ship) = TinySurvey(giveCrustSurvey: false, speed: 10_000);
         int mask = info.FactionMask;
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         minerals.Minerals[1] = Deposit(100_000, 0.9);
         minerals.Minerals[2] = Deposit(100_000, 0.2);
 
         new GeoSurveyProcessor(ship, body).ProcessEntity(ship, sys.StarSysDateTime);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLevel(faction.Id, 1), Is.True);
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.False);
         Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Partial));
@@ -160,13 +161,13 @@ public class GeoSurveyLevelTests
     {
         var (game, sys, faction, info, body, ship) = TinySurvey(giveCrustSurvey: true, speed: 10_000);
         int mask = info.FactionMask;
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         minerals.Minerals[1] = Deposit(100_000, 0.9);
         minerals.Minerals[2] = Deposit(1_000, 0.95);
 
         new GeoSurveyProcessor(ship, body).ProcessEntity(ship, sys.StarSysDateTime);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.True);
         Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full), "L2 crust is exact");
         Assert.That(minerals.Minerals[2].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
@@ -181,17 +182,19 @@ public class GeoSurveyLevelTests
         var order = CreateColonyOrder.CreateCommand(faction, species, body);
         Assert.That(order.IsValidCommand(game), Is.False, "founding needs L1 on a surveyed-record body");
 
-        GeoSurveyLevels.MarkComplete(body.GetDataBlob<GeoSurveyableDB>(), faction.Id, GeoSurveyLevels.ReconLevel);
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        GeoSurveyLevels.MarkComplete(geoSurveyableDB, faction.Id, GeoSurveyLevels.ReconLevel);
         Assert.That(order.IsValidCommand(game), Is.True);
 
         int mask = info.FactionMask;
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         minerals.Minerals[1] = Deposit(1_000, 0.1);
         var colony = ColonyFactory.CreateColony(faction, species, body, 100);
         Assert.That(colony, Is.Not.Null);
         Assert.That(minerals.Minerals[1].Amount.GetAccess(mask), Is.EqualTo(AccessLevel.Full));
         Assert.That(minerals.Minerals[1].Amount.For(mask), Is.EqualTo(1_000L));
-        Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(faction.Id), Is.True,
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var bodyGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        Assert.That(bodyGeoSurveyableDB.IsSurveyComplete(faction.Id), Is.True,
             "founding counts as crust knowledge (full readings, formal L2)");
     }
 
@@ -206,20 +209,21 @@ public class GeoSurveyLevelTests
     public void WarpStart_PlayersMarsOutpost_IsCrustL2_WithFullReadings()
     {
         var (game, faction) = StartLikeTheMenu("Pulsar4x.Scenario.WarpTechStart");
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var mars = NameLookup.GetFirstEntityWithName(sol, "Mars");
         // colony-mars-outpost is placed as "Mars HQ" (player starts use "Planet HQ", not the blueprint name).
         var outpost = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.FactionOwnerID == faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == mars);
-        Assert.That(outpost.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Mars HQ"));
+            .Single(c => c.FactionOwnerID == faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == mars);
+        if (!outpost.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.EqualTo("Mars HQ"));
 
         Assert.That(mars.TryGetDataBlob<GeoSurveyableDB>(out var geo), Is.True, "Mars has a survey record");
-        Assert.That(GeoSurveyLevels.GetLevel(geo, faction.Id), Is.EqualTo(GeoSurveyLevels.CrustLevel), "stored level");
+        Assert.That(GeoSurveyLevels.GetLevel(geo!, faction.Id), Is.EqualTo(GeoSurveyLevels.CrustLevel), "stored level");
         Assert.That(GeoSurveyLevels.ProjectedCrustLevel(mars, geo, faction.Id), Is.EqualTo(GeoSurveyLevels.CrustLevel), "projected level");
 
         Assert.That(mars.TryGetDataBlob<MineralsDB>(out var minerals), Is.True);
-        Assert.That(minerals.Minerals, Is.Not.Empty);
+        Assert.That(minerals!.Minerals, Is.Not.Empty);
         foreach (var deposit in minerals.Minerals.Values)
         {
             Assert.That(deposit.Amount.GetAccess(info.FactionMask), Is.EqualTo(AccessLevel.Full));
@@ -238,8 +242,9 @@ public class GeoSurveyLevelTests
     {
         var (game, faction) = StartLikeTheMenu("Pulsar4x.Scenario.EarlyTech");
         game.Settings.EnforceSingleThread = true;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         // Early-tech must not start with Crust Survey researched. Tweaker is moving the tech to
         // StartingResearchable (unlocked at level 0). If the JSON is not loaded yet, the tech is
@@ -255,13 +260,14 @@ public class GeoSurveyLevelTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var sNameDB) ? sNameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Starship I");
         Assert.That(ship.HasDataBlob<GeoSurveyAbilityDB>(), Is.True);
         ParkAtBody(ship, luna);
-        ship.GetDataBlob<GeoSurveyAbilityDB>().Speed = 10_000;
+        if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var geoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+        geoSurveyAbilityDB.Speed = 10_000;
         new GeoSurveyProcessor(ship, luna).ProcessEntity(ship, sol.StarSysDateTime);
 
-        var geo = luna.GetDataBlob<GeoSurveyableDB>();
+        if (!luna.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLevel(faction.Id, 1), Is.True, "the start ship finishes recon on Luna");
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.False, "without Crust Survey the ship cannot do L2");
 
@@ -330,7 +336,7 @@ public class GeoSurveyLevelTests
         sys.Initialize(game, "Test", -1);
         var faction = FactionFactory.CreateBasicFaction(game, "Levels", "LV", 0);
         faction.FactionOwnerID = faction.Id;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (giveCrustSurvey)
             GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
 
@@ -362,7 +368,8 @@ public class GeoSurveyLevelTests
         var species = Entity.Create();
         sys.AddEntity(species, new Pulsar4X.Datablobs.BaseDataBlob[] { new NameDB("Human") });
         species.FactionOwnerID = faction.Id;
-        faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionFactionInfoDB.Species.Add(species);
         return species;
     }
 
@@ -388,11 +395,11 @@ public class GeoSurveyLevelTests
 
     static void AssertEarthCrustKnown(Game game, Entity faction)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         Assert.That(earth.TryGetDataBlob<MineralsDB>(out var earthMinerals), Is.True);
-        Assert.That(earthMinerals.Minerals, Is.Not.Empty, "Earth has crust deposits");
+        Assert.That(earthMinerals!.Minerals, Is.Not.Empty, "Earth has crust deposits");
         foreach (var deposit in earthMinerals.Minerals.Values)
         {
             Assert.That(deposit.Amount.GetAccess(info.FactionMask), Is.Not.EqualTo(AccessLevel.None),
@@ -404,7 +411,7 @@ public class GeoSurveyLevelTests
     {
         if (ship.HasDataBlob<OrbitDB>())
             ship.RemoveDataBlob<OrbitDB>();
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(body);
         pos.RelativePosition = Vector3.Zero;
     }
@@ -424,7 +431,8 @@ public class GeoSurveyLevelTests
         var sys = new StarSystem();
         sys.Initialize(game, "Test", -1);
         var faction = FactionFactory.CreateBasicFaction(game, "Starters", "ST", 0);
-        int mask = faction.GetDataBlob<FactionInfoDB>().FactionMask;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        int mask = factionInfoDB.FactionMask;
 
         MineralsDB Body(string name)
         {

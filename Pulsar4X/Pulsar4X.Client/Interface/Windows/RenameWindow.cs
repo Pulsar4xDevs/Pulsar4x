@@ -35,12 +35,12 @@ namespace Pulsar4X.Client
 
         internal static RenameWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<RenameWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<RenameWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new RenameWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new RenameWindow());
         }
 
         internal override void Display()

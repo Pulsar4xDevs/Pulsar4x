@@ -99,7 +99,7 @@ public class CoreRolesTests
         Assert.That(result, Is.Not.Null);
         var game = result!.Value.game;
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact");
         long food = ColonyNeeds.Stock(colony, CoreIds.Food);
         long plastic = ColonyNeeds.Stock(colony, "plastic");
         Assert.That(food, Is.Not.EqualTo(plastic), "the two stocks differ, so the test can tell them apart");

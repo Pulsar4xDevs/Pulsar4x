@@ -114,9 +114,9 @@ public sealed record CatalogOption(string Id, string Name);
 /// <summary>The effective DefaultStart of the applied scenario chain.</summary>
 public sealed record CatalogDefaultStart(
     string SpeciesId,
-    string ColonyId,
-    string SystemId,
-    string BodyId,
+    string? ColonyId,
+    string? SystemId,
+    string? BodyId,
     string? ThemeId = null,
     int? StartingFunds = null,
     int? MaxSystems = null,

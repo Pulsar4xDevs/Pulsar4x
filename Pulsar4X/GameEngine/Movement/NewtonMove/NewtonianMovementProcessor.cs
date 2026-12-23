@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Datablobs;
@@ -33,7 +34,7 @@ namespace Pulsar4X.Movement
 
         public void ProcessEntity(Entity entity, int deltaSeconds)
         {
-            var nmdb = entity.GetDataBlob<NewtonMoveDB>();
+            if (!entity.TryGetDataBlob<NewtonMoveDB>(out var nmdb)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
             DateTime toDateTime = entity.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
             NewtonMove(nmdb, toDateTime);
             MoveStateProcessor.ProcessForType(nmdb, toDateTime);
@@ -41,7 +42,7 @@ namespace Pulsar4X.Movement
 
         public static void ProcessEntity(Entity entity, DateTime toDateTime)
         {
-            var nmdb = entity.GetDataBlob<NewtonMoveDB>();
+            if (!entity.TryGetDataBlob<NewtonMoveDB>(out var nmdb)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
             NewtonMove(nmdb, toDateTime);
             MoveStateProcessor.ProcessForType(nmdb, toDateTime);
         }
@@ -75,10 +76,12 @@ namespace Pulsar4X.Movement
         {
             var entity = newtonMoveDB.OwningEntity;
             //NewtonMoveDB newtonMoveDB = entity.GetDataBlob<NewtonMoveDB>();
-            var factionDataStore = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
-            NewtonThrustAbilityDB newtonThrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
-            PositionDB positionDB = entity.GetDataBlob<PositionDB>();
-            double massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var factionDataStore = factionInfoDB.Data;
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double massTotal_Kg = massVolumeDB.MassTotal;
             double parentMass_kg = newtonMoveDB.ParentMass;
 
             var manager = entity.Manager;
@@ -122,15 +125,17 @@ namespace Pulsar4X.Movement
                     // with the propellant, so the thrust gets it further and the Δv left is what it can still do.
                     double fuelLeft = Math.Max(0, newtonThrust.TotalFuel_kg - result.FuelBurned);
                     massTotal_Kg = dryMass_Kg + fuelLeft;
-                    entity.GetDataBlob<MassVolumeDB>().SetMassTotal(massTotal_Kg);
+                    if (!entity.TryGetDataBlob<MassVolumeDB>(out var entityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    entityMassVolumeDB.SetMassTotal(massTotal_Kg);
                     newtonThrust.SetFuel(fuelLeft, massTotal_Kg);
                 }
                 else if (result.FuelBurned > 0)
                 {
                     var fuelTypeID = newtonThrust.FuelType;
                     var fuelType = entity.GetFactionCargoDefinitions().GetAny(fuelTypeID);
-                    CargoTransferProcessor.AddRemoveCargoMass(entity, fuelType, -result.FuelBurned);
-                    massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+                    CargoTransferProcessor.AddRemoveCargoMass(entity, fuelType!, -result.FuelBurned);
+                    if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    massTotal_Kg = massVolumeDB2.MassTotal;
                 }
 
                 // The position and velocity are now at the end of this one-second step, so that is the time of the
@@ -148,9 +153,8 @@ namespace Pulsar4X.Movement
                     Entity? newParent;
                     Vector3 parentrelativeVector;
                     //if our parent is a regular kepler object (normaly this is the case)
-                    if (newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
+                    if (newtonMoveDB.SOIParent.TryGetDataBlob<OrbitDB>(out var orbitDB))
                     {
-                        var orbitDB = newtonMoveDB.SOIParent.GetDataBlob<OrbitDB>();
                         newParent = orbitDB.Parent;
                         if(newParent == null) throw new NullReferenceException("newParent cannot be null");
                         var parentVelocity = orbitDB.InstantaneousOrbitalVelocityVector_m(entity.StarSysDateTime);
@@ -159,13 +163,17 @@ namespace Pulsar4X.Movement
                     }
                     else //if (newtonMoveDB.Parent.HasDataBlob<NewtonMoveDB>())
                     {   //this will pretty much never happen.
-                        newParent = newtonMoveDB.SOIParent.GetDataBlob<NewtonMoveDB>().SOIParent;
-                        var parentVelocity = newtonMoveDB.SOIParent.GetDataBlob<NewtonMoveDB>().CurrentVector_ms;
+                        if (!newtonMoveDB.SOIParent.TryGetDataBlob<NewtonMoveDB>(out var sOIParentNewtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                        newParent = sOIParentNewtonMoveDB.SOIParent;
+                        if (!newtonMoveDB.SOIParent.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB2)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                        var parentVelocity = newtonMoveDB2.CurrentVector_ms;
                         parentrelativeVector = newtonMoveDB.CurrentVector_ms + parentVelocity;
                     }
-                    parentMass_kg = newParent.GetDataBlob<MassVolumeDB>().MassDry;
+                    if (!newParent.TryGetDataBlob<MassVolumeDB>(out var newParentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    parentMass_kg = newParentMassVolumeDB.MassDry;
 
-                    Vector3 posrelativeToNewParent = positionDB.AbsolutePosition - newParent.GetDataBlob<PositionDB>().AbsolutePosition;
+                    if (!newParent.TryGetDataBlob<PositionDB>(out var newParentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                    Vector3 posrelativeToNewParent = positionDB.AbsolutePosition - newParentPositionDB.AbsolutePosition;
 
 
                     var dateTime = stepEnd;
@@ -185,7 +193,7 @@ namespace Pulsar4X.Movement
                 else if (newtonMoveDB.SOIParent.HasDataBlob<OrbitDB>())
                 {
                     var currentTime = stepEnd;
-                    var parentOrbit = newtonMoveDB.SOIParent.GetDataBlob<OrbitDB>();
+                    if (!newtonMoveDB.SOIParent.TryGetDataBlob<OrbitDB>(out var parentOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
                     foreach (var child in parentOrbit.Children)
                     {
                         if (child == entity) continue;
@@ -197,14 +205,15 @@ namespace Pulsar4X.Movement
                         var childSOI = child.GetSOI_m();
                         if (childSOI <= 0 || double.IsInfinity(childSOI)) continue;
 
-                        var childOrbit = child.GetDataBlob<OrbitDB>();
+                        if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
                         var childPos = childOrbit.GetPosition(currentTime);
                         var dist = (positionDB.RelativePosition - childPos).Length();
 
                         if (dist < childSOI)
                         {
                             // SOI Entry transition
-                            var childMass = child.GetDataBlob<MassVolumeDB>().MassDry;
+                            if (!child.TryGetDataBlob<MassVolumeDB>(out var childMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                            var childMass = childMassVolumeDB.MassDry;
                             var childVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(childOrbit, currentTime);
                             var relPos = positionDB.RelativePosition - childPos;
                             var relVel = newtonMoveDB.CurrentVector_ms - childVel;
@@ -271,9 +280,10 @@ namespace Pulsar4X.Movement
         /// <returns>Positional and Velocity states</returns>
         public static (Vector3 pos, Vector3 vel)GetRelativeState(Entity entity, NewtonMoveDB newtonMoveDB, DateTime atDateTime)
         {
-            PositionDB positionDB = entity.GetDataBlob<PositionDB>();
-            NewtonThrustAbilityDB newtonThrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
-            double massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double massTotal_Kg = massVolumeDB.MassTotal;
             double dryMass_Kg = massTotal_Kg - newtonThrust.TotalFuel_kg;
             double parentMass_kg = newtonMoveDB.ParentMass;
 
@@ -315,9 +325,10 @@ namespace Pulsar4X.Movement
         /// <returns>Positional and Velocity states</returns>
         public static (Vector3 pos, Vector3 vel) GetAbsoluteState(Entity entity, NewtonMoveDB newtonMoveDB, DateTime atDateTime)
         {
-            PositionDB positionDB = entity.GetDataBlob<PositionDB>();
-            NewtonThrustAbilityDB newtonThrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
-            double massTotal_Kg = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double massTotal_Kg = massVolumeDB.MassTotal;
             double dryMass_Kg = massTotal_Kg - newtonThrust.TotalFuel_kg;
             double parentMass_kg = newtonMoveDB.ParentMass;
 
@@ -363,17 +374,18 @@ namespace Pulsar4X.Movement
         /// <returns></returns>
         public static void UpdateNewtonThrustAbilityDB(Entity parentEntity)
         {
-            var factionDataStore = parentEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
-            var db = parentEntity.GetDataBlob<NewtonThrustAbilityDB>();
+            if (!parentEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var factionDataStore = getFactionOwnerFactionInfoDB.Data;
+            if (!parentEntity.TryGetDataBlob<NewtonThrustAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
             var ft = db.FuelType;
             var ev = db.ExhaustVelocity;
-            var totalMass = parentEntity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!parentEntity.TryGetDataBlob<MassVolumeDB>(out var parentEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var totalMass = parentEntityMassVolumeDB.MassTotal;
             ProcessedMaterial fuel = factionDataStore.CargoGoods.GetMaterial(ft);
 
             double fuelMass = 0;
-            if(parentEntity.HasDataBlob<CargoStorageDB>())
+            if (parentEntity.TryGetDataBlob<CargoStorageDB>(out var cargo))
             {
-                var cargo = parentEntity.GetDataBlob<CargoStorageDB>();
                 fuelMass = cargo.GetMassStored(fuel, false);
             }
             db.SetFuel(fuelMass, totalMass);

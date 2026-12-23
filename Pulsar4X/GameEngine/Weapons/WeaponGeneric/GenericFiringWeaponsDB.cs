@@ -146,7 +146,8 @@ namespace Pulsar4X.Weapons
         internal void RemoveWeapons(string wpnId)
         {
             ComponentInstance[] wpnInstances = new ComponentInstance[1];
-            wpnInstances[0]= OwningEntity.GetDataBlob<ComponentInstancesDB>().AllComponents[wpnId];
+            if (!OwningEntity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            wpnInstances[0]= componentInstancesDB.AllComponents[wpnId];
             RemoveWeapons(wpnInstances);
         }
 
@@ -155,7 +156,8 @@ namespace Pulsar4X.Weapons
             ComponentInstance[] wpnInstances = new ComponentInstance[wpnIds.Length];
             for (int i = 0; i < wpnIds.Length; i++)
             {
-                wpnInstances[i]= OwningEntity.GetDataBlob<ComponentInstancesDB>().AllComponents[wpnIds[i]];
+                if (!OwningEntity.TryGetDataBlob<ComponentInstancesDB>(out var owningEntityComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                wpnInstances[i]= owningEntityComponentInstancesDB.AllComponents[wpnIds[i]];
             }
             RemoveWeapons(wpnInstances);
         }

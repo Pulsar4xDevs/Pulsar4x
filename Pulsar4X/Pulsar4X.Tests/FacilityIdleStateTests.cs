@@ -59,12 +59,13 @@ public class FacilityIdleStateTests
         Info.Species.Add(species);
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, species, _sol, earth, _store.Colonies["colony-earth"]);
-        _earth.GetDataBlob<LocalConstructionDB>().BuildQueue.Clear();
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        localConstructionDB.BuildQueue.Clear();
         ColonyPowerProcessor.Recalc(_earth);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
     ColonyPowerConsumer Line(string id) => Power.Consumers.Single(c => c.DesignId == id);
     ColonyPowerConsumer Labs => Line("default-design-research-lab");
     ColonyPowerConsumer Mine => Line("default-design-start-iron-mine");
@@ -152,7 +153,7 @@ public class FacilityIdleStateTests
         ColonyPowerProcessor.Recalc(_earth);
 
         // Room again: the next look flips it back.
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         storage.RemoveCargoByUnit(filler, storage.GetUnitsStored(filler, false));
         ColonyPowerProcessor.RefreshIfIdleStateChanged(_earth);
         Assert.That(Mine.Draw_kW, Is.EqualTo(Mine_kW).Within(1e-6));
@@ -162,7 +163,8 @@ public class FacilityIdleStateTests
     public void Mines_IdleWhenEveryDepositIsGone()
     {
         var mining = MiningPass();
-        var minerals = _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>();
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         foreach (var deposit in minerals.Minerals.Values)
             MiningHelper.Deplete(deposit, deposit.Amount.Actual);
         Assert.That(Mine.Draw_kW, Is.EqualTo(Mine_kW).Within(1e-6), "not looked yet");
@@ -182,8 +184,8 @@ public class FacilityIdleStateTests
 
         var design = Info.ComponentDesigns["default-design-factory-site"];
         foreach (var (id, amount) in design.ResourceCosts)
-            _earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Info.Data.CargoGoods.GetAny(id)!, amount);
-        var construction = _earth.GetDataBlob<LocalConstructionDB>();
+            (_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(Info.Data.CargoGoods.GetAny(id)!, amount);
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         AddToConstructionQueueOrder.CreateAssemble(_earth, design).Execute(_earth.StarSysDateTime);
         var job = construction.BuildQueue.Single();
         Assert.That(Sites.Draw_kW, Is.EqualTo(5 * Site_kW).Within(1e-9), "queued: working, the same tick");
@@ -221,10 +223,12 @@ public class FacilityIdleStateTests
 
     IEnumerable<(Entity lab, ResearcherDB researcher)> LabEntities()
     {
-        foreach (var c in _earth.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign("default-design-research-lab"))
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        foreach (var c in componentInstancesDB.GetComponentsBySpecificDesign("default-design-research-lab"))
         {
-            Assert.That(_earth.Manager.TryGetEntityById(c.SpawnedEntityId, out var lab), Is.True);
-            yield return (lab, lab.GetDataBlob<ResearcherDB>());
+            Assert.That(_earth.Manager!.TryGetEntityById(c.SpawnedEntityId, out var lab), Is.True);
+            if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+            yield return (lab, researcherDB);
         }
     }
 
@@ -240,7 +244,7 @@ public class FacilityIdleStateTests
     /// <summary>Fills every store the mine's minerals go to; returns the filler.</summary>
     ICargoable FillStores()
     {
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var mine = Info.ComponentDesigns["default-design-start-iron-mine"].GetAttribute<MineResourcesAtbDB>();
         ICargoable? filler = null;
         foreach (var id in mine.ResourcesPerEconTick.Keys)

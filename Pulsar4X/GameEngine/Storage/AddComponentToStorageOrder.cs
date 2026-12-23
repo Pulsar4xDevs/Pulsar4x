@@ -18,7 +18,6 @@ namespace Pulsar4X.Storage
 
         public ComponentInstance ComponentInstance { get; private set; }
         public int Amount { get; private set; }
-        private bool hasExecuted = false;
 
         internal AddComponentToStorageOrder(Entity entity, ComponentInstance componentInstance, int amount = 1)
         {
@@ -45,15 +44,10 @@ namespace Pulsar4X.Storage
             throw new NotImplementedException();
         }
 
-        internal override bool IsFinished()
-        {
-            return _isFinished = hasExecuted;
-        }
-
         internal override void Execute(DateTime atDateTime)
         {
             CargoTransferProcessor.AddCargoItems(EntityCommanding, ComponentInstance, Amount);
-            hasExecuted = true;
+            Succeed();
         }
 
         internal override bool IsValidCommand(Game game)

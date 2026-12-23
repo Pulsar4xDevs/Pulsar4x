@@ -29,10 +29,10 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
 
     internal static LedgerWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<LedgerWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<LedgerWindow>(out var window))
             return window;
 
-        return _uiState.AddUniqueWindow(new LedgerWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new LedgerWindow());
     }
 
     /// <summary>Opens Finance on its ledger, showing one month's lines.</summary>
@@ -136,33 +136,24 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
 
         bool broke = f.Funds < 0;
         decimal free = f.Funds - f.AccruedThisMonth;
-        if (Kit.StatTile("fin-balance", "Balance", Short(f.Funds),
-                broke ? "below zero: spending is stopped" : f.AccruedThisMonth > 0 ? $"{Short(free)} free after this month's bill" : "nothing owed this month",
-                broke ? Kit.Danger : Kit.Faint, Kit.Glyph.Coins, width, clickable: true))
+        if (Kit.StatTile("fin-balance", "Balance", Short(f.Funds), "", broke ? Kit.Danger : Kit.Faint, Kit.Glyph.Coins, width, clickable: true))
             _page = Page.Ledger;
-        Kit.Tip("The company's funds now. Click for every line of the ledger.");
+        Kit.Tip($"{LedgerTree.Money(free)} free after this month's bill.\nClick for the ledger.");
         ImGui.SameLine(0, 10);
 
-        if (Kit.StatTile("fin-costs", "Costs a month", Short(f.RunningCostsPerMonth),
-                f.RunningCostsPerMonth > 0 ? "crew, staff and labs, billed on the 1st" : "nothing costs anything yet",
-                Kit.Faint, Kit.Glyph.Down, width, clickable: true))
+        if (Kit.StatTile("fin-costs", "Costs a month", Short(f.RunningCostsPerMonth), "", Kit.Faint, Kit.Glyph.Down, width, clickable: true))
             _page = Page.Money;
-        Kit.Tip("Crew wages, staff wages and research labs for this month. Click for what each part costs and where to change it.");
+        Kit.Tip($"Crew, staff and labs: {Short(f.RunningCostsPerDay)} a day, billed on the 1st.");
         if (columns == 4) ImGui.SameLine(0, 10);
 
         var runwayColour = broke ? Kit.Danger : RunwayColour(f.DaysUntilBroke);
-        Kit.StatTile("fin-runway", "Lasts", RunwayText(broke ? 0 : f.DaysUntilBroke),
-            f.DaysUntilBroke == null ? "nothing is being spent" : "if nothing new comes in",
-            runwayColour ?? Kit.Faint, Kit.Glyph.Clock, width);
-        Kit.Tip("(Funds less what is owed this month) divided by the running costs a day. Income is not counted.");
+        Kit.StatTile("fin-runway", "Lasts", RunwayText(broke ? 0 : f.DaysUntilBroke), "", runwayColour ?? Kit.Faint, Kit.Glyph.Clock, width);
+        Kit.Tip("At today's costs, if nothing new comes in.");
         ImGui.SameLine(0, 10);
 
         string when = f.NextPayday is { } pay ? pay.ToString("d MMM", CultureInfo.CurrentCulture) : "none";
-        int daysTo = f.NextPayday is { } p2 ? Math.Max(0, (int)Math.Ceiling((p2 - now).TotalDays)) : 0;
-        Kit.StatTile("fin-bill", "Next bill", when,
-            f.NextPayday == null ? "nothing is billed" : $"in {(daysTo == 1 ? "1 day" : $"{daysTo} days")}: {Short(f.AccruedThisMonth)} owed so far",
-            Kit.Faint, Kit.Glyph.Bell, width);
-        Kit.Tip("Wages and research add up every day and are billed together on the 1st. If the funds can't cover the bill, the balance goes below zero and spending stops.");
+        Kit.StatTile("fin-bill", "Next bill", when, "", Kit.Faint, Kit.Glyph.Bell, width);
+        Kit.Tip($"{LedgerTree.Money(f.AccruedThisMonth)} owed so far. If the funds can't cover it, spending stops.");
     }
 
     /// <summary>Spending stopped, or the money running out soon: said in words, with the one thing to do about it.</summary>
@@ -173,9 +164,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             string stopped = f.BlockedSpending.Count > 0
                 ? string.Join(", ", f.BlockedSpending.Select((s, i) => i == 0 ? s : s.ToLowerInvariant()))
                 : "Research, buying and building";
-            if (Kit.Callout("fin-broke", Kit.Glyph.Warning, Kit.Danger, $"Spending is stopped: funds are {Short(f.Funds)}",
-                    $"{stopped} wait until the balance is above zero again. Income still comes in: selling goods is the quickest way back.",
-                    "Sell at the market"))
+            if (Kit.Callout("fin-broke", Kit.Glyph.Warning, Kit.Danger, "Funds are below zero", $"Stopped: {stopped}.", "Sell at the market"))
                 MarketPanel.GetInstance().Open(null);
             return;
         }
@@ -183,8 +172,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
         {
             var (name, _, verb, act) = CostParts(f).OrderByDescending(c => c.Amount).First();
             if (Kit.Callout("fin-short", Kit.Glyph.Clock, colour, $"The money runs out in {RunwayText(f.DaysUntilBroke)}",
-                    $"At today's costs and with nothing new coming in. {name} is the biggest cost; selling goods at the market also buys time.",
-                    verb))
+                    $"{name} is the biggest cost.", verb))
                 act();
         }
     }
@@ -374,11 +362,10 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
 
         if (Kit.BeginCard("fin-worth-hero", padding: 18))
         {
-            Kit.Eyebrow("WHAT THE COMPANY IS WORTH");
+            Kit.Eyebrow("WORTH");
             Kit.Title(LedgerTree.Money(v.Total.Build), Kit.DisplayPx);
-            Kit.Tip(Stringify.MoneyExactTip(v.Total.Build, 2, CultureInfo.CurrentCulture));
-            Kit.Small($"to build it all again  ·  {LedgerTree.Money(v.Total.Market)} at today's market prices", Kit.Muted);
-            Kit.Small($"Not counted: your {v.PopulationHeadCount.ToString("N0", CultureInfo.CurrentCulture)} people, who have no price yet.", Kit.Faint);
+            Kit.Tip($"Build cost: what it would take to make it all again. People are not counted.");
+            Kit.Small($"{LedgerTree.Money(v.Total.Market)} at market", Kit.Muted);
         }
         Kit.EndCard();
 
@@ -394,7 +381,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
         float avail = ImGui.GetContentRegionAvail().X;
         int columns = avail >= 760 ? 3 : 2;
         float tileW = (avail - (columns - 1) * 10) / columns;
-        var size = new Vector2(tileW, 132);
+        var size = new Vector2(tileW, 100);
         decimal total = Math.Max(1m, parts.Sum(p => Math.Max(0, p.Value.Build)));
         for (int i = 0; i < parts.Length; i++)
         {
@@ -405,20 +392,19 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
             dl.AddCircleFilled(min + new Vector2(28, 30), 15, Kit.U32(Kit.Alpha(Kit.Accent, 0.12f)));
             Kit.DrawGlyph(dl, part.Glyph, min + new Vector2(28, 30), 15, Kit.U32(Kit.Accent));
             Kit.TextAt(min + new Vector2(54, 14), part.Name.ToUpperInvariant(), Kit.Faint, Kit.SmallPx);
-            Kit.TextFit(min + new Vector2(54, 30), LedgerTree.Money(part.Value.Build), tileW - 70, Kit.Text, Kit.TitlePx + 3);
+            Kit.TextFit(min + new Vector2(54, 30), LedgerTree.Money(part.Value.Build), tileW - 70 - (hovered ? 110 : 0), Kit.Text, Kit.TitlePx + 3);
             float share = (float)(Math.Max(0, part.Value.Build) / total);
-            Kit.TextFit(min + new Vector2(16, 62), $"{share:P0} of the total  ·  {LedgerTree.Money(part.Value.Market)} at market", tileW - 32, Kit.Muted, Kit.SmallPx);
+            Kit.TextFit(min + new Vector2(16, 62), $"{share:P0}  ·  {LedgerTree.Money(part.Value.Market)} at market", tileW - 32, Kit.Muted, Kit.SmallPx);
             Kit.DrawBar(dl, min + new Vector2(16, 82), new Vector2(tileW - 32, 5), share, Kit.Muted);
-            Kit.TextFit(min + new Vector2(16, 98), part.Note, tileW - 32 - (hovered ? 110 : 0), Kit.Faint, Kit.SmallPx);
             if (hovered)
             {
                 string verb = part.Verb + " ›";
-                Kit.TextAt(min + new Vector2(tileW - 16 - Kit.Measure(verb, Kit.SmallPx).X, 98), verb, Kit.Accent, Kit.SmallPx);
+                Kit.TextAt(min + new Vector2(tileW - 16 - Kit.Measure(verb, Kit.SmallPx).X, 14), verb, Kit.Accent, Kit.SmallPx);
             }
+            Kit.Tip(part.Note);
             Kit.EndTile(min, size);
             if (clicked) part.Act();
         }
-        Kit.Small("Build cost is what it would take to make again; the market price is what it would fetch if sold.", Kit.Faint);
     }
 
     // ---- Shared statics ------------------------------------------------------------------------------------------------

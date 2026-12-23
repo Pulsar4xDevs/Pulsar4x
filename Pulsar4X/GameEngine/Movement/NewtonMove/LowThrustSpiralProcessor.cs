@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
@@ -83,7 +84,7 @@ namespace Pulsar4X.Movement
         /// <summary>Gravitational parameter the processor and the orbit it sets agree on.</summary>
         internal static double Mu(Entity parent, Entity ship)
             => GeneralMath.StandardGravitationalParameter(
-                parent.GetDataBlob<MassVolumeDB>().MassDry + ship.GetDataBlob<MassVolumeDB>().MassDry);
+                (parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry + (ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB) ? shipMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry);
 
         /// <summary>Schedule the start interrupt for a freshly set leg.</summary>
         internal static void ScheduleStart(Entity entity, LowThrustSpiralDB db)
@@ -125,9 +126,10 @@ namespace Pulsar4X.Movement
                 return;
             }
 
-            var thrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
             double dt = (to - db.LastProcessDateTime).TotalSeconds;
-            double mass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var entityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = entityMassVolumeDB.MassTotal;
             double mu = Mu(db.SOIParent, entity);
             var start = new LowThrustSpiral.State(db.Radius_m, db.Angle_rad, mass);
 
@@ -151,7 +153,8 @@ namespace Pulsar4X.Movement
             double fuelOnBoard = double.PositiveInfinity;
             if (flow > 0)
             {
-                fuel = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+                if (!entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                fuel = factionInfoDB.Data.CargoGoods.GetAny(thrust.FuelType);
                 fuelOnBoard = fuel != null && entity.TryGetDataBlob<CargoStorageDB>(out var cargo)
                     ? cargo.GetMassStored(fuel, false) : 0;
                 burnLimit = Math.Min(burnLimit, fuelOnBoard / flow);
@@ -205,7 +208,7 @@ namespace Pulsar4X.Movement
         /// </summary>
         static void BookDrive(Entity entity, LowThrustSpiralDB db, DateTime at)
         {
-            var thrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
             double kw = 0;
             if (thrust.PowerDraw_kW > 0 && entity.TryGetDataBlob<EnergyGenAbilityDB>(out var energy) && energy.EnergyType != null)
             {
@@ -244,8 +247,9 @@ namespace Pulsar4X.Movement
         {
             if (!(throttle > 0) || entity.Manager == null)
                 return;
-            var thrust = entity.GetDataBlob<NewtonThrustAbilityDB>();
-            double mass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = massVolumeDB.MassTotal;
             double seconds = LowThrustSpiral.SecondsBetween(Mu(db.SOIParent, entity), db.Radius_m, db.TargetRadius_m,
                 mass, thrust.ThrustInNewtons * throttle, thrust.FuelBurnRate * throttle);
             var pulse = entity.Manager.ManagerSubpulses;
@@ -279,8 +283,10 @@ namespace Pulsar4X.Movement
             var pos = new Vector3(radius * Math.Cos(angle), radius * Math.Sin(angle), 0);
             double speed = Math.Sqrt(mu / radius) * (sense >= 0 ? 1 : -1);
             var vel = new Vector3(-Math.Sin(angle) * speed, Math.Cos(angle) * speed, 0);
-            var orbit = OrbitDB.FromVector(parent, entity.GetDataBlob<MassVolumeDB>().MassDry,
-                parent.GetDataBlob<MassVolumeDB>().MassDry, pos, vel, at);
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var orbit = OrbitDB.FromVector(parent, massVolumeDB.MassDry,
+                parentMassVolumeDB.MassDry, pos, vel, at);
             entity.SetDataBlob(orbit);
             if (entity.TryGetDataBlob<PositionDB>(out var position))
             {

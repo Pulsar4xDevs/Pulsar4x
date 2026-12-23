@@ -59,12 +59,12 @@ namespace Pulsar4X.Client
 
         internal static ToolBarWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<ToolBarWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<ToolBarWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new ToolBarWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new ToolBarWindow());
         }
 
         internal override void Display()

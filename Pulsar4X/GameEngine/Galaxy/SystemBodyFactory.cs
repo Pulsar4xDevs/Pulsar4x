@@ -32,7 +32,7 @@ namespace Pulsar4X.Galaxy
         public static Entity CreateFromBlueprint(Game game, StarSystem system, Entity sun, SensorProfileDB sensorProfileDB, SystemBodyBlueprint systemBodyBlueprint)
         {
             var blobsToAdd = new List<BaseDataBlob>();
-            var sunMassVolumeDB = sun.GetDataBlob<MassVolumeDB>();
+            if (!sun.TryGetDataBlob<MassVolumeDB>(out var sunMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
             var nameDb = new NameDB(systemBodyBlueprint.Name);
             blobsToAdd.Add(nameDb);
@@ -114,7 +114,8 @@ namespace Pulsar4X.Galaxy
             if(systemBodyBlueprint.Parent != null)
             {
                 parentBody = NameLookup.GetFirstEntityWithName(system, systemBodyBlueprint.Parent);
-                parentMassVolumeDB = parentBody.GetDataBlob<MassVolumeDB>();
+                if (!parentBody.TryGetDataBlob<MassVolumeDB>(out var parentBodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                parentMassVolumeDB = parentBodyMassVolumeDB;
             }
 
             switch(systemBodyInfoDB.BodyType)
@@ -262,7 +263,7 @@ namespace Pulsar4X.Galaxy
             var info = rootJson["info"];
 
             var blobsToAdd = new List<BaseDataBlob>();
-            var sunMassVolumeDB = sun.GetDataBlob<MassVolumeDB>();
+            if (!sun.TryGetDataBlob<MassVolumeDB>(out var sunMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
             var nameDb = new NameDB(rootJson["name"].ToString());
             blobsToAdd.Add(nameDb);
@@ -341,7 +342,8 @@ namespace Pulsar4X.Galaxy
             if(rootJson["parent"] != null)
             {
                 parentBody = NameLookup.GetFirstEntityWithName(system, rootJson["parent"].ToString());
-                parentMassVolumeDB = parentBody.GetDataBlob<MassVolumeDB>();
+                if (!parentBody.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                parentMassVolumeDB = massVolumeDB2;
             }
 
             switch(systemBodyInfoDB.BodyType)
@@ -635,8 +637,8 @@ namespace Pulsar4X.Galaxy
         internal void GenerateSystemBodiesForStar(ModDataStore dataStore, StarSystem system, Entity star, DateTime currentDateTime)
         {
             // Get required info from the star.
-            MassVolumeDB starMassInfo = star.GetDataBlob<MassVolumeDB>();
-            StarInfoDB starInfo = star.GetDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMassInfo)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!star.TryGetDataBlob<StarInfoDB>(out var starInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
 
             // Calculate number of system bodies to generate.
             int numberOfBodies = CalcNumBodiesForStar(system, starMassInfo, starInfo);
@@ -750,7 +752,7 @@ namespace Pulsar4X.Galaxy
             // now lets create the comets:
             for (int i = 0; i < noOfComets; ++i)
             {
-                NameDB starName = star.GetDataBlob<NameDB>();
+                if (!star.TryGetDataBlob<NameDB>(out var starName)) throw new KeyNotFoundException(nameof(NameDB));
 
                 ProtoEntity newCometProto = CreateBaseBody();
                 NameDB cometName = newCometProto.GetDataBlob<NameDB>();
@@ -769,9 +771,11 @@ namespace Pulsar4X.Galaxy
                 FinalizeSystemBodyDB(dataStore, system, newCometProto);
 
                 var comet = system.CreateAndAddEntity(newCometProto);
-                var pos = comet.GetDataBlob<PositionDB>();
-                pos.SetParent(comet.GetDataBlob<OrbitDB>().Parent);
-                pos.AbsolutePosition = comet.GetDataBlob<OrbitDB>().GetPosition(currentDateTime);
+                if (!comet.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!comet.TryGetDataBlob<OrbitDB>(out var cometOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                pos.SetParent(cometOrbitDB.Parent);
+                if (!comet.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                pos.AbsolutePosition = orbitDB.GetPosition(currentDateTime);
             }
 
         }
@@ -781,8 +785,8 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         private void GenerateCometOrbit(StarSystem system, Entity star, ProtoEntity comet, DateTime currentDateTime)
         {
-            StarInfoDB starInfo = star.GetDataBlob<StarInfoDB>();
-            MassVolumeDB starMVDB = star.GetDataBlob<MassVolumeDB>();
+            if (!star.TryGetDataBlob<StarInfoDB>(out var starInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             MassVolumeDB cometMVDB = comet.GetDataBlob<MassVolumeDB>();
 
             var orbitalDistanceRange = _galaxyGen.Settings.OrbitalDistanceByStarSpectralType[starInfo.SpectralType];
@@ -884,14 +888,15 @@ namespace Pulsar4X.Galaxy
         public static Entity GenerateSingleBody(SystemGenSettingsBlueprint settings, StarSystem system, Entity parent, BodyType type, double radius )
         {
             var parentstar = parent;
-            var starInfo = parent.GetDataBlob<StarInfoDB>();
+            if (!parent.TryGetDataBlob<StarInfoDB>(out var starInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
             int heirarchyDepth = 0;
             double bandRadius = radius;
             while (starInfo == null)
             {
                 heirarchyDepth++;
                 parentstar = parent.GetSOIParentEntity();
-                starInfo = parentstar.GetDataBlob<StarInfoDB>();
+                if (!parentstar.TryGetDataBlob<StarInfoDB>(out var parentstarStarInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                starInfo = parentstarStarInfoDB;
 
             }
             //if we're orbiting something, then the parents position from the sun is going tobe the average distance from the sun
@@ -944,9 +949,11 @@ namespace Pulsar4X.Galaxy
             newBody.SetDataBlob(mvDB);
             Entity body = system.CreateAndAddEntity(newBody);
 
-            var positionDB = body.GetDataBlob<PositionDB>();
-            positionDB.SetParent(body.GetDataBlob<OrbitDB>().Parent);
-            positionDB.AbsolutePosition = body.GetDataBlob<OrbitDB>().GetPosition(parent.StarSysDateTime);
+            if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<OrbitDB>(out var bodyOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            positionDB.SetParent(bodyOrbitDB.Parent);
+            if (!body.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            positionDB.AbsolutePosition = orbitDB.GetPosition(parent.StarSysDateTime);
 
             return body;
 
@@ -1043,7 +1050,7 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         private OrbitDB? FindClearOrbit(StarSystem system, Entity parent, ProtoEntity body, double insideApoapsis, double outsidePeriapsis, double insideMass, double outsideMass, double minDistance, double maxDistance, DateTime currentDateTime)
         {
-            MassVolumeDB parentMVDB = parent.GetDataBlob<MassVolumeDB>();
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double parentMass = parentMVDB.MassDry;
 
             MassVolumeDB myMVDB = body.GetDataBlob<MassVolumeDB>();
@@ -1119,8 +1126,8 @@ namespace Pulsar4X.Galaxy
 
         private void FinalizeBodies(ModDataStore dataStore, StarSystem system, Entity body, int bodyCount, DateTime currentDateTime)
         {
-            OrbitDB bodyOrbit = body.GetDataBlob<OrbitDB>();
-            SystemBodyInfoDB systemBodyDB = body.GetDataBlob<SystemBodyInfoDB>();
+            if (!body.TryGetDataBlob<OrbitDB>(out var bodyOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
 
             if (systemBodyDB.BodyType == BodyType.Asteroid)
             {
@@ -1138,9 +1145,11 @@ namespace Pulsar4X.Galaxy
             FinalizeNameDB(body, bodyOrbit.Parent, bodyCount);
 
             // Finalize Orbit
-            var positionDB = body.GetDataBlob<PositionDB>();
-            positionDB.SetParent(body.GetDataBlob<OrbitDB>().Parent);
-            positionDB.AbsolutePosition = body.GetDataBlob<OrbitDB>().GetPosition(currentDateTime);
+            if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            positionDB.SetParent(orbitDB.Parent);
+            if (!body.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+            positionDB.AbsolutePosition = orbitDB2.GetPosition(currentDateTime);
 
             GenerateMoons(system, body, currentDateTime);
 
@@ -1165,7 +1174,8 @@ namespace Pulsar4X.Galaxy
         private static void FinalizeNameDB(IDataBlobContainer body, Entity? parent, int bodyCount, string suffix = "")
         {
             // Set this body's name.
-            string parentName = parent.GetDataBlob<NameDB>().DefaultName;
+            if (!parent.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string parentName = nameDB.DefaultName;
             string bodyName = parentName + " - " + bodyCount + suffix;
             body.GetDataBlob<NameDB>().SetName(-1, bodyName);
         }
@@ -1173,7 +1183,7 @@ namespace Pulsar4X.Galaxy
         private void GenerateMoons(StarSystem system, Entity parent, DateTime currentDateTime)
         {
             // BUG: Moons are currently taking a large ratio of mass compared to parents, and when formed on GasGiants can be extremely large.
-            SystemBodyInfoDB parentBodyDB = parent.GetDataBlob<SystemBodyInfoDB>();
+            if (!parent.TryGetDataBlob<SystemBodyInfoDB>(out var parentBodyDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
 
             // first lets see if this planet gets moons:
             if (system.RNGNextDouble() > _galaxyGen.Settings.MoonGenerationChanceByPlanetType[parentBodyDB.BodyType])
@@ -1183,7 +1193,7 @@ namespace Pulsar4X.Galaxy
             // The mass of the parent in proportion to the maximum mass for a planet of that type.
             // The MaxNoOfMoonsByPlanetType
             // And a random number for randomness.
-            MassVolumeDB parentMVDB = parent.GetDataBlob<MassVolumeDB>();
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double massRatioOfParent = parentMVDB.MassDry / _galaxyGen.Settings.SystemBodyMassByType[parentBodyDB.BodyType].Max;
             double moonGenChance = massRatioOfParent * system.RNGNextDouble() * _galaxyGen.Settings.MaxNoOfMoonsByPlanetType[parentBodyDB.BodyType];
             moonGenChance = GeneralMath.Clamp(moonGenChance, 1, _galaxyGen.Settings.MaxNoOfMoonsByPlanetType[parentBodyDB.BodyType]);
@@ -1224,23 +1234,25 @@ namespace Pulsar4X.Galaxy
             foreach (var moon in moons)
             {
                 var realMoon = system.CreateAndAddEntity(moon);
-                var pos = realMoon.GetDataBlob<PositionDB>();
-                pos.SetParent(realMoon.GetDataBlob<OrbitDB>().Parent);
-                pos.AbsolutePosition = realMoon.GetDataBlob<OrbitDB>().GetPosition(currentDateTime);
+                if (!realMoon.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!realMoon.TryGetDataBlob<OrbitDB>(out var realMoonOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                pos.SetParent(realMoonOrbitDB.Parent);
+                if (!realMoon.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                pos.AbsolutePosition = orbitDB.GetPosition(currentDateTime);
             }
         }
 
         private void FinalizeAsteroidBelt(ModDataStore dataStore, StarSystem system, Entity body, int bodyCount)
         {
-            MassVolumeDB beltMVDB = body.GetDataBlob<MassVolumeDB>();
-            OrbitDB referenceOrbit = body.GetDataBlob<OrbitDB>();
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var beltMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!body.TryGetDataBlob<OrbitDB>(out var referenceOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
 
             int asteroidCount = 1;
             while (beltMVDB.MassDry > 0)
             {
                 ProtoEntity newProtoBody = CreateBaseBody();
                 Entity newBody = system.CreateAndAddEntity(newProtoBody);
-                SystemBodyInfoDB newBodyDB = newBody.GetDataBlob<SystemBodyInfoDB>();
+                if (!newBody.TryGetDataBlob<SystemBodyInfoDB>(out var newBodyDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
 
                 if (system.RNGNextDouble() > (1.0 / _galaxyGen.Settings.NumberOfAsteroidsPerDwarfPlanet))
                 {
@@ -1299,12 +1311,12 @@ namespace Pulsar4X.Galaxy
             double meanAnomaly = system.RNGNextDouble() * 360;
 
             // now Create the orbit:
-            MassVolumeDB parentMVDB = referenceOrbit.Parent.GetDataBlob<MassVolumeDB>();
-            MassVolumeDB myMVDB = newBody.GetDataBlob<MassVolumeDB>();
+            if (!referenceOrbit.Parent.TryGetDataBlob<MassVolumeDB>(out var parentMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!newBody.TryGetDataBlob<MassVolumeDB>(out var myMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             OrbitDB newOrbit = OrbitDB.FromAsteroidFormat(referenceOrbit.Parent, parentMVDB.MassDry, myMVDB.MassDry, semiMajorAxis, eccentricity, inclination,
                                                     longitudeOfAscendingNode, argumentOfPeriapsis, meanAnomaly, _galaxyGen.Settings.J2000);
             newBody.SetDataBlob(newOrbit);
-            var asteroidPos = newBody.GetDataBlob<PositionDB>();
+            if (!newBody.TryGetDataBlob<PositionDB>(out var asteroidPos)) throw new KeyNotFoundException(nameof(PositionDB));
             asteroidPos.SetParent(newOrbit.Parent);
             asteroidPos.AbsolutePosition = newOrbit.GetPosition(_galaxyGen.Settings.J2000);
         }
@@ -1333,7 +1345,7 @@ namespace Pulsar4X.Galaxy
             }
             else
             {
-                OrbitDB parentOrbit = parent.GetDataBlob<OrbitDB>();
+                if (!parent.TryGetDataBlob<OrbitDB>(out var parentOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
                 parentSMA += parentOrbit.SemiMajorAxis;
                 if (parentOrbit.Parent == null)
                 {
@@ -1342,7 +1354,7 @@ namespace Pulsar4X.Galaxy
                 star = parentOrbit.Parent;
             }
 
-            StarInfoDB starInfo = star.GetDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<StarInfoDB>(out var starInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
 
             switch (bodyInfo.BodyType)
             {
@@ -1442,7 +1454,7 @@ namespace Pulsar4X.Galaxy
         /// <returns>Temperature in Degrees C</returns>
         public static double CalculateBaseTemperatureOfBody(Entity star, StarInfoDB starInfo, double distanceFromStar)
         {
-            MassVolumeDB starMVDB = star.GetDataBlob<MassVolumeDB>();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double temp = Temperature.ToKelvin(starInfo.Temperature);
             temp = temp * Math.Sqrt(starMVDB.RadiusInM / (2 * distanceFromStar));
             return Temperature.ToCelsius(temp);
@@ -1456,7 +1468,7 @@ namespace Pulsar4X.Galaxy
         /// <returns>temprature in degrees C</returns>
         public static double CalculateBaseTemperatureOfBody(Entity star, OrbitDB orbit)
         {
-            StarInfoDB starInfoDB = star.GetDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<StarInfoDB>(out var starInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
             //https://cosmicreflections.skythisweek.info/2017/11/15/average-orbital-distance/
             //time averaged distance = r = a(1+ e^2/2)
             double averageDistanceFromStar = orbit.SemiMajorAxis * (1 + Math.Pow(orbit.Eccentricity, 2) / 2);
@@ -1605,13 +1617,14 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         public void HomeworldMineralGeneration(List<Mineral> minerals, StarSystem system, Entity body)
         {
-            var bodyInfo = body.GetDataBlob<SystemBodyInfoDB>();
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var bodyInfo)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             body.TryGetDataBlob<MineralsDB>(out var mineralInfo);
 
             if(mineralInfo == null)
             {
                 body.SetDataBlob<MineralsDB>(new());
-                mineralInfo = body.GetDataBlob<MineralsDB>();
+                if (!body.TryGetDataBlob<MineralsDB>(out var bodyMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+                mineralInfo = bodyMineralsDB;
             }
 
             mineralInfo.EnsureLayerDicts();
@@ -1723,13 +1736,15 @@ namespace Pulsar4X.Galaxy
                     {
                         // if moon get planet orbit, then star
                         var parentOrbitDB = orbit.ParentDB as OrbitDB;
-                        starInfo = parentOrbitDB.Parent.GetDataBlob<StarInfoDB>();
+                        if (!parentOrbitDB.Parent.TryGetDataBlob<StarInfoDB>(out var parentStarInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                        starInfo = parentStarInfoDB;
                         ecosphereRatio = (parentOrbitDB.SemiMajorAxis / starInfo.EcoSphereRadius_m);
                     }
                     else
                     {
                         // if planet get star:
-                        starInfo = orbit.Parent.GetDataBlob<StarInfoDB>();
+                        if (!orbit.Parent.TryGetDataBlob<StarInfoDB>(out var starInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                        starInfo = starInfoDB;
                         ecosphereRatio = GeneralMath.Clamp(orbit.SemiMajorAxis / starInfo.EcoSphereRadius_m, 0.1, 2);
                     }
 

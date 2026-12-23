@@ -95,7 +95,7 @@ public static class MarketHistory
         {
             foreach (var office in manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
             {
-                var book = office.GetDataBlob<LogiBaseDB>();
+                if (!office.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
                 book.PriceHistory ??= new Dictionary<string, TieredHistory<PriceBucket>>();
                 foreach (var history in book.PriceHistory.Values)
                     history?.Trim(limits);

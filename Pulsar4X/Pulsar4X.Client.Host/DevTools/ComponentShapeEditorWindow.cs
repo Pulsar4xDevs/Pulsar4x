@@ -70,9 +70,9 @@ namespace Pulsar4X.Client
 
         internal static ComponentShapeEditorWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<ComponentShapeEditorWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<ComponentShapeEditorWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new ComponentShapeEditorWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new ComponentShapeEditorWindow());
         }
 
         internal override void Display()
@@ -187,7 +187,8 @@ namespace Pulsar4X.Client
             {
                 try
                 {
-                    var data = faction.GetDataBlob<FactionInfoDB>().Data;
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    var data = factionInfoDB.Data;
                     foreach (var templates in new[] { data.ComponentTemplates, data.LockedComponentTemplates })
                     {
                         if (templates.TryGetValue(template.UniqueID, out var copy) && !ReferenceEquals(copy, template))
@@ -310,7 +311,9 @@ namespace Pulsar4X.Client
             {
                 try
                 {
-                    var designer = DesignerInputs.Build(faction.GetDataBlob<FactionInfoDB>().Data, faction.GetDataBlob<FactionTechDB>(),
+                    if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+                    var designer = DesignerInputs.Build(factionFactionInfoDB.Data, factionTechDB,
                         template, Array.Empty<DesignerInput>());
                     var cost = new Dictionary<string, long>(designer.ResourceCostValues);
                     if (cost.Count > 0)

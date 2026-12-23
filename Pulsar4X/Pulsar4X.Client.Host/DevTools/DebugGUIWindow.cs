@@ -13,12 +13,12 @@ namespace Pulsar4X.Client
         }
         internal static DebugGUIWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<DebugGUIWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<DebugGUIWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new DebugGUIWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new DebugGUIWindow());
         }
 
         internal override void Display()

@@ -37,9 +37,9 @@ namespace Pulsar4X.Client
 
         internal static MainMenuItems GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<MainMenuItems>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<MainMenuItems>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new MainMenuItems());
+            return _uiState.WindowManager.AddUniqueWindow(new MainMenuItems());
         }
 
         internal override void Display()

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -74,7 +75,7 @@ public class TutorialEarlyTechTests
         Assert.That(Projected().TutorialStepId, Is.EqualTo(stepId));
     }
 
-    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+    Entity HomeColony => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Colonies.First(c => c.IsValid);
 
     [Test]
     public void FactorySteps_AFacilityWithoutAHead_LeavesTheRefineryEmpty_ThenAHead()
@@ -91,7 +92,8 @@ public class TutorialEarlyTechTests
         RunTo("first-job");
         var comms = Projected();
         var firstJob = comms.Messages.Single(m => m.TutorialStepId == "first-job");
-        Assert.That(firstJob.SpeakerEntityId, Is.EqualTo(earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
+        if (!earth.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(firstJob.SpeakerEntityId, Is.EqualTo(adminSpaceDB.CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
         Assert.That(firstJob.Body, Does.Contain("Passive Sensor S50").And.Contain("Factory").And.Contain("Plastic").And.Not.Contain("{"));
         Assert.That(comms.TutorialTargets, Does.Contain("production-new-job:" + factoryId)
             .And.EndWith("production-queue:" + TutorialDirector.TutorialFacilityId));
@@ -99,7 +101,8 @@ public class TutorialEarlyTechTests
         Assert.That(Submit(new QueueIndustryJobCommand(earth.Id, factoryId, TutorialDirector.TutorialFacilityId, 1, false, false)).Accepted, Is.True,
             "Earth can queue the sensor on day one, without a head");
         Assert.That(Projected().TutorialStepId, Is.EqualTo("industry-head"), "the queued job finishes the step");
-        Assert.That(earth.GetDataBlob<IndustryAbilityDB>().ProductionLines[refineryId].Jobs, Is.Empty,
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(industryAbilityDB.ProductionLines[refineryId].Jobs, Is.Empty,
             "with no head, nothing is queued on the refinery for the sensor's plastic");
         Assert.That(Projected().Messages.Single(m => m.TutorialStepId == "industry-head").Body, Does.Contain("Refinery").And.Not.Contain("{"));
 
@@ -141,8 +144,8 @@ public class TutorialEarlyTechTests
 
     Entity StarshipI => TutorialDirector.TutorialShip(_player)!;
 
-    Entity SpareCivilian() => _player.GetDataBlob<FactionInfoDB>().Commanders
-        .First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+    Entity SpareCivilian() => (_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Commanders
+        .First(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && (c.TryGetDataBlob<CommanderDB>(out var cCommanderDB) ? cCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).AssignedTo < 0);
 
     [Test]
     public void StarshipI_StartsWithItsCaptainAshore_AndWithoutCargoHoldOrShuttlebay()
@@ -151,17 +154,20 @@ public class TutorialEarlyTechTests
         Assert.That(ship.GetName(_player.Id), Is.EqualTo("Starship I"), "the tutorial ship is found without a captain");
         Assert.That(ShipCrew.NoCaptain(ship), Is.True, "her captain starts ashore");
         Assert.That(ship.HasGeoSurveyAbility(), Is.True, "she keeps her geo surveyor");
-        Assert.That(ship.HasDataBlob<CargoStorageDB>() && ship.GetDataBlob<CargoStorageDB>().TypeStores.ContainsKey("general-storage"),
+        Assert.That(ship.HasDataBlob<CargoStorageDB>() && (ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.ContainsKey("general-storage"),
             Is.False, "no cargo hold");
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Any(c => c.Design.HasAttribute<CargoTransferAtb>()),
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.AllComponents.Values.Any(c => c.Design.HasAttribute<CargoTransferAtb>()),
             Is.False, "no shuttle bay");
-        var design = _player.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
         Assert.That(design.Components.Select(c => c.design.UniqueID),
             Has.No.Member("default-design-cargo-hold-1t").And.No.Member("default-design-shuttlebay-light-1"));
 
-        var officers = _player.GetDataBlob<FactionInfoDB>().Commanders
-            .Where(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy).ToList();
-        Assert.That(officers.Count(c => c.GetDataBlob<CommanderDB>().AssignedTo < 0), Is.GreaterThanOrEqualTo(1),
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var officers = factionInfoDB2.Commanders
+            .Where(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy).ToList();
+        Assert.That(officers.Count(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB2) ? commanderDB2 : throw new KeyNotFoundException(nameof(CommanderDB))).AssignedTo < 0), Is.GreaterThanOrEqualTo(1),
             "the captain waits ashore, free to be seated");
     }
 
@@ -177,7 +183,8 @@ public class TutorialEarlyTechTests
         var comms = Projected();
         var survey = comms.Messages.Single(m => m.TutorialStepId == "survey");
         Assert.That(survey.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Administrator), "the Colony Head, not a captain");
-        Assert.That(survey.SpeakerEntityId, Is.EqualTo(HomeColony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
+        if (!HomeColony.TryGetDataBlob<AdminSpaceDB>(out var homeColonyAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(survey.SpeakerEntityId, Is.EqualTo(homeColonyAdminSpaceDB.CommanderSeats.First(s => s.CommanderID >= 0).CommanderID));
         Assert.That(survey.Title, Is.EqualTo("Survey Luna"));
         Assert.That(survey.FocusEntityId, Is.EqualTo(ship.Id));
         Assert.That(comms.TutorialTargets, Does.Contain("fleet-plot:GeoSurvey").And.EndWith("geosurvey-button:" + moon.Id),
@@ -185,7 +192,8 @@ public class TutorialEarlyTechTests
 
         var order = Submit(new GeoSurveyCommand(ship.Id, moon.Id));
         Assert.That(order.Accepted, Is.True, order.RejectionReason);
-        var queue = ship.GetDataBlob<ActionQueueDB>().ActionList.ToList();
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queue = actionQueueDB.ActionList.ToList();
         int surveyAt = queue.FindIndex(a => a is GeoSurveyOrder s && s.Target == moon);
         Assert.That(surveyAt, Is.GreaterThan(0), "the trip to Luna is plotted first, then the survey");
         Assert.That(!ship.TryGetDataBlob<GoalsDB>(out var goals) || goals.GivenGoal == null, Is.True, "a plot, not a captain's goal");

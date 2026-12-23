@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -19,7 +20,7 @@ namespace Pulsar4X.Tests
     {
         const string RegolithMine = "default-design-regolith-mine";
 
-        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         [Test]
         public void A_save_listing_the_regolith_mine_loads_it_obsolete()

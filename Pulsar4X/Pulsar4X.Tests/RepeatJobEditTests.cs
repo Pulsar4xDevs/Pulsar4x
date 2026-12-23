@@ -58,7 +58,7 @@ public class RepeatJobEditTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     sealed class World
@@ -73,13 +73,13 @@ public class RepeatJobEditTests
     static World NewWorld()
     {
         var faction = SharedFaction.Value;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("plastic");
         info.Data.Unlock("hydrocarbons");
         info.IndustryDesigns["plastic"] = (IConstructableDesign)info.Data.CargoGoods.GetAny("plastic")!;
         var system = new StarSystem();
         system.Initialize(Game, "Stock-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var part = new ComponentDesign
         {
@@ -141,15 +141,15 @@ public class RepeatJobEditTests
         => Translator.Translate(world.Faction, colony, new EditIndustryJobCommand(colony.Id, lineId, jobId, quantity, repeat));
 
     static List<IndustryJob> Jobs(Entity colony, string lineId)
-        => colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId].Jobs;
+        => (colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines[lineId].Jobs;
 
     static IndustryJob Gizmo(Entity colony) => Jobs(colony, FactoryId).Single();
 
     static long GizmoStock(World world, Entity colony)
-        => colony.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(world.Part, false);
+        => (colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStoredByDesign(world.Part, false);
 
     static void Plastic(World world, Entity colony, long units)
-        => colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(world.Info.Data.CargoGoods.GetAny("plastic")!, units);
+        => (colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB) ? colonyCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(world.Info.Data.CargoGoods.GetAny("plastic")!, units);
 
     static void Day(Entity colony) => new IndustryProcessor().ProcessEntity(colony, 86400);
 
@@ -262,7 +262,8 @@ public class RepeatJobEditTests
 
         var loadedColony = loaded.GlobalManagerDictionary.Values
             .Select(m => m.TryGetGlobalEntityById(colony.Id, out var e) ? e : null).First(e => e != null)!;
-        var loadedJob = loadedColony.GetDataBlob<IndustryAbilityDB>().ProductionLines[FactoryId].Jobs.Single();
+        if (!loadedColony.TryGetDataBlob<IndustryAbilityDB>(out var loadedColonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var loadedJob = loadedColonyIndustryAbilityDB.ProductionLines[FactoryId].Jobs.Single();
         Assert.That(loadedJob.Status, Is.EqualTo(IndustryJobStatus.Queued), "the idle status is dropped");
         Assert.That(loadedJob.Auto, Is.True, "it carries on as a plain repeat job");
         Assert.That(loadedJob.NumberOrdered, Is.EqualTo(2));

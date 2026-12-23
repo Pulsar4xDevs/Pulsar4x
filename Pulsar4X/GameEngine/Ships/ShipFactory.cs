@@ -29,7 +29,8 @@ namespace Pulsar4X.Ships
         public static Entity CreateShip(ShipDesign shipDesign, Entity ownerFaction, Entity parent, string? shipName = null)
         {
 
-            double distanceFromParent = parent.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double distanceFromParent = massVolumeDB.RadiusInM * 2;
             var pos = new Vector3(distanceFromParent, 0, 0);
             var orbit = OrbitDB.FromPosition(parent, pos, shipDesign.MassPerUnit, parent.StarSysDateTime);
             return CreateShip(shipDesign, ownerFaction, orbit, parent, shipName);
@@ -48,7 +49,8 @@ namespace Pulsar4X.Ships
         {
 
 
-            var distanceFromParent = parent.GetDataBlob<MassVolumeDB>().RadiusInM * 2;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var distanceFromParent = parentMassVolumeDB.RadiusInM * 2;
 
             var x = distanceFromParent * Math.Cos(angleRad);
             var y = distanceFromParent * Math.Sin(angleRad);

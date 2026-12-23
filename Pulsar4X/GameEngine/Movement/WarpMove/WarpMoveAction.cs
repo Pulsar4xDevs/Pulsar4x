@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using Pulsar4X.Orbital;
@@ -128,9 +129,12 @@ namespace Pulsar4X.Movement
                 EndpointRelitivePosition = endpointRelativePos,
                 TransitStartDateTime = transitStartDatetime,
             };
-            if (targetEntity.GetDataBlob<PositionDB>().MoveType != PositionDB.MoveTypes.None)
+            if (!targetEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (positionDB.MoveType != PositionDB.MoveTypes.None)
             {
-                var sgp = GeneralMath.StandardGravitationalParameter(targetEntity.GetDataBlob<MassVolumeDB>().MassTotal + orderEntity.GetDataBlob<MassVolumeDB>().MassTotal);
+                if (!targetEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                if (!orderEntity.TryGetDataBlob<MassVolumeDB>(out var orderEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal + orderEntityMassVolumeDB.MassTotal);
                 cmd.EndpointTargetOrbit = OrbitMath.KeplerCircularFromPosition(sgp, endpointRelativePos, datetimeArrive.Item2);;
             }
             return orderEntity.Manager.Game.OrderHandler.HandleOrder(cmd);
@@ -328,8 +332,7 @@ namespace Pulsar4X.Movement
                 EntityCommanding.SetDataBlob(_warpingDB);
 
                 WarpMoveProcessor.TryStartWarp(EntityCommanding, _warpingDB, atDateTime);
-                Status = ActionStatus.Running;
-                IsRunning = true;
+                MarkRunning();
                 UpdateDetailString();
 
                 // CreateCommand / CreateCommandEZ used to circularise inside drop-in.
@@ -353,15 +356,13 @@ namespace Pulsar4X.Movement
             WarpMoveProcessor.Abort(_entityCommanding, at);
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
             if (_warpingDB != null && _warpingDB.IsAtTarget)
-                return _isFinished = true;
+                Succeed();
             // EndWarpMove removes the blob; a running warp with no blob has arrived.
-            if (IsRunning && _entityCommanding != null && !_entityCommanding.HasDataBlob<WarpMovingDB>())
-                return _isFinished = true;
-            _isFinished = false;
-            return false;
+            else if (IsRunning && _entityCommanding != null && !_entityCommanding.HasDataBlob<WarpMovingDB>())
+                Succeed();
         }
 
         public override EntityAction Clone()

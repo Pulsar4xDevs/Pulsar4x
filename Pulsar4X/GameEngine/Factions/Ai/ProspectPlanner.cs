@@ -170,7 +170,7 @@ namespace Pulsar4X.Factions.Ai
         /// </summary>
         internal static bool ArrivesOnTheConfirmingPass(Entity ship, Entity rock, DateTime now)
         {
-            var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+            if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
             var trip = MovePlanner.Select(MovePlanner.Evaluate(ship, rock, now));
             if (!trip.Feasible || !double.IsFinite(trip.EtaSeconds) || trip.EtaSeconds > (doom.PredictedImpactDate - now).TotalSeconds)
                 return false;
@@ -185,8 +185,9 @@ namespace Pulsar4X.Factions.Ai
         /// </summary>
         internal static Entity? MoonsPlanet(Entity ship)
         {
-            var body = ship.GetDataBlob<PositionDB>().Parent;
-            var planet = body?.GetDataBlob<PositionDB>().Parent;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var body = positionDB.Parent;
+            var planet = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPosition) ? bodyPosition.Parent : null;
             return planet != null && !planet.HasDataBlob<StarInfoDB>() ? planet : null;
         }
 

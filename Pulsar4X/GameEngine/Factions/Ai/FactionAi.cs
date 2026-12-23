@@ -189,7 +189,8 @@ namespace Pulsar4X.Factions.Ai
             if (added == 0)
                 return;
             var lines = db.Log.Skip(db.Log.Count - added).Select(d => d.ToString());
-            string name = faction.GetDataBlob<NameDB>().DefaultName;
+            if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.DefaultName;
             game.Events.Publish(Event.Create(
                 EventType.FactionAiDecision,
                 now,

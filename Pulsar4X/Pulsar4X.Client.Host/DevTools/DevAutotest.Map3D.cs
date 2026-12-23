@@ -44,7 +44,7 @@ namespace Pulsar4X.Client
             yield return 60;
 
             // Pixels per AU that put a body's radius at px pixels.
-            static float ZoomFor(Entity body, double px) => (float)(px / (body.GetDataBlob<MassVolumeDB>().RadiusInM / UniversalConstants.Units.MetersPerAu));
+            static float ZoomFor(Entity body, double px) => (float)(px / ((body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM / UniversalConstants.Units.MetersPerAu));
 
             var views = new List<(string Name, Entity Focus, float Zoom)>
             {
@@ -60,8 +60,8 @@ namespace Pulsar4X.Client
                 ("luna", Body("Luna"), ZoomFor(Body("Luna"), 330)),
                 ("ceres", Body("Ceres"), ZoomFor(Body("Ceres"), 250)),
             };
-            var asteroid = bodies.Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid && b.HasDataBlob<MassVolumeDB>())
-                .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().RadiusInM).FirstOrDefault();
+            var asteroid = bodies.Where(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Asteroid && b.HasDataBlob<MassVolumeDB>())
+                .OrderByDescending(b => (b.TryGetDataBlob<MassVolumeDB>(out var bMassVolumeDB) ? bMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM).FirstOrDefault();
             if (asteroid != null)
                 views.Add(("asteroid-" + FileSafe(NameOf(asteroid)), asteroid, ZoomFor(asteroid, 250)));
             foreach (var zoom in new[] { 5e9f, 3e10f, 1e11f, 4e11f, 1.2e12f })

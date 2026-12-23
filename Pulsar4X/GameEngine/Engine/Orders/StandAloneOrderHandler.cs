@@ -39,7 +39,7 @@ namespace GameEngine.Engine.Orders
                         
                         orderableDB.ActionList.Add(entityAction);
 
-                        Game.Messages.Publish(Message.Create(
+                        _ = Game.Messages.Publish(Message.Create(
                             MessageTypes.OrdersChanged,
                             entityId: entityAction.EntityCommanding.Id,
                             systemId: entityAction.EntityCommanding.Manager.ManagerID,

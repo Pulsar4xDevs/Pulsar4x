@@ -185,7 +185,7 @@ namespace Pulsar4X.Technology
         // explicitly for any observers (e.g. the API layer).
         private static void PublishQueueChanged(Entity lab)
         {
-            lab.Manager.Game.Messages.Publish(Message.Create(
+            _ = lab.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: lab.Id,
                 systemId: lab.Manager.ManagerID,

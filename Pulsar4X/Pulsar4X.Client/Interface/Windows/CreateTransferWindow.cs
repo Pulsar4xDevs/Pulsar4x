@@ -35,12 +35,12 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
     internal static CreateTransferWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<CreateTransferWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<CreateTransferWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new CreateTransferWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new CreateTransferWindow());
     }
 
     public void SetLeft(int entityId, string systemId)

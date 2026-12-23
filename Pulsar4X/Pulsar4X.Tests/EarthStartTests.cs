@@ -49,8 +49,10 @@ public class EarthStartTests
 
         Assert.That(colony.TryGetDataBlob<LogiBaseDB>(out var book), Is.True);
         Assert.That(book!.Capacity, Is.EqualTo(20));
-        Assert.That(colony.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.OfferStock));
-        Assert.That(colony.GetDataBlob<GoalsDB>().ActiveGoal!.Name, Is.EqualTo("Offer stock"));
+        if (!colony.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Type, Is.EqualTo(GoalType.OfferStock));
+        if (!colony.TryGetDataBlob<GoalsDB>(out var colonyGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(colonyGoalsDB.ActiveGoal!.Name, Is.EqualTo("Offer stock"));
 
         // Site office capacity is 20. OfferStock fills up to that many stocked piles (Earth
         // currently has fewer than 20 distinct stocked goods, so listings stay under capacity).
@@ -64,9 +66,11 @@ public class EarthStartTests
             Assert.That(book.Listings[cargoId].BuyQuantity, Is.EqualTo(0));
             // Multi-faction phase 4: a row OfferStock adds asks the seed ask (was 0); the scenario's
             // stainless-steel standing row keeps its own price.
-            var row = colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[cargoId];
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+            var row = colonyMarketPolicyDB.Rows[cargoId];
+            if (!colony.GetFactionOwner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
             decimal seed = Pulsar4X.Energy.EnergyPricing.SeedAsk(colony.Manager!.Game,
-                colony.GetFactionOwner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data, cargoId);
+                factionInfoDB.Data, cargoId);
             Assert.That(book.Listings[cargoId].Ask, Is.EqualTo(row.Ask), cargoId);
             Assert.That(row.Ask, Is.EqualTo(seed), cargoId);
         }
@@ -74,17 +78,21 @@ public class EarthStartTests
         // No local player is set here, so this Earth is an NPC colony: its warehouse admin (E5) manages it, and the
         // thinnest-pile refining batch (and its 0-ask stainless-steel row) no longer runs.
         Assert.That(Pulsar4X.Logistics.StockRules.AdminManagesWarehouse(colony), Is.True);
-        Assert.That(colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(line => line.Jobs)
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(industryAbilityDB.ProductionLines.Values.SelectMany(line => line.Jobs)
             .Where(job => job.ItemGuid == "stainless-steel" && job.StockRuleCargoId == null), Is.Empty);
 
-        var hermes = colony.GetDataBlob<LaunchComplexDB>().LaunchQueue
+        if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var hermes = launchComplexDB.LaunchQueue
             .Single(entry => entry.ShipName == "ISS Hermes");
         Assert.That(hermes.DesignId, Is.EqualTo("default-ship-design-freighter"));
         var express = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(ship => ship.GetDataBlob<NameDB>().GetName(player.Id) == "Planet Express Ship");
-        Assert.That(express.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo("default-ship-design-courier"));
+            .Single(ship => (ship.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "Planet Express Ship");
+        if (!express.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo("default-ship-design-courier"));
 
-        var stored = colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var stored = cargoStorageDB.TypeStores.Values
             .SelectMany(store => store.GetCargoables().Values)
             .ToList();
         var bays = stored.OfType<ComponentInstance>()
@@ -96,8 +104,10 @@ public class EarthStartTests
         Assert.That(stored.OfType<ComponentInstance>()
             .Count(instance => instance.Design.UniqueID == "default-design-merlin"), Is.EqualTo(5));
 
-        var designs = player.GetDataBlob<FactionInfoDB>().ShipDesigns;
-        var yard = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = playerFactionInfoDB.ShipDesigns;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var yard = colonyIndustryAbilityDB.ProductionLines.Values
             .Single(line => line.IndustryTypeRates.ContainsKey("ship-assembly"));
         // The starting yard has an 85 t slip (Jon's call, 2026-11-15): every starting hull fits,
         // the largest being the Dropship (82.7 t).
@@ -106,9 +116,10 @@ public class EarthStartTests
             Assert.That(design.MassPerUnit, Is.LessThanOrEqualTo(yard.MaxVolume), design.Name);
 
         // The starting yard is reproducible with starting research: the designer's slip range allows it.
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!player.TryGetDataBlob<Pulsar4X.Factions.FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionTechDB));
         var yardDesigner = new Pulsar4X.Components.ComponentDesigner(
-            info.Data.ComponentTemplates["shipyard"], info.Data, player.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+            info.Data.ComponentTemplates["shipyard"], info.Data, factionTechDB);
         var slip = yardDesigner.ComponentDesignProperties["Slip Size"];
         slip.SetMax();
         Assert.That(slip.MaxValue, Is.GreaterThanOrEqualTo(yard.MaxVolume));
@@ -156,7 +167,8 @@ public class EarthStartTests
     static List<string> LargestPiles(Entity colony, int capacity)
     {
         var piles = new List<(string Id, long Stock)>();
-        foreach (var store in colony.GetDataBlob<CargoStorageDB>().TypeStores.Values)
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        foreach (var store in colonyCargoStorageDB.TypeStores.Values)
         {
             foreach (var cargo in store.GetCargoables().Values)
             {

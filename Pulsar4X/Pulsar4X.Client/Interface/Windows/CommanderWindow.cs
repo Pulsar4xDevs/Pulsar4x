@@ -26,12 +26,12 @@ namespace Pulsar4X.Client
 
         internal static CommanderWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<CommanderWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<CommanderWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new CommanderWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new CommanderWindow());
         }
 
         internal override void Display()

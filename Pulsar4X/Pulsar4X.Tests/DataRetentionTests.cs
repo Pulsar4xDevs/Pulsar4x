@@ -124,7 +124,7 @@ public class DataRetentionTests
     public void PowerHistory_KeepsTheDailyWindow_AndRollsOlderDaysUp()
     {
         var game = BuildEarth();
-        var power = EarthColony(game).GetDataBlob<ColonyPowerDB>();
+        if (!EarthColony(game).TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var day0 = new DateTime(2100, 1, 1);
         for (int i = 0; i < 400; i++)
             power.RecordDay(new ColonyPowerSample(day0.AddDays(i), i, 2 * i, i, 10 * i, 1, 2));
@@ -157,7 +157,7 @@ public class DataRetentionTests
     {
         var game = BuildEarth();
         var colony = EarthColony(game);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var today = colony.StarSysDateTime;
         for (int i = 5; i >= 1; i--)
             power.RecordDay(new ColonyPowerSample(today.AddDays(-i), 100, 200, 180, 0));
@@ -252,9 +252,11 @@ public class DataRetentionTests
     {
         var game = BuildEarth();
         var player = game.Factions[game.LocalHumanFactionId];
-        var log = player.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         Assert.That(log.Retention, Is.SameAs(game.Settings.Retention.EventLog));
-        Assert.That(game.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog.Retention, Is.SameAs(game.Settings.Retention.EventLog));
+        if (!game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var gameMasterFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(gameMasterFactionFactionInfoDB.EventLog.Retention, Is.SameAs(game.Settings.Retention.EventLog));
 
         var defaults = game.Settings.Retention;
         Assert.That(defaults.ColonyPowerHistory.DailyDays, Is.EqualTo(90));
@@ -275,7 +277,7 @@ public class DataRetentionTests
         var game = BuildEarth();
         var colony = EarthColony(game);
         int colonyId = colony.Id;
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var day0 = new DateTime(2100, 1, 1);
         for (int i = 0; i < 1200; i++)
             power.RecordDay(new ColonyPowerSample(day0.AddDays(i), i, i, i, i));
@@ -289,7 +291,8 @@ public class DataRetentionTests
         // Events at the game date, so the age limit does not touch the start's own events.
         var now = game.TimePulse.GameGlobalDateTime;
         var playerId = game.LocalHumanFactionId;
-        var log = game.Factions[playerId].GetDataBlob<FactionInfoDB>().EventLog;
+        if (!game.Factions[playerId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         for (int i = 0; i < 4; i++)
             game.Events.Publish(Event.Create(EventType.ResearchCompleted, now, "r" + i, playerId));
         Assert.That(log.Trimmed, Is.EqualTo(2));
@@ -301,7 +304,7 @@ public class DataRetentionTests
 
         var loaded = Load(Game.Save(game));
 
-        var loadedPower = EntityById(loaded, colonyId).GetDataBlob<ColonyPowerDB>();
+        if (!EntityById(loaded, colonyId).TryGetDataBlob<ColonyPowerDB>(out var loadedPower)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         Assert.That(loadedPower.History, Is.EqualTo(daily));
         Assert.That(loadedPower.PowerHistory.Weekly, Is.EqualTo(weekly));
         Assert.That(loadedPower.PowerHistory.Monthly, Is.EqualTo(monthly));
@@ -313,7 +316,8 @@ public class DataRetentionTests
         Assert.That(settings.EventLog.PerType.ContainsKey(EventType.SOIChanged), Is.False, "a removed default stays removed");
         Assert.That(settings.EventLog.MaxCountFor(EventType.CrewGraduated), Is.EqualTo(5));
 
-        var loadedLog = loaded.Factions[playerId].GetDataBlob<FactionInfoDB>().EventLog;
+        if (!loaded.Factions[playerId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var loadedLog = factionInfoDB2.EventLog;
         Assert.That(loadedLog.Trimmed, Is.EqualTo(2));
         Assert.That(loadedLog.Retention, Is.SameAs(settings.EventLog), "the limits are attached again after load");
         loaded.Events.Publish(Event.Create(EventType.ResearchCompleted, now, "r4", playerId));
@@ -327,7 +331,8 @@ public class DataRetentionTests
     {
         var game = BuildEarth();
         var loaded = Load(Game.Save(game));
-        var masterLog = loaded.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!loaded.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var masterLog = factionInfoDB.EventLog;
         int before = masterLog.GetEvents().Count;
 
         loaded.Events.Publish(Event.Create(EventType.ResearchCompleted, loaded.TimePulse.GameGlobalDateTime, "once", loaded.LocalHumanFactionId));
@@ -341,7 +346,7 @@ public class DataRetentionTests
         var game = BuildEarth();
         var colony = EarthColony(game);
         int colonyId = colony.Id;
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var day0 = new DateTime(2100, 1, 1);
         for (int i = 0; i < 60; i++)
             power.RecordDay(new ColonyPowerSample(day0.AddDays(i), i, 2 * i, i, 0));
@@ -358,12 +363,13 @@ public class DataRetentionTests
 
         var loaded = Load(root.ToString(Newtonsoft.Json.Formatting.None));
 
-        var loadedPower = EntityById(loaded, colonyId).GetDataBlob<ColonyPowerDB>();
+        if (!EntityById(loaded, colonyId).TryGetDataBlob<ColonyPowerDB>(out var loadedPower)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         Assert.That(loadedPower.History, Is.EqualTo(saved));
         Assert.That(loadedPower.PowerHistory.Daily, Is.SameAs(loadedPower.History));
         Assert.That(loadedPower.PowerHistory.Weekly, Is.Empty);
         Assert.That(loaded.Settings.Retention.ColonyPowerHistory.DailyDays, Is.EqualTo(HistoryRetention.DefaultDailyDays));
-        Assert.That(loaded.Factions[loaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>().EventLog.Retention,
+        if (!loaded.Factions[loaded.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.EventLog.Retention,
             Is.SameAs(loaded.Settings.Retention.EventLog));
 
         // The migrated days keep rolling: a lower daily limit moves the older ones into weeks.
@@ -372,7 +378,8 @@ public class DataRetentionTests
         Assert.That(loadedPower.PowerHistory.Weekly.Sum(w => w.Days), Is.EqualTo(51));
 
         var resaved = Load(Game.Save(loaded));
-        Assert.That(EntityById(resaved, colonyId).GetDataBlob<ColonyPowerDB>().PowerHistory.Weekly,
+        if (!EntityById(resaved, colonyId).TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyPowerDB.PowerHistory.Weekly,
             Is.EqualTo(loadedPower.PowerHistory.Weekly));
     }
 

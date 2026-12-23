@@ -9,16 +9,15 @@ namespace Pulsar4X.Client.ModFileEditing;
 
 public class ModFileEditor : UniquePulsarGuiWindow<ModFileEditor>
 {
-    private ModInfoUI _modInfoUI;
-    private TechBlueprintUI _techBlueprintUI;
-    private TechCatBlueprintUI _techCatBlueprintUI;
-    private ComponentBluprintUI _componentBluprintUI;
-    private CargoTypeBlueprintUI _cargoTypeBlueprintUI;
-    private ComponentPropertyBlueprintUI _componentPropertyBlueprintUI;
-    private ArmorBlueprintUI _armorBlueprintUI;
-    private ProcessedMaterialsUI _processedMaterialsUI;
-    private MineralBlueprintUI _mineralsBlueprintUI;
-    private ShipDesignBlueprintUI _shipDesignBlueprintUI;
+    private ModInfoUI _modInfoUI = null!;
+    private TechBlueprintUI _techBlueprintUI = null!;
+    private TechCatBlueprintUI _techCatBlueprintUI = null!;
+    private ComponentBluprintUI _componentBluprintUI = null!;
+    private CargoTypeBlueprintUI _cargoTypeBlueprintUI = null!;
+    private ArmorBlueprintUI _armorBlueprintUI = null!;
+    private ProcessedMaterialsUI _processedMaterialsUI = null!;
+    private MineralBlueprintUI _mineralsBlueprintUI = null!;
+    private ShipDesignBlueprintUI _shipDesignBlueprintUI = null!;
 
     private ModFileEditor()
     {
@@ -27,17 +26,17 @@ public class ModFileEditor : UniquePulsarGuiWindow<ModFileEditor>
     internal static ModFileEditor GetInstance()
     {
         ModFileEditor instance;
-        if (!_uiState.LoadedWindows.ContainsKey(typeof(ModFileEditor)))
+        if (!_uiState.WindowManager.UniqueWindows.ContainsKey(typeof(ModFileEditor)))
         {
             instance = new ModFileEditor();
             string? appDataDirectory = PulsarMainWindow.GetAppDataPath();
-            string modPath = Path.Combine(appDataDirectory, PulsarMainWindow.ModsPath, "basemod/modInfo.json");
+            string modPath = Path.Combine(appDataDirectory ?? "", PulsarMainWindow.ModsPath, "basemod/modInfo.json");
             var modDataStore = GameLifecycle.LoadModStore(new[] { modPath }, new[] { modPath });
             instance.Refresh(modDataStore);
         }
         else
         {
-            instance = (ModFileEditor)_uiState.LoadedWindows[typeof(ModFileEditor)];
+            instance = (ModFileEditor)_uiState.WindowManager.UniqueWindows[typeof(ModFileEditor)];
         }
         return instance;
     }

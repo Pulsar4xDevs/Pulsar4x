@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -135,7 +136,8 @@ public class BridgeLevelsTests : BridgeShipsBase
 
         Assert.That(Send(flagship, new AssignFlagOfficerCommand(flagship.Id, officer.Id)).Accepted, Is.True);
 
-        Assert.That(flagship.GetDataBlob<FlagBridgeDB>().FlagOfficerID, Is.EqualTo(officer.Id));
+        if (!flagship.TryGetDataBlob<FlagBridgeDB>(out var flagBridgeDB)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
+        Assert.That(flagBridgeDB.FlagOfficerID, Is.EqualTo(officer.Id));
         Assert.That(CommandGate.LevelOf(FleetOf(flagship)), Is.EqualTo(CommandLevel.Well));
         var plain = NewShip(_faction, "No flag", 100);
         Assert.That(Send(plain, new AssignFlagOfficerCommand(plain.Id, officer.Id)).Accepted, Is.False,
@@ -159,7 +161,8 @@ public class BridgeLevelsTests : BridgeShipsBase
 
         Assert.That(Send(flagship, new SetFlagAutofillCommand(flagship.Id, true)).Accepted, Is.True);
 
-        Assert.That(flagship.GetDataBlob<FlagBridgeDB>().AutofillCaptains, Is.True);
+        if (!flagship.TryGetDataBlob<FlagBridgeDB>(out var flagshipFlagBridgeDB)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
+        Assert.That(flagshipFlagBridgeDB.AutofillCaptains, Is.True);
         Assert.That(ShipCrew.HasCaptain(flagship), Is.True, "the flagship's own chair is filled too");
         Assert.That(ShipCrew.HasCaptain(escort), Is.True);
         Assert.That(ShipCrew.HasCaptain(drone), Is.False, "an automated ship has no chair");
@@ -371,7 +374,8 @@ public class BridgeLevelsTests : BridgeShipsBase
         Assert.That(ShipCrew.HasCaptain(larva), Is.False);
         Assert.That(CommandGate.LevelOf(larva), Is.EqualTo(CommandLevel.Ship));
 
-        larva.GetDataBlob<ThrumbroodDB>().Stage = CommandGate.CreatureWellStage;
+        if (!larva.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        thrumbroodDB.Stage = CommandGate.CreatureWellStage;
         Assert.That(CommandGate.LevelOf(larva), Is.EqualTo(CommandLevel.Well));
 
         var queen = ThrumbroodFactory.SeedQueen(brood, _earth);

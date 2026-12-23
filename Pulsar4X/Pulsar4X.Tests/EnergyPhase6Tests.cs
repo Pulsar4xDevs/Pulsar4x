@@ -38,7 +38,7 @@ public class EnergyPhase6Tests
     DateTime _start;
     int _designs;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
     [SetUp]
     public void SetUp()
@@ -108,7 +108,7 @@ public class EnergyPhase6Tests
         var ship = OwnedShip();
         var rtg = new EnergyGenerationAtb("fissile-fuels", 0.0, "electricity", 10, 0.0, halfLife, 0.0);
         rtg.OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.DecaySources, Has.Count.EqualTo(1));
         Assert.That(power.MaxOutputFromReactor, Is.EqualTo(0), "not a reactor: it never runs dry");
         Assert.That(power.TotalFuelUseAtMax.type, Is.Null.Or.Empty);
@@ -172,7 +172,7 @@ public class EnergyPhase6Tests
         double kgPerS = 0.01; // at 10 kW
         var cell = new EnergyGenerationAtb("hydrolox", kgPerS, "electricity", 10, 0.0, 0.0, 1.0);
         cell.OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.MaxOutputFromCells, Is.EqualTo(10));
         Assert.That(power.MaxOutputFromReactor, Is.EqualTo(0));
         Assert.That(power.LocalFuel, Is.EqualTo(0), "no built-in fuel");
@@ -208,7 +208,7 @@ public class EnergyPhase6Tests
         cargo.AddCargoByUnit(fuel, 1000);
         new EnergyGenerationAtb("fissile-fuels", 0.001, "electricity", 10, 1e6).OnComponentInstallation(ship, null!);
         new EnergyGenerationAtb("hydrolox", 0.01, "electricity", 10, 0.0, 0.0, 1.0).OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.TotalOutputMax, Is.EqualTo(20));
         var (reactor, cells) = EnergyGenProcessor.BurnRates(power, 15);
         Assert.That(reactor, Is.EqualTo(0.001).Within(1e-15), "reactor flat out");
@@ -228,7 +228,7 @@ public class EnergyPhase6Tests
         reactor.OnComponentInstallation(ship, null!);
         var sensor = new PowerConsumerAtb(0.055, 2);
         sensor.OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.AuxDemand, Is.EqualTo(0.055).Within(1e-12));
 
         // Charging: the sensor waits, the plant runs flat out for the store.
@@ -255,7 +255,7 @@ public class EnergyPhase6Tests
     {
         var ship = OwnedShip();
         new PowerConsumerAtb(1, 2).OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(power.AuxDemand, Is.EqualTo(1));
         Assert.DoesNotThrow(() => EnergyGenProcessor.EnergyGen(ship, _start + TimeSpan.FromHours(1)));
         Assert.That(ShipPower.DrawEnergy(ship, 100, 3600, _start + TimeSpan.FromHours(2)), Is.EqualTo(0));
@@ -267,7 +267,7 @@ public class EnergyPhase6Tests
         var ship = OwnedShip();
         new EnergyGenerationAtb("fissile-fuels", 0.001, "electricity", 1, 1e6).OnComponentInstallation(ship, null!);
         new EnergyStoreAtb("electricity", 1000).OnComponentInstallation(ship, null!);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         power.EnergyStored["electricity"] = power.EnergyStoreMax["electricity"];
         double fuel0 = power.LocalFuel;
         DateTime at = _start + TimeSpan.FromSeconds(3600);
@@ -326,7 +326,7 @@ public class EnergyPhase6Tests
     [Test]
     public void Crew_CountsEveryComponent()
     {
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var drive = Design("alcubierre-warp-drive", ("Mass", 2000));
         Assert.That(drive.CrewReq, Is.EqualTo(2), "sub-linear in mass (0.01 x mass^0.7), not one per kg");
         var bay = Design("ship-construction", ("Size", 1));
@@ -354,8 +354,10 @@ public class EnergyPhase6Tests
         Assert.That(ships, Is.Not.Empty);
         foreach (var ship in ships)
         {
-            string name = ship.GetDataBlob<NameDB>().GetName(player.Id);
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.GetName(player.Id);
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             int reactors = design.Components.Where(c => c.design.TemplateID == "steam-turbine-reactor").Sum(c => c.count);
             if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power))
             {
@@ -383,20 +385,23 @@ public class EnergyPhase6Tests
                     Assert.That(power.AuxDemand, Is.LessThan(lasers), name + " idle lasers draw nothing");
             }
         }
-        Assert.That(ships.Any(s => s.GetDataBlob<NameDB>().GetName(player.Id) == "Tanker I"), Is.True);
+        Assert.That(ships.Any(s => (s.TryGetDataBlob<NameDB>(out var sNameDB) ? sNameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "Tanker I"), Is.True);
         // The Freighter is a design here, not a starting ship: its parts still pass the designer's warp checks.
-        var freighter = player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Single(d => d.Name == "Freighter");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var freighter = playerFactionInfoDB.ShipDesigns.Values.Single(d => d.Name == "Freighter");
         Assert.That(WarpMath.DesignWarpWarnings(freighter.Components), Is.Empty);
         Assert.That(freighter.Components.Where(c => c.design.TemplateID == "steam-turbine-reactor").Sum(c => c.count), Is.GreaterThan(0));
         // The laser ships (Jon, 17 Dec 2026): their plants sustain fire while engaged, on top of the other loads, life
         // support and warp sustain, with margin. The Ob'enn Dropship is a design here, not a starting ship.
-        var designs = player.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ShipDesigns;
         foreach (var id in new[] { "default-ship-design-gunship", "default-ship-design-dropship" })
             AssertLaserShipSustainsFire(designs[id], id);
         var qa = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345);
         var qaShip = qa.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
-        AssertLaserShipSustainsFire(qaShip.GetDataBlob<ShipInfoDB>().Design, "QA Strike Frigate");
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        if (!qaShip.TryGetDataBlob<ShipInfoDB>(out var qaShipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        AssertLaserShipSustainsFire(qaShipShipInfoDB.Design, "QA Strike Frigate");
         TestContext.Out.WriteLine($"Freighter design: {freighter.Components.Where(c => c.design.TryGetAttribute<EnergyGenerationAtb>(out _)).Sum(c => c.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * c.count):0.###} kW,"
             + $" ship loads {freighter.Components.Where(c => c.design.TryGetAttribute<PowerConsumerAtb>(out _)).Sum(c => c.design.GetAttribute<PowerConsumerAtb>().Draw_kW * c.count):0.###} kW, crew {freighter.CrewReq}");
     }

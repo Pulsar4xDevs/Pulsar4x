@@ -254,8 +254,6 @@ namespace Pulsar4X.Engine
 
         #endregion
 
-        internal event EventHandler PostLoad;
-
         /// <summary>
         /// The game-wide stream, except on a system's processing thread, where it is that system's own stream. A
         /// processor that rolls through game.RNG (ship names, commander names, ages) then never shares a stream with
@@ -508,7 +506,7 @@ namespace Pulsar4X.Engine
             loadedGame.Settings.Retention ??= new DataRetentionSettings();
             foreach(var (id, faction) in loadedGame.Factions)
             {
-                var info = faction.GetDataBlob<FactionInfoDB>();
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 FactionStanceRules.MigrateGrants(info);
                 if (info.EventLog is FactionEventLog factionLog)
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
@@ -519,7 +517,8 @@ namespace Pulsar4X.Engine
             // subscribed its log. Subscribing again would log every event twice.
             if (!loadedGame.Factions.ContainsKey(loadedGame.GameMasterFaction.Id))
             {
-                var masterLog = loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+                if (!loadedGame.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var masterLog = factionInfoDB.EventLog;
                 masterLog.Retention = loadedGame.Settings.Retention.EventLog;
                 masterLog.Subscribe(loadedGame.Events);
             }
@@ -605,7 +604,7 @@ namespace Pulsar4X.Engine
         {
             foreach (var entity in manager.GetAllEntitiesWithDataBlob<ActionQueueDB>())
             {
-                var queue = entity.GetDataBlob<ActionQueueDB>();
+                if (!entity.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
                 foreach (var action in queue.ActionList)
                     action.Rehydrate(game);
             }
@@ -748,12 +747,9 @@ namespace Pulsar4X.Engine
             return info.EventLog.HaltsOn(eventType);
         }
 
-        static bool IsDone(EntityAction action)
-        {
-            if (action.Status == ActionStatus.Succeeded || action.Status == ActionStatus.Failed)
-                return true;
-            return action.IsFinished();
-        }
+        // Status only: planning the halts must not run an action's progress check (a finished cargo
+        // transfer detaches itself there), nor end it before the ActionQueueProcessor reports it.
+        static bool IsDone(EntityAction action) => action.IsFinished;
     }
 
     // public class GameConverter : JsonConverter

@@ -31,7 +31,8 @@ public class TechUnlockRecheckTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345678));
         Assert.That(created, Is.Not.Null);
         var faction = created!.Value.faction;
-        return (created.Value.game, faction, faction.GetDataBlob<FactionInfoDB>().Data);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (created.Value.game, faction, factionInfoDB.Data);
     }
 
     /// <summary>The state of a save from before dc0004638: Automation 1 researched under the old data (bay at level 2).</summary>
@@ -163,7 +164,8 @@ public class TechUnlockRecheckTests
         Assert.That(TechUnlockRecheck.LoadCurrentTechs(game)?.Complete, Is.True, "the mod folders are found again");
 
         var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
-        var loadedData = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var loadedData = factionFactionInfoDB.Data;
         Assert.That(loadedData.Techs[Automation].Level, Is.EqualTo(1));
         Assert.That(loadedData.IsResearchable(Bay), Is.True, "the load hook unlocked the bay from the current data");
         Assert.That(loadedData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
@@ -209,7 +211,8 @@ public class TechUnlockRecheckTests
             manifest.ModDirectory = ForeignDirectory;
 
         var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
-        var loadedData = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var loadedData = factionInfoDB.Data;
         Assert.That(loadedData.IsResearchable(Bay), Is.True, "the load hook found the mod by namespace");
         Assert.That(loadedData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
     }
@@ -252,7 +255,8 @@ public class TechUnlockRecheckTests
             var (_, faction) = GameSetup.LoadSaveJson(json);
             Assert.That(GameSetup.ModsPath, Is.EqualTo(GameSetup.DefaultModsPath));
             Assert.That(Directory.Exists(GameSetup.DefaultModsPath), "<app>/Data is the standard mods folder");
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             Assert.That(data.IsResearchable(Bay), Is.True, "found through the default mods folder");
             Assert.That(data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
         }
@@ -273,7 +277,10 @@ public class TechUnlockRecheckTests
         var component = game.StartingGameData.Techs[Bay].Unlocks[1].Single();
         // As if the component was added to the data after the save was made: no faction and not the save's data has it.
         foreach (var f in game.Factions.Values.Append(game.GameMasterFaction))
-            f.GetDataBlob<FactionInfoDB>().Data.LockedComponentTemplates.Remove(component);
+        {
+            if (!f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            fFactionInfoDB.Data.LockedComponentTemplates.Remove(component);
+        }
         game.StartingGameData.ComponentTemplates.Remove(component);
         game.StartingGameData.Techs[Bay].Unlocks = new Dictionary<int, List<string>>();
         Assert.That(data.Knows(component), Is.False);
@@ -309,7 +316,8 @@ public class TechUnlockRecheckTests
     {
         var (game, _) = OldForeignSave();
         var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
         Assert.That(loaded.StartingGameData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }), "StartingGameData took the current lists");
         Assert.That(loaded.StartingGameData.Techs[Automation].Unlocks[1], Does.Contain(Bay));
 
@@ -321,7 +329,8 @@ public class TechUnlockRecheckTests
             GameSetup.ModsPath = "/nowhere/mods";
             Assert.That(TechUnlockRecheck.LoadCurrentTechs(loaded), Is.Null, "nothing to read: falls back");
             var (again, againFaction) = GameSetup.LoadSaveJson(json);
-            var data = againFaction.GetDataBlob<FactionInfoDB>().Data;
+            if (!againFaction.TryGetDataBlob<FactionInfoDB>(out var againFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = againFactionFactionInfoDB.Data;
             Assert.That(data.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }), "the fallback did not bring the old lists back");
             Assert.That(data.IsResearchable(Bay), Is.True);
             Assert.That(again.StartingGameData.Techs[Automation].Unlocks.Keys, Is.EqualTo(new[] { 1 }));
@@ -343,7 +352,8 @@ public class TechUnlockRecheckTests
         Assert.That(game.EntityIDCounter, Is.EqualTo(counter), "reading the current techs takes no ids");
 
         var (loaded, faction) = GameSetup.LoadSaveJson(json);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().Data.IsResearchable(Bay), Is.True, "the re-check ran");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Data.IsResearchable(Bay), Is.True, "the re-check ran");
         Assert.That(loaded.EntityIDCounter, Is.EqualTo(counter), "the counter is the saved one after the load");
     }
 }

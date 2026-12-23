@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -83,10 +84,11 @@ public class InvariantGlobalizationTests
         ComponentDesigner.StartResearched = true;
         try
         {
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
             return new ComponentDesigner(
                 info.Data.ComponentTemplates["local-construction"],
                 info.Data,
-                faction.GetDataBlob<FactionTechDB>());
+                factionTechDB);
         }
         finally
         {
@@ -103,7 +105,7 @@ public class InvariantGlobalizationTests
 
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Office", "OFF", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var id in new[] { "local-construction", "iron", "aluminium", "titanium", "copper", "plastic", "stainless-steel" })
             info.Data.Unlock(id);
         return (game, faction, info);

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -47,8 +48,8 @@ public class CrewAcademyTests
         _earth = HomeColony(_game, _player);
     }
 
-    NavalAcademy Academy => _earth.GetDataBlob<NavalAcademyDB>().Academies[0];
-    long People => NavalAcademyCourse.PopulationOf(_earth.GetDataBlob<ColonyInfoDB>());
+    NavalAcademy Academy => (_earth.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB) ? navalAcademyDB : throw new KeyNotFoundException(nameof(NavalAcademyDB))).Academies[0];
+    long People => NavalAcademyCourse.PopulationOf(_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB)));
     long Pool => _earth.TryGetDataBlob<ColonyCrewPoolDB>(out var pool) ? pool.Total : 0;
 
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
@@ -57,13 +58,15 @@ public class CrewAcademyTests
     {
         var (game, faction) = Start(scenario);
         var earth = HomeColony(game, faction);
-        var academy = earth.GetDataBlob<NavalAcademyDB>().Academies.Single();
+        if (!earth.TryGetDataBlob<NavalAcademyDB>(out var earthNavalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        var academy = earthNavalAcademyDB.Academies.Single();
         Assert.That(academy.CrewSeats, Is.EqualTo(200));
         Assert.That(academy.CrewCourseMonths, Is.EqualTo(3));
         Assert.That(academy.ClassSize, Is.EqualTo(2), "the officer class is unchanged");
 
-        var pool = earth.GetDataBlob<ColonyCrewPoolDB>();
-        int human = earth.GetDataBlob<ColonyInfoDB>().Population.Keys.Single();
+        if (!earth.TryGetDataBlob<ColonyCrewPoolDB>(out var pool)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        int human = earthColonyInfoDB.Population.Keys.Single();
         Assert.That(pool.Trained.Keys, Is.EquivalentTo(new[] { human }), "seeded as Earth's own species");
         Assert.That(pool.Total, Is.EqualTo(100));
     }
@@ -74,7 +77,7 @@ public class CrewAcademyTests
         long PoolAt(string body, bool player = true)
         {
             var colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-                .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == body)
+                .Where(c => ((c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == body)
                 .First(c => body != "Earth" || (c.FactionOwnerID == _player.Id) == player);
             return colony.TryGetDataBlob<ColonyCrewPoolDB>(out var pool) ? pool.Total : 0;
         }
@@ -82,8 +85,11 @@ public class CrewAcademyTests
         // Multi-faction phase 0: each Earth bloc starts with a 200 trained-crew pool.
         foreach (var bloc in _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                      .Where(c => c.FactionOwnerID != _player.Id
-                         && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth"))
-            Assert.That(bloc.GetDataBlob<ColonyCrewPoolDB>().Total, Is.EqualTo(200));
+                         && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB) ? planetEntityNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth"))
+        {
+            if (!bloc.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+            Assert.That(colonyCrewPoolDB.Total, Is.EqualTo(200));
+        }
         Assert.That(PoolAt("Luna"), Is.EqualTo(0), "Luna is an NPC colony: NPCs crew from population");
         Assert.That(PoolAt("Mars"), Is.EqualTo(0));
         Assert.That(PoolAt("Ceres"), Is.EqualTo(0));
@@ -111,7 +117,7 @@ public class CrewAcademyTests
     [Test]
     public void Enrol_IsRefusedWhenTheColonyIsShortOfPeople()
     {
-        var info = _earth.GetDataBlob<ColonyInfoDB>();
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         int human = info.Population.Keys.Single();
         info.Population[human] = 20;
         // Multi-faction phase 5: trainees come from civilians. All 20 would be at work, so lay the staff off first.
@@ -146,7 +152,7 @@ public class CrewAcademyTests
         _earth.Manager!.ManagerSubpulses.ProcessSystem(grad.AddHours(1));
         // Ships the start's queue launched meanwhile took their crew from the pool (crew plan phase 3).
         int launched = _earth.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>()
-            .Where(s => !before.Contains(s.Id)).Sum(s => s.GetDataBlob<Pulsar4X.Ships.ShipCrewDB>().Aboard);
+            .Where(s => !before.Contains(s.Id)).Sum(s => (s.TryGetDataBlob<Pulsar4X.Ships.ShipCrewDB>(out var shipCrewDB) ? shipCrewDB : throw new KeyNotFoundException(nameof(Pulsar4X.Ships.ShipCrewDB))).Aboard);
         Assert.That(Academy.Cohorts, Is.Empty);
         Assert.That(Pool + launched, Is.EqualTo(110));
     }
@@ -201,8 +207,10 @@ public class CrewAcademyTests
         var loaded = Game.Load(json);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(earthId, out var earth), Is.True);
-        Assert.That(earth.GetDataBlob<ColonyCrewPoolDB>().Total, Is.EqualTo(100));
-        var row = earth.GetDataBlob<NavalAcademyDB>().Academies.Single();
+        if (!earth.TryGetDataBlob<ColonyCrewPoolDB>(out var earthColonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+        Assert.That(earthColonyCrewPoolDB.Total, Is.EqualTo(100));
+        if (!earth.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        var row = navalAcademyDB.Academies.Single();
         Assert.That(row.CrewSeats, Is.EqualTo(200));
         Assert.That(row.CrewCourseMonths, Is.EqualTo(3));
         var cohort = row.Cohorts.Single();
@@ -210,7 +218,8 @@ public class CrewAcademyTests
         Assert.That(cohort.Count, Is.EqualTo(75));
 
         NavalAcademyCourse.Graduate(earth, cohort.GraduationDate);
-        Assert.That(earth.GetDataBlob<ColonyCrewPoolDB>().Total, Is.EqualTo(175));
+        if (!earth.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+        Assert.That(colonyCrewPoolDB.Total, Is.EqualTo(175));
     }
 
     [Test]

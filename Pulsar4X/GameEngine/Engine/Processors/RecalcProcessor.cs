@@ -12,7 +12,7 @@ namespace Pulsar4X.Engine
     internal static class ReCalcProcessor
     {
         [ThreadStatic]
-        private static Entity CurrentEntity;
+        private static Entity CurrentEntity = null!;
         internal static Dictionary<Type, Delegate> TypeProcessorMap = new Dictionary<Type, Delegate>
             {
                 // Every colony carries a ComponentInstancesDB, so use it to re-sum infrastructure

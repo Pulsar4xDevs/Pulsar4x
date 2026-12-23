@@ -149,8 +149,8 @@ namespace Pulsar4X.Client
             get
             {
                 var ui = UniquePulsarGuiWindow._uiState;
-                return (ui.TryGetUniqueWindow<NavWindow>(out var nav) && nav.GetActive())
-                    || (ui.TryGetUniqueWindow<ChangeCurrentOrbitWindow>(out var orbit) && orbit.GetActive());
+                return (ui.WindowManager.TryGetUniqueWindow<NavWindow>(out var nav) && nav.GetActive())
+                    || (ui.WindowManager.TryGetUniqueWindow<ChangeCurrentOrbitWindow>(out var orbit) && orbit.GetActive());
             }
         }
 

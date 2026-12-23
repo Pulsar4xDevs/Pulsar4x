@@ -171,8 +171,8 @@ public static class Utils
 
     internal static IEnumerable<SDL.DisplayMode> GetDisplayModes()
     {
-        foreach (var i in SDL.GetDisplays(out _))
-            foreach (var j in SDL.GetFullscreenDisplayModes(i, out _))
+        foreach (var i in SDL.GetDisplays(out _) ?? [])
+            foreach (var j in SDL.GetFullscreenDisplayModes(i, out _) ?? [])
                 yield return j;
     }
 }

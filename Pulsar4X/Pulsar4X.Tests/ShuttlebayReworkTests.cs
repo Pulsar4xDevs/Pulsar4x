@@ -26,7 +26,7 @@ public class ShuttlebayReworkTests
     Entity _faction = null!;
     int _designs;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionDataStore Data => Info.Data;
 
     [SetUp]
@@ -127,9 +127,10 @@ public class ShuttlebayReworkTests
         double MaxClass()
         {
             Data.Unlock("cargo-Shuttlebay");
-            var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, _faction.GetDataBlob<FactionTechDB>());
+            if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, factionTechDB);
             Assert.That(designer.TryGetProperty("Shuttle Class", out var property));
-            property.SetMax();
+            property!.SetMax();
             return property.MaxValue;
         }
         Assert.That(MaxClass(), Is.EqualTo(2), "without Composite Materials the class dropdown stops at Standard");

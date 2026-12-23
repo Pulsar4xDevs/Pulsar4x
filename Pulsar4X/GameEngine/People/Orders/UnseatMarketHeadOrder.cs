@@ -35,7 +35,6 @@ public class UnseatMarketHeadOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime) => MarketSeat.Unseat(_colony, atDateTime);
 
-    internal override bool IsFinished() => true;
 
     internal override bool IsValidCommand(Game game) => _colony.HasDataBlob<ColonyInfoDB>();
 }

@@ -160,9 +160,10 @@ public class ComponentShapeDrivesTests
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _store = _game.StartingGameData;
-        _info = _faction.GetDataBlob<FactionInfoDB>();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         foreach (var id in _store.ProcessedMaterials.Keys)
             Data.Unlock(id);
         foreach (var id in _store.ComponentTemplates.Keys)
@@ -188,7 +189,7 @@ public class ComponentShapeDrivesTests
     static double Dimension(ShapeZone zone, string dim) => dim switch { "W" => zone.W, "H" => zone.H, _ => zone.Thickness };
 
     ComponentDesigner NewDesigner(string templateId, params (string, double)[] inputs)
-        => DesignerInputs.Build(Data, _faction.GetDataBlob<FactionTechDB>(), Data.ComponentTemplates[templateId],
+        => DesignerInputs.Build(Data, _faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB) ? factionTechDB : throw new KeyNotFoundException(nameof(FactionTechDB)), Data.ComponentTemplates[templateId],
             inputs.Select(i => new DesignerInput(i.Item1, i.Item2)).ToList());
 
     [Test]
@@ -366,7 +367,7 @@ public class ComponentShapeDrivesTests
         var scene = ShipSceneBuilder.Build(ship);
         var layout = design.Layout!;
         var blocks = scene.Slices.Single().Blocks;
-        foreach (var (slotId, instance) in ship.GetDataBlob<ComponentInstancesDB>().BySlot)
+        foreach (var (slotId, instance) in (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot)
         {
             var r = layout.Find(slotId)!.RectM;
             var mine = blocks.Where(b => b.SlotId == slotId).ToList();

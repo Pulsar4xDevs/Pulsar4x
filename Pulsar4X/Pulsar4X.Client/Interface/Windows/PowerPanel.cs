@@ -36,9 +36,9 @@ namespace Pulsar4X.Client
 
         internal static PowerPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<PowerPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<PowerPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new PowerPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new PowerPanel());
         }
 
         internal void Open(int? entityId)

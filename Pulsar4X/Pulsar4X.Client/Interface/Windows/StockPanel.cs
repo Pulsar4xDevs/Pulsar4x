@@ -50,9 +50,9 @@ namespace Pulsar4X.Client
 
         internal static StockPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<StockPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<StockPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new StockPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new StockPanel());
         }
 
         /// <summary>Open on the Hauls view.</summary>

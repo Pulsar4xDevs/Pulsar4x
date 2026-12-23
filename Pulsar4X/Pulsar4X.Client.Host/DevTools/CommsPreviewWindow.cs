@@ -17,10 +17,10 @@ namespace Pulsar4X.Client
 
         internal static CommsPreviewWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<CommsPreviewWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<CommsPreviewWindow>(out var window))
                 return window;
 
-            return _uiState.AddUniqueWindow(new CommsPreviewWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new CommsPreviewWindow());
         }
 
         internal override void Display()

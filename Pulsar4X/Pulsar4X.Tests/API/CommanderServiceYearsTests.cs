@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.DataStructures;
@@ -63,8 +64,10 @@ namespace Pulsar4X.Tests
             var when = _game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
             var db = new CommanderDB("Kept", 6, CommanderTypes.Navy) { CommissionedOn = when, RankedOn = when.AddYears(9) };
             var e = CommanderFactory.Create(_game.Systems[0], session.FactionId, db);
-            Assert.That(e.GetDataBlob<CommanderDB>().CommissionedOn, Is.EqualTo(when));
-            Assert.That(e.GetDataBlob<CommanderDB>().RankedOn, Is.EqualTo(when.AddYears(9)));
+            if (!e.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.CommissionedOn, Is.EqualTo(when));
+            if (!e.TryGetDataBlob<CommanderDB>(out var eCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(eCommanderDB.RankedOn, Is.EqualTo(when.AddYears(9)));
         }
     }
 }

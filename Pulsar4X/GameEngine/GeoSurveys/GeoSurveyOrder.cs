@@ -101,25 +101,29 @@ public class GeoSurveyOrder : EntityAction
             CreatedDate = this.CreatedDate,
             ActionOnDate = this.ActionOnDate,
             ActionedOnDate = this.ActionedOnDate,
-            IsRunning = this.IsRunning
+            Status = this.Status
         };
 
         return command;
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
         if (TargetGeoSurveyDB == null)
-            return _isFinished = true;
+        {
+            Succeed();
+            return;
+        }
         int factionId = EntityCommanding != null ? EntityCommanding.FactionOwnerID : RequestingFactionGuid;
-        return _isFinished = !TargetGeoSurveyDB.NeedsSurvey(factionId, ShipTier());
+        if (!TargetGeoSurveyDB.NeedsSurvey(factionId, ShipTier()))
+            Succeed();
     }
 
     internal override void Execute(DateTime atDateTime)
     {
         if(!IsRunning)
         {
-            IsRunning = true;
+            MarkRunning();
             PreviousUpdate = atDateTime;
             Processor = new GeoSurveyProcessor(EntityCommanding, Target);
             PublishSurveyChanged();
@@ -147,7 +151,7 @@ public class GeoSurveyOrder : EntityAction
     {
         if (entity?.Manager == null)
             return;
-        entity.Manager.Game.Messages.Publish(Message.Create(
+        _ = entity.Manager.Game.Messages.Publish(Message.Create(
             MessageTypes.EntityChanged,
             entityId: entity.Id,
             systemId: entity.Manager.ManagerID,

@@ -29,7 +29,6 @@ namespace Pulsar4X.Client
         object? _viewSession, _xraySession;
 
         /// <summary>The player zoomed or panned the plan canvas this frame.</summary>
-        bool _planUserMoved;
 
         ReplayCameraMode CameraMode => _uiState.GameSettings.ReplayCameraMode;
 

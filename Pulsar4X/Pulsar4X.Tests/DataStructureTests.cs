@@ -21,7 +21,7 @@ namespace Pulsar4X.Tests
 
             string json = JsonConvert.SerializeObject(safeDictionary);
 
-            SafeDictionary<Guid, int> deserializedDictionary = JsonConvert.DeserializeObject<SafeDictionary<Guid, int>>(json);
+            SafeDictionary<Guid, int> deserializedDictionary = JsonConvert.DeserializeObject<SafeDictionary<Guid, int>>(json)!;
 
             Assert.IsTrue(safeDictionary.Equals(deserializedDictionary));
         }
@@ -38,7 +38,7 @@ namespace Pulsar4X.Tests
 
             string json = JsonConvert.SerializeObject(safeList);
 
-            SafeList<Guid> deserializedList = JsonConvert.DeserializeObject<SafeList<Guid>>(json);
+            SafeList<Guid> deserializedList = JsonConvert.DeserializeObject<SafeList<Guid>>(json)!;
 
             Assert.IsTrue(safeList.Equals(deserializedList));
         }

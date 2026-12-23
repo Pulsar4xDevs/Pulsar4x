@@ -101,7 +101,8 @@ public static class MoveRefuelStop
             why = $"the trip to {targetName} needs {tripDv:N0} m/s Δv, have {thrust.DeltaV:N0} m/s";
         }
 
-        long freeUnits = ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long freeUnits = cargoStorageDB.GetFreeUnitSpace(fuel);
         if (freeUnits <= 0)
             return false;
 

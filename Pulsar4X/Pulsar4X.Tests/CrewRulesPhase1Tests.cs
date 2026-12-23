@@ -49,13 +49,13 @@ public class CrewRulesPhase1Tests
         _translator = new CommandTranslator(_game);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     ColonyCrewPoolDB Pool => ColonyCrewPoolDB.Of(_earth);
-    int Human => _earth.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+    int Human => (_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Keys.First();
     void SetPool(long n) { Pool.Trained.Clear(); Pool.Add(Human, n); }
 
     Entity Spawn(string designId, string name)
-        => ShipFactory.CreateShip(Info.ShipDesigns[designId], _player, _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, name);
+        => ShipFactory.CreateShip(Info.ShipDesigns[designId], _player, (_earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB) ? earthColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity, name);
 
     Entity Sat() => Spawn("default-ship-design-sensorsat", "Rules Sat");
 
@@ -65,7 +65,8 @@ public class CrewRulesPhase1Tests
     public void BridgelessShip_IsAutomated_NoCrewNoLifeSupportNeverUnderCrewed()
     {
         var sat = Sat();
-        var design = sat.GetDataBlob<ShipInfoDB>().Design;
+        if (!sat.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         Assert.That(design.NeedsCaptain, Is.False);
         Assert.That(design.CrewReq, Is.Zero, "0 crew even though the sensor has a crew figure");
         Assert.That(ShipCrew.PartCrew(design.Components), Is.GreaterThan(0), "the part itself still lists crew");
@@ -107,7 +108,8 @@ public class CrewRulesPhase1Tests
     public void BridgelessShip_HasNoOrdersOfItsOwn_ButMayRideInAFleet()
     {
         var sat = Sat();
-        var body = _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
 
         // Goal and plotted-action orders on the ship itself are refused, with one reason the UI can show.
         var goal = _translator.Translate(_player, sat, new MoveToBodyCommand(sat.Id, body.Id));
@@ -134,7 +136,7 @@ public class CrewRulesPhase1Tests
 
     Entity NewFleet()
     {
-        var root = _player.GetDataBlob<FleetDB>();
+        if (!_player.TryGetDataBlob<FleetDB>(out var root)) throw new KeyNotFoundException(nameof(FleetDB));
         var before = root.Children.Select(c => c.Id).ToHashSet();
         var made = _translator.Translate(_player, _player, new CreateFleetCommand(_player.Id, _earth.Manager!.ManagerID));
         Assert.That(made.Accepted, Is.True, made.RejectionReason);
@@ -147,14 +149,16 @@ public class CrewRulesPhase1Tests
     public void Captain_BoardsAnOfficerSlot_NotACrewBunk_AndIsNotPartCrew()
     {
         var ship = Spawn("default-ship-design-courier", "Rules Courier");
-        var design = ship.GetDataBlob<ShipInfoDB>().Design;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipShipInfoDB.Design;
         Assert.That(design.OfficerSlots, Is.EqualTo(2), "a Shuttle Bridge");
         int crew = design.CrewReq;
         Assert.That(ShipCrew.NoCaptain(ship), Is.True, "bridge, no captain");
         Assert.That(ShipCrew.IsUnderCrewed(ship), Is.False, "full crew: a missing captain is 'No captain', not under-crewed");
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew));
 
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242;
         var split = ShipCrew.SplitOf(ship);
         Assert.That(split.Captain, Is.EqualTo(1));
         Assert.That(split.Required, Is.EqualTo(crew), "the captain is not part crew");
@@ -178,7 +182,8 @@ public class CrewRulesPhase1Tests
 
         // The captain leaves: nobody returns to the pool.
         long pool = Pool.Total;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB2.CommanderID = -1;
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew));
         Assert.That(Pool.Total, Is.EqualTo(pool));
         Assert.That(ShipCrew.NoCaptain(ship), Is.True);
@@ -188,10 +193,11 @@ public class CrewRulesPhase1Tests
     public void BridgedShip_ShortOfCrew_IsUnderCrewed_WithOrWithoutACaptain()
     {
         var ship = Spawn("default-ship-design-courier", "Rules Short");
-        var db = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         db.Aboard = ShipCrew.SplitOf(ship).Required - 1;
         Assert.That(ShipCrew.IsUnderCrewed(ship), Is.True);
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242;
         Assert.That(ShipCrew.IsUnderCrewed(ship), Is.True, "a captain does not make up a missing crew member");
         var view = new GameProjector(_game).ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
         Assert.That(view.UnderCrewed, Is.True);
@@ -203,14 +209,15 @@ public class CrewRulesPhase1Tests
     public void EngineAndWorkFactors_IgnoreTheCaptain()
     {
         var ship = Spawn("default-ship-design-surveyor", "Rules Surveyor");
-        var db = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var db)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         var split = ShipCrew.SplitOf(ship);
         Assert.That(split.Engine, Is.GreaterThan(0));
         db.Aboard = split.Engine / 2; // half the engine crew, no captain
         double engine = ShipCrew.EngineFactor(ship), work = ShipCrew.WorkFactor(ship);
         Assert.That(engine, Is.EqualTo(0.5).Within(0.1).And.LessThan(1));
 
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242; // the captain boards: +1 aboard, not +1 crew
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242; // the captain boards: +1 aboard, not +1 crew
         Assert.That(ShipCrew.CrewAboard(ship), Is.EqualTo(split.Engine / 2));
         Assert.That(ShipCrew.EngineFactor(ship), Is.EqualTo(engine), "the captain does not crew the engines");
         Assert.That(ShipCrew.WorkFactor(ship), Is.EqualTo(work), "nor the work parts");
@@ -223,10 +230,12 @@ public class CrewRulesPhase1Tests
     {
         var ship = Spawn("default-ship-design-starship", "Rules Old Save");
         int crew = ShipCrew.SplitOf(ship).Required;
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242;
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew + 1));
         // Round-trip the datablob the way a save does: Aboard (everyone) and the captain bit are what is stored.
-        var copy = new ShipCrewDB(ship.GetDataBlob<ShipCrewDB>());
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        var copy = new ShipCrewDB(shipCrewDB);
         Assert.That(copy.Aboard, Is.EqualTo(crew + 1));
         Assert.That(copy.CaptainAboard, Is.True);
         ship.SetDataBlob(copy);
@@ -240,7 +249,8 @@ public class CrewRulesPhase1Tests
     public void AfterLoad_ClearsTheCrewOfABridgelessShip()
     {
         var sat = Sat();
-        sat.GetDataBlob<ShipCrewDB>().Aboard = 1; // a save from before the rule: the Sat carried one operator
+        if (!sat.TryGetDataBlob<ShipCrewDB>(out var satShipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        satShipCrewDB.Aboard = 1; // a save from before the rule: the Sat carried one operator
         ShipCrew.AfterLoad(sat);
         Assert.That(ShipCrew.Aboard(sat), Is.Zero);
         Assert.That(ShipCrew.LifeSupport(sat), Is.Zero);
@@ -276,7 +286,8 @@ public class CrewRulesPhase1Tests
         // Jon's playtest, new rules: Starship refitted to a surveyor layout whose crew bunks cover the part crew,
         // plus its captain in an officer slot: not under-crewed.
         var ship = Spawn("default-ship-design-starship", "Rules Refit");
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 4242;
         SetPool(100);
         var geo = Info.InternalComponentDesigns.Values.First(d => d.HasAttribute<Pulsar4X.GeoSurveys.GeoSurveyAtb>() && d.CrewReq > 0);
         var bunk = Info.ComponentDesigns["default-design-crew-quarters-1"];
@@ -302,9 +313,11 @@ public class CrewRulesPhase1Tests
     {
         SetPool(100);
         var courier = Spawn("default-ship-design-courier", "Rules Launch");
-        courier.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!courier.TryGetDataBlob<ShipInfoDB>(out var courierShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        courierShipInfoDB.CommanderID = 4242;
         int boarded = ShipCrew.BoardAtLaunch(courier, _earth, _earth.StarSysDateTime);
-        Assert.That(boarded, Is.EqualTo(courier.GetDataBlob<ShipInfoDB>().Design.CrewReq), "crew drawn; the captain is not");
+        if (!courier.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(boarded, Is.EqualTo(shipInfoDB.Design.CrewReq), "crew drawn; the captain is not");
         Assert.That(Pool.Total, Is.EqualTo(100 - boarded));
         Assert.That(ShipCrew.Aboard(courier), Is.EqualTo(boarded + 1));
 
@@ -322,7 +335,7 @@ public class CrewRulesPhase1Tests
     {
         // The scenario's own Sensor Sat, so it shows in the player's fleet hierarchy.
         var sat = _game.Systems.SelectMany(x => x.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .First(x => x.FactionOwnerID == _player.Id && x.GetDataBlob<ShipInfoDB>().Design.Name == "Sensor Sat");
+            .First(x => x.FactionOwnerID == _player.Id && (x.TryGetDataBlob<ShipInfoDB>(out var xShipInfoDB) ? xShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.Name == "Sensor Sat");
         Assert.That(CommandSpan.Describe(sat), Is.EqualTo(CrewText.AutomatedSpan));
         Assert.That(CommandGate.StateOf(sat).Limit, Is.Empty);
         Assert.That(CommandSpan.Fix(sat, CommandSpanKind.Well), Is.EqualTo(CrewText.AutomatedSpan));

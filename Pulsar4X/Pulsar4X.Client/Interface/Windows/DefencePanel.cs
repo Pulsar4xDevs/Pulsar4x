@@ -28,9 +28,9 @@ namespace Pulsar4X.Client
 
         internal static DefencePanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<DefencePanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<DefencePanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new DefencePanel());
+            return _uiState.WindowManager.AddUniqueWindow(new DefencePanel());
         }
 
         internal void Open(int? entityId)

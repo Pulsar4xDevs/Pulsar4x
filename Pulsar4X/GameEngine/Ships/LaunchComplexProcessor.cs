@@ -120,7 +120,7 @@ namespace Pulsar4X.Ships
                 {
                     var entry = launchDB.LaunchQueue[i];
 
-                    var factionInfo = colonyEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+                    if (!colonyEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                     if (!factionInfo.IndustryDesigns.TryGetValue(entry.DesignId, out var designInfo))
                         continue;
 
@@ -167,7 +167,7 @@ namespace Pulsar4X.Ships
 
             var planet = colonyInfo.PlanetEntity;
             var faction = colonyEntity.GetFactionOwner;
-            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             if (!factionInfo.IndustryDesigns.TryGetValue(pad.ShipDesignId, out var designInfo))
                 return false;

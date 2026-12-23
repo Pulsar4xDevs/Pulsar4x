@@ -45,12 +45,12 @@ public class MultiFactionEarthTests
         game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
 
     static string BodyName(Entity colony) =>
-        colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
+        ((colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
 
     static Entity Faction(Game game, string name) =>
-        game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == name);
+        game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
-    static long Pop(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+    static long Pop(Entity colony) => (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB) ? colonyColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum();
 
     [TestCase(WarpTechStart, "default-design-fission-plant-75", 6110)]
     [TestCase(EarlyTech, "default-design-thermal-plant-75", 6100)]
@@ -63,23 +63,27 @@ public class MultiFactionEarthTests
         var company = earth.Single(c => c.FactionOwnerID == player.Id);
         Assert.That(Pop(company), Is.EqualTo(8000));
         Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
-        Assert.That(player.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 
         // §5.4 staffing shrink, with starter mines, then the 15 MW warp Earth plant (power balance, 5 Dec 2026):
         // 6,110 CrewReq on warp-tech Earth's installations (it was 6,127 with the 75 MW plant).
         // Early-tech swaps the 75 MW thermal plant (37.5 crew, 37 as a long) for a 7 MW
         // plant (still the template floor of 10 crew), so the company is 6,100.
-        long crewReq = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
+        if (!company.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        long crewReq = componentInstancesDB.ComponentsByDesign.Values
             .SelectMany(list => list).Sum(i => (long)i.Design.CrewReq);
         TestContext.Out.WriteLine($"{scenario} company Earth CrewReq = {crewReq}");
         Assert.That(crewReq, Is.EqualTo(expectedCrewReq));
         // The 2,000-crew stock yard keeps its 400 assembly points; yards build only ships (no component points).
-        var yard = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-shipyard"].Single().Design;
+        if (!company.TryGetDataBlob<ComponentInstancesDB>(out var companyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var yard = companyComponentInstancesDB.ComponentsByDesign["default-design-shipyard"].Single().Design;
         Assert.That(yard.CrewReq, Is.EqualTo(2000));
         var points = yard.GetAttribute<Pulsar4X.Industry.IndustryAtb>().IndustryPoints;
         Assert.That(points.ContainsKey("component-construction"), Is.False);
         // Components still come from factories on the company's Earth colony.
-        long componentPoints = company.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Values
+        if (!company.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        long componentPoints = componentInstancesDB2.ComponentsByDesign.Values
             .SelectMany(list => list)
             .Where(i => i.Design.HasAttribute<Pulsar4X.Industry.IndustryAtb>())
             .Select(i => i.Design.GetAttribute<Pulsar4X.Industry.IndustryAtb>())
@@ -89,18 +93,20 @@ public class MultiFactionEarthTests
         Assert.That(componentPoints, Is.GreaterThan(0), "the company can still build components somewhere");
         Assert.That(points["ship-assembly"], Is.EqualTo(400));
 
-        var playerInfo = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var name in Blocs)
         {
             var bloc = Faction(game, name);
             var colony = earth.Single(c => c.FactionOwnerID == bloc.Id);
-            Assert.That(colony.GetDataBlob<NameDB>().DefaultName, Is.EqualTo(name));
+            if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            Assert.That(colonyNameDB.DefaultName, Is.EqualTo(name));
             Assert.That(Pop(colony), Is.EqualTo(1_000_000), name);
             Assert.That(ColonyCrewPoolDB.Of(colony).Total, Is.EqualTo(200), name);
-            var info = bloc.GetDataBlob<FactionInfoDB>();
+            if (!bloc.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.Money.GetCurrentFunds(), Is.EqualTo(50_000_000m), name);
             Assert.That(colony.HasDataBlob<LogiBaseDB>(), Is.True, name + " has a market (logistics) office");
-            var designs = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys;
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var designs = colonyComponentInstancesDB.ComponentsByDesign.Keys;
             Assert.That(designs, Does.Contain(plant), name);
             Assert.That(designs, Does.Not.Contain("default-design-shipyard"), name + ": the yard is the company's niche");
 
@@ -133,8 +139,10 @@ public class MultiFactionEarthTests
         foreach (var b in placed)
         {
             if (a == b) continue;
-            string pair = a.GetDataBlob<NameDB>().DefaultName + " -> " + b.GetDataBlob<NameDB>().DefaultName;
-            var info = a.GetDataBlob<FactionInfoDB>();
+            if (!a.TryGetDataBlob<NameDB>(out var aNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            if (!b.TryGetDataBlob<NameDB>(out var bNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string pair = aNameDB.DefaultName + " -> " + bNameDB.DefaultName;
+            if (!a.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.Stances.TryGetValue(b.Id, out var stance) ? stance : (FactionStance?)null,
                 Is.EqualTo(FactionStance.Friendly), pair);
             Assert.That(FactionStanceRules.Granted(game, a.Id, b.Id, FactionGrants.Positions), Is.True, pair);
@@ -146,15 +154,17 @@ public class MultiFactionEarthTests
     public void ASecondFaction_CanFoundOnAHeldBody_ButNoFactionFoundsTwice()
     {
         var (game, player) = Start(WarpTechStart);
-        var luna = Colonies(game).Single(c => c.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
-        var lunaBody = luna.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        var species = player.GetDataBlob<FactionInfoDB>().Species[0];
+        var luna = Colonies(game).Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
+        if (!luna.TryGetDataBlob<ColonyInfoDB>(out var lunaColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var lunaBody = lunaColonyInfoDB.PlanetEntity;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var species = playerFactionInfoDB.Species[0];
         Assert.That(lunaBody.TryGetFactionColonyOnBody(player.Id, out _), Is.False);
         Assert.That(lunaBody.ColoniesOnBody(), Has.Count.EqualTo(1));
 
         // Founding on Luna (which has a survey record) needs at least L1 recon.
         Assert.That(lunaBody.TryGetDataBlob<GeoSurveyableDB>(out var lunaSurvey), Is.True);
-        GeoSurveyLevels.MarkComplete(lunaSurvey, player.Id, GeoSurveyLevels.ReconLevel);
+        GeoSurveyLevels.MarkComplete(lunaSurvey!, player.Id, GeoSurveyLevels.ReconLevel);
 
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, lunaBody)), Is.True);
         game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + System.TimeSpan.FromHours(1));
@@ -165,8 +175,7 @@ public class MultiFactionEarthTests
 
         // The same faction cannot found again on a body it holds (Luna now, Earth from the start).
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, lunaBody)), Is.False);
-        var earthBody = Colonies(game).Single(c => c.FactionOwnerID == player.Id && BodyName(c) == "Earth")
-            .GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var earthBody = (Colonies(game).Single(c => c.FactionOwnerID == player.Id && BodyName(c) == "Earth").TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         Assert.That(game.OrderHandler.HandleOrder(CreateColonyOrder.CreateCommand(player, species, earthBody)), Is.False);
         Assert.That(earthBody.ColoniesOnBody(), Has.Count.EqualTo(4));
     }

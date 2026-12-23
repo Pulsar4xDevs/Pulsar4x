@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -68,7 +69,8 @@ public class CompositeMaterialsTechTests
     public void EarlyTechPlayer_CarbonFibreWaitsForCompositeMaterials_AfterIndustrialBase()
     {
         Start("Pulsar4x.Scenario.EarlyTech", out var player);
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
 
         AssertLocked(data, "start");
         Assert.That(data.Techs.ContainsKey(Tech), Is.False, "Composite Materials waits for Industrial Base");
@@ -90,12 +92,14 @@ public class CompositeMaterialsTechTests
         var game = Start("Pulsar4x.Scenario.WarpTechStart", out var player);
         var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
         var blocs = new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" }
-            .Select(name => colonies.Single(c => c.GetDataBlob<NameDB>().DefaultName == name).GetFactionOwner);
+            .Select(name => colonies.Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name).GetFactionOwner);
 
         foreach (var faction in blocs.Prepend(player))
         {
-            var who = faction.GetDataBlob<NameDB>().DefaultName;
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<NameDB>(out var factionNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            var who = factionNameDB.DefaultName;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionFactionInfoDB.Data;
             Assert.That(data.Techs["tech-industry-basics"].Level, Is.EqualTo(1), who + ": Industrial Base is a starting item");
             Assert.That(data.IsResearchable(Tech), Is.True, who);
             Assert.That(data.Techs[Tech].Level, Is.EqualTo(0), who);
@@ -110,7 +114,8 @@ public class CompositeMaterialsTechTests
     public void ACarbonFibreTank_NeedsCompositeMaterials_ForItsShellMaterial()
     {
         Start("Pulsar4x.Scenario.EarlyTech", out var player);
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
         data.Unlock("fuel-tank");
 
         var blueprint = new ComponentDesignBlueprint

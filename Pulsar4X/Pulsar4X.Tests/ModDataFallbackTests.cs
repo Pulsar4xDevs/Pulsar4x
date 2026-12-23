@@ -55,12 +55,14 @@ public class ModDataFallbackTests
         Assert.That(store.ComponentTemplates["conventional-engine"].Formulas.Remove("Description"), Is.True);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "No Description", "ND", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var id in store.ProcessedMaterials.Keys)
             data.Unlock(id);
         data.Unlock("conventional-engine");
 
-        var designer = new ComponentDesigner(data.ComponentTemplates["conventional-engine"], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates["conventional-engine"], data, factionTechDB);
 
         Assert.That(designer.Description, Is.Empty);
     }

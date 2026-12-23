@@ -39,7 +39,7 @@ public class NpcKitRoleTests
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _amc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact");
     }
 
     [TestCase("default-design-iron-mine", KitInstallationRole.Mine)]
@@ -74,8 +74,9 @@ public class NpcKitRoleTests
     public void FarmKitEstimate_CountsTheSponsorsFarms_AndNotTheFuelFarm()
     {
         var kit = _game.StartingGameData.NpcCompanyKits["npc-kit-farm"];
-        var info = _amc.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-        var body = _amc.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_amc.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!_amc.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         Assert.That(kit.Installations.Select(i => i.Id), Does.Contain("default-design-fuel-farm-5000k"), "the kit has a fuel farm");
 
         double withFuelFarm = EstimateKitOutputPerDay(_game, info, body, CoreIds.Food, kit);

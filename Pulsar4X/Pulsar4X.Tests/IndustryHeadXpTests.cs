@@ -45,7 +45,7 @@ public class IndustryHeadXpTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -115,11 +115,12 @@ public class IndustryHeadXpTests
     {
         var job = new IndustryJob(w.Part);
         job.InitialiseJob((ushort)quantity, false);
-        Assert.That(IndustryTools.SetJobToFastest(w.Colony.GetDataBlob<IndustryAbilityDB>(), job), Is.True);
+        if (!w.Colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(IndustryTools.SetJobToFastest(industryAbilityDB, job), Is.True);
     }
 
     static List<IndustryJob> Jobs(World w)
-        => w.Colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[FactoryId].Jobs;
+        => (w.Colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB) ? colonyIndustryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines[FactoryId].Jobs;
 
     sealed class World
     {
@@ -130,10 +131,10 @@ public class IndustryHeadXpTests
         public static World Build(bool seatHead = true)
         {
             var faction = FactionFactory.CreateFaction(Game, "IndXp-" + Guid.NewGuid().ToString("N"));
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = new StarSystem();
             system.Initialize(Game, "IndXp-" + Guid.NewGuid().ToString("N"), -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
 
             info.Data.Unlock("iron");
             var iron = info.Data.CargoGoods.GetAny("iron")!;
@@ -175,14 +176,16 @@ public class IndustryHeadXpTests
                 new IndustryAbilityDB(lines),
                 new ActionQueueDB(),
             });
-            Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(iron, 20), Is.EqualTo(20));
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.AddCargoByUnit(iron, 20), Is.EqualTo(20));
 
             CommanderDB? headDb = null;
             if (seatHead)
             {
                 var head = CommanderFactory.Create(system, faction.Id, new CommanderDB("Lee", 1, CommanderTypes.Civilian));
                 Assert.That(IndustrySeat.Seat(colony, head, colony.StarSysDateTime), Is.Null);
-                headDb = head.GetDataBlob<CommanderDB>();
+                if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+                headDb = commanderDB;
             }
 
             return new World { Colony = colony, HeadDb = headDb!, Part = part };

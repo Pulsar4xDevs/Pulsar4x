@@ -181,7 +181,8 @@ public static class CargoCrates
     /// <summary>Where the source is and how it moves, relative to its parent. False when that cannot be read as numbers.</summary>
     internal static bool TryGetFrame(Entity source, Entity parent, out Vector3 position, out Vector3 velocity)
     {
-        position = source.GetDataBlob<PositionDB>().RelativePosition;
+        if (!source.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        position = positionDB.RelativePosition;
         velocity = Vector3.Zero;
         if (!IsFinite(position) || position.Length() <= 0)
             return false;
@@ -277,7 +278,8 @@ public static class CargoCrates
     /// </summary>
     internal static OrbitDB? MakeOrbit(Entity parent, double mass, Vector3 position, Vector3 velocity, DateTime now)
     {
-        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = massVolumeDB.MassDry;
         try
         {
             if (velocity.Length() > 0 && IsFinite(velocity))

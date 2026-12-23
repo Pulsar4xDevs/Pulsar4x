@@ -46,14 +46,14 @@ public class MultiFactionEarthPhase7aTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static ColonyNeedsDB Needs(Entity c) => c.GetDataBlob<ColonyNeedsDB>();
-    static long Pop(Entity c) => NavalAcademyCourse.PopulationOf(c.GetDataBlob<ColonyInfoDB>());
-    static ICargoable Good(Entity c, string id) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static ColonyNeedsDB Needs(Entity c) => c.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB) ? colonyNeedsDB : throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+    static long Pop(Entity c) => NavalAcademyCourse.PopulationOf(c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB)));
+    static ICargoable Good(Entity c, string id) => (c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.CargoGoods.GetAny(id)!;
 
     static void SetStock(Entity c, string id, long units)
     {
-        var storage = c.GetDataBlob<CargoStorageDB>();
+        if (!c.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Good(c, id);
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
@@ -63,11 +63,12 @@ public class MultiFactionEarthPhase7aTests
     /// <summary>Takes the farms out so a food-only shortage can be staged.</summary>
     static void NoFarms(Entity c)
     {
-        foreach (var line in c.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        if (!c.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        foreach (var line in industryAbilityDB.ProductionLines.Values)
             line.IndustryTypeRates.Remove(ColonyNeeds.AgricultureId);
     }
 
-    static int AgriculturePoints(Entity c) => c.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values
+    static int AgriculturePoints(Entity c) => (c.TryGetDataBlob<IndustryAbilityDB>(out var cIndustryAbilityDB) ? cIndustryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values
         .Sum(l => l.IndustryTypeRates.TryGetValue(ColonyNeeds.AgricultureId, out var r) ? r : 0);
 
     /// <summary>Runs the needs pass once a day for <paramref name="days"/> days starting at <paramref name="from"/>.</summary>
@@ -115,7 +116,7 @@ public class MultiFactionEarthPhase7aTests
     public void CompanyEarthColony_EatsNothingExtra()
     {
         Start(WarpTechStart);
-        var earth = Colonies().Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<NameDB>().DefaultName == "Earth HQ");
+        var earth = Colonies().Single(c => c.FactionOwnerID == _player.Id && (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth HQ");
         Assert.That(ColonyNeeds.SelfSupplied(earth), Is.True);
         Assert.That(ColonyNeeds.FoodPerDay(earth), Is.EqualTo(0));
         Assert.That(ColonyNeeds.DaysOfStock(earth, "food"), Is.Null);
@@ -131,7 +132,8 @@ public class MultiFactionEarthPhase7aTests
     {
         Start(WarpTechStart);
         var mars = Named("Mars HQ");
-        int species = mars.GetDataBlob<ColonyInfoDB>().Population.Keys.Single();
+        if (!mars.TryGetDataBlob<ColonyInfoDB>(out var marsColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        int species = marsColonyInfoDB.Population.Keys.Single();
         NoFarms(mars);
         SetStock(mars, "food", 0);
         SetStock(mars, "medical-supplies", 0);                  // medical met would halve the deaths (phase 7b); this pins the base rule
@@ -260,7 +262,8 @@ public class MultiFactionEarthPhase7aTests
             Start(scenario);
             var amc = Named("Americas Compact");
             Assert.That(AgriculturePoints(amc), Is.EqualTo(5000), scenario);
-            var amcRow = amc.GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
+            if (!amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+            var amcRow = colonyMarketPolicyDB.Rows["food"];
             // The 450k Max (equal to where output stopped, so nothing sold) is gone: the warehouse rule's Make stops the
             // farms and output above its Sell line.
             Assert.That(amcRow.Max, Is.EqualTo(0));
@@ -270,7 +273,8 @@ public class MultiFactionEarthPhase7aTests
             Assert.That(amcRow.Ask, Is.EqualTo(5.94m));
             foreach (var name in new[] { "Sino-Pacific Coalition", "Euro Consortium" })
             {
-                var row = Named(name).GetDataBlob<ColonyMarketPolicyDB>().Rows["food"];
+                if (!Named(name).TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB2)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+                var row = colonyMarketPolicyDB2.Rows["food"];
                 Assert.That(row.UsePerDay, Is.EqualTo(3000).Within(1e-9), name);
                 Assert.That(row.Min, Is.EqualTo(90_000), name);
                 Assert.That(row.BidFactor, Is.EqualTo(0.75), name);
@@ -300,7 +304,8 @@ public class MultiFactionEarthPhase7aTests
         // Luna's map data has no water deposit (iron only), so its water is bought: 12 t people + 4 t farms a day.
         Assert.That(ColonyNeeds.Stock(luna, "food"), Is.EqualTo(360_000));
         Assert.That(ColonyNeeds.Stock(luna, "water"), Is.EqualTo(2_880_000));
-        var rows = luna.GetDataBlob<ColonyMarketPolicyDB>().Rows;
+        if (!luna.TryGetDataBlob<ColonyMarketPolicyDB>(out var lunaColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        var rows = lunaColonyMarketPolicyDB.Rows;
         Assert.That(rows["food"].Min, Is.EqualTo(180 * 2000));
         Assert.That(rows["water"].Min, Is.EqualTo(180 * 16000));
         Assert.That(rows["food"].Bid, Is.GreaterThan(0m));
@@ -365,9 +370,10 @@ public class MultiFactionEarthPhase7aTests
         }
         foreach (var c in Colonies())
         {
-            TestContext.Out.WriteLine($"{c.GetDataBlob<NameDB>().DefaultName}: pop {Pop(c)} food {ColonyNeeds.Stock(c, "food")} water {ColonyNeeds.Stock(c, "water")} " +
+            if (!c.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{nameDB.DefaultName}: pop {Pop(c)} food {ColonyNeeds.Stock(c, "food")} water {ColonyNeeds.Stock(c, "water")} " +
                                       $"deaths {Needs(c).DeathsTotal} left {Needs(c).LeftTotal} S {Needs(c).Satisfaction:F1}");
-            Assert.That(Needs(c).DeathsTotal, Is.EqualTo(0), c.GetDataBlob<NameDB>().DefaultName);
+            Assert.That(Needs(c).DeathsTotal, Is.EqualTo(0), (c.TryGetDataBlob<NameDB>(out var nameDB2) ? nameDB2 : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
         }
         Assert.That(lunaBid, Is.True, "Luna's buy rows post the gap");
         Assert.That(Needs(luna).Satisfaction, Is.GreaterThanOrEqualTo(50), "supplied Luna settles well above the leave threshold");
@@ -385,6 +391,6 @@ public class MultiFactionEarthPhase7aTests
             Assert.That(_game.TimePulse.LastFault, Is.Null);
         }
         foreach (var c in Colonies())
-            Assert.That(Needs(c).DeathsTotal, Is.EqualTo(0), c.GetDataBlob<NameDB>().DefaultName);
+            Assert.That(Needs(c).DeathsTotal, Is.EqualTo(0), (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -41,7 +42,7 @@ public class GeoScannerTierTests
         sys.Initialize(game, "Test", -1);
         var faction = FactionFactory.CreateBasicFaction(game, "Scanners", "SC", 0);
         faction.FactionOwnerID = faction.Id;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         var body = Entity.Create();
         sys.AddEntity(body, new Pulsar4X.Datablobs.BaseDataBlob[]
@@ -70,13 +71,14 @@ public class GeoScannerTierTests
     public void SurfaceOnlyShip_ReachesL1Only()
     {
         var (_, sys, faction, _, body, ship) = Setup(scannerTier: 1);
-        Assert.That(ship.GetDataBlob<GeoSurveyAbilityDB>().Tier, Is.EqualTo(1));
+        if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var geoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+        Assert.That(geoSurveyAbilityDB.Tier, Is.EqualTo(1));
         Assert.That(GeoSurveyLevels.ShipSurveyTier(ship), Is.EqualTo(1));
 
         for (int i = 0; i < 3; i++)
             Survey(ship, body, sys);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLevel(faction.Id, GeoSurveyLevels.SurfaceLevel), Is.True, "Surface survey done");
         Assert.That(geo.HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.False, "a Surface Surveyor cannot do Crust");
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.False);
@@ -86,13 +88,14 @@ public class GeoScannerTierTests
     public void CrustSurveyor_ReachesL2()
     {
         var (_, sys, faction, _, body, ship) = Setup(scannerTier: 2);
-        Assert.That(ship.GetDataBlob<GeoSurveyAbilityDB>().Tier, Is.EqualTo(2));
+        if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var shipGeoSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
+        Assert.That(shipGeoSurveyAbilityDB.Tier, Is.EqualTo(2));
         Assert.That(GeoSurveyLevels.ShipSurveyTier(ship), Is.EqualTo(2));
 
         for (int i = 0; i < 3; i++)
             Survey(ship, body, sys);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.True);
         Assert.That(geo.IsSurveyComplete(faction.Id), Is.True);
     }
@@ -108,7 +111,7 @@ public class GeoScannerTierTests
         for (int i = 0; i < 3; i++)
             Survey(ship, body, sys);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLevel(faction.Id, GeoSurveyLevels.SurfaceLevel), Is.True);
         Assert.That(geo.HasLevel(faction.Id, GeoSurveyLevels.CrustLevel), Is.False);
     }
@@ -119,7 +122,7 @@ public class GeoScannerTierTests
         var (_, _, _, _, _, ship) = Setup(scannerTier: 1, speed: 5);
         var crust = new GeoSurveyAtb(3, 2);
         crust.OnComponentInstallation(ship, null!);
-        var ability = ship.GetDataBlob<GeoSurveyAbilityDB>();
+        if (!ship.TryGetDataBlob<GeoSurveyAbilityDB>(out var ability)) throw new KeyNotFoundException(nameof(GeoSurveyAbilityDB));
         Assert.That(ability.Speed, Is.EqualTo(8u));
         Assert.That(ability.CrustSpeed, Is.EqualTo(3u));
         Assert.That(ability.Tier, Is.EqualTo(2));
@@ -138,9 +141,11 @@ public class GeoScannerTierTests
         sys.AddEntity(crustShip, new Pulsar4X.Datablobs.BaseDataBlob[] { new NameDB("Crust") });
         new GeoSurveyAtb(1, 2).OnComponentInstallation(crustShip, null!);
         var fleet = Pulsar4X.Fleets.FleetFactory.Create(sys, surface.FactionOwnerID, "Mixed");
-        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().AddChild(surface);
+        if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB.AddChild(surface);
         Assert.That(GeoSurveyLevels.ShipSurveyTier(fleet), Is.EqualTo(1));
-        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().AddChild(crustShip);
+        if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetFleetDB.AddChild(crustShip);
         Assert.That(GeoSurveyLevels.ShipSurveyTier(fleet), Is.EqualTo(2));
     }
 
@@ -151,14 +156,16 @@ public class GeoScannerTierTests
         var species = Entity.Create();
         sys.AddEntity(species, new Pulsar4X.Datablobs.BaseDataBlob[] { new NameDB("Human") });
         species.FactionOwnerID = faction.Id;
-        faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
 
         Assert.That(GeoSurveyLevels.CanFoundColony(body, faction.Id), Is.False, "unsurveyed");
         Assert.That(CreateColonyOrder.CreateCommand(faction, species, body).IsValidCommand(game), Is.False);
 
         // A Surface Surveyor is enough to open the gate.
         Survey(ship, body, sys);
-        Assert.That(body.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, GeoSurveyLevels.SurfaceLevel), Is.True);
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        Assert.That(geoSurveyableDB.HasLevel(faction.Id, GeoSurveyLevels.SurfaceLevel), Is.True);
         Assert.That(GeoSurveyLevels.CanFoundColony(body, faction.Id), Is.True);
         Assert.That(CreateColonyOrder.CreateCommand(faction, species, body).IsValidCommand(game), Is.True);
     }
@@ -169,7 +176,8 @@ public class GeoScannerTierTests
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Templates", "TP", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var id in new[] { "geo-surveyor", "crust-surveyor", "stainless-steel", "plastic", "aluminium", "copper" })
             data.Unlock(id);
 
@@ -196,7 +204,7 @@ public class GeoScannerTierTests
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Costs", "CO", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
 
         var seabedTech = info.Data.Techs[GeoSurveyLevels.SeabedSurveyTechId];
@@ -241,7 +249,7 @@ public class GeoScannerTierTests
         new ModLoader().LoadScenario("Data/scenarios/early-tech/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Early", "ET", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor"), Is.False);
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-crust-surveyor-early"), Is.False);
 

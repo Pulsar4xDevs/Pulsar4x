@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Comms;
@@ -33,7 +34,8 @@ public class DoomAsteroidImpactScenarioTests
         game.Damage.ResetEngines();
         // Viewed in the client, Sol runs in the foreground: the doom processor runs hourly, not every ten hours.
         created.System.IncrementExternalObserver(priority: true);
-        var log = player.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         log.SetHaltsOn(EventType.DoomAsteroidDetected, true);
         log.SetHaltsOn(EventType.DoomAsteroidImpact, true);
 
@@ -88,8 +90,9 @@ public class DoomAsteroidImpactScenarioTests
         var rock = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
         // The start marks it detected, so it is tracked (a contact) from the start; the home sensors' own returns show they see it.
         Assert.That(created.System.HasSensorContact(created.Faction.Id, rock.Id), Is.True, "the start's detection tracks it");
-        var home = created.Faction.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid && c.HasDataBlob<SensorAbilityDB>());
-        bool Seen() => home.GetDataBlob<SensorAbilityDB>().CurrentContacts?.Any(c => c.Item1.Id == rock.Id && c.Item2.SignalStrength_W > 0) == true;
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var home = factionFactionInfoDB.Colonies.First(c => c.IsValid && c.HasDataBlob<SensorAbilityDB>());
+        bool Seen() => (home.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB) ? sensorAbilityDB : throw new KeyNotFoundException(nameof(SensorAbilityDB))).CurrentContacts?.Any(c => c.Item1.Id == rock.Id && c.Item2.SignalStrength_W > 0) == true;
         Assert.That(Seen(), Is.False, "the start marks it detected, not seen");
 
         var limit = game.TimePulse.GameGlobalDateTime.AddHours(4);

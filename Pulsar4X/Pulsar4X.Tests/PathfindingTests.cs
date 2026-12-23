@@ -9,7 +9,7 @@ namespace Pulsar4X.Tests
     class PathfindingTests
     {
         // private Game _game;
-        private PathfindingManager _pathfindingManager;
+        private PathfindingManager _pathfindingManager = null!;
         // private Entity _humanFaction;
         // private Player _testPlayer;
         // private AuthenticationToken _authToken;
@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests
         [Test]
         public void GraphTest()
         {
-            _pathfindingManager = new PathfindingManager(null);
+            _pathfindingManager = new PathfindingManager(null!);
 
             var graph = new Graph();
 

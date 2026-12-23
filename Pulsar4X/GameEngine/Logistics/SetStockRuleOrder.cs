@@ -46,7 +46,6 @@ public class SetStockRuleOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime) => StockRules.Set(_colony, _cargoId, _min, _max);
 
-    internal override bool IsFinished() => true;
 
     internal override bool IsValidCommand(Game game) => Refusal() == null;
 }

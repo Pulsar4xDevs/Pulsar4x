@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
@@ -24,10 +25,10 @@ public class JobInputsTogetherTests
     public void AJobShortOfOneInput_StartsAtOnce_AndTakesTheInputsThatAreStored()
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = new NameResolver(created.Game, created.Faction).Colony(JToken.FromObject("Earth"));
-        var storage = earth.GetDataBlob<CargoStorageDB>();
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var silicon = info.Data.CargoGoods.GetAny("silicon")!;
         var spaceCrete = info.Data.CargoGoods.GetAny("space-crete")!;
         Assert.That(storage.GetUnitsStoredByDesign(silicon, false), Is.EqualTo(5000), "EarlyTech Earth starts with 5000 Silicon");

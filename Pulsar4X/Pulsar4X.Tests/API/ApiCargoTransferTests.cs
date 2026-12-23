@@ -26,7 +26,8 @@ namespace Pulsar4X.Tests
         /// <summary>The test faction starts with everything locked; unlock one mineral to trade.</summary>
         private Mineral FactionMineral(PlayerSession session)
         {
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             var mineral = data.LockedCargoGoods.GetMineralsList().First();
             data.Unlock(mineral.UniqueID);
             return mineral;
@@ -61,7 +62,8 @@ namespace Pulsar4X.Tests
             _mineral = FactionMineral(session);
             var station = MakeStorageEntity(session, "Station", 1000000, 10000);
             var ship = MakeStorageEntity(session, "Ship", 1000100, 5000);
-            station.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_mineral, 100);
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.AddCargoByUnit(_mineral, 100);
 
             var result = _server.SubmitCommand(session, new TransferCargoCommand(
                 station.Id, ship.Id, new[] { new CargoTransferItem(_mineral.ID, 40) }));
@@ -77,9 +79,11 @@ namespace Pulsar4X.Tests
             _server.SetTimeControl(session,
                 new TimeControlRequest(TimeControlAction.StepOnce, StepLength: TimeSpan.FromDays(1)));
 
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(_mineral, false), Is.EqualTo(40),
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(shipCargoStorageDB.GetUnitsStored(_mineral, false), Is.EqualTo(40),
                 "expected the items to arrive at the partner");
-            Assert.That(station.GetDataBlob<CargoStorageDB>().GetUnitsStored(_mineral, true), Is.EqualTo(60));
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var stationCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(stationCargoStorageDB.GetUnitsStored(_mineral, true), Is.EqualTo(60));
         }
 
         [Test]
@@ -89,7 +93,8 @@ namespace Pulsar4X.Tests
             _mineral = FactionMineral(session);
             var station = MakeStorageEntity(session, "Station", 1000000, 10000);
             var ship = MakeStorageEntity(session, "Ship", 1000100, 5000);
-            station.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_mineral, 100);
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.AddCargoByUnit(_mineral, 100);
             _server.SubmitCommand(session, new TransferCargoCommand(
                 station.Id, ship.Id, new[] { new CargoTransferItem(_mineral.ID, 40) }));
 
@@ -126,7 +131,8 @@ namespace Pulsar4X.Tests
             var session = Connect();
             _mineral = FactionMineral(session);
             var station = MakeStorageEntity(session, "Station", 1000000, 10000);
-            station.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_mineral, 100);
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.AddCargoByUnit(_mineral, 100);
 
             var bystander = Entity.Create(session.FactionId);
             _game.Systems[0].AddEntity(bystander, new List<BaseDataBlob>
@@ -147,7 +153,8 @@ namespace Pulsar4X.Tests
             _mineral = FactionMineral(session);
             var station = MakeStorageEntity(session, "Station", 1000000, 10000);
             var ship = MakeStorageEntity(session, "Ship", 1000100, 5000);
-            station.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_mineral, 100);
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.AddCargoByUnit(_mineral, 100);
 
             var result = _server.SubmitCommand(session, new TransferCargoCommand(
                 station.Id, ship.Id, new[] { new CargoTransferItem(_mineral.ID, -10) }));

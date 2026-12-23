@@ -8,7 +8,7 @@ namespace Pulsar4X.Client.Interface.Menus;
 
 public class LoadGame : UniquePulsarGuiWindow<LoadGame>
 {
-    private string _filePath = Path.Combine(PulsarMainWindow.GetAppDataPath(), PulsarMainWindow.SavesPath);
+    private string _filePath = Path.Combine(PulsarMainWindow.GetAppDataPath() ?? "", PulsarMainWindow.SavesPath);
     private string _fileName = "savegame";
     private string? _error;
 
@@ -16,11 +16,11 @@ public class LoadGame : UniquePulsarGuiWindow<LoadGame>
 
     internal static LoadGame GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<LoadGame>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<LoadGame>(out var window))
         {
             return window;
         }
-        return _uiState.AddUniqueWindow(new LoadGame());
+        return _uiState.WindowManager.AddUniqueWindow(new LoadGame());
     }
 
     internal bool LoadLatest()

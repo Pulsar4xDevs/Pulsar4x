@@ -20,7 +20,6 @@ public static class TextEditWidget
 
     public static bool Display(string label, ref string text, bool exitEditOnFocusLoss = true)
     {
-        bool hasChanged = false;
         bool doneEditing = false;
         if(string.IsNullOrEmpty(text))
             text = "null";
@@ -39,7 +38,6 @@ public static class TextEditWidget
             if (ImGui.InputText(label, _strInputBuffer, _buffSize))
             {
                 text = Utils.StringFromBytes(_strInputBuffer);
-                hasChanged = true;
             }
             // Exit editing mode only on Enter or KeypadEnter
             if (ImGui.IsKeyPressed(ImGuiKey.Enter) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter))

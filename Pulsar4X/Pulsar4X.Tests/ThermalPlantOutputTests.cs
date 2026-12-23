@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Api;
@@ -30,7 +31,8 @@ public class ThermalPlantOutputTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(Template);
         return (faction, data);
     }
@@ -86,7 +88,7 @@ public class ThermalPlantOutputTests
     public void SavedDesignerInputs_KeyedSize_MatchOnesKeyedOutput()
     {
         var (faction, data) = Faction();
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = data.ComponentTemplates[Template];
         var bySize = DesignerInputs.Build(data, techs, template, new[] { new DesignerInput("Size", 40) });
         var byOutput = DesignerInputs.Build(data, techs, template, new[] { new DesignerInput("Output", 40) });

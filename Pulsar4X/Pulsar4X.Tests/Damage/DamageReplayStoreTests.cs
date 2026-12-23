@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Damage;
@@ -79,7 +80,8 @@ public class DamageReplaySummaryTests
         Assume.That(applied.ShipDestroyed, Is.False);
 
         var record = _kit.Game.Damage.Replays.Snapshot().Last();
-        var line = ship.GetDataBlob<ShipLogDB>().Entries.Last();
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        var line = shipLogDB.Entries.Last();
         Assert.That(record.Summary, Is.EqualTo("Hit by Mk-7 High-Velocity Railgun from MCRN Donnager"));
         Assert.That(line.Text, Does.StartWith(record.Summary + " ("));
     }

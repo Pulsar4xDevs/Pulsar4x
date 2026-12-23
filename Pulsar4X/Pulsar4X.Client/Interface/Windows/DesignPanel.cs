@@ -31,9 +31,9 @@ namespace Pulsar4X.Client
 
         internal static DesignPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<DesignPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<DesignPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new DesignPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new DesignPanel());
         }
 
         internal override void Display()

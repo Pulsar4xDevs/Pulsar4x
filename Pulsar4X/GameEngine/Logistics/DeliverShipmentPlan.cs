@@ -113,7 +113,7 @@ public class DeliverShipmentPlan : IGoalPlanner
         }
 
         // Whole lines only. Earlier lines get the hold first.
-        var db = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var room = new Dictionary<string, double>(StringComparer.Ordinal);
         var picked = new List<ShipmentLine>();
         foreach (var line in shipment.Lines)
@@ -172,7 +172,7 @@ public class DeliverShipmentPlan : IGoalPlanner
         }
 
         // As much as the destination can take. What stays aboard is retried on the next wake.
-        var db = dest.GetDataBlob<CargoStorageDB>();
+        if (!dest.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var room = new Dictionary<string, double>(StringComparer.Ordinal);
         var picked = new List<(ICargoable item, long amount)>();
         foreach (var (item, units) in aboard)

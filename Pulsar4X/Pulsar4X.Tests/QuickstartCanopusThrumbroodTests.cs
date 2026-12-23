@@ -57,7 +57,8 @@ public class QuickstartCanopusThrumbroodTests
     /// <summary>Builds the nest's system as a survey reveal would (between steps) and returns it.</summary>
     static StarSystem BuildNest(Game game)
     {
-        int nest = Brood(game).GetDataBlob<ThrumbroodFactionDB>().NestStar!.Value;
+        if (!Brood(game).TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        int nest = thrumbroodFactionDB.NestStar!.Value;
         game.Galaxy!.RequestBuild(nest);
         game.Galaxy.RunPendingBuilds();
         return game.Galaxy.SystemFor(nest)!;
@@ -88,16 +89,19 @@ public class QuickstartCanopusThrumbroodTests
         var system = game.Systems.Single(s => s.ManagerID == "system-canopus");
         Assert.That(game.Galaxy.GraphIdOf(system), Is.EqualTo(canopus));
         var arrakis = NameLookup.GetFirstEntityWithName(system, "Arrakis");
-        Assert.That(arrakis.GetDataBlob<SystemBodyInfoDB>().BodyType, Is.EqualTo(BodyType.Terrestrial));
+        if (!arrakis.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(systemBodyInfoDB.BodyType, Is.EqualTo(BodyType.Terrestrial));
         int spice = game.StartingGameData.Minerals[Spice.MineralId].ID;
-        Assert.That(arrakis.GetDataBlob<MineralsDB>().Minerals[spice].Amount.Actual, Is.GreaterThan(0));
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(mineralsDB.Minerals[spice].Amount.Actual, Is.GreaterThan(0));
         var withSpice = game.Systems
             .SelectMany(s => s.GetAllEntitiesWithDataBlob<MineralsDB>())
-            .Where(b => b.GetDataBlob<MineralsDB>().Minerals.ContainsKey(spice))
+            .Where(b => (b.TryGetDataBlob<MineralsDB>(out var bMineralsDB) ? bMineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals.ContainsKey(spice))
             .Select(b => b.GetDefaultName());
         Assert.That(withSpice, Is.EqualTo(new[] { "Arrakis" }));
 
-        Assert.That(player.GetDataBlob<FactionInfoDB>().KnownSystems, Does.Not.Contain(system.ID), "unknown until a ship jumps in");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.KnownSystems, Does.Not.Contain(system.ID), "unknown until a ship jumps in");
         Assert.That(game.Galaxy.BuiltIds, Has.All.LessThan(0), "only the pre-made systems are built at the start");
     }
 
@@ -107,7 +111,7 @@ public class QuickstartCanopusThrumbroodTests
     {
         var (game, _) = Quickstart(scenario);
         var brood = Brood(game);
-        var db = brood.GetDataBlob<ThrumbroodFactionDB>();
+        if (!brood.TryGetDataBlob<ThrumbroodFactionDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
         Assert.That(brood.GetDefaultName(), Is.EqualTo("The Thrumbrood"));
         var graph = game.Galaxy!.Graph;
         int nest = db.NestStar!.Value;
@@ -123,18 +127,20 @@ public class QuickstartCanopusThrumbroodTests
         Assert.That(creatures.All(c => c.Manager == system), Is.True, "all in the nest's system, none in Sol");
         var queen = ThrumbroodFactory.QueenIn(system, brood.Id);
         Assert.That(queen, Is.Not.Null);
-        Assert.That(creatures.Count(c => c.GetDataBlob<ThrumbroodDB>().IsQueen), Is.EqualTo(1));
-        Assert.That(brood.GetDataBlob<FactionInfoDB>().KnownSystems, Does.Contain(system.ID));
+        Assert.That(creatures.Count(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen), Is.EqualTo(1));
+        if (!brood.TryGetDataBlob<FactionInfoDB>(out var broodFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(broodFactionInfoDB.KnownSystems, Does.Contain(system.ID));
 
         var projector = new GameProjector(game);
         foreach (var creature in creatures)
         {
             Assert.That(creature.FactionOwnerID, Is.EqualTo(brood.Id));
-            var ship = creature.GetDataBlob<ShipInfoDB>();
+            if (!creature.TryGetDataBlob<ShipInfoDB>(out var ship)) throw new KeyNotFoundException(nameof(ShipInfoDB));
             Assert.That(ship.Design, Is.Not.Null);
-            var creatureDB = creature.GetDataBlob<ThrumbroodDB>();
+            if (!creature.TryGetDataBlob<ThrumbroodDB>(out var creatureDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
             Assert.That(creatureDB.Stage, Is.EqualTo(creatureDB.IsQueen ? db.Settings.StageCount : 1), "the queen starts full size (slice G)");
-            var parent = creature.GetDataBlob<PositionDB>().Parent;
+            if (!creature.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var parent = positionDB.Parent;
             Assert.That(parent, Is.Not.Null);
             Assert.That(parent!.Manager, Is.EqualTo(system));
             Assert.That(creature.HasDataBlob<OrbitDB>() || creature.HasDataBlob<OrbitUpdateOftenDB>(), Is.True, creature.GetDefaultName());
@@ -166,12 +172,14 @@ public class QuickstartCanopusThrumbroodTests
         var (a, _) = Quickstart(EarlyTech);
         var (b, _) = Quickstart(EarlyTech);
         string Describe(Game game) => string.Join("; ", Creatures(game).Select(c =>
-            $"{c.GetDefaultName()} @ {c.GetDataBlob<PositionDB>().Parent!.GetDefaultName()} {c.GetDataBlob<PositionDB>().RelativePosition}"));
+            $"{c.GetDefaultName()} @ {(c.TryGetDataBlob<PositionDB>(out var cPositionDB) ? cPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).Parent!.GetDefaultName()} {(c.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).RelativePosition}"));
 
         string save = Game.Save(a);
         var (loaded, _) = GameSetup.LoadSaveJson(save);
         loaded.Settings.EnforceSingleThread = true;
-        Assert.That(Brood(loaded).GetDataBlob<ThrumbroodFactionDB>().NestStar, Is.EqualTo(Brood(a).GetDataBlob<ThrumbroodFactionDB>().NestStar));
+        if (!Brood(loaded).TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        if (!Brood(a).TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB2)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        Assert.That(thrumbroodFactionDB.NestStar, Is.EqualTo(thrumbroodFactionDB2.NestStar));
 
         BuildNest(a);
         BuildNest(b);
@@ -181,6 +189,7 @@ public class QuickstartCanopusThrumbroodTests
         Assert.That(Describe(loaded), Is.EqualTo(Describe(a)));
 
         var (other, _) = Quickstart(EarlyTech, 77);
-        Assert.That(Brood(other).GetDataBlob<ThrumbroodFactionDB>().NestStar, Is.Not.Null);
+        if (!Brood(other).TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB3)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        Assert.That(thrumbroodFactionDB3.NestStar, Is.Not.Null);
     }
 }

@@ -62,7 +62,8 @@ public class ColonyPowerEnforcementTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
@@ -83,7 +84,7 @@ public class ColonyPowerEnforcementTests
 
     void OnEvent(Event e) => _events.Add(e);
 
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     // ---- brownout and priority ----
 
@@ -116,7 +117,8 @@ public class ColonyPowerEnforcementTests
         Assert.That(p.TierSatisfaction[PowerTier.Research], Is.LessThan(1).And.GreaterThan(0), "research is last, and short");
 
         // More people: life support and control eat the plant, industry goes dark first.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 300_000; // 3,000 kW at the garden 0.01 kW each (crew plan phase 4)
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[_species.Id] = 300_000; // 3,000 kW at the garden 0.01 kW each (crew plan phase 4)
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(p.DemandByTier[PowerTier.LifeSupport], Is.EqualTo(3000).Within(10), "300k people plus the small trained pool");
         Assert.That(p.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1));
@@ -131,7 +133,7 @@ public class ColonyPowerEnforcementTests
     public void NoPlant_LifeSupportGetsWhateverThereIs_First()
     {
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
-        var info = _earth.GetDataBlob<ColonyInfoDB>();
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         info.Population[_species.Id] = 200_000; // 2 MW of life support at the garden 0.01 kW each, more than the plant
         ColonyPowerProcessor.RunDay(_earth);
 
@@ -183,8 +185,8 @@ public class ColonyPowerEnforcementTests
     public void Research_ScalesWithTheResearchTier()
     {
         var lab = _sol.GetAllEntitiesWithDataBlob<ResearcherDB>()
-            .First(l => l.GetDataBlob<ResearcherDB>().LocationId == _earth.Id);
-        var db = lab.GetDataBlob<ResearcherDB>();
+            .First(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).LocationId == _earth.Id);
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var db)) throw new KeyNotFoundException(nameof(ResearcherDB));
         Assert.That(ResearchProcessor.ResearchPowerEfficiency(lab, db), Is.EqualTo(1));
 
         Power.TierSatisfaction[PowerTier.Research] = 0.25;
@@ -228,7 +230,8 @@ public class ColonyPowerEnforcementTests
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
         // 30,000 people (300 kW of life support) keep demand high enough that the thermal plant's share needs more than its
         // stock: with the lighter facility load (power balance, 5 Dec 2026) 5,000 people left its share under 3,000 kg.
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 30_000;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        earthColonyInfoDB.Population[_species.Id] = 30_000;
         SetStock("hydrocarbons", 3000);   // half a day at full load (6,234 kg/day)
 
         ColonyPowerProcessor.RunDay(_earth);
@@ -315,7 +318,7 @@ public class ColonyPowerEnforcementTests
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(_events.Count(e => e.EventType == EventType.PowerRestored), Is.EqualTo(1), "not again while powered");
 
-        var info = _earth.GetDataBlob<ColonyInfoDB>();
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         info.Population[_species.Id] = 1_000_000;
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(_events.Count(e => e.EventType == EventType.PowerShortage), Is.EqualTo(2));
@@ -338,7 +341,8 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void RemovingAFacility_RecalcsTheGrid()
     {
-        var lab = _earth.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign("default-design-research-lab").First();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var lab = componentInstancesDB.GetComponentsBySpecificDesign("default-design-research-lab").First();
         Assert.That(Power.Consumers.Single(c => c.DesignId == "default-design-research-lab").Count, Is.EqualTo(1));
 
         _earth.RemoveComponent(lab);
@@ -353,10 +357,12 @@ public class ColonyPowerEnforcementTests
     public void PopulationChanges_ArePickedUp_ByThePopulationPass()
     {
         double before = Power.LifeSupport_kW;
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] += 10_000;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[_species.Id] += 10_000;
         new PopulationProcessor().ProcessEntity(_earth, 0);
         // Pooled trained crew live at the colony and count too (crew plan phase 4).
-        long people = _earth.GetDataBlob<ColonyInfoDB>().Population.Values.Sum()
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long people = colonyInfoDB2.Population.Values.Sum()
             + (_earth.TryGetDataBlob<Pulsar4X.Colonies.ColonyCrewPoolDB>(out var pool) ? pool.Trained.Values.Sum() : 0);
         Assert.That(Power.LifeSupport_kW, Is.EqualTo(people * ColonyPowerProcessor.LifeSupportBase_kWPerColonist).Within(1e-6));
         Assert.That(Power.LifeSupport_kW, Is.GreaterThan(before));
@@ -380,7 +386,8 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void DamagedFacilities_DrawInProportionToTheirHealth()
     {
-        var labs = _earth.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign("default-design-research-lab").ToList();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var earthComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var labs = earthComponentInstancesDB.GetComponentsBySpecificDesign("default-design-research-lab").ToList();
         Assert.That(labs, Has.Count.EqualTo(1));
         labs[0].HealthPercent = 0.5f;
         ColonyPowerProcessor.Recalc(_earth);
@@ -400,14 +407,16 @@ public class ColonyPowerEnforcementTests
         var game = StartGameLikeTheMenu(scenario);
         var all = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
         Assert.That(all, Has.Count.EqualTo(colonies));
-        var earth = all.Single(c => c.GetDataBlob<NameDB>().DefaultName.Contains("Earth"));
-        Assert.That(earth.GetDataBlob<ColonyInfoDB>().Population.Values.Sum(), Is.EqualTo(8_000),
+        var earth = all.Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName.Contains("Earth"));
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB.Population.Values.Sum(), Is.EqualTo(8_000),
             "Earth starts as one corporation, not the planet");
 
         foreach (var colony in all)
         {
-            string name = colony.GetDataBlob<NameDB>().DefaultName;
-            var power = colony.GetDataBlob<ColonyPowerDB>();
+            if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = colonyNameDB.DefaultName;
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             var fuels = power.Plants.Where(p => p.Kind == ColonyPowerPlantKind.Fuel).Select(p => p.FuelId!).Distinct().ToList();
             Assert.That(fuels, Is.Not.Empty, name + " has a fuel plant");
             foreach (var fuel in fuels)
@@ -438,26 +447,27 @@ public class ColonyPowerEnforcementTests
     /// <summary>Earth with 1,000 people, its stock plants removed and this plant installed.</summary>
     void SmallEarthOnPlant(ComponentDesign plant)
     {
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 1000;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[_species.Id] = 1000;
         RemoveAll(Power.Plants.Select(p => p.DesignId).ToList());
         _earth.AddComponent(plant);
     }
 
     void RemoveAll(List<string> designIds)
     {
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         foreach (var id in designIds)
             foreach (var c in instances.GetComponentsBySpecificDesign(id).ToList())
                 _earth.RemoveComponent(c);
     }
 
-    ICargoable Cargo(string id) => _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
+    ICargoable Cargo(string id) => (_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.CargoGoods.GetAny(id)!;
 
     double Stock(string id) => ColonyPowerProcessor.FuelAvailable_kg(_earth, Power, id);
 
     void SetStock(string id, long units)
     {
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var cargo = Cargo(id);
         long have = storage.GetUnitsStored(cargo, false);
         if (have > 0)
@@ -468,9 +478,9 @@ public class ColonyPowerEnforcementTests
 
     double MinedInADay(double share)
     {
-        var mining = _earth.GetDataBlob<MiningDB>();
+        if (!_earth.TryGetDataBlob<MiningDB>(out var mining)) throw new KeyNotFoundException(nameof(MiningDB));
         Power.TierSatisfaction[PowerTier.Mining] = share;
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double before = storage.TypeStores.Values.Sum(s => s.CurrentStoreInUnits.Values.Sum());
         var processor = new MineResourcesProcessor();
         processor.Init(_game);
@@ -480,8 +490,8 @@ public class ColonyPowerEnforcementTests
 
     double IndustryPointsInADay(double share)
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var (lineId, line) = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey("refining"));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
@@ -498,7 +508,8 @@ public class ColonyPowerEnforcementTests
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

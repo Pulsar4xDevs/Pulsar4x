@@ -177,7 +177,9 @@ namespace Pulsar4X.Engine.Auth
             info.AddValue(nameof(ID), ID);
             info.AddValue(nameof(Name), Name);
 
+#pragma warning disable SYSLIB0050 // ISerializable is still how Newtonsoft calls GetObjectData
             if (context.State != StreamingContextStates.Persistence)
+#pragma warning restore SYSLIB0050
             {
                 return;
             }

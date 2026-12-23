@@ -44,7 +44,7 @@ public class FleetLogisticsTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -165,7 +165,8 @@ public class FleetLogisticsTests
             fleet,
             new FleetHaulContractCommand(fleet.Id, source.Id, dest.Id, "iron"));
         Assert.That(accepted.Accepted, Is.True, accepted.RejectionReason);
-        var child = ships[0].GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!ships[0].TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB.ActiveGoal;
         Assert.That(child, Is.Not.Null);
         Assert.That(child!.Type, Is.EqualTo(GoalType.Freighter));
         Assert.That(child.DestEntityId, Is.EqualTo(dest.Id));
@@ -231,10 +232,11 @@ public class FleetLogisticsTests
 
     static void SeatCaptain(Entity ship, int rank = 6)
     {
-        var db = CommanderFactory.CreateShipCaptain(ship.Manager.Game);
+        var db = CommanderFactory.CreateShipCaptain(ship.Manager!.Game);
         db.Rank = rank;
         var officer = CommanderFactory.Create(ship.Manager, ship.FactionOwnerID, db);
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = officer.Id;
         db.AssignedTo = ship.Id;
     }
 
@@ -272,7 +274,8 @@ public class FleetLogisticsTests
         AttachBridge(ships[0], AdminLevel.Planet);
         SeatCaptain(ships[0]);
         var tanker = Ship(world, 100, new Vector3(1.5e11, 1e8, 0), earth, tanker: true);
-        fleet.GetDataBlob<FleetDB>().AddChild(tanker);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetFleetDB.AddChild(tanker);
         return new ContractWorld
         {
             Fleet = fleet,
@@ -330,9 +333,12 @@ public class FleetLogisticsTests
         Office(world, beyond.System, beyond.Star, new Vector3(1e11, 0, 0), sell: 0, ask: 0, buy: 4000, bid: 12, stock: 0, colony: true);
 
         var other = FactionFactory.CreateFaction(Game, "Partners-" + Guid.NewGuid().ToString("N"));
-        other.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-        world.Faction.GetDataBlob<FactionInfoDB>().Stances[other.Id] = FactionStance.Friendly;
-        other.GetDataBlob<FactionInfoDB>().Stances[world.Faction.Id] = FactionStance.Friendly;
+        if (!other.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Unlock("iron");
+        if (!world.Faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionFactionInfoDB.Stances[other.Id] = FactionStance.Friendly;
+        if (!other.TryGetDataBlob<FactionInfoDB>(out var otherFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        otherFactionInfoDB.Stances[world.Faction.Id] = FactionStance.Friendly;
         var saved = world.Faction;
         world.Faction = other;
         Office(world, earth, new Vector3(-1e7, 0, 0), sell: 0, ask: 0, buy: 10000, bid: 50, stock: 0, colony: true);
@@ -355,7 +361,7 @@ public class FleetLogisticsTests
     {
         var system = new StarSystem();
         system.Initialize(Game, name + "-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
         var star = Entity.Create();
         system.AddEntity(star, new List<BaseDataBlob>
         {
@@ -382,7 +388,7 @@ public class FleetLogisticsTests
         });
         gateFrom.SetDataBlob(new JumpPointDB(gateTo));
         gateTo.SetDataBlob(new JumpPointDB(gateFrom));
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!info.KnownSystems.Contains(from.ID))
             info.KnownSystems.Add(from.ID);
         if (!info.KnownSystems.Contains(to.ID))
@@ -394,7 +400,8 @@ public class FleetLogisticsTests
     static World NewSystem()
     {
         var faction = FactionFactory.CreateFaction(Game, "Haulers-" + Guid.NewGuid().ToString("N"));
-        faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Data.Unlock("iron");
         var system = new StarSystem();
         system.Initialize(Game, "FleetTrade-" + Guid.NewGuid().ToString("N"), -1);
         var star = Entity.Create();
@@ -404,7 +411,8 @@ public class FleetLogisticsTests
             new PositionDB(0, 0, 0),
             MassVolumeDB.NewFromMassAndRadius_m(1.989e30, 6.96342e8),
         });
-        return new World { Game = Game, System = system, Faction = faction, Star = star, Iron = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron") };
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return new World { Game = Game, System = system, Faction = faction, Star = star, Iron = factionInfoDB2.Data.CargoGoods.GetAny("iron")! };
     }
 
     static Entity Body(StarSystem system, Entity parent, string name, Vector3 at)
@@ -458,11 +466,11 @@ public class FleetLogisticsTests
         return office;
     }
 
-    static Entity Fleet(World world, out List<Entity> ships, int[] holds, Vector3 at = default, Entity parent = null)
+    static Entity Fleet(World world, out List<Entity> ships, int[] holds, Vector3 at = default, Entity? parent = null)
     {
         ships = new List<Entity>();
         var fleet = FleetFactory.Create(world.System, world.Faction.Id, "Convoy");
-        var fleetDB = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
         for (int i = 0; i < holds.Length; i++)
         {
             var ship = Ship(world, holds[i], at + new Vector3(i * 1000, 0, 0), parent ?? world.Star, tanker: false);
@@ -491,60 +499,61 @@ public class FleetLogisticsTests
             new NewtonMoveDB(parent, Vector3.Zero),
             MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
         });
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(world.Iron), Is.EqualTo(units));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetFreeUnitSpace(world.Iron), Is.EqualTo(units));
         return ship;
     }
 
     sealed class World
     {
-        public Game Game;
-        public StarSystem System;
-        public Entity Faction;
-        public Entity Star;
-        public ICargoable Iron;
+        public Game Game = null!;
+        public StarSystem System = null!;
+        public Entity Faction = null!;
+        public Entity Star = null!;
+        public ICargoable Iron = null!;
     }
 
     sealed class TradeWorld
     {
-        public Entity Fleet;
-        public Goal Goal;
-        public Entity FirstSell;
-        public Entity FirstBuy;
-        public List<Entity> Ships;
+        public Entity Fleet = null!;
+        public Goal Goal = null!;
+        public Entity FirstSell = null!;
+        public Entity FirstBuy = null!;
+        public List<Entity> Ships = null!;
     }
 
     sealed class ContractWorld
     {
-        public Entity Fleet;
-        public Goal Goal;
-        public Entity Source;
-        public Entity Dest;
-        public Entity DestPlanet;
-        public Entity Tanker;
-        public List<Entity> Ships;
+        public Entity Fleet = null!;
+        public Goal Goal = null!;
+        public Entity Source = null!;
+        public Entity Dest = null!;
+        public Entity DestPlanet = null!;
+        public Entity Tanker = null!;
+        public List<Entity> Ships = null!;
     }
 
     sealed class FreightWorld
     {
-        public Game Game;
-        public StarSystem System;
-        public Entity Faction;
-        public Entity Fleet;
-        public Goal Goal;
-        public Entity Free;
-        public Entity Busy;
-        public Entity Source;
-        public Entity Buy;
+        public Game Game = null!;
+        public StarSystem System = null!;
+        public Entity Faction = null!;
+        public Entity Fleet = null!;
+        public Goal Goal = null!;
+        public Entity Free = null!;
+        public Entity Busy = null!;
+        public Entity Source = null!;
+        public Entity Buy = null!;
     }
 
     sealed class SpanWorld
     {
-        public Entity Fleet;
-        public Entity Ship;
-        public Goal Goal;
-        public Entity EarthBuy;
-        public Entity MoonBuy;
-        public Entity MarsBuy;
-        public Entity NeighborBuy;
+        public Entity Fleet = null!;
+        public Entity Ship = null!;
+        public Goal Goal = null!;
+        public Entity EarthBuy = null!;
+        public Entity MoonBuy = null!;
+        public Entity MarsBuy = null!;
+        public Entity NeighborBuy = null!;
     }
 }

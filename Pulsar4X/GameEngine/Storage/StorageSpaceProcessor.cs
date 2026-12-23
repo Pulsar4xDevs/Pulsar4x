@@ -11,11 +11,12 @@ namespace Pulsar4X.Storage
     {
        internal static void RecalcVolumeCapacityAndRates(Entity parentEntity)
         {
-            CargoStorageDB cargoStorageDB = parentEntity.GetDataBlob<CargoStorageDB>();
-            var instancesDB = parentEntity.GetDataBlob<ComponentInstancesDB>();
+            if (!parentEntity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!parentEntity.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             
             //TODO: needs to be a global library not a faction library or we'll potentialy have problems with captured ships
-            var cargoLibrary = parentEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+            if (!parentEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var cargoLibrary = factionInfoDB.Data.CargoGoods;
             
             foreach (var kvp in CalculatedMaxStorage(instancesDB))
             {
@@ -58,7 +59,8 @@ namespace Pulsar4X.Storage
             if (capacity >= store.MaxVolume)
                 return;
 
-            var cargoLibrary = entity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+            if (!entity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var cargoLibrary = getFactionOwnerFactionInfoDB.Data.CargoGoods;
             cargo.ChangeMaxVolume(hold.StoreTypeID, capacity - store.MaxVolume, cargoLibrary);
         }
 

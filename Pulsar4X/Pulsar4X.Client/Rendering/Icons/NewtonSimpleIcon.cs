@@ -13,8 +13,8 @@ namespace Pulsar4X.Client
     /// </summary>
     public class NewtonSimpleIcon : Icon, IUpdateUserSettings, IKepler
     {
-        IPosition? _parentPosDB;
-        IPosition? _myPosDB;
+        IPosition _parentPosDB;
+        IPosition _myPosDB;
         double _sgp;
         double _soiRadiusM;
         DateTime _stateTime;

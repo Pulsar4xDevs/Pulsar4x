@@ -218,18 +218,18 @@ namespace Pulsar4X.Galaxy
             }
 
             // The root star must be the most massive. Find it.
-            stars = stars.OrderBy(x => x.GetDataBlob<MassVolumeDB>().MassDry).ToList();
+            stars = stars.OrderBy(x => (x.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).ToList();
 
             // Generate orbits.
             Entity anchorStar = stars[0];
-            MassVolumeDB anchorMVDB = anchorStar.GetDataBlob<MassVolumeDB>();
+            if (!anchorStar.TryGetDataBlob<MassVolumeDB>(out var anchorMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             Entity previousStar = stars[0];
 
             int starIndex = 0;
             foreach (Entity currentStar in stars)
             {
-                StarInfoDB currentStarInfo = currentStar.GetDataBlob<StarInfoDB>();
-                var currentStarNameDB = currentStar.GetDataBlob<NameDB>();
+                if (!currentStar.TryGetDataBlob<StarInfoDB>(out var currentStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                if (!currentStar.TryGetDataBlob<NameDB>(out var currentStarNameDB)) throw new KeyNotFoundException(nameof(NameDB));
                 currentStarNameDB.SetDefaultName(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + currentStarInfo.SpectralType + currentStarInfo.SpectralSubDivision + currentStarInfo.LuminosityClass);
 
                 if (previousStar == currentStar)
@@ -238,17 +238,19 @@ namespace Pulsar4X.Galaxy
                     continue;
                 }
 
-                OrbitDB previousOrbit = previousStar.GetDataBlob<OrbitDB>();
-                StarInfoDB previousStarInfo = previousStar.GetDataBlob<StarInfoDB>();
+                if (!previousStar.TryGetDataBlob<OrbitDB>(out var previousOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+                if (!previousStar.TryGetDataBlob<StarInfoDB>(out var previousStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
 
                 double minDistance = Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[previousStarInfo.SpectralType].Max) + Distance.AuToMt(_galaxyGen.Settings.OrbitalDistanceByStarSpectralType[currentStarInfo.SpectralType].Max) + previousOrbit.SemiMajorAxis;
 
                 double sma = minDistance * Math.Pow(system.RNGNextDouble(), 3);
                 double eccentricity = Math.Pow(system.RNGNextDouble() * 0.8, 3);
 
-                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStar.GetDataBlob<MassVolumeDB>().MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
+                if (!currentStar.TryGetDataBlob<MassVolumeDB>(out var currentStarMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStarMassVolumeDB.MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
                 currentStar.SetDataBlob(currentOrbit);
-                currentStar.GetDataBlob<PositionDB>().SetParent(currentOrbit.Parent);
+                if (!currentStar.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                positionDB.SetParent(currentOrbit.Parent);
                 previousStar = currentStar;
                 starIndex++;
             }

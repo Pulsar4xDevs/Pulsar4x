@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -11,7 +12,7 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class FactionStanceSeenTests : ApiTestBase
 {
-    FactionInfoDB Info(int factionId) => _game.Factions[factionId].GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info(int factionId) => _game.Factions[factionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     int OtherFactionId(int viewerId)
         => _game.Factions.Keys.First(id => id != viewerId && id != _game.GameMasterFaction.Id);

@@ -88,8 +88,10 @@ public class PrefabAuditTests
     {
         var (game, faction) = NewGame("Pulsar4x.Scenario.WarpTechStart");
         var templates = game.StartingGameData.ComponentTemplates;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var known = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var known = factionFactionInfoDB.ComponentDesigns;
         var stock = StockDesigns();
         Assert.That(stock.Select(d => d.Id), Does.Contain("default-design-farm-small"));
 
@@ -126,7 +128,8 @@ public class PrefabAuditTests
     public void ThePrefabFarm_IsALighterFreightableTwinOfTheSiteFarm_WithTheSameFoodPerSize()
     {
         var (_, faction) = NewGame("Pulsar4x.Scenario.WarpTechStart");
-        var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ComponentDesigns;
         var prefab = designs["default-design-farm-small"];
         var site = designs["default-design-farm-site"];
 
@@ -150,7 +153,7 @@ public class PrefabAuditTests
     public void ThePrefabPowerGenerator_IsAPrefab_AvailableInEarlyTech_AndPowersABareLunaColony()
     {
         var (game, faction) = NewGame("Pulsar4x.Scenario.EarlyTech");
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.Data.ComponentTemplates.ContainsKey("prefab-power"), Is.True, "unlocked from the start");
         Assert.That(info.Data.LockedComponentTemplates.ContainsKey("prefab-power"), Is.False);
         Assert.That(info.Data.ComponentTemplates.ContainsKey("farm"), Is.True, "the Prefab Farm template too");
@@ -165,7 +168,8 @@ public class PrefabAuditTests
         Assert.That(power.MassPerUnit, Is.EqualTo(100 + 100 * 2 + 100 * 100 * 0.2).Within(1), "frame + 0.2 kg/m² panels");
 
         // Early Tech: only the fold-out panels are offered until Fuel Cells and Nuclear Power are researched.
-        var designer = new ComponentDesigner(info.Data.ComponentTemplates["prefab-power"], info.Data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates["prefab-power"], info.Data, factionTechDB);
         Assert.That(DesignerWidgetHelper.VisibleOptions(info.Data, designer.ComponentDesignProperties["Power Source"], null),
             Is.EqualTo(new[] { "Fold-out solar panels" }));
 
@@ -175,7 +179,7 @@ public class PrefabAuditTests
         colony.AddComponent(power);
         colony.AddComponent(info.ComponentDesigns["default-design-farm-small"]);
         ColonyPowerProcessor.Recalc(colony);
-        var grid = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var panels = grid.Plants.Single(p => p.Name == power.Name);
         double farmDraw = info.ComponentDesigns["default-design-farm-small"].GetAttribute<PowerConsumerAtb>().Draw_kW;
         Assert.That(panels.Output_kW, Is.GreaterThan(farmDraw), $"{panels.Output_kW:0} kW of panels on Luna for a {farmDraw:0} kW farm");

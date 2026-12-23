@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Collections.Generic;
 using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
@@ -180,13 +181,15 @@ public class PlaythroughScriptRunTests
             Is.EqualTo(new[] { ("build", (bool?)true, (string?)null), ("research", true, null), ("seatHead", true, null), ("colonise", true, null) }));
         Assert.That(report.CommandsAccepted, Is.EqualTo(4));
 
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var mineJob = industry.ProductionLines.Values.SelectMany(l => l.Jobs.Select(j => (Line: l, Job: j))).Single(x => x.Job.ItemGuid == "default-design-iron-mine");
         Assert.That(mineJob.Job.NumberOrdered, Is.EqualTo(2));
-        Assert.That(IndustryTools.LineAccepts(mineJob.Line, _faction.GetDataBlob<FactionInfoDB>().IndustryDesigns["default-design-iron-mine"]));
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(IndustryTools.LineAccepts(mineJob.Line, factionInfoDB.IndustryDesigns["default-design-iron-mine"]));
 
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).Single(l => l.FactionOwnerID == _faction.Id);
-        Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue.ToList(), Does.Contain("tech-alcubierre-bleed"));
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(researcherDB.TechQueue.ToList(), Does.Contain("tech-alcubierre-bleed"));
         Assert.That(IndustrySeat.HasHead(mars), "Mars got an industry head");
         Assert.That(ScriptRunner.Colonies(_game, _faction).Count(), Is.EqualTo(colonies + 1), "Luna colonised");
 
@@ -210,7 +213,8 @@ public class PlaythroughScriptRunTests
         Assert.That(refused.Command, Does.StartWith("CreateColonyCommand"));
         Assert.That(refused.Detail, Is.Not.Empty);
         Assert.That(report.Steps[1].Accepted, Is.True, "raw command by type name");
-        Assert.That(_faction.GetDataBlob<FactionInfoDB>().EventLog.HaltsOn(EventType.ColonyCreated));
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionFactionInfoDB.EventLog.HaltsOn(EventType.ColonyCreated));
         Assert.That(report.DaysStepped, Is.EqualTo(1), "the run went on after the refusal");
     }
 
@@ -229,7 +233,8 @@ public class PlaythroughScriptRunTests
     public void LockedTech_StopsTheRun_InsteadOfFaultingTheEngine()
     {
         // Queuing a locked tech (tech-geo-surveyor on EarlyTech) made the translator throw and the research processor fault.
-        var locked = _faction.GetDataBlob<FactionInfoDB>().Data.LockedTechs.Keys.OrderBy(k => k, StringComparer.Ordinal).First();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var locked = factionInfoDB.Data.LockedTechs.Keys.OrderBy(k => k, StringComparer.Ordinal).First();
         var report = Run($@"{{ ""research"": ""{locked}"" }}, {{ ""days"": 1 }}");
         Assert.That(report.StoppedReason, Does.Contain("is locked"));
         Assert.That(report.Faults, Is.Empty);

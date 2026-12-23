@@ -43,7 +43,7 @@ public class FacilityUpgradeTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -126,7 +126,7 @@ public class FacilityUpgradeTests
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
 
-        var construction = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var job = construction.BuildQueue.Single();
         Assert.That(job.Kind, Is.EqualTo("Upgrade (Assemble)"));
         Assert.That(job.UpgradeLineId, Is.EqualTo(lineId));
@@ -141,7 +141,7 @@ public class FacilityUpgradeTests
         Assert.That(twice.RejectionReason, Is.EqualTo(FacilityUpgrade.InProgress));
         Assert.That(construction.BuildQueue.Count, Is.EqualTo(1));
 
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long ironBefore = storage.GetUnitsStored(iron, false);
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
         Assert.That(job.PointsAccumulated, Is.EqualTo(10));
@@ -162,8 +162,9 @@ public class FacilityUpgradeTests
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(ironMidway - 2));
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
 
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
-        var newId = colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single().UniqueID;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var newId = componentInstancesDB.AllComponents.Values.Single().UniqueID;
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { newId }));
         var line = industry.ProductionLines[newId];
         Assert.That(line.Name, Is.EqualTo("Factory Mk2"));
@@ -189,7 +190,7 @@ public class FacilityUpgradeTests
         colony.AddComponent(oldCrate);
         string lineId = oldCrate.UniqueID;
         var newCrate = new ComponentInstance(better);
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(storage.AddCargoByUnit(newCrate, 1), Is.EqualTo(1));
         var iron = StockIron(world, colony, 1000);
         var widgetJob = QueueWidget(world, colony, lineId);
@@ -201,7 +202,8 @@ public class FacilityUpgradeTests
 
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        var job = colony.GetDataBlob<LocalConstructionDB>().BuildQueue.Single();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        var job = localConstructionDB.BuildQueue.Single();
         Assert.That(job.Kind, Is.EqualTo("Upgrade (Mount)"));
         Assert.That(job.Instance, Is.SameAs(newCrate));
         Assert.That(job.PointCost, Is.EqualTo(LocalConstructionJob.MountCost(better.MassPerUnit)));
@@ -209,14 +211,16 @@ public class FacilityUpgradeTests
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        var mounted = colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var colonyLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(colonyLocalConstructionDB.BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var mounted = colonyComponentInstancesDB.AllComponents.Values.Single();
         Assert.That(mounted, Is.SameAs(newCrate));
         Assert.That(StoredInstances(colony), Is.EqualTo(new[] { oldCrate }));
         // The crate comes back whole, so its recipe is not refunded as well.
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(1000));
         Assert.That(FacilityUpgrade.SiteRefund(world.Info, current), Is.Empty);
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { newCrate.UniqueID }));
         Assert.That(industry.ProductionLines[newCrate.UniqueID].Name, Is.EqualTo("Factory Mk2"));
         Assert.That(industry.ProductionLines[newCrate.UniqueID].IndustryTypeRates[Rate], Is.EqualTo(30));
@@ -254,10 +258,12 @@ public class FacilityUpgradeTests
         Assert.That(refused.Accepted, Is.False);
 
         Assert.That(Line(colony, lineId).UpgradeTargets.Single().Reason, Is.EqualTo(FacilityUpgrade.NoCrate));
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { current.UniqueID }));
-        Assert.That(colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(industryAbilityDB.ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
     }
 
     [Test]
@@ -272,21 +278,22 @@ public class FacilityUpgradeTests
         colony.AddComponent(oldCrate);
         string lineId = oldCrate.UniqueID;
         var newCrate = new ComponentInstance(better);
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(storage.AddCargoByUnit(newCrate, 1), Is.EqualTo(1));
         var widgetJob = QueueWidget(world, colony, lineId);
 
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        var construction = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
         var job = construction.BuildQueue.Single();
         Assert.That(job.IsComplete, Is.True);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(), Is.SameAs(oldCrate));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.AllComponents.Values.Single(), Is.SameAs(oldCrate));
         Assert.That(StoredInstances(colony), Is.EqualTo(new[] { newCrate }));
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
         Assert.That(industry.ProductionLines[lineId].Jobs.Single(), Is.SameAs(widgetJob));
 
@@ -295,7 +302,8 @@ public class FacilityUpgradeTests
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
         Assert.That(construction.BuildQueue, Is.Empty);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(), Is.SameAs(newCrate));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB2.AllComponents.Values.Single(), Is.SameAs(newCrate));
         Assert.That(StoredInstances(colony), Is.EqualTo(new[] { oldCrate }));
         Assert.That(industry.ProductionLines[newCrate.UniqueID].Jobs.Single(), Is.SameAs(widgetJob));
     }
@@ -320,20 +328,22 @@ public class FacilityUpgradeTests
 
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        var construction = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         long pointsBefore = construction.PointsPerDay;
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
         Assert.That(construction.BuildQueue, Is.Empty);
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(3));
         Assert.That(storage.GetUnitsStored(copper, false), Is.EqualTo(2));
         Assert.That(StoredInstances(colony), Is.Empty);
         Assert.That(construction.PointsPerDay, Is.EqualTo(pointsBefore));
-        var newId = colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single().UniqueID;
-        Assert.That(colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[newId].Jobs.Single(), Is.SameAs(widgetJob));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var newId = componentInstancesDB.AllComponents.Values.Single().UniqueID;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        Assert.That(colonyIndustryAbilityDB.ProductionLines[newId].Jobs.Single(), Is.SameAs(widgetJob));
     }
 
     [Test]
@@ -351,15 +361,15 @@ public class FacilityUpgradeTests
 
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        var construction = colony.GetDataBlob<LocalConstructionDB>();
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
         Assert.That(construction.BuildQueue.Single().IsComplete, Is.True);
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { current.UniqueID }));
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(0));
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
         Assert.That(industry.ProductionLines[lineId].Jobs.Single(), Is.SameAs(widgetJob));
 
@@ -372,7 +382,8 @@ public class FacilityUpgradeTests
         Assert.That(construction.BuildQueue, Is.Empty);
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(1000));
-        var newId = colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single().UniqueID;
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var newId = componentInstancesDB.AllComponents.Values.Single().UniqueID;
         Assert.That(industry.ProductionLines[newId].Jobs.Single(), Is.SameAs(widgetJob));
     }
 
@@ -398,7 +409,8 @@ public class FacilityUpgradeTests
         current.ResourceCosts = new Dictionary<string, long> { ["iron"] = 8, [weightless.UniqueID] = 2 };
         var better = Facility(world, "Factory Mk2", "test-factory", rate: 30, siteOnly: true);
         string lineId = Install(colony, current);
-        var oldInstance = colony.GetDataBlob<ComponentInstancesDB>().AllComponents[lineId];
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var oldInstance = componentInstancesDB.AllComponents[lineId];
         var widgetJob = QueueWidget(world, colony, lineId);
 
         var queued = Translate(world, colony, new UpgradeFacilityCommand(colony.Id, lineId, better.UniqueID));
@@ -406,13 +418,14 @@ public class FacilityUpgradeTests
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
 
-        var construction = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         Assert.That(construction.BuildQueue.Single().IsComplete, Is.True);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(), Is.SameAs(oldInstance));
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB2.AllComponents.Values.Single(), Is.SameAs(oldInstance));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(storage.GetUnitsStored(iron, false), Is.EqualTo(0));
         Assert.That(storage.GetUnitsStored(weightless, false), Is.EqualTo(0));
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         Assert.That(industry.ProductionLines.Keys, Is.EqualTo(new[] { lineId }));
         Assert.That(industry.ProductionLines[lineId].Name, Is.EqualTo("Factory Mk1"));
         Assert.That(industry.ProductionLines[lineId].Jobs.Single(), Is.SameAs(widgetJob));
@@ -442,7 +455,8 @@ public class FacilityUpgradeTests
         var refused = Translate(world, colony, command);
         Assert.That(refused.Accepted, Is.False);
         Assert.That(refused.RejectionReason, Is.EqualTo(ObsoleteDesigns.Refusal));
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
 
         better.IsObsolete = false;
         Assert.That(Line(colony, lineId).UpgradeTargets.Single().IsObsolete, Is.False);
@@ -451,7 +465,8 @@ public class FacilityUpgradeTests
 
         better.IsObsolete = true;
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB2)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB2.BuildQueue, Is.Empty);
         Assert.That(MountedDesigns(colony), Is.EqualTo(new[] { better.UniqueID }));
     }
 
@@ -472,11 +487,12 @@ public class FacilityUpgradeTests
     }
 
     static string[] MountedDesigns(Entity colony)
-        => colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.Design.UniqueID).ToArray();
+        => (colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Select(c => c.Design.UniqueID).ToArray();
 
     static List<ComponentInstance> StoredInstances(Entity colony)
     {
-        var store = colony.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"];
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var store = cargoStorageDB.TypeStores["general-storage"];
         return store.GetCargoables().Values.OfType<ComponentInstance>().ToList();
     }
 
@@ -484,7 +500,8 @@ public class FacilityUpgradeTests
     {
         world.Info.Data.Unlock("iron");
         var iron = world.Info.Data.CargoGoods.GetAny("iron")!;
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(iron, units), Is.EqualTo(units));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(colonyCargoStorageDB.AddCargoByUnit(iron, units), Is.EqualTo(units));
         return iron;
     }
 
@@ -538,8 +555,9 @@ public class FacilityUpgradeTests
         var faction = FactionFactory.CreateFaction(Game, "FacilityUpgrade-" + Guid.NewGuid().ToString("N"));
         var system = new StarSystem();
         system.Initialize(Game, "FacilityUpgrade-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
-        return new World { System = system, Faction = faction, Info = faction.GetDataBlob<FactionInfoDB>() };
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return new World { System = system, Faction = faction, Info = factionInfoDB };
     }
 
     static Entity Colony(World world, long pointsPerDay, double cargoVolume = 100000)

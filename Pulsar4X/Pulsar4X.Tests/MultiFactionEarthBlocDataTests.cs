@@ -43,11 +43,11 @@ public class MultiFactionEarthBlocDataTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static string BodyName(Entity c) => ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     static ColonyCrewPoolDB Pool(Entity c) => ColonyCrewPoolDB.Of(c);
-    int Species => _ecn.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+    int Species => (_ecn.TryGetDataBlob<ColonyInfoDB>(out var ecnColonyInfoDB) ? ecnColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Keys.First();
 
     /// <summary>Gets the blocs' first daily pass done (the listing is set up there).</summary>
     void FirstPass()
@@ -89,7 +89,9 @@ public class MultiFactionEarthBlocDataTests
     {
         var luna = Named("Luna Concord");
         var names = Info(luna).Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID, m => m.Name.ToLowerInvariant());
-        var present = luna.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals.Keys
+        if (!luna.TryGetDataBlob<ColonyInfoDB>(out var lunaColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!lunaColonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var present = mineralsDB.Minerals.Keys
             .Select(id => names[id]).ToList();
         Assert.That(present, Is.SupersetOf(new[] { "iron", "aluminium", "silicon", "titanium" }));
         Assert.That(present.Count, Is.GreaterThanOrEqualTo(6));

@@ -28,7 +28,7 @@ static class MarketRun
         var seen = new HashSet<int>();
         var list = new List<Entity>();
 
-        void AddFrom(EntityManager manager)
+        void AddFrom(EntityManager? manager)
         {
             if (manager == null)
                 return;
@@ -125,9 +125,9 @@ static class MarketRun
     static bool PacksForTrip(Entity ship, Entity dest, ICargoable good)
         => PackedCargo.CanPack(good) && DropPods.PacksFor(ship, dest);
 
-    public static PlanResult NextLeg(Entity ship, Entity source, Entity dest, string cargoId, ICargoable good, bool capBuyAtRequest = false, long unitShare = 0, Goal goal = null)
+    public static PlanResult NextLeg(Entity ship, Entity source, Entity dest, string cargoId, ICargoable good, bool capBuyAtRequest = false, long unitShare = 0, Goal? goal = null)
     {
-        var store = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         // Cargo drop pods 1219: goods aboard packed in drop pods go down first; they unpack at the destination, Spaceport or not.
         if (PackedCargo.In(store, good) is { } packed && store.GetUnitsStored(packed, includeEscro: false) is > 0 and var packs)
         {
@@ -167,7 +167,7 @@ static class MarketRun
     /// <paramref name="packedInDropPods"/>: buying, the goods go aboard packed in drop pods; selling, the packed goods aboard go down
     /// (dropped from low orbit onto a colony with no Spaceport) and unpack.
     /// </summary>
-    public static PlanResult ExchangeOrMove(Entity ship, Entity market, string cargoId, MarketSide side, long units, Goal goal = null,
+    public static PlanResult ExchangeOrMove(Entity ship, Entity market, string cargoId, MarketSide side, long units, Goal? goal = null,
         bool packedInDropPods = false)
     {
         if (market.Manager != ship.Manager)

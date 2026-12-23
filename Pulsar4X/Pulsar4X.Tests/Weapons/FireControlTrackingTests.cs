@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -29,7 +30,8 @@ namespace Pulsar4X.Tests.Weapons
             kit.Info.Data.Unlock("beam-fire-control");
             var design = kit.Part("beam-fire-control", d => d.ComponentDesignProperties["Range"].SetValueFromInput(range_kkm));
             shooter.AddComponent(design);
-            var fc = shooter.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == design).GetAbilityState<FireControlAbilityState>();
+            if (!shooter.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.AllComponents.Values.Single(c => c.Design == design).GetAbilityState<FireControlAbilityState>();
             var target = kit.Ship(enemy, "Target");
             fc.SetTarget(target);
             return new Setup(kit, shooter, fc, target);
@@ -38,7 +40,7 @@ namespace Pulsar4X.Tests.Weapons
         static FireControlTorch TorchOf(Setup s) => s.Fc.ComponentInstance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
 
         static void PlaceTarget(Setup s, double range_m)
-            => s.Target.GetDataBlob<PositionDB>().AbsolutePosition = s.Shooter.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(range_m, 0, 0);
+            => (s.Target.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition = (s.Shooter.TryGetDataBlob<PositionDB>(out var shooterPositionDB) ? shooterPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition + new Vector3(range_m, 0, 0);
 
         [Test]
         public void Template_TorchLocksTheReferenceTargetAtTheRange()
@@ -121,7 +123,8 @@ namespace Pulsar4X.Tests.Weapons
             PlaceTarget(s, range);
             var track = FireControlTracking.Update(s.Shooter, s.Fc, now);
 
-            Vector3 truth = s.Target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!s.Target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 truth = targetPositionDB.AbsolutePosition;
             double off = (track.Estimate.AbsolutePositionAt(s.Shooter.Manager!, now) - truth).Length();
             double expected = range * FireControlTracking.ActiveAngularError_rad / Math.Sqrt(track.SignalToNoise);
             Assert.That(off, Is.GreaterThan(0), "the track is an estimate, not the entity");

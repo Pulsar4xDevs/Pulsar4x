@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Extensions;
@@ -26,7 +27,7 @@ namespace Pulsar4X.Movement
             //PositionDB targetPosition = target.GetDataBlob<PositionDB>();
             //PositionDB moverPosition = mover.GetDataBlob<PositionDB>();
 
-            OrbitDB moverOrbit = mover.GetDataBlob<OrbitDB>();
+            if (!mover.TryGetDataBlob<OrbitDB>(out var moverOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             Vector3 moverPos = OrbitMath.GetAbsolutePosition(moverOrbit, atDateTime);
 
             //PropulsionAbilityDB moverPropulsion = mover.GetDataBlob<PropulsionAbilityDB>();
