@@ -164,8 +164,9 @@ static class OwnWork
     }
 
     /// <summary>
-    /// What a job costs from where the ship is now. False when the ship cannot fly its next leg, so a captain never chooses
-    /// the way into being stranded. The haul of a trade the ship has not reached yet is an estimate.
+    /// What a job costs from where the ship is now. False when the ship cannot fly its next leg, or could not come away from
+    /// where the job ends (<see cref="ComesAway"/>), so a captain never chooses the way into being stranded. The haul of a
+    /// trade the ship has not reached yet is an estimate.
     /// </summary>
     public static bool TryPrice(Entity ship, Goal goal, DateTime at, out GoalOffer offer)
     {
@@ -177,7 +178,7 @@ static class OwnWork
         if (!route)
         {
             offer = new GoalOffer(goal, hours, fuelShare);
-            return true;
+            return goal.Type == GoalType.RefuelAt || ComesAway(ship, first, 0, fuelShare);
         }
 
         if (!TryPlace(ship, goal.DestEntityId, out var dest))
@@ -186,21 +187,30 @@ static class OwnWork
         bool reaches = TryLeg(ship, dest, at, out double haulHours, out double haulShare);
         if (alongside && !reaches)
             return false;
-        if (!alongside && ship.TryGetDataBlob<WarpAbilityDB>(out var warp) && warp.MaxSpeed > 0)
+        if (!alongside && fuelShare == 0)
         {
+            // It warps to the source, and so on from there.
             if (!TradePlan.TryHours(ship, first, dest, out haulHours))
                 return false;
             haulShare = 0;
         }
-        else if (!reaches)
+        else if (!alongside)
         {
-            // A transfer from the source cannot be planned from here. Take it to be like the one to the source.
-            haulHours = hours;
-            haulShare = fuelShare;
+            // A transfer from the source cannot be planned from here. Take it to be like the one to the source at least: the
+            // goods may be for the very place the ship is at.
+            haulHours = Math.Max(haulHours, hours);
+            haulShare = Math.Max(haulShare, fuelShare);
         }
         offer = new GoalOffer(goal, hours + haulHours, fuelShare + haulShare);
-        return true;
+        return ComesAway(ship, dest, fuelShare, haulShare);
     }
+
+    /// <summary>
+    /// After the last leg of a job there is enough Δv left for another like it, or fuel to be had where it ends. A share above 1
+    /// is a leg with a stop for fuel, and the stop loads for both ways (<see cref="LegFuel.Target"/>).
+    /// </summary>
+    static bool ComesAway(Entity ship, Entity end, double shareBefore, double lastShare)
+        => shareBefore > 1 || lastShare > 1 || shareBefore + 2 * lastShare <= 1 || MoveRefuelStop.HasFuelFor(ship, end, lastShare);
 
     /// <summary>One leg from where the ship is: hours and the share of its Δv. False when it cannot fly it, even with a stop for fuel.</summary>
     static bool TryLeg(Entity ship, Entity place, DateTime at, out double hours, out double fuelShare)

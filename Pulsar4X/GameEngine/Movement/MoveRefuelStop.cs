@@ -279,6 +279,11 @@ public static class MoveRefuelStop
         return deltaV > ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
     }
 
+    /// <summary>Fuel for a leg of <paramref name="share"/> of the Δv aboard can be had at <paramref name="target"/>, ours or bought.</summary>
+    internal static bool HasFuelFor(Entity ship, Entity target, double share)
+        => TryTank(ship, out var tank) && MoveTargeting.TryResolve(target, out var place, out _)
+            && PriceAt(ship, place, tank, LegFuel.Burn(tank.Dry, share * tank.DeltaV, tank.ExhaustVelocity)) != null;
+
     /// <summary>The cheapest fuel at <paramref name="place"/>, or null when nobody there has enough to come back on.</summary>
     static double? PriceAt(Entity ship, Entity place, Tank tank, double kg)
     {

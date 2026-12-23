@@ -129,6 +129,32 @@ public class RefuelStopTests
         Assert.That(stop.Units, Is.EqualTo(Free));
     }
 
+    [Test]
+    public void ACaptain_TakesNoJobHeCouldNotComeAwayFrom()
+    {
+        bool Takes() => OwnWork.TryPrice(_ship, new Goal(GoalType.ServeyBodies) { TargetEntityID = _luna.Id }, Now, out _);
+
+        DrainTo(LunaDv * 2.2);
+        Assert.That(Takes(), Is.True, "there and back");
+        DrainTo(LunaDv * 1.5);
+        Assert.That(Takes(), Is.False, "there, and no further");
+        LunaDepot(100_000_000);
+        Assert.That(Takes(), Is.True, "fuel to be had there");
+    }
+
+    [Test]
+    public void FetchingGoodsForWhereTheShipIs_IsPricedAsTwoLegs()
+    {
+        var depot = LunaDepot(1);
+        Assert.That(OwnWork.TryPrice(_ship, new Goal(GoalType.ServeyBodies) { TargetEntityID = _luna.Id }, Now, out var there), Is.True);
+        Assert.That(OwnWork.TryPrice(_ship, new Goal(GoalType.Freighter) { CargoId = "iron", SourceEntityId = depot.Id, DestEntityId = _hq.Id },
+            Now, out var andBack), Is.True, "the Earth colony has fuel");
+
+        Assert.That(there.FuelShare, Is.GreaterThan(0));
+        Assert.That(andBack.FuelShare, Is.EqualTo(2 * there.FuelShare).Within(1e-6));
+        Assert.That(andBack.Hours, Is.EqualTo(2 * there.Hours).Within(1e-6));
+    }
+
     [Test, Timeout(300000)]
     public void APartLoad_IsTaken_WhenTheDestinationHasPlenty_AndTheSameOrderFliesTheTrip()
     {

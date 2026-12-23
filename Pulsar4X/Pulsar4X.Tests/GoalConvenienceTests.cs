@@ -210,6 +210,25 @@ public class GoalConvenienceTests
     }
 
     [Test]
+    public void ATradeTheCaptainChose_BuysNoMoreThanTheBuyerWants()
+    {
+        var scene = Scene.Build(tank: 1, depot: Here);
+        MarketBook.TryGet(scene.Buyer, scene.Iron.UniqueID, out var listing);
+        listing.BuyQuantity = 30;
+        long Bought(bool selfChosen)
+        {
+            var goal = new Goal(GoalType.Trade)
+            {
+                CargoId = scene.Iron.UniqueID, SourceEntityId = scene.Depot!.Id, DestEntityId = scene.Buyer.Id, SelfChosen = selfChosen,
+            };
+            return new TradePlan().Plan(scene.Ship, goal, scene.Now).Actions.OfType<MarketExchangeAction>().Single().RequestedUnits;
+        }
+
+        Assert.That(Bought(selfChosen: true), Is.EqualTo(30));
+        Assert.That(Bought(selfChosen: false), Is.EqualTo(100), "a given order fills the hold");
+    }
+
+    [Test]
     public void ACaptainWithEveryJobBlocked_SaysSo_ButNotOneWithNoJobs()
     {
         var scene = Scene.Build(tank: 1, depot: Here);

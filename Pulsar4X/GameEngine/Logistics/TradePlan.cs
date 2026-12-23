@@ -63,7 +63,8 @@ public class TradePlan : IGoalPlanner
         if (good is SpeciesCargo)
             return PlanResult.Fail(PassengerPlan.NotFreight, FailCause.Unit);
 
-        return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: false);
+        // A trade the captain chose is one trip, so what the buyer does not want would stay aboard, paid for by the faction.
+        return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: goal.SelfChosen);
     }
 
     /// <summary>Every pair whose bid covers the trip, best first.</summary>
