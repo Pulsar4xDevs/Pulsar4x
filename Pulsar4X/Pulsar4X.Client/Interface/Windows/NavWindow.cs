@@ -46,9 +46,9 @@ namespace Pulsar4X.Client
 
         public static NavWindow GetInstance(EntityState orderEntity)
         {
-            if(!_uiState.TryGetUniqueWindow<NavWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<NavWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new NavWindow(orderEntity.Id, orderEntity.StarSystemId!));
+                window = _uiState.WindowManager.AddUniqueWindow(new NavWindow(orderEntity.Id, orderEntity.StarSystemId!));
                 window.HardRefresh();
                 return window;
             }

@@ -97,9 +97,9 @@ namespace Pulsar4X.Client
 
         internal static GameLogWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<GameLogWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<GameLogWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new GameLogWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new GameLogWindow());
         }
 
         /// <summary>The curated label for an engine event type, else the type name in words ("SupplyShortage" → "Supply shortage").</summary>

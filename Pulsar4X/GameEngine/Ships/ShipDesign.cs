@@ -138,7 +138,7 @@ namespace Pulsar4X.Ships
 
         public void OnConstructionComplete(Entity industryEntity, CargoStorageDB storage, string productionLine, IndustryJob batchJob, IConstructableDesign designInfo)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             batchJob.NumberCompleted++;
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(designInfo.ResourceCosts);
             batchJob.ProductionPointsLeft = designInfo.IndustryPointCosts;
@@ -189,9 +189,12 @@ namespace Pulsar4X.Ships
                             taken.Add(name.GetName(industryEntity.FactionOwnerID));
                     foreach (var yard in system.GetAllEntitiesWithDataBlob<IndustryAbilityDB>())
                         if (yard.FactionOwnerID == industryEntity.FactionOwnerID)
-                            foreach (var l in yard.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+                        {
+                            if (!yard.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+                            foreach (var l in industryAbilityDB.ProductionLines.Values)
                                 foreach (var hull in l.Hulls)
                                     taken.Add(hull.Name);
+                        }
                 }
             }
             for (int n = 1; ; n++)

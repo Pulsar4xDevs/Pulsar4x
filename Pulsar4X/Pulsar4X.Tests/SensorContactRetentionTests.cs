@@ -33,7 +33,7 @@ public class SensorContactRetentionTests
         var (game, faction, sol) = BuildEarth();
         var target = Target(sol, "Drifter");
         var now = game.TimePulse.GameGlobalDateTime;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         var first = new SensorContact(faction, target, now);
         Assert.That(Subscriptions(game, first), Is.EqualTo(1));
@@ -50,7 +50,7 @@ public class SensorContactRetentionTests
     public void DestroyedEntity_ForgottenAYearAfterLastSeen_LiveEntityKept()
     {
         var (game, faction, sol) = BuildEarth();
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var now = game.TimePulse.GameGlobalDateTime;
         var live = Target(sol, "Live");
         var doomed = Target(sol, "Doomed");
@@ -78,7 +78,7 @@ public class SensorContactRetentionTests
     public void ZeroDays_NeverForgets()
     {
         var (game, faction, sol) = BuildEarth();
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var now = game.TimePulse.GameGlobalDateTime;
         var doomed = Target(sol, "Doomed");
         new SensorContact(faction, doomed, now).Unsubscribe();
@@ -105,13 +105,14 @@ public class SensorContactRetentionTests
         justGone.Destroy();
         game.Settings.Retention.ForgetDestroyedContactDays = 300;
         // As a save from before the rule: nothing forgotten yet.
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.SensorContacts.Keys, Is.SupersetOf(new[] { live.Id, longGone.Id, justGone.Id }));
 
         var loaded = Game.Load(Game.Save(game));
 
         Assert.That(loaded.Settings.Retention.ForgetDestroyedContactDays, Is.EqualTo(300));
-        var contacts = loaded.Factions[factionId].GetDataBlob<FactionInfoDB>().SensorContacts;
+        if (!loaded.Factions[factionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var contacts = factionInfoDB.SensorContacts;
         Assert.That(contacts.ContainsKey(live.Id), Is.True);
         Assert.That(contacts.ContainsKey(justGone.Id), Is.True);
         Assert.That(contacts.ContainsKey(longGone.Id), Is.False, "destroyed and last seen 400 days ago");

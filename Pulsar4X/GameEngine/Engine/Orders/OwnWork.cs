@@ -47,7 +47,7 @@ static class OwnWork
             return false;
         if (!CommandGate.Check(ship, OrderKind.ShipGoal).Allowed || Recycling.TryFindShip(ship, out _, out _))
             return false;
-        if (ship.TryGetDataBlob<ActionQueueDB>(out var queue) && queue.ActionList.Any(a => !a.IsFinished()))
+        if (ship.TryGetDataBlob<ActionQueueDB>(out var queue) && queue.ActionList.Any(a => !a.PollFinished()))
             return false;
         return !(goals.GivenGoal is { IssuerEntityId: >= 0 } share
             && ship.Manager.TryGetGlobalEntityById(share.IssuerEntityId, out var fleet)

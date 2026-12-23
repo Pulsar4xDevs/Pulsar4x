@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Components;
@@ -27,11 +28,13 @@ public class ComponentUpgradeBetterTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Better", "BT", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var id in store.ProcessedMaterials.Keys)
             data.Unlock(id);
         data.Unlock(templateId);
-        return new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        return new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB);
     }
 
     [Test]

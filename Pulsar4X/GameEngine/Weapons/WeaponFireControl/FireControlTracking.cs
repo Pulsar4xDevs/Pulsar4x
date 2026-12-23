@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -131,7 +132,8 @@ namespace Pulsar4X.Weapons
             bool cued = track.HasContact || (now - track.LastCueTime).TotalSeconds <= CueWindow_s;
 
             Vector3 here = PositionOf(owner);
-            Vector3 there = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 there = positionDB.AbsolutePosition;
             double range = (there - here).Length();
             double snr;
             if (GroundStrike.IsGroundTarget(target))
@@ -207,7 +209,10 @@ namespace Pulsar4X.Weapons
             if (entity.TryGetDataBlob<PositionDB>(out var position))
                 return position.AbsolutePosition;
             if (entity.TryGetDataBlob<ColonyInfoDB>(out var colony))
-                return colony.PlanetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+            {
+                if (!colony.PlanetEntity.TryGetDataBlob<PositionDB>(out var planetEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                return planetEntityPositionDB.AbsolutePosition;
+            }
             return Vector3.Zero;
         }
     }

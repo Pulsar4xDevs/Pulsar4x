@@ -41,7 +41,9 @@ public class MissileContactTests
         var shooterDesign = new ShipDesign(_kit.Info, "Contact Shooter", parts, _kit.ShipDesign.Armor, "contact-shooter-" + Guid.NewGuid().ToString("N"));
         _enemyShip = ShipFactory.CreateShip(shooterDesign, _kit.Faction, _kit.Planet, 0, "Enemy Shooter");
         _enemyShip.FactionOwnerID = _enemy.Id;
-        _enemy.GetDataBlob<FactionInfoDB>().Data.Unlock(_enemyShip.GetDataBlob<NewtonThrustAbilityDB>().FuelType);
+        if (!_enemy.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!_enemyShip.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        factionInfoDB.Data.Unlock(newtonThrustAbilityDB.FuelType);
         _playerShip = ShipFactory.CreateShip(_kit.ShipDesign, _kit.Faction, _kit.Planet, 0.0005, "Player Target");
     }
 
@@ -92,7 +94,8 @@ public class MissileContactTests
         MissileContacts.Update(Manager, now.AddSeconds(MissileContacts.LoseAfter_s));
         Assert.That(Manager.IsEntityVisibleToFaction(missile, player), Is.False, "no detection for LoseAfter_s: no contact, not drawn");
         Assert.That(MissileTargeting.Sees(_playerShip, missile), Is.False, "and point defence does not see it");
-        Assert.That(_kit.Faction.GetDataBlob<FactionInfoDB>().SensorContacts.ContainsKey(missile.Id), Is.False, "the faction does not keep a memory of a lost missile");
+        if (!_kit.Faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionFactionInfoDB.SensorContacts.ContainsKey(missile.Id), Is.False, "the faction does not keep a memory of a lost missile");
     }
 
     [Test]

@@ -68,9 +68,9 @@ public class IndustryProgressionV3Tests
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity PlayerOn(string body) => Colonies().First(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == body);
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == body);
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
     ProcessedMaterial Recipe(string id) => new(_game.StartingGameData.ProcessedMaterials[id]);
     long MassOf(string id) => _game.StartingGameData.ProcessedMaterials.TryGetValue(id, out var m) ? m.MassPerUnit : _game.StartingGameData.Minerals[id].MassPerUnit;
@@ -78,7 +78,7 @@ public class IndustryProgressionV3Tests
     /// <summary>Unlocks a template and makes its stock design for the player.</summary>
     ComponentDesign Design(string designId)
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         if (info.ComponentDesigns.TryGetValue(designId, out var have))
             return have;
         var blueprint = _game.StartingGameData.ComponentDesigns[designId];
@@ -119,7 +119,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void AShipComponentDesign_NeverCostsMoreThanItsMass_InParts()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         foreach (var design in info.ComponentDesigns.Values)
         {
             var template = _game.StartingGameData.ComponentTemplates[design.TemplateID];
@@ -148,8 +148,8 @@ public class IndustryProgressionV3Tests
     {
         var earth = PlayerOn("Earth");
         var info = Info(earth);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         foreach (var part in Parts)
         {
             Assert.That(storage.GetUnitsStored(Good(earth, part), false), Is.GreaterThan(0), part);
@@ -165,12 +165,12 @@ public class IndustryProgressionV3Tests
         _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         var design = info.ComponentDesigns["default-design-Cockpit"];
         var lineId = IndustryTools.FastestLineId(industry, design.IndustryTypeID)!;
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         long before = storage.GetUnitsStored(Good(earth, "control-unit"), false);
         var job = new IndustryJob(info, design.UniqueID) { NumberOrdered = 1 };
         IndustryTools.AddJob(earth, lineId, job);
@@ -184,7 +184,7 @@ public class IndustryProgressionV3Tests
     public void ThePrecisionWorks_IsASiteBuiltSpecialist_BehindItsTech()
     {
         _changed = true;
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         Assert.That(info.Data.ComponentTemplates.ContainsKey("precision-works"), Is.False, "not at the start");
         Assert.That(_game.StartingGameData.Techs["tech-precision-manufacturing"].Unlocks[1], Does.Contain("precision-works"));
         AssertSpecialist("default-design-precision-works", Sectors.Precision, "pressure-vessel");
@@ -202,7 +202,7 @@ public class IndustryProgressionV3Tests
         Assert.That(design.ComponentMountType.HasFlag(ComponentMountType.ShipCargo), Is.False, "site-built only");
         var earth = PlayerOn("Earth");
         earth.AddComponent(design);
-        var line = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.Single(l => l.Sector == sector);
+        var line = earth.Blob<IndustryAbilityDB>().ProductionLines.Values.Single(l => l.Sector == sector);
         Assert.That(Sectors.PointFactor(line, Recipe(recipeId)), Is.EqualTo(Sectors.SpecialistPoints));
         Assert.That(Sectors.EnergyFactor(line, Recipe(recipeId)), Is.EqualTo(Sectors.SpecialistEnergy));
         Assert.That(line.IndustryTypeRates.ContainsKey(Recipe(recipeId).IndustryTypeID));
@@ -211,7 +211,7 @@ public class IndustryProgressionV3Tests
     [Test]
     public void ScrapFromAShipComponent_IsMetals_NotFinishedParts()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         foreach (var id in new[] { "default-design-Cockpit", "default-design-raptor", "default-design-passive-sensor-s50" })
         {
             var mix = ScrapRecycling.CompositionOf(info, info.ComponentDesigns[id]);
@@ -241,14 +241,14 @@ public class IndustryProgressionV3Tests
 
     static void Set(Entity colony, string id, long units)
     {
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var storage = colony.Blob<CargoStorageDB>();
         var good = Good(colony, id);
         storage.RemoveCargoByUnit(good, storage.GetUnitsStored(good, false));
         if (units > 0)
             Assert.That(storage.AddCargoByUnit(good, units), Is.EqualTo(units), $"room for {id}");
     }
 
-    static long Stock(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
+    static long Stock(Entity colony, string id) => colony.Blob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
 
     [Test]
     public void Fertiliser_GrowsAQuarterMoreFood_AndIsUsedUp_ButNoFarmNeedsIt()
@@ -330,7 +330,7 @@ public class IndustryProgressionV3Tests
     public void InstallationsAndMissileParts_BelongToTheirYards()
     {
         _changed = true;
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         Assert.That(Sectors.SectorOf(Design("default-design-precision-works")), Is.EqualTo(Sectors.Construction));
         Assert.That(Sectors.SectorOf(info.ComponentDesigns["default-design-Cockpit"]), Is.Null);
         Assert.That(Sectors.SectorOf(Design("default-design-missile-srb")), Is.EqualTo(Sectors.Munitions));
@@ -346,7 +346,7 @@ public class IndustryProgressionV3Tests
         _changed = true;
         ANewRecipe_NeverMakesMassFromNothing(id);
         var earth = PlayerOn("Earth");
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         Assert.That(IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID), Is.Null, "no line on the ground");
         earth.AddComponent(Design("default-design-zero-g-module"));
         var line = industry.ProductionLines[IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID)!];
@@ -373,13 +373,13 @@ public class IndustryProgressionV3Tests
     public void AGroundSlipStopsAt250Tonnes_AndADrydockGoesPastIt()
     {
         _changed = true;
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         info.Data.Unlock("orbital-drydock");
         for (int i = 0; i < 60; i++)
             info.Data.IncrementTechLevel("tech-shipyard-slip-max-size");
         double Slip(string template)
         {
-            var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, _player.GetDataBlob<FactionTechDB>());
+            var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, _player.Blob<FactionTechDB>());
             var slip = designer.ComponentDesignProperties["Slip Size"];
             slip.SetMax();
             return slip.MaxValue;
@@ -395,10 +395,10 @@ public class IndustryProgressionV3Tests
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         earth.AddComponent(Design("default-design-orbital-drydock"));
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         var dock = industry.ProductionLines.Values.Single(l => l.Orbital);
         Assert.That(dock.MaxVolume, Is.EqualTo(340_000));
-        var launch = earth.GetDataBlob<LaunchComplexDB>();
+        var launch = earth.Blob<LaunchComplexDB>();
         foreach (var pad in launch.Pads.Values)
             pad.MaxTonnage = 1; // nothing fits a pad any more
         var ship = info.ShipDesigns["default-ship-design-freighter"];
@@ -406,12 +406,12 @@ public class IndustryProgressionV3Tests
         Assert.That(LaunchComplexProcessor.HoldReason(earth, ship.MassPerUnit), Is.EqualTo(LaunchComplexProcessor.OverTonnage), "a ground slip could not launch it");
         Assert.That(LaunchComplexProcessor.HoldReason(earth, ship.MassPerUnit, orbital: true), Is.Empty);
 
-        double Fuel() => launch.Pads.Values.Select(p => p.LaunchFuel).Distinct().Sum(id => earth.GetDataBlob<CargoStorageDB>().GetMassStored(Good(earth, id), false));
+        double Fuel() => launch.Pads.Values.Select(p => p.LaunchFuel).Distinct().Sum(id => earth.Blob<CargoStorageDB>().GetMassStored(Good(earth, id), false));
         double before = Fuel();
         new LaunchComplexProcessor().ProcessEntity(earth, 86400);
         Assert.That(dock.Hulls, Is.Empty);
         Assert.That(Fuel(), Is.LessThan(before));
-        Assert.That(earth.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>().Any(s => s.GetDataBlob<NameDB>().DefaultName == "Heavy" || s.GetName(_player.Id) == "Heavy"));
+        Assert.That(earth.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>().Any(s => s.Blob<NameDB>().DefaultName == "Heavy" || s.GetName(_player.Id) == "Heavy"));
     }
 
     [Test]
@@ -432,7 +432,7 @@ public class IndustryProgressionV3Tests
     public void EveryV3BuildingAndGood_BeyondTheShipParts_IsBehindATech()
     {
         var unlocks = _game.StartingGameData.Techs.Values.Where(t => t.Unlocks != null).SelectMany(t => t.Unlocks.Values.SelectMany(v => v)).ToHashSet();
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        var data = _player.Blob<FactionInfoDB>().Data;
         foreach (var id in new[]
         {
             "precision-works", "hydroponics", "bio-lab", "construction-yard", "munitions-plant", "zero-g-module", "orbital-drydock",
@@ -464,8 +464,8 @@ public class IndustryProgressionV3Tests
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var lab = earth.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>()
-            .First(l => l.GetDataBlob<ResearcherDB>().LocationId == earth.Id);
-        var researcher = lab.GetDataBlob<ResearcherDB>();
+            .First(l => l.Blob<ResearcherDB>().LocationId == earth.Id);
+        var researcher = lab.Blob<ResearcherDB>();
         Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1), "not known yet");
         info.Data.Unlock("lab-instruments");
         Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1), "none in stock: the lab runs as before");
@@ -478,7 +478,7 @@ public class IndustryProgressionV3Tests
 
     void SetAutomation(int tier)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        var data = _player.Blob<FactionInfoDB>().Data;
         data.Unlock(ColonyAutomation.TechId);
         while (data.Techs[ColonyAutomation.TechId].Level < tier)
             data.IncrementTechLevel(ColonyAutomation.TechId);
@@ -490,7 +490,7 @@ public class IndustryProgressionV3Tests
         _changed = true;
         var earth = PlayerOn("Earth");
         IndustrySeat.Unseat(earth, earth.StarSysDateTime);
-        var chair = earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
+        var chair = earth.Blob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
         var person = CommanderFactory.Create(earth.Manager!, _player.Id, new CommanderDB { Name = "Test Administrator", Type = CommanderTypes.Civilian });
         chair.CommanderID = person.Id;
         Assert.That(ColonyAutomation.RunsIndustry(earth), Is.False, "tier 0: the seat is empty");
@@ -508,7 +508,7 @@ public class IndustryProgressionV3Tests
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         earth.AddComponent(Design("default-design-precision-works"));
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         var (worksId, works) = industry.ProductionLines.Single(kv => kv.Value.Sector == Sectors.Precision);

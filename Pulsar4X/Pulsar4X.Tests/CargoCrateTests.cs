@@ -56,7 +56,7 @@ public class CargoCrateTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         // Since the Early Tech tutorial 1219 the Starship starts with no hold or shuttle bay; these tests fly the cargo
         // Starship the tutorial has the player design.
         var starship = info.ShipDesigns["early-ship-design-starship"];
@@ -75,8 +75,10 @@ public class CargoCrateTests
     Entity Rival()
     {
         var rival = FactionFactory.CreateFaction(_game, "Rival");
-        var goods = rival.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
-        foreach (var good in _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAll().Values)
+        if (!rival.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var goods = factionInfoDB.Data.CargoGoods;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        foreach (var good in factionFactionInfoDB.Data.CargoGoods.GetAll().Values)
             if (!goods.Contains(good.ID))
             {
                 if (good is Pulsar4X.Industry.Mineral mineral)
@@ -91,7 +93,8 @@ public class CargoCrateTests
 
     Entity NewShip(Entity owner, string name, double xOffset = 0)
     {
-        double r = _earth.GetDataBlob<MassVolumeDB>().RadiusInM * 6;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = massVolumeDB.RadiusInM * 6;
         return ShipFactory.CreateShip(_design, owner, new Vector3(r + xOffset, 0, 0), _earth, name);
     }
 
@@ -99,13 +102,14 @@ public class CargoCrateTests
     static long Load(Entity ship, ICargoable item, double kg)
     {
         long units = Math.Max(10, (long)(kg / item.MassPerUnit));
-        long stored = ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(item, units);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long stored = cargoStorageDB.AddCargoByUnit(item, units);
         Assert.That(stored, Is.EqualTo(units), "the hold takes the test cargo");
         return stored;
     }
 
     static ComponentInstance GeneralHold(Entity ship) =>
-        ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values
             .Single(c => c.Design.TryGetAttribute<CargoStorageAtb>(out var hold) && hold.StoreTypeID == General);
 
     static DamageApplication Destroy(Entity ship, params ComponentInstance[] parts)
@@ -117,7 +121,7 @@ public class CargoCrateTests
     List<Entity> Crates() => _sol.GetAllEntitiesWithDataBlob<CargoCrateDB>().ToList();
 
     static long UnitsIn(IEnumerable<Entity> crates, ICargoable item) =>
-        crates.Sum(c => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false));
+        crates.Sum(c => (c.TryGetDataBlob<CargoStorageDB>(out var cCargoStorageDB) ? cCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false));
 
     void Run(TimeSpan span, TimeSpan step)
     {
@@ -136,14 +140,16 @@ public class CargoCrateTests
         var ship = NewShip(_faction, "Hauler");
         long ironUnits = Load(ship, _goods[0], 400_000);
         long copperUnits = Load(ship, _goods[1], 200_000);
-        var hold = ship.GetDataBlob<CargoStorageDB>();
-        var parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var parts = shipComponentInstancesDB.AllComponents.Count;
 
         var applied = Destroy(ship, GeneralHold(ship));
 
         Assert.That(applied.ComponentsDestroyed, Is.EqualTo(1));
         Assert.That(applied.ShipDestroyed, Is.False);
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(parts - 1));
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.AllComponents.Count, Is.EqualTo(parts - 1));
         var general = hold.TypeStores[General];
         Assert.That(general.MaxVolume, Is.EqualTo(0).Within(1e-9), "the hold took its volume with it");
         Assert.That(general.FreeVolume, Is.EqualTo(0).Within(1e-9));
@@ -158,21 +164,21 @@ public class CargoCrateTests
         Assert.That(copperSaved, Is.InRange((long)Math.Floor(copperUnits * CargoCrates.MinSurvival), (long)Math.Ceiling(copperUnits * CargoCrates.MaxSurvival)));
         Assert.That(ironSaved, Is.GreaterThan(0).And.LessThan(ironUnits), "some was destroyed in the blast");
 
-        var shipPos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPos)) throw new KeyNotFoundException(nameof(PositionDB));
         foreach (var crate in crates)
         {
             Assert.That(crate.FactionOwnerID, Is.EqualTo(Game.NeutralFactionId));
             Assert.That(crate.HasDataBlob<ActionQueueDB>(), Is.True);
             Assert.That(crate.HasDataBlob<MassVolumeDB>(), Is.True);
-            var store = crate.GetDataBlob<CargoStorageDB>();
+            if (!crate.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             Assert.That(store.TransferRate, Is.EqualTo(0), "the crate does no work of its own");
             foreach (var type in store.TypeStores.Values)
                 Assert.That(type.FreeVolume, Is.GreaterThanOrEqualTo(-1e-6).And.LessThan(1e-6), "a crate is exactly as big as its contents");
-            var pos = crate.GetDataBlob<PositionDB>();
+            if (!crate.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
             Assert.That(pos.Parent, Is.SameAs(shipPos.Parent));
             Assert.That(double.IsFinite(pos.RelativePosition.X + pos.RelativePosition.Y + pos.RelativePosition.Z), Is.True);
             Assert.That((pos.RelativePosition - shipPos.RelativePosition).Length(), Is.LessThan(400));
-            var orbit = crate.GetDataBlob<OrbitDB>();
+            if (!crate.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             Assert.That(orbit.Parent, Is.SameAs(shipPos.Parent));
             Assert.That(double.IsFinite(orbit.SemiMajorAxis) && double.IsFinite(orbit.Eccentricity), Is.True);
             Assert.That(orbit.Eccentricity, Is.LessThan(0.99));
@@ -182,7 +188,8 @@ public class CargoCrateTests
         Run(TimeSpan.FromHours(6), TimeSpan.FromMinutes(30));
         foreach (var crate in crates)
         {
-            var p = crate.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!crate.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var p = positionDB.AbsolutePosition;
             Assert.That(double.IsFinite(p.X + p.Y + p.Z), Is.True);
         }
     }
@@ -221,10 +228,11 @@ public class CargoCrateTests
 
         var collector = NewShip(_faction, "Collector", 100);
         collector.AddComponent(new ComponentInstance(_shuttlebay));
-        var hold = collector.GetDataBlob<CargoStorageDB>();
+        if (!collector.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(hold.TransferRate, Is.GreaterThan(0), "the shuttlebay gives the ship a transfer rate");
         long before = hold.GetUnitsStored(_goods[0], false);
-        long crateUnits = crate.GetDataBlob<CargoStorageDB>().GetUnitsStored(_goods[0], false);
+        if (!crate.TryGetDataBlob<CargoStorageDB>(out var crateCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long crateUnits = crateCargoStorageDB.GetUnitsStored(_goods[0], false);
 
         Assert.That(CargoTransferOrder.CreateCollectCommands(_faction.Id, collector, crate), Is.True);
 
@@ -233,13 +241,14 @@ public class CargoCrateTests
             Run(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
 
         Assert.That(_sol.TryGetEntityById(id, out _), Is.False, "the emptied crate removed itself");
-        var queue = collector.GetDataBlob<ActionQueueDB>();
+        if (!collector.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
         for (int i = 0; i < 12 && queue.ActionList.OfType<CargoTransferOrder>().Any(); i++)
             Run(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10)); // the ship's half is tidied in a later pass
         Assert.That(hold.GetUnitsStored(_goods[0], false), Is.EqualTo(before + crateUnits), "everything in the crate arrived on the collecting ship");
         Assert.That(hold.EscroItems, Is.Empty);
         Assert.That(collector.HasDataBlob<CargoTransferDB>(), Is.False);
-        Assert.That(collector.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>().Select(o => o.Status + "/" + o.IsFinished()).ToList(), Is.Empty);
+        if (!collector.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<CargoTransferOrder>().Select(o => o.Status + "/" + o.PollFinished()).ToList(), Is.Empty);
         Assert.That(inCrates, Is.LessThanOrEqualTo(ironUnits));
     }
 
@@ -251,12 +260,13 @@ public class CargoCrateTests
         Load(ship, _goods[0], 20_000);
         Destroy(ship, GeneralHold(ship));
         var crate = Crates()[0];
-        long crateUnits = crate.GetDataBlob<CargoStorageDB>().GetUnitsStored(_goods[0], false);
+        if (!crate.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long crateUnits = cargoStorageDB.GetUnitsStored(_goods[0], false);
         Assert.That(crateUnits, Is.GreaterThan(0));
 
         var raider = NewShip(rival, "Raider", 100);
         raider.AddComponent(new ComponentInstance(_shuttlebay));
-        var hold = raider.GetDataBlob<CargoStorageDB>();
+        if (!raider.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
         Assert.That(CargoTransferOrder.CreateCollectCommands(rival.Id, raider, crate), Is.True);
         var id = crate.Id;
@@ -273,16 +283,18 @@ public class CargoCrateTests
         var ship = NewShip(_faction, "Empty");
         Assert.DoesNotThrow(() => Destroy(ship, GeneralHold(ship)));
         Assert.That(Crates(), Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().TypeStores[General].MaxVolume, Is.EqualTo(0).Within(1e-9));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.TypeStores[General].MaxVolume, Is.EqualTo(0).Within(1e-9));
     }
 
     [Test]
     public void AColonyStoreThatShrinks_ThrowsNoCrates()
     {
         var hq = _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == _faction.Id);
-        var store = hq.GetDataBlob<CargoStorageDB>();
+        if (!hq.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var type = store.TypeStores.First(t => t.Value.CurrentStoreInUnits.Values.Any(u => u > 0));
-        var library = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var library = factionInfoDB.Data.CargoGoods;
         Assert.DoesNotThrow(() => store.ChangeMaxVolume(type.Key, -type.Value.MaxVolume, library));
         Assert.That(Crates(), Is.Empty);
     }
@@ -292,7 +304,8 @@ public class CargoCrateTests
     {
         var ship = NewShip(_faction, "Doomed");
         long units = Load(ship, _goods[0], 200_000);
-        var all = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToArray();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var all = componentInstancesDB.AllComponents.Values.ToArray();
 
         var applied = Destroy(ship, all);
 
@@ -339,12 +352,14 @@ public class CargoCrateTests
             {
                 var crate = back[id];
                 Assert.That(crate.FactionOwnerID, Is.EqualTo(Game.NeutralFactionId));
-                Assert.That(crate.GetDataBlob<CargoCrateDB>().SourceName, Is.Not.Empty);
-                var store = crate.GetDataBlob<CargoStorageDB>();
+                if (!crate.TryGetDataBlob<CargoCrateDB>(out var cargoCrateDB)) throw new KeyNotFoundException(nameof(CargoCrateDB));
+                Assert.That(cargoCrateDB.SourceName, Is.Not.Empty);
+                if (!crate.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
                 store.TypeStores[General].CurrentStoreInUnits.TryGetValue(_goods[0].ID, out var iron);
                 store.TypeStores[General].CurrentStoreInUnits.TryGetValue(_goods[1].ID, out var copper);
                 Assert.That((iron, copper), Is.EqualTo(want));
-                Assert.That(crate.GetDataBlob<OrbitDB>().Parent, Is.Not.Null);
+                if (!crate.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                Assert.That(orbitDB.Parent, Is.Not.Null);
                 Assert.That(crate.HasDataBlob<ActionQueueDB>(), Is.True);
             }
         }

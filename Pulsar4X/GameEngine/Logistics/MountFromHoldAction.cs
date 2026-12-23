@@ -75,7 +75,7 @@ public class MountFromHoldAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (IsRunning || Status == ActionStatus.Failed || _isFinished)
+        if (Status != ActionStatus.Queued)
             return;
         var ship = _entityCommanding;
         if (ship == null || !TryColony(ship, out var colony))
@@ -89,7 +89,7 @@ public class MountFromHoldAction : EntityAction
             return;
         }
 
-        var bay = ship.GetDataBlob<LocalConstructionDB>();
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var bay)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         foreach (int id in _crateIds)
         {
             if (Mounted(colony, id) || Queued(bay, id))
@@ -106,27 +106,22 @@ public class MountFromHoldAction : EntityAction
             }
         }
 
-        IsRunning = true;
-        Status = ActionStatus.Running;
+        MarkRunning();
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished)
-            return true;
-        if (Status == ActionStatus.Failed)
-            return _isFinished = true;
         if (!IsRunning)
-            return false;
+            return;
 
         var ship = _entityCommanding;
         if (ship == null || !TryColony(ship, out var colony))
         {
             FailAndFinish("The colony is gone.");
-            return true;
+            return;
         }
 
-        var bay = ship.GetDataBlob<LocalConstructionDB>();
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var bay)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         bool pending = false;
         foreach (int id in _crateIds)
         {
@@ -135,24 +130,22 @@ public class MountFromHoldAction : EntityAction
             if (!Queued(bay, id) || !TryAboard(ship, id, out _))
             {
                 FailAndFinish("A crate is missing from the hold.");
-                return true;
+                return;
             }
             pending = true;
         }
 
         if (!pending)
         {
-            _isFinished = true;
-            return true;
+            Succeed();
+            return;
         }
 
         // The bay only waits at the head of its queue. Say so rather than stall.
         if (LocalConstructionProcessor.MountBlockedReason(ship, colony, ship.FactionOwnerID) is { } blocked)
         {
             FailAndFinish(blocked);
-            return true;
         }
-        return false;
     }
 
     bool TryColony(Entity ship, out Entity colony)
@@ -180,7 +173,6 @@ public class MountFromHoldAction : EntityAction
             bay.BuildQueue = keep;
         }
         Fail(message);
-        _isFinished = true;
     }
 
     /// <summary>

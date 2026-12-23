@@ -78,10 +78,11 @@ namespace Pulsar4X.Factions.Ai
         {
             if (ctx.Db.Memory is not { } book)
                 return 0;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             return Math.Max(
                 StrongestRaid(book, colony.Id, ctx.Now),
                 Math.Max(
-                    book.Strength(MemoryKind.ShipLost, ctx.Now, colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id),
+                    book.Strength(MemoryKind.ShipLost, ctx.Now, colonyInfoDB.PlanetEntity.Id),
                     book.Strength(MemoryKind.ShipLost, ctx.Now, -1, text: colony.Manager?.ManagerID ?? "")));
         }
 
@@ -93,7 +94,8 @@ namespace Pulsar4X.Factions.Ai
             double danger = book.Strength(MemoryKind.ShipLost, ctx.Now, body.Id);
             foreach (var cs in ctx.Situation.Colonies)
             {
-                if (cs.Colony.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id)
+                if (!cs.Colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                if (colonyInfoDB.PlanetEntity?.Id == body.Id)
                     danger = Math.Max(danger, StrongestRaid(book, cs.Colony.Id, ctx.Now));
             }
             return 1 - DangerWeight * danger;

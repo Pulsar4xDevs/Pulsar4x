@@ -41,7 +41,7 @@ public class MarketAppraisalTests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         _server = new EngineGameServer(_game);
         _session = new PlayerSession(Guid.NewGuid(), _player.Id);
     }
@@ -93,7 +93,7 @@ public class MarketAppraisalTests
     [Test]
     public void AppraiseGood_ReportsACycleAndMissingPricesWithoutThrowing()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var steel = info.Data.CargoGoods.GetMaterial("stainless-steel");
         // Point steel at itself so the recipe is a cycle, then restore.
         var original = steel.ResourceCosts.ToDictionary(k => k.Key, k => k.Value);
@@ -120,7 +120,7 @@ public class MarketAppraisalTests
     [Test]
     public void AppraiseGood_ComponentDesign_SumsResourceCostsAtMarketPrices_AndAddsEnergyAndLabour()
     {
-        var info = _player.GetDataBlob<FactionInfoDB>();
+        var info = _player.Blob<FactionInfoDB>();
         // Raw goods only, so every input is priced on the market and none by its own recipe (stock designs are built from parts).
         var design = info.ComponentDesigns.Values.First(d => d.IndustryPointCosts > 0);
         design.ResourceCosts = new Dictionary<string, long> { ["iron"] = 40, ["copper"] = 5 };

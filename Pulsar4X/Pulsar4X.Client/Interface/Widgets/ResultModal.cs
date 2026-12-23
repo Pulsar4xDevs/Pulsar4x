@@ -17,12 +17,12 @@ public class ResultModal : UniquePulsarGuiWindow<ResultModal>
 
     internal static ResultModal GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<ResultModal>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<ResultModal>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new ResultModal());
+        return _uiState.WindowManager.AddUniqueWindow(new ResultModal());
     }
 
     internal override void Display()

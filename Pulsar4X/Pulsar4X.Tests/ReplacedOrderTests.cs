@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -42,20 +43,22 @@ public class ReplacedOrderTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
         var ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Starship I");
         // Early Tech tutorial 1219: her captain starts ashore; this test gives a captain's orders, so seat them.
-        var officer = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Commanders.First(c
-            => c.GetDataBlob<Pulsar4X.People.CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
+        if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var officer = factionInfoDB.Commanders.First(c
+            => (c.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(Pulsar4X.People.CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
         Assert.That(translator.Translate(faction, ship, new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
 
         var move = translator.Translate(faction, ship, new MoveToBodyCommand(ship.Id, luna.Id));
         Assert.That(move.Accepted, Is.True, move.RejectionReason);
-        var moveGoal = ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var moveGoal = goalsDB.ActiveGoal!;
         var survey = translator.Translate(faction, ship, new GeoSurveyCommand(ship.Id, luna.Id));
         Assert.That(survey.Accepted, Is.True, survey.RejectionReason);
 
         var start = game.TimePulse.GameGlobalDateTime;
-        var surveyed = luna.GetDataBlob<GeoSurveyableDB>();
+        if (!luna.TryGetDataBlob<GeoSurveyableDB>(out var surveyed)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         // EarlyTech ships cap at L1; this test is about the move being replaced by the survey, not L2.
         while (!surveyed.HasLevel(faction.Id, 1) && game.TimePulse.GameGlobalDateTime < start + TimeSpan.FromDays(130))
         {
@@ -65,8 +68,9 @@ public class ReplacedOrderTests
         }
 
         Assert.That(ship.GetSOIParentEntity(), Is.EqualTo(luna), "ship should be in Luna's SOI");
-        var queue = ship.GetDataBlob<ActionQueueDB>().ActionList.ToList();
-        var goals = ship.GetDataBlob<GoalsDB>();
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queue = actionQueueDB.ActionList.ToList();
+        if (!ship.TryGetDataBlob<GoalsDB>(out var goals)) throw new KeyNotFoundException(nameof(GoalsDB));
         string describe = $"goal {goals.GivenGoal?.Type} {goals.GivenGoal?.Status} '{goals.GivenGoal?.Message}', queue: "
             + string.Join(" | ", queue.Select(a => $"{a.Name}[{a.Status}] {a.Details}"));
         Assert.That(queue.Any(a => a is SoiTransferAction), Is.False, "a finished Transfer is still on the queue; " + describe);

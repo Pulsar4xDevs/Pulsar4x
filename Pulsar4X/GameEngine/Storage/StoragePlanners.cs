@@ -42,7 +42,8 @@ public class RefuelShipPlanner : IGoalPlanner
             return false;
 
         bool found = false;
-        foreach (var depot in MoveRefuelStop.Sources(unit, fuel, unit.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel), null, markets: false, tanker: true))
+        if (!unit.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        foreach (var depot in MoveRefuelStop.Sources(unit, fuel, cargoStorageDB.GetFreeUnitSpace(fuel), null, markets: false, tanker: true))
         {
             if (!OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = depot.Entity.Id }, at, out var here))
                 continue;
@@ -109,7 +110,8 @@ public class RefuelShipPlanner : IGoalPlanner
         if (moveActions.Count > 0)
             return PlanResult.Continue(plan);
 
-        if (source.GetDataBlob<CargoStorageDB>().GetUnitsStored(fuel, false) <= 0)
+        if (!source.TryGetDataBlob<CargoStorageDB>(out var sourceStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (sourceStore.GetUnitsStored(fuel, false) <= 0)
             return PlanResult.Fail("no " + fuel.Name + " left at " + source.GetName(ship.FactionOwnerID), FailCause.Dry);
 
         // 2. Transfer: receiver is primary. Secondary must also run on the supplier;

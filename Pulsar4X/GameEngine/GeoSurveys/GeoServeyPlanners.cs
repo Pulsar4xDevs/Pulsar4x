@@ -47,7 +47,7 @@ public class ServeyBodyPlanner : IGoalPlanner
         foreach (var ship in unit.Manager.GetAllEntitiesWithDataBlob<GoalsDB>())
         {
             if (ship.FactionOwnerID == unit.FactionOwnerID && ship.Id != unit.Id
-                && ship.GetDataBlob<GoalsDB>().ActiveGoal is { Type: GoalType.ServeyBodies } theirs
+                && ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.ActiveGoal is { Type: GoalType.ServeyBodies } theirs
                 && theirs.Status is not (GoalStatus.Completed or GoalStatus.Failed))
                 taken.Add(theirs.TargetEntityID);
         }
@@ -158,9 +158,12 @@ public class ServeyBodyPlanner : IGoalPlanner
             if (!actionsForGoal.TrueForAll(a => a.Status == ActionStatus.Succeeded))
                 return PlanResult.Continue(new List<EntityAction>());
             // Arrived: the scan runs on the sensors' own schedule. Wait while the body is inside the gate range.
-            double range = ship.GetDataBlob<PositionDB>().GetDistanceTo_m(body.GetDataBlob<PositionDB>());
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double range = positionDB.GetDistanceTo_m(bodyPositionDB);
             double gate = 0;
-            foreach (var receiver in ship.GetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>().InstanceAtributes)
+            if (!ship.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Sensors.SensorAbilityDB));
+            foreach (var receiver in sensorAbilityDB.InstanceAtributes)
                 if (!receiver.IsEnergyGen)
                     gate = Math.Max(gate, Pulsar4X.Sensors.PlanetScan.GateRange_m(receiver, body));
             return range <= gate
@@ -230,7 +233,8 @@ public class ServeyBodyPlanner : IGoalPlanner
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
+                if (!subunit.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                claimedPoiIds.Add(goalsDB.ActiveGoal!.TargetEntityID);
                 continue;
             }
 
@@ -270,8 +274,10 @@ public class ServeyBodyPlanner : IGoalPlanner
             {
                 if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)) || Skips(ship, poi))
                     continue;
-                double d = ship.GetDataBlob<PositionDB>()
-                    .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
+                if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!poi.TryGetDataBlob<PositionDB>(out var poiPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double d = shipPositionDB
+                    .GetDistanceTo_m(poiPositionDB);
                 if (d < bestDist)
                 {
                     bestDist = d;

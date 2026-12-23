@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -36,7 +37,8 @@ namespace Pulsar4X.Movement
             CurrentTrajectory = start;
             TargetTrajectory = end;
             SOIParent = soiParent;
-            ParentMass = SOIParent.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!SOIParent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            ParentMass = massVolumeDB.MassTotal;
             ThrowIfTrajectoryUnusable(soiParent, start, onDateTime, "CurrentTrajectory");
             ThrowIfTrajectoryUnusable(soiParent, end, onDateTime, "TargetTrajectory");
         }
@@ -53,8 +55,9 @@ namespace Pulsar4X.Movement
             if (soiParent is null)
                 throw new ArgumentNullException(nameof(soiParent));
 
+            if (!soiParent.TryGetDataBlob<MassVolumeDB>(out var soiParentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double parentSgp = GeneralMath.StandardGravitationalParameter(
-                soiParent.GetDataBlob<MassVolumeDB>().MassTotal);
+                soiParentMassVolumeDB.MassTotal);
             if (ke.StandardGravParameter > 0 && parentSgp > 0)
             {
                 double ratio = ke.StandardGravParameter / parentSgp;

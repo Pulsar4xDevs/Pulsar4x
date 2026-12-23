@@ -48,9 +48,9 @@ public sealed class TechTreeVisualizerWindow : UniquePulsarGuiWindow<TechTreeVis
 
     internal static TechTreeVisualizerWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<TechTreeVisualizerWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<TechTreeVisualizerWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new TechTreeVisualizerWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new TechTreeVisualizerWindow());
     }
 
     internal override void Display()

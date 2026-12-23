@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
@@ -107,9 +108,9 @@ public class AsteroidInteriorTests
     public void TheDoomAsteroid_GetsItsInteriorAtStart_AndItsQStarDFromIt()
     {
         var rock = AsteroidFactory.CreateDoomAsteroid(_sys, _earth, 50);
-        var interior = rock.GetDataBlob<AsteroidInteriorDB>();
+        if (!rock.TryGetDataBlob<AsteroidInteriorDB>(out var interior)) throw new KeyNotFoundException(nameof(AsteroidInteriorDB));
         Assert.That(interior.Seed, Is.EqualTo(AsteroidInteriorGenerator.SeedFor(_game, rock.Id)));
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var expected = AsteroidInteriorGenerator.EffectiveQStarD(AsteroidInteriorGenerator.Options(Settings), interior.ToSplitInterior());
         Assert.That(doom.DisruptionEnergyJPerKg, Is.EqualTo(expected));
         Assert.That(doom.DisruptionEnergyJPerKg, Is.InRange(115 * 0.7, 250 * 1.5));
@@ -124,7 +125,8 @@ public class AsteroidInteriorTests
         var faction = FactionFactory.CreateBasicFaction(_game, "Terra", "T", 0);
         faction.FactionOwnerID = faction.Id;
         _game.Factions[faction.Id] = faction;
-        info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        info = factionInfoDB;
         return faction;
     }
 
@@ -132,9 +134,9 @@ public class AsteroidInteriorTests
     public void ASurfaceSurvey_ReadsTheRockRoughly_TheCrustSurveyExactly_AndStillFindsTheCore()
     {
         var rock = AsteroidFactory.CreateDoomAsteroid(_sys, _earth, 50);
-        var minerals = rock.GetDataBlob<MineralsDB>();
-        var interior = rock.GetDataBlob<AsteroidInteriorDB>();
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
+        if (!rock.TryGetDataBlob<AsteroidInteriorDB>(out var interior)) throw new KeyNotFoundException(nameof(AsteroidInteriorDB));
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(minerals.Minerals.Values.Sum(d => (double)d.Amount.Actual), Is.EqualTo(doom.MassKg * (1 - interior.ShareOf(InteriorMaterial.Void))).Within(doom.MassKg * 1e-6),
             "the deposits are the interior's materials, a unit a kilogram");
         var regolith = _game.StartingGameData.Minerals["regolith"].ID;
@@ -147,7 +149,7 @@ public class AsteroidInteriorTests
         new GeoSurveyAtb(10_000, 1).OnComponentInstallation(ship, null!);
         new GeoSurveyProcessor(ship, rock).ProcessEntity(ship, _sys.StarSysDateTime);
 
-        var geo = rock.GetDataBlob<GeoSurveyableDB>();
+        if (!rock.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(GeoSurveyLevels.GetLevel(geo, faction.Id), Is.EqualTo(GeoSurveyLevels.SurfaceLevel));
         Assert.That(minerals.Minerals[regolith].Amount.GetAccess(info.FactionMask), Is.EqualTo(AccessLevel.Partial), "stone is read roughly");
         Assert.That(minerals.Minerals.Values.Where(d => d.Accessibility < 0.7).All(d => d.Amount.GetAccess(info.FactionMask) == AccessLevel.None),

@@ -44,13 +44,14 @@ public class ComponentShapeTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
         created.game.Settings.EnforceSingleThread = true;
         _store = created.game.StartingGameData;
-        _info = created.faction.GetDataBlob<FactionInfoDB>();
+        if (!created.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         foreach (var design in _info.ShipDesigns.Values.OrderBy(d => d.Name, StringComparer.Ordinal))
             _designs.Add(("warp-tech", design, _store));
 
         var expanse = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         expanse.Game.Settings.EnforceSingleThread = true;
-        foreach (var design in expanse.Game.Factions.Values.SelectMany(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.Values)
+        foreach (var design in expanse.Game.Factions.Values.SelectMany(f => (f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.Values)
                      .Where(d => d.Name.Contains("-class")).GroupBy(d => d.Name).Select(g => g.First()).OrderBy(d => d.Name, StringComparer.Ordinal))
             _designs.Add(("expanse", design, expanse.Game.StartingGameData));
         Assert.That(_designs.Count(d => d.Scenario == "expanse"), Is.GreaterThan(0));

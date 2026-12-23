@@ -41,9 +41,9 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
 
     internal static PersonAssignmentWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<PersonAssignmentWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<PersonAssignmentWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new PersonAssignmentWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new PersonAssignmentWindow());
     }
 
     /// <summary>Open or refresh the chooser. Call each frame while the post should stay open, or once when opening.</summary>

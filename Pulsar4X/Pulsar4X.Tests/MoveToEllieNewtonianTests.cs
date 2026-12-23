@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -61,8 +62,9 @@ public class MoveToEllieNewtonianTests
         _faction = result.Value.faction;
         _ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
         _ellie = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<DoomsdayAsteroidDB>()).Single();
-        Assert.That(_ship.GetSOIParentEntity().GetDefaultName(), Is.EqualTo("Earth"));
-        Assert.That(_ellie.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(0.3), "Ellie's orbit is eccentric");
+        Assert.That(_ship.GetSOIParentEntity()!.GetDefaultName(), Is.EqualTo("Earth"));
+        if (!_ellie.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.GreaterThan(0.3), "Ellie's orbit is eccentric");
     }
 
     /// <summary>
@@ -73,7 +75,8 @@ public class MoveToEllieNewtonianTests
     public void EarthToEllie_PlansATransferWithADeltaV_ThroughThe180DegreeWindows()
     {
         var from = new DateTime(2051, 2, 1);
-        double have = _ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double have = newtonThrustAbilityDB.DeltaV;
         for (int i = 0; i < 60; i++)
         {
             var now = from.AddHours(i * 31.37);

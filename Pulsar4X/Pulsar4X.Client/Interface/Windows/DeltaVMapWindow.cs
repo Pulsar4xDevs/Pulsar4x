@@ -30,9 +30,9 @@ public class DeltaVMapWindow : UniquePulsarGuiWindow<DeltaVMapWindow>
 
     internal static DeltaVMapWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<DeltaVMapWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<DeltaVMapWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new DeltaVMapWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new DeltaVMapWindow());
     }
 
     internal override void Display()

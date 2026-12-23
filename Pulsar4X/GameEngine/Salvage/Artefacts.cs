@@ -131,7 +131,8 @@ public static class Artefacts
     {
         var game = body.Manager.Game;
         var master = game.GameMasterFaction;
-        var data = master.GetDataBlob<FactionInfoDB>().Data;
+        if (!master.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         var templates = data.ComponentTemplates.Values.Concat(data.LockedComponentTemplates.Values)
             .Where(t => t.MountType.HasFlag(ComponentMountType.ShipComponent) && t.ComponentType != ReverseEngineering.OrganComponentType)
             .Select(t => t.UniqueID).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList();
@@ -156,7 +157,7 @@ public static class Artefacts
     /// </summary>
     public static ComponentDesign? PrecursorDesign(Entity master, string templateId, string prefix = "Precursor ", double? massKg = null)
     {
-        var info = master.GetDataBlob<FactionInfoDB>();
+        if (!master.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!info.Data.ComponentTemplates.TryGetValue(templateId, out var template) && !info.Data.LockedComponentTemplates.TryGetValue(templateId, out template))
             return null;
         string name = prefix + template.Name;
@@ -166,7 +167,8 @@ public static class Artefacts
         try
         {
             info.Data.Unlock(templateId);
-            var designer = new ComponentDesigner(info.Data.ComponentTemplates[templateId], info.Data, master.GetDataBlob<FactionTechDB>())
+            if (!master.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(info.Data.ComponentTemplates[templateId], info.Data, factionTechDB)
             {
                 Name = name,
             };
@@ -233,7 +235,7 @@ public static class Artefacts
         }
         var site = FoundSite(body, ship.FactionOwnerID)!;
         double budget = job.CarryKg + SalvageOps.RateOf(ship) * days;
-        var hold = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         int recovered = 0;
         job.WaitReason = "";
         while (site.Parts.Count > 0 && budget >= site.Parts[0].MassPerUnit)

@@ -231,7 +231,7 @@ namespace Pulsar4X.Engine.Api
         // (they have no engine order of their own), so unlike HandleOrder they must signal the
         // change themselves — otherwise the fleet UI wouldn't refresh while paused.
         private static void PublishOrdersChanged(Entity holder)
-            => holder.Manager.Game.Messages.Publish(Message.Create(
+            => _ = holder.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.OrdersChanged,
                 entityId: holder.Id,
                 systemId: holder.Manager.ManagerID,
@@ -240,7 +240,7 @@ namespace Pulsar4X.Engine.Api
         // Captain changes are a direct write, same as standing orders: publish so the fleet tree
         // and the personnel roster refresh while the sim is paused.
         private static void PublishPersonnelChanged(Entity ship)
-            => ship.Manager.Game.Messages.Publish(Message.Create(
+            => _ = ship.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.PersonnelChanged,
                 entityId: ship.Id,
                 systemId: ship.Manager.ManagerID,
@@ -248,7 +248,7 @@ namespace Pulsar4X.Engine.Api
 
         // Crew moves are a direct write: publish so the ship and colony views refresh while paused.
         private static void PublishEntityChanged(Entity entity)
-            => entity.Manager.Game.Messages.Publish(Message.Create(
+            => _ = entity.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: entity.Id,
                 systemId: entity.Manager.ManagerID,
@@ -695,7 +695,7 @@ namespace Pulsar4X.Engine.Api
         static CommandResult? RejectCrates(Entity faction, IReadOnlyList<BootstrapCrateRequest> requests, out List<BootstrapCrateLine> crates)
         {
             crates = new List<BootstrapCrateLine>();
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var request in requests)
             {
                 if (request.Count <= 0)
@@ -741,7 +741,7 @@ namespace Pulsar4X.Engine.Api
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
             var siteBuilds = new List<BootstrapCrateLine>();
-            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var designs = factionInfo.ComponentDesigns;
             foreach (var request in cmd.SiteBuilds ?? Array.Empty<BootstrapCrateRequest>())
             {
@@ -800,7 +800,8 @@ namespace Pulsar4X.Engine.Api
             List<BootstrapCrateLine> crates, out string infrastructureId)
         {
             infrastructureId = "";
-            var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var designs = factionFactionInfoDB.ComponentDesigns;
             bool IsInfrastructure(string id) => designs.TryGetValue(id, out var d) && InfrastructureSuitability.WindowOf(d) != null;
             int first = crates.FindIndex(c => IsInfrastructure(c.DesignId));
             if (first < 0)
@@ -1125,7 +1126,7 @@ namespace Pulsar4X.Engine.Api
             return null;
         }
 
-        private static CommandResult RejectUnlessFleet(Entity commanded)
+        private static CommandResult? RejectUnlessFleet(Entity commanded)
             => commanded.HasDataBlob<FleetDB>()
                 ? null
                 : CommandResult.Reject("The commanded entity is not a fleet.");
@@ -1478,7 +1479,7 @@ namespace Pulsar4X.Engine.Api
             if (!root.Children.Contains(commanded))
                 root.AddChild(commanded);
 
-            _game.Messages.Publish(Message.Create(
+            _ = _game.Messages.Publish(Message.Create(
                 MessageTypes.FleetReorganized, factionId: faction.Id));
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
@@ -1522,13 +1523,19 @@ namespace Pulsar4X.Engine.Api
             if (holder.HasDataBlob<ShipInfoDB>())
                 chairs.Add(holder);
             foreach (var fleet in CommandGate.FleetsRunBy(holder))
-                foreach (var child in fleet.GetDataBlob<FleetDB>().Children)
+            {
+                if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+                foreach (var child in fleetFleetDB.Children)
                     if (child.HasDataBlob<ShipInfoDB>())
                         chairs.Add(child);
+            }
             foreach (var ship in chairs)
-                before[ship.Id] = ship.GetDataBlob<ShipInfoDB>().CommanderID;
+            {
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                before[ship.Id] = shipInfoDB.CommanderID;
+            }
             CommandGate.Autofill(holder);
-            return chairs.Where(ship => ship.GetDataBlob<ShipInfoDB>().CommanderID != before[ship.Id]).ToList();
+            return chairs.Where(ship => (ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB) ? shipShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID != before[ship.Id]).ToList();
         }
 
         // The standing-orders editor runs client-side; the whole list replaces in one validated
@@ -1633,7 +1640,8 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The first ship in the fleet (or its sub-fleets) queued for recycling, or null.</summary>
         private static Entity? LockedFleetMember(Entity fleet)
         {
-            foreach (var member in fleet.GetDataBlob<FleetDB>().Children)
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            foreach (var member in fleetDB.Children)
             {
                 if (member.HasDataBlob<FleetDB>())
                 {
@@ -1863,7 +1871,8 @@ namespace Pulsar4X.Engine.Api
                         return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
                             + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
                     // Drop pod parts 1224: a transfer names no destination, so the pods are the ones for thick air.
-                    var packing = PackedCargo.For(partner.GetDataBlob<CargoStorageDB>(), cargoable, DropPods.ShellShare(commanded, null));
+                    if (!partner.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                    var packing = PackedCargo.For(cargoStorageDB, cargoable, DropPods.ShellShare(commanded, null));
                     podParts += packs * packing.ShellKg;
                     cargoable = packing;
                     count = packs;
@@ -2373,7 +2382,7 @@ namespace Pulsar4X.Engine.Api
 
             int leaving = shipInfo.CommanderID;
             bool alreadySeated = leaving == officer.Id;
-            Entity bumped = null;
+            Entity? bumped = null;
             if (!alreadySeated && leaving >= 0 && TryResolve(leaving, out var leavingOfficer))
             {
                 bumped = leavingOfficer;
@@ -3576,8 +3585,8 @@ namespace Pulsar4X.Engine.Api
             commanded.TryGetDataBlob<IndustryAbilityDB>(out var industry);
             industry.ProductionLines.TryGetValue(queue.ProductionLineId, out var line);
 
-            if (!IndustryTools.LineAccepts(line, design))
-                return CommandResult.Reject(IndustryTools.RejectionReason(line, design));
+            if (!IndustryTools.LineAccepts(line!, design))
+                return CommandResult.Reject(IndustryTools.RejectionReason(line!, design));
 
             if (design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume)
                 return CommandResult.Reject("That design is over this slip.");
@@ -3616,7 +3625,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Quantity must be between 1 and 65535.");
             if (ValidateIndustryLine(commanded, edit.ProductionLineId) is { } lineError)
                 return lineError;
-            var job = commanded.GetDataBlob<IndustryAbilityDB>().ProductionLines[edit.ProductionLineId].Jobs
+            if (!commanded.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            var job = industryAbilityDB.ProductionLines[edit.ProductionLineId].Jobs
                 .Find(j => j.JobID == edit.JobId);
             if (job == null)
                 return CommandResult.Reject($"Job {edit.JobId} not found.");

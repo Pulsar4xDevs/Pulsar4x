@@ -50,21 +50,23 @@ public class DropPodShipOrdersTests
         _game.Settings.EnforceSingleThread = true;
         _faction = FactionFactory.CreateBasicFaction(_game, "Pods", "POD", 0);
         _faction.FactionOwnerID = _faction.Id;
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("iron");
-        _iron = data.CargoGoods.GetAny("iron");
-        _perPack = new PackedCargo(_iron).UnitsPerPack;
+        _iron = data.CargoGoods.GetAny("iron")!;
+        _perPack = new PackedCargo(_iron!).UnitsPerPack;
 
         StarSystemFactory.LoadFromBlueprint(_game, store.Systems["system-sol"]);
         var sol = _game.Systems.Single(s => s.ID == "system-sol");
         var mars = NameLookup.GetFirstEntityWithName(sol, "Mars");
-        double radius = mars.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!mars.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
 
         _port = Colony(sol, mars, radius, "Port", spaceport: true);
         _bare = Colony(sol, mars, radius, "Bare", spaceport: false);
-        _port.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_iron, 2000);
+        _port.Blob<CargoStorageDB>().AddCargoByUnit(_iron, 2000);
         data.Unlock(DropPodPacking.PartsId);
-        _port.GetDataBlob<CargoStorageDB>().AddCargoByUnit(data.CargoGoods.GetAny(DropPodPacking.PartsId)!, 10_000);
+        _port.Blob<CargoStorageDB>().AddCargoByUnit(data.CargoGoods.GetAny(DropPodPacking.PartsId)!, 10_000);
 
         ComponentDesigner.StartResearched = true;
         CargoTransferAtb bay;
@@ -110,28 +112,36 @@ public class DropPodShipOrdersTests
         {
             // ADA-352: the Spaceport burns RP-1 to lift cargo off Mars.
             ground.TypeStores.Add("fuel-storage", new TypeStore(1e6));
-            var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionFactionInfoDB.Data;
             CargoTransferProcessor.AddRemoveCargoMass(colony, (data.CargoGoods.GetAny("rp-1") ?? data.LockedCargoGoods.GetAny("rp-1"))!, 500_000);
         }
         return colony;
     }
 
-    CargoStorageDB Hold => _ship.GetDataBlob<CargoStorageDB>();
+    CargoStorageDB Hold => _ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
 
-    long Stored(Entity holder, ICargoable item) => holder.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false);
+    long Stored(Entity holder, ICargoable item) => (holder.TryGetDataBlob<CargoStorageDB>(out var holderCargoStorageDB) ? holderCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false);
 
     /// <summary>Runs every transfer escrowed on <paramref name="holder"/> to its end.</summary>
     static void RunTransfers(Entity holder)
     {
         var processor = new CargoTransferProcessor();
-        foreach (var data in holder.GetDataBlob<CargoStorageDB>().EscroItems.ToList())
+        if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        foreach (var data in cargoStorageDB.EscroItems.ToList())
         {
             var ends = new[] { data.PrimaryEntity, data.SecondaryEntity };
             foreach (var end in ends)
-                end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+            {
+                if (!end.TryGetDataBlob<CargoStorageDB>(out var endCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = endCargoStorageDB });
+            }
             for (int t = 0; t < 4 * 3600; t += 60)
                 foreach (var end in ends)
-                    processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
+                {
+                    if (!end.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+                    processor.ProcessEntity(cargoTransferDB, 60);
+                }
         }
     }
 
@@ -167,7 +177,8 @@ public class DropPodShipOrdersTests
         RunTransfers(_bare);
         Assert.That(Stored(_bare, _iron), Is.EqualTo(1000), "unpacked into the colony's stores");
         Assert.That(Stored(_ship, packed), Is.EqualTo(0));
-        Assert.That(_bare.GetDataBlob<DropPodLandingsDB>().Landings.Single().Cargo, Is.True);
+        if (!_bare.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        Assert.That(dropPodLandingsDB.Landings.Single().Cargo, Is.True);
 
         plan = new MoveGoodsPlan().Plan(_ship, goal, _ship.StarSysDateTime);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Completed), plan.Message);
@@ -199,7 +210,8 @@ public class DropPodShipOrdersTests
             DestEntityId = _port.Id,
             MoveGoodsLines = new List<MoveGoodsLine> { new() { ItemId = _iron.ID, Requested = 100 } },
         };
-        _bare.GetDataBlob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        if (!_bare.TryGetDataBlob<CargoStorageDB>(out var bareCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        bareCargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
         Assert.That(DropPods.PacksFor(_ship, _port), Is.False);
         new MoveGoodsPlan().Plan(_ship, back, _ship.StarSysDateTime);
         Assert.That(back.MoveGoodsLines.Single().Packed, Is.False);
@@ -215,7 +227,7 @@ public class DropPodShipOrdersTests
         Assert.That(open.IsValidCommand(_game));
         open.Execute(_ship.StarSysDateTime);
         RunTransfers(_port);
-        Assert.That(open.IsFinished(), Is.True);
+        Assert.That(open.PollFinished(), Is.True);
         Assert.That(Stored(_ship, _iron), Is.EqualTo(100));
         Assert.That(PackedCargo.In(Hold, _iron), Is.Null);
 
@@ -224,7 +236,7 @@ public class DropPodShipOrdersTests
         Assert.That(toBare.IsValidCommand(_game));
         toBare.Execute(_ship.StarSysDateTime);
         RunTransfers(_port);
-        Assert.That(toBare.IsFinished(), Is.True);
+        Assert.That(toBare.PollFinished(), Is.True);
         Assert.That(Stored(_ship, PackedCargo.In(Hold, _iron)!), Is.EqualTo(100 / _perPack));
         Assert.That(Stored(_ship, _iron), Is.EqualTo(100), "the first load is untouched");
     }
@@ -232,9 +244,11 @@ public class DropPodShipOrdersTests
     [Test]
     public void MoveGoods_FuelToAColonyWithNoSpaceport_GoesInDropPods_IntoAFuelStoreItDidNotHave()
     {
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         var rp1 = (data.CargoGoods.GetAny("rp-1") ?? data.LockedCargoGoods.GetAny("rp-1"))!;
-        Assert.That(_bare.GetDataBlob<CargoStorageDB>().TypeStores.ContainsKey(rp1.CargoTypeID), Is.False);
+        if (!_bare.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.TypeStores.ContainsKey(rp1.CargoTypeID), Is.False);
         var goal = new Goal(GoalType.MoveGoods)
         {
             SourceEntityId = _port.Id,
@@ -253,7 +267,8 @@ public class DropPodShipOrdersTests
         RunTransfers(_bare);
         Assert.That(Stored(_bare, rp1), Is.EqualTo(5000), "unpacked into Bare's fuel store");
         Assert.That(Stored(_ship, packed), Is.EqualTo(0));
-        Assert.That(_bare.GetDataBlob<DropPodLandingsDB>().Landings.Single().Cargo, Is.True);
+        if (!_bare.TryGetDataBlob<DropPodLandingsDB>(out var bareDropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        Assert.That(bareDropPodLandingsDB.Landings.Single().Cargo, Is.True);
     }
 
     [Test]
@@ -263,23 +278,26 @@ public class DropPodShipOrdersTests
         var result = translator.Translate(_faction, _ship,
             new LoadGoodsCommand(_ship.Id, _port.Id, new[] { new CargoTransferItem(_iron.ID, 500) }) { PackInDropPods = true });
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var load = _ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<LoadGoodsAction>().Single();
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var load = actionQueueDB.ActionList.OfType<LoadGoodsAction>().Single();
         load.Execute(_ship.StarSysDateTime);
         RunTransfers(_port);
-        Assert.That(load.IsFinished(), Is.True);
+        Assert.That(load.PollFinished(), Is.True);
         Assert.That(load.Status, Is.Not.EqualTo(ActionStatus.Failed), load.FailureMessage);
 
         var packed = PackedCargo.In(Hold, _iron)!;
         Assert.That(Stored(_ship, packed), Is.EqualTo(500 / _perPack));
         Assert.That(Stored(_ship, _iron), Is.EqualTo(0));
         Assert.That(Stored(_port, _iron), Is.EqualTo(1500));
-        _ship.GetDataBlob<ActionQueueDB>().ActionList.Clear();
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        shipActionQueueDB.ActionList.Clear();
 
         // Unload at colony in range: the packed pile, in its goods' units, drops onto Bare.
         result = translator.Translate(_faction, _ship,
             new UnloadGoodsCommand(_ship.Id, _bare.Id, new[] { new CargoTransferItem(packed.ID, 500) }));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var unload = _ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<UnloadGoodsAction>().Single();
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var unload = actionQueueDB2.ActionList.OfType<UnloadGoodsAction>().Single();
         unload.Execute(_ship.StarSysDateTime);
         RunTransfers(_bare);
         Assert.That(unload.Status, Is.Not.EqualTo(ActionStatus.Failed), unload.FailureMessage);
@@ -321,11 +339,14 @@ public class DropPodShipOrdersTests
         Assert.That((sell.Side, sell.Packed), Is.EqualTo((MarketSide.SellToMarket, true)), "dropped from orbit");
         Assert.That(Stored(_bare, _iron), Is.EqualTo(2000), "unpacked into Bare's stores");
         Assert.That(Stored(_ship, packed), Is.EqualTo(0), "nothing stranded aboard");
-        Assert.That(_bare.GetDataBlob<DropPodLandingsDB>().Landings.Single().Cargo, Is.True);
+        if (!_bare.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        Assert.That(dropPodLandingsDB.Landings.Single().Cargo, Is.True);
 
         // A Spaceport is built on Bare: the next trip loads unpacked, with no shell overhead.
-        _bare.GetDataBlob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
-        _port.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_iron, 1000);
+        if (!_bare.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        if (!_port.TryGetDataBlob<CargoStorageDB>(out var portCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        portCargoStorageDB.AddCargoByUnit(_iron, 1000);
         List(_port, sell: 1000, buy: 0);
         List(_bare, sell: 0, buy: 1000);
         buy = HaulStep(goal);
@@ -342,8 +363,8 @@ public class DropPodShipOrdersTests
     {
         var them = FactionFactory.CreateBasicFaction(_game, "Them", "THM", 0);
         them.FactionOwnerID = them.Id;
-        var ours = _faction.GetDataBlob<FactionInfoDB>();
-        var theirs = them.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var ours)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!them.TryGetDataBlob<FactionInfoDB>(out var theirs)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         ours.Stances[them.Id] = FactionStance.Friendly;
         theirs.Stances[_faction.Id] = FactionStance.Friendly;
         FactionStanceRules.SetGrant(ours, them.Id, FactionGrants.Trade, true);
@@ -362,9 +383,9 @@ public class DropPodShipOrdersTests
         var sell = HaulStep(goal);
         Assert.That((sell.Side, sell.Packed), Is.EqualTo((MarketSide.SellToMarket, true)), "dropped from orbit");
 
-        var ground = _bare.GetDataBlob<CargoStorageDB>();
-        Assert.That(ground.GetUnitsStored(theirIron, false), Is.EqualTo(1000));
-        Assert.That(ground.TypeStores[theirIron.CargoTypeID].Cargoables[theirIron.ID], Is.SameAs(theirIron), "stored as their own iron");
+        if (!_bare.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(ground.GetUnitsStored(theirIron!, false), Is.EqualTo(1000));
+        Assert.That(ground.TypeStores[theirIron!.CargoTypeID].Cargoables[theirIron.ID], Is.SameAs(theirIron), "stored as their own iron");
         Assert.That(Hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6));
     }
 
@@ -376,7 +397,8 @@ public class DropPodShipOrdersTests
         var goal = new Goal(GoalType.Freighter) { CargoId = "iron", SourceEntityId = _port.Id, DestEntityId = _bare.Id };
         Assert.That(HaulStep(goal).Packed, Is.True);
 
-        _bare.GetDataBlob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        if (!_bare.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
         Assert.That(HaulStep(goal).Packed, Is.True, "the packs aboard go down whatever the colony has now");
         Assert.That(Stored(_bare, _iron), Is.EqualTo(1000));
         Assert.That(Hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6));

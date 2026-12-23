@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
 using Pulsar4X.Components;
@@ -210,7 +211,10 @@ public class KineticWeaponAtb : IComponentDesignAttribute, IFireWeaponInstr
         var salvo = KineticSalvoProcessor.FireSalvo(shooter, target, this, rounds, shooterPos, slugVelocity,
             impactVelocity, now + TimeSpan.FromSeconds(tof), sigma, gun.ComponentInstance.Design.Name);
         if (gun.ComponentInstance.TryGetAbilityState(out WeaponState? weaponState))
-            salvo.GetDataBlob<KineticSalvoDB>().AimSlotId = GroundStrike.AimOf(weaponState);
+        {
+            if (!salvo.TryGetDataBlob<KineticSalvoDB>(out var kineticSalvoDB)) throw new KeyNotFoundException(nameof(KineticSalvoDB));
+            kineticSalvoDB.AimSlotId = GroundStrike.AimOf(weaponState);
+        }
         ShipCombatLog.NoteWeaponFired(shooter, target, gun.ComponentInstance.Design.Name, rounds, "round", now);
         return rounds;
     }

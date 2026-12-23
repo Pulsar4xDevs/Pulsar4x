@@ -108,7 +108,7 @@ public class BuyFuelPlan : IGoalPlanner
     /// Spawn orbit counts as already at the body, and it sits just outside cargo range.
     /// Low orbit is inside that range, so drop there when movement has nothing to fly.
     /// </summary>
-    static bool TryMoveIntoRange(Entity ship, Entity market, out List<EntityAction> moves, out string reason, Goal goal = null)
+    static bool TryMoveIntoRange(Entity ship, Entity market, out List<EntityAction> moves, out string reason, Goal? goal = null)
     {
         if (!MovePlanner.TryBuildMoveActions(ship, market, out moves, out reason, goal))
             return false;
@@ -203,7 +203,8 @@ public class BuyFuelPlan : IGoalPlanner
     {
         ask = 0;
         units = 0;
-        string cargoId = ship.GetDataBlob<NewtonThrustAbilityDB>().FuelType;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        string cargoId = thrust.FuelType;
         if (!MarketBook.TryGet(market, cargoId, out var listing) || listing.Ask <= 0 || listing.SellQuantity <= 0)
             return false;
 

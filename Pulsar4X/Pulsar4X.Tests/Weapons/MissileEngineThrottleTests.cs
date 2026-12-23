@@ -55,7 +55,7 @@ namespace Pulsar4X.Tests.Weapons
                 new MissileGuidanceDB(),
             });
             missile.AddComponent(engine, 1);
-            var thrust = missile.GetDataBlob<NewtonThrustAbilityDB>();
+            if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
             thrust.SetFuel(design.WetMass - design.DryMass, design.WetMass);
             return (missile, move, thrust);
         }

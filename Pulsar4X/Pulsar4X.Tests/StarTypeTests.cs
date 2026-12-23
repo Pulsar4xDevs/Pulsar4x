@@ -120,7 +120,7 @@ public class StarTypeTests
     public void TheEvolvedStarsAreRolledFromTheSettingsChances()
     {
         Settings.StarTypeDistributionForFakeStars = new WeightedList<SpectralType> { { 1, SpectralType.K } };
-        var classes = Enumerable.Range(1, 80).SelectMany(seed => StarsOf(Generate(seed))).Select(s => s.GetDataBlob<StarInfoDB>().LuminosityClass).ToList();
+        var classes = Enumerable.Range(1, 80).SelectMany(seed => StarsOf(Generate(seed))).Select(s => s.Blob<StarInfoDB>().LuminosityClass).ToList();
         Assert.That(classes.Count(c => c == LuminosityClass.V), Is.GreaterThan(classes.Count / 2), "most stay on the main sequence");
         Assert.That(classes, Does.Contain(LuminosityClass.III));
     }
@@ -213,10 +213,10 @@ public class StarTypeTests
         OnlyMake(kind.type, kind.lum);
         var system = Generate(3);
         var star = StarsOf(system)[0];
-        var info = star.GetDataBlob<StarInfoDB>();
+        var info = star.Blob<StarInfoDB>();
         var panel = new EnergySolarGenerationAtb(550, 300, 20, 10, 100);
-        double at = Math.Max(Au, 3 * star.GetDataBlob<MassVolumeDB>().RadiusInM);
-        double output = EnergyGenHotloopProcessor.SolarAt(system, star.GetDataBlob<Movement.PositionDB>().AbsolutePosition + new Vector3(at, 0, 0), new[] { panel });
+        double at = Math.Max(Au, 3 * star.Blob<MassVolumeDB>().RadiusInM);
+        double output = EnergyGenHotloopProcessor.SolarAt(system, star.Blob<Movement.PositionDB>().AbsolutePosition + new Vector3(at, 0, 0), new[] { panel });
         AssertFinite(output, info.Class + " solar output");
         if (StarTypes.IsNeutronStarOrBlackHole(kind.type) || StarTypes.IsBrownDwarf(kind.type))
             Assert.That(output, Is.Zero, info.Class + " gives a panel nothing");
@@ -237,29 +237,29 @@ public class StarTypeTests
             Assert.That(stars, Is.Not.Empty);
             foreach (var star in stars)
             {
-                var info = star.GetDataBlob<StarInfoDB>();
+                var info = star.Blob<StarInfoDB>();
                 Assert.That((info.SpectralType, info.LuminosityClass), Is.EqualTo(kind));
-                AssertGoodSignature(star.GetDataBlob<SensorProfileDB>(), info.Class);
+                AssertGoodSignature(star.Blob<SensorProfileDB>(), info.Class);
             }
             foreach (var entity in system.GetAllEntitiesWithDataBlob<OrbitDB>())
             {
-                string what = $"seed {seed}: {entity.GetDataBlob<NameDB>().DefaultName}";
-                var orbit = entity.GetDataBlob<OrbitDB>();
-                var position = entity.GetDataBlob<Movement.PositionDB>().AbsolutePosition;
+                string what = $"seed {seed}: {entity.Blob<NameDB>().DefaultName}";
+                var orbit = entity.Blob<OrbitDB>();
+                var position = entity.Blob<Movement.PositionDB>().AbsolutePosition;
                 AssertFinite(position.X + position.Y + position.Z, what + " position");
                 if (orbit.Parent is not { } parent)
                     continue;
                 AssertFinite(orbit.OrbitalPeriod.TotalSeconds, what + " period");
                 Assert.That(orbit.OrbitalPeriod, Is.GreaterThan(TimeSpan.Zero), what);
                 Assert.That(orbit.Eccentricity, Is.InRange(0, 0.9999), what);
-                double radii = parent.GetDataBlob<MassVolumeDB>().RadiusInM + entity.GetDataBlob<MassVolumeDB>().RadiusInM;
+                double radii = parent.Blob<MassVolumeDB>().RadiusInM + entity.Blob<MassVolumeDB>().RadiusInM;
                 Assert.That(orbit.Periapsis, Is.GreaterThan(radii), what + " clears what it orbits");
                 if (entity.TryGetDataBlob<SystemBodyInfoDB>(out var body))
                 {
                     AssertFinite(body.BaseTemperature, what + " temperature");
                     Assert.That(body.BaseTemperature, Is.GreaterThanOrEqualTo(-273.15f), what);
                     AssertFinite(body.Gravity, what + " gravity");
-                    Assert.That(entity.GetDataBlob<MassVolumeDB>().MassDry, Is.GreaterThan(0), what + " mass");
+                    Assert.That(entity.Blob<MassVolumeDB>().MassDry, Is.GreaterThan(0), what + " mass");
                 }
                 if (entity.TryGetDataBlob<AtmosphereDB>(out var atmosphere))
                 {
@@ -275,7 +275,7 @@ public class StarTypeTests
     {
         OnlyMake(SpectralType.NS, LuminosityClass.Remnant);
         Assert.That(Enumerable.Range(1, 60).Any(seed => Generate(seed).GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .Any(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType is BodyType.Terrestrial or BodyType.GasGiant or BodyType.IceGiant or BodyType.GasDwarf)), Is.True);
+            .Any(b => b.Blob<SystemBodyInfoDB>().BodyType is BodyType.Terrestrial or BodyType.GasGiant or BodyType.IceGiant or BodyType.GasDwarf)), Is.True);
     }
 
     [Test]
@@ -288,11 +288,11 @@ public class StarTypeTests
             if (stars.Count < 2)
                 continue;
             multiples++;
-            var root = stars.Single(s => s.GetDataBlob<OrbitDB>().Parent == null);
-            Assert.That(root.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(stars.Max(s => s.GetDataBlob<MassVolumeDB>().MassDry)), $"seed {seed}");
+            var root = stars.Single(s => s.Blob<OrbitDB>().Parent == null);
+            Assert.That(root.Blob<MassVolumeDB>().MassDry, Is.EqualTo(stars.Max(s => s.Blob<MassVolumeDB>().MassDry)), $"seed {seed}");
             string system = "Star test " + seed + " ";
-            Assert.That(stars.Select(s => s.GetDataBlob<NameDB>().DefaultName[system.Length]), Is.EquivalentTo("ABCDEFGH".Take(stars.Count)), $"seed {seed}");
-            Assert.That(root.GetDataBlob<NameDB>().DefaultName[system.Length], Is.EqualTo('A'));
+            Assert.That(stars.Select(s => s.Blob<NameDB>().DefaultName[system.Length]), Is.EquivalentTo("ABCDEFGH".Take(stars.Count)), $"seed {seed}");
+            Assert.That(root.Blob<NameDB>().DefaultName[system.Length], Is.EqualTo('A'));
         }
         Assert.That(multiples, Is.GreaterThan(0));
     }
@@ -309,10 +309,10 @@ public class StarTypeTests
             for (int seed = 1; seed <= 200; seed++)
                 foreach (var star in StarsOf(Generate(seed)))
                 {
-                    var info = star.GetDataBlob<StarInfoDB>();
+                    var info = star.Blob<StarInfoDB>();
                     if (info.SpectralType != SpectralType.BH)
                         continue;
-                    Assert.That(star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Count, Is.EqualTo(info.HasAccretionDisk ? 1 : 0));
+                    Assert.That(star.Blob<SensorProfileDB>().EmittedEMSpectra.Count, Is.EqualTo(info.HasAccretionDisk ? 1 : 0));
                     if (info.HasAccretionDisk)
                         fed++;
                 }
@@ -341,7 +341,7 @@ public class StarTypeTests
     {
         var game = GameSetup.NewFromScenario("Data", Scenario, 77).Game;
         var star = StarsOf(game.Systems.First(s => StarsOf(s).Count > 0))[0];
-        var info = star.GetDataBlob<StarInfoDB>();
+        var info = star.Blob<StarInfoDB>();
         info.SpectralType = SpectralType.NS;
         info.LuminosityClass = LuminosityClass.Remnant;
         info.IsPulsar = true;
@@ -351,7 +351,7 @@ public class StarTypeTests
         info.HighEnergyLuminosity = 1234;
         info.HasAccretionDisk = true; // no star has both; this is about the fields
 
-        var back = Game.Load(Game.Save(game)).Systems.SelectMany(StarsOf).Single(s => s.Id == star.Id).GetDataBlob<StarInfoDB>();
+        var back = Game.Load(Game.Save(game)).Systems.SelectMany(StarsOf).Single(s => s.Id == star.Id).Blob<StarInfoDB>();
         Assert.That((back.SpectralType, back.LuminosityClass, back.IsPulsar, back.HasAccretionDisk),
             Is.EqualTo((SpectralType.NS, LuminosityClass.Remnant, true, true)));
         Assert.That((back.SpinPeriod_s, back.MagneticField_T, back.BeamHalfAngle_deg, back.HighEnergyLuminosity),
@@ -366,9 +366,9 @@ public class StarTypeTests
     public void TheSun_IsAsItWas()
     {
         var sun = _game.Systems.Single(s => s.ID == "system-sol").GetAllEntitiesWithDataBlob<StarInfoDB>().Single();
-        var info = sun.GetDataBlob<StarInfoDB>();
+        var info = sun.Blob<StarInfoDB>();
         Assert.That((info.SpectralType, info.LuminosityClass, StarTypes.Describe(info)), Is.EqualTo((SpectralType.G, LuminosityClass.V, "")));
-        var light = sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Single();
+        var light = sun.Blob<SensorProfileDB>().EmittedEMSpectra.Single();
         double peak = SensorTools.StarPeakWavelengthNm(info.Temperature);
         Assert.That((light.WaveForm.WavelengthMin_nm, light.WaveForm.WavelengthAverage_nm, light.WaveForm.WavelengthMax_nm), Is.EqualTo((peak - 300, peak, peak + 600)));
         Assert.That(light.Magnitude, Is.EqualTo(info.Luminosity * SensorTools.SolarLuminosity_W));
@@ -384,15 +384,15 @@ public class StarTypeTests
             Name = "Lighthouse",
             Info = new StarBlueprint.StarInfoBlueprint { SpectralType = "NS", Mass = 2.8e30, Radius = 12, Temperature = 1e6, Luminosity = 1e-4, PulsarPeriod_s = 0.1 },
         });
-        Assert.That(pulsar.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Lighthouse A PSR"));
-        Assert.That(pulsar.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Count, Is.EqualTo(3));
+        Assert.That(pulsar.Blob<NameDB>().DefaultName, Is.EqualTo("Lighthouse A PSR"));
+        Assert.That(pulsar.Blob<SensorProfileDB>().EmittedEMSpectra.Count, Is.EqualTo(3));
 
         var hole = StarFactory.CreateFromBlueprint(system, Settings, new StarBlueprint
         {
             Name = "Pit",
             Info = new StarBlueprint.StarInfoBlueprint { SpectralType = "BH", Mass = 2e31, AccretionLuminosity = 500 },
         });
-        Assert.That(hole.GetDataBlob<MassVolumeDB>().RadiusInM, Is.EqualTo(StarTypes.SchwarzschildRadius_m(2e31)).Within(1));
-        Assert.That(StarTypes.Describe(hole.GetDataBlob<StarInfoDB>()), Is.EqualTo("Accreting black hole"));
+        Assert.That(hole.Blob<MassVolumeDB>().RadiusInM, Is.EqualTo(StarTypes.SchwarzschildRadius_m(2e31)).Within(1));
+        Assert.That(StarTypes.Describe(hole.Blob<StarInfoDB>()), Is.EqualTo("Accreting black hole"));
     }
 }

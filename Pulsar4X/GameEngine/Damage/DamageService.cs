@@ -335,7 +335,7 @@ public sealed class DamageService
         int count = 0;
         foreach (var system in _game.Systems)
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipDamageStateDB>().ToList())
-                if (ship.FactionOwnerID == factionId && ship.GetDataBlob<ShipDamageStateDB>().ChangesOverTime && BringUpToDate(ship) != null)
+                if (ship.FactionOwnerID == factionId && (ship.TryGetDataBlob<ShipDamageStateDB>(out var shipDamageStateDB) ? shipDamageStateDB : throw new KeyNotFoundException(nameof(ShipDamageStateDB))).ChangesOverTime && BringUpToDate(ship) != null)
                     count++;
         return count;
     }
@@ -598,7 +598,8 @@ public sealed class DamageService
         var lacking = unsupportedEvents.Aggregate(DamageCaps.None, (caps, e) => caps | e.RequiredCap) & ~selected.Info.Caps;
         Log?.Invoke($"Damage engine '{selected.Info.Id}' lacks {lacking}: {unsupportedEvents.Count} of {events.Count} hits use simple, the rest '{selected.Info.Id}'.");
 
-        var startHealth = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var startHealth = componentInstancesDB.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
         var simple = EngineFor(SimpleDamageEngine.EngineId);
         var runScene = scene;
         foreach (var run in runs)

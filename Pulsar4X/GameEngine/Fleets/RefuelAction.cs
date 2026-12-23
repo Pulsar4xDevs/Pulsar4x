@@ -18,10 +18,6 @@ namespace Pulsar4X.Fleets
             get { return _entityCommanding; }
         }
 
-        internal override bool IsFinished()
-        {
-            return _isFinished;
-        }
 
         internal override void Execute(DateTime atDateTime)
         {
@@ -48,7 +44,7 @@ namespace Pulsar4X.Fleets
                 CreatedDate = this.CreatedDate,
                 ActionOnDate = this.ActionOnDate,
                 ActionedOnDate = this.ActionedOnDate,
-                IsRunning = this.IsRunning
+                Status = this.Status
             };
 
             return command;

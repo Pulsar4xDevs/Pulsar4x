@@ -66,14 +66,14 @@ public class IndustryPolishTests
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity Earth() => Colonies().First(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
-    Entity FactionNamed(string name) => _game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Earth");
+    Entity FactionNamed(string name) => _game.Factions.Values.Single(f => f.Blob<NameDB>().DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
 
     static ComponentDesign Design(Entity faction, string designId)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = faction.Blob<FactionInfoDB>();
         if (info.ComponentDesigns.TryGetValue(designId, out var have))
             return have;
         var blueprint = faction.Manager!.Game.StartingGameData.ComponentDesigns[designId];
@@ -83,18 +83,18 @@ public class IndustryPolishTests
 
     static void Set(Entity colony, string id, long units)
     {
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var storage = colony.Blob<CargoStorageDB>();
         var good = Good(colony, id);
         storage.RemoveCargoByUnit(good, storage.GetUnitsStored(good, false));
         if (units > 0)
             Assert.That(storage.AddCargoByUnit(good, units), Is.EqualTo(units), $"room for {id}");
     }
 
-    static long Stock(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
+    static long Stock(Entity colony, string id) => colony.Blob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
 
     void SetAutomation(int tier)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        var data = _player.Blob<FactionInfoDB>().Data;
         data.Unlock(ColonyAutomation.TechId);
         while (data.Techs[ColonyAutomation.TechId].Level < tier)
             data.IncrementTechLevel(ColonyAutomation.TechId);
@@ -104,7 +104,7 @@ public class IndustryPolishTests
     (string WorksId, string PlainId) WorksBesideAFactory(Entity earth, int rate)
     {
         earth.AddComponent(Design(_player, "default-design-precision-works"));
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         var worksId = industry.ProductionLines.Single(kv => kv.Value.Sector == Sectors.Precision).Key;
@@ -122,7 +122,7 @@ public class IndustryPolishTests
         var earth = Earth();
         var info = Info(earth);
         var (worksId, plainId) = WorksBesideAFactory(earth, 101);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         Set(earth, "stainless-steel", 1_000_000);
         Set(earth, "titanium", 1_000_000);
 
@@ -158,7 +158,7 @@ public class IndustryPolishTests
         var earth = Earth();
         var info = Info(earth);
         var (worksId, plainId) = WorksBesideAFactory(earth, 100);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         industry.ProductionLines[plainId].IndustryTypeRates["manufacturing"] = 120; // nominally the fastest
         Set(earth, "pressure-vessel", 0);
         var needsVessels = info.ComponentDesigns.Values.First(d => d.ResourceCosts.ContainsKey("pressure-vessel")
@@ -177,12 +177,12 @@ public class IndustryPolishTests
 
         SetAutomation(3);
         IndustrySeat.Unseat(earth, earth.StarSysDateTime);
-        foreach (var seat in earth.GetDataBlob<AdminSpaceDB>().CommanderSeats)
+        foreach (var seat in earth.Blob<AdminSpaceDB>().CommanderSeats)
             seat.CommanderID = -1;
         Assert.That(ColonyAutomation.RunsIndustry(earth), Is.False);
         Assert.That(ButtonLine(), Is.EqualTo(plainId), "with nobody running the industry it is the plain fastest line");
 
-        var chair = earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
+        var chair = earth.Blob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
         chair.CommanderID = CommanderFactory.Create(earth.Manager!, _player.Id,
             new CommanderDB { Name = "Test Administrator", Type = CommanderTypes.Civilian }).Id;
         Assert.That(ButtonLine(), Is.EqualTo(worksId), "the administrator's tier sends it to the works");
@@ -199,11 +199,11 @@ public class IndustryPolishTests
 
         foreach (var (id, units) in design.ResourceCosts)
             Set(earth, id, units * 2);
-        var site = earth.GetDataBlob<LocalConstructionDB>();
+        var site = earth.Blob<LocalConstructionDB>();
         site.BuildQueue.Clear();
         var job = new LocalConstructionJob(design);
         site.BuildQueue.Enqueue(job);
-        int Modules() => earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.Count(l => l.Orbital);
+        int Modules() => earth.Blob<IndustryAbilityDB>().ProductionLines.Values.Count(l => l.Orbital);
 
         Set(earth, fuelId, 0);
         new LocalConstructionProcessor().ProcessEntity(earth, 86400);
@@ -248,10 +248,10 @@ public class IndustryPolishTests
     public void AnNpc_PlansTheSpecialistOfTheSectorItsLinesAreBusyWith()
     {
         var faction = FactionNamed("Americas Compact");
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = faction.Blob<FactionInfoDB>();
         var colony = info.Colonies.Single(c => c.IsValid);
         var smelter = Design(faction, "default-design-smelter-foundry");
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        var industry = colony.Blob<IndustryAbilityDB>();
         foreach (var line in industry.ProductionLines.Values)
             line.Jobs.Clear();
         industry.OutputThisMonth.Clear();
@@ -278,7 +278,7 @@ public class IndustryPolishTests
     public void AnNpcWithASpaceport_PlansItsOrbitalFacilities_AndCountsTheirLaunchFuel()
     {
         var faction = FactionNamed("Americas Compact");
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        var info = faction.Blob<FactionInfoDB>();
         var colony = info.Colonies.Single(c => c.IsValid);
         var module = Design(faction, "default-design-zero-g-module");
         var dock = Design(faction, "default-design-orbital-drydock");
@@ -294,7 +294,7 @@ public class IndustryPolishTests
         var (fuelId, kg) = OrbitalAtb.LiftFuel(module, colony);
         Assert.That(FactionAiTools.BuildNeeds(info, colony, module).Single(kv => kv.Key == fuelId).Value, Is.GreaterThanOrEqualTo((long)kg));
 
-        var hull = _player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.OrderBy(s => s.MassPerUnit).First();
+        var hull = _player.Blob<FactionInfoDB>().ShipDesigns.Values.OrderBy(s => s.MassPerUnit).First();
         info.ShipDesigns[hull.UniqueID] = hull;
         Assert.That(SpecialistPlan.Orbital(ctx, colony).Select(p => p.Design), Does.Not.Contain(dock), "with no ground yard it builds no hulls at all");
         Design(faction, "default-design-shipyard");
@@ -316,7 +316,7 @@ public class IndustryPolishTests
         MarketSeat.Unseat(earth, earth.StarSysDateTime);
         Assert.That(MarketSeat.ManagesMarket(earth), Is.False, "nobody at our market assays the lot for the buyer");
         var scrap = Good(earth, ScrapRecycling.ScrapId);
-        var store = earth.GetDataBlob<CargoStorageDB>();
+        var store = earth.Blob<CargoStorageDB>();
         store.RemoveCargoByUnit(scrap, store.GetUnitsStored(scrap, false));
         var iron = new Dictionary<string, double> { ["iron"] = 1.0 };
         Blends.Add(store, scrap, 1_000, iron);
@@ -356,15 +356,15 @@ public class IndustryPolishTests
     public void LunaConcord_OffersItsMethaloxAtTheStart_AheadOfItsParts(string scenario)
     {
         var game = GameSetup.NewFromScenario("Data", scenario, 12345).Game;
-        var luna = game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord")
-            .GetDataBlob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
-        Assert.That(luna.GetDataBlob<LogiBaseDB>().Listings.Keys, Does.Contain("methalox"));
+        var luna = game.Factions.Values.Single(f => f.Blob<NameDB>().DefaultName == "Luna Concord")
+            .Blob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
+        Assert.That(luna.Blob<LogiBaseDB>().Listings.Keys, Does.Contain("methalox"));
     }
 
     [Test]
     public void ACharteredCompany_KeepsItsPeopleFedAndWatered()
     {
-        var sponsor = FactionNamed("Americas Compact").GetDataBlob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
+        var sponsor = FactionNamed("Americas Compact").Blob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
         var company = FactionSpawner.TrySpawn(_game, (StarSystem)sponsor.Manager!, "iron", sponsor, _game.TimePulse.GameGlobalDateTime);
         Assert.That(company, Is.Not.Null);
         Supplied(company!, 0);
@@ -408,10 +408,10 @@ public class IndustryPolishTests
     /// <summary>No shortage now, and at least a month of food and water in hand.</summary>
     static void Supplied(Entity colony, int day)
     {
-        string name = $"{colony.GetDataBlob<NameDB>().DefaultName} day {day}";
+        string name = $"{colony.Blob<NameDB>().DefaultName} day {day}";
         double food = ColonyNeeds.DaysOfStock(colony, ColonyNeeds.FoodId) ?? double.PositiveInfinity;
         double water = ColonyNeeds.DaysOfStock(colony, ColonyNeeds.WaterId) ?? double.PositiveInfinity;
-        TestContext.Out.WriteLine($"{name}: {ColonyNeeds.People(colony):N0} people, food {food:0} d, water {water:0} d, power {Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport):0.00}, infrastructure {InfrastructureProcessor.GetEfficiency(colony):0.00}, essential staff {Workforce.Share(colony, StaffTier.Essential):0.00}, staff {colony.GetDataBlob<ColonyWorkforceDB>().Employed:N0}, water plants {WaterSector.Capacity(colony, WaterPlantKind.Pump):N0} kg/d");
+        TestContext.Out.WriteLine($"{name}: {ColonyNeeds.People(colony):N0} people, food {food:0} d, water {water:0} d, power {Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport):0.00}, infrastructure {InfrastructureProcessor.GetEfficiency(colony):0.00}, essential staff {Workforce.Share(colony, StaffTier.Essential):0.00}, staff {colony.Blob<ColonyWorkforceDB>().Employed:N0}, water plants {WaterSector.Capacity(colony, WaterPlantKind.Pump):N0} kg/d");
         Assert.That(ColonyNeeds.ShortageDay(colony, colony.StarSysDateTime), Is.Null, name);
         Assert.That(Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport), Is.EqualTo(1).Within(1e-6), $"{name}: power");
         if (ColonyNeeds.People(colony) > 100_000)

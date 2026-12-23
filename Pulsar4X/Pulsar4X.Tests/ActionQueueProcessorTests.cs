@@ -16,8 +16,8 @@ namespace Pulsar4X.Tests
     /// </summary>
     public class ActionQueueProcessorTests
     {
-        private Game _game;
-        private StarSystem _starSys;
+        private Game _game = null!;
+        private StarSystem _starSys = null!;
 
         [SetUp]
         public void SetUp()
@@ -198,16 +198,19 @@ namespace Pulsar4X.Tests
             internal override void Execute(DateTime atDateTime)
             {
                 Executed = true;
-                IsRunning = true;
+                MarkRunning();
                 Running = true;
             }
 
-            internal override bool IsFinished()
+            protected override void CheckProgress()
             {
                 if (!FailOnFinish)
-                    return Finished;
+                {
+                    if (Finished)
+                        Succeed();
+                    return;
+                }
                 Fail("not enough ΔV");
-                return true;
             }
 
             public override EntityAction Clone() => throw new NotImplementedException();

@@ -214,18 +214,18 @@ namespace Pulsar4X.Galaxy
             }
 
             // The root star must be the most massive. Find it.
-            stars = stars.OrderByDescending(x => x.GetDataBlob<MassVolumeDB>().MassDry).ToList();
+            stars = stars.OrderByDescending(x => (x.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).ToList();
 
             // Generate orbits.
             Entity anchorStar = stars[0];
-            MassVolumeDB anchorMVDB = anchorStar.GetDataBlob<MassVolumeDB>();
+            if (!anchorStar.TryGetDataBlob<MassVolumeDB>(out var anchorMVDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             Entity previousStar = stars[0];
 
             int starIndex = 0;
             foreach (Entity currentStar in stars)
             {
-                StarInfoDB currentStarInfo = currentStar.GetDataBlob<StarInfoDB>();
-                var currentStarNameDB = currentStar.GetDataBlob<NameDB>();
+                if (!currentStar.TryGetDataBlob<StarInfoDB>(out var currentStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
+                if (!currentStar.TryGetDataBlob<NameDB>(out var currentStarNameDB)) throw new KeyNotFoundException(nameof(NameDB));
                 currentStarNameDB.SetDefaultName(system.NameDB.DefaultName + " " + (char)('A' + starIndex) + " " + StarTypes.Designation(currentStarInfo));
                 starIndex++;
 
@@ -235,8 +235,8 @@ namespace Pulsar4X.Galaxy
                     continue;
                 }
 
-                OrbitDB previousOrbit = previousStar.GetDataBlob<OrbitDB>();
-                StarInfoDB previousStarInfo = previousStar.GetDataBlob<StarInfoDB>();
+                if (!previousStar.TryGetDataBlob<OrbitDB>(out var previousOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+                if (!previousStar.TryGetDataBlob<StarInfoDB>(out var previousStarInfo)) throw new KeyNotFoundException(nameof(StarInfoDB));
 
                 double minDistance = Distance.AuToMt(_galaxyGen.Settings.RangesFor(previousStarInfo.SpectralType, previousStarInfo.LuminosityClass).OrbitalDistance_AU.Max)
                                      + Distance.AuToMt(_galaxyGen.Settings.RangesFor(currentStarInfo.SpectralType, currentStarInfo.LuminosityClass).OrbitalDistance_AU.Max)
@@ -246,12 +246,14 @@ namespace Pulsar4X.Galaxy
                 double eccentricity = Math.Pow(system.RNGNextDouble() * 0.8, 3);
 
                 // The cube can bring the two stars close: keep them clear of each other at their nearest.
-                double nearest = ClearOfStar * (anchorMVDB.RadiusInM + currentStar.GetDataBlob<MassVolumeDB>().RadiusInM);
+                if (!currentStar.TryGetDataBlob<MassVolumeDB>(out var currentStarMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                double nearest = ClearOfStar * (anchorMVDB.RadiusInM + currentStarMassVolumeDB.RadiusInM);
                 sma = Math.Max(sma, nearest / (1 - eccentricity));
 
-                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStar.GetDataBlob<MassVolumeDB>().MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
+                OrbitDB currentOrbit = OrbitDB.FromAsteroidFormat(anchorStar, anchorMVDB.MassDry, currentStarMassVolumeDB.MassDry, Distance.MToAU(sma), eccentricity, _galaxyGen.Settings.MaxBodyInclination * system.RNGNextDouble(), system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, system.RNGNextDouble() * 360, currentDateTime);
                 currentStar.SetDataBlob(currentOrbit);
-                currentStar.GetDataBlob<PositionDB>().SetParent(currentOrbit.Parent);
+                if (!currentStar.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                positionDB.SetParent(currentOrbit.Parent);
                 previousStar = currentStar;
             }
 
@@ -382,21 +384,22 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         private void FeedBlackHole(StarSystem system, Entity star, Entity anchorStar, List<Entity> stars)
         {
-            var info = star.GetDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<StarInfoDB>(out var info)) throw new KeyNotFoundException(nameof(StarInfoDB));
             if (info.SpectralType != SpectralType.BH)
                 return;
 
             // The companions all orbit the anchor, so only a pair with the anchor in it has a nearest approach of its own.
             bool fed = stars.Any(other => other != star && (star == anchorStar || other == anchorStar)
-                && !StarTypes.IsNeutronStarOrBlackHole(other.GetDataBlob<StarInfoDB>().SpectralType)
-                && (star == anchorStar ? other : star).GetDataBlob<OrbitDB>().Periapsis < Distance.AuToMt(FeedingDistance_AU));
+                && !StarTypes.IsNeutronStarOrBlackHole((other.TryGetDataBlob<StarInfoDB>(out var otherInfo) ? otherInfo : throw new KeyNotFoundException(nameof(StarInfoDB))).SpectralType)
+                && ((star == anchorStar ? other : star).TryGetDataBlob<OrbitDB>(out var orbit) ? orbit : throw new KeyNotFoundException(nameof(OrbitDB))).Periapsis < Distance.AuToMt(FeedingDistance_AU));
             if (fed)
                 SetAccretionDisk(info, LogLerp(100, 1e4, system.RNGNextDouble()));
             else if (system.RNGNextDouble() < _galaxyGen.Settings.BlackHoleAccretionChance)
                 SetAccretionDisk(info, LogLerp(1, 100, system.RNGNextDouble()));
             else
                 return;
-            star.SetDataBlob(SensorTools.SetStarEmmisionSig(info, star.GetDataBlob<MassVolumeDB>()));
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            star.SetDataBlob(SensorTools.SetStarEmmisionSig(info, starMassVolumeDB));
         }
 
         /// <summary>From <paramref name="min"/> to <paramref name="max"/> with every factor of ten as likely.</summary>

@@ -49,9 +49,9 @@ public class GoodInspectorTests
     [TearDown]
     public void Dispose() => _server.Dispose();
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.Blob<FactionInfoDB>();
 
-    IndustryAbilityDB Industry => _earth.GetDataBlob<IndustryAbilityDB>();
+    IndustryAbilityDB Industry => _earth.Blob<IndustryAbilityDB>();
 
     GoodInfoView Page(string goodId, bool atEarth = true)
         => _server.GetGoodInfo(_session, goodId, atEarth ? _earth.Id : null)!;
@@ -63,7 +63,7 @@ public class GoodInspectorTests
         var page = Page("methalox");
         Assert.That(page.Name, Is.EqualTo(recipe.Name));
         Assert.That(page.PlaceId, Is.EqualTo(_earth.Id));
-        Assert.That(page.Stock, Is.EqualTo(_earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(recipe, false)));
+        Assert.That(page.Stock, Is.EqualTo(_earth.Blob<CargoStorageDB>().GetUnitsStored(recipe, false)));
 
         var source = page.Sources.Single(s => s.Kind == GoodSourceKind.Recipe);
         Assert.That(source.PerBatch, Is.EqualTo(recipe.OutputAmount));
@@ -203,8 +203,8 @@ public class GoodInspectorTests
             .First(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<CargoStorageDB>());
         var lithium = Info.Data.CargoGoods.GetMineral("lithium");
         FactionStanceRules.SetGrant(Info, seller.FactionOwnerID, FactionGrants.Trade, true);
-        FactionStanceRules.SetGrant(_game.Factions[seller.FactionOwnerID].GetDataBlob<FactionInfoDB>(), _player.Id, FactionGrants.Trade, true);
-        seller.GetDataBlob<CargoStorageDB>().AddCargoByUnit(lithium, 5_000);
+        FactionStanceRules.SetGrant(_game.Factions[seller.FactionOwnerID].Blob<FactionInfoDB>(), _player.Id, FactionGrants.Trade, true);
+        seller.Blob<CargoStorageDB>().AddCargoByUnit(lithium, 5_000);
         MarketBook.SetListing(seller, new MarketListing { CargoId = "lithium", SellQuantity = 1_000, Ask = 0.01m });
 
         var best = Page("lithium").Sources.Single(s => s.Best);

@@ -13,14 +13,11 @@ public static class DictEditWidget
 {
     private static string? _editingID;
     private static int _editInt;
-    private static string _editStr;
-    private static long _editLong;
+    private static string _editStr = null!;
     private static double _editDouble;
-    private static uint _buffSize = 128;
     private static byte[] _strInputBuffer = new byte[128];
     private static int _techIndex = 0;
     private static int _addKey = -1;
-    private static int _addVal = -1;
     public static bool Display(string label, ref Dictionary<int, List<string>> dict, string[] techs)
     {
         ImGui.BeginChild("##dic" + label);
@@ -245,7 +242,7 @@ public static class DictEditWidget
         _addKey = -1;
         foreach (var kvp in dict)
         {
-            _editStr = Enum.GetName(kvp.Key);
+            _editStr = Enum.GetName(kvp.Key) ?? kvp.Key.ToString();
             _editDouble = kvp.Value;
 
             ImGui.Text(_editStr);

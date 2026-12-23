@@ -20,8 +20,8 @@ namespace Pulsar4X.Engine
     // TimeQueueItem comparer. Uses DateTime.Compare.
     public class TimeQueueItemComparer<T> : IComparer<TimeQueueItem<T>>
     {
-        public int Compare(TimeQueueItem<T> x, TimeQueueItem<T> y) =>
-            DateTime.Compare(x.Time, y.Time);
+        public int Compare(TimeQueueItem<T>? x, TimeQueueItem<T>? y) =>
+            DateTime.Compare(x!.Time, y!.Time);
     }
 
     public class TimeQueue<T> : IEnumerable<TimeQueueItem<T>>

@@ -197,7 +197,7 @@ namespace Pulsar4X.People
             if (candidate == null)
                 return "That candidate is no longer available.";
 
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             int speciesId = candidate.SpeciesId;
             if (!info.Population.TryGetValue(speciesId, out var count) || count < 1)
             {
@@ -230,7 +230,8 @@ namespace Pulsar4X.People
             else
             {
                 scientist = CommanderFactory.CreateScientist(faction, colony, candidate.Name, candidate.Age, candidate.LabCategory, candidate.MaxLabs, Portraits.SeedOf(candidate));
-                colony.GetDataBlob<TeamsHousedDB>().AddTeam(scientist);
+                if (!colony.TryGetDataBlob<TeamsHousedDB>(out var teamsHousedDB)) throw new KeyNotFoundException(nameof(TeamsHousedDB));
+                teamsHousedDB.AddTeam(scientist);
                 SeatLabTechnician(faction, colony, candidate, speciesId);
             }
             return null;
@@ -261,7 +262,7 @@ namespace Pulsar4X.People
 
             foreach (var lab in colony.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>())
             {
-                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (lab.FactionOwnerID != faction.Id || researcher.LocationId != colony.Id || researcher.ScientistId >= 0)
                     continue;
                 colony.Manager.Game.OrderHandler.HandleOrder(AssignScientistOrder.Create(lab, person.Id));
@@ -287,7 +288,7 @@ namespace Pulsar4X.People
             {
                 if (lab.FactionOwnerID != colony.FactionOwnerID)
                     continue;
-                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (researcher.LocationId == colony.Id && researcher.ScientistId < 0)
                     return true;
             }
@@ -319,7 +320,7 @@ namespace Pulsar4X.People
                         return;
                     if (Hire(faction, colony, pool.Candidates[0].Id, HireRole.Administrator, out var admin, out _) != null || admin == null)
                         return;
-                    var db = admin.GetDataBlob<CommanderDB>();
+                    if (!admin.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
                     seat.CommanderID = admin.Id;
                     seat.Commander = db;
                     db.AssignedTo = colony.Id;

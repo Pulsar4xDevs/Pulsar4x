@@ -24,7 +24,7 @@ namespace Pulsar4X.Factions.Ai
         internal const double PreferredFactor = 0.66;
 
         public double Urgency(FactionAiContext ctx)
-            => ctx.Situation.Labs.Any(l => Short(ctx, l.GetDataBlob<ResearcherDB>())) ? 1 : 0;
+            => ctx.Situation.Labs.Any(l => Short(ctx, l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB)))) ? 1 : 0;
 
         public double Readiness(FactionAiContext ctx)
         {
@@ -33,7 +33,7 @@ namespace Pulsar4X.Factions.Ai
             double best = FactionAiSettings.NothingYet;
             foreach (var lab in ctx.Situation.Labs)
             {
-                var r = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (!Short(ctx, r))
                     continue;
                 // An idle lab costs money once it runs. Plan works out how much; this is near enough to order the goals by.
@@ -55,13 +55,13 @@ namespace Pulsar4X.Factions.Ai
             }
             var s = ctx.Situation;
             decimal net = s.IncomePerMonth - s.OtherSpendPerMonth - s.LabCostPerMonth;
-            var queuedNow = new HashSet<string>(s.Labs.SelectMany(l => l.GetDataBlob<ResearcherDB>().TechQueue), StringComparer.Ordinal);
+            var queuedNow = new HashSet<string>(s.Labs.SelectMany(l => (l.TryGetDataBlob<ResearcherDB>(out var lResearcherDB) ? lResearcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue), StringComparer.Ordinal);
 
             foreach (var lab in s.Labs)
             {
                 if (ctx.CommandsLeft <= 0)
                     return;
-                var r = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (r.ScientistId < 0)
                     Staff(ctx, lab, r);
 
@@ -139,7 +139,7 @@ namespace Pulsar4X.Factions.Ai
             var free = ctx.Game.Systems
                 .SelectMany(sys => sys.GetAllEntitiesWithDataBlob<CommanderDB>())
                 .Where(c => c.FactionOwnerID == ctx.Faction.Id)
-                .Select(c => (Entity: c, Db: c.GetDataBlob<CommanderDB>()))
+                .Select(c => (Entity: c, Db: c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))))
                 .Where(c => c.Db.Type == CommanderTypes.Scientist && c.Db.AssignedTo < 0)
                 .OrderBy(c => c.Entity.Id)
                 .Select(c => c.Entity)

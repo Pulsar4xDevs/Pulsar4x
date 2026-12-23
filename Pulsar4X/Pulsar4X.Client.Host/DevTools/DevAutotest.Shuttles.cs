@@ -35,25 +35,27 @@ namespace Pulsar4X.Client
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var colony = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First(c => c.FactionOwnerID == faction.Id);
-            var planet = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var planet = colonyInfoDB.PlanetEntity;
             var design = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Freighter")
                 ?? info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()));
             design.GetOrCreateLayout(game.StartingGameData);
             var a = ShipFactory.CreateShip(design, faction, planet, "Shuttle A");
-            var aAt = a.GetDataBlob<PositionDB>().RelativePosition;
+            if (!a.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var aAt = positionDB.RelativePosition;
             var b = ShipFactory.CreateShip(design, faction, aAt + new Orbital.Vector3(40_000, 25_000, 0), planet, "Shuttle B");
             var c = ShipFactory.CreateShip(design, faction, aAt + new Orbital.Vector3(40_000, 25_400, 0), planet, "Shuttle C");
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
 
             // ---- B loads goods from the colony first (the colony has one transfer slot), then gives them to C ----
-            var store = colony.GetDataBlob<CargoStorageDB>();
-            var aStore = a.GetDataBlob<CargoStorageDB>();
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!a.TryGetDataBlob<CargoStorageDB>(out var aStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             var goods = store.TypeStores.Values.SelectMany(t => t.CurrentStoreInUnits.Where(kv => kv.Value > 0).Select(kv => (Item: t.GetCargoables()[kv.Key], Units: kv.Value)))
                 .Where(g => g.Item is not SpeciesCargo && g.Item.MassPerUnit > 0 && CargoMath.GetFreeUnitSpace(aStore, g.Item) > 0)
                 .OrderByDescending(g => Math.Min(g.Units, CargoMath.GetFreeUnitSpace(aStore, g.Item)) * g.Item.MassPerUnit).FirstOrDefault();
@@ -65,10 +67,11 @@ namespace Pulsar4X.Client
             long bUnits = (long)(20_000 / goods.Item.MassPerUnit);
             CargoTransferOrder.CreateCommands(faction.Id, b, colony, new List<(ICargoable, long)> { (goods.Item, bUnits) });
             var t0 = game.TimePulse.GameGlobalDateTime;
-            for (int i = 0; i < 120 && b.GetDataBlob<CargoStorageDB>().GetUnitsStored(goods.Item, false) < bUnits; i++)
+            for (int i = 0; i < 120 && (b.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(goods.Item, false) < bUnits; i++)
                 StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(2));
-            Log(FormattableString.Invariant($"B loaded {b.GetDataBlob<CargoStorageDB>().GetUnitsStored(goods.Item, false)} x {goods.Item.Name} in {(game.TimePulse.GameGlobalDateTime - t0).TotalMinutes:0} min"));
+            if (!b.TryGetDataBlob<CargoStorageDB>(out var bCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Log(FormattableString.Invariant($"B loaded {bCargoStorageDB.GetUnitsStored(goods.Item, false)} x {goods.Item.Name} in {(game.TimePulse.GameGlobalDateTime - t0).TotalMinutes:0} min"));
 
             long units = Math.Min(Math.Min(goods.Units - bUnits, CargoMath.GetFreeUnitSpace(aStore, goods.Item)), (long)(200_000 / goods.Item.MassPerUnit));
             CargoTransferOrder.CreateCommands(faction.Id, a, colony, new List<(ICargoable, long)> { (goods.Item, Math.Max(1, units)) });
@@ -87,7 +90,7 @@ namespace Pulsar4X.Client
                     if (at > game.TimePulse.GameGlobalDateTime)
                         StepTo(game, at);
                     yield return 20;
-                    Log(FormattableString.Invariant($"{NameOf(ship)} at {share:0%} (+{(game.TimePulse.GameGlobalDateTime - start).TotalMinutes:0} min): transfer running {ship.HasDataBlob<CargoTransferDB>()}, held {ship.GetDataBlob<CargoStorageDB>().TotalStoredMass:0} kg"));
+                    Log(FormattableString.Invariant($"{NameOf(ship)} at {share:0%} (+{(game.TimePulse.GameGlobalDateTime - start).TotalMinutes:0} min): transfer running {ship.HasDataBlob<CargoTransferDB>()}, held {(ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TotalStoredMass:0} kg"));
                     foreach (var zoom in share == 0.15 ? new[] { 7e11f, 1.4e12f } : new[] { 7e11f })
                     {
                         _state.Camera.PinToEntity(ship.Id, activation.SystemId, _state);

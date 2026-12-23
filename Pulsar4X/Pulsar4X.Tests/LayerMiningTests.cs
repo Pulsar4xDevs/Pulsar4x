@@ -67,15 +67,16 @@ public class LayerMiningTests
         var (game, colony, info, body) = EarthClearedOfMines();
         int ironId = Id(info, "iron");
         colony.AddComponent(Mine("crust", new Dictionary<string, long> { ["iron"] = 22500 }, "test-crust-iron"));
-        var mining = colony.GetDataBlob<MiningDB>();
+        if (!colony.TryGetDataBlob<MiningDB>(out var mining)) throw new KeyNotFoundException(nameof(MiningDB));
         Assert.That(mining.BaseMiningRate.Keys, Is.EquivalentTo(new[] { ironId }));
         Assert.That(mining.MantleBaseMiningRate, Is.Empty);
         Assert.That(mining.SeabedBaseMiningRate, Is.Empty);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>()
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB
             .TryGetComponentsByAttribute<MineResourcesAtbDB>(out var crustMines), Is.True);
         Assert.That(crustMines.Single().Design.GetAttribute<MineResourcesAtbDB>().Layer, Is.EqualTo("crust"));
 
-        var deposits = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var deposits)) throw new KeyNotFoundException(nameof(MineralsDB));
         long before = deposits.Minerals[ironId].Amount.Actual;
         Assert.That(before, Is.GreaterThan(0));
         long? mantleBefore = deposits.MantleMinerals.TryGetValue(ironId, out var mantle)
@@ -93,7 +94,7 @@ public class LayerMiningTests
     {
         var (game, colony, info, body) = EarthClearedOfMines();
         int ironId = Id(info, "iron");
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         PutDeposit(minerals.Minerals, ironId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.MantleMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.SeabedMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
@@ -102,9 +103,12 @@ public class LayerMiningTests
         long seabedBefore = minerals.SeabedMinerals[ironId].Amount.Actual;
 
         colony.AddComponent(Mine("mantle", new Dictionary<string, long> { ["iron"] = 10_000 }, "test-mantle-iron"));
-        Assert.That(colony.GetDataBlob<MiningDB>().BaseMiningRate, Is.Empty, "crust view");
-        Assert.That(colony.GetDataBlob<MiningDB>().MantleBaseMiningRate[ironId], Is.EqualTo(10_000));
-        Assert.That(colony.GetDataBlob<MiningDB>().MantleActualMiningRate[ironId], Is.EqualTo(5_000), "10,000 at access 0.5");
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.BaseMiningRate, Is.Empty, "crust view");
+        if (!colony.TryGetDataBlob<MiningDB>(out var colonyMiningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(colonyMiningDB.MantleBaseMiningRate[ironId], Is.EqualTo(10_000));
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB2)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB2.MantleActualMiningRate[ironId], Is.EqualTo(5_000), "10,000 at access 0.5");
 
         Tick(game, colony);
         Assert.That(minerals.MantleMinerals[ironId].Amount.Actual, Is.LessThan(mantleBefore));
@@ -127,13 +131,14 @@ public class LayerMiningTests
     {
         var (game, colony, info, body) = EarthClearedOfMines();
         int ironId = Id(info, "iron");
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         PutDeposit(minerals.MantleMinerals, ironId, 10_000_000, 0.5, AccessLevel.None);
         long before = minerals.MantleMinerals[ironId].Amount.Actual;
 
         colony.AddComponent(Mine("mantle", new Dictionary<string, long> { ["iron"] = 10_000 }, "test-unknown-mantle"));
-        Assert.That(colony.GetDataBlob<MiningDB>().MantleActualMiningRate.ContainsKey(ironId)
-                    && colony.GetDataBlob<MiningDB>().MantleActualMiningRate[ironId] != 0,
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.MantleActualMiningRate.ContainsKey(ironId)
+                    && (colony.TryGetDataBlob<MiningDB>(out var miningDB2) ? miningDB2 : throw new KeyNotFoundException(nameof(MiningDB))).MantleActualMiningRate[ironId] != 0,
             Is.False, "unknown layer yields 0");
 
         Tick(game, colony);
@@ -141,7 +146,8 @@ public class LayerMiningTests
 
         minerals.GrantLayerAccess(DepositLayer.Mantle, info.FactionMask);
         MiningHelper.RefreshBodyMiningRates(body);
-        Assert.That(colony.GetDataBlob<MiningDB>().MantleActualMiningRate[ironId], Is.EqualTo(5_000));
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB3)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB3.MantleActualMiningRate[ironId], Is.EqualTo(5_000));
         Tick(game, colony);
         Assert.That(minerals.MantleMinerals[ironId].Amount.Actual, Is.LessThan(before));
     }
@@ -153,7 +159,7 @@ public class LayerMiningTests
         int nickelId = Id(info, "nickel");
         int copperId = Id(info, "copper");
         int cobaltId = Id(info, "cobalt");
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         PutDeposit(minerals.Minerals, copperId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.MantleMinerals, nickelId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.MantleMinerals, copperId, 10_000_000, 0.5, info.FactionMask);
@@ -189,8 +195,8 @@ public class LayerMiningTests
         int ironId = Id(info, "iron");
         int regolithId = Id(info, "regolith");
         var regolith = info.Data.CargoGoods.GetAny("regolith")!;
-        var storage = colony.GetDataBlob<CargoStorageDB>();
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var rates = MineRates.Dict(info.Data, "iron", 10_000).ToDictionary(kv => kv.Key, kv => (long)kv.Value);
         Assert.That(rates["regolith"], Is.EqualTo(2_500), "iron brings up regolith at 25%");
 
@@ -228,9 +234,9 @@ public class LayerMiningTests
         var iron = info.Data.CargoGoods.GetAny("iron")!;
         var regolith = info.Data.CargoGoods.GetAny("regolith")!;
         var filler = info.Data.CargoGoods.GetAny("tungsten")!;
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var store = storage.TypeStores[iron.CargoTypeID];
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         PutDeposit(minerals.Minerals, ironId, 1_000_000_000, 1, info.FactionMask);
         PutDeposit(minerals.Minerals, regolithId, 1_000_000_000, 1, info.FactionMask);
         colony.AddComponent(Mine("crust", new Dictionary<string, long> { ["iron"] = 10_000, ["regolith"] = 2_500 }, "test-iron-with-regolith"));
@@ -275,7 +281,7 @@ public class LayerMiningTests
     {
         var (game, colony, info, body) = EarthClearedOfMines();
         int ironId = Id(info, "iron");
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         PutDeposit(minerals.Minerals, ironId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.MantleMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.SeabedMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
@@ -284,30 +290,35 @@ public class LayerMiningTests
         colony.AddComponent(Mine("mantle", new Dictionary<string, long> { ["iron"] = 10_000 }, "test-tech-mantle"));
         colony.AddComponent(Mine("seabed", new Dictionary<string, long> { ["iron"] = 10_000 }, "test-tech-seabed"));
 
-        var mining = colony.GetDataBlob<MiningDB>();
+        if (!colony.TryGetDataBlob<MiningDB>(out var mining)) throw new KeyNotFoundException(nameof(MiningDB));
         Assert.That(mining.ActualMiningRate[ironId], Is.EqualTo(5_000));
         Assert.That(mining.MantleActualMiningRate[ironId], Is.EqualTo(5_000));
         Assert.That(mining.SeabedActualMiningRate[ironId], Is.EqualTo(5_000));
 
         SetMiningTech(info.Data, MiningHelper.MantleMiningTechId, 4); // +0.20 → 0.70, 7000
         MiningHelper.RefreshFactionMiningRates(game, colony.FactionOwnerID);
-        mining = colony.GetDataBlob<MiningDB>();
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        mining = miningDB;
         Assert.That(mining.ActualMiningRate[ironId], Is.EqualTo(5_000), "crust tech was not raised");
         Assert.That(mining.MantleActualMiningRate[ironId], Is.EqualTo(7_000));
         Assert.That(mining.SeabedActualMiningRate[ironId], Is.EqualTo(5_000), "seabed tech was not raised");
 
         SetMiningTech(info.Data, MiningHelper.SeabedMiningTechId, 2); // +0.10 → 0.60, 6000
         MiningHelper.RefreshFactionMiningRates(game, colony.FactionOwnerID);
-        mining = colony.GetDataBlob<MiningDB>();
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB2)) throw new KeyNotFoundException(nameof(MiningDB));
+        mining = miningDB2;
         Assert.That(mining.ActualMiningRate[ironId], Is.EqualTo(5_000));
         Assert.That(mining.MantleActualMiningRate[ironId], Is.EqualTo(7_000));
         Assert.That(mining.SeabedActualMiningRate[ironId], Is.EqualTo(6_000));
 
         SetMiningTech(info.Data, MiningHelper.CrustMiningTechId, 4);
         MiningHelper.RefreshFactionMiningRates(game, colony.FactionOwnerID);
-        Assert.That(colony.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(7_000));
-        Assert.That(colony.GetDataBlob<MiningDB>().MantleActualMiningRate[ironId], Is.EqualTo(7_000));
-        Assert.That(colony.GetDataBlob<MiningDB>().SeabedActualMiningRate[ironId], Is.EqualTo(6_000));
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB3)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB3.ActualMiningRate[ironId], Is.EqualTo(7_000));
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB4)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB4.MantleActualMiningRate[ironId], Is.EqualTo(7_000));
+        if (!colony.TryGetDataBlob<MiningDB>(out var miningDB5)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB5.SeabedActualMiningRate[ironId], Is.EqualTo(6_000));
     }
 
     [Test]
@@ -325,7 +336,7 @@ public class LayerMiningTests
         Assert.That(MiningHelper.HasOcean(body), Is.True);
         Assert.That(MiningHelper.HasMantle(body), Is.True);
         int ironId = Id(info, "iron");
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         // Known layers, predictable accessibility so the tick is visible.
         PutDeposit(minerals.MantleMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
         PutDeposit(minerals.SeabedMinerals, ironId, 10_000_000, 0.5, info.FactionMask);
@@ -338,7 +349,7 @@ public class LayerMiningTests
         EnsureUnlocked(info.Data, "mantle-mine");
         EnsureUnlocked(info.Data, "seabed-mine");
 
-        var techs = colony.GetFactionOwner.GetDataBlob<FactionTechDB>();
+        if (!colony.GetFactionOwner.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         ComponentDesigner.StartResearched = true;
         ComponentDesign mantleDesign, seabedDesign;
         try
@@ -404,16 +415,19 @@ public class LayerMiningTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
         RemoveMines(earth);
-        return (game, earth, player.GetDataBlob<FactionInfoDB>(), earth.GetDataBlob<ColonyInfoDB>().PlanetEntity);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        return (game, earth, playerFactionInfoDB, colonyInfoDB.PlanetEntity);
     }
 
     static void RemoveMines(Entity colony)
     {
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instances.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mines))
         {
             foreach (var mine in mines.ToList())

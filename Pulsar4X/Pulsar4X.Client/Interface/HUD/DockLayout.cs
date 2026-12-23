@@ -30,7 +30,8 @@ namespace Pulsar4X.Client
             "Ship Design", "Component Designer", "Missile Designer", "Colony Layout",
         };
 
-        const float Gap = 4f;
+        /// <summary>Space between the docked windows, the function bar, the status strip and the screen's edge.</summary>
+        internal const float Gap = 4f;
 
         /// <summary>Gap between the status strip and the detail pane.</summary>
         internal const float DetailTopOffset = 4f;
@@ -138,6 +139,11 @@ namespace Pulsar4X.Client
             return docked;
         }
 
+        /// <summary>A window that sits in the function panel and can go wide or back (not one that is always wide).</summary>
+        internal static bool IsPanel(string title)
+            => Array.IndexOf(_panelTitles, title) >= 0
+               && !(title == DesignPanel.Title && DesignPanel.GetInstance().DesignerShown);
+
         static int _wideOnlyFrame = -10;
 
         /// <summary>A designer was drawn this frame or the last, over the map and the detail pane's place.</summary>
@@ -149,8 +155,8 @@ namespace Pulsar4X.Client
             get
             {
                 var ui = UniquePulsarGuiWindow._uiState;
-                return (ui.TryGetUniqueWindow<NavWindow>(out var nav) && nav.GetActive())
-                    || (ui.TryGetUniqueWindow<ChangeCurrentOrbitWindow>(out var orbit) && orbit.GetActive());
+                return (ui.WindowManager.TryGetUniqueWindow<NavWindow>(out var nav) && nav.GetActive())
+                    || (ui.WindowManager.TryGetUniqueWindow<ChangeCurrentOrbitWindow>(out var orbit) && orbit.GetActive());
             }
         }
 

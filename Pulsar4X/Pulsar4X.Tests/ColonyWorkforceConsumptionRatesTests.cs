@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -32,7 +33,7 @@ public class ColonyWorkforceConsumptionRatesTests
     static ColonyNeedsView View(Game game, Entity player, string name)
     {
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == player.Id && c.GetDataBlob<NameDB>().DefaultName == name);
+            .Single(c => c.FactionOwnerID == player.Id && (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
         var view = new GameProjector(game).ProjectEntity(colony, player.Id).GetView<ColonyNeedsView>();
         Assert.That(view, Is.Not.Null);
         return view!;

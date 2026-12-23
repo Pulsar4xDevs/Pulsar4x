@@ -48,9 +48,9 @@ public class IndustryFollowUpsTests
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity PlayerOn(string body) => Colonies().First(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == body);
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<Pulsar4X.Names.NameDB>().DefaultName == body);
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
 
     // ---- repeat-job efficiency (plan v2 item 7) ----
@@ -84,7 +84,7 @@ public class IndustryFollowUpsTests
         _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         var refining = CoreRoles.Id(earth, CoreIdKind.IndustryType, CoreIds.Refining);
         var (lineId, line) = industry.ProductionLines.First(kv => kv.Value.IndustryTypeRates.ContainsKey(refining) && string.IsNullOrEmpty(kv.Value.Sector));
         foreach (var other in industry.ProductionLines.Values)
@@ -140,7 +140,7 @@ public class IndustryFollowUpsTests
         var mars = PlayerOn("Mars");
         NoSourceAnywhere("tungsten");
         var tungsten = Good(earth, "tungsten");
-        mars.GetDataBlob<CargoStorageDB>().AddCargoByUnit(tungsten, 1_200);
+        mars.Blob<CargoStorageDB>().AddCargoByUnit(tungsten, 1_200);
 
         var game = earth.Manager!.Game;
         var markets = Colonies().Where(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<Pulsar4X.Logistics.LogiBaseDB>()
@@ -148,7 +148,7 @@ public class IndustryFollowUpsTests
         Assert.That(markets, Has.Count.EqualTo(2), "two markets the player may trade with");
         foreach (var (market, ask) in new[] { (markets[0], 4.00m), (markets[1], 2.50m) })
         {
-            market.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Good(market, "tungsten"), 4_000);
+            market.Blob<CargoStorageDB>().AddCargoByUnit(Good(market, "tungsten"), 4_000);
             Assert.That(Pulsar4X.Logistics.MarketBook.SetListing(market, new Pulsar4X.Logistics.MarketListing
                 { CargoId = "tungsten", SellQuantity = 4_000, Ask = ask }), Is.True);
         }
@@ -167,7 +167,7 @@ public class IndustryFollowUpsTests
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         NoSourceAnywhere("titanium");
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         var refining = CoreRoles.Id(earth, CoreIdKind.IndustryType, CoreIds.Refining);
         var lineId = industry.ProductionLines.First(kv => kv.Value.IndustryTypeRates.ContainsKey(refining) && string.IsNullOrEmpty(kv.Value.Sector)).Key;
         var job = new IndustryJob(info, "light-structure");
@@ -219,7 +219,7 @@ public class IndustryFollowUpsTests
         var bloc = EarthBloc();
         var scrap = Good(bloc, ScrapRecycling.ScrapId);
         var rich = new Dictionary<string, double> { ["titanium"] = 0.7, ["copper"] = 0.3 };
-        var blocStore = bloc.GetDataBlob<CargoStorageDB>();
+        var blocStore = bloc.Blob<CargoStorageDB>();
         blocStore.RemoveCargoByUnit(scrap, blocStore.GetUnitsStored(scrap, false));
         Blends.Add(blocStore, scrap, 1_000, rich);
         Assert.That(Pulsar4X.Logistics.MarketBook.SetListing(bloc, new Pulsar4X.Logistics.MarketListing
@@ -244,7 +244,7 @@ public class IndustryFollowUpsTests
         var bloc = EarthBloc();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         var poor = new Dictionary<string, double> { ["iron"] = 1.0 };
-        var store = earth.GetDataBlob<CargoStorageDB>();
+        var store = earth.Blob<CargoStorageDB>();
         store.RemoveCargoByUnit(scrap, store.GetUnitsStored(scrap, false));
         Blends.Add(store, scrap, 1_000, poor);
         Assert.That(Pulsar4X.Logistics.MarketBook.SetListing(bloc, new Pulsar4X.Logistics.MarketListing
@@ -268,7 +268,7 @@ public class IndustryFollowUpsTests
         var earth = PlayerOn("Earth");
         var info = Info(earth);
         var scrap = Good(earth, ScrapRecycling.ScrapId);
-        var store = earth.GetDataBlob<CargoStorageDB>();
+        var store = earth.Blob<CargoStorageDB>();
         store.RemoveCargoByUnit(scrap, store.GetUnitsStored(scrap, false));
         Blends.Add(store, scrap, 1_000, new Dictionary<string, double> { ["copper"] = 1.0 });
         decimal copperPile = ScrapRecycling.SeedAsk(earth, info, ScrapRecycling.ScrapId);
@@ -354,13 +354,13 @@ public class IndustryFollowUpsTests
     public void TheStartingColonies_HoldPartsToBuildWith_AndEarthCanMakeEveryPart()
     {
         var earth = PlayerOn("Earth");
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         foreach (var part in Parts)
             Assert.That(storage.GetUnitsStored(Good(earth, part), false), Is.GreaterThan(0), part);
 
         // Earth has a refinery and a factory line for every part, and every raw input in stock.
         var info = Info(earth);
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         foreach (var part in Parts)
         {
             var design = info.IndustryDesigns[part];
@@ -373,7 +373,7 @@ public class IndustryFollowUpsTests
         // Every NPC colony with a construction site starts with parts too.
         foreach (var colony in Colonies().Where(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<LocalConstructionDB>()))
         {
-            var store = colony.GetDataBlob<CargoStorageDB>();
+            var store = colony.Blob<CargoStorageDB>();
             Assert.That(store.GetUnitsStored(Good(colony, "structural-steel"), false) + store.GetUnitsStored(Good(colony, "light-structure"), false),
                 Is.GreaterThan(0), colony.GetName(colony.FactionOwnerID));
         }

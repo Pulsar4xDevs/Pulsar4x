@@ -135,7 +135,7 @@ namespace Pulsar4X.Factions
         internal static string? NextTech(FactionInfoDB info, IReadOnlyList<Entity> colonies)
         {
             var bodies = colonies
-                .Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity)
+                .Select(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity)
                 .Where(b => b != null && b.IsValid)
                 .ToList();
 
@@ -174,9 +174,9 @@ namespace Pulsar4X.Factions
             var labs = Labs(game, factionId);
             // Already being researched somewhere (this or another system's planner queued it): wait for it.
             // Staffing ran first this pass, so an empty chair is retried even while the tech stays queued.
-            if (labs.Any(l => l.GetDataBlob<ResearcherDB>().TechQueue.Contains(id)))
+            if (labs.Any(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.Contains(id)))
                 return;
-            var lab = labs.FirstOrDefault(l => !l.GetDataBlob<ResearcherDB>().TechQueue.TryPeek(out _));
+            var lab = labs.FirstOrDefault(l => !(l.TryGetDataBlob<ResearcherDB>(out var lResearcherDB) ? lResearcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.TryPeek(out _));
             if (lab == null)
                 return;
             game.OrderHandler.HandleOrder(AddTechToQueueOrder.Create(lab, id));
@@ -193,11 +193,12 @@ namespace Pulsar4X.Factions
                 return;
             foreach (var lab in Labs(game, factionId))
             {
-                var researcher = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (researcher.ScientistId >= 0)
                     continue;
                 SeatScientist(game, lab, factionId);
-                if (lab.GetDataBlob<ResearcherDB>().ScientistId >= 0)
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+                if (labResearcherDB.ScientistId >= 0)
                     continue;
                 if (lab.Manager == null || !lab.Manager.TryGetEntityById(researcher.LocationId, out var colony)
                     || !colony.HasDataBlob<ColonyInfoDB>()
@@ -221,13 +222,13 @@ namespace Pulsar4X.Factions
         /// <summary>Seat an unassigned scientist of the faction in an empty lab, as the player would.</summary>
         static void SeatScientist(Game game, Entity lab, int factionId)
         {
-            var researcher = lab.GetDataBlob<ResearcherDB>();
+            if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
             if (researcher.ScientistId >= 0 || lab.Manager == null)
                 return;
             var free = game.Systems
                 .SelectMany(sys => sys.GetAllEntitiesWithDataBlob<CommanderDB>())
                 .Where(c => c.FactionOwnerID == factionId)
-                .Select(c => (Entity: c, Db: c.GetDataBlob<CommanderDB>()))
+                .Select(c => (Entity: c, Db: c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))))
                 .Where(c => c.Db.Type == DataStructures.CommanderTypes.Scientist && c.Db.AssignedTo < 0)
                 .OrderBy(c => c.Entity.Id)
                 .Select(c => c.Entity)
@@ -266,7 +267,8 @@ namespace Pulsar4X.Factions
         /// </summary>
         internal static IEnumerable<ComponentDesign> StationCandidates(Game game, int factionId, FactionInfoDB info, Entity colony)
         {
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyColonyInfoDB.PlanetEntity;
             if (body == null || !body.IsValid)
                 yield break;
             // A body with no survey record yet (Earth, a scenario colony) gets one when its first station runs.
@@ -319,7 +321,8 @@ namespace Pulsar4X.Factions
         /// </summary>
         internal static IEnumerable<ComponentDesign> MineCandidates(StarSystem system, FactionInfoDB info, Entity colony)
         {
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
             if (body == null || !body.IsValid || !body.TryGetDataBlob<MineralsDB>(out var minerals))
                 yield break;
             foreach (var layer in MiningHelper.Layers.Where(l => l != DepositLayer.Crust))

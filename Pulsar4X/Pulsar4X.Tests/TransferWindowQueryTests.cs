@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -47,9 +48,12 @@ public class TransferWindowQueryTests
 
         // At the window Mars leads Earth by the Hohmann phase angle.
         double phase = Angle(mars, m.WindowAt!.Value) - Angle(earth, m.WindowAt.Value);
+        if (!mars.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!earth.TryGetDataBlob<OrbitDB>(out var earthOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!mars.TryGetDataBlob<OrbitDB>(out var marsOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
         double required = HohmannWindow.RequiredPhase(
-            mars.GetDataBlob<OrbitDB>().GravitationalParameter_m3S2,
-            earth.GetDataBlob<OrbitDB>().SemiMajorAxis, mars.GetDataBlob<OrbitDB>().SemiMajorAxis);
+            orbitDB.GravitationalParameter_m3S2,
+            earthOrbitDB.SemiMajorAxis, marsOrbitDB.SemiMajorAxis);
         Assert.That(Math.Abs(HohmannWindow.WrapPi(phase - required)) * 180 / Math.PI, Is.LessThan(3));
 
         var l = table.Targets.Single(r => r.TargetId == luna.Id);
@@ -123,7 +127,7 @@ public class TransferWindowQueryTests
         try
         {
             var faction = game.Factions.Values.First(f => f.Id != game.GameMasterFaction.Id
-                && f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Colonies.Count > 0);
+                && (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).Colonies.Count > 0);
             var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
             var earth = Body(sol, "Earth");
             var mars = Body(sol, "Mars");
@@ -172,14 +176,15 @@ public class TransferWindowQueryTests
             TimeSpan.FromSeconds(Edelbaum.TransferSeconds(lm.DeltaV!.Value, mass, thrust, ve, burn))));
         Assert.That(lm.Reason, Does.Contain("low-thrust spiral"));
 
-        var earthOrbit = earth.GetDataBlob<OrbitDB>();
-        var marsOrbit = mars.GetDataBlob<OrbitDB>();
+        if (!earth.TryGetDataBlob<OrbitDB>(out var earthOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!mars.TryGetDataBlob<OrbitDB>(out var marsOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double expected = Edelbaum.DeltaV(
             earthOrbit.GravitationalParameter_m3S2, earthOrbit.SemiMajorAxis, marsOrbit.SemiMajorAxis,
-            GeneralMath.StandardGravitationalParameter(earth.GetDataBlob<MassVolumeDB>().MassTotal),
-            OrbitMath.LowOrbitRadius(earth.GetDataBlob<MassVolumeDB>().RadiusInM),
-            GeneralMath.StandardGravitationalParameter(mars.GetDataBlob<MassVolumeDB>().MassTotal),
-            OrbitMath.LowOrbitRadius(mars.GetDataBlob<MassVolumeDB>().RadiusInM));
+            GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal),
+            OrbitMath.LowOrbitRadius((earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB) ? earthMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM),
+            GeneralMath.StandardGravitationalParameter((mars.TryGetDataBlob<MassVolumeDB>(out var marsMassVolumeDB) ? marsMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassTotal),
+            OrbitMath.LowOrbitRadius((mars.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2) ? massVolumeDB2 : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM));
         Assert.That(lm.DeltaV, Is.EqualTo(expected).Within(1));
 
         var ll = low.Targets.Single(r => r.TargetId == luna.Id);
@@ -241,11 +246,11 @@ public class TransferWindowQueryTests
         try
         {
             var faction = game.Factions.Values.First(f => f.Id != game.GameMasterFaction.Id
-                && f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Colonies.Count > 0);
+                && (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).Colonies.Count > 0);
             var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = faction.Id }).Session;
             var mars = Body(sol, "Mars");
             var venus = Body(sol, "Venus");
-            var geo = mars.GetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>();
+            if (!mars.TryGetDataBlob<Pulsar4X.GeoSurveys.GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(Pulsar4X.GeoSurveys.GeoSurveyableDB));
             geo.GeoSurveyStatus.Remove(faction.Id);
 
             var before = server.PreviewTransferWindows(session, sol.ID);
@@ -285,8 +290,9 @@ public class TransferWindowQueryTests
         var later = t0 + TimeSpan.FromDays(3);
         Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(t0), "cached");
 
-        var orbit = mars.GetDataBlob<OrbitDB>();
-        mars.SetDataBlob(OrbitDB.FromKeplerElements(orbit.Parent!, mars.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().MassDry, orbit.GetElements(), t0));
+        if (!mars.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!mars.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
+        mars.SetDataBlob(OrbitDB.FromKeplerElements(orbit.Parent!, massVolumeDB.MassDry, orbit.GetElements(), t0));
         Assert.That(TransferWindowQuery.Get(earth, later).ComputedAt, Is.EqualTo(later), "a body's new OrbitDB drops the system's tables");
     }
 
@@ -308,7 +314,8 @@ public class TransferWindowQueryTests
 
     static double Angle(Entity body, DateTime at)
     {
-        var p = OrbitMath.GetPosition(body.GetDataBlob<OrbitDB>(), at);
+        if (!body.TryGetDataBlob<OrbitDB>(out var bodyOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var p = OrbitMath.GetPosition(bodyOrbitDB, at);
         return Math.Atan2(p.Y, p.X);
     }
 }

@@ -41,11 +41,11 @@ public class BlendedGoodsTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+    Entity Named(string name) => Colonies().Single(c => c.Blob<NameDB>().DefaultName == name);
     Entity PlayerEarth() => Colonies().Single(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Earth");
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
 
     static void Empty(CargoStorageDB storage, ICargoable good)
@@ -87,8 +87,8 @@ public class BlendedGoodsTests
     {
         var earth = PlayerEarth();
         var other = Colonies().First(c => c != earth && c.FactionOwnerID == _player.Id && c.HasDataBlob<CargoStorageDB>());
-        var from = earth.GetDataBlob<CargoStorageDB>();
-        var to = other.GetDataBlob<CargoStorageDB>();
+        var from = earth.Blob<CargoStorageDB>();
+        var to = other.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Empty(from, scrap);
         Empty(to, scrap);
@@ -109,7 +109,7 @@ public class BlendedGoodsTests
     public void APlainAdd_KeepsThePilesShares_AndAnEmptyPileReadsAsTheDefault()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Empty(storage, scrap);
         Assert.That(Blends.Of(storage, scrap), Is.EquivalentTo(Blends.Default(scrap)));
@@ -128,7 +128,7 @@ public class BlendedGoodsTests
     {
         var earth = PlayerEarth();
         var info = Info(earth);
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Empty(storage, scrap);
         Blends.Add(storage, scrap, 4000, new Dictionary<string, double> { ["iron"] = 0.5, ["copper"] = 0.25, [BlendMath.Other] = 0.25 });
@@ -185,9 +185,9 @@ public class BlendedGoodsTests
         Assert.That(Blends.FoodOrigin(earth), Does.EndWith(" Harvest"));
 
         var luna = Named("Luna Concord");
-        var storage = luna.GetDataBlob<CargoStorageDB>();
+        var storage = luna.Blob<CargoStorageDB>();
         var food = Good(luna, ColonyNeeds.FoodId);
-        var needs = luna.GetDataBlob<ColonyNeedsDB>();
+        var needs = luna.Blob<ColonyNeedsDB>();
         Empty(storage, food);
         storage.AddCargoByUnit(food, 1000);
         Assert.That(ColonyNeeds.Breakdown(luna, needs).Any(p => p.Label == "Food variety"), Is.False, "plain rations");
@@ -231,11 +231,11 @@ public class BlendedGoodsTests
     public void MadeLuxuries_CarryTheirBodysOrigin()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var luxury = (ProcessedMaterial)Info(earth).IndustryDesigns[BlendMath.LuxuryId];
         Empty(storage, luxury);
         var job = new IndustryJob(Info(earth), luxury.UniqueID) { NumberOrdered = 2 };
-        var line = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Keys.First();
+        var line = earth.Blob<IndustryAbilityDB>().ProductionLines.Keys.First();
         luxury.OnConstructionComplete(earth, storage, line, job, luxury);
         Assert.That(Blends.Of(storage, luxury).Keys.Single(), Is.EqualTo("Earth Crafts"));
     }
@@ -247,11 +247,11 @@ public class BlendedGoodsTests
     {
         var earth = PlayerEarth();
         var luna = Named("Luna Concord");
-        var store = luna.GetDataBlob<CargoStorageDB>();
+        var store = luna.Blob<CargoStorageDB>();
         var scrap = Good(luna, ScrapRecycling.ScrapId);
         Empty(store, scrap);
         Blends.Add(store, scrap, 50_000, new Dictionary<string, double> { ["iron"] = 0.8, ["stainless-steel"] = 0.2 });
-        var book = luna.GetDataBlob<Pulsar4X.Logistics.LogiBaseDB>();
+        var book = luna.Blob<Pulsar4X.Logistics.LogiBaseDB>();
         book.Listings[scrap.UniqueID] = new Pulsar4X.Logistics.MarketListing { CargoId = scrap.UniqueID, SellQuantity = 30_000, Ask = 0.01m };
 
         var view = Pulsar4X.Engine.Api.BlendProjection.MarketOf(earth, _player.Id);

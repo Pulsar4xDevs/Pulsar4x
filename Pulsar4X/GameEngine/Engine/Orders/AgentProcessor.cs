@@ -344,6 +344,12 @@ public class AgentProcessor : IInstanceProcessor
                     else
                     {
                         bool boundary = actions.Any(a => a.Status == ActionStatus.Succeeded);
+                        // A Pause box on a line that ended before the ActionQueueProcessor saw it fires here.
+                        foreach (var done in actions)
+                        {
+                            if (done.Status == ActionStatus.Succeeded && done.PauseOnAction)
+                                ActionQueueProcessor.HaltOnOneShot(done, atDateTime, null);
+                        }
                         queue.ActionList.RemoveAll(a =>
                             a.ParentGoalId == goal.Id && a.Status == ActionStatus.Succeeded);
 
@@ -382,7 +388,7 @@ public class AgentProcessor : IInstanceProcessor
                             SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
                             if (ticked != null)
                             {
-                                var last = queue.ActionsFor(goal).LastOrDefault(a => !a.IsFinished());
+                                var last = queue.ActionsFor(goal).LastOrDefault(a => !a.PollFinished());
                                 if (last != null)
                                     last.PauseOnAction = true;
                                 else
@@ -450,11 +456,16 @@ public class AgentProcessor : IInstanceProcessor
     {
         var planners = new Dictionary<GoalType, IGoalPlanner>();
 
+        // Only this assembly and those built against it can hold a planner. Scanning every loaded assembly (ImGui, SDL,
+        // Json.NET, the framework) cost about 0.2 s of every new game.
+        var engine = typeof(IGoalPlanner).Assembly;
+        string engineName = engine.GetName().Name!;
         var plannerTypes = AppDomain.CurrentDomain.GetAssemblies()
+                                    .Where(a => a == engine || a.GetReferencedAssemblies().Any(r => r.Name == engineName))
                                     .SelectMany(a =>
                                     {
                                         try { return a.GetTypes(); }
-                                        catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null)!; }
+                                        catch (ReflectionTypeLoadException ex) { return ex.Types.Where(t => t != null).Select(t => t!); }
                                     })
                                     .Where(t => t is { IsClass: true, IsAbstract: false })
                                     .Where(t => typeof(IGoalPlanner).IsAssignableFrom(t))
@@ -786,7 +797,7 @@ public class AgentProcessor : IInstanceProcessor
                 _agentFollowUp?.Remove(unit.Id);
                 ProcessEntityStatic(unit, atDateTime);
                 passes++;
-                game.Messages.Publish(
+                _ = game.Messages.Publish(
                     Message.Create(
                         MessageTypes.OrdersChanged,
                         unit.Id,

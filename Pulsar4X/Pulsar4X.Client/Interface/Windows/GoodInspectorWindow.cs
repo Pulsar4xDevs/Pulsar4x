@@ -36,9 +36,9 @@ namespace Pulsar4X.Client
 
         internal static GoodInspectorWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<GoodInspectorWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<GoodInspectorWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new GoodInspectorWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new GoodInspectorWindow());
         }
 
         internal void Open(string goodId, int? placeId = null)

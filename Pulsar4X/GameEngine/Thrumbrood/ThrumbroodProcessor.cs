@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
@@ -55,7 +56,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
         foreach (int factionId in creatures.Select(c => c.FactionOwnerID).Distinct().ToList())
         {
             var mine = creatures.Where(c => c.FactionOwnerID == factionId).ToList();
-            var queen = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().IsQueen);
+            var queen = mine.FirstOrDefault(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen);
             if (queen != null)
                 QueenStep(queen, mine.Count, at);
             else
@@ -73,7 +74,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// </summary>
     static void CreatureStep(Entity creature, DateTime at)
     {
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
         bool organLost = ThrumbroodOrgans.Sync(creature, db, settings);
         if (ThrumbroodBody.IsDead(creature, db, checkStarving: true))
@@ -149,7 +150,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// </summary>
     public static double EatWreck(Entity creature, double days, ThrumbroodSettings settings)
     {
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         double mandibles = MandibleMass(db);
         if (!(mandibles > 0) || !(days > 0) || !(settings.WreckEatTime_hours > 0) || !(settings.NewOrganMass_kg > 0))
             return 0;
@@ -162,7 +163,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// <summary>Takes up to <paramref name="kg"/> off <paramref name="wreck"/> for <paramref name="creature"/> and feeds it (see <see cref="EatWreck"/>).</summary>
     internal static double EatFrom(Entity creature, Entity wreck, double kg, ThrumbroodSettings settings)
     {
-        var wreckDB = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
         double yield = wreckDB.FormerOwnerId == creature.FactionOwnerID ? settings.SiblingGrowthYield : settings.WreckGrowthYield;
         var take = Wrecks.Take(wreck, kg, WreckTakeOrder.Eat);
         foreach (var part in take.Parts)
@@ -213,7 +214,7 @@ public class ThrumbroodProcessor : IHotloopProcessor
         var rock = FoodFor(creature, settings);
         if (rock == null)
             return 0;
-        var minerals = rock.GetDataBlob<MineralsDB>();
+        if (!rock.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         double eaten = 0;
         foreach (var (id, deposit) in minerals.Minerals.OrderBy(kv => kv.Key).ToList())
         {
@@ -237,13 +238,13 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// </summary>
     public static Entity? FoodFor(Entity creature, ThrumbroodSettings settings)
     {
-        var position = creature.GetDataBlob<PositionDB>();
+        if (!creature.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         if (position.Parent != null && IsEdible(position.Parent, settings))
             return position.Parent;
         double range_m = settings.EatRange_km * 1000;
         return creature.Manager!.GetAllEntitiesWithDataBlob<MineralsDB>()
             .Where(b => b.IsValid && IsEdible(b, settings) && b.HasDataBlob<PositionDB>())
-            .Select(b => (body: b, distance: Vector3.Distance(position.AbsolutePosition, b.GetDataBlob<PositionDB>().AbsolutePosition)))
+            .Select(b => (body: b, distance: Vector3.Distance(position.AbsolutePosition, (b.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition)))
             .Where(p => p.distance <= range_m)
             .OrderBy(p => p.distance)
             .ThenBy(p => p.body.Id)
@@ -259,7 +260,8 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// <summary>kg per unit of a mineral (1 for every basemod mineral; 1 when the faction does not know it).</summary>
     static double MineralMass(Entity creature, int mineralId)
     {
-        var data = creature.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
+        if (!creature.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         if (data.CargoGoods.GetMinerals().TryGetValue(mineralId, out var mineral) && mineral.MassPerUnit > 0)
             return mineral.MassPerUnit;
         if (data.LockedCargoGoods.GetMinerals().TryGetValue(mineralId, out mineral) && mineral.MassPerUnit > 0)
@@ -270,9 +272,10 @@ public class ThrumbroodProcessor : IHotloopProcessor
     /// <summary>Spawns one larva if the interval, the reserve and the cap allow.</summary>
     static void QueenStep(Entity queen, int countInSystem, DateTime at)
     {
-        var db = queen.GetDataBlob<ThrumbroodDB>();
+        if (!queen.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var settings = ThrumbroodFactory.FactionDBOf(queen).Settings;
-        var parent = queen.GetDataBlob<PositionDB>().Parent;
+        if (!queen.TryGetDataBlob<PositionDB>(out var queenPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var parent = queenPositionDB.Parent;
         if (parent == null
             || at < db.NextSpawnAt
             || db.SpawnReserve_kg < settings.SpawnMassCost_kg

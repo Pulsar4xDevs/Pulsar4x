@@ -116,7 +116,7 @@ namespace Pulsar4X.Factions.Ai
                 .Where(b => b.IsValid && b.HasDataBlob<NameDB>())
                 .OrderBy(b => b.Id)
                 .ToList();
-            var asteroids = bodies.Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid).ToList();
+            var asteroids = bodies.Where(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Asteroid).ToList();
             var pool = asteroids.Count > 0 ? asteroids : bodies;
             if (pool.Count == 0)
             {
@@ -127,6 +127,7 @@ namespace Pulsar4X.Factions.Ai
             int number = State(game).Spawned + 1;
             string name = number == 1 ? NamePrefix : $"{NamePrefix} {number}";
 
+            if (!body.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
             var blueprint = new FactionBlueprint
             {
                 UniqueID = "pirate-" + number,
@@ -135,7 +136,7 @@ namespace Pulsar4X.Factions.Ai
                 Species = species,
                 Stance = "Hostile",
                 System = where.ID,
-                Body = body.GetDataBlob<NameDB>().DefaultName,
+                Body = nameDB.DefaultName,
                 StartingFunds = 0,
                 ComponentDesigns = design.Components.Select(c => c.Id).Distinct(StringComparer.Ordinal).ToList(),
                 ShipDesigns = new List<string> { design.UniqueID },
@@ -169,8 +170,9 @@ namespace Pulsar4X.Factions.Ai
             State(game).Spawned = number;
             reason = LastRefusal = "";
             var concerned = where.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Select(c => c.FactionOwnerID).Distinct().OrderBy(i => i).ToList();
+            if (!body.TryGetDataBlob<NameDB>(out var bodyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
             game.Events.Publish(Event.Create(EventType.PirateSighted, now,
-                $"Pirates: {name} raiders seen near {body.GetDataBlob<NameDB>().DefaultName}.", pirate.Id, where.ID, null, concerned));
+                $"Pirates: {name} raiders seen near {bodyNameDB.DefaultName}.", pirate.Id, where.ID, null, concerned));
             return pirate;
         }
     }

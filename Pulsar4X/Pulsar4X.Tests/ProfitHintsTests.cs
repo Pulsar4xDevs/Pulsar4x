@@ -48,7 +48,7 @@ public class ProfitHintsTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     // ---- gating ----
@@ -229,8 +229,8 @@ public class ProfitHintsTests
         {
             var ourFaction = FactionFactory.CreateFaction(Game, "HintUs-" + Guid.NewGuid().ToString("N"));
             var theirFaction = FactionFactory.CreateFaction(Game, "HintThem-" + Guid.NewGuid().ToString("N"));
-            var ourInfo = ourFaction.GetDataBlob<FactionInfoDB>();
-            var theirInfo = theirFaction.GetDataBlob<FactionInfoDB>();
+            if (!ourFaction.TryGetDataBlob<FactionInfoDB>(out var ourInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!theirFaction.TryGetDataBlob<FactionInfoDB>(out var theirInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var id in new[] { "plastic", "stainless-steel", "iron", "chromium", "hydrocarbons" })
             {
                 ourInfo.Data.Unlock(id);
@@ -250,7 +250,7 @@ public class ProfitHintsTests
 
             var system = new StarSystem();
             system.Initialize(Game, "Hints-" + Guid.NewGuid().ToString("N"), -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             var star = Entity.Create();
             system.AddEntity(star, new List<BaseDataBlob>
             {
@@ -284,7 +284,8 @@ public class ProfitHintsTests
             {
                 var head = CommanderFactory.Create(system, ourFaction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
                 Assert.That(MarketSeat.Seat(ours, head, ours.StarSysDateTime), Is.Null);
-                headDb = head.GetDataBlob<CommanderDB>();
+                if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+                headDb = commanderDB;
                 if (tradePoints > 0)
                     CommanderSkills.Grant(headDb, SkillDomain.Trade, tradePoints);
             }

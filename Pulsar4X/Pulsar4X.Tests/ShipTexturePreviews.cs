@@ -35,7 +35,7 @@ public class ShipTexturePreviews
         {
             var created = GameSetup.NewFromScenario("Data", scenario, 12345);
             var data = created.Game.StartingGameData;
-            foreach (var design in created.Faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.OrderBy(d => d.Name, StringComparer.Ordinal))
+            foreach (var design in created.Faction.Blob<FactionInfoDB>().ShipDesigns.Values.OrderBy(d => d.Name, StringComparer.Ordinal))
             {
                 design.GetOrCreateLayout(data);
                 if (ShipMapModels.Of(design, data) is { } model && ShipHullFrame.Of(model.Fine) is { } hull && designs.All(d => d.Name != design.Name))

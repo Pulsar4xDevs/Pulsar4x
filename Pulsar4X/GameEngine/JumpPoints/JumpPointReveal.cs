@@ -78,7 +78,7 @@ public static class JumpPointReveal
                     factionId,
                     destination.Manager.ManagerID,
                     destination.Id));
-            game.Messages.Publish(
+            _ = game.Messages.Publish(
                 Message.Create(
                     MessageTypes.StarSystemRevealed,
                     destination.Id,

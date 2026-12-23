@@ -121,8 +121,10 @@ public class DeterministicGenerationTests
             var system = Generate(_gameA, seed, false);
             foreach (var entity in system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
             {
-                Assert.That(entity.GetDataBlob<NameDB>().DefaultName, Is.Not.EqualTo("ProtoBody"), $"seed {seed}");
-                if (entity.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid)
+                if (!entity.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                Assert.That(nameDB.DefaultName, Is.Not.EqualTo("ProtoBody"), $"seed {seed}");
+                if (!entity.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+                if (systemBodyInfoDB.BodyType == BodyType.Asteroid)
                     asteroids++;
             }
         }
@@ -147,8 +149,8 @@ public class DeterministicGenerationTests
             var b = Generate(_gameB, seed, false).GetAllEntitiesWithDataBlob<StarInfoDB>();
             Assert.That(a, Is.Not.Empty);
             Assert.That(b.Count, Is.EqualTo(a.Count), $"seed {seed}");
-            var starsA = a.Select(e => (e.GetDataBlob<StarInfoDB>().Temperature, e.GetDataBlob<StarInfoDB>().Luminosity, e.GetDataBlob<MassVolumeDB>().MassDry)).OrderBy(x => x).ToList();
-            var starsB = b.Select(e => (e.GetDataBlob<StarInfoDB>().Temperature, e.GetDataBlob<StarInfoDB>().Luminosity, e.GetDataBlob<MassVolumeDB>().MassDry)).OrderBy(x => x).ToList();
+            var starsA = a.Select(e => ((e.TryGetDataBlob<StarInfoDB>(out var starInfoDB) ? starInfoDB : throw new KeyNotFoundException(nameof(StarInfoDB))).Temperature, (e.TryGetDataBlob<StarInfoDB>(out var eStarInfoDB) ? eStarInfoDB : throw new KeyNotFoundException(nameof(StarInfoDB))).Luminosity, (e.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)).OrderBy(x => x).ToList();
+            var starsB = b.Select(e => ((e.TryGetDataBlob<StarInfoDB>(out var starInfoDB2) ? starInfoDB2 : throw new KeyNotFoundException(nameof(StarInfoDB))).Temperature, (e.TryGetDataBlob<StarInfoDB>(out var starInfoDB3) ? starInfoDB3 : throw new KeyNotFoundException(nameof(StarInfoDB))).Luminosity, (e.TryGetDataBlob<MassVolumeDB>(out var eMassVolumeDB) ? eMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)).OrderBy(x => x).ToList();
             Assert.That(starsB, Is.EqualTo(starsA), $"seed {seed}");
         }
     }
@@ -172,7 +174,7 @@ public class DeterministicGenerationTests
             .Select(s => Fingerprint(game, s))
             .OrderBy(s => s, StringComparer.Ordinal);
         var faction = game.Factions.Values
-            .Select(f => NameOf(f) + ":" + string.Join(",", f.GetDataBlob<FactionInfoDB>().KnownSystems
+            .Select(f => NameOf(f) + ":" + string.Join(",", (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).KnownSystems
                 .Select(id => game.Systems.First(s => s.ID == id).NameDB.DefaultName).OrderBy(n => n, StringComparer.Ordinal)))
             .OrderBy(s => s, StringComparer.Ordinal);
         return string.Join("\n---\n", systems) + "\n===\n" + string.Join("\n", faction);

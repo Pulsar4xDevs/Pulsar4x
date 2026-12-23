@@ -35,9 +35,9 @@ public class RecycleTests
     Entity _faction = null!;
     Entity _colony = null!;
     string _yardLine = "";
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Storage => _colony.GetDataBlob<CargoStorageDB>();
-    IndustryAbilityDB Industry => _colony.GetDataBlob<IndustryAbilityDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    CargoStorageDB Storage => _colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
+    IndustryAbilityDB Industry => _colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB));
 
     [SetUp]
     public void SetUp()
@@ -66,10 +66,12 @@ public class RecycleTests
     {
         var slip = Industry.ProductionLines[_yardLine];
         var design = Info.ShipDesigns.Values.First(d => d.MassPerUnit <= slip.MaxVolume && d.CrewReq > 0);
-        var ship = ShipFactory.CreateShip(design, _faction, _colony.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Old Hull");
+        if (!_colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var ship = ShipFactory.CreateShip(design, _faction, colonyInfoDB.PlanetEntity, "Old Hull");
         if (!ship.HasDataBlob<CargoStorageDB>())
             ship.SetDataBlob(new CargoStorageDB());
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.TransferRangeDv_mps = 1e12;
         Storage.TransferRangeDv_mps = 1e12;
         return ship;
     }
@@ -125,16 +127,17 @@ public class RecycleTests
     public void ScrappingAShip_ReturnsItsMassAsScrap_UnloadsItsCargo_AndSendsTheCrewToThePool()
     {
         var ship = NewShip();
-        var shipCargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var fuel = Info.Data.CargoGoods.GetAny("methalox") ?? Info.Data.CargoGoods.GetAny("rp-1");
         bool loaded = fuel != null && shipCargo.TypeStores.ContainsKey(fuel.CargoTypeID) && shipCargo.AddCargoByUnit(fuel, 10) > 0;
         var aboard = shipCargo.TypeStores.Values.SelectMany(s => s.CurrentStoreInUnits.Where(u => u.Value > 0)
             .Select(u => (s.Cargoables[u.Key].UniqueID, u.Value))).GroupBy(p => p.UniqueID).ToDictionary(g => g.Key, g => g.Sum(p => p.Value));
         int crew = ShipCrew.CrewAboard(ship);
         Assert.That(crew, Is.GreaterThan(0), "a crewed ship");
-        int captainId = ship.GetDataBlob<ShipInfoDB>().CommanderID;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        int captainId = shipInfoDB.CommanderID;
         int poolBefore = ShipCrew.Available(_colony, int.MaxValue);
-        var design = ship.GetDataBlob<ShipInfoDB>().Design;
+        var design = ship.Blob<ShipInfoDB>().Design;
         var ids = Raw(design).Keys.Concat(aboard.Keys).Append(ScrapRecycling.ScrapId).ToList();
         var before = Snapshot(ids);
 
@@ -161,7 +164,8 @@ public class RecycleTests
         if (captainId >= 0)
         {
             Assert.That(_colony.Manager!.TryGetGlobalEntityById(captainId, out var captain), Is.True, "the captain is not killed");
-            Assert.That(captain.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!captain.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
         }
     }
 
@@ -216,10 +220,12 @@ public class RecycleTests
 
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id, factory)).RejectionReason, Is.EqualTo(Recycling.NoShipyard));
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, 987_654)).Accepted, Is.False, "unknown ship");
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 0;
         Storage.TransferRangeDv_mps = 0;
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id)).RejectionReason, Is.EqualTo(Recycling.OutOfRange));
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = 1e12;
         Storage.TransferRangeDv_mps = 1e12;
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id)).Accepted, Is.True);
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id)).RejectionReason, Is.EqualTo(Recycling.AlreadyQueued));
@@ -236,7 +242,7 @@ public class RecycleTests
     }
 
     ComponentInstance InstalledPart(Entity ship)
-        => ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.First(c => ShipRefitJob.IsShipPart(c.Design));
+        => (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.First(c => ShipRefitJob.IsShipPart(c.Design));
 
     CommandResult QueueRefit(Entity ship)
         => Send(_colony, new QueueShipRefitCommand(_colony.Id, _yardLine, ship.Id, new[] { InstalledPart(ship).ID }, Array.Empty<int>(), null));
@@ -268,17 +274,23 @@ public class RecycleTests
         var ship = NewShip();
         // A move plotted but not yet begun (the player's plot runs its first burn at once, which already takes the
         // ship out of transfer range: the case this guards against). Built with the planner, queued as a plot is.
-        var planet = _colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var planet = colonyColonyInfoDB.PlanetEntity;
         List<EntityAction> actions = new();
         Assert.That(planet.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>()
             .Any(b => b.Id != planet.Id && Pulsar4X.Movement.MovePlanner.TryBuildMoveActions(ship, b, out actions, out _) && actions.Count > 0), Is.True);
         foreach (var action in actions)
-            ship.GetDataBlob<ActionQueueDB>().Enqueue(action);
-        Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList.Count, Is.GreaterThan(0), "the ship has a plotted move");
+        {
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            actionQueueDB.Enqueue(action);
+        }
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(shipActionQueueDB.ActionList.Count, Is.GreaterThan(0), "the ship has a plotted move");
 
         var recycle = Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id));
         Assert.That(recycle.Accepted, Is.True, recycle.RejectionReason);
-        Assert.That(ship.GetDataBlob<ActionQueueDB>().ActionList.Count, Is.EqualTo(0), "the plotted move is cancelled");
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB2.ActionList.Count, Is.EqualTo(0), "the plotted move is cancelled");
         Assert.That(new CommandTranslator(_game).Translate(_faction, ship, new ChangeAltitudeCommand(ship.Id, 5e7)).RejectionReason,
             Is.EqualTo(Recycling.QueuedForRecycling), "and it takes no new one");
         if (ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.GivenGoal != null)
@@ -315,7 +327,8 @@ public class RecycleTests
         var jobs = Recycling.JobsOf(colony).Select(j => j.Job).ToList();
         Assert.That(jobs, Has.Count.EqualTo(2));
         var shipJob = jobs.Single(j => j.Recycle!.Kind == RecycleKind.Ship);
-        Assert.That((shipJob.Recycle!.ShipEntityId, shipJob.Recycle.DesignId), Is.EqualTo((ship.Id, ship.GetDataBlob<ShipInfoDB>().Design.UniqueID)));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That((shipJob.Recycle!.ShipEntityId, shipJob.Recycle.DesignId), Is.EqualTo((ship.Id, shipInfoDB.Design.UniqueID)));
         var partJob = jobs.Single(j => j.Recycle!.Kind == RecycleKind.Component);
         Assert.That(partJob.Recycle!.DesignId, Is.EqualTo(part.UniqueID));
         Assert.That(partJob.Recycle.Returns, Is.EqualTo(returns));
@@ -331,8 +344,10 @@ public class RecycleTests
     {
         var ship = NewShip();
         var fleet = Pulsar4X.Fleets.FleetFactory.Create(ship.Manager!, _faction.Id, "Scrap Flotilla");
-        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().AddChild(ship);
-        var body = _colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB.AddChild(ship);
+        if (!_colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         Assert.That(Send(_colony, new RecycleShipCommand(_colony.Id, ship.Id)).Accepted, Is.True);
 
         var move = Send(fleet, new MoveToBodyCommand(fleet.Id, body.Id));

@@ -42,9 +42,9 @@ public class ScrapResidueDumpTests
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity PlayerEarth() => Colonies().Single(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Earth");
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
 
     static void Empty(CargoStorageDB storage, ICargoable good) => storage.RemoveCargoByUnit(good, storage.GetUnitsStored(good, false));
@@ -76,7 +76,7 @@ public class ScrapResidueDumpTests
     public void AnEmptiedPile_ForgetsItsBlend()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Empty(storage, scrap);
         Blends.Add(storage, scrap, 100, new Dictionary<string, double> { ["copper"] = 1 });
@@ -92,7 +92,7 @@ public class ScrapResidueDumpTests
     {
         var earth = PlayerEarth();
         var info = Info(earth);
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         var iron = Good(earth, "iron");
         var copper = Good(earth, "copper");
@@ -125,7 +125,7 @@ public class ScrapResidueDumpTests
     {
         var earth = PlayerEarth();
         var info = Info(earth);
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var residue = Good(earth, ScrapRecycling.ResidueId);
         var recipe = (ProcessedMaterial)info.IndustryDesigns["scrap-recycling"];
         Assert.That(recipe.ScrapLeavesResidue, Is.True);
@@ -153,7 +153,7 @@ public class ScrapResidueDumpTests
     public void ScrapAboveTheCap_GoesToTheDumpWithItsBlend_AndComesBackForAJob()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         AddDump(earth, 1_000_000);
         Empty(storage, scrap);
@@ -176,7 +176,7 @@ public class ScrapResidueDumpTests
     public void WithNoDump_ScrapAboveTheCap_IsWrittenOff_NotStored()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Assume.That(Dumps.Capacity(earth), Is.EqualTo(0));
         Empty(storage, scrap);
@@ -189,7 +189,7 @@ public class ScrapResidueDumpTests
     public void AnIndustryMax_SetsTheScrapCap()
     {
         var earth = PlayerEarth();
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ScrapRecycling.ScrapId, null, null, 1_000, null), Is.Null);
         Empty(storage, scrap);

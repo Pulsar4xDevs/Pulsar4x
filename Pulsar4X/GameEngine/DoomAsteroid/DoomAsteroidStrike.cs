@@ -69,7 +69,7 @@ public static class DoomAsteroidStrike
     /// <summary>The strike, or null when the target is gone or has no size.</summary>
     public static DoomStrikeOutcome? Run(Entity asteroid, IGlobalImpactEffects? globalEffects = null)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (!asteroid.Manager.TryGetEntityById(doom.TargetBodyId, out var target) || !target.TryGetDataBlob<MassVolumeDB>(out var mv) || !(mv.RadiusInM > 0))
             return null;
         double radius = mv.RadiusInM;
@@ -90,7 +90,7 @@ public static class DoomAsteroidStrike
         var aftermath = ImpactAftermath.From(global, radius);
 
         var colonies = asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == target.Id)
+            .Where(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id == target.Id)
             .OrderBy(c => c.Id)
             .ToList();
         var results = new List<DoomColonyResult>(colonies.Count);
@@ -100,7 +100,7 @@ public static class DoomAsteroidStrike
         var cells = new List<CinematicCell>();
         foreach (var colony in colonies)
         {
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             long before = info.Population.Values.Sum();
             // The colony's site as the body has turned at the impact, as the impact point is (map-zoom item 9).
             var patch = ColonySurfacePatch.Of(colony, doom.PredictedImpactDate);
@@ -246,7 +246,9 @@ public static class DoomAsteroidStrike
             }
             return (rel * -1).Normalized();
         }
-        var dd = asteroid.GetDataBlob<PositionDB>().AbsolutePosition - target.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!asteroid.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var dd = positionDB.AbsolutePosition - targetPositionDB.AbsolutePosition;
         var toward = new Vec3d(dd.X, dd.Y, dd.Z);
         return toward.Length > 1e-9 ? toward.Normalized() : new Vec3d(0, 0, 1);
     }

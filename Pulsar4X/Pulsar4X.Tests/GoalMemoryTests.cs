@@ -27,9 +27,9 @@ namespace Pulsar4X.Tests;
 [TestFixture]
 public class GoalMemoryTests
 {
-    Entity _fleet;
-    Entity _ship;
-    Goal _standing;
+    Entity _fleet = null!;
+    Entity _ship = null!;
+    Goal _standing = null!;
     DateTime _now;
 
     [SetUp]
@@ -44,15 +44,15 @@ public class GoalMemoryTests
         StarSystemFactory.LoadFromBlueprint(game, store.Systems["system-sol"]);
         var player = FactionFactory.CreateBasicFaction(game, "United Earth Corp", "UEC", 0);
         player.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().KnownSystems.Add("system-sol");
+        player.Blob<FactionInfoDB>().KnownSystems.Add("system-sol");
         ColonyFactory.PlaceOwnedColonies(game, store, player, store.Species["species-human"]);
         FactionFactory.PlaceFactions(game, store);
 
         var sol = game.Systems.Single(s => s.ID == "system-sol");
-        var strata = game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == CeresStart.SurveyFactionName);
+        var strata = game.Factions.Values.Single(f => f.Blob<NameDB>().DefaultName == CeresStart.SurveyFactionName);
         _fleet = sol.GetAllEntitiesWithDataBlob<FleetDB>().Single(f => f.FactionOwnerID == strata.Id);
         _ship = sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => s.FactionOwnerID == strata.Id);
-        _standing = _fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        _standing = _fleet.Blob<GoalsDB>().ActiveGoal!;
         _now = _ship.StarSysDateTime;
         _ship.SetDataBlob(new GoalsDB());
     }
@@ -71,14 +71,14 @@ public class GoalMemoryTests
         return goal;
     }
 
-    MemoryBook Book => _ship.GetDataBlob<GoalsDB>().Memory;
+    MemoryBook Book => _ship.Blob<GoalsDB>().Memory!;
 
     [Test]
     public void StandingSurvey_TakesTheNextRock_AndRetriesTheFirstOnceTheBlockFades()
     {
         // Only one rock in range starts unscanned. The ones the seeded charts cover are opened again as other choices.
-        foreach (var rock in _ship.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                     .Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid && b.HasDataBlob<GeoSurveyableDB>()).ToList())
+        foreach (var rock in _ship.Manager!.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
+                     .Where(b => b.Blob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid && b.HasDataBlob<GeoSurveyableDB>()).ToList())
             rock.SetDataBlob(new GeoSurveyableDB { PointsRequired = 100 });
 
         int first = NextRock();
@@ -167,14 +167,14 @@ public class GoalMemoryTests
         int rock = NextRock();
         End(GoalType.ServeyBodies, rock, GoalStatus.Failed, FailCause.Unreachable);
         End(GoalType.ServeyBodies, rock, GoalStatus.Failed, FailCause.Unreachable);
-        _ship.GetDataBlob<GoalsDB>().ActiveGoal = new Goal(GoalType.Trade) { Choice = new GoalChoice { Job = "Trade", Urgency = 2 } };
+        _ship.Blob<GoalsDB>().ActiveGoal = new Goal(GoalType.Trade) { Choice = new GoalChoice { Job = "Trade", Urgency = 2 } };
 
-        var projector = new GameProjector(_ship.Manager.Game);
+        var projector = new GameProjector(_ship.Manager!.Game);
         string why = projector.ProjectEntity(_ship, _ship.FactionOwnerID).GetView<OrdersView>()!.goal.Why;
         Assert.That(why, Does.StartWith("Chose Trade: it is needed soon.\nSkipping "));
         Assert.That(why, Does.Contain("could not reach it, 2 tries. Will try again about "));
 
-        int stranger = _ship.Manager.Game.Factions.Keys.First(id => id != _ship.FactionOwnerID);
+        int stranger = _ship.Manager!.Game.Factions.Keys.First(id => id != _ship.FactionOwnerID);
         Assert.That(projector.ProjectEntity(_ship, stranger)?.GetView<OrdersView>(), Is.Null);
     }
 

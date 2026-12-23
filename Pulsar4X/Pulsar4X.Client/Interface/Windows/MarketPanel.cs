@@ -46,9 +46,9 @@ namespace Pulsar4X.Client
 
         internal static MarketPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<MarketPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<MarketPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new MarketPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new MarketPanel());
         }
 
         /// <summary>Open on an office, and on one good's page there when given.</summary>

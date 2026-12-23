@@ -23,22 +23,22 @@ namespace Pulsar4X.Extensions
     {
         public static string GetDefaultName(this Entity entity)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().DefaultName;
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var nameDB))
+                return nameDB.DefaultName;
             return "Unknown";
         }
 
         public static string GetOwnersName(this Entity entity)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().OwnersName;
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var entityNameDB))
+                return entityNameDB.OwnersName;
             return "Unknown";
         }
 
         public static string GetName(this Entity entity, int factionID)
         {
-            if (entity.IsValid && entity.HasDataBlob<NameDB>())
-                return entity.GetDataBlob<NameDB>().GetName(factionID);
+            if (entity.IsValid && entity.TryGetDataBlob<NameDB>(out var nameDB))
+                return nameDB.GetName(factionID);
             return "Unknown";
         }
 
@@ -69,9 +69,11 @@ namespace Pulsar4X.Extensions
             {
                 var semiMajAxis = orbitDB.SemiMajorAxis;
 
-                var myMass = entity.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var myMass = massVolumeDB.MassDry;
 
-                var parentMass = orbitDB.Parent.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!orbitDB.Parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var parentMass = parentMassVolumeDB.MassDry;
 
                 return OrbitMath.GetSOI(semiMajAxis, myMass, parentMass);
             }

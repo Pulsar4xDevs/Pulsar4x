@@ -32,7 +32,7 @@ public class ComponentCrewRequirementsTests
     Entity _faction = null!;
     int _designs;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
     [SetUp]
     public void SetUp()
@@ -88,14 +88,16 @@ public class ComponentCrewRequirementsTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var sides = created.Game.Factions.Values
-            .Where(f => f.HasDataBlob<FactionInfoDB>() && f.HasDataBlob<NameDB>() && ExpanseSides.Contains(f.GetDataBlob<NameDB>().DefaultName))
+            .Where(f => f.HasDataBlob<FactionInfoDB>() && f.HasDataBlob<NameDB>() && ExpanseSides.Contains((f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName))
             .ToList();
         Assert.That(sides, Has.Count.EqualTo(3));
 
         foreach (var side in sides)
         {
-            var name = side.GetDataBlob<NameDB>().DefaultName;
-            var warships = side.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Where(d => d.UniqueID.StartsWith("flashpoint-ship-")).ToList();
+            if (!side.TryGetDataBlob<NameDB>(out var sideNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            var name = sideNameDB.DefaultName;
+            if (!side.TryGetDataBlob<FactionInfoDB>(out var sideFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var warships = sideFactionInfoDB.ShipDesigns.Values.Where(d => d.UniqueID.StartsWith("flashpoint-ship-")).ToList();
             Assert.That(warships, Has.Count.EqualTo(9), name);
             foreach (var design in warships)
             {
@@ -114,7 +116,7 @@ public class ComponentCrewRequirementsTests
 
             // The ships at sea start fully crewed.
             foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == side.Id))
-                Assert.That(ShipCrew.IsUnderCrewed(ship), Is.False, $"{name}: {ship.GetDataBlob<NameDB>().DefaultName} is under-crewed");
+                Assert.That(ShipCrew.IsUnderCrewed(ship), Is.False, $"{name}: {(ship.TryGetDataBlob<NameDB>(out var shipNameDB) ? shipNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName} is under-crewed");
         }
     }
 

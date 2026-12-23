@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
@@ -24,7 +25,8 @@ public class SensorReflectionProcessor : IHotloopProcessor
             SensorProfileTools.SetColonyEmissions(entity);
         if (!entity.HasDataBlob<PositionDB>())
             return;
-        SensorProfileTools.UpdateReflectionProfile(entity.GetDataBlob<SensorProfileDB>(), SensorProfileTools.Illuminators(entity.Manager), entity.StarSysDateTime);
+        if (!entity.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        SensorProfileTools.UpdateReflectionProfile(sensorProfileDB, SensorProfileTools.Illuminators(entity.Manager!), entity.StarSysDateTime);
     }
 
     /// <summary>
@@ -41,7 +43,10 @@ public class SensorReflectionProcessor : IHotloopProcessor
                 SensorProfileTools.SetColonyEmissions(entity);
             // Phase 6: an entity that has not moved meaningfully keeps its reflections (UpdateReflectionProfile, force false).
             if (entity.HasDataBlob<PositionDB>())
-                SensorProfileTools.UpdateReflectionProfile(entity.GetDataBlob<SensorProfileDB>(), illuminators, entity.StarSysDateTime, force: false);
+            {
+                if (!entity.TryGetDataBlob<SensorProfileDB>(out var entitySensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+                SensorProfileTools.UpdateReflectionProfile(entitySensorProfileDB, illuminators, entity.StarSysDateTime, force: false);
+            }
         }
 
         return entities.Count;

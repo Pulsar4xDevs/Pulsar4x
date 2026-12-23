@@ -32,9 +32,11 @@ public class FuelTankDesignerUiTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(Template);
-        return (data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        return (data, factionTechDB);
     }
 
     static ComponentDesigner Designer(FactionDataStore data, FactionTechDB techs)
@@ -182,13 +184,14 @@ public class FuelTankDesignerUiTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(Template);
         Assume.That(info.Data.CargoGoods.GetAny("carbon-fibre"), Is.Null, "carbon-fibre is locked at the start");
         Assume.That(info.Data.LockedCargoGoods.GetAny("carbon-fibre"), Is.Not.Null);
 
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = new ComponentDesigner(info.Data.ComponentTemplates[Template], info.Data,
-            faction.GetDataBlob<FactionTechDB>());
+            factionFactionTechDB);
         var shell = designer.ComponentDesignProperties["Shell Material"];
         shell.SetValueFromDictionaryExpression("Carbon fibre");
         shell.SyncListSelectionFromFormula();
@@ -213,8 +216,9 @@ public class FuelTankDesignerUiTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
         Assert.That(created, Is.Not.Null);
         var player = created!.Value.faction;
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
-        var techs = player.GetDataBlob<FactionTechDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
+        if (!player.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = data.ComponentTemplates[Template];
         Assume.That(data.LockedCargoGoods.Contains("carbon-fibre"), Is.True, "carbon fibre is locked at the start");
 
@@ -353,7 +357,8 @@ public class FuelTankDesignerUiTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         data.Unlock(Template);
         Pulsar4X.Components.ComponentDesign Tank(double aspect)
         {

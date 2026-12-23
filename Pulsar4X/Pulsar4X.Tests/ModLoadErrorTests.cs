@@ -111,7 +111,7 @@ public class ModLoadErrorTests
         }
 
         var faction = FactionFactory.CreateBasicFaction(game, blueprint.Name + " library", "LIB", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var id in info.Data.LockedComponentTemplates.Keys.ToList())
             info.Data.Unlock(id);
         foreach (var id in info.Data.LockedArmor.Keys.ToList())

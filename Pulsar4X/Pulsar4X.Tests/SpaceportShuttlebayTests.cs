@@ -35,7 +35,7 @@ public class SpaceportShuttlebayTests
     Entity _faction = null!;
     int _designs;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
     [SetUp]
     public void SetUp()
@@ -67,7 +67,8 @@ public class SpaceportShuttlebayTests
     ComponentDesigner Designer(string templateId)
     {
         Data.Unlock(templateId);
-        return new(Data.ComponentTemplates[templateId], Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        return new(Data.ComponentTemplates[templateId], Data, factionTechDB);
     }
 
     // ---- task 1: the NCalc crash ----
@@ -84,7 +85,8 @@ public class SpaceportShuttlebayTests
             ComponentDesigner designer;
             try
             {
-                designer = new ComponentDesigner(template, Data, _faction.GetDataBlob<FactionTechDB>());
+                if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+                designer = new ComponentDesigner(template, Data, factionFactionTechDB);
             }
             catch (Exception e)
             {
@@ -121,7 +123,7 @@ public class SpaceportShuttlebayTests
     {
         var designer = Designer("cargo-Shuttlebay");
         Assert.That(designer.TryGetProperty("Shuttle Class", out var cls));
-        Assert.That(cls.GuiHint, Is.EqualTo(GuiHint.GuiEnumSelectionList));
+        Assert.That(cls!.GuiHint, Is.EqualTo(GuiHint.GuiEnumSelectionList));
         Assert.That(cls.EnumType, Is.EqualTo(typeof(ShuttleClass)));
         Assert.That(cls.Value, Is.EqualTo((double)ShuttleClass.Standard));
         Assert.That(cls.MinValue, Is.EqualTo((double)ShuttleClass.Light), "cargo drop pods 1219: no drop shuttles");
@@ -137,9 +139,9 @@ public class SpaceportShuttlebayTests
         var shown = designer.ComponentDesignProperties.Values.Where(p => p.GuiHint == GuiHint.GuiTextDisplay).Select(p => p.Name).ToList();
         Assert.That(shown, Is.EquivalentTo(new[] { "Rows", "Decks", "Transfer Rate", "Transfer Range" }));
         Assert.That(designer.TryGetProperty("Shuttle Count", out var count));
-        Assert.That(count.Value, Is.EqualTo(1));
+        Assert.That(count!.Value, Is.EqualTo(1));
         Assert.That(designer.TryGetProperty("Bay Volume", out var volume), "hidden stats are still computed");
-        Assert.That(volume.Value, Is.GreaterThan(15));
+        Assert.That(volume!.Value, Is.GreaterThan(15));
     }
 
     // ---- task 3: spaceport ----
@@ -161,7 +163,7 @@ public class SpaceportShuttlebayTests
 
         var designer = Designer("spaceport");
         Assert.That(designer.TryGetProperty("Launch Vehicle", out var vehicle));
-        Assert.That(vehicle.GuiHint, Is.EqualTo(GuiHint.GuiEnumSelectionList));
+        Assert.That(vehicle!.GuiHint, Is.EqualTo(GuiHint.GuiEnumSelectionList));
         Assert.That(vehicle.EnumType, Is.EqualTo(typeof(LaunchVehicle)));
     }
 
@@ -238,7 +240,8 @@ public class SpaceportShuttlebayTests
     {
         var sol = Sol();
         var body = Body(sol, bodyName);
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
 
         var colony = Entity.Create();
         var ground = new CargoStorageDB("general-storage", 1e6);
@@ -357,14 +360,17 @@ public class SpaceportShuttlebayTests
         var data = new CargoTransferDataDB(primary, secondary, items);
         foreach (var end in new[] { primary, secondary })
         {
-            var transfer = new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() };
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            var transfer = new CargoTransferDB(data) { ParentStorageDB = cargoStorageDB };
             end.SetDataBlob(transfer);
         }
         var processor = new CargoTransferProcessor();
         for (int i = 0; i < seconds; i++)
         {
-            processor.ProcessEntity(primary.GetDataBlob<CargoTransferDB>(), 1);
-            processor.ProcessEntity(secondary.GetDataBlob<CargoTransferDB>(), 1);
+            if (!primary.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(cargoTransferDB, 1);
+            if (!secondary.TryGetDataBlob<CargoTransferDB>(out var secondaryCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(secondaryCargoTransferDB, 1);
         }
     }
 }

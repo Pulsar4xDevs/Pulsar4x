@@ -110,7 +110,7 @@ namespace Pulsar4X.Factions.Ai
             var s = ctx.Situation;
             decimal net = s.IncomePerMonth - s.OtherSpendPerMonth - s.LabCostPerMonth;
             var running = s.Labs
-                .Select(l => (Lab: l, Db: l.GetDataBlob<ResearcherDB>()))
+                .Select(l => (Lab: l, Db: l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))))
                 .Where(l => l.Db.TechQueue.TryPeek(out _))
                 .OrderByDescending(l => l.Db.CostPerDay.GetValue())
                 .ThenBy(l => l.Lab.Id)

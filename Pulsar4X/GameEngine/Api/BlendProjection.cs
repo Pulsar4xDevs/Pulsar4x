@@ -138,7 +138,8 @@ namespace Pulsar4X.Engine.Api
                 if (Of(own, good!, viewer, colony) is { } view)
                     ownViews.Add(view);
 
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
             var lots = new List<BlendLotView>();
             foreach (var office in colony.Manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())
             {
@@ -150,7 +151,7 @@ namespace Pulsar4X.Engine.Api
                     continue;
                 if (!game.Factions.TryGetValue(office.FactionOwnerID, out var seller) || !seller.TryGetDataBlob<FactionInfoDB>(out var sellerInfo))
                     continue;
-                var book = office.GetDataBlob<LogiBaseDB>();
+                if (!office.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
                 foreach (var good in blended)
                 {
                     if (!book.Listings.TryGetValue(good!.UniqueID, out var listing) || listing.Relocation || listing.SellQuantity <= 0

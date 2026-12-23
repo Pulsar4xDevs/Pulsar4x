@@ -36,7 +36,7 @@ public class JumpOrder : EntityAction
     List<ShipJumpAction> _shipJumpCommands = new List<ShipJumpAction>();
 
     /// <summary>The fleet entity's own transfer is waiting for the end of the step. Not saved: the queue is applied before
-    /// any save, and <see cref="IsFinished"/> asks again (it is a no-op once the fleet is on the far side).</summary>
+    /// any save, and <see cref="CheckProgress"/> asks again (it is a no-op once the fleet is on the far side).</summary>
     [JsonIgnore]
     bool _fleetTransitQueued;
 
@@ -68,7 +68,8 @@ public class JumpOrder : EntityAction
             if (!ship.HasDataBlob<JumpDriveAbilityDB>()) continue;
 
             // Queue a warp command if the ship isn't already at the gate
-            var shipParent = ship.GetDataBlob<PositionDB>().Parent;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var shipParent = positionDB.Parent;
             if (shipParent != gateEntity)
             {
                 if (!ship.HasDataBlob<WarpAbilityDB>()) continue;
@@ -90,27 +91,24 @@ public class JumpOrder : EntityAction
             return;
         }
 
-        IsRunning = true;
+        MarkRunning();
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
         if (!IsRunning)
-            return _isFinished = false;
-
-        if (_isFinished)
-            return true;
+            return;
 
         if (_shipJumpCommands.Any(c => c.Status == ActionStatus.Failed))
         {
             Fail("A ship of the fleet could not make the jump.");
-            return false;
+            return;
         }
 
         foreach (var cmd in _shipJumpCommands)
         {
-            if (!cmd.IsFinished())
-                return false;
+            if (!cmd.PollFinished())
+                return;
         }
 
         // All ships have jumped: the fleet entity follows them. During a step the transfer waits for the end of the step
@@ -119,22 +117,23 @@ public class JumpOrder : EntityAction
         if (gateEntity?.Manager == null || !gateEntity.Manager.TryGetGlobalEntityById(JumpGate.DestinationId, out var destinationEntity))
         {
             Fail("The far side of the jump gate is missing.");
-            return false;
+            return;
         }
         if (_entityCommanding.Manager == destinationEntity.Manager)
-            return _isFinished = true;
+        {
+            Succeed();
+            return;
+        }
         if (!_fleetTransitQueued)
         {
             _fleetTransitQueued = true;
             var fleet = _entityCommanding;
-            fleet.Manager.Game.Transfers.Transfer(fleet, destinationEntity.Manager,
-                arrived: () => _isFinished = true,
+            fleet.Manager.Game.Transfers.Transfer(fleet, destinationEntity.Manager!,
+                arrived: Succeed,
                 stillWanted: () => ShipJumpAction.StillQueued(fleet, this),
                 failed: message => Fail("The fleet could not follow its ships: " + message),
                 wake: () => ShipJumpAction.WakeActionQueue(fleet));
         }
-
-        return _isFinished;
     }
 
     internal override bool IsValidCommand(Game game)
@@ -172,6 +171,14 @@ public class ShipJumpAction : EntityAction
     [JsonProperty]
     JumpPointDB _jumpGate;
 
+    /// <summary>
+    /// This ship's transit is waiting for the end of the step. Not saved: a transit waiting for the end of a step is not
+    /// saved either (the queue is applied before any save). Should a save ever catch one, the jump runs again instead of
+    /// waiting for ever; Execute finishes at once if the ship is already through.
+    /// </summary>
+    [JsonIgnore]
+    bool _transitBooked;
+
     /// <summary>The last try found the store short of the jump energy. Not saved: the next try asks again.</summary>
     [JsonIgnore]
     bool _charging;
@@ -188,10 +195,6 @@ public class ShipJumpAction : EntityAction
             Fail("The jump gate is missing.");
             return;
         }
-        // A transit waiting for the end of a step is not saved (the queue is applied before any save). Should a save ever
-        // catch one, run the jump again instead of waiting for ever; Execute finishes at once if the ship is already through.
-        if (IsRunning && !_isFinished)
-            IsRunning = false;
     }
 
     /// <summary>The action is still in the entity's queue (not cancelled or replaced while its transit waited).</summary>
@@ -228,7 +231,7 @@ public class ShipJumpAction : EntityAction
     internal override void Execute(DateTime atDateTime)
     {
         // The transit is already waiting for the end of the step.
-        if (IsRunning) return;
+        if (_transitBooked) return;
         if (_jumpGate.OwningEntity == null) { Fail("The jump gate is gone."); return; }
 
         // Lazy galaxy: the far side is not built yet. Ask for it (it is built on the main thread before the next step)
@@ -244,7 +247,7 @@ public class ShipJumpAction : EntityAction
             // Already through (a rehydrated jump whose transit had applied): finish.
             if (_entityCommanding.Manager == destinationEntity.Manager)
             {
-                _isFinished = true;
+                Succeed();
                 return;
             }
 
@@ -263,20 +266,22 @@ public class ShipJumpAction : EntityAction
             // woken by it plans from the far gate, not from the near one the ship is still at. A jump cancelled meanwhile
             // does not happen; a transit that cannot happen, or an arrival that throws, fails the order; after the step
             // the ship's action queue runs at once (wake).
-            IsRunning = true;
+            MarkRunning();
+            _transitBooked = true;
             var ship = _entityCommanding;
-            ship.Manager.Game.Transfers.Transfer(ship, destinationEntity.Manager, arrived: () =>
+            ship.Manager.Game.Transfers.Transfer(ship, destinationEntity.Manager!, arrived: () =>
             {
                 // Drop any warp bubble. The next plan in the new system moves on from the gate.
                 if (_entityCommanding.HasDataBlob<WarpMovingDB>())
                     _entityCommanding.RemoveDataBlob<WarpMovingDB>();
 
-                var positionDB = _entityCommanding.GetDataBlob<PositionDB>();
+                if (!_entityCommanding.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
                 positionDB.MoveType = PositionDB.MoveTypes.None;
                 positionDB.Velocity = Vector2.Zero;
-                positionDB.AbsolutePosition = destinationEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!destinationEntity.TryGetDataBlob<PositionDB>(out var destinationEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                positionDB.AbsolutePosition = destinationEntityPositionDB.AbsolutePosition;
                 positionDB.SetParent(destinationEntity);
-                _isFinished = true;
+                Succeed();
             },
             stillWanted: () => StillQueued(ship, this),
             failed: message => Fail("The jump did not complete. " + message),
@@ -288,10 +293,6 @@ public class ShipJumpAction : EntityAction
         Fail("The far side of the jump gate is missing.");
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

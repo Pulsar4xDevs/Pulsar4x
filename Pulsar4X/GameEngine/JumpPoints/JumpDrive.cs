@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
@@ -71,8 +72,9 @@ public static class JumpDrive
         double need = EnergyNeeded(ship);
         if (need > 0)
         {
-            var store = ship.GetDataBlob<EnergyGenAbilityDB>();
-            string energyType = ship.GetDataBlob<JumpDriveAbilityDB>().EnergyType;
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var store)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+            if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var jumpDriveAbilityDB)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
+            string energyType = jumpDriveAbilityDB.EnergyType;
             if (!store.EnergyStored.TryGetValue(energyType, out double stored) || stored < need)
             {
                 reason = "charging the jump drive";
@@ -91,7 +93,7 @@ public static class JumpDrive
         double need = EnergyNeeded(ship);
         if (need <= 0)
             return true;
-        var drive = ship.GetDataBlob<JumpDriveAbilityDB>();
+        if (!ship.TryGetDataBlob<JumpDriveAbilityDB>(out var drive)) throw new KeyNotFoundException(nameof(JumpDriveAbilityDB));
         if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power) || !power.EnergyStored.ContainsKey(drive.EnergyType))
             return false;
         if (ship.Manager != null && at > power.dateTimeLastProcess)

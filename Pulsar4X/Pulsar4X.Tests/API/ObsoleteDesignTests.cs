@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -21,7 +22,7 @@ namespace Pulsar4X.Tests
     public class ObsoleteDesignTests : ApiTestBase
     {
         private FactionInfoDB Info(PlayerSession session)
-            => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         /// <summary>Unlocks the catalogue and makes one component design and one ship design from it.</summary>
         private (string ComponentId, string ShipId) MakeDesigns(PlayerSession session)
@@ -184,7 +185,7 @@ namespace Pulsar4X.Tests
             string json = Game.Save(_game);
             var loaded = Game.Load(json);
 
-            var info = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            if (!loaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.ComponentDesigns[componentId].IsObsolete, Is.True);
             Assert.That(info.ShipDesigns[shipId].IsObsolete, Is.True);
             Assert.That(info.IndustryDesigns.ContainsKey(shipId), Is.True, "an obsolete design stays registered");
@@ -231,7 +232,8 @@ namespace Pulsar4X.Tests
             Assert.That(order.IsValidCommand(_game), Is.True);
             order.Execute(colony.StarSysDateTime);
 
-            Assert.That(colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["shop"].Jobs, Is.Empty);
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            Assert.That(industryAbilityDB.ProductionLines["shop"].Jobs, Is.Empty);
         }
 
         [Test]
@@ -244,13 +246,15 @@ namespace Pulsar4X.Tests
 
             var queued = _server.SubmitCommand(session, new QueueIndustryJobCommand(colony.Id, "shop", componentId, 2, false, false));
             Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-            var planet = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var planet = colonyInfoDB.PlanetEntity;
             var built = ShipFactory.CreateShip(Info(session).ShipDesigns[shipId], faction, planet, "Old Hull I");
 
             _server.SubmitCommand(session, new SetComponentDesignObsoleteCommand(session.FactionId, componentId));
             _server.SubmitCommand(session, new SetShipDesignObsoleteCommand(session.FactionId, shipId));
 
-            var line = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["shop"];
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            var line = colonyIndustryAbilityDB.ProductionLines["shop"];
             var job = line.Jobs.Single(j => j.ItemGuid == componentId);
             var edit = _server.SubmitCommand(session, new EditIndustryJobCommand(colony.Id, "shop", job.JobID, 3, false));
             Assert.That(edit.Accepted, Is.True, edit.RejectionReason);
@@ -260,8 +264,10 @@ namespace Pulsar4X.Tests
             Assert.That(line.Jobs.Any(j => j.ItemGuid == componentId), Is.True, "the queued job is not dropped");
 
             Assert.That(built.IsValid, Is.True);
-            Assert.That(built.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(shipId));
-            Assert.That(built.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.ContainsKey(componentId), Is.True,
+            if (!built.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(shipId));
+            if (!built.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            Assert.That(componentInstancesDB.ComponentsByDesign.ContainsKey(componentId), Is.True,
                 "the built ship still carries its obsolete part");
         }
 
@@ -324,7 +330,7 @@ namespace Pulsar4X.Tests
         }
 
         private static long Stored(Entity holder, Pulsar4X.Components.ComponentDesign design)
-            => Pulsar4X.Storage.CargoMath.GetUnitsStoredByDesign(holder.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), design, false);
+            => Pulsar4X.Storage.CargoMath.GetUnitsStoredByDesign(holder.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)), design, false);
 
         [Test]
         public void An_unused_obsolete_ship_design_and_its_obsolete_part_are_removed_ship_first()
@@ -401,26 +407,27 @@ namespace Pulsar4X.Tests
                 }
                 case "stored":
                     Store(colony, part, 2);
-                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 2);
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var colonyCargoStorageDB) ? colonyCargoStorageDB : throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)), part, 2);
                     break;
                 case "crated":
                     Store(colony, new Pulsar4X.Components.ComponentInstance(part), 1);
                     Assert.That(Stored(colony, part), Is.EqualTo(1), "one loose instance, as a factory makes it");
-                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 1);
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(colony.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)), part, 1);
                     break;
                 case "cargo":
                 {
                     var hold = Entity.Create(session.FactionId);
                     _game.Systems[0].AddEntity(hold, new System.Collections.Generic.List<BaseDataBlob> { new Pulsar4X.Names.NameDB("Hold") });
                     Store(hold, part, 3);
-                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(hold.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), part, 3);
+                    takeAway = () => Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(hold.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var holdCargoStorageDB) ? holdCargoStorageDB : throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB)), part, 3);
                     break;
                 }
                 default:
                 {
                     var queued = _server.SubmitCommand(session, new QueueIndustryJobCommand(colony.Id, "shop", componentId, 1, false, false));
                     Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-                    string jobId = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["shop"].Jobs.Single().JobID;
+                    if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+                    string jobId = industryAbilityDB.ProductionLines["shop"].Jobs.Single().JobID;
                     takeAway = () => IndustryTools.CancelExsistingJob(colony, "shop", jobId);
                     break;
                 }
@@ -440,9 +447,11 @@ namespace Pulsar4X.Tests
             var session = Connect();
             var (componentId, shipId) = MakeDesigns(session);
             var colony = MakeYard(session, componentId);
-            var planet = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var planet = colonyColonyInfoDB.PlanetEntity;
             var built = ShipFactory.CreateShip(Info(session).ShipDesigns[shipId], _game.Factions[session.FactionId], planet, "Old Hull I");
-            var yard = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["yard"];
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            var yard = industryAbilityDB.ProductionLines["yard"];
             var job = new IndustryJob(Info(session), shipId);
             job.InitialiseJob(1, false);
             yard.Jobs.Add(job);
@@ -486,7 +495,7 @@ namespace Pulsar4X.Tests
             string json = Game.Save(_game);
             var loaded = Game.Load(json);
 
-            var info = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            if (!loaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.ShipDesigns.ContainsKey(shipId), Is.False, "the removed ship design stays gone");
             Assert.That(info.IndustryDesigns.ContainsKey(shipId), Is.False);
             Assert.That(info.ComponentDesigns.ContainsKey(componentId), Is.True, "the kept part loads");
@@ -497,13 +506,14 @@ namespace Pulsar4X.Tests
             var loadedColony = loaded.Systems[0].GetAllEntitiesWithDataBlob<IndustryAbilityDB>().Single(e => e.Id == colony.Id);
             var loadedPart = info.ComponentDesigns[componentId];
             Assert.That(Stored(loadedColony, loadedPart), Is.EqualTo(1), "the crate loads as the same design");
-            Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(loadedColony.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>(), loadedPart, 1);
+            if (!loadedColony.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var loadedColonyCargoStorageDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB));
+            Pulsar4X.Storage.CargoMath.RemoveUnitsByDesign(loadedColonyCargoStorageDB, loadedPart, 1);
             Assert.That(ObsoleteDesigns.RemoveUnused(loaded, loaded.Factions[session.FactionId], loaded.TimePulse.GameGlobalDateTime),
                 Is.EqualTo(new[] { componentId }));
 
             string again = Game.Save(loaded);
             var reloaded = Game.Load(again);
-            var reloadedInfo = reloaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            if (!reloaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var reloadedInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(reloadedInfo.ComponentDesigns.ContainsKey(componentId), Is.False, "the removed part stays gone");
             Assert.That(reloadedInfo.IndustryDesigns.ContainsKey(componentId), Is.False);
             Assert.That(reloadedInfo.Data.CargoGoods.Contains(componentId), Is.False);

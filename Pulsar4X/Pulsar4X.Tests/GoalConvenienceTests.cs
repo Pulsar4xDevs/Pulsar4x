@@ -85,7 +85,7 @@ public class GoalConvenienceTests
     public void AFarJob_WinsWithinAFewDecisions()
     {
         var scene = Scene.Build(tank: 0.3, depot: TwentyDaysOut);
-        var goals = scene.Ship.GetDataBlob<GoalsDB>();
+        var goals = scene.Ship.Blob<GoalsDB>();
         int decisions = 0;
         Goal goal;
         do
@@ -111,7 +111,7 @@ public class GoalConvenienceTests
         Assert.That(haul.Type, Is.EqualTo(GoalType.Freighter));
         Assert.That(haul.Choice!.RunnerUpScore, Is.EqualTo(0.26).Within(0.01), haul.Choice.Numbers());
         // Losing once more brings the refuelling level: 0.26 × 1.25 = 0.32 against 0.33.
-        var goals = ship.GetDataBlob<GoalsDB>();
+        var goals = ship.Blob<GoalsDB>();
         Assert.That(goals.PassedOver[GoalType.RefuelAt], Is.EqualTo(1));
 
         step.Status = ActionStatus.Succeeded;
@@ -130,7 +130,7 @@ public class GoalConvenienceTests
         var ship = scene.Ship;
         var (haul, step) = scene.SetOut();
         Assert.That(haul.Type, Is.EqualTo(GoalType.Freighter));
-        var goals = ship.GetDataBlob<GoalsDB>();
+        var goals = ship.Blob<GoalsDB>();
         Goal? Better()
         {
             goals.PassedOver[GoalType.RefuelAt] = 100;
@@ -142,7 +142,7 @@ public class GoalConvenienceTests
         step.Status = ActionStatus.Succeeded;
         Assert.That(Better()?.Type, Is.EqualTo(GoalType.RefuelAt));
 
-        var hold = ship.GetDataBlob<CargoStorageDB>();
+        var hold = ship.Blob<CargoStorageDB>();
         Assert.That(hold.AddCargoByUnit(scene.Iron, 10), Is.EqualTo(10));
         Assert.That(Better(), Is.Null, "a loaded ship delivers");
     }
@@ -156,14 +156,14 @@ public class GoalConvenienceTests
         Assert.That(haul.Type, Is.EqualTo(GoalType.Freighter), haul.Choice!.Numbers());
 
         scene.MoveShip(FiveDaysOut);
-        foreach (var action in ship.GetDataBlob<ActionQueueDB>().ActionsFor(haul))
+        foreach (var action in ship.Blob<ActionQueueDB>().ActionsFor(haul))
             action.Status = ActionStatus.Succeeded;
         AgentProcessor.RunAgentNow(ship);
         Assert.That(haul.Status, Is.EqualTo(GoalStatus.Completed), haul.Message);
         Assert.That(MarketBook.Stock(scene.Buyer, scene.Iron), Is.GreaterThan(0));
 
         AgentProcessor.RunAgentNow(ship);
-        var next = ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        var next = ship.Blob<GoalsDB>().ActiveGoal!;
         Assert.That(next, Is.Not.SameAs(haul));
         Assert.That(next.SelfChosen, Is.True);
         Assert.That(next.Type, Is.EqualTo(GoalType.RefuelAt), next.Choice!.Numbers());
@@ -177,7 +177,7 @@ public class GoalConvenienceTests
         Assert.That(AgentProcessor.CancelGoal(scene.Ship, CancelTiming.Now, scene.Now), Is.True);
 
         AgentProcessor.RunAgentNow(scene.Ship);
-        var goals = scene.Ship.GetDataBlob<GoalsDB>();
+        var goals = scene.Ship.Blob<GoalsDB>();
         Assert.That(goals.ActiveGoal, Is.Null);
         Assert.That(goals.GivenGoal, Is.SameAs(goal));
 
@@ -191,7 +191,7 @@ public class GoalConvenienceTests
     {
         var scene = Scene.Build(tank: 0.4, depot: Here);
         AgentProcessor.RunAgentNow(scene.Ship);
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
+        Assert.That(scene.Ship.Blob<GoalsDB>().ActiveGoal, Is.Null);
     }
 
     [Test]
@@ -205,7 +205,7 @@ public class GoalConvenienceTests
         var order = new Goal(GoalType.MoveTo) { TargetEntityID = scene.Buyer.Id };
         AgentProcessor.AssignGoal(scene.Ship, order);
         Assert.That(own.Status, Is.EqualTo(GoalStatus.Failed));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal, Is.SameAs(order));
+        Assert.That(scene.Ship.Blob<GoalsDB>().ActiveGoal, Is.SameAs(order));
         Assert.That(FactionAiTools.IsIdle(scene.Ship), Is.False);
     }
 
@@ -233,7 +233,7 @@ public class GoalConvenienceTests
     {
         var scene = Scene.Build(tank: 1, depot: Here);
         scene.Game.LocalHumanFactionId = scene.Faction.Id;
-        var goals = scene.Ship.GetDataBlob<GoalsDB>();
+        var goals = scene.Ship.Blob<GoalsDB>();
         int seller = scene.Depot!.Id;
         goals.Remember(MemoryKind.RouteClosed, scene.Now, seller, scene.Buyer.Id, scene.Iron.UniqueID);
 
@@ -270,7 +270,7 @@ public class GoalConvenienceTests
         public Goal Pick()
         {
             SetInitiative(true);
-            var goal = Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+            var goal = Ship.Blob<GoalsDB>().ActiveGoal;
             Assert.That(goal, Is.Not.Null, "the captain found nothing to do");
             return goal!;
         }
@@ -278,7 +278,7 @@ public class GoalConvenienceTests
         /// <summary>The captain chooses, and is under way: one plotted step stands in for the approach.</summary>
         public (Goal goal, EntityAction step) SetOut()
         {
-            var goals = Ship.GetDataBlob<GoalsDB>();
+            var goals = Ship.Blob<GoalsDB>();
             goals.CaptainsInitiative = true;
             GoalWeighting.Recalculate(goals, Ship, null);
             var goal = OwnWork.Choose(Ship, goals, Now)!;
@@ -286,7 +286,7 @@ public class GoalConvenienceTests
             goals.ActiveGoal = goals.GivenGoal = goal;
             var step = WaitOrder.ForDuration(Ship, TimeSpan.FromDays(1));
             step.ParentGoalId = goal.Id;
-            Ship.GetDataBlob<ActionQueueDB>().ActionList.Add(step);
+            Ship.Blob<ActionQueueDB>().ActionList.Add(step);
             return (goal, step);
         }
 
@@ -300,11 +300,11 @@ public class GoalConvenienceTests
             modLoader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            var data = faction.Blob<FactionInfoDB>().Data;
             data.Unlock("iron");
             data.Unlock("methalox");
-            var iron = data.CargoGoods.GetAny("iron");
-            var fuel = data.CargoGoods.GetAny("methalox");
+            var iron = data.CargoGoods.GetAny("iron")!;
+            var fuel = data.CargoGoods.GetAny("methalox")!;
 
             var system = new StarSystem();
             system.Initialize(game, "Freight", -1);
@@ -319,7 +319,7 @@ public class GoalConvenienceTests
             var seller = scene.Colony(system, Here, sell: 100, buy: 0);
             scene.Buyer = scene.Colony(system, FiveDaysOut, sell: 0, buy: 100);
             scene.Depot = depot == Here ? seller : depot == FiveDaysOut ? scene.Buyer : scene.Colony(system, depot, 0, 0);
-            Assert.That(scene.Depot.GetDataBlob<CargoStorageDB>().AddCargoByUnit(fuel, 100_000), Is.EqualTo(100_000));
+            Assert.That(scene.Depot.Blob<CargoStorageDB>().AddCargoByUnit(fuel, 100_000), Is.EqualTo(100_000));
 
             var hold = new CargoStorageDB("general-storage", iron.VolumePerUnit * 100.5);
             hold.TypeStores.Add(fuel.CargoTypeID, new TypeStore(fuel.VolumePerUnit * TankUnits));
@@ -346,7 +346,7 @@ public class GoalConvenienceTests
             BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.Planet);
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(system, faction.Id, captain);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            ship.Blob<ShipInfoDB>().CommanderID = officer.Id;
             captain.AssignedTo = ship.Id;
             scene.Ship = ship;
             return scene;

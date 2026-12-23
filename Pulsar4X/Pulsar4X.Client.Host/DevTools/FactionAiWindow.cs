@@ -26,10 +26,10 @@ namespace Pulsar4X.Client
 
         internal static FactionAiWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<FactionAiWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<FactionAiWindow>(out var window))
                 return window;
 
-            return _uiState.AddUniqueWindow(new FactionAiWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new FactionAiWindow());
         }
 
         internal override void Display()
@@ -59,7 +59,7 @@ namespace Pulsar4X.Client
                     brains = game.Factions.Values
                         .Where(f => f.IsValid && f.TryGetDataBlob<FactionAiDB>(out _))
                         .OrderBy(f => f.Id)
-                        .Select(f => (f.Id, f.GetDataBlob<NameDB>().DefaultName, (FactionAiDB)f.GetDataBlob<FactionAiDB>().Clone()))
+                        .Select(f => (f.Id, (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName, (FactionAiDB)(f.TryGetDataBlob<FactionAiDB>(out var factionAiDB) ? factionAiDB : throw new KeyNotFoundException(nameof(FactionAiDB))).Clone()))
                         .ToList();
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)

@@ -1,5 +1,6 @@
 using Pulsar4X.Energy;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -29,7 +30,8 @@ public class TradePlannerTests
         var result = scene.Trade();
 
         Assert.That(result.Accepted, Is.True);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal, Is.Not.Null);
         Assert.That(goal!.Type, Is.EqualTo(GoalType.Trade));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
@@ -38,7 +40,8 @@ public class TradePlannerTests
         Assert.That(goal.DestEntityId, Is.EqualTo(scene.Mars.Id));
         Assert.That(MarketBook.Stock(scene.Ship, scene.Iron), Is.EqualTo(30));
 
-        var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queued = actionQueueDB.ActionList;
         Assert.That(queued, Has.Count.EqualTo(1));
         // The buy is instant, so the agent checks it off straight away and queues the leg to Mars in the same call,
         // instead of leaving the finished buy sitting for a 30-minute recheck.
@@ -51,7 +54,8 @@ public class TradePlannerTests
     {
         var scene = Scene.Build();
         Assert.That(scene.Trade().Accepted, Is.True);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = shipGoalsDB.ActiveGoal!;
 
         var next = new TradePlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
 
@@ -72,7 +76,8 @@ public class TradePlannerTests
 
         Assert.That(result.Accepted, Is.False);
         Assert.That(result.RejectionReason, Is.EqualTo("no route"));
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal!.Status, Is.EqualTo(GoalStatus.Failed));
         Assert.That(goal.Message, Is.EqualTo("no route"));
         Assert.That(goal.Type, Is.EqualTo(GoalType.Trade));
@@ -102,7 +107,8 @@ public class TradePlannerTests
         var result = scene.Trade();
 
         Assert.That(result.RejectionReason, Is.EqualTo("no route"));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Message, Is.EqualTo("no route"));
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Message, Is.EqualTo("no route"));
         Assert.That(MarketBook.Stock(scene.Ship, scene.Iron), Is.EqualTo(0));
     }
 
@@ -113,7 +119,7 @@ public class TradePlannerTests
         var result = scene.Trade();
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        var goal = scene.Ship.Blob<GoalsDB>().ActiveGoal;
         Assert.That(goal!.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
         Assert.That(goal.Type, Is.EqualTo(GoalType.Trade));
     }
@@ -134,8 +140,10 @@ public class TradePlannerTests
             scene.Faction, fleet, new TradeCommand(fleet.Id));
 
         Assert.That(result.RejectionReason, Is.EqualTo("Trade is one ship"));
-        Assert.That(fleet.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
-        Assert.That(fleet.GetDataBlob<GoalsDB>().ActiveGoal!.Status, Is.EqualTo(GoalStatus.Failed));
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var fleetGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(fleetGoalsDB.ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Status, Is.EqualTo(GoalStatus.Failed));
     }
 
     [Test]
@@ -150,7 +158,8 @@ public class TradePlannerTests
         });
         var seated = CommanderFactory.CreateShipCaptain(scene.Game);
         var person = CommanderFactory.Create(scene.System, scene.Faction.Id, seated);
-        bare.GetDataBlob<ShipInfoDB>().CommanderID = person.Id;
+        if (!bare.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = person.Id;
         seated.AssignedTo = bare.Id;
 
         var result = new CommandTranslator(scene.Game).Translate(
@@ -203,14 +212,17 @@ public class TradePlannerTests
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
 
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-            var iron = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Data.Unlock("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var iron = factionFactionInfoDB.Data.CargoGoods.GetAny("iron");
 
             Entity marsFaction = faction;
             if (!marsFriendly)
             {
                 marsFaction = FactionFactory.CreateFaction(game, "Closed");
-                marsFaction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
+                if (!marsFaction.TryGetDataBlob<FactionInfoDB>(out var marsFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                marsFactionFactionInfoDB.Data.Unlock("iron");
             }
 
             var system = new StarSystem();
@@ -246,7 +258,8 @@ public class TradePlannerTests
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(system, faction.Id, captain);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipShipInfoDB.CommanderID = officer.Id;
             captain.AssignedTo = ship.Id;
 
             return new Scene
@@ -257,7 +270,7 @@ public class TradePlannerTests
                 Ship = ship,
                 Earth = earth,
                 Mars = mars,
-                Iron = iron,
+                Iron = iron!,
             };
         }
 
@@ -277,8 +290,9 @@ public class TradePlannerTests
             });
             if (stock > 0)
             {
-                var good = owner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
-                Assert.That(cargo.AddCargoByUnit(good, stock), Is.EqualTo(stock));
+                if (!owner.TryGetDataBlob<FactionInfoDB>(out var ownerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var good = ownerFactionInfoDB.Data.CargoGoods.GetAny("iron");
+                Assert.That(cargo.AddCargoByUnit(good!, stock), Is.EqualTo(stock));
             }
             Assert.That(MarketBook.SetListing(market, new MarketListing
             {

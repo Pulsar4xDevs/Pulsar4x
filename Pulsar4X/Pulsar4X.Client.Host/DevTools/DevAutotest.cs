@@ -112,7 +112,7 @@ namespace Pulsar4X.Client
             _folder = folder;
             Directory.CreateDirectory(folder);
             _log = new StreamWriter(Path.Combine(folder, "autotest.log"), append: false) { AutoFlush = true };
-            _script = (BlendedMarketFrom() ? BlendedMarketScript() : UiFrameFrom() ? UiFrameScript() : CargoDropPodsFrom() ? CargoDropPodsScript() : ColonySeedingFrom() ? ColonySeedingScript() : DesignerLayoutAFrom() ? DesignerLayoutAScript() : ColoniseCardFrom() ? ColoniseCardScript() : TargetBodyFrom() ? TargetBodyScript() : DropPodExitFrom() ? DropPodExitScript() : DropPodsFrom() ? DropPodsScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarMountsFrom() ? SolarMountsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
+            _script = (LoadingFrom() ? LoadingScript() : FunctionBarFrom() ? FunctionBarScript() : BlendedMarketFrom() ? BlendedMarketScript() : UiFrameFrom() ? UiFrameScript() : CargoDropPodsFrom() ? CargoDropPodsScript() : ColonySeedingFrom() ? ColonySeedingScript() : DesignerLayoutAFrom() ? DesignerLayoutAScript() : ColoniseCardFrom() ? ColoniseCardScript() : TargetBodyFrom() ? TargetBodyScript() : DropPodExitFrom() ? DropPodExitScript() : DropPodsFrom() ? DropPodsScript() : SpaceportShuttlebayFrom() ? SpaceportShuttlebayScript() : SolarMountsFrom() ? SolarMountsScript() : BayDoorsFrom() ? BayDoorsScript() : TugFrom() ? TugScript() : ThrumbroodFrom() ? ThrumbroodScript() : EarthDetailFrom() ? EarthDetailScript() : CometsFrom() ? CometsScript() : ShuttlesFrom() ? ShuttlesScript() : DesignerPlayFrom() ? DesignerPlayScript() : DoomSplitFrom() ? DoomSplitScript() : CombatStallFrom() ? CombatStallScript() : PlumesFrom() ? PlumesScript() : Fixes1217From() ? Fixes1217Script() : MapZoomMissileFrom() ? MapZoomMissileScript() : MapZoomFrom() ? MapZoomScript() : DesignerFixesFrom() ? DesignerFixesScript() : bodyScenes ? BodyScenesScript() : map3DEarthShip ? (LimbFrom() ? Map3DEarthLimbScript() : Map3DEarthShipScript()) : emaser ? EMaserScript() : map3D ? Map3DScript() : designer3D ? Designer3DScript() : tutorial ? TutorialScript() : replayCamera ? CameraScript() : placedHulls ? PlacedHullsScript() : pointDefence ? PointDefenceScript() : missile ? StrikeScript(true, armoured) : beam ? StrikeScript(false) : bombard ? BombardScript() : doomImpact ? DoomScript() : colonyImpact ? ColonyScript() : Script()).GetEnumerator();
             // Neither read nor write the player's window layout (imgui.ini): every run starts from the same layout.
             unsafe
             {
@@ -351,7 +351,8 @@ namespace Pulsar4X.Client
             foreach (var ship in ships.Where(s => s.IsValid && s.HasDataBlob<GenericFiringWeaponsDB>() || s == own || s == enemy))
             {
                 var other = ship == own ? enemy : ship == enemy ? own : null;
-                foreach (var fc in ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
+                if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                foreach (var fc in componentInstancesDB.BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
                 {
                     if (other == null)
                     {
@@ -364,7 +365,8 @@ namespace Pulsar4X.Client
                     SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
                 }
             }
-            var at = own.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!own.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var at = positionDB.AbsolutePosition;
             _state.ActivateGameUI(activation with { CameraPositionM = new Vec3(at.X, at.Y, at.Z), CameraZoom = 5e9f });
             // Pinned to the Tachi: at Ceres the ships move ~18 km/s round the Sun, so a fixed camera loses them in seconds.
             _state.Camera.PinToEntity(own.Id, activation.SystemId, _state);
@@ -531,7 +533,7 @@ namespace Pulsar4X.Client
             MainMenuItems.GetInstance().SetActive(false);
             ComponentDesignWindow.GetInstance().SetActive();
             yield return SettleFrames;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false); // the tutorial's first briefing would cover the designer
             if (!ComponentDesignWindow.SelectTemplate("laser-weapon"))
                 throw new InvalidOperationException("the EMaser template is not in the Component Designer");
@@ -551,8 +553,8 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             var data = game.StartingGameData;
-            var faction = game.Factions.Values.First(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.Any(d => d.Name == "Sanctum Adroit Gunship"));
-            var info = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            var faction = game.Factions.Values.First(f => (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).ShipDesigns.Values.Any(d => d.Name == "Sanctum Adroit Gunship"));
+            if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
             var window = Designer3DAutotestWindow.GetInstance();
             window.SetActive();
             yield return SettleFrames;
@@ -768,7 +770,8 @@ namespace Pulsar4X.Client
             {
                 // A template the faction has not researched yet comes from the game's data.
                 var template = info.Data.ComponentTemplates.TryGetValue(templateId, out var known) ? known : data.ComponentTemplates[templateId];
-                var designer = new ComponentDesigner(template, info.Data, faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+                if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionTechDB));
+                var designer = new ComponentDesigner(template, info.Data, factionTechDB);
                 var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
                 var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
                 var volumes = ShipSceneBuilder.BuildForComponent(designer.Draft, spec, footprint.LengthM, footprint.WidthM, data);
@@ -810,7 +813,8 @@ namespace Pulsar4X.Client
                 .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
-            var installations = colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count;
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var installations = colonyComponentInstancesDB.BySlot.Count;
             Log($"Colony {NameOf(colony)}: {installations} installations; damage engines: " + string.Join(", ", game.Damage.Registry.Engines.Select(e => $"{e.Id} {e.Version}")));
             yield return 30;
             Shot("c01-map-start");
@@ -876,7 +880,8 @@ namespace Pulsar4X.Client
                     foreach (int w in Cinematic(viewer, "c07-50m-cinematic", "colony-impact-50m-cinematic"))
                         yield return w;
             }
-            Log($"Installations left: {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}");
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            Log($"Installations left: {componentInstancesDB.BySlot.Count} of {installations}");
         }
 
         /// <summary>
@@ -898,19 +903,24 @@ namespace Pulsar4X.Client
                 .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
-            int installations = colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count;
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            int installations = componentInstancesDB.BySlot.Count;
             yield return 30;
             var site = Pulsar4X.Colonies.Impact.ColonySite3DBuilder.Build(colony);
             var hall = site.Cells.FirstOrDefault(c => c.Kind == "admin") ?? site.Cells[0];
 
             // The shooter, as the Orbital Strike QA start places its frigate.
-            var body = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
             var faction = game.Factions[colony.FactionOwnerID];
             // Any ship design will do (the shooter only gives the position and velocity); the player's faction may have none of its own.
             var design = game.Factions.Values.Where(f => f.HasDataBlob<Pulsar4X.Factions.FactionInfoDB>())
-                .SelectMany(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values).First();
-            double bodyRadius = body.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM, bodyMass = body.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().MassDry;
-            var siteUp = Pulsar4X.Orbital.Vector3.Normalise(colony.GetDataBlob<PositionDB>().RelativePosition);
+                .SelectMany(f => (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).ShipDesigns.Values).First();
+            if (!body.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
+            if (!body.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
+            double bodyRadius = massVolumeDB.RadiusInM, bodyMass = bodyMassVolumeDB.MassDry;
+            if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var siteUp = Pulsar4X.Orbital.Vector3.Normalise(colonyPositionDB.RelativePosition);
             double turn = -12 * Math.PI / 180;
             var up = new Pulsar4X.Orbital.Vector3(siteUp.X * Math.Cos(turn) - siteUp.Y * Math.Sin(turn), siteUp.X * Math.Sin(turn) + siteUp.Y * Math.Cos(turn), siteUp.Z);
             var east = Pulsar4X.Orbital.Vector3.Normalise(Pulsar4X.Orbital.Vector3.Cross(new Pulsar4X.Orbital.Vector3(0, 0, 1), up));
@@ -925,7 +935,7 @@ namespace Pulsar4X.Client
             }
             const double mass = 10_000, muzzle = 5_000, tungsten = 19_300;
             var shot = GroundStrike.Ballistic(g, muzzle);
-            Log(FormattableString.Invariant($"Shooter {g.AltitudeM / 1000:0} km up at {g.ShooterVelocity.Length():0} m/s, {GroundStrike.ElevationDeg(ship.GetDataBlob<PositionDB>().AbsolutePosition, colony):0.0} deg above the colony's horizon; ")
+            Log(FormattableString.Invariant($"Shooter {g.AltitudeM / 1000:0} km up at {g.ShooterVelocity.Length():0} m/s, {GroundStrike.ElevationDeg((ship.TryGetDataBlob<PositionDB>(out var shipPositionDB) ? shipPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition, colony):0.0} deg above the colony's horizon; ")
                 + FormattableString.Invariant($"the arc at {muzzle:0} m/s: miss {shot.MissM:0.0} m, {shot.TimeOfFlightS:0} s, at the top of the air {shot.ArrivalVelocity.Length():0} m/s, {shot.AngleDeg:0.0} deg, from {shot.FromBearingDeg:0}"));
             // As KineticSalvoProcessor.LandOnGround: down and along in the colony's east-west side cut, and the side it comes from.
             var v = shot.ArrivalVelocity;
@@ -941,7 +951,7 @@ namespace Pulsar4X.Client
             var round = GroundStrike.KineticRound(mass, -vertical, along, "tungsten", radius, "a kinetic rod from orbit") with { DragCoefficient = drag };
             var outcome = GroundStrike.Land(colony, new Pulsar4X.Damage.Abstractions.DamageEvent[] { round }, hall.SlotIds[0], 0.5, ship,
                 "a kinetic rod from orbit", game.TimePulse.GameGlobalDateTime, new GroundApproach(from, angle));
-            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten rod (r {radius:0.00} m, {mass / (tungsten * Math.PI * radius * radius):0.0} m long, C_D {drag}) at {v.Length():0} m/s, {angle:0.0} deg from {from:0}, aimed at {hall.Name}: {outcome}; installations {colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} of {installations}"));
+            Log(FormattableString.Invariant($"Bombard {NameOf(colony)}: {mass:N0} kg tungsten rod (r {radius:0.00} m, {mass / (tungsten * Math.PI * radius * radius):0.0} m long, C_D {drag}) at {v.Length():0} m/s, {angle:0.0} deg from {from:0}, aimed at {hall.Name}: {outcome}; installations {(colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2) ? componentInstancesDB2 : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Count} of {installations}"));
             var viewer = DamageReplayWindow.GetInstance();
             viewer.SetActive();
             yield return SettleFrames;
@@ -971,11 +981,12 @@ namespace Pulsar4X.Client
             game.Settings.EnforceSingleThread = true;
             var colony = Pulsar4X.Factions.OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
             var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == Pulsar4X.Factions.OrbitalStrikeQaStart.ShipDesignId);
+                .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == Pulsar4X.Factions.OrbitalStrikeQaStart.ShipDesignId);
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            var fireControls = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fireControls = shipComponentInstancesDB.BySlot.Values
                 .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
             var fc = fireControls.First(f => f.GetChildrenInstances().Length == 1 && (missile
                 ? f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>()
@@ -985,7 +996,7 @@ namespace Pulsar4X.Client
             {
                 // The ground attack missile (its suite's Ground Attack guidance, a liquid engine it relights); armoured: the same with
                 // 2 mm of titanium over it.
-                var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+                if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
                 var design = factionInfo.MissileDesigns[Pulsar4X.Factions.OrbitalStrikeQaStart.GroundAttackMissileId];
                 if (armoured)
                 {
@@ -1006,10 +1017,12 @@ namespace Pulsar4X.Client
                 // The colony lock against ground clutter (strike-3, item 4): first a one-warehouse outpost of the same faction a degree east,
                 // lost in the bare ground its torch spot lights; then the QA colony, which fills the spot and locks.
                 var owner = game.Factions[colony.FactionOwnerID];
-                var info = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>();
-                var outpost = Pulsar4X.Colonies.ColonyFactory.CreateColony(owner, owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Species[0], info.PlanetEntity, 10);
+                if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+                if (!owner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var ownerFactionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+                var outpost = Pulsar4X.Colonies.ColonyFactory.CreateColony(owner, ownerFactionInfoDB.Species[0], info.PlanetEntity, 10);
                 Pulsar4X.Colonies.ColonySites.Place(outpost, info.SiteLatitudeDeg, info.SiteLongitudeDeg + 1);
-                foreach (var c in outpost.GetDataBlob<ComponentInstancesDB>().BySlot.Values.ToList())
+                if (!outpost.TryGetDataBlob<ComponentInstancesDB>(out var outpostComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                foreach (var c in outpostComponentInstancesDB.BySlot.Values.ToList())
                     outpost.RemoveComponent(c);
                 outpost.AddComponent(warehouse.Design, 1);
                 var fleetWindow = Pulsar4X.Client.FleetWindow.GetInstance();
@@ -1020,7 +1033,7 @@ namespace Pulsar4X.Client
                     var t = FireControlTracking.Update(ship, fc, game.TimePulse.GameGlobalDateTime);
                     // One more step, so the window's snapshot of the fire control has the track (the clock is paused).
                     StepTo(game, game.TimePulse.GameGlobalDateTime.AddSeconds(1));
-                    Log(FormattableString.Invariant($"Fire control on {NameOf(target)}: locked {t.ActiveLock}, SNR {t.SignalToNoise:0.##}, C/N {t.ClutterToNoise:0.#}, lock range {t.LockRange_m / 1000:0} km, {(FireControlTracking.PositionOf(ship) - target.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km away"));
+                    Log(FormattableString.Invariant($"Fire control on {NameOf(target)}: locked {t.ActiveLock}, SNR {t.SignalToNoise:0.##}, C/N {t.ClutterToNoise:0.#}, lock range {t.LockRange_m / 1000:0} km, {(FireControlTracking.PositionOf(ship) - (target.TryGetDataBlob<PositionDB>(out var targetPositionDB) ? targetPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition).Length() / 1000:0} km away"));
                     fleetWindow.ShowFireControl(ship.Id);
                     yield return SettleFrames;
                     Shot(name);
@@ -1033,11 +1046,14 @@ namespace Pulsar4X.Client
             SetTargetFireControlOrder.CreateCommand(game, now, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, warehouse.SlotId);
             SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
             GroundStrike.TryGetGeometry(ship, colony, out var g, out var block);
-            Log(FormattableString.Invariant($"{(missile ? "Missile" : "Laser")} from {NameOf(ship)} at {g.AltitudeM / 1000:0} km, {GroundStrike.ElevationDeg(ship.GetDataBlob<PositionDB>().AbsolutePosition, colony):0.0} deg above {NameOf(colony)}'s horizon ({block}), at its {warehouse.Design.Name}"));
+            Log(FormattableString.Invariant($"{(missile ? "Missile" : "Laser")} from {NameOf(ship)} at {g.AltitudeM / 1000:0} km, {GroundStrike.ElevationDeg((ship.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition, colony):0.0} deg above {NameOf(colony)}'s horizon ({block}), at its {warehouse.Design.Name}"));
             long impacts = 0;
             var sw = Stopwatch.StartNew();
-            var bodyPos = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<PositionDB>();
-            double bodyRadius = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
+            if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+            if (!colonyColonyInfoDB.PlanetEntity.TryGetDataBlob<PositionDB>(out var bodyPos)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+            if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var planetEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
+            double bodyRadius = planetEntityMassVolumeDB.RadiusInM;
             // Until a strike on an installation keeps a replay of the colony (a beam's pulses on open ground keep none; the colony's
             // turret's hits on the frigate keep the frigate's). The ground attack missile launches at once and coasts round (launch now,
             // burn later: the colony is too close for a burn now) to its de-orbit burn about an hour and a half on, then flies down for
@@ -1053,13 +1069,21 @@ namespace Pulsar4X.Client
                 if (flying?.OwningEntity is { IsValid: true } m)
                 {
                     if (flown == null)
-                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(m.GetDataBlob<PositionDB>().AbsolutePosition - colony.GetDataBlob<PositionDB>().AbsolutePosition).Length() / 1000:0} km from the colony")
+                    {
+                        if (!m.TryGetDataBlob<PositionDB>(out var mPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                        if (!colony.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+                        Log(FormattableString.Invariant($"Launched at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}, {(mPositionDB.AbsolutePosition - positionDB2.AbsolutePosition).Length() / 1000:0} km from the colony")
                             + (flying.BurnAt is { } at ? FormattableString.Invariant($", coasting to its de-orbit burn at {at:HH:mm:ss} ({flying.PlannedBurn.Length():0} m/s)") : ""));
+                    }
                     flown = m;
-                    double speed = m.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+                    if (!m.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                    double speed = newtonMoveDB.CurrentVector_ms.Length();
                     fastest = Math.Max(fastest, speed);
                     if (i % 10 == 0 || flying.Braking)
-                        Log(FormattableString.Invariant($"   {(m.GetDataBlob<PositionDB>().AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius:0} m up, {speed:0} m/s, {flying.Phase}, predicted miss {flying.GroundMissM:0} m, Δv left {m.GetDataBlob<NewtonThrustAbilityDB>().DeltaV:0} m/s"));
+                    {
+                        if (!m.TryGetDataBlob<PositionDB>(out var positionDB3)) throw new KeyNotFoundException(nameof(PositionDB));
+                        Log(FormattableString.Invariant($"   {(positionDB3.AbsolutePosition - bodyPos.AbsolutePosition).Length() - bodyRadius:0} m up, {speed:0} m/s, {flying.Phase}, predicted miss {flying.GroundMissM:0} m, Δv left {(m.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB) ? newtonThrustAbilityDB : throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB))).DeltaV:0} m/s"));
+                    }
                 }
                 yield return 1;
             }
@@ -1111,14 +1135,15 @@ namespace Pulsar4X.Client
             yield return 30;
 
             var owner = game.Factions.Values.First(f => f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var i) && i.MissileDesigns.Values.Any(d => d.Name == "Dart"));
-            var info = owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            if (!owner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
             var dart = info.MissileDesigns.Values.First(d => d.Name == "Dart");
             var armoured = new OrdnanceDesign(info, "Dart", dart.WetMass - dart.DryMass, dart.Components, armor: (game.StartingGameData.Armor["stainless-steel-armor"], 5));
             Entity? defender = null;
             PointDefenceAtb? mount = null;
             foreach (var s in game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Where(s => s.FactionOwnerID != owner.Id))
             {
-                mount = s.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Select(c => c.Design.TryGetAttribute<PointDefenceAtb>(out var a) ? a : null)
+                if (!s.TryGetDataBlob<ComponentInstancesDB>(out var sComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                mount = sComponentInstancesDB.BySlot.Values.Select(c => c.Design.TryGetAttribute<PointDefenceAtb>(out var a) ? a : null)
                     .FirstOrDefault(a => a is { HasRound: true });
                 if (mount != null)
                 {
@@ -1139,7 +1164,7 @@ namespace Pulsar4X.Client
                 n++;
                 // A Dart launched by a ship of its side at the defender (the game's own launch), taken 5 km out, nose on, closing at 3 km/s.
                 var launch = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Where(s => s.FactionOwnerID == owner.Id && s.Manager == defender.Manager)
-                    .SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Select(c => (ship: s, launcher: c.Design.TryGetAttribute<MissileLauncherAtb>(out var l) ? l : null)))
+                    .SelectMany(s => (s.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Values.Select(c => (ship: s, launcher: c.Design.TryGetAttribute<MissileLauncherAtb>(out var l) ? l : null)))
                     .FirstOrDefault(x => x.launcher != null && x.launcher.CanLoadOrdnance(design));
                 if (launch.launcher == null)
                 {
@@ -1153,7 +1178,8 @@ namespace Pulsar4X.Client
                     Log($"{NameOf(launch.ship)} did not launch {design.Name}");
                     continue;
                 }
-                var facing = missile.GetDataBlob<MissileGuidanceDB>().Facing;
+                if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+                var facing = missileGuidanceDB.Facing;
                 var offset = -facing * 5000;
                 var velocity = facing * 3000;
                 var round = MissileDamage.PointDefenceRound(missile, mount, offset, velocity, "point defence");
@@ -1212,19 +1238,20 @@ namespace Pulsar4X.Client
                 yield return SettleFrames;
                 foreach (string name in designs)
                 {
-                    var owner = game.Factions.Values.FirstOrDefault(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.Any(d => d.Name == name));
+                    var owner = game.Factions.Values.FirstOrDefault(f => (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).ShipDesigns.Values.Any(d => d.Name == name));
                     if (owner == null)
                     {
                         Log($"No faction has the design {name}");
                         continue;
                     }
-                    var design = owner.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values.First(d => d.Name == name);
-                    var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
-                        .First().GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+                    if (!owner.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+                    var design = factionInfoDB2.ShipDesigns.Values.First(d => d.Name == name);
+                    var planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                        .First().TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).PlanetEntity;
                     // A ship of the design the scenario starts with (the Tanker I is full of methalox), else a new one. The Gunship is
                     // always new, beside the colony as in DamageSim3DPluginTests, so its raking shot is the same line.
                     var ship = (name == "Sanctum Adroit Gunship" ? null : game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                                   .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault())
+                                   .Where(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault())
                                ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
                     // The Freighter's hold gets a little of the densest good it takes (a nearly empty hold).
                     if (name == "Freighter")
@@ -1293,7 +1320,7 @@ namespace Pulsar4X.Client
                         {
                             foreach (var l in stepResult.StructureLost ?? Array.Empty<Pulsar4X.Damage.Abstractions.StructureLoss>())
                                 total[l.SlotId] = total.GetValueOrDefault(l.SlotId) + l.LostKg;
-                            var fires = record?.Replay.Modules?.Where(m => m.OnFire).Select(m => m.SlotId).ToList() ?? new List<string>();
+                            var fires = record?.Replay?.Modules?.Where(m => m.OnFire).Select(m => m.SlotId).ToList() ?? new List<string>();
                             Log(FormattableString.Invariant($"{name}: burn gas={(gas ? "on" : "off")} +{after}: {stepResult.StructureLost?.Sum(l => l.LostKg) ?? 0:0.0} kg burned this step, ")
                                 + FormattableString.Invariant($"{total.Values.Sum():0.0} kg in all; on fire {fires.Count}; still changing {changes}; by slot: ")
                                 + string.Join(", ", total.OrderByDescending(kv => kv.Value).Take(6).Select(kv => FormattableString.Invariant($"{kv.Key} {kv.Value:0.0}"))));
@@ -1328,7 +1355,7 @@ namespace Pulsar4X.Client
         IEnumerable<int> CookOffShots(Game game, DamageReplayWindow viewer)
         {
             var original = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == "Truman-class Dreadnought").OrderBy(s => s.Id).FirstOrDefault();
+                .Where(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Name == "Truman-class Dreadnought").OrderBy(s => s.Id).FirstOrDefault();
             if (original == null)
             {
                 Log("Cook-off: no Truman");
@@ -1339,13 +1366,16 @@ namespace Pulsar4X.Client
             foreach (bool ejectable in new[] { false, true })
             {
                 string tag = ejectable ? "cookoff-ejectable" : "cookoff-fixed";
-                var ship = ShipFactory.CreateShip(original.GetDataBlob<ShipInfoDB>().Design!, game.Factions[original.FactionOwnerID],
-                    original.GetDataBlob<Pulsar4X.Movement.PositionDB>().Parent!, ejectable ? "Truman (ejectable magazines)" : "Truman (fixed magazines)");
-                var from = original.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>().TypeStores[Pulsar4X.Damage.MagazineCookOff.OrdnanceStoreTypeId];
-                var cargo = ship.GetDataBlob<Pulsar4X.Storage.CargoStorageDB>();
+                if (!original.TryGetDataBlob<ShipInfoDB>(out var originalShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                if (!original.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var originalPositionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+                var ship = ShipFactory.CreateShip(originalShipInfoDB.Design!, game.Factions[original.FactionOwnerID],
+                    originalPositionDB.Parent!, ejectable ? "Truman (ejectable magazines)" : "Truman (fixed magazines)");
+                if (!original.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB));
+                var from = cargoStorageDB.TypeStores[Pulsar4X.Damage.MagazineCookOff.OrdnanceStoreTypeId];
+                if (!ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(Pulsar4X.Storage.CargoStorageDB));
                 foreach (var (id, units) in from.CurrentStoreInUnits)
                     add.Invoke(null, new object[] { cargo, from.GetCargoables()[id], units });
-                var instances = ship.GetDataBlob<ComponentInstancesDB>();
+                if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
                 int before = instances.BySlot.Count;
                 var magazine = instances.BySlot.Values.Where(Pulsar4X.Damage.MagazineCookOff.IsMagazine).OrderBy(c => c.SlotId, StringComparer.Ordinal).First();
                 // Ejectable: the magazine's design swapped to the option for this one kill, then put back.
@@ -1363,7 +1393,7 @@ namespace Pulsar4X.Client
                     design.AttributesByType.Remove(typeof(Pulsar4X.Damage.MagazineAtb));
                 foreach (var c in applied.CookOffs ?? Array.Empty<Pulsar4X.Damage.MagazineCookOffResult>())
                     Log(FormattableString.Invariant($"Cook-off {tag}: {c.SlotId} {(c.Ejected ? "ejected" : "cooked off")}, {c.TntKg:0} kg TNT, {c.OrdnanceLost} rounds lost, {c.ComponentsDestroyed} destroyed, {c.ComponentsDamaged} damaged"));
-                int left = ship.IsValid ? ship.GetDataBlob<ComponentInstancesDB>().BySlot.Count : 0;
+                int left = ship.IsValid ? (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Count : 0;
                 Log(FormattableString.Invariant($"Cook-off {tag}: {before} components before, {left} left, {applied.ComponentsDestroyed} destroyed, ship destroyed {applied.ShipDestroyed}"));
                 if (!ship.IsValid)
                     continue;
@@ -1397,12 +1427,13 @@ namespace Pulsar4X.Client
         {
             if (!ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargo))
                 return "no cargo store";
-            var hold = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var hold = componentInstancesDB.BySlot.Values
                 .Select(c => c.Design.TryGetAttribute<Pulsar4X.Storage.CargoStorageAtb>(out var atb) ? atb : null)
                 .FirstOrDefault(a => a != null && a.StoreTypeID != ShipDesignLayout.FuelStoreTypeId);
             if (hold == null)
                 return "no cargo hold";
-            var good = game.Factions.Values.First(f => f.Id == ship.FactionOwnerID).GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.CargoGoods.GetAll().Values
+            var good = (game.Factions.Values.First(f => f.Id == ship.FactionOwnerID).TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).Data.CargoGoods.GetAll().Values
                 .Where(g => g.CargoTypeID == hold.StoreTypeID && g.MassPerUnit > 0 && g.VolumePerUnit > 0)
                 .OrderByDescending(g => g.MassPerUnit / g.VolumePerUnit).FirstOrDefault();
             if (good == null)
@@ -1476,11 +1507,11 @@ namespace Pulsar4X.Client
             }
             Log($"Clock at {game.TimePulse.GameGlobalDateTime:yyyy-MM-dd HH:mm} after {sw.Elapsed.TotalSeconds:0.0} s: Ellie {doom.State}; replays held {game.Damage.Replays.Count}");
             foreach (var colony in game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
-                         .Where(c => c.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity?.Id == doom.TargetBodyId))
+                         .Where(c => (c.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).PlanetEntity?.Id == doom.TargetBodyId))
             {
                 var strike = colony.TryGetDataBlob<Pulsar4X.Weapons.ColonyStrikeDB>(out var st) ? st : null;
-                Log($"   {NameOf(colony)}: {colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().Population.Values.Sum():N0} people left; "
-                    + $"{colony.GetDataBlob<ComponentInstancesDB>().BySlot.Count} installations left; struck {strike?.Impacts ?? 0}, killed directly {strike?.Casualties ?? 0:N0}, destroyed {strike?.InstallationsDestroyed ?? 0}");
+                Log($"   {NameOf(colony)}: {(colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).Population.Values.Sum():N0} people left; "
+                    + $"{(colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Count} installations left; struck {strike?.Impacts ?? 0}, killed directly {strike?.Casualties ?? 0:N0}, destroyed {strike?.InstallationsDestroyed ?? 0}");
             }
             yield return 10;
             Shot("d02-map-after");
@@ -1636,10 +1667,14 @@ namespace Pulsar4X.Client
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             // Every task force holds fire, so only the script's hits are recorded.
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.IsValid && s.HasDataBlob<GenericFiringWeaponsDB>()))
-                foreach (var fc in ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
+            {
+                if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                foreach (var fc in componentInstancesDB.BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()))
                     SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.UniqueID, SetOpenFireControlOrder.FireModes.CeaseFire);
+            }
             var target = DamageSim3DTestHit.PickShip(game) ?? throw new InvalidOperationException("no ship to hit");
-            var at = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var at = positionDB.AbsolutePosition;
             _state.ActivateGameUI(activation with { CameraPositionM = new Vec3(at.X, at.Y, at.Z), CameraZoom = 5e9f });
             _state.Camera.PinToEntity(target.Id, activation.SystemId, _state);
             MainMenuItems.GetInstance().SetActive(false);

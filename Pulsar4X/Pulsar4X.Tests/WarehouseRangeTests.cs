@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.People;
 using Newtonsoft.Json;
 using NUnit.Framework;
@@ -32,7 +33,7 @@ public abstract class WarehouseRangeFixture
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
     }
 
     protected CommandResult Send(GameCommand command) => new CommandTranslator(_game).Translate(_player, _earth, command);
@@ -44,7 +45,7 @@ public abstract class WarehouseRangeFixture
 public class WarehouseRangeTests : WarehouseRangeFixture
 {
     /// <summary>A component design Earth knows: the only kind that can take an IndustryMax.</summary>
-    string Part => _player.GetDataBlob<FactionInfoDB>().ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal)
+    string Part => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal)
         .First(id => StockRules.Item(_earth, id) != null);
 
     StockRuleView View(string id) => new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<CargoStorageView>()!
@@ -95,7 +96,8 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var rule = earth.GetDataBlob<ColonyStockRulesDB>().Rules[Part];
+        if (!earth.TryGetDataBlob<ColonyStockRulesDB>(out var colonyStockRulesDB)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
+        var rule = colonyStockRulesDB.Rules[Part];
         Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)1, (long?)2, (long?)3, (long?)4)));
     }
 
@@ -113,6 +115,9 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         var choices = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<MarketView>()!.Addable;
         Assert.That(choices, Is.Not.Empty);
         foreach (var c in choices)
-            Assert.That(c.IsRecyclable, Is.EqualTo(_player.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey(c.CargoId)), c.CargoId);
+        {
+            if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Assert.That(c.IsRecyclable, Is.EqualTo(playerFactionInfoDB.ComponentDesigns.ContainsKey(c.CargoId)), c.CargoId);
+        }
     }
 }

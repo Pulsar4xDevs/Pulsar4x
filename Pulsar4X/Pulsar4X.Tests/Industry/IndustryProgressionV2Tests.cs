@@ -48,9 +48,9 @@ public class IndustryProgressionV2Tests
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
     Entity PlayerOn(string body) => Colonies().First(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == body);
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == body);
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
     ProcessedMaterial Recipe(string id) => new(_game.StartingGameData.ProcessedMaterials[id]);
     long MassOf(Entity colony, string id) => Good(colony, id).MassPerUnit;
@@ -89,7 +89,7 @@ public class IndustryProgressionV2Tests
     {
         _changed = true;
         var earth = PlayerOn("Earth");
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var oxygen = Good(earth, AirSeparation.OxygenId);
         storage.RemoveCargoByUnit(oxygen, storage.GetUnitsStored(oxygen, false));
         Sectors.AddByProducts(earth, storage, Recipe("hydrolox"));
@@ -114,7 +114,7 @@ public class IndustryProgressionV2Tests
         _changed = true;
         var earth = PlayerOn("Earth");
         Assert.That(AirSeparation.Capacity(earth), Is.GreaterThan(0), "Earth starts with a processor");
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var oxygen = Good(earth, AirSeparation.OxygenId);
         Assert.That(oxygen.CargoTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
         storage.RemoveCargoByUnit(oxygen, storage.GetUnitsStored(oxygen, false));
@@ -129,16 +129,16 @@ public class IndustryProgressionV2Tests
         var mars = PlayerOn("Mars");
         Assert.That(AirSeparation.Capacity(mars), Is.GreaterThan(0), "Mars starts with a processor");
         Assert.That(AirSeparation.Yield(mars, 100_000).GetValueOrDefault(AirSeparation.ArgonId), Is.GreaterThan(0));
-        var luna = Colonies().First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Luna");
+        var luna = Colonies().First(c => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Luna");
         Assert.That(AirSeparation.Yield(luna, 100_000), Is.Empty);
     }
 
     [Test]
     public void Luna_HasARegolithDeposit_ForRegolithSmelting()
     {
-        var luna = Colonies().First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Luna");
+        var luna = Colonies().First(c => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Luna");
         var regolith = _game.StartingGameData.Minerals["regolith"].ID;
-        Assert.That(luna.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals.ContainsKey(regolith));
+        Assert.That(luna.Blob<ColonyInfoDB>().PlanetEntity.Blob<MineralsDB>().Minerals.ContainsKey(regolith));
         Assert.That(Recipe("regolith-smelting").ByProducts!.Keys, Is.SupersetOf(new[] { "iron", "silicon", "aluminium" }));
         Assert.That(Recipe("regolith-smelting").Sector, Is.EqualTo(Sectors.Smelting));
     }
@@ -167,7 +167,7 @@ public class IndustryProgressionV2Tests
         var earth = PlayerOn("Earth");
         var design = Info(earth).ComponentDesigns["default-design-smelter-foundry"];
         earth.AddComponent(design);
-        var lines = earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values;
+        var lines = earth.Blob<IndustryAbilityDB>().ProductionLines.Values;
         Assert.That(lines.Count(l => l.Sector == Sectors.Smelting), Is.EqualTo(1));
     }
 
@@ -177,8 +177,8 @@ public class IndustryProgressionV2Tests
         _changed = true;
         var earth = PlayerOn("Earth");
         var info = Info(earth);
-        var storage = earth.GetDataBlob<CargoStorageDB>();
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var storage = earth.Blob<CargoStorageDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         earth.AddComponent(info.ComponentDesigns["default-design-smelter-foundry"]);
@@ -218,7 +218,7 @@ public class IndustryProgressionV2Tests
     {
         _changed = true;
         var earth = PlayerOn("Earth");
-        var storage = earth.GetDataBlob<CargoStorageDB>();
+        var storage = earth.Blob<CargoStorageDB>();
         var scrap = Good(earth, ScrapRecycling.ScrapId);
         storage.RemoveCargoByUnit(scrap, storage.GetUnitsStored(scrap, false));
         Sectors.AddByProducts(earth, storage, Recipe("structural-steel"));

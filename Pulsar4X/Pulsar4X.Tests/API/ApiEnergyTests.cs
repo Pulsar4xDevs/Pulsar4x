@@ -18,7 +18,8 @@ namespace Pulsar4X.Tests
         public void EnergyView_projects_stored_energy_and_the_histogram_in_ring_order()
         {
             var session = Connect();
-            var data = _game.Factions[session.FactionId].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+            var data = factionInfoDB.Data;
             var energyGood = data.CargoGoods.GetAll().Values.Concat(data.LockedCargoGoods.GetAll().Values).First();
 
             var generator = new Pulsar4X.Energy.EnergyGenAbilityDB(_game.TimePulse.GameGlobalDateTime)
@@ -131,7 +132,8 @@ namespace Pulsar4X.Tests
         public void EnergyView_is_owner_only()
         {
             var session = Connect();
-            var data = _game.Factions[session.FactionId].GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+            var data = factionInfoDB.Data;
             var energyGood = data.CargoGoods.GetAll().Values.Concat(data.LockedCargoGoods.GetAll().Values).First();
 
             var ship = Entity.Create(session.FactionId);

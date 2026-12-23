@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -51,7 +52,8 @@ namespace Pulsar4X.Weapons
         {
             if (!db.SteersOnEstimate)
                 return MissileGuidanceSource.None;
-            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = positionDB.AbsolutePosition;
 
             if (db.Seeker != null)
             {
@@ -65,7 +67,8 @@ namespace Pulsar4X.Weapons
                 {
                     if (!MissileTargeting.Detects(db.Seeker, here, candidate, torch, out double snr))
                         continue;
-                    double range = (candidate.GetDataBlob<PositionDB>().AbsolutePosition - here).Length();
+                    if (!candidate.TryGetDataBlob<PositionDB>(out var candidatePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                    double range = (candidatePositionDB.AbsolutePosition - here).Length();
                     var error = TargetEstimate.ErrorDirection(missile.Id, candidate.Id) * (range * SeekerAngularError_rad / Math.Sqrt(Math.Max(1, snr)));
                     db.Estimate.Observe(candidate, error, now);
                     return Fix(db, torch ? MissileGuidanceSource.Active : MissileGuidanceSource.Passive, now);
@@ -136,7 +139,8 @@ namespace Pulsar4X.Weapons
 
             if (!MissileTargeting.Sees(launcher, target))
                 return false;
-            double range = (target.GetDataBlob<PositionDB>().AbsolutePosition - launcherAt).Length();
+            if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double range = (targetPositionDB.AbsolutePosition - launcherAt).Length();
             db.Estimate.Observe(target, TargetEstimate.ErrorDirection(launcher.Id, target.Id) * (range * FireControlTracking.PassiveAngularError_rad), now);
             return true;
         }

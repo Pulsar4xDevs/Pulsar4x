@@ -63,15 +63,10 @@ namespace Pulsar4X.Weapons
                 db.Priority = Priority;
                 db.Doctrine = Doctrine;
                 db.ShotsPerIncoming = Math.Clamp(ShotsPerIncoming, 1, PointDefenceDB.MaxShotsPerIncoming);
-                IsRunning = true;
+                Succeed();
             }
         }
 
-        internal override bool IsFinished()
-        {
-            _isFinished = IsRunning;
-            return _isFinished;
-        }
 
         internal override bool IsValidCommand(Game game)
         {
@@ -134,24 +129,16 @@ namespace Pulsar4X.Weapons
 
                 fcState.SetChildren(_weaponsAssigned.ToArray());
                 Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
-                IsRunning = true;
+                Succeed();
             }
         }
 
-        internal override bool IsFinished()
-        {
-            if (IsRunning)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
-        }
 
         internal override bool IsValidCommand(Game game)
         {
             if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding))
             {
-                var instancesdb = _entityCommanding.GetDataBlob<ComponentInstancesDB>();
+                if (!_entityCommanding.TryGetDataBlob<ComponentInstancesDB>(out var instancesdb)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
                 if (instancesdb.AllComponents.TryGetValue(FireControlGuid, out var fc))
                 {
@@ -252,15 +239,6 @@ namespace Pulsar4X.Weapons
 
         }
 
-        internal override bool IsFinished()
-        {
-            if (IsRunning)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
-            //if target is dead? or not seen for x amount of time?
-        }
 
         internal override bool IsValidCommand(Game game)
         {
@@ -274,10 +252,13 @@ namespace Pulsar4X.Weapons
                 if (game.GlobalManager.TryGetGlobalEntityById(TargetSensorEntityGuid, out _targetSensorEntity))
                 {
                     if (_targetSensorEntity.HasDataBlob<SensorInfoDB>()) //we want to damage the actual entity, not the sensor clone.
-                        _targetActualEntity = _targetSensorEntity.GetDataBlob<SensorInfoDB>().DetectedEntity;
+                    {
+                        if (!_targetSensorEntity.TryGetDataBlob<SensorInfoDB>(out var sensorInfoDB)) throw new KeyNotFoundException(nameof(SensorInfoDB));
+                        _targetActualEntity = sensorInfoDB.DetectedEntity;
+                    }
                     else
                         _targetActualEntity = _targetSensorEntity;
-                    var instancesdb = _entityCommanding.GetDataBlob<ComponentInstancesDB>();
+                    if (!_entityCommanding.TryGetDataBlob<ComponentInstancesDB>(out var instancesdb)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
                     if (instancesdb.AllComponents.TryGetValue(FireControlGuid, out var fc))
                     {
@@ -381,24 +362,16 @@ namespace Pulsar4X.Weapons
                     // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
                     SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
                 }
-                IsRunning = true;
+                Succeed();
             }
         }
 
-        internal override bool IsFinished()
-        {
-            if (IsRunning)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
-        }
 
         internal override bool IsValidCommand(Game game)
         {
             if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding))
             {
-                var instancesdb = _entityCommanding.GetDataBlob<ComponentInstancesDB>();
+                if (!_entityCommanding.TryGetDataBlob<ComponentInstancesDB>(out var instancesdb)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
                 if (instancesdb.AllComponents.TryGetValue(FireControlGuid, out var fc))
                 {
                     if (fc.HasAblity<FireControlAbilityState>())
@@ -468,28 +441,21 @@ namespace Pulsar4X.Weapons
                 // Interceptors fire from the point defence pass, which runs for ships with point defence state.
                 if (_ordnanceAssigned.TargetClass == MissileTargetClass.Missile && !_entityCommanding.HasDataBlob<PointDefenceDB>())
                     _entityCommanding.SetDataBlob(new PointDefenceDB());
-                IsRunning = true;
+                Succeed();
             }
         }
 
-        internal override bool IsFinished()
-        {
-            if (IsRunning)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
-        }
 
         internal override bool IsValidCommand(Game game)
         {
             if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding))
             {
-                var instancesdb = _entityCommanding.GetDataBlob<ComponentInstancesDB>();
+                if (!_entityCommanding.TryGetDataBlob<ComponentInstancesDB>(out var instancesdb)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
 
                 if (instancesdb.AllComponents.TryGetValue(WeaponGuid, out ComponentInstance? wpn))
                 {
-                    if (!_factionEntity.GetDataBlob<FactionInfoDB>().MissileDesigns.TryGetValue(OrdnanceAssigned, out _ordnanceAssigned))
+                    if (!_factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    if (!factionInfoDB.MissileDesigns.TryGetValue(OrdnanceAssigned, out _ordnanceAssigned))
                         return false;
                     if(wpn.TryGetAbilityState(out WeaponState? wpnState))
                     {

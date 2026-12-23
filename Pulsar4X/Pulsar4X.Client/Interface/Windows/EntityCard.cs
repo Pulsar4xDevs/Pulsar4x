@@ -287,7 +287,7 @@ namespace Pulsar4X.Client
             ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Alpha(Kit.Canvas, 0.96f));
             ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
-            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 12f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Kit.WindowRounding);
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14, 12));
 
             bool windowOpen = true;

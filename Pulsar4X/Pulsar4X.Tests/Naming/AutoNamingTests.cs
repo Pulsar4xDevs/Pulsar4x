@@ -186,9 +186,11 @@ public class AutoNamingTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("fuel-tank");
-        var designer = new ComponentDesigner(data.ComponentTemplates["fuel-tank"], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates["fuel-tank"], data, factionTechDB);
 
         var facts = DesignNaming.ComponentFacts(designer);
         Assert.That(facts.TemplateId, Is.EqualTo("fuel-tank"));

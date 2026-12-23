@@ -248,7 +248,7 @@ namespace Pulsar4X.Client
                         string name = Utils.StringFromBytes(_nameInputBuffer);
                         uiState.GameClient.SubmitCommandAsync(new CreateComponentDesignCommand(
                                 uiState.GameClient.Session.FactionId,
-                                Template.UniqueID,
+                                Template!.UniqueID,
                                 name,
                                 DesignerInputs.Extract(_componentDesigner)))
                             .ContinueWith(task =>

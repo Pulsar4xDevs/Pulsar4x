@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Newtonsoft.Json;
@@ -21,7 +22,7 @@ namespace Pulsar4X.Tests
     public class CommanderSkillsTests
     {
         private static readonly Game Game = InitializeGame();
-        private StarSystem _sys;
+        private StarSystem _sys = null!;
 
         static Game InitializeGame()
         {
@@ -38,7 +39,7 @@ namespace Pulsar4X.Tests
         public void SetUp()
         {
             foreach (var sys in Game.Systems)
-                sys.SetActivityState(SystemActivityState.Stasis);
+                sys.SetActivityStateInternal(SystemActivityState.Stasis);
             _sys = new StarSystem();
             _sys.Initialize(Game, "Sol", -1);
         }
@@ -71,7 +72,8 @@ namespace Pulsar4X.Tests
         {
             var (ship, db) = ShipWithCommander();
             var fleet = FleetFactory.Create(_sys, ship.FactionOwnerID, "flotilla");
-            fleet.GetDataBlob<FleetDB>().FlagShipID = ship.Id;
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.FlagShipID = ship.Id;
 
             var move = new Goal(GoalType.MoveTo) { Status = GoalStatus.Completed };
             CommanderSkills.GrantForCompleted(ship, move);
@@ -178,12 +180,14 @@ namespace Pulsar4X.Tests
             ship.SetDataBlob(new GeoSurveyAbilityDB { Speed = 100 });
             var body = SurveyBody(250);
             new GeoSurveyProcessor(ship, body).ProcessEntity(ship, _sys.StarSysDateTime);
-            Assert.AreEqual(150u, body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[ship.FactionOwnerID]);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.AreEqual(150u, geoSurveyableDB.GeoSurveyStatus[ship.FactionOwnerID]);
 
             CommanderSkills.Grant(db, SkillDomain.Survey, 100);
             var body2 = SurveyBody(250);
             new GeoSurveyProcessor(ship, body2).ProcessEntity(ship, _sys.StarSysDateTime);
-            Assert.AreEqual(50u, body2.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[ship.FactionOwnerID]);
+            if (!body2.TryGetDataBlob<GeoSurveyableDB>(out var body2GeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.AreEqual(50u, body2GeoSurveyableDB.GeoSurveyStatus[ship.FactionOwnerID]);
         }
 
         [Test]
@@ -196,12 +200,15 @@ namespace Pulsar4X.Tests
             ship.SetDataBlob(new JPSurveyDB { TargetId = anomaly.Id });
 
             new JPSurveyProcessor().ProcessEntity(ship, 3600);
-            Assert.AreEqual(150u, anomaly.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[ship.FactionOwnerID]);
+            if (!anomaly.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            Assert.AreEqual(150u, jPSurveyableDB.SurveyPointsRemaining[ship.FactionOwnerID]);
 
             CommanderSkills.Grant(db, SkillDomain.Survey, 100);
-            anomaly.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[ship.FactionOwnerID] = 250;
+            if (!anomaly.TryGetDataBlob<JPSurveyableDB>(out var anomalyJPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            anomalyJPSurveyableDB.SurveyPointsRemaining[ship.FactionOwnerID] = 250;
             new JPSurveyProcessor().ProcessEntity(ship, 3600);
-            Assert.AreEqual(50u, anomaly.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[ship.FactionOwnerID]);
+            if (!anomaly.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB2)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            Assert.AreEqual(50u, jPSurveyableDB2.SurveyPointsRemaining[ship.FactionOwnerID]);
         }
 
         Entity SurveyBody(uint points)
@@ -241,7 +248,8 @@ namespace Pulsar4X.Tests
             var db = CommanderFactory.CreateShipCaptain(Game);
             var commander = CommanderFactory.Create(_sys, faction.Id, db);
             var ship = BareShip(faction.Id);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = commander.Id;
             return (ship, db);
         }
 

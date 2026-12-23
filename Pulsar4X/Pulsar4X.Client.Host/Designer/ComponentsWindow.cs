@@ -27,12 +27,12 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
     public static ComponentsWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<ComponentsWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<ComponentsWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new ComponentsWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new ComponentsWindow());
     }
 
     private void DisplayComponentCategory(string label, List<string> templateIds, List<string> designIds, FactionInfoDB factionInfoDB)

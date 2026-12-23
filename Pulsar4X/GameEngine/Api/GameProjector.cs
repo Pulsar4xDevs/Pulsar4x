@@ -166,7 +166,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     if (lab.FactionOwnerID != factionId)
                         continue;
-                    var r = lab.GetDataBlob<ResearcherDB>();
+                    if (!lab.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                     if (r.TechQueue.Count > 0 && r.PointsPerDay.GetValue() > 0)
                         labs += r.CostPerDay.GetValue();
                 }
@@ -1076,7 +1076,8 @@ namespace Pulsar4X.Engine.Api
                 .Select(kv => new SpectrumTriangle(kv.Key.WavelengthMin_nm, kv.Key.WavelengthAverage_nm, kv.Key.WavelengthMax_nm, kv.Value))
                 .ToList();
             SensorV? v = null;
-            foreach (var receiver in nearest.GetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>().InstanceAtributes)
+            if (!nearest.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Sensors.SensorAbilityDB));
+            foreach (var receiver in sensorAbilityDB.InstanceAtributes)
             {
                 if (receiver.IsEnergyGen)
                     continue;
@@ -1153,7 +1154,7 @@ namespace Pulsar4X.Engine.Api
             int projected = GeoSurveyLevels.ProjectedCrustLevel(body, g, factionId);
             int tier = GeoSurveyLevels.FactionSurveyTierCap(game, factionId);
 
-            if (!hasGeo)
+            if (!hasGeo || g == null)
             {
                 if (projected == 0)
                     return new GeoSurveyView(false, false, 0, 0, 0, 0, 1, layerList);
@@ -1464,7 +1465,8 @@ namespace Pulsar4X.Engine.Api
                 int ships = 0;
                 foreach (var unit in e.Manager.GetAllEntitiesWithDataBlob<GoalsDB>())
                 {
-                    var goal = unit.GetDataBlob<GoalsDB>().ActiveGoal;
+                    if (!unit.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                    var goal = goalsDB.ActiveGoal;
                     if (goal is { Type: GoalType.Passengers } && goal.SourceEntityId == e.Id && goal.DestEntityId == row.DestinationId
                         && goal.Status is not (GoalStatus.Completed or GoalStatus.Failed))
                         ships++;
@@ -1512,7 +1514,7 @@ namespace Pulsar4X.Engine.Api
                 foreach (var other in info.PlanetEntity.ColoniesOnBody().Where(c => c.FactionOwnerID != e.FactionOwnerID)
                              .GroupBy(c => c.FactionOwnerID).Select(g => g.OrderBy(c => c.Id).First()).OrderBy(c => c.FactionOwnerID))
                 {
-                    string name = game.Factions.TryGetValue(other.FactionOwnerID, out var fe) ? fe.GetDataBlob<NameDB>().DefaultName : "";
+                    string name = game.Factions.TryGetValue(other.FactionOwnerID, out var fe) ? (fe.TryGetDataBlob<NameDB>(out var feNameDB) ? feNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName : "";
                     contracts.Add(new WorkforceContractRow
                     {
                         FactionId = other.FactionOwnerID, FactionName = name, ColonyId = other.Id,
@@ -2717,7 +2719,8 @@ namespace Pulsar4X.Engine.Api
 
         private static CargoStorageView ToCargoStorageView(CargoStorageDB storage, Entity holder)
         {
-            var factionData = holder.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
+            if (!holder.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var factionData = factionInfoDB.Data;
             bool isColony = holder.HasDataBlob<ColonyInfoDB>();
             bool hasRate = holder.TryGetDataBlob<LocalConstructionDB>(out var rate) && rate.PointsPerDay > 0;
             var installColonies = !isColony && hasRate
@@ -2824,7 +2827,7 @@ namespace Pulsar4X.Engine.Api
                         PeoplePerPod = cargoable is SpeciesCargo ? DropPods.DefaultKgPerPod / cargoable.MassPerUnit : 0,
                         PackedGoodsKgPerUnit = cargoable is PackedCargo goods ? goods.Contents.MassPerUnit : 0,
                         CanPack = PackedCargo.CanPack(cargoable),
-                        Blend = BlendProjection.Of(storage, cargoable, holder.GetFactionOwner.GetDataBlob<FactionInfoDB>(), isColony ? holder : null, units),
+                        Blend = BlendProjection.Of(storage, cargoable, holder.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var holderInfo) ? holderInfo : throw new KeyNotFoundException(nameof(FactionInfoDB)), isColony ? holder : null, units),
                     });
                 }
 
@@ -2875,7 +2878,7 @@ namespace Pulsar4X.Engine.Api
             if (holder.Manager == null || holder.GetSOIParentEntity() is not { } body)
                 return found;
             foreach (var colony in holder.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-                if (colony.FactionOwnerID == holder.FactionOwnerID && colony.GetDataBlob<ColonyInfoDB>().PlanetEntity == body
+                if (colony.FactionOwnerID == holder.FactionOwnerID && (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == body
                     && DropPods.CanDrop(holder, colony))
                     found.Add(colony);
             return found;
@@ -3790,7 +3793,8 @@ namespace Pulsar4X.Engine.Api
             {
                 if (ship.FactionOwnerID != colony.FactionOwnerID || !LocalConstructionProcessor.InTransferRange(colony, ship))
                     continue;
-                var design = ship.GetDataBlob<ShipInfoDB>().Design;
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                var design = shipInfoDB.Design;
                 if (design == null)
                     continue;
                 rows.Add(new RecycleCandidateView("Ship", ship.Id, design.UniqueID, ship.GetName(colony.FactionOwnerID), 1, line)
@@ -4583,8 +4587,8 @@ namespace Pulsar4X.Engine.Api
                     officerName = officerDb.Name;
                 }
             }
-            Entity? headquarters = unit.HasDataBlob<FleetDB>() && unit.GetDataBlob<FleetDB>().HeadquartersID >= 0
-                && unit.Manager != null && unit.Manager.TryGetGlobalEntityById(unit.GetDataBlob<FleetDB>().HeadquartersID, out var hqEntity)
+            Entity? headquarters = unit.HasDataBlob<FleetDB>() && (unit.TryGetDataBlob<FleetDB>(out var unitFleetDB) ? unitFleetDB : throw new KeyNotFoundException(nameof(FleetDB))).HeadquartersID >= 0
+                && unit.Manager != null && unit.Manager.TryGetGlobalEntityById((unit.TryGetDataBlob<FleetDB>(out var fleetDB) ? fleetDB : throw new KeyNotFoundException(nameof(FleetDB))).HeadquartersID, out var hqEntity)
                 ? hqEntity
                 : null;
             return new CommandView
@@ -4664,7 +4668,7 @@ namespace Pulsar4X.Engine.Api
             var orders = new List<OrderSnapshot>(orderable.ActionList.Count);
             foreach (var action in orderable.ActionList)
             {
-                var maneuver = !action.IsRunning ? action as Pulsar4X.Movement.NewtonThrustAction : null;
+                var maneuver = action.Status is ActionStatus.Queued or ActionStatus.Failed ? action as Pulsar4X.Movement.NewtonThrustAction : null;
 
                 string statusSymbol = "";
                 switch (action.Status)
@@ -4683,7 +4687,7 @@ namespace Pulsar4X.Engine.Api
                         break;
                 }
                 
-                orders.Add(new OrderSnapshot(action.Name, action.IsRunning, action.GetIsFinished, action.DetailText,
+                orders.Add(new OrderSnapshot(action.Name, action.IsRunning, action.IsFinished, action.DetailText,
                     maneuver != null)
                 {
                     OrderId = action.CmdID,

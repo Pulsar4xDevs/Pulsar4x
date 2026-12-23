@@ -52,7 +52,7 @@ namespace Pulsar4X.Tests
             Assert.IsNotEmpty(stars);
             Assert.AreEqual(stars.Count, 1);
 
-            StarInfoDB sol = stars[0].GetDataBlob<StarInfoDB>();
+            StarInfoDB sol = stars[0].Blob<StarInfoDB>();
 
             List<Entity> systemBodies = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>(_smAuthToken);
             Assert.IsNotEmpty(systemBodies);
@@ -60,7 +60,7 @@ namespace Pulsar4X.Tests
             List<SystemBodyInfoDB> bodies = system.GetAllDataBlobsOfType<SystemBodyInfoDB>();
 
             // Earth
-            var earth = bodies.FirstOrDefault(x => x.OwningEntity.GetDataBlob<NameDB>().DefaultName.Equals("Earth"));
+            var earth = bodies.FirstOrDefault(x => x.OwningEntity.Blob<NameDB>().DefaultName.Equals("Earth"));
             Assert.IsNotNull(earth);
 
             //var earthResources = earth.Minerals.ToDictionary(k => mineralsList.FirstOrDefault(x => x.ID == k.Key).Name, v => v.Value);
@@ -95,13 +95,13 @@ namespace Pulsar4X.Tests
             var earthColony = SetupColony(humanFaction, humanSpecies, earth.OwningEntity);
 
             //Assert.IsTrue(earth.Colonies.Any(), "Earth should have a colony on it.");
-            var earthComponents = earthColony.OwningEntity.GetDataBlob<ComponentInstancesDB>();
+            var earthComponents = earthColony.OwningEntity.Blob<ComponentInstancesDB>();
             List<ComponentInstance> miningInstallations;
             earthComponents.TryGetComponentsByAttribute<MineResourcesAtbDB>(out miningInstallations);
 
             Assert.AreEqual(10, miningInstallations.Count);
             Assert.AreEqual(500000000, earthColony.Population.Values.First());
-            Assert.AreEqual(1800, earthColony.OwningEntity.GetDataBlob<MiningDB>().BaseMiningRate.Sum(x => x.Value));
+            Assert.AreEqual(1800, earthColony.OwningEntity.Blob<MiningDB>().BaseMiningRate.Sum(x => x.Value));
 
             _game.TimePulse.Ticklength = TimeSpan.FromHours(24);
             var targetDate = _game.TimePulse.GameGlobalDateTime.AddHours(24);
@@ -113,7 +113,7 @@ namespace Pulsar4X.Tests
             }
 
             bodies = _game.Systems.First().GetAllDataBlobsOfType<SystemBodyInfoDB>();
-            earth = bodies.FirstOrDefault(x => x.OwningEntity.GetDataBlob<NameDB>().DefaultName.Equals("Earth"));
+            earth = bodies.FirstOrDefault(x => x.OwningEntity.Blob<NameDB>().DefaultName.Equals("Earth"));
             //var earthResourcesAfter = earth.Minerals.ToDictionary(k => mineralsList.FirstOrDefault(x => x.ID == k.Key).Name, v => v.Value);
             // Uncomment following lines and run as debug to regenerate expected value checks if resource list or generation changes.
             // GENERATOR CODE
@@ -147,10 +147,10 @@ namespace Pulsar4X.Tests
         private ColonyInfoDB SetupColony(Entity faction, Entity species, Entity planet)
         {
             var colonyEntity = ColonyFactory.CreateColony(faction, species, planet, 500000000);
-            var dataStore = faction.GetDataBlob<FactionInfoDB>().Data;
+            var dataStore = faction.Blob<FactionInfoDB>().Data;
             // Mines
             ComponentTemplateBlueprint mineSD = dataStore.ComponentTemplates[_mineDesignGUID];
-            ComponentDesigner mineDesigner = new ComponentDesigner(mineSD, dataStore, faction.GetDataBlob<FactionTechDB>());
+            ComponentDesigner mineDesigner = new ComponentDesigner(mineSD, dataStore, faction.Blob<FactionTechDB>());
             ComponentDesign mineDesign = mineDesigner.CreateDesign(faction);
 
             colonyEntity.AddComponent(mineDesign, 10);
@@ -160,7 +160,7 @@ namespace Pulsar4X.Tests
 
             ReCalcProcessor.ReCalcAbilities(colonyEntity);
 
-            return colonyEntity.GetDataBlob<ColonyInfoDB>();
+            return colonyEntity.Blob<ColonyInfoDB>();
         }
 
         private void CheckLevels(Dictionary<string, MineralDeposit> resourceData, string resource, double accessibility, long quantity)

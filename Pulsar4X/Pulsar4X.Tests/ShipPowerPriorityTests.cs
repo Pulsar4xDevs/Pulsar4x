@@ -106,7 +106,7 @@ public class ShipPowerPriorityTests
         // A reactor ship charging with sensors waiting, then a warp booked above the plant drains it, then the
         // warp ends and it recharges. Each step's store and fuel match the old rule's step exactly.
         var ship = HandShip(reactorKw: 500, fuelKgPerS: 0.002, fuel: 1000, stored: 100, storeMax: 50000, charge: 120, discharge: 300, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AuxDemand = 450;
         var at = _start;
         foreach (var (seconds, demand) in new[] { (60, 0.0), (1, 700.0), (120, 0.0), (300, -700.0), (3600, 0.0) })
@@ -131,7 +131,7 @@ public class ShipPowerPriorityTests
     {
         // 1000 kW reactor, 900 kW of sensors, 300 kW charge limit, store empty.
         var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0.002, fuel: 1000, stored: 0, storeMax: 1e6, charge: 300, discharge: 300, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AuxDemand = 900;
         Assert.That(db.AuxServed, Is.EqualTo(700), "default: charging takes 300 kW first");
         Assert.That(EnergyGenProcessor.StoreRates(db).chargeIn, Is.EqualTo(300));
@@ -150,7 +150,7 @@ public class ShipPowerPriorityTests
     {
         // 100 kW of solar, 300 kW of sensors, a full store.
         var ship = HandShip(reactorKw: 0, fuelKgPerS: 0, fuel: 0, stored: 1e5, storeMax: 1e5, charge: 500, discharge: 150, efficiency: 0.9, solarKw: 100);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AuxDemand = 300;
         Assert.That(db.AuxServed, Is.EqualTo(100), "default: sensors run on the spare output only");
         Assert.That(EnergyGenProcessor.BatteryRate(db), Is.EqualTo(0));
@@ -172,7 +172,7 @@ public class ShipPowerPriorityTests
     {
         // Life support, warp and electric drives are must-run: the batteries cover them wherever Battery discharge is.
         var ship = HandShip(reactorKw: 100, fuelKgPerS: 0.001, fuel: 1000, stored: 1e5, storeMax: 1e5, charge: 100, discharge: 200, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AddDemand(250, _start);
         Assert.That(EnergyGenProcessor.SetPriorityOrder(ship, Order(
             ShipPowerPriority.MustRun, ShipPowerPriority.BatteryCharge, ShipPowerPriority.Loads, ShipPowerPriority.BatteryDischarge)), Is.Null);
@@ -202,7 +202,7 @@ public class ShipPowerPriorityTests
     public void SetPriorityOrder_RefusesABadOrder_AndKeepsTheOldOne()
     {
         var ship = HandShip(reactorKw: 100, fuelKgPerS: 0, fuel: 0, stored: 0, storeMax: 100, charge: 10, discharge: 10, efficiency: 1);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(EnergyGenProcessor.SetPriorityOrder(ship, Order(
             ShipPowerPriority.Loads, ShipPowerPriority.MustRun, ShipPowerPriority.BatteryDischarge, ShipPowerPriority.BatteryCharge)),
             Does.Contain("must stay first"));
@@ -226,7 +226,7 @@ public class ShipPowerPriorityTests
     public void SetPriorityOrder_RunsThePlantUpToNowOnTheOldOrderFirst()
     {
         var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0, fuel: 0, stored: 0, storeMax: 1e6, charge: 300, discharge: 300, efficiency: 1);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AuxDemand = 900;
         // The ship's clock is 50 s past its last step; those 50 s charged at 300 kW on the old order.
         db.dateTimeLastProcess = _start.AddSeconds(-50);
@@ -255,7 +255,7 @@ public class ShipPowerPriorityTests
 
         var loaded = Game.Load(Game.Save(_game));
         var loadedDb = loaded.Systems.Single(s => s.ID == "system-sol")
-            .GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>().Single(e => e.Id == ship.Id).GetDataBlob<EnergyGenAbilityDB>();
+            .GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>().Single(e => e.Id == ship.Id).TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB) ? energyGenAbilityDB : throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(loadedDb.PriorityOrder, Is.EqualTo(LoadsBeforeCharge));
     }
 
@@ -270,7 +270,8 @@ public class ShipPowerPriorityTests
     {
         var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0.002, fuel: 1000, stored: 0, storeMax: 1e6, charge: 300, discharge: 300, efficiency: 0.9);
         ship.SetDataBlob(new Pulsar4X.Ships.ShipInfoDB());
-        ship.GetDataBlob<EnergyGenAbilityDB>().AuxDemand = 900;
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var shipEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        shipEnergyGenAbilityDB.AuxDemand = 900;
 
         var view = View(ship);
         Assert.That(view.PriorityOrder, Is.EqualTo(new[]
@@ -295,7 +296,8 @@ public class ShipPowerPriorityTests
 
         // Reset is setting the default.
         Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, ShipPowerPriorityOrder.Default.Select(e => (ShipPowerPriorityEntry)(int)e).ToList())).Accepted, Is.True);
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default));
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default));
     }
 
     [Test]
@@ -313,7 +315,8 @@ public class ShipPowerPriorityTests
         Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, duplicate)).Accepted, Is.False);
         Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, Array.Empty<ShipPowerPriorityEntry>())).Accepted, Is.False);
         Assert.That(Send(ship, new SetShipPowerPriorityCommand(ship.Id, null!)).Accepted, Is.False);
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default), "a refused order changes nothing");
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.PriorityOrder, Is.EqualTo(ShipPowerPriorityOrder.Default), "a refused order changes nothing");
     }
 
     // ---- helpers ----

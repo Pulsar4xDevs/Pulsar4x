@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
@@ -17,7 +18,7 @@ namespace Pulsar4X.Tests
     /// </summary>
     public class WarpBrakeTests
     {
-        CaptureEllipseTests _fx;
+        CaptureEllipseTests _fx = null!;
 
         [SetUp]
         public void SetUp()
@@ -35,7 +36,8 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(3, forecast.Bubbles);
 
             double rLow = OrbitMath.LowOrbitRadius(forecast.DropIn);
-            double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            double budget = newtonThrustAbilityDB.DeltaV;
             Assert.IsTrue(MovePlanner.TryArrivalBurn(
                 ship, forecast.DropIn,
                 new Vector3(rLow, 0, 0),
@@ -98,7 +100,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(1, plan.Actions.Count, plan.Message);
             var coast = plan.Actions[0] as ShedSpeedAction;
             Assert.IsNotNull(coast, plan.Message);
-            Assert.AreEqual("Shedding speed, warp 2 of 3", coast.Details);
+            Assert.AreEqual("Shedding speed, warp 2 of 3", coast!.Details);
             Assert.AreEqual("Shedding speed, warp 2 of 3", plan.Message);
         }
 
@@ -176,7 +178,7 @@ namespace Pulsar4X.Tests
             Assert.IsTrue(early.IsRunning, early.FailureMessage);
             Assert.Greater(early.WakeTime, ship.StarSysDateTime);
             early.WakeTime = _fx.Epoch;
-            Assert.IsTrue(early.IsFinished());
+            Assert.IsTrue(early.PollFinished());
             Assert.AreEqual(ActionStatus.Failed, early.Status);
             Assert.AreEqual("speed did not fall", early.FailureMessage);
 
@@ -185,7 +187,7 @@ namespace Pulsar4X.Tests
             coast.Execute(_fx.Epoch);
             Assert.IsTrue(coast.IsRunning, coast.FailureMessage);
             Assert.Greater(coast.WakeTime, ship.StarSysDateTime);
-            Assert.IsFalse(coast.IsFinished());
+            Assert.IsFalse(coast.PollFinished());
 
             var clone = (ShedSpeedAction)coast.Clone();
             Assert.AreEqual(ActionStatus.Queued, clone.Status);
@@ -198,16 +200,18 @@ namespace Pulsar4X.Tests
 
             _fx.Place(mars, ship, well.RCap, atCap);
             coast.WakeTime = _fx.Epoch;
-            Assert.IsTrue(coast.IsFinished(), coast.FailureMessage);
+            Assert.IsTrue(coast.PollFinished(), coast.FailureMessage);
             Assert.AreNotEqual(ActionStatus.Failed, coast.Status);
 
             _fx.Place(mars, ship, well.RLow, well.EarthSpeed);
             var left = ShedSpeedAction.Create(ship, mars.Id, well.RCap, "Shedding speed, warp 2 of 3", _fx.Epoch);
             left.Execute(_fx.Epoch);
             Assert.IsTrue(left.IsRunning, left.FailureMessage);
-            var star = mars.GetDataBlob<OrbitDB>().Parent;
-            ship.GetDataBlob<PositionDB>().SetParent(star);
-            Assert.IsTrue(left.IsFinished());
+            if (!mars.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var star = orbitDB.Parent;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.SetParent(star);
+            Assert.IsTrue(left.PollFinished());
             Assert.AreEqual(ActionStatus.Failed, left.Status);
             Assert.AreEqual("left the gravity well", left.FailureMessage);
         }
@@ -223,7 +227,8 @@ namespace Pulsar4X.Tests
         (double RLow, double RCap, double Mu, double EarthSpeed) Well(Entity ship, Entity mars)
         {
             double rLow = OrbitMath.LowOrbitRadius(mars);
-            double rCap = OrbitMath.SoiCaptureFraction * OrbitMath.GetSOIRadius(mars.GetDataBlob<OrbitDB>());
+            if (!mars.TryGetDataBlob<OrbitDB>(out var marsOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            double rCap = OrbitMath.SoiCaptureFraction * OrbitMath.GetSOIRadius(marsOrbitDB);
             double mu = OrbitMath.SGP(mars, ship);
             double earth = MoveMath.GetRelativeFutureState(ship, _fx.Epoch).Velocity.Length();
             return (rLow, rCap, mu, earth);

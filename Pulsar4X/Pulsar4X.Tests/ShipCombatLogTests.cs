@@ -86,7 +86,8 @@ public class ShipCombatLogTests
             "Fired Railgun at Alpha: 20 rounds.",
             "Fired Laser at Bravo: 1 pulse.",
         }));
-        Assert.That(ship.GetDataBlob<ShipLogDB>().Bursts, Has.Count.EqualTo(3));
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(shipLogDB.Bursts, Has.Count.EqualTo(3));
 
         // A later burst starts a new line and the ended bursts are dropped from the table.
         var later = t0 + TimeSpan.FromMinutes(10);
@@ -94,7 +95,8 @@ public class ShipCombatLogTests
         Assert.That(Log(ship), Has.Count.EqualTo(4));
         Assert.That(Log(ship)[^1].Text, Is.EqualTo("Fired Laser at Alpha: 1 pulse."));
         Assert.That(Log(ship)[^1].Category, Is.EqualTo(LogCategory.WeaponsFire));
-        Assert.That(ship.GetDataBlob<ShipLogDB>().Bursts, Has.Count.EqualTo(1));
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(shipShipLogDB.Bursts, Has.Count.EqualTo(1));
     }
 
     // ---- missile reports ----
@@ -102,8 +104,11 @@ public class ShipCombatLogTests
     Entity MissileFrom(Entity launcher, Entity target, Vector3 from, Vector3 to)
     {
         var missile = _kit.MissileInFlight(_dart, target, from);
-        missile.GetDataBlob<PositionDB>().AbsolutePosition = target.GetDataBlob<PositionDB>().AbsolutePosition + to;
-        missile.GetDataBlob<MissileGuidanceDB>().LaunchedById = launcher.Id;
+        if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.AbsolutePosition = targetPositionDB.AbsolutePosition + to;
+        if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+        missileGuidanceDB.LaunchedById = launcher.Id;
         return missile;
     }
 
@@ -158,7 +163,8 @@ public class ShipCombatLogTests
         var launcher = _kit.Ship(_kit.Faction, "Launcher");
         var target = _kit.Ship(_enemy, "Ghost");
         var missile = MissileFrom(launcher, target, new Vector3(40_000, 0, 0), new Vector3(30_000, 0, 0));
-        missile.GetDataBlob<MissileGuidanceDB>().TargetId = 987_654_321;
+        if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileMissileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+        missileMissileGuidanceDB.TargetId = 987_654_321;
 
         new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
@@ -172,7 +178,8 @@ public class ShipCombatLogTests
         var launcher = _kit.Ship(_kit.Faction, "Launcher");
         var target = _kit.Ship(_enemy, "Far Away");
         var missile = MissileFrom(launcher, target, new Vector3(40_000, 0, 0), new Vector3(30_000, 0, 0));
-        missile.GetDataBlob<MissileGuidanceDB>().MaxFlightTime_s = 10;
+        if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+        missileGuidanceDB.MaxFlightTime_s = 10;
 
         new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
@@ -223,7 +230,8 @@ public class ShipCombatLogTests
         var launcher = _kit.Ship(_kit.Faction, "Doomed Launcher");
         var target = _kit.Ship(_enemy, "Ghost");
         var missile = MissileFrom(launcher, target, new Vector3(40_000, 0, 0), new Vector3(30_000, 0, 0));
-        missile.GetDataBlob<MissileGuidanceDB>().TargetId = 987_654_321;
+        if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+        missileGuidanceDB.TargetId = 987_654_321;
         launcher.Destroy();
 
         Assert.DoesNotThrow(() => new MissileGuidanceProcessor().ProcessEntity(missile, 5));

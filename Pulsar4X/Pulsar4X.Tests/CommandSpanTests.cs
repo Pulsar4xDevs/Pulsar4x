@@ -26,7 +26,7 @@ namespace Pulsar4X.Tests
     public class CommandSpanTests
     {
         private static readonly Game Game = InitializeGame();
-        private StarSystem _sys;
+        private StarSystem _sys = null!;
         private DateTime _epoch;
 
         static Game InitializeGame()
@@ -44,7 +44,7 @@ namespace Pulsar4X.Tests
         public void SetUp()
         {
             foreach (var sys in Game.Systems)
-                sys.SetActivityState(SystemActivityState.Stasis);
+                sys.SetActivityStateInternal(SystemActivityState.Stasis);
             _sys = new StarSystem();
             _sys.Initialize(Game, "Sol", -1);
             _epoch = _sys.StarSysDateTime;
@@ -86,7 +86,7 @@ namespace Pulsar4X.Tests
             BridgeTestKit.AttachFlagBridge(flag, FlagReach.Well);
             BridgeTestKit.AttachFlagBridge(other, FlagReach.System);
             var fleet = FleetFactory.Create(_sys, faction.Id, "flotilla");
-            var fdb = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fdb)) throw new KeyNotFoundException(nameof(FleetDB));
             fdb.AddChild(flag);
             fdb.AddChild(other);
             fdb.FlagShipID = flag.Id;
@@ -97,7 +97,7 @@ namespace Pulsar4X.Tests
         public void CreateShip_FromBridgeDesigns_ShipBridgeAndFlagDeck()
         {
             var faction = FactionFactory.CreateFaction(Game, "span-bp-" + Guid.NewGuid().ToString("N"));
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var data = info.Data;
             foreach (var template in new[] { "ship-command", "flag-bridge" })
                 if (data.LockedComponentTemplates.ContainsKey(template))
@@ -130,7 +130,8 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(CommandSpanKind.Body, CommandSpan.Of(plainShip));
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(combinedShip));
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Of(cicShip));
-            Assert.That(combinedShip.GetDataBlob<FlagBridgeDB>().Rated, Is.EqualTo(FlagReach.System));
+            if (!combinedShip.TryGetDataBlob<FlagBridgeDB>(out var flagBridgeDB)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
+            Assert.That(flagBridgeDB.Rated, Is.EqualTo(FlagReach.System));
             Assert.That(plainShip.HasDataBlob<FlagBridgeDB>(), Is.False);
         }
 
@@ -236,7 +237,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(wide), "alone, nothing caps it");
 
             var fleet = FleetFactory.Create(_sys, faction.Id, "flotilla");
-            var fdb = fleet.GetDataBlob<FleetDB>();
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fdb)) throw new KeyNotFoundException(nameof(FleetDB));
             fdb.AddChild(flag);
             fdb.AddChild(wide);
             fdb.FlagShipID = flag.Id;
@@ -252,18 +253,23 @@ namespace Pulsar4X.Tests
             var faction = SpanFaction();
             var parentFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var parent = FleetFactory.Create(_sys, faction.Id, "parent");
-            parent.GetDataBlob<FleetDB>().AddChild(parentFlag);
-            parent.GetDataBlob<FleetDB>().FlagShipID = parentFlag.Id;
+            if (!parent.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(parentFlag);
+            if (!parent.TryGetDataBlob<FleetDB>(out var parentFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            parentFleetDB.FlagShipID = parentFlag.Id;
 
             var childFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var child = FleetFactory.Create(_sys, faction.Id, "child");
-            child.GetDataBlob<FleetDB>().AddChild(childFlag);
-            child.GetDataBlob<FleetDB>().FlagShipID = childFlag.Id;
+            if (!child.TryGetDataBlob<FleetDB>(out var childFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            childFleetDB.AddChild(childFlag);
+            if (!child.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.FlagShipID = childFlag.Id;
 
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(child));
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(childFlag));
 
-            child.GetDataBlob<FleetDB>().SetParent(parent);
+            if (!child.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.SetParent(parent);
 
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(child), "the sub-fleet is capped");
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(childFlag), "so is its flagship");
@@ -276,11 +282,14 @@ namespace Pulsar4X.Tests
             var faction = SpanFaction();
             var parentFlag = SeatedShip(faction, FlagReach.System, rank: 1);
             var parent = FleetFactory.Create(_sys, faction.Id, "parent");
-            parent.GetDataBlob<FleetDB>().AddChild(parentFlag);
-            parent.GetDataBlob<FleetDB>().FlagShipID = parentFlag.Id;
+            if (!parent.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(parentFlag);
+            if (!parent.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.FlagShipID = parentFlag.Id;
 
             var ship = SeatedShip(faction, FlagReach.System, rank: 6);
-            parent.GetDataBlob<FleetDB>().AddChild(ship);
+            if (!parent.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.AddChild(ship);
 
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(ship));
             Assert.That(CommandSpan.Describe(ship), Does.Contain("limited by the fleet above"));
@@ -293,14 +302,18 @@ namespace Pulsar4X.Tests
             var flagship = BareShip();
             flagship.FactionOwnerID = faction.Id; // a Ship Bridge with an empty chair: Helm
             var fleet = FleetFactory.Create(_sys, faction.Id, "helm");
-            fleet.GetDataBlob<FleetDB>().AddChild(flagship);
-            fleet.GetDataBlob<FleetDB>().FlagShipID = flagship.Id;
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetFleetDB.AddChild(flagship);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.FlagShipID = flagship.Id;
             var wide = SeatedShip(faction, FlagReach.System, rank: 6);
             var captain = BareShip();
             captain.FactionOwnerID = faction.Id;
             BridgeTestKit.SeatCaptain(captain);
-            fleet.GetDataBlob<FleetDB>().AddChild(wide);
-            fleet.GetDataBlob<FleetDB>().AddChild(captain);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.AddChild(wide);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.AddChild(captain);
 
             Assert.That(CommandGate.LevelOf(fleet), Is.EqualTo(CommandLevel.Helm));
             Assert.That(CommandGate.LevelOf(wide), Is.EqualTo(CommandLevel.Ship), "the fleet caps reach at Ship");
@@ -313,20 +326,26 @@ namespace Pulsar4X.Tests
             var faction = SpanFaction();
             var topFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var top = FleetFactory.Create(_sys, faction.Id, "top");
-            top.GetDataBlob<FleetDB>().AddChild(topFlag);
-            top.GetDataBlob<FleetDB>().FlagShipID = topFlag.Id;
+            if (!top.TryGetDataBlob<FleetDB>(out var topFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            topFleetDB.AddChild(topFlag);
+            if (!top.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.FlagShipID = topFlag.Id;
 
             var middle = FleetFactory.Create(_sys, faction.Id, "middle");
             var leafFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var leaf = FleetFactory.Create(_sys, faction.Id, "leaf");
-            leaf.GetDataBlob<FleetDB>().AddChild(leafFlag);
-            leaf.GetDataBlob<FleetDB>().FlagShipID = leafFlag.Id;
+            if (!leaf.TryGetDataBlob<FleetDB>(out var leafFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            leafFleetDB.AddChild(leafFlag);
+            if (!leaf.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.FlagShipID = leafFlag.Id;
 
-            leaf.GetDataBlob<FleetDB>().SetParent(middle);
+            if (!leaf.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.SetParent(middle);
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(leaf), "a flagship-less parent alone caps nothing");
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(leafFlag));
 
-            middle.GetDataBlob<FleetDB>().SetParent(top);
+            if (!middle.TryGetDataBlob<FleetDB>(out var middleFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            middleFleetDB.SetParent(top);
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(leaf), "the grandparent still caps");
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(leafFlag));
         }
@@ -337,7 +356,8 @@ namespace Pulsar4X.Tests
             var faction = SpanFaction();
             var ship = SeatedShip(faction, FlagReach.System, rank: 6);
             var fleet = FleetFactory.Create(_sys, faction.Id, "empty-chair");
-            fleet.GetDataBlob<FleetDB>().AddChild(ship);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
 
             Assert.AreEqual(CommandSpanKind.System, CommandSpan.Effective(ship));
         }
@@ -348,15 +368,21 @@ namespace Pulsar4X.Tests
             var faction = SpanFaction();
             var aFlag = SeatedShip(faction, FlagReach.Well, rank: 6);
             var a = FleetFactory.Create(_sys, faction.Id, "a");
-            a.GetDataBlob<FleetDB>().AddChild(aFlag);
-            a.GetDataBlob<FleetDB>().FlagShipID = aFlag.Id;
+            if (!a.TryGetDataBlob<FleetDB>(out var aFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            aFleetDB.AddChild(aFlag);
+            if (!a.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.FlagShipID = aFlag.Id;
             var bFlag = SeatedShip(faction, FlagReach.System, rank: 6);
             var b = FleetFactory.Create(_sys, faction.Id, "b");
-            b.GetDataBlob<FleetDB>().AddChild(bFlag);
-            b.GetDataBlob<FleetDB>().FlagShipID = bFlag.Id;
+            if (!b.TryGetDataBlob<FleetDB>(out var bFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            bFleetDB.AddChild(bFlag);
+            if (!b.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB2.FlagShipID = bFlag.Id;
 
-            a.GetDataBlob<FleetDB>().SetParent(b);
-            b.GetDataBlob<FleetDB>().SetParent(a);
+            if (!a.TryGetDataBlob<FleetDB>(out var fleetDB3)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB3.SetParent(b);
+            if (!b.TryGetDataBlob<FleetDB>(out var fleetDB4)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB4.SetParent(a);
 
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(a));
             Assert.AreEqual(CommandSpanKind.Well, CommandSpan.Effective(bFlag));
@@ -420,7 +446,8 @@ namespace Pulsar4X.Tests
 
         Entity AddBody(Entity parent, string name, double mass, double radius_m, double smaAu)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = massVolumeDB.MassDry;
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, 0, 0, 0, 0, 0, _epoch);
             var ent = Entity.Create();
             _sys.AddEntity(ent, new BaseDataBlob[]
@@ -436,7 +463,8 @@ namespace Pulsar4X.Tests
 
         Entity AddMoon(Entity parent, string name, double mass, double radius_m, double sma_m)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = parentMassVolumeDB.MassDry;
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, Distance.MToAU(sma_m), 0, 0, 0, 0, 0, _epoch);
             var ent = Entity.Create();
             _sys.AddEntity(ent, new BaseDataBlob[]

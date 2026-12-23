@@ -40,9 +40,9 @@ namespace Pulsar4X.Client
 
         internal static StatusStrip GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<StatusStrip>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<StatusStrip>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new StatusStrip());
+            return _uiState.WindowManager.AddUniqueWindow(new StatusStrip());
         }
 
         /// <summary>One of the four numbers on the right: what it is, its value, and how it is drawn.</summary>

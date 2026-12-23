@@ -179,7 +179,7 @@ namespace Pulsar4X.Factions
         {
             Entity faction = CreatePlayerFaction(game, owningPlayer, factionName);
 
-            var factionInfo = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             factionInfo.EventLog.Unsubscribe();
             factionInfo.EventLog = SpaceMasterEventLog.Create(game.Settings.Retention?.EventLog);
             factionInfo.EventLog.Subscribe(game.Events);
@@ -259,7 +259,7 @@ namespace Pulsar4X.Factions
                 blueprint.StartingFunds);
             faction.FactionOwnerID = faction.Id;
 
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (!info.KnownSystems.Contains(system.ID))
                 info.KnownSystems.Add(system.ID);
 
@@ -323,7 +323,7 @@ namespace Pulsar4X.Factions
             foreach (var fleet in blueprint.Fleets ?? new List<FactionBlueprint.FleetBlueprint>())
             {
                 var fleetEntity = FleetFactory.Create(system, faction.Id, fleet.Name);
-                var fleetDB = fleetEntity.GetDataBlob<FleetDB>();
+                if (!fleetEntity.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
                 fleetDB.SetParent(faction);
                 if (fleet.Ships == null)
                     continue;
@@ -341,7 +341,8 @@ namespace Pulsar4X.Factions
                         commanderDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
                         commanderDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);
                         var commander = CommanderFactory.Create(system, faction.Id, commanderDB);
-                        shipEntity.GetDataBlob<ShipInfoDB>().CommanderID = commander.Id;
+                        if (!shipEntity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                        shipInfoDB.CommanderID = commander.Id;
                     }
 
                     if (fleetDB.FlagShipID < 0)
@@ -366,7 +367,7 @@ namespace Pulsar4X.Factions
         /// </summary>
         static void SetStanceTowardSystem(Game game, Entity faction, StarSystem system, FactionStance stance)
         {
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var other in game.Factions.Values)
             {
                 if (other.Id == faction.Id || other.Id == game.GameMasterFaction.Id)
@@ -444,7 +445,8 @@ namespace Pulsar4X.Factions
             Entity? survey = null;
             foreach (var faction in game.Factions.Values)
             {
-                if (faction.GetDataBlob<NameDB>().DefaultName == CeresStart.SurveyFactionName)
+                if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                if (nameDB.DefaultName == CeresStart.SurveyFactionName)
                 {
                     survey = faction;
                     break;
@@ -459,12 +461,14 @@ namespace Pulsar4X.Factions
             {
                 foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                 {
-                    if (colony.GetDataBlob<NameDB>().DefaultName != CeresStart.DepotFactionName)
+                    if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                    if (colonyNameDB.DefaultName != CeresStart.DepotFactionName)
                         continue;
                     if (!colony.HasDataBlob<LogiBaseDB>())
                         return;
                     depot = colony;
-                    ceres = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+                    if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                    ceres = colonyInfoDB.PlanetEntity;
                     break;
                 }
                 if (depot != null)
@@ -476,7 +480,8 @@ namespace Pulsar4X.Factions
             var rocks = new List<(Entity body, double distance, int id)>();
             foreach (var body in ceres.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
             {
-                if (body.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Asteroid)
+                if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+                if (systemBodyInfoDB.BodyType != BodyType.Asteroid)
                     continue;
                 if (!body.HasDataBlob<GeoSurveyableDB>() || !body.TryGetDataBlob<MineralsDB>(out var minerals))
                     continue;
@@ -496,9 +501,10 @@ namespace Pulsar4X.Factions
             {
                 if (listed >= CeresStart.ChartCount)
                     break;
-                var geo = body.GetDataBlob<GeoSurveyableDB>();
+                if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
                 GeoSurveyLevels.MarkComplete(geo, survey.Id, GeoSurveyLevels.CrustLevel);
-                body.GetDataBlob<MineralsDB>().GrantFactionAccess(surveyInfo.FactionMask);
+                if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+                mineralsDB.GrantFactionAccess(surveyInfo.FactionMask);
                 if (!IntelBook.TryConsign(
                         depot,
                         survey,

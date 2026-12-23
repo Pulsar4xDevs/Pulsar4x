@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -37,7 +38,8 @@ public class LaunchFuelReserveTests
 
     static long Stock(Entity colony, ICargoable item)
     {
-        var store = colony.GetDataBlob<CargoStorageDB>().TypeStores[item.CargoTypeID];
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        var store = cargoStorageDB.TypeStores[item.CargoTypeID];
         return store.CurrentStoreInUnits.TryGetValue(item.ID, out var units) ? units : 0;
     }
 
@@ -58,8 +60,9 @@ public class LaunchFuelReserveTests
         game.Settings.EnforceSingleThread = true;
 
         var earth = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.FactionOwnerID == faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earthBody);
-        var fissile = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(Fissile)!;
+            .Single(c => c.FactionOwnerID == faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earthBody);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var fissile = factionInfoDB.Data.CargoGoods.GetAny(Fissile)!;
         long reserve = ColonyPowerProcessor.FuelReserveUnits(earth, Fissile);
         Assert.That(reserve, Is.GreaterThan(0), "Earth's fission plant keeps a runway");
         Assert.That(Stock(earth, fissile), Is.GreaterThanOrEqualTo(reserve), "the scenario starts with the runway");
@@ -97,7 +100,8 @@ public class LaunchFuelReserveTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        playerFactionInfoDB.Species.Add(species);
         var planet = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, planet, store.Colonies["colony-earth"]);
         return (game, player, sol, planet, earth);
@@ -105,14 +109,16 @@ public class LaunchFuelReserveTests
 
     static double HermesCost(Entity player, Entity planet, Entity earth, string fuelId)
     {
-        var hermes = earth.GetDataBlob<LaunchComplexDB>().LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
-        var design = player.GetDataBlob<FactionInfoDB>().ShipDesigns[hermes.DesignId];
+        if (!earth.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var hermes = launchComplexDB.LaunchQueue.Single(e => e.ShipName == "ISS Hermes");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns[hermes.DesignId];
         return SpaceportFuel.ShipLaunchFuel_kg(earth, planet, design.MassPerUnit, 0, fuelId);
     }
 
     static void SetStock(Entity colony, ICargoable item, double kg)
     {
-        var cargo = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         CargoTransferProcessor.AddRemoveCargoMass(colony, item, -cargo.GetMassStored(item, false));
         if (kg > 0)
             CargoTransferProcessor.AddRemoveCargoMass(colony, item, kg);
@@ -123,7 +129,7 @@ public class LaunchFuelReserveTests
     public void Launch_OnMethalox_WithAMethaloxTurbine_LeavesTheRunway_AndTakesNothingWhenShort()
     {
         var (_, player, sol, planet, earth) = EarthFromBlueprint();
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var methalox = info.Data.CargoGoods.GetAny("methalox")!;
         Assert.That(ColonyPowerProcessor.FuelReserveUnits(earth, "methalox"), Is.EqualTo(0), "no methalox plant yet");
 
@@ -142,7 +148,8 @@ public class LaunchFuelReserveTests
         Assert.That(reserve, Is.GreaterThan(0), "the turbine keeps a methalox runway");
 
         // A methalox Spaceport: Earth's pads burn methalox. Hermes takes the first pad.
-        var pads = earth.GetDataBlob<LaunchComplexDB>().Pads.Values.ToList();
+        if (!earth.TryGetDataBlob<LaunchComplexDB>(out var earthLaunchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var pads = earthLaunchComplexDB.Pads.Values.ToList();
         foreach (var each in pads)
             each.LaunchFuelId = "methalox";
         var pad = pads[0];
@@ -175,10 +182,11 @@ public class LaunchFuelReserveTests
     public void DefaultPad_WithoutRp1_DoesNotLaunch_OnSurplusFissile()
     {
         var (game, player, sol, planet, earth) = EarthFromBlueprint();
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var fissile = info.Data.CargoGoods.GetAny(Fissile)!;
         var rp1 = info.Data.CargoGoods.GetAny("rp-1")!;
-        var pads = earth.GetDataBlob<LaunchComplexDB>().Pads.Values;
+        if (!earth.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        var pads = launchComplexDB.Pads.Values;
         Assert.That(pads.Select(p => p.LaunchFuel), Is.All.EqualTo("rp-1"), "the default Spaceport");
         var pad = pads.First(); // Hermes takes the first pad
 
@@ -199,7 +207,8 @@ public class LaunchFuelReserveTests
         Assert.That(earth.StarSysDateTime, Is.GreaterThan(t0 + TimeSpan.FromHours(4)));
 
         Assert.That(sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Count, Is.EqualTo(ships), "no launch without RP-1");
-        Assert.That(earth.GetDataBlob<LaunchComplexDB>().Pads.Values.Single(p => p.ShipDesignId != null).ShipName, Is.EqualTo("ISS Hermes"), "Hermes waits on the pad");
+        if (!earth.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB2)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
+        Assert.That(launchComplexDB2.Pads.Values.Single(p => p.ShipDesignId != null).ShipName, Is.EqualTo("ISS Hermes"), "Hermes waits on the pad");
         Assert.That(pad.ShipName, Is.EqualTo("ISS Hermes"));
         Assert.That(Stock(earth, fissile), Is.EqualTo(fissileBefore), "fissile unchanged");
         Assert.That(LaunchComplexProcessor.PadHoldReason(earth, pad), Is.EqualTo(LaunchComplexProcessor.NotEnoughOf("RP-1")));

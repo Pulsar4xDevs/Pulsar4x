@@ -47,7 +47,7 @@ namespace Pulsar4X.Sensors
                     // if (timeSinceLastCalc > TimeSpan.FromMinutes(30) || distanceSinceLastCalc > 5000) //TODO: move the time and distance numbers here to settings?
                     //     SetReflectedEMProfile.SetEntityProfile(detectableEntity, atDate);
 
-                    var detectableProfile = detectableEntity.GetDataBlob<SensorProfileDB>();
+                    if (!detectableEntity.TryGetDataBlob<SensorProfileDB>(out var detectableProfile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
                     double range = (detectablePosDB.AbsolutePosition - position).Length();
                     bool echo = torchOn && sensorAtb.IsActive && (echoFilter == null || echoFilter(detectableEntity, detectablePosDB.AbsolutePosition));
                     double sigmaRho = echo ? detectableProfile.ReflectionCoefficentAt(sensorAtb.RecevingWaveformCapabilty.WavelengthAverage_nm) : 0;
@@ -318,7 +318,8 @@ namespace Pulsar4X.Sensors
         internal static void SetInstances(Entity entity)
         {
 
-            if (entity.GetDataBlob<ComponentInstancesDB>().TryGetComponentsByAttribute<SensorReceiverAtb>(out var receivers))
+            if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            if (componentInstancesDB.TryGetComponentsByAttribute<SensorReceiverAtb>(out var receivers))
             {
                 if (!entity.TryGetDataBlob<SensorAbilityDB>(out var abilityDB))
                 {

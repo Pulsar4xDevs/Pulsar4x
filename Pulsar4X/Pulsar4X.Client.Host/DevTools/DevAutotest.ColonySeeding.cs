@@ -42,29 +42,32 @@ namespace Pulsar4X.Client
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var sol = game.Systems.Single(s => s.ID == activation.SystemId);
-            var mars = sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b.GetDataBlob<NameDB>().DefaultName == "Mars");
+            var mars = sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Mars");
 
             // ---- the scene (before the UI starts, so the fleet tree has the new ships): bare Mars, a loaded Freighter and the Colony Ship over it ----
             var colony = ColonyFactory.CreateColony(faction, info.Species[0], mars, 0);
-            colony.GetDataBlob<NameDB>().SetName(faction.Id, "Mars Landing");
+            if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            colonyNameDB.SetName(faction.Id, "Mars Landing");
             Entity ShipOver(string design, string name)
             {
                 var shipDesign = info.ShipDesigns.Values.First(d => d.Name == design);
                 shipDesign.GetOrCreateLayout(game.StartingGameData);
-                return ShipFactory.CreateShip(shipDesign, faction, new Orbital.Vector3(mars.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), mars, name);
+                if (!mars.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                return ShipFactory.CreateShip(shipDesign, faction, new Orbital.Vector3(massVolumeDB.RadiusInM + 250_000, 0, 0), mars, name);
             }
             var freighter = ShipOver("Freighter", "Freighter Ares");
             var colonyShip = ShipOver("Colony Ship", "Colony Ship Hope");
             // Into the Freight Fleet, so the fleet window lists them.
-            var freightFleet = sol.GetAllEntitiesWithDataBlob<FleetDB>().First(f => f.FactionOwnerID == faction.Id && f.GetDataBlob<NameDB>().DefaultName == "Freight Fleet");
+            var freightFleet = sol.GetAllEntitiesWithDataBlob<FleetDB>().First(f => f.FactionOwnerID == faction.Id && (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Freight Fleet");
             foreach (var ship in new[] { freighter, colonyShip })
                 game.OrderHandler.HandleOrder(FleetOrder.AssignShip(faction.Id, freightFleet, ship));
             ComponentInstance Crate(ComponentDesign design)
             {
                 CargoTransferProcessor.AddStartingCount(freighter, design, 1);
-                return freighter.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
+                if (!freighter.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                return cargoStorageDB.TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
                     .Last(c => c.Design == design);
             }
             ComponentDesign Named(string name) => info.ComponentDesigns.Values.First(d => d.Name == name);
@@ -75,16 +78,17 @@ namespace Pulsar4X.Client
             var packed = new[] { "Prefab Spaceport", "Prefab Factory", "Prefab Auto Mine" }.Select(n => Crate(Named(n))).ToList();
             var people = new SpeciesCargo(info.Species[0]);
             CargoTransferProcessor.AddStartingCount(freighter, people, 30);
-            long boarded = freighter.GetDataBlob<CargoStorageDB>().GetUnitsStored(people, false);
+            if (!freighter.TryGetDataBlob<CargoStorageDB>(out var freighterCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            long boarded = freighterCargoStorageDB.GetUnitsStored(people, false);
             Log($"Freighter Ares: {boarded} colonists aboard; office {office.MassPerUnit} kg, infrastructure {infra.MassPerUnit} kg");
             Log($"Colony Ship bay over Mars Landing: {LocalConstructionProcessor.MountBlockedReason(colonyShip, colony, faction.Id) ?? "(in range)"}");
 
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
 
             // ---- a, b: the designers' Power Source dropdown ----
             ComponentDesignWindow.GetInstance().SetActive();
@@ -188,7 +192,7 @@ namespace Pulsar4X.Client
                 if (!RunUntilLanded(game, colony, crate.Design, TimeSpan.FromHours(8)))
                     LogTransferState(freighter, colony);
             }
-            var ground = colony.GetDataBlob<CargoStorageDB>();
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             Log("Packed on Mars Landing: " + string.Join(", ", packed.Select(c => $"{c.Design.Name} {ground.GetUnitsStored(c, false)}")));
             ProductionPanel.GetInstance().SetActive(false);
             colonies.Open(colony.Id, activation.SystemId);
@@ -220,7 +224,8 @@ namespace Pulsar4X.Client
             var start = game.TimePulse.GameGlobalDateTime;
             while (Workforce.PopulationOf(colony) <= 0 && game.TimePulse.GameGlobalDateTime - start < TimeSpan.FromHours(4))
                 StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
-            var landing = colony.GetDataBlob<DropPodLandingsDB>().Landings.LastOrDefault();
+            if (!colony.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+            var landing = dropPodLandingsDB.Landings.LastOrDefault();
             Log($"Colonists on Mars Landing after {(game.TimePulse.GameGlobalDateTime - start).TotalMinutes:0} min: {Workforce.PopulationOf(colony)}; "
                 + (landing == null ? "no landing record" : $"record: {landing.Units} x {landing.Name} in {landing.Pods} pods, people {landing.People}"));
             ProductionPanel.GetInstance().SetActive(false);
@@ -229,7 +234,7 @@ namespace Pulsar4X.Client
                 yield return shot;
 
             // ---- c: the colonists take the posts; the office assembles the prefabs ----
-            var queue = colony.GetDataBlob<LocalConstructionDB>();
+            if (!colony.TryGetDataBlob<LocalConstructionDB>(out var queue)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
             foreach (var day in new[] { 1, 3, 6, 10 })
             {
                 StepTo(game, start + TimeSpan.FromDays(day));

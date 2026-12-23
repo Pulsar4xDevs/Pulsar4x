@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Colonies;
@@ -48,8 +49,10 @@ public class TargetBodyPreviewTests
         _species.FactionOwnerID = _player.Id;
         ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, Body("Earth"), store.Colonies["colony-earth"]);
 
-        _info = _player.GetDataBlob<FactionInfoDB>();
-        _techs = _player.GetDataBlob<FactionTechDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _techs = factionTechDB;
         _factionId = _player.Id;
     }
 
@@ -95,7 +98,7 @@ public class TargetBodyPreviewTests
         Assert.That(labels.IndexOf("Venus"), Is.LessThan(labels.IndexOf("Earth (homeworld)")));
         Assert.That(labels.IndexOf("    Luna"), Is.EqualTo(labels.IndexOf("Earth (homeworld)") + 1), "Luna, indented, right after Earth");
         Assert.That(labels, Does.Contain("Mars (colony)"));
-        Assert.That(options.Any(o => o.Body.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Comet), Is.False);
+        Assert.That(options.Any(o => (o.Body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Comet), Is.False);
         Assert.That(options.Select(o => o.Body).Distinct().Count(), Is.EqualTo(options.Count));
     }
 
@@ -149,7 +152,8 @@ public class TargetBodyPreviewTests
         foreach (var name in new[] { "Earth", "Mars" })
         {
             var body = Body(name);
-            double pressure = body.GetDataBlob<AtmosphereDB>().Pressure;
+            if (!body.TryGetDataBlob<AtmosphereDB>(out var atmosphereDB)) throw new KeyNotFoundException(nameof(AtmosphereDB));
+            double pressure = atmosphereDB.Pressure;
             Assert.That(TargetBodyPreview.SurfaceFactor(body), Is.EqualTo(0.5 / (1 + 1.5 * pressure)).Within(1e-9), name);
         }
         Assert.That(TargetBodyPreview.SurfaceFactor(Body("Luna")), Is.EqualTo(0.5).Within(1e-9), "airless: half a day only");

@@ -26,12 +26,14 @@ public class AutonomousTradeTests
         var scene = Scene.Build(greed: 2f, withPair: true);
         AgentProcessor.RunAgentNow(scene.Ship);
 
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal, Is.Not.Null);
         Assert.That(goal!.Type, Is.EqualTo(GoalType.Trade));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(goal.CargoId, Is.EqualTo("iron"));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().GivenGoal, Is.SameAs(goal));
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(shipGoalsDB.GivenGoal, Is.SameAs(goal));
     }
 
     [Test]
@@ -39,7 +41,7 @@ public class AutonomousTradeTests
     {
         var scene = Scene.Build(greed: 2f, withPair: true);
         var move = new Goal(GoalType.MoveTo) { Status = GoalStatus.Active };
-        var goals = scene.Ship.GetDataBlob<GoalsDB>();
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goals)) throw new KeyNotFoundException(nameof(GoalsDB));
         goals.GivenGoal = move;
         goals.ActiveGoal = null;
 
@@ -56,7 +58,8 @@ public class AutonomousTradeTests
         var scene = Scene.Build(withColony: true, policy: true);
         AgentProcessor.RunAgentNow(scene.Colony!);
 
-        var goal = scene.Colony!.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Colony!.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal, Is.Not.Null);
         Assert.That(goal!.Type, Is.EqualTo(GoalType.RunMarket));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
@@ -68,8 +71,10 @@ public class AutonomousTradeTests
         var scene = Scene.Build(withColony: true, policy: false);
         AgentProcessor.RunAgentNow(scene.Colony!);
 
-        Assert.That(scene.Colony!.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
-        Assert.That(scene.Colony.GetDataBlob<GoalsDB>().GivenGoal, Is.Null);
+        if (!scene.Colony!.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal, Is.Null);
+        if (!scene.Colony.TryGetDataBlob<GoalsDB>(out var colonyGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(colonyGoalsDB.GivenGoal, Is.Null);
     }
 
     [Test]
@@ -79,8 +84,10 @@ public class AutonomousTradeTests
         AgentProcessor.RunAgentNow(scene.Ship);
         AgentProcessor.RunAgentNow(scene.Colony!);
 
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
-        Assert.That(scene.Colony!.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.RunMarket));
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
+        if (!scene.Colony!.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB2.ActiveGoal!.Type, Is.EqualTo(GoalType.RunMarket));
     }
 
     [Test]
@@ -90,19 +97,21 @@ public class AutonomousTradeTests
 
         var forced = Scene.Build(withPair: true);
         AgentProcessor.AssignGoal(forced.Ship, new Goal(GoalType.MakeProfit));
-        var failed = forced.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!forced.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var failed = goalsDB.ActiveGoal!;
         Assert.That(failed.Type, Is.EqualTo(GoalType.MakeProfit));
         Assert.That(failed.Status, Is.EqualTo(GoalStatus.Failed));
         Assert.That(failed.Message, Does.Contain("no planner"));
 
         var greedy = Scene.Build(greed: 2f, withPair: true);
         AgentProcessor.RunAgentNow(greedy.Ship);
-        Assert.That(greedy.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
+        if (!greedy.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB2.ActiveGoal!.Type, Is.EqualTo(GoalType.Trade));
 
         // A job is a real one: with no pair to work, nothing is picked.
         var idle = Scene.Build(greed: 2f, withPair: false);
         AgentProcessor.RunAgentNow(idle.Ship);
-        Assert.That(idle.Ship.GetDataBlob<GoalsDB>().ActiveGoal, Is.Null);
+        Assert.That(idle.Ship.Blob<GoalsDB>().ActiveGoal, Is.Null);
     }
 
     sealed class Scene
@@ -119,7 +128,8 @@ public class AutonomousTradeTests
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
 
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Data.Unlock("iron");
 
             var system = new StarSystem();
             system.Initialize(game, "Auto", -1);
@@ -156,7 +166,7 @@ public class AutonomousTradeTests
             GiveWarpPower(ship, game);
             // Only a captain picks work.
             var captain = People.CommanderFactory.CreateShipCaptain(game);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = People.CommanderFactory.Create(system, faction.Id, captain).Id;
+            ship.Blob<ShipInfoDB>().CommanderID = People.CommanderFactory.Create(system, faction.Id, captain).Id;
             captain.AssignedTo = ship.Id;
 
             Entity? colony = null;
@@ -207,8 +217,9 @@ public class AutonomousTradeTests
             });
             if (stock > 0)
             {
-                var good = owner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
-                Assert.That(cargo.AddCargoByUnit(good, stock), Is.EqualTo(stock));
+                if (!owner.TryGetDataBlob<FactionInfoDB>(out var ownerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var good = ownerFactionInfoDB.Data.CargoGoods.GetAny("iron");
+                Assert.That(cargo.AddCargoByUnit(good!, stock), Is.EqualTo(stock));
             }
             Assert.That(MarketBook.SetListing(market, new MarketListing
             {

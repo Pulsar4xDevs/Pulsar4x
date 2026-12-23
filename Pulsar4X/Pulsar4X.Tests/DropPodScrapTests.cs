@@ -34,7 +34,7 @@ public class DropPodScrapTests
     Entity _faction = null!;
     Entity _earth = null!;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.Blob<FactionInfoDB>();
     ICargoable Iron => Info.Data.CargoGoods.GetAny("iron")!;
     ICargoable Scrap => Info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId)!;
 
@@ -44,10 +44,10 @@ public class DropPodScrapTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         (_game, _faction) = (created.Game, created.Faction);
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .First(c => c.FactionOwnerID == _faction.Id && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Earth");
     }
 
-    Entity Body(string name) => NameLookup.GetFirstEntityWithName(_earth.Manager, name);
+    Entity Body(string name) => NameLookup.GetFirstEntityWithName(_earth.Manager!, name);
 
     /// <summary>A freighter 100 km up over the body, with a big hold and shuttles too weak for the ground of Mars or Luna.</summary>
     Entity Freighter(string bodyName)
@@ -56,9 +56,9 @@ public class DropPodScrapTests
         var hold = new CargoStorageDB("general-storage", 1e6);
         hold.SetTransferBays(new List<(double, double)> { (100.0, 500.0) });
         var ship = Entity.Create();
-        _earth.Manager.AddEntity(ship, new BaseDataBlob[]
+        _earth.Manager!.AddEntity(ship, new BaseDataBlob[]
         {
-            hold, new PositionDB(new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 100_000, 0, 0), body),
+            hold, new PositionDB(new Vector3(body.Blob<MassVolumeDB>().RadiusInM + 100_000, 0, 0), body),
             new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"), new ActionQueueDB(), new ShipInfoDB(),
         });
         ship.FactionOwnerID = _faction.Id;
@@ -70,17 +70,17 @@ public class DropPodScrapTests
     {
         var body = Body(bodyName);
         var colony = Entity.Create();
-        _earth.Manager.AddEntity(colony, new BaseDataBlob[]
+        _earth.Manager!.AddEntity(colony, new BaseDataBlob[]
         {
             new ColonyInfoDB(new Dictionary<int, long>(), body), warehouse > 0 ? new CargoStorageDB("general-storage", warehouse) : new CargoStorageDB(),
-            new PositionDB(new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), body), new NameDB(bodyName + " Outpost"),
+            new PositionDB(new Vector3(body.Blob<MassVolumeDB>().RadiusInM, 0, 0), body), new NameDB(bodyName + " Outpost"),
             new ComponentInstancesDB(), new MassVolumeDB(), new ActionQueueDB(), new LogiBaseDB { Capacity = 5 },
         });
         colony.FactionOwnerID = _faction.Id;
         return colony;
     }
 
-    static CargoStorageDB Store(Entity entity) => entity.GetDataBlob<CargoStorageDB>();
+    static CargoStorageDB Store(Entity entity) => entity.Blob<CargoStorageDB>();
     long ScrapAt(Entity entity) => Store(entity).GetUnitsStored(Scrap, false);
 
     /// <summary>Iron packed for <paramref name="dest"/>, aboard.</summary>
@@ -100,7 +100,7 @@ public class DropPodScrapTests
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < seconds; t += 60)
             foreach (var end in ends)
-                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
+                processor.ProcessEntity(end.Blob<CargoTransferDB>(), 60);
         return data;
     }
 
@@ -171,7 +171,7 @@ public class DropPodScrapTests
         Assert.That(Store(ship).AddCargoByUnit(crate, 1), Is.EqualTo(1));
         Run(ship, mars, crate, 1, 6 * 3600);
 
-        var landing = mars.GetDataBlob<DropPodLandingsDB>().Landings.Single();
+        var landing = mars.Blob<DropPodLandingsDB>().Landings.Single();
         Assert.That((landing.Units, landing.Deployed), Is.EqualTo((1L, setsItselfUp)), "it did come down by drop pod");
         Assert.That(ScrapAt(mars), Is.EqualTo(0));
     }
@@ -186,7 +186,7 @@ public class DropPodScrapTests
         var people = new SpeciesCargo(Info.Species[0]);
         Assert.That(Store(ship).AddCargoByUnit(people, 10), Is.EqualTo(10));
         Run(ship, mars, people, 10, 3600);
-        Assert.That(mars.GetDataBlob<DropPodLandingsDB>().Landings.Single().People, Is.True, "they did come down by drop pod");
+        Assert.That(mars.Blob<DropPodLandingsDB>().Landings.Single().People, Is.True, "they did come down by drop pod");
         Assert.That(ScrapAt(mars), Is.EqualTo(0));
     }
 

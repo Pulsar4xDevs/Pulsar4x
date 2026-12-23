@@ -160,9 +160,9 @@ public class MultiTagCargoFilterTests
             { CoreIds.Food, CoreIds.Water, CoreIds.ConsumerGoods, CoreIds.MedicalSupplies, CoreIds.LuxuryGoods }));
 
         var created = CanopusSpiceTests.NewGame(12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = CanopusSpiceTests.EarthColony(created);
-        var cargo = earth.GetDataBlob<CargoStorageDB>();
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var ids = ColonyNeeds.NeedIds.Append(CoreIds.Iron).ToList();
         foreach (var id in ids)
         {

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -29,10 +30,11 @@ public class PortraitThrumbroodEngineHookTests
         var brood = ThrumbroodFactory.CreateFaction(game);
         var queen = ThrumbroodFactory.SeedQueen(brood, created.Body);
         var larva = ThrumbroodFactory.SpawnLarva(brood, created.Body);
-        larva.GetDataBlob<ThrumbroodDB>().Stage = 7;
+        if (!larva.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        thrumbroodDB.Stage = 7;
 
         var fleet = FleetFactory.Create(created.Body.Manager, brood.Id, "Brood");
-        var fleetDB = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
         fleetDB.SetParent(brood);
         fleetDB.AddChild(queen);
         fleetDB.AddChild(larva);
@@ -60,14 +62,16 @@ public class PortraitThrumbroodEngineHookTests
         // The stage is re-read on every projection, clamped to 1..12 as the client does.
         foreach (int stage in new[] { 1, 2, 6, 11, 12, 0, -3, 13, 40 })
         {
-            larva.GetDataBlob<ThrumbroodDB>().Stage = stage;
+            if (!larva.TryGetDataBlob<ThrumbroodDB>(out var larvaThrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+            larvaThrumbroodDB.Stage = stage;
             var view = projector.ProjectEntity(larva, brood.Id).GetView<ShipView>()!;
             var ship = projector.ProjectFleetHierarchy(brood.Id).Fleets.Single(f => f.Id == fleet.Id).Ships.Single(s => s.Id == larva.Id);
             var expected = PortraitIdentity.Thrumbrood(larva.Id, stage, false);
             Assert.That(PortraitIdentity.Commander(view), Is.EqualTo(expected), $"ShipView, stage {stage}");
             Assert.That(PortraitIdentity.Commander(ship), Is.EqualTo(expected), $"ShipSnapshot, stage {stage}");
         }
-        larva.GetDataBlob<ThrumbroodDB>().Stage = 40;
+        if (!larva.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB2)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        thrumbroodDB2.Stage = 40;
         Assert.That(projector.ProjectEntity(larva, brood.Id).GetView<ShipView>()!.CommanderPortraitRole, Is.EqualTo("stage-12"));
     }
 
@@ -79,8 +83,8 @@ public class PortraitThrumbroodEngineHookTests
         var game = created.Game;
         int factionId = created.Faction.Id;
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .First(e => e.FactionOwnerID == factionId && e.GetDataBlob<ShipInfoDB>().CommanderID >= 0);
-        var info = ship.GetDataBlob<ShipInfoDB>();
+            .First(e => e.FactionOwnerID == factionId && (e.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID >= 0);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ShipInfoDB));
         Assert.That(ship.Manager!.TryGetGlobalEntityById(info.CommanderID, out var captain), Is.True);
 
         var projector = new GameProjector(game);

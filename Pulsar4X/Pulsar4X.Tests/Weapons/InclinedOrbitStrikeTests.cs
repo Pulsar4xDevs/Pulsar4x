@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -27,10 +28,13 @@ public class InclinedOrbitStrikeTests
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var frigate = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
         var faction = game.Factions[frigate.FactionOwnerID];
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, bodyMass = body.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM, bodyMass = bodyMassVolumeDB.MassDry;
         double mu = GeneralMath.StandardGravitationalParameter(bodyMass);
 
         // How far from the equator an equatorial orbit sees the ground: the horizon's reach, arccos(R / (R + h)). An orbit inclined by i
@@ -43,10 +47,11 @@ public class InclinedOrbitStrikeTests
         }
 
         // The colony moved to 45 N (past the band; the game founds none there, but nothing stops one being there).
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         double longitude = info.SiteLongitudeDeg ?? 0;
         info.SiteLatitudeDeg = 45;
-        colony.GetDataBlob<PositionDB>().RelativePosition = ColonySites.Up(45, longitude) * radius;
+        if (!colony.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.RelativePosition = ColonySites.Up(45, longitude) * radius;
 
         Entity Ship(string name, double inclinationDeg)
         {
@@ -57,9 +62,11 @@ public class InclinedOrbitStrikeTests
             var east = Vector3.Normalise(new Vector3(-Math.Sin(lon), Math.Cos(lon), 0));
             var position = up * (radius + 637_000);
             var velocity = east * Math.Sqrt(mu / position.Length());
-            var orbit = OrbitDB.FromVector(body, frigate.GetDataBlob<ShipInfoDB>().Design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
+            if (!frigate.TryGetDataBlob<ShipInfoDB>(out var frigateShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var orbit = OrbitDB.FromVector(body, frigateShipInfoDB.Design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
             TestContext.Out.WriteLine(FormattableString.Invariant($"{name}: inclination {orbit.Inclination * 180 / Math.PI:0.0} deg"));
-            return ShipFactory.CreateShip(frigate.GetDataBlob<ShipInfoDB>().Design, faction, orbit, body, name);
+            if (!frigate.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB2)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            return ShipFactory.CreateShip(shipInfoDB2.Design, faction, orbit, body, name);
         }
         var inclined = Ship("Inclined", 45);
         var equatorial = Ship("Equatorial", 0);
@@ -70,7 +77,8 @@ public class InclinedOrbitStrikeTests
         Assert.That(low, Is.EqualTo(GroundStrike.StrikeBlock.BelowHorizon), "45 N is past the equatorial orbit's horizon (24.6 deg at 637 km)");
 
         // A ground attack missile from the inclined ship has a plan onto it.
-        var ga = faction.GetDataBlob<FactionInfoDB>().MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var ga = factionInfoDB.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
         var plan = GroundAttackGuidance.PlanFor(inclined, colony, ga, 15);
         TestContext.Out.WriteLine(plan is { } p ? FormattableString.Invariant($"ground attack plan from the inclined ship: coast {p.CoastS / 60:0} min, burn {p.DeltaV.Length():0} m/s, strike in {p.StrikeInS / 60:0} min, miss {p.Fall.MissM:0} m") : "no plan");
         Assert.That(plan, Is.Not.Null);

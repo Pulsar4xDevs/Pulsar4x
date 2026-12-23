@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -42,7 +43,8 @@ public class Designer3DTests
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _store = _game.StartingGameData;
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
     }
 
     ShipDesign Stock(string name) => _info.ShipDesigns.Values.Single(d => d.Name == name);
@@ -298,10 +300,11 @@ public class Designer3DTests
     [Test]
     public void ASupportsDamage_IsKeptWithTheArmourPlates()
     {
-        var planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         var ship = ShipFactory.CreateShip(Stock("Sanctum Adroit Gunship"), _faction, planet, "Support Damage Test");
-        int parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        int parts = componentInstancesDB.AllComponents.Count;
         var scene = ShipSceneBuilder.Build(ship);
         string support = scene.Modules!.First(m => ShipSupports.IsSupportSlot(m.SlotId)).SlotId;
 
@@ -309,7 +312,8 @@ public class Designer3DTests
             new[] { new ComponentDamage(support, 1f, 0.4f, false) }, Array.Empty<Breach>(), Array.Empty<DebrisBody>()));
 
         Assert.That(ShipArmor.GetArmorPlateHealth(ship, support), Is.EqualTo(0.4f));
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().AllComponents, Has.Count.EqualTo(parts));
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(shipComponentInstancesDB.AllComponents, Has.Count.EqualTo(parts));
         ShipFactory.DestroyShip(ship);
     }
 
@@ -566,7 +570,8 @@ public class Designer3DTests
     public void AComponentBeingDesigned_BecomesA3DModel_OfItsZonesSolids(string templateId)
     {
         var template = _info.Data.ComponentTemplates[templateId];
-        var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(template, _info.Data, factionTechDB);
         var draft = designer.Draft;
         var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out _);
         var footprint = ComponentDetailPreviewMath.FootprintOf(designer, template);
@@ -629,7 +634,8 @@ public class Designer3DTests
 
         // A bigger lens: a bigger ball, still round.
         var template = _info.Data.ComponentTemplates[laser.TemplateID!];
-        var designer = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(template, _info.Data, factionFactionTechDB);
         var preview = ComponentDetailPreviewMath.ShapeFor(template, designer, out _).Zones.Single(z => z.Id == "turret");
         Assert.That(preview.W * template.Shape!.Envelope.Aspect, Is.EqualTo(preview.H).Within(1e-9), "round in the Component Designer too");
     }
@@ -650,7 +656,8 @@ public class Designer3DTests
         var zone = ShapeDrives.Resolve(template.Shape, null).Zones.Single(z => z.Id == zoneId);
         Assert.That(zone.W * template.Shape.Envelope.Aspect, Is.EqualTo(zone.H).Within(1e-9), "square in the plan");
         // The Component Designer's 3D view, at a footprint flatter than the envelope (as a small sensor's is laid out).
-        var draft = new ComponentDesigner(template, _info.Data, _faction.GetDataBlob<FactionTechDB>()).Draft;
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var draft = new ComponentDesigner(template, _info.Data, factionTechDB).Draft;
         var preview = ShipSceneBuilder.BuildForComponent(draft, ShapeDrives.Resolve(template.Shape, null), 0.2, 1.6, _store)
             .Where(v => v.ZoneId == zoneId).Select(v => v.Solid!).Distinct().ToList();
         Assert.That(preview, Is.Not.Empty);

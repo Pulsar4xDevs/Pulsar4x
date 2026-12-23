@@ -48,15 +48,15 @@ public class ConcurrentTransferTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Starship I");
         _hq = _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
             .First(c => c.FactionOwnerID == _faction.Id
-                        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
+                        && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
 
         // Goods the colony holds plenty of, other than the fuel, and a hold for them aboard.
-        var shipStore = _ship.GetDataBlob<CargoStorageDB>();
-        var hqStore = _hq.GetDataBlob<CargoStorageDB>();
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var hqStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         _goods = hqStore.TypeStores
             .Where(t => t.Key != _fuel.CargoTypeID)
             .SelectMany(t => t.Value.CurrentStoreInUnits.Where(u => u.Value >= 20_000).Select(u => t.Value.Cargoables[u.Key]))
@@ -81,15 +81,16 @@ public class ConcurrentTransferTests
         }
     }
 
-    static long Units(Entity e, ICargoable item) => e.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false);
+    static long Units(Entity e, ICargoable item) => (e.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false);
 
     void EmptyTank(long units)
     {
-        _ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(_fuel, units);
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.RemoveCargoByUnit(_fuel, units);
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(_ship);
     }
 
-    long GoodsRoom() => Math.Min(Units(_hq, _goods), _ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(_goods));
+    long GoodsRoom() => Math.Min(Units(_hq, _goods), (_ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetFreeUnitSpace(_goods));
 
     /// <summary>A blocking order on the movement lane, standing in for a departure: notes when it is started.</summary>
     sealed class Departure : EntityAction
@@ -101,8 +102,12 @@ public class ConcurrentTransferTests
         public override string Details => "";
         internal override bool IsValidCommand(Game game)
             => CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _, out _entityCommanding);
-        internal override void Execute(DateTime atDateTime) { Started = true; IsRunning = true; }
-        internal override bool IsFinished() => Started;
+        internal override void Execute(DateTime atDateTime) { Started = true; MarkRunning(); }
+        protected override void CheckProgress()
+        {
+            if (Started)
+                Succeed();
+        }
         public override EntityAction Clone() => throw new NotImplementedException();
     }
 
@@ -127,14 +132,16 @@ public class ConcurrentTransferTests
 
         // A Background system's cargo pass runs every ten minutes.
         Run(TimeSpan.FromMinutes(11), TimeSpan.FromMinutes(1));
-        Assert.That(_ship.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(2), "fuel and goods run as two lines on the ship");
-        Assert.That(_hq.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(2), "and on the colony");
+        if (!_ship.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        Assert.That(cargoTransferDB.Lines, Has.Count.EqualTo(2), "fuel and goods run as two lines on the ship");
+        if (!_hq.TryGetDataBlob<CargoTransferDB>(out var hqCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        Assert.That(hqCargoTransferDB.Lines, Has.Count.EqualTo(2), "and on the colony");
         Assert.That(Units(_ship, _fuel), Is.GreaterThan(fuelBefore), "fuel is coming aboard");
         Assert.That(Units(_ship, _goods), Is.GreaterThan(goodsBefore), "goods are coming aboard at the same time");
         Assert.That(departure.Started, Is.False, "the departure waits while the transfers run");
 
         var end = Now + TimeSpan.FromDays(3);
-        while (_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>().Any() && Now < end)
+        while ((_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB) ? actionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.OfType<CargoTransferOrder>().Any() && Now < end)
         {
             Assert.That(departure.Started, Is.False, "the departure waits until every transfer ahead of it is done");
             Run(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
@@ -155,13 +162,14 @@ public class ConcurrentTransferTests
         long goods = GoodsRoom();
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, new List<(ICargoable, long)> { (_goods, goods) });
-        var colonyEnd = _hq.GetDataBlob<CargoTransferDB>();
+        if (!_hq.TryGetDataBlob<CargoTransferDB>(out var colonyEnd)) throw new KeyNotFoundException(nameof(CargoTransferDB));
         Assert.That(colonyEnd.Lines, Has.Count.EqualTo(2), "precondition: both halves run on the colony");
         Assert.That(CargoTransferProcessor.ShareOf(colonyEnd), Is.EqualTo(0.5));
 
         var data = colonyEnd.Lines[0].TransferData;
         var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
-        double colonyRate = SurfaceLaunch.EndRate(_hq, _hq.GetDataBlob<CargoStorageDB>(), _hq, _ship, leg) * ShipCrew.WorkRate(_hq);
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var hqCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double colonyRate = SurfaceLaunch.EndRate(_hq, hqCargoStorageDB, _hq, _ship, leg) * ShipCrew.WorkRate(_hq);
         Assume.That(colonyRate, Is.GreaterThan(0));
         const int seconds = 60;
         Assume.That(goods * _goods.MassPerUnit, Is.GreaterThan(colonyRate * seconds), "precondition: enough goods for a full pass");
@@ -194,7 +202,8 @@ public class ConcurrentTransferTests
             "the manifest: the goods, going aboard");
 
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
-        Assert.That(_ship.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(2), "precondition: the fuel runs beside the cargo");
+        if (!_ship.TryGetDataBlob<CargoTransferDB>(out var shipCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        Assert.That(shipCargoTransferDB.Lines, Has.Count.EqualTo(2), "precondition: the fuel runs beside the cargo");
         var both = CargoShuttles.ViewOf(_ship)!;
         Assert.That(both.FuelAlongside, Is.True, "the refuelling is shown beside the cargo");
         Assert.That(both.Fuel, Is.False);
@@ -219,7 +228,8 @@ public class ConcurrentTransferTests
         long goods = Math.Min(GoodsRoom(), 4_000) / 2;
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, new List<(ICargoable, long)> { (_goods, goods) });
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, _hq, new List<(ICargoable, long)> { (_goods, goods) });
-        Assert.That(_ship.GetDataBlob<CargoTransferDB>().Lines, Has.Count.EqualTo(1), "a second order for the same goods there waits");
+        if (!_ship.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        Assert.That(cargoTransferDB.Lines, Has.Count.EqualTo(1), "a second order for the same goods there waits");
     }
 
     [Test, Timeout(300000)]
@@ -232,13 +242,14 @@ public class ConcurrentTransferTests
         Assert.That(_game.OrderHandler.HandleOrder(load), Is.True);
 
         Run(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
-        var lineItems = _ship.GetDataBlob<CargoTransferDB>().Lines
+        if (!_ship.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        var lineItems = cargoTransferDB.Lines
             .SelectMany(l => l.TransferData.OrderedToTransfer.Select(t => t.item.ID)).ToList();
         Assert.That(lineItems, Does.Contain(_fuel.ID), "the top-off runs beside the load");
         Assert.That(lineItems, Does.Contain(_goods.ID));
 
         var end = Now + TimeSpan.FromDays(3);
-        while (_ship.GetDataBlob<ActionQueueDB>().ActionList.Contains(load) && Now < end)
+        while ((_ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB) ? shipActionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.Contains(load) && Now < end)
             Run(TimeSpan.FromMinutes(10), TimeSpan.FromMinutes(10));
         Assert.That(load.Status, Is.Not.EqualTo(ActionStatus.Failed), load.DetailText);
         FuelSituation.TryGetFuelMass(_ship, out _, out double stored, out double capacity);

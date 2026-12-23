@@ -11,8 +11,8 @@ namespace Pulsar4X.Tests
     [TestFixture, Description("Cargo Space Tests")]
     class CargoSpaceTests
     {
-        private Game _game;
-        private EntityManager _entityManager;
+        private Game _game = null!;
+        private EntityManager _entityManager = null!;
 
         [SetUp]
         public void Init()
@@ -36,8 +36,8 @@ namespace Pulsar4X.Tests
         [TearDown]
         public void Cleanup()
         {
-            _game = null;
-            _entityManager = null;
+            _game = null!;
+            _entityManager = null!;
         }
 
         [Test]
@@ -270,11 +270,11 @@ namespace Pulsar4X.Tests
     public class JustSomeCargoThing : ICargoable
     {
         public int ID { get; set; }
-        public string UniqueID { get; set; }
+        public string UniqueID { get; set; } = null!;
 
-        public string Name { get; set; }
+        public string Name { get; set; } = null!;
 
-        public string CargoTypeID { get; set; }
+        public string CargoTypeID { get; set; } = null!;
 
         public long MassPerUnit { get; set; }
         public double VolumePerUnit { get; }

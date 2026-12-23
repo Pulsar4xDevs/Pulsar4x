@@ -76,7 +76,7 @@ namespace Pulsar4X.Industry
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            var db = parentEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!parentEntity.TryGetDataBlob<IndustryAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             db.ProductionLines.Remove(componentInstance.UniqueID);
         }
 

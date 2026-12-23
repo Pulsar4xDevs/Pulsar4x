@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -40,8 +41,8 @@ public class MarketBuyTests
 
     static long HeldBid(Entity colony) => MarketBook.TryGet(colony, "electric-motor", out var l) ? l.BuyQuantity : 0;
 
-    long Held => _earth.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(
-        _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("electric-motor")!, false);
+    long Held => _earth.Blob<CargoStorageDB>().GetUnitsStoredByDesign(
+        _faction.Blob<FactionInfoDB>().Data.CargoGoods.GetAny("electric-motor")!, false);
 
     /// <summary>
     /// Earth's electric motors at the start. Americas Compact sells motors and nothing on Earth uses them in these few days,
@@ -77,7 +78,7 @@ public class MarketBuyTests
         Run(StartMarketBuy("electric-motor", Target, 5));
         // Americas Compact lists its electric motors at the seed ask; the player's bid now reaches it, so it fills with no further step.
         Assert.That(Held, Is.EqualTo(Target));
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        var info = _faction.Blob<FactionInfoDB>();
         Assert.That(info.Money.GetCurrentFunds(), Is.LessThan(25_000_000m), "paid the ask");
     }
 
@@ -96,7 +97,7 @@ public class MarketBuyTests
     public void MarketMin_WithNoSeller_OpensAtTheFullSeedAsk_NotHalfOfIt()
     {
         Run(StartMarketBuy("silicon", 20000, 3));
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(MarketBook.TryGet(_earth, "silicon", out var mine), Is.True);
         Assert.That(mine.BuyQuantity, Is.GreaterThan(0));
         Assert.That(mine.Bid, Is.EqualTo(EnergyPricing.SeedAsk(_game, info, "silicon")));
@@ -106,13 +107,14 @@ public class MarketBuyTests
     public void MarketMin_BidFollowsTheLowestReachableAsk()
     {
         Run(StartMarketBuy("space-crete", 5000, 3));
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         decimal seed = EnergyPricing.SeedAsk(_game, info, "space-crete");
         Assert.That(MarketBook.TryGet(_earth, "space-crete", out var before), Is.True);
         Assert.That(before.Bid, Is.EqualTo(seed));
 
         // A seller on Earth posts above the seed ask; the auto-priced bid follows it on the next market pass.
-        var bloc = _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.ColoniesOnBody().First(c => c.Id != _earth.Id);
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var bloc = colonyInfoDB.PlanetEntity.ColoniesOnBody().First(c => c.Id != _earth.Id);
         Assert.That(MarketBook.SetListing(bloc, new MarketListing { CargoId = "space-crete", SellQuantity = 100, Ask = seed + 2m }), Is.True);
         Run(@"{ ""days"": 3 }");
         Assert.That(MarketBook.TryGet(_earth, "space-crete", out var after), Is.True);
@@ -153,7 +155,8 @@ public class MarketBuyTests
         Assert.That(Chartered("silicon"), Is.EqualTo(1), "a silicon company was chartered for the player's bid");
         var spawned = _game.NpcCompanies.Spawned.Single(c => c.CargoId == "silicon");
         Assert.That(spawned.SponsorFactionId, Is.Not.EqualTo(_faction.Id), "a bloc pays for the charter");
-        Assert.That(_game.Factions[spawned.SponsorFactionId].GetDataBlob<FactionInfoDB>().NpcEconomy, Is.True);
+        if (!_game.Factions[spawned.SponsorFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.NpcEconomy, Is.True);
     }
 
     [Test]

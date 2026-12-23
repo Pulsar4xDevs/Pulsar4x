@@ -25,7 +25,7 @@ namespace Pulsar4X.Client
         private Entity? _selectedEntity => _selectedEntitySate?.GetEntity();
         private SystemState? _selectedStarSysState;
 
-        private SensorAbilityDB _sensorAbilityDB;
+        private SensorAbilityDB _sensorAbilityDB = null!;
 
         
         #region targetVariables
@@ -34,7 +34,6 @@ namespace Pulsar4X.Client
         private int _targetIndex = -1;
 
         private SensorProfileDB? _emitSensorProfile;
-        private SensorReturnValues[]? _targetDetectionQuality;
 
         List<EMData> _emitted = new ();
         private (int type, int index) _highlightIndex = (-1, -1);
@@ -47,11 +46,9 @@ namespace Pulsar4X.Client
         #region drawData
         private double _lowestWave = 0;
         private double _highestWave = 0;
-        private float _xscale = 1.0f;
         
         private double _highestMagnitude = 0;
         private double _lowestMagnitude = 0;
-        private float _yscale = 1.0f;
         
         uint _canvasBorderColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.5f, 0.5f, 0.5f, 1.0f));
         uint _reflectedColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.0f, 1.0f, 0.0f, 1.0f));
@@ -75,9 +72,9 @@ namespace Pulsar4X.Client
         
         internal static SensorDraw GetInstance()
         {
-            if(!_uiState.TryGetUniqueWindow<SensorDraw>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<SensorDraw>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new SensorDraw());
+                window = _uiState.WindowManager.AddUniqueWindow(new SensorDraw());
             }
 
             if(_uiState.LastClickedEntity?.GetEntity() != null)
@@ -118,7 +115,8 @@ namespace Pulsar4X.Client
                         && _potentialTargetEntities != null
                         && ImGui.Combo("Sensors", ref _targetIndex, _potentialTargetNames, _potentialTargetNames.Length))
                     {
-                        _sensorAbilityDB = _potentialTargetEntities[_targetIndex].GetDataBlob<SensorAbilityDB>();
+                        if (!_potentialTargetEntities[_targetIndex].TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+                        _sensorAbilityDB = sensorAbilityDB;
                         SetBoundsData();
                     }
                     if (ImGui.Button("Refresh ReflectionProfile"))
@@ -132,7 +130,7 @@ namespace Pulsar4X.Client
                         if (ImGui.Button("Scan"))
                         {
                             var ss = new SensorScan();
-                            ss.TriggerProcess(_selectedEntity, _selectedStarSysState.StarSystem.StarSysDateTime);
+                            ss.TriggerProcess(_selectedEntity, _selectedStarSysState!.StarSystem.StarSysDateTime);
                         }
                     }
 
@@ -230,13 +228,14 @@ namespace Pulsar4X.Client
             }
             
             //gather potential targets data
-            var tgts = _selectedStarSysState.StarSystem.GetAllEntitiesWithDataBlob<SensorAbilityDB>();
+            var tgts = _selectedStarSysState!.StarSystem.GetAllEntitiesWithDataBlob<SensorAbilityDB>();
             _potentialTargetNames = new string[tgts.Count];
             _potentialTargetEntities = tgts.ToArray();
             var i = 0;
             foreach (var target in tgts)
             {
-                string name = target.GetDataBlob<NameDB>().GetName(GameLifecycle.Instance!.Faction!);
+                if (!target.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                string name = nameDB.GetName(GameLifecycle.Instance!.Faction!);
                 _potentialTargetNames[i] = name;
                 i++;
             }
@@ -246,7 +245,7 @@ namespace Pulsar4X.Client
         {
             if (_atRange &&_sensorAbilityDB != null)
             {
-                _distance = MoveMath.GetDistanceBetween(_sensorAbilityDB.OwningEntity, _emitSensorProfile.OwningEntity);
+                _distance = MoveMath.GetDistanceBetween(_sensorAbilityDB.OwningEntity!, _emitSensorProfile!.OwningEntity!);
                 _attenuationFactor = SensorTools.AttenuationFactor(_distance);
             }
             else
@@ -263,7 +262,7 @@ namespace Pulsar4X.Client
             
             if(_emitSensorProfile != null)
             {
-                SensorProfileTools.UpdateReflectionProfile(_emitSensorProfile, SensorProfileTools.Illuminators(_emitSensorProfile.OwningEntity.Manager), _uiState.PrimarySystemDateTime);
+                SensorProfileTools.UpdateReflectionProfile(_emitSensorProfile, SensorProfileTools.Illuminators(_emitSensorProfile.OwningEntity!.Manager!), _uiState.PrimarySystemDateTime);
                 _emitted = _emitSensorProfile.EmittedEMSpectra;
                 _reflected = _emitSensorProfile.ReflectedEMSpectra;
                 foreach (var emitter in _emitted.Concat(_reflected))

@@ -41,12 +41,12 @@ namespace Pulsar4X.Tests
 
             _game  = new Game(_settings, _modDataStore);
             _faction = FactionFactory.CreateFaction(_game, "Terran");
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("b8ef73c7-2ef0-445e-8461-1e0508958a0e"), 3);
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("08fa4c4b-0ddb-4b3a-9190-724d715694de"), 3);
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("8557acb9-c764-44e7-8ee4-db2c2cebf0bc"), 5);
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("35608fe6-0d65-4a5f-b452-78a3e5e6ce2c"), 1);
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("c827d369-3f16-43ef-b112-7d5bcafb74c7"), 1); //Nuclear Thermal Engine Technology
-            // _faction.GetDataBlob<FactionTechDB>().ResearchedTechs.Add(new Guid("db6818f3-99e9-46c1-b903-f3af978c38b2"), 1);
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("b8ef73c7-2ef0-445e-8461-1e0508958a0e"), 3);
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("08fa4c4b-0ddb-4b3a-9190-724d715694de"), 3);
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("8557acb9-c764-44e7-8ee4-db2c2cebf0bc"), 5);
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("35608fe6-0d65-4a5f-b452-78a3e5e6ce2c"), 1);
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("c827d369-3f16-43ef-b112-7d5bcafb74c7"), 1); //Nuclear Thermal Engine Technology
+            // _faction.Blob<FactionTechDB>().ResearchedTechs.Add(new Guid("db6818f3-99e9-46c1-b903-f3af978c38b2"), 1);
             _starSystem = new StarSystem();
             _starSystem.Initialize(_game);
             _sol = TestingUtilities.BasicSol(_starSystem);
@@ -63,23 +63,23 @@ namespace Pulsar4X.Tests
         {
             //_engineSD = NameLookup.GetTemplateSD(_game, "Alcubierre Warp Drive");
             //ComponentDesigner engineDesigner = DefaultStartFactory.DefaultEngineDesign(_game, _faction);
-            //engineDesigner = new ComponentDesigner(_engineSD, _faction.GetDataBlob<FactionTechDB>());
+            //engineDesigner = new ComponentDesigner(_engineSD, _faction.Blob<FactionTechDB>());
             //engineDesigner.ComponentDesignAttributes["Size"].SetValueFromInput(5); //size = 25 power.
             //_engineComponentDesign = engineDesigner.CreateDesign(_faction);
-            var factionDataStore = _faction.GetDataBlob<FactionInfoDB>().Data;
+            var factionDataStore = _faction.Blob<FactionInfoDB>().Data;
 
             _engineComponentDesign = DefaultStartFactory.DefaultWarpDesign(_faction, factionDataStore);
 
             _shipDesign = DefaultStartFactory.DefaultShipDesign(_faction, factionDataStore);
             _ship = ShipFactory.CreateShip(_shipDesign, _faction, _sol, "Testship");
 
-            ComponentInstancesDB instancesdb = _ship.GetDataBlob<ComponentInstancesDB>();
+            ComponentInstancesDB instancesdb = _ship.Blob<ComponentInstancesDB>();
             instancesdb.TryGetComponentsByAttribute<WarpDriveAtb>(out var instances1);
             int originalEngineNumber = instances1.Count;
 
-            WarpAbilityDB warpAbility = _ship.GetDataBlob<WarpAbilityDB>();
+            WarpAbilityDB warpAbility = _ship.Blob<WarpAbilityDB>();
 
-            MassVolumeDB mvdb = _ship.GetDataBlob<MassVolumeDB>();
+            MassVolumeDB mvdb = _ship.Blob<MassVolumeDB>();
             WarpDriveAtb warpAtb = _engineComponentDesign.GetAttribute<WarpDriveAtb>();
             double warpPower = warpAtb.WarpPower;
             Assert.AreEqual(warpPower * originalEngineNumber , warpAbility.TotalWarpPower, "Incorrect TotalEnginePower");
@@ -99,7 +99,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(expectedSpeed2, warpAbility.MaxSpeed, "Incorrect Max Speed 2nd engine");
 
 
-            var energydb = _ship.GetDataBlob<EnergyGenAbilityDB>();
+            var energydb = _ship.Blob<EnergyGenAbilityDB>();
             var energyMax = energydb.EnergyStoreMax[energydb.EnergyType.UniqueID];
             energydb.EnergyStored[energydb.EnergyType.UniqueID] = energyMax;
 

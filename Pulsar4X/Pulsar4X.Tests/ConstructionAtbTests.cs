@@ -30,7 +30,7 @@ public class ConstructionAtbTests
 
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Office", "OFF", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("local-construction");
         info.Data.Unlock("iron");
         info.Data.Unlock("aluminium");
@@ -67,7 +67,7 @@ public class ConstructionAtbTests
 
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Port", "PRT", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var id in new[] { "planetary-spaceport-crate", "iron", "aluminium", "titanium", "copper", "plastic", "stainless-steel" })
             info.Data.Unlock(id);
 
@@ -110,7 +110,7 @@ public class ConstructionAtbTests
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         ColonyFactory.CreateFromBlueprint(game, player, species, sol, earth, store.Colonies["colony-earth"]);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var office = info.ComponentDesigns["default-design-local-construction"].GetAttribute<ConstructionAtb>();
         Assert.That(office.ConstructionPoints.Keys, Is.EquivalentTo(new[] { "installation" }));
         Assert.That(office.ConstructionPoints["installation"], Is.EqualTo(5)); // Level 1 prefab; Earth mounts five
@@ -148,7 +148,7 @@ public class ConstructionAtbTests
 
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Size", "SZ", 0);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("ship-construction");
         info.Data.Unlock("iron");
         info.Data.Unlock("aluminium");

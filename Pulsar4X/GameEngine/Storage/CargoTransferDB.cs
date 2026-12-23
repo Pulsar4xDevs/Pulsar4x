@@ -58,10 +58,10 @@ namespace Pulsar4X.Storage
         internal List<CargoTransferLine> Lines { get; private set; } = new();
 
         /// <summary>The oldest running transfer: what a reader that shows one transfer (the map's shuttles) takes.</summary>
-        internal CargoTransferDataDB TransferData => Lines.Count > 0 ? Lines[0].TransferData : null;
+        internal CargoTransferDataDB? TransferData => Lines.Count > 0 ? Lines[0].TransferData : null;
 
         /// <summary>This end's line for <paramref name="data"/>, or null.</summary>
-        internal CargoTransferLine LineOf(CargoTransferDataDB data)
+        internal CargoTransferLine? LineOf(CargoTransferDataDB data)
         {
             foreach (var line in Lines)
                 if (ReferenceEquals(line.TransferData, data))
@@ -76,7 +76,8 @@ namespace Pulsar4X.Storage
         {
             if (!entity.TryGetDataBlob<CargoTransferDB>(out var blob))
             {
-                blob = new CargoTransferDB { ParentStorageDB = entity.GetDataBlob<CargoStorageDB>() };
+                if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                blob = new CargoTransferDB { ParentStorageDB = cargoStorageDB };
                 entity.SetDataBlob(blob);
             }
             var line = blob.LineOf(data);

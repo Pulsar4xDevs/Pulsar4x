@@ -142,7 +142,7 @@ public class PassengerTransportTests
         Assert.That(primary.Taken(second.ID), Is.EqualTo(0), "the hold is full");
 
         Scene.Drain(scene.Home);
-        var hold = scene.Ship.GetDataBlob<CargoStorageDB>();
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(40));
         Assert.That(hold.GetUnitsStored(second, false), Is.EqualTo(0));
         Assert.That(scene.Population(scene.Home), Is.EqualTo(460));
@@ -161,7 +161,8 @@ public class PassengerTransportTests
             "the other fifty berths are all that is left");
         Assert.That(scene.Population(scene.Home), Is.EqualTo(500));
         Assert.That(scene.Population(scene.Home, scene.SecondSpeciesEntity), Is.EqualTo(200));
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(second, false), Is.EqualTo(100));
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(second, false), Is.EqualTo(100));
     }
 
     [Test]
@@ -179,7 +180,8 @@ public class PassengerTransportTests
 
         Assert.That(scene.Population(scene.Home), Is.EqualTo(500));
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0));
-        Assert.That(scene.Home.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!scene.Home.TryGetDataBlob<CargoStorageDB>(out var homeCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(homeCargoStorageDB.EscroItems, Is.Empty);
     }
 
     [Test]
@@ -203,7 +205,8 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 500, capacity: 1000, berths: 100);
         scene.AtHome();
-        scene.Home.GetDataBlob<CargoStorageDB>().TransferRate = 1000;
+        if (!scene.Home.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRate = 1000;
 
         var (primary, _) = CargoTransferOrder.CreateLoadPair(
             scene.Faction.Id, scene.Ship, scene.Home,
@@ -217,7 +220,8 @@ public class PassengerTransportTests
     public void MarketBuy_BoardsPeopleFromTheColonysListing()
     {
         var scene = Scene.Build(population: 500, capacity: 1000, berths: 100);
-        scene.Home.GetDataBlob<CargoStorageDB>().TransferRate = 1000;
+        if (!scene.Home.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRate = 1000;
         MarketBook.SetListing(scene.Home, new MarketListing
         {
             CargoId = scene.People.UniqueID,
@@ -230,7 +234,7 @@ public class PassengerTransportTests
             scene.Ship, scene.Home.Id, scene.People.UniqueID, MarketSide.BuyFromMarket, 40);
         Run(scene, action);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(scene.Population(scene.Home), Is.EqualTo(460));
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(40));
         MarketBook.TryGet(scene.Home, scene.People.UniqueID, out var listing);
@@ -249,7 +253,8 @@ public class PassengerTransportTests
             BuyQuantity = 100,
             Bid = 0,
         });
-        scene.Dest.GetDataBlob<CargoStorageDB>().TransferRate = 1000;
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var destCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        destCargoStorageDB.TransferRate = 1000;
 
         var action = MarketExchangeAction.Create(
             scene.Ship, scene.Dest.Id, scene.People.UniqueID, MarketSide.SellToMarket, 50);
@@ -264,9 +269,9 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 500, capacity: 1000, berths: 100);
         scene.AtHome();
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         PassengerAdapter.Board(scene.Home, scene.Ship, scene.People, 10);
-        var rivalInfo = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rivalInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         // Rival knows the species but trade is not granted.
         SpeciesCargo.Register(rivalInfo.Data, info.Species);
         var other = scene.Colony(scene.Other, new Vector3(1.4e11, 0, 0), 100, 1000);
@@ -281,7 +286,7 @@ public class PassengerTransportTests
             scene.Ship, other.Id, scene.People.UniqueID, MarketSide.SellToMarket, 10);
         Run(scene, action);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(action.Status, Is.EqualTo(ActionStatus.Failed));
         Assert.That(action.Details, Is.EqualTo("Trade is not mutual."));
         Assert.That(scene.Population(other), Is.EqualTo(100));
@@ -293,9 +298,9 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 500, capacity: 1000, berths: 100);
         scene.AtHome();
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         PassengerAdapter.Board(scene.Home, scene.Ship, scene.People, 10);
-        var rivalInfo = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rivalInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Stances[scene.Other.Id] = FactionStance.Friendly;
         rivalInfo.Stances[scene.Faction.Id] = FactionStance.Friendly;
         FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
@@ -310,18 +315,24 @@ public class PassengerTransportTests
             Relocation = true,
         });
         // Put the ship on the destination colony the same way MarketSell does.
-        scene.Ship.GetDataBlob<PositionDB>().RelativePosition = other.GetDataBlob<PositionDB>().AbsolutePosition;
-        other.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
-        other.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        scene.Ship.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
-        scene.Ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!scene.Ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!other.TryGetDataBlob<PositionDB>(out var otherPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.RelativePosition = otherPositionDB.AbsolutePosition;
+        if (!other.TryGetDataBlob<CargoStorageDB>(out var otherCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        otherCargoStorageDB.TransferRate = 1_000_000;
+        if (!other.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.TransferRate = 1_000_000;
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = 1e12;
         decimal before = info.Money.GetCurrentFunds();
 
         var action = MarketExchangeAction.Create(
             scene.Ship, other.Id, scene.People.UniqueID, MarketSide.SellToMarket, 10);
         Run(scene, action);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
         Assert.That(scene.Population(other), Is.EqualTo(110));
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0));
@@ -346,7 +357,7 @@ public class PassengerTransportTests
             scene.Ship, scene.Home.Id, scene.People.UniqueID, MarketSide.BuyFromMarket, 10);
         Run(scene, action);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed));
         Assert.That(action.Details, Is.EqualTo("The ship has no passenger capacity."));
         Assert.That(scene.Population(scene.Home), Is.EqualTo(500));
@@ -370,7 +381,7 @@ public class PassengerTransportTests
             scene.Ship, scene.Dest.Id, scene.People.UniqueID, MarketSide.SellToMarket, 50);
         Run(scene, action);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(scene.Population(scene.Dest), Is.EqualTo(1000));
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(40));
         Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest) + scene.Aboard(scene.Ship),
@@ -381,7 +392,7 @@ public class PassengerTransportTests
     public void PassengerHoldDesign_IsBuildable_AndGivesBerths()
     {
         var scene = Scene.Build(population: 0, capacity: 1000, berths: 0);
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var mod = scene.Game.StartingGameData;
         bool buildable = info.IndustryDesigns.ContainsKey("default-design-passenger-hold");
         if (!buildable)
@@ -423,7 +434,7 @@ public class PassengerTransportTests
         var ship = scene.Ship;
         if (!ship.HasDataBlob<ComponentInstancesDB>())
             ship.SetDataBlob(new ComponentInstancesDB());
-        var hull = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hull)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long were = hull.GetFreeUnitSpace(scene.People, false);
         ship.AddComponent(component, 1);
         long now = hull.GetFreeUnitSpace(scene.People, false);
@@ -436,8 +447,8 @@ public class PassengerTransportTests
     public void RepeatedBoardAndLand_KeepsPeopleAndBerthsExact()
     {
         var scene = Scene.Build(population: 5000, capacity: 10000, berths: 100);
-        var shipStore = scene.Ship.GetDataBlob<CargoStorageDB>();
-        var homeStore = scene.Home.GetDataBlob<CargoStorageDB>();
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!scene.Home.TryGetDataBlob<CargoStorageDB>(out var homeStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double shipMassEmpty = shipStore.TotalStoredMass;
         double berthVolume = shipStore.GetFreeVolume(scene.People);
         double homeMass = homeStore.TotalStoredMass;
@@ -486,8 +497,8 @@ public class PassengerTransportTests
     public void EscrowTransfer_RepeatedTrips_ConserveMassAndVolume()
     {
         var scene = Scene.Build(population: 5000, capacity: 10000, berths: 100, destPopulation: 0, destCapacity: 10000);
-        var shipStore = scene.Ship.GetDataBlob<CargoStorageDB>();
-        var homeStore = scene.Home.GetDataBlob<CargoStorageDB>();
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!scene.Home.TryGetDataBlob<CargoStorageDB>(out var homeStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double shipMass = shipStore.TotalStoredMass;
         double berthVolume = shipStore.GetFreeVolume(scene.People);
         double homeMass = homeStore.TotalStoredMass;
@@ -540,18 +551,23 @@ public class PassengerTransportTests
             "the scene really is overcrowded");
 
         // The daily refresh writes the passenger ledger. No market listing anywhere.
-        MigrationBook.Refresh(scene.Home.Manager);
-        var row = scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Single();
+        MigrationBook.Refresh(scene.Home.Manager!);
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        var row = colonyMigrationDB.Waiting.Single();
         Assert.That(row.DestinationId, Is.EqualTo(scene.Dest.Id), "the crowded colony's people wait for the roomy one");
         Assert.That(row.Pushed, Is.EqualTo(200));
         Assert.That(row.Voluntary, Is.EqualTo(0));
-        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(200), "the roomy colony takes them");
+        if (!scene.Dest.TryGetDataBlob<ColonyMigrationDB>(out var destColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(destColonyMigrationDB.Accepting, Is.EqualTo(200), "the roomy colony takes them");
 
         // A second pass is idempotent and does not duplicate the queue, and the market book is not touched.
-        MigrationBook.Refresh(scene.Home.Manager);
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Single().Pushed, Is.EqualTo(200));
-        Assert.That(scene.Home.GetDataBlob<LogiBaseDB>().Listings, Is.Empty, "migration is not a market");
-        Assert.That(scene.Dest.GetDataBlob<LogiBaseDB>().Listings, Is.Empty);
+        MigrationBook.Refresh(scene.Home.Manager!);
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var homeColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(homeColonyMigrationDB.Waiting.Single().Pushed, Is.EqualTo(200));
+        if (!scene.Home.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Listings, Is.Empty, "migration is not a market");
+        if (!scene.Dest.TryGetDataBlob<LogiBaseDB>(out var destLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(destLogiBaseDB.Listings, Is.Empty);
 
         // --- The Passengers goal boards and lands them. ---
         var goal = new Goal(GoalType.Passengers);
@@ -562,7 +578,8 @@ public class PassengerTransportTests
         Assert.That(scene.Population(scene.Home), Is.EqualTo(1100));
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(100), "boarded people leave the queue");
 
-        decimal fundsBeforeDelivery = scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal fundsBeforeDelivery = factionInfoDB.Money.GetCurrentFunds();
         scene.AtDest();
         foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
             Run(scene, action);
@@ -572,12 +589,13 @@ public class PassengerTransportTests
         Assert.That(scene.SpeciesAt(scene.Dest), Is.EqualTo(scene.Species.Id), "the species is kept");
         Assert.That(scene.Population(scene.Home) + scene.Population(scene.Dest), Is.EqualTo(1200),
             "nobody is created or lost");
-        Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(),
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionFactionInfoDB.Money.GetCurrentFunds(),
             Is.EqualTo(fundsBeforeDelivery + SpeciesCargo.FareCreditsPerPerson * 100),
             "carrier is paid the migrant fare on delivery only");
 
         // The next refresh counts the real excess, 100.
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(100));
     }
 
@@ -587,7 +605,7 @@ public class PassengerTransportTests
         // People are aboard, then the origin is no longer crowded and the refresh empties its queue
         // while the ship is still on its way.
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
         var goal = new Goal(GoalType.Passengers);
         scene.AtHome();
         foreach (var action in PlanPassengers(scene, goal, PassengerSide.Board))
@@ -595,16 +613,19 @@ public class PassengerTransportTests
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100));
 
         scene.Population(scene.Home, null, 1000);
-        MigrationBook.Refresh(scene.Home.Manager);
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "the queue is gone mid-trip");
+        MigrationBook.Refresh(scene.Home.Manager!);
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Waiting, Is.Empty, "the queue is gone mid-trip");
 
-        decimal fundsBeforeDelivery = scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal fundsBeforeDelivery = factionInfoDB.Money.GetCurrentFunds();
         scene.AtDest();
         foreach (var action in PlanPassengers(scene, goal, PassengerSide.Land))
             Run(scene, action);
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(0), "the hold is emptied at dest");
         Assert.That(scene.Population(scene.Dest), Is.EqualTo(100));
-        Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds(),
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB2.Money.GetCurrentFunds(),
             Is.EqualTo(fundsBeforeDelivery + SpeciesCargo.FareCreditsPerPerson * 100),
             "fare is paid on actual delivery");
     }
@@ -615,10 +636,12 @@ public class PassengerTransportTests
         // Dest is full, so there is nowhere to send anyone.
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 1000, destCapacity: 1000);
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "a crowded colony with no destination queues nobody");
-        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Waiting, Is.Empty, "a crowded colony with no destination queues nobody");
+        if (!scene.Dest.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB2)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB2.Accepting, Is.EqualTo(0));
     }
 
     [Test]
@@ -628,10 +651,12 @@ public class PassengerTransportTests
         // Make the roomy colony somebody else's, with no trade grants.
         scene.Dest.FactionOwnerID = scene.Other.Id;
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty);
-        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Waiting, Is.Empty);
+        if (!scene.Dest.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB2)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB2.Accepting, Is.EqualTo(0));
     }
 
     [Test]
@@ -639,15 +664,16 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
         scene.Dest.FactionOwnerID = scene.Other.Id;
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
-        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rival)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
         FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
-        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(200));
+        if (!scene.Dest.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Accepting, Is.EqualTo(200));
         Assert.That(rival.Data.CargoGoods.Contains(scene.People.UniqueID), Is.True, "the destination faction resolves the species");
     }
 
@@ -655,15 +681,18 @@ public class PassengerTransportTests
     public void Overcrowding_RefreshEmptiesTheQueue_OnceTheColonyNoLongerOverflows()
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000);
-        MigrationBook.Refresh(scene.Home.Manager);
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Has.Count.EqualTo(1));
+        MigrationBook.Refresh(scene.Home.Manager!);
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Waiting, Has.Count.EqualTo(1));
 
         // The excess is gone (for instance they boarded and left), so nobody waits any more.
         scene.Population(scene.Home, null, 1000);
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
-        Assert.That(scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty, "the stale queue is gone");
-        Assert.That(scene.Dest.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(0));
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB2)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB2.Waiting, Is.Empty, "the stale queue is gone");
+        if (!scene.Dest.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB3)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB3.Accepting, Is.EqualTo(0));
     }
 
     [Test]
@@ -678,7 +707,7 @@ public class PassengerTransportTests
             Ask = 5,
         });
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
         Assert.That(MarketBook.TryGet(scene.Home, scene.People.UniqueID, out var kept), Is.True);
         Assert.That(kept.Relocation, Is.False, "the refresh does not touch the book");
@@ -695,7 +724,7 @@ public class PassengerTransportTests
         var fleet = scene.Fleet();
         scene.AtHome();
 
-        var moves = MigrationPlanner.Plan(scene.Home.Manager);
+        var moves = MigrationPlanner.Plan(scene.Home.Manager!);
 
         Assert.That(moves, Has.Count.EqualTo(1));
         Assert.That(moves[0].Origin, Is.EqualTo(scene.Home));
@@ -712,7 +741,7 @@ public class PassengerTransportTests
         scene.Fleet();
         scene.AtHome();
 
-        Assert.That(MigrationPlanner.Plan(scene.Home.Manager), Is.Empty);
+        Assert.That(MigrationPlanner.Plan(scene.Home.Manager!), Is.Empty);
     }
 
     [Test]
@@ -722,7 +751,7 @@ public class PassengerTransportTests
         scene.Fleet(berths: 0);
         scene.AtHome();
 
-        Assert.That(MigrationPlanner.Plan(scene.Home.Manager), Is.Empty);
+        Assert.That(MigrationPlanner.Plan(scene.Home.Manager!), Is.Empty);
     }
 
     [Test]
@@ -733,7 +762,7 @@ public class PassengerTransportTests
         scene.Fleet();
         scene.AtHome();
 
-        Assert.That(MigrationPlanner.Plan(scene.Home.Manager), Is.Empty);
+        Assert.That(MigrationPlanner.Plan(scene.Home.Manager!), Is.Empty);
     }
 
     [Test]
@@ -741,14 +770,14 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 1500, capacity: 500, berths: 100, destPopulation: 0, destCapacity: 1000);
         scene.Dest.FactionOwnerID = scene.Other.Id;
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
-        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rival)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
         FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
         scene.Fleet();
         scene.AtHome();
 
-        var moves = MigrationPlanner.Plan(scene.Home.Manager);
+        var moves = MigrationPlanner.Plan(scene.Home.Manager!);
         Assert.That(moves, Is.Not.Empty);
         Assert.That(moves[0].Destination.Id, Is.EqualTo(scene.Dest.Id));
     }
@@ -757,7 +786,8 @@ public class PassengerTransportTests
     public void MigrationSignal_UsesTheSameSupportNumberPopulationDeathUses()
     {
         var scene = Scene.Build(population: 600, capacity: 1500, berths: 10);
-        scene.Home.GetDataBlob<ColonyLifeSupportDB>().MaxPopulation = 1500;
+        if (!scene.Home.TryGetDataBlob<ColonyLifeSupportDB>(out var colonyLifeSupportDB)) throw new KeyNotFoundException(nameof(ColonyLifeSupportDB));
+        colonyLifeSupportDB.MaxPopulation = 1500;
 
         Assert.That(MigrationPlanner.Support(scene.Home, scene.Species), Is.EqualTo(1500));
         Assert.That(MigrationPlanner.Capacity(scene.Home, scene.Species), Is.EqualTo(1500));
@@ -767,7 +797,8 @@ public class PassengerTransportTests
         scene.Population(scene.Home, null, 1600);
         Assert.That(MigrationPlanner.Crowded(scene.Home, scene.Species.Id), Is.EqualTo(100));
 
-        scene.Home.GetDataBlob<ColonyLifeSupportDB>().MaxPopulation = 1300;
+        if (!scene.Home.TryGetDataBlob<ColonyLifeSupportDB>(out var homeColonyLifeSupportDB)) throw new KeyNotFoundException(nameof(ColonyLifeSupportDB));
+        homeColonyLifeSupportDB.MaxPopulation = 1300;
         Assert.That(MigrationPlanner.Room(scene.Home, scene.Species.Id), Is.EqualTo(0), "the ceiling is what makes it full");
     }
 
@@ -775,7 +806,7 @@ public class PassengerTransportTests
     public void Relocation_DoesNotUseAnOfficeSlot_AndSellableIsThePopulation()
     {
         var scene = Scene.Build(population: 500, capacity: 1000, berths: 10);
-        var book = scene.Home.GetDataBlob<LogiBaseDB>();
+        if (!scene.Home.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         book.Capacity = 1;
 
         Assert.That(MarketBook.SetListing(scene.Home, new MarketListing
@@ -808,13 +839,13 @@ public class PassengerTransportTests
     static (Entity Carrier, FactionInfoDB CarrierInfo) ThirdPartyCarrier(Scene scene, bool grantCarrier = true)
     {
         scene.Dest.FactionOwnerID = scene.Other.Id;
-        var info = scene.Faction.GetDataBlob<FactionInfoDB>();
-        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rival)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         FactionStanceRules.SetGrant(info, scene.Other.Id, FactionGrants.Trade, true);
         FactionStanceRules.SetGrant(rival, scene.Faction.Id, FactionGrants.Trade, true);
 
         var carrier = FactionFactory.CreateFaction(scene.Game, "Carriers");
-        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        if (!carrier.TryGetDataBlob<FactionInfoDB>(out var carrierInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (grantCarrier)
             GrantCarrier(scene, carrier);
         scene.Ship.FactionOwnerID = carrier.Id;
@@ -823,10 +854,10 @@ public class PassengerTransportTests
 
     static void GrantCarrier(Scene scene, Entity carrier)
     {
-        var carrierInfo = carrier.GetDataBlob<FactionInfoDB>();
+        if (!carrier.TryGetDataBlob<FactionInfoDB>(out var carrierInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var party in new[] { scene.Faction, scene.Other })
         {
-            var partyInfo = party.GetDataBlob<FactionInfoDB>();
+            if (!party.TryGetDataBlob<FactionInfoDB>(out var partyInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             FactionStanceRules.SetGrant(carrierInfo, party.Id, FactionGrants.Trade, true);
             FactionStanceRules.SetGrant(partyInfo, carrier.Id, FactionGrants.Trade, true);
         }
@@ -884,15 +915,16 @@ public class PassengerTransportTests
     {
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
         var (carrier, carrierInfo) = ThirdPartyCarrier(scene);
-        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rival)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         string peopleId = scene.People.UniqueID;
         Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False, "the carrier starts not knowing the species");
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
         // Origin and destination species tracking still happens, and the carrier now resolves the id too.
-        Assert.That(scene.Faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.Contains(peopleId), Is.True);
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Data.CargoGoods.Contains(peopleId), Is.True);
         Assert.That(rival.Data.CargoGoods.Contains(peopleId), Is.True);
         Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.True,
             "the refresh registers the species with a carrier that trades with both ends");
@@ -920,7 +952,7 @@ public class PassengerTransportTests
         var (carrier, carrierInfo) = ThirdPartyCarrier(scene, grantCarrier: false);
         string peopleId = scene.People.UniqueID;
 
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
         Assert.That(MigrationBook.Waiting(scene.Home, scene.Dest.Id, scene.Species.Id), Is.EqualTo(200));
         Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False,
             "no trade with the ends yet, so the refresh did not register the carrier");
@@ -941,7 +973,7 @@ public class PassengerTransportTests
         var scene = Scene.Build(population: 1200, capacity: 1000, berths: 100, destPopulation: 0, destCapacity: 3000, moon: true);
         var (_, carrierInfo) = ThirdPartyCarrier(scene);
         string peopleId = scene.People.UniqueID;
-        MigrationBook.Refresh(scene.Home.Manager);
+        MigrationBook.Refresh(scene.Home.Manager!);
 
         var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = scene.Home.Id, DestEntityId = scene.Dest.Id };
         scene.AtHome();
@@ -950,7 +982,8 @@ public class PassengerTransportTests
         Assert.That(scene.Aboard(scene.Ship), Is.EqualTo(100));
 
         // The queue empties mid-trip, and the carrier's library is as a fresh load would leave it.
-        scene.Home.GetDataBlob<ColonyMigrationDB>().Waiting.Clear();
+        if (!scene.Home.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        colonyMigrationDB.Waiting.Clear();
         carrierInfo.Data.CargoGoods.Remove(carrierInfo.Data.CargoGoods.GetAny(peopleId)!);
         Assert.That(carrierInfo.Data.CargoGoods.Contains(peopleId), Is.False);
 
@@ -969,7 +1002,7 @@ public class PassengerTransportTests
     public void SpeciesEnsureKnown_IgnoresIdsThatAreNotASpecies()
     {
         var scene = Scene.Build(population: 100, capacity: 1000, berths: 100);
-        var rival = scene.Other.GetDataBlob<FactionInfoDB>();
+        if (!scene.Other.TryGetDataBlob<FactionInfoDB>(out var rival)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         int before = rival.Data.CargoGoods.GetAll().Count;
 
         Assert.That(SpeciesCargo.EnsureKnown(scene.Game, scene.Other.Id, scene.Home.Id.ToString()), Is.False, "a colony is not a species");
@@ -1008,7 +1041,8 @@ public class PassengerTransportTests
         /// <summary>Read the registered passenger definition, not a fresh object, so ids match production.</summary>
         public SpeciesCargo ResolveCargo(Entity species)
         {
-            var data = Faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             var found = data.CargoGoods.GetAny(species.Id.ToString());
             Assert.That(found, Is.Not.Null, "the species must be registered as passenger cargo");
             return (SpeciesCargo)found!;
@@ -1016,20 +1050,21 @@ public class PassengerTransportTests
 
         public long Population(Entity colony, Entity? species = null)
         {
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             int id = (species ?? Species).Id;
             return info.Population.TryGetValue(id, out var count) ? count : 0;
         }
 
         public void Population(Entity colony, Entity? species, long count)
         {
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             info.Population[(species ?? Species).Id] = count;
         }
 
         public int SpeciesAt(Entity colony)
         {
-            return colony.GetDataBlob<ColonyInfoDB>().Population
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            return colonyInfoDB.Population
                 .Where(pair => pair.Value > 0)
                 .Select(pair => pair.Key)
                 .First();
@@ -1037,7 +1072,8 @@ public class PassengerTransportTests
 
         public long Aboard(Entity ship)
         {
-            return ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(People, false);
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            return cargoStorageDB.GetUnitsStored(People, false);
         }
 
         public Entity? SecondSpeciesEntity;
@@ -1051,7 +1087,7 @@ public class PassengerTransportTests
             System.AddEntity(species, new List<BaseDataBlob> { new NameDB("Martians"), Habitable() });
             SecondSpeciesEntity = species;
             Population(Home, species, population);
-            var info = Faction.GetDataBlob<FactionInfoDB>();
+            if (!Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Species.Add(species);
             SpeciesCargo.Register(info.Data, info.Species);
             var cargo = (SpeciesCargo)info.Data.CargoGoods.GetAny(species.Id.ToString())!;
@@ -1071,12 +1107,16 @@ public class PassengerTransportTests
 
         void Place(Entity ship, Entity colony)
         {
-            ship.GetDataBlob<PositionDB>().RelativePosition = colony.GetDataBlob<PositionDB>().AbsolutePosition;
-            var store = colony.GetDataBlob<CargoStorageDB>();
+            if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            shipPositionDB.RelativePosition = colonyPositionDB.AbsolutePosition;
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             store.TransferRate = 1_000_000;
             store.TransferRangeDv_mps = 1e12;
-            ship.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
-            ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.TransferRate = 1_000_000;
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB2.TransferRangeDv_mps = 1e12;
         }
 
         public Entity Fleet(int berths = 100)
@@ -1096,7 +1136,8 @@ public class PassengerTransportTests
                 new ActionQueueDB(),
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
-            fleet.GetDataBlob<FleetDB>().AddChild(ship);
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
             return fleet;
         }
 
@@ -1117,7 +1158,7 @@ public class PassengerTransportTests
 
             var system = new StarSystem();
             system.Initialize(game, "Migration", -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             // A body needs StarInfoDB to be a star; the tests below read it back by that blob.
             var star = Entity.Create();
             system.AddEntity(star, new List<BaseDataBlob>
@@ -1142,7 +1183,7 @@ public class PassengerTransportTests
             };
             // Registration is production behaviour: a faction registers its own species.
             // The people are looked up from that registry, the same way a market or an order does.
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Species.Add(species);
             SpeciesCargo.Register(info.Data, info.Species);
             scene.People = scene.ResolveCargo(species);
@@ -1150,7 +1191,7 @@ public class PassengerTransportTests
             scene.Home = scene.Colony(faction, new Vector3(1.496e11, 0, 0), population, capacity);
             scene.Dest = moon
                 ? scene.Colony(faction, new Vector3(1.496e11 + 3.844e8, 0, 0), destPopulation, destCapacity,
-                    scene.Home.GetDataBlob<ColonyInfoDB>().PlanetEntity)
+                    (scene.Home.TryGetDataBlob<ColonyInfoDB>(out var homeColonyInfoDB) ? homeColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity)
                 : scene.Colony(faction, new Vector3(2.28e11, 0, 0), destPopulation, destCapacity);
 
             var ship = Entity.Create(faction.Id);
@@ -1176,7 +1217,7 @@ public class PassengerTransportTests
             var planet = Entity.Create();
             var planetPosition = moonOf == null
                 ? new PositionDB(at, star)
-                : new PositionDB(at - moonOf.GetDataBlob<PositionDB>().AbsolutePosition, moonOf);
+                : new PositionDB(at - (moonOf.TryGetDataBlob<PositionDB>(out var moonOfPositionDB) ? moonOfPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition, moonOf);
             System.AddEntity(planet, new List<BaseDataBlob>
             {
                 new NameDB("Body"),
@@ -1238,19 +1279,19 @@ public class PassengerTransportTests
 
         public static void Drain(Entity holder)
         {
-            var store = holder.GetDataBlob<CargoStorageDB>();
+            if (!holder.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             store.TransferRate = 1_000_000;
             // CreateLoadPair escrows without running the order, so nothing replaces the blob.
             // A finished trip leaves the old CargoTransferDB in place. Bind the open escrow,
             // the way CargoTransferOrder.Execute does when the next order starts.
-            CargoTransferDataDB data = null;
+            CargoTransferDataDB? data = null;
             foreach (var item in store.EscroItems)
             {
                 if (!Cleared(item))
                     data = item;
             }
             Assert.That(data, Is.Not.Null, "escrow was not opened");
-            var blob = new CargoTransferDB(data);
+            var blob = new CargoTransferDB(data!);
             blob.ParentStorageDB = store;
             holder.SetDataBlob(blob);
             var processor = new CargoTransferProcessor();
@@ -1283,7 +1324,7 @@ public class PassengerTransportTests
 
         static bool Empty(CargoTransferDB blob)
         {
-            foreach (var tup in blob.TransferData.EscroHeldInPrimary)
+            foreach (var tup in blob.TransferData!.EscroHeldInPrimary)
             {
                 if (tup.count > 0)
                     return false;

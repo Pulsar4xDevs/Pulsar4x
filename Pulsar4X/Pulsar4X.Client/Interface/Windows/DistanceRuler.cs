@@ -37,7 +37,7 @@ namespace Pulsar4X.Client
             //_flags = ImGuiWindowFlags.NoCollapse;
 
             var mainWin = (PulsarMainWindow)_uiState.ViewPort;
-            mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) => {
+            mainWin.MouseButtonDownOccured += (object? sender, SDL.Event e) => {
                 if (e.Button.Button == 1 && _measuring)
                 {
                     _mouseDownX = e.Motion.X;
@@ -45,8 +45,8 @@ namespace Pulsar4X.Client
                     _mouseDownForMeasure = true;
                 }
             };
-            mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
-                if (_uiState.LoadedWindows.ContainsKey(typeof(DistanceRuler)) &&
+            mainWin.MouseButtonUpOccured += (object? sender, SDL.Event e) => {
+                if (_uiState.WindowManager.UniqueWindows.ContainsKey(typeof(DistanceRuler)) &&
                         e.Button.Button == 1 &&
                         _measuring &&
                         _mouseDownForMeasure)
@@ -72,12 +72,12 @@ namespace Pulsar4X.Client
         }
 
         internal static DistanceRuler GetInstance() {
-            if(_uiState.TryGetUniqueWindow<DistanceRuler>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<DistanceRuler>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new DistanceRuler());
+            return _uiState.WindowManager.AddUniqueWindow(new DistanceRuler());
         }
 
         internal override void Display()

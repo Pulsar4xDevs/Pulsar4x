@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using ImGuiNET;
 using Pulsar4X.Client.Interface.Widgets;
@@ -29,9 +29,9 @@ namespace Pulsar4X.Client
 
         public static OrbitalDebugWindow GetInstance()
         {
-            if(!_uiState.TryGetUniqueWindow<OrbitalDebugWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<OrbitalDebugWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new OrbitalDebugWindow());
+                window = _uiState.WindowManager.AddUniqueWindow(new OrbitalDebugWindow());
             }
 
             if (_uiState.LastClickedEntity != null && (window._debugWidget == null ||
@@ -141,19 +141,19 @@ namespace Pulsar4X.Client
                     ImGui.Text(item.DataString);
                 }
 
-                    if (!_uiState.SelectedSysMapRender.SelectedEntityExtras.Contains(_debugWidget))
+                    if (!_uiState.SelectedSysMapRender!.SelectedEntityExtras.Contains(_debugWidget))
                         _uiState.SelectedSysMapRender.SelectedEntityExtras.Add(_debugWidget);
                     }
                     else
                     {
-                        if (_uiState.SelectedSysMapRender.SelectedEntityExtras.Contains(_debugWidget))
+                        if (_uiState.SelectedSysMapRender!.SelectedEntityExtras.Contains(_debugWidget))
                             _uiState.SelectedSysMapRender.SelectedEntityExtras.Remove(_debugWidget);
                     }
                 }
             }
             else
             {
-                if (_uiState.SelectedSysMapRender.SelectedEntityExtras.Contains(_debugWidget))
+                if (_uiState.SelectedSysMapRender!.SelectedEntityExtras.Contains(_debugWidget))
                     _uiState.SelectedSysMapRender.SelectedEntityExtras.Remove(_debugWidget);
             }
 
@@ -167,7 +167,7 @@ namespace Pulsar4X.Client
         private IPosition _bodyPosition;
 
         internal int EntityGuid;
-        internal string parentname;
+        internal string parentname = null!;
         internal Vector3 parentPos;
         internal Vector2 _f1a;
         internal Vector2 _f1r;
@@ -194,12 +194,9 @@ namespace Pulsar4X.Client
 
         double _eccentricAnom;
         double _eccentricAnom_FromTrueAnom;
-        double _ecctricAnom_FromStateVectors;
-        double _ecctricAnom_FromStateVectors2;
 
         double _meanAnom;
         Vector2 _bodyPosPnt_m;
-        Vector2 _bodyEAPnt;
 
         double _sgp;
         double _ae;
@@ -236,10 +233,11 @@ namespace Pulsar4X.Client
 
         private Entity _entity;
 
-        public OrbitalDebugWidget(EntityState entityState) : base(new PositionDBAdapter(MoveMath.GetSOIParentPositionDB(entityState.GetEntity()!)))
+        public OrbitalDebugWidget(EntityState entityState) : base(new PositionDBAdapter(MoveMath.GetSOIParentPositionDB(entityState.GetEntity()!)!))
         {
             _entity = entityState.GetEntity()!;
-            _bodyPosition = new PositionDBAdapter(_entity.GetDataBlob<PositionDB>());
+            if (!_entity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            _bodyPosition = new PositionDBAdapter(positionDB);
             _orbitIcon = UniquePulsarGuiWindow._uiState.SelectedSysMapRender?.GetKeplerIcon(entityState.Id);
 
             //NOTE! ParentPositionDB references the focal point (ie parent's position) *not* the orbiting object position.
@@ -247,10 +245,13 @@ namespace Pulsar4X.Client
             var parentEntity = _entity.GetSOIParentEntity();
             if(parentEntity != null)
             {
-                _positionDB = new PositionDBAdapter(parentEntity.GetDataBlob<PositionDB>());
+                if (!parentEntity.TryGetDataBlob<PositionDB>(out var parentEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                _positionDB = new PositionDBAdapter(parentEntityPositionDB);
 
-                var parentMass = parentEntity.GetDataBlob<MassVolumeDB>().MassDry;
-                var myMass = _entity.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!parentEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var parentMass = massVolumeDB.MassDry;
+                if (!_entity.TryGetDataBlob<MassVolumeDB>(out var entityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var myMass = entityMassVolumeDB.MassDry;
                 _sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
                 parentname = parentEntity.GetOwnersName();
                 parentPos = _positionDB.AbsolutePosition;
@@ -268,14 +269,17 @@ namespace Pulsar4X.Client
         {
             if (_entity.HasDataBlob<OrbitDB>() || _entity.HasDataBlob<OrbitUpdateOftenDB>())
             {
-                var orbitDB = _entity.GetDataBlob<OrbitDB>();
+                if (!_entity.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
                 if (orbitDB == null)
-                    orbitDB = _entity.GetDataBlob<OrbitUpdateOftenDB>();
+                {
+                    if (!_entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var orbitUpdateOftenDB)) throw new KeyNotFoundException(nameof(OrbitUpdateOftenDB));
+                    orbitDB = orbitUpdateOftenDB;
+                }
                 _keplerElements = orbitDB.GetElements();
             }
-            else if (_entity.HasDataBlob<NewtonMoveDB>())
+            else if (_entity.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB))
             {
-                _keplerElements = _entity.GetDataBlob<NewtonMoveDB>().GetElements();
+                _keplerElements = newtonMoveDB.GetElements();
             }
             else if (_entity.TryGetDataBlob<NewtonSimpleMoveDB>(out var simple))
             {

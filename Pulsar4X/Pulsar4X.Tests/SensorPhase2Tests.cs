@@ -39,7 +39,7 @@ public class SensorPhase2Tests
         _sol = created.System;
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity HomeColony => Info.Colonies.First(c => c.IsValid);
 
@@ -137,9 +137,11 @@ public class SensorPhase2Tests
     {
         foreach (var ship in _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == _player.Id))
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             double expected = design.Armor.type?.Albedo ?? SensorProfileDB.DefaultReflectivity;
-            Assert.That(ship.GetDataBlob<SensorProfileDB>().Reflectivity, Is.EqualTo(expected).Within(1e-6), design.Name);
+            if (!ship.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            Assert.That(sensorProfileDB.Reflectivity, Is.EqualTo(expected).Within(1e-6), design.Name);
         }
 
         Assert.That(_game.StartingGameData.Armor["stainless-steel-armor"].Albedo, Is.EqualTo(0.55f));
@@ -151,10 +153,12 @@ public class SensorPhase2Tests
     {
         var colony = HomeColony;
         SensorProfileTools.SetColonyEmissions(colony);
-        double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        double people = colonyInfoDB.Population.Values.Sum();
         double expected = SensorProfileTools.ColonyHeat_W(colony); // people plus installations (phase 3)
 
-        var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
+        if (!colony.TryGetDataBlob<SensorProfileDB>(out var colonySensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var emitted = colonySensorProfileDB.EmittedEMSpectra;
         Assert.That(emitted, Has.Count.EqualTo(3));
         var ir = emitted.Single(e => e.WaveForm.WavelengthAverage_nm > 5_000 && e.WaveForm.WavelengthAverage_nm < 20_000);
         var visible = emitted.Single(e => e.WaveForm.WavelengthAverage_nm < 700);
@@ -164,11 +168,12 @@ public class SensorPhase2Tests
         Assert.That(radio.Magnitude, Is.EqualTo(0.0001 * expected).Within(1e-9 * expected));
 
         // More people, more emission.
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         int species = info.Population.Keys.First();
         info.Population[species] += 1_000_000;
         SensorProfileTools.SetColonyEmissions(colony);
-        Assert.That(colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Max(e => e.Magnitude),
+        if (!colony.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB.EmittedEMSpectra.Max(e => e.Magnitude),
             Is.EqualTo(expected + 1e6 * SensorProfileTools.ColonyPowerPerPerson_W).Within(1e-9 * expected));
         info.Population[species] -= 1_000_000;
         SensorProfileTools.SetColonyEmissions(colony);
@@ -181,22 +186,25 @@ public class SensorPhase2Tests
         var s50 = Receiver("default-design-passive-sensor-s50");
         var thermal = Receiver("default-design-thermal-scanner"); // 7-14 µm, the Warp Tech start's HgCdTe scanner
         var t10 = Receiver("default-design-thermal-sensor-t10"); // 7-14 µm, 10 m², the ships' small IR sensor
-        var sunWave = Sun.GetDataBlob<SensorProfileDB>().EmittedEMSpectra[0].WaveForm;
+        if (!Sun.TryGetDataBlob<SensorProfileDB>(out var sunSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var sunWave = sunSensorProfileDB.EmittedEMSpectra[0].WaveForm;
         double flux1Au = SensorTools.SolarLuminosity_W * SensorTools.AttenuationFactor(Au);
         double rock_W = flux1Au * Math.PI * 500 * 500 * AsteroidFactory.DoomAlbedo;
 
         var ships = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == _player.Id).ToList();
         var hulls = ships.Select(s =>
         {
-            var p = s.GetDataBlob<SensorProfileDB>();
-            return (name: s.GetDataBlob<ShipInfoDB>().Design.Name, watts: flux1Au * p.ReflectionCoefficent, emitted: p.EmittedEMSpectra);
+            if (!s.TryGetDataBlob<SensorProfileDB>(out var p)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            if (!s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            return (name: sShipInfoDB.Design.Name, watts: flux1Au * p.ReflectionCoefficent, emitted: p.EmittedEMSpectra);
         }).ToList();
         var bigHull = hulls.OrderByDescending(h => h.watts).First();
         var smallHull = hulls.OrderBy(h => h.watts).First();
         var loudest = hulls.OrderByDescending(h => Range(scanner, h.emitted)).First();
 
         SensorProfileTools.SetColonyEmissions(HomeColony);
-        var colony = HomeColony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
+        if (!HomeColony.TryGetDataBlob<SensorProfileDB>(out var homeColonySensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var colony = homeColonySensorProfileDB.EmittedEMSpectra;
 
         // A 300 K hull with the fire-control reference cross section (300 m², a sphere of 1,200 m²), emissivity 0.9: what
         // a ship's skin would radiate once ships have IR signatures (phase 2b). Waveform as a colony's waste heat.

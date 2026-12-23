@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -234,8 +235,9 @@ namespace Pulsar4X.Tests.Weapons
             }
 
             // The template shows the ball's diameter from the same formula.
+            if (!kit.Faction.TryGetDataBlob<Pulsar4X.Factions.FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionTechDB));
             var designer = new ComponentDesigner(kit.Info.Data.ComponentTemplates["missile-warhead-he"], kit.Info.Data,
-                kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+                factionTechDB);
             designer.ComponentDesignProperties["Frag Mass"].SetValueFromInput(0.02);
             Assert.That(designer.ComponentDesignProperties["Frag Diameter"].Value, Is.EqualTo(expected * 2000).Within(1e-3));
         }

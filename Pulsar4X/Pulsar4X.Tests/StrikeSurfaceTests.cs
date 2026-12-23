@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Colonies.Impact;
@@ -24,7 +25,8 @@ public class StrikeSurfaceTests
     public void ColonyGround_IsTheSurfacesRegolithAtTheColony()
     {
         var (_, colony) = ColonyImpactTests.Quickstart();
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         var patch = ColonySurfacePatch.Of(colony);
         double surface = ColonyImpact.SurfaceOf(body)!.Sample(patch.LatitudeDeg, patch.LongitudeDeg).RegolithDepthM;
         double expected = Math.Clamp(surface, ColonySceneBuilder.MinRegolithM, ColonySceneBuilder.MaxRegolithM);
@@ -71,7 +73,8 @@ public class StrikeSurfaceTests
 
         // The sea the surface has: none without a surface means the old default; under Earth HQ it is the generated sea's depth.
         Assert.That(EarthImpactSlice.OceanAt(null, new Vec3d(0, 0, 1)), Is.EqualTo(EarthImpactSlice.OceanRealM));
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyColonyInfoDB.PlanetEntity;
         var patch = ColonySurfacePatch.Of(colony);
         var surface = ColonyImpact.SurfaceOf(body)!;
         // The patch's up is in the system frame; the surface is read in the turning body's own (as DoomAsteroidStrike does).

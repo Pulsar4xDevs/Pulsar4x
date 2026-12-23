@@ -43,17 +43,17 @@ public class WaterSectorTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+    Entity Named(string name) => Colonies().Single(c => c.Blob<NameDB>().DefaultName == name);
 
-    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB Info(Entity colony) => colony.Manager!.Game.Factions[colony.FactionOwnerID].Blob<FactionInfoDB>();
 
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
 
-    static long Stock(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
+    static long Stock(Entity colony, string id) => colony.Blob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
 
     static void SetStock(Entity colony, string id, long units)
     {
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var storage = colony.Blob<CargoStorageDB>();
         var good = Good(colony, id);
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
@@ -62,13 +62,13 @@ public class WaterSectorTests
 
     static void NoFarms(Entity c)
     {
-        foreach (var line in c.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        foreach (var line in c.Blob<IndustryAbilityDB>().ProductionLines.Values)
             line.IndustryTypeRates.Remove(ColonyNeeds.AgricultureId);
     }
 
     static void EnableWater(Entity colony, WaterPlantKind kind, bool on)
     {
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        var instances = colony.Blob<ComponentInstancesDB>();
         foreach (var design in instances.GetDesignsByType(typeof(WaterPlantAtb)))
             if (design.GetAttribute<WaterPlantAtb>().Kind == kind)
                 foreach (var unit in instances.GetComponentsBySpecificDesign(design.UniqueID))
@@ -76,7 +76,7 @@ public class WaterSectorTests
     }
 
     static Entity EarthOf(IEnumerable<Entity> colonies, Entity faction) => colonies.Single(c => c.FactionOwnerID == faction.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        && c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName == "Earth");
 
     // ---- Earth ----
 
@@ -89,7 +89,7 @@ public class WaterSectorTests
         Assert.That(earth.Count, Is.EqualTo(4), "the player and the three blocs");
         foreach (var colony in earth)
         {
-            string name = colony.GetDataBlob<NameDB>().DefaultName;
+            string name = colony.Blob<NameDB>().DefaultName;
             Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(10_000), name + ": at least the old 10 t a day");
             Assert.That(WaterSector.Capacity(colony, WaterPlantKind.Treatment), Is.GreaterThanOrEqualTo(WaterSector.PeopleWastePerDay(colony)),
                 name + ": treatment covers the municipal waste");
@@ -106,14 +106,14 @@ public class WaterSectorTests
         Assert.That(WaterSector.PeopleWastePerDay(earth), Is.EqualTo(people * 9.0).Within(1e-6));
 
         // Cut treatment to a tenth (health 0.1): the rest of the day's sewage stays stored.
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        var instances = earth.Blob<ComponentInstancesDB>();
         var plant = instances.GetDesignsByType(typeof(WaterPlantAtb)).Single(d => d.GetAttribute<WaterPlantAtb>().Kind == WaterPlantKind.Treatment);
         foreach (var unit in instances.GetComponentsBySpecificDesign(plant.UniqueID))
             unit.HealthPercent = 0.1f;
         double capacity = WaterSector.Capacity(earth, WaterPlantKind.Treatment);
         SetStock(earth, WaterSector.WasteWaterId, 0);
         ColonyNeeds.RunDay(earth, earth.StarSysDateTime);
-        double sewage = earth.GetDataBlob<ColonyNeedsDB>().WaterPerPerson * people * WaterSector.DrinkingWasteShare;
+        double sewage = earth.Blob<ColonyNeedsDB>().WaterPerPerson * people * WaterSector.DrinkingWasteShare;
         Assert.That(capacity, Is.LessThan(sewage));
         long waste = Stock(earth, WaterSector.WasteWaterId);
         Assert.That(waste, Is.InRange((long)(sewage - capacity) - 1, (long)sewage), "untreated sewage is stored");
@@ -171,14 +171,14 @@ public class WaterSectorTests
         long inputs = concrete.ResourceCosts.Values.Sum();
         Assert.That(inputs, Is.GreaterThanOrEqualTo((long)concrete.OutputAmount), "input mass covers the product");
 
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = earth.Blob<IndustryAbilityDB>();
         var (lineId, line) = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey(concrete.IndustryTypeID));
         var job = new IndustryJob(info, "space-crete");
         job.InitialiseJob(1, false);
         line.Jobs.Add(job);
         SetStock(earth, WaterSector.WasteWaterId, 0);
         long crete = Stock(earth, "space-crete");
-        concrete.OnConstructionComplete(earth, earth.GetDataBlob<CargoStorageDB>(), lineId, job, concrete);
+        concrete.OnConstructionComplete(earth, earth.Blob<CargoStorageDB>(), lineId, job, concrete);
         Assert.That(Stock(earth, "space-crete"), Is.EqualTo(crete + 100));
         Assert.That(Stock(earth, WaterSector.WasteWaterId), Is.EqualTo(0), "the process water is in the Concrete");
     }
@@ -192,7 +192,7 @@ public class WaterSectorTests
         var luna = Named("Luna Concord");
         var waste = Good(luna, WaterSector.WasteWaterId);
         Assert.That(waste.CargoTypeID, Is.EqualTo(FluidTanks.StoreTypeId));
-        var storage = luna.GetDataBlob<CargoStorageDB>();
+        var storage = luna.Blob<CargoStorageDB>();
         double general = storage.TypeStores["general-storage"].FreeVolume;
         SetStock(luna, WaterSector.WasteWaterId, 0);
         WaterSector.AddWaste(luna, 5_000);
@@ -265,7 +265,7 @@ public class WaterSectorTests
     public void TheFluidTank_MountsOnShipsAndColonies_SoWasteWaterCanBeHauled()
     {
         Start(WarpTechStart);
-        var design = _player.GetDataBlob<FactionInfoDB>().ComponentDesigns["default-design-fluid-tank"];
+        var design = _player.Blob<FactionInfoDB>().ComponentDesigns["default-design-fluid-tank"];
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipCargo), Is.True);
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent), Is.True);
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.PlanetInstallation), Is.True);
@@ -308,7 +308,7 @@ public class WaterSectorTests
     public void Recovery_RisesTo95Percent_WithClosedLoopLifeSupport()
     {
         Start(WarpTechStart);
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        var data = _player.Blob<FactionInfoDB>().Data;
         string id = WaterSector.LifeSupportTech;
         var tech = data.Techs.TryGetValue(id, out var open) && open != null ? open : data.LockedTechs[id];
         data.Techs[id] = tech;
@@ -327,7 +327,7 @@ public class WaterSectorTests
         var luna = Named("Luna Concord");
         // A small colony, so its ceiling fits in the warehouse.
         NoFarms(luna);
-        var info = luna.GetDataBlob<ColonyInfoDB>();
+        var info = luna.Blob<ColonyInfoDB>();
         ColonyNeeds.Remove(info, ColonyNeeds.People(luna) - 100);
         long ceiling = WaterSector.Ceiling(luna);
         SetStock(luna, ColonyNeeds.WaterId, ceiling - 100);
@@ -359,7 +359,7 @@ public class WaterSectorTests
         var deposit = WaterSector.IceDeposit(ceres);
         Assert.That(deposit, Is.Not.Null, "pinned in dwarfPlanets.json");
         Assert.That(WaterSector.Capacity(ceres, WaterPlantKind.Ice), Is.EqualTo(10_000), "a size-20 Prefab Ice Harvester");
-        var row = ceres.GetDataBlob<Pulsar4X.Logistics.ColonyMarketPolicyDB>().Rows["water"];
+        var row = ceres.Blob<Pulsar4X.Logistics.ColonyMarketPolicyDB>().Rows["water"];
         Assert.That(row.Ask, Is.GreaterThan(0), "the depot still sells water to miners at its energy-priced ask");
         Assert.That(row.Bid, Is.EqualTo(0));
 
@@ -375,7 +375,7 @@ public class WaterSectorTests
     public void ThePrefabIceHarvester_IsFreightable_CrewFree_AndNeedsNoConcrete()
     {
         Start(WarpTechStart);
-        var design = _player.GetDataBlob<FactionInfoDB>().ComponentDesigns["default-design-ice-harvester"];
+        var design = _player.Blob<FactionInfoDB>().ComponentDesigns["default-design-ice-harvester"];
         Assert.That(design.ResourceCosts.ContainsKey("space-crete"), Is.False);
         Assert.That(design.CrewReq, Is.EqualTo(0));
         Assert.That(design.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipCargo), Is.True);

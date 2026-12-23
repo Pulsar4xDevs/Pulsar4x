@@ -314,7 +314,8 @@ namespace Pulsar4X.Engine.Api
                 if (!colony.IsValid) continue;
                 PushEntityRefresh(colony, sub.FactionId);
 
-                var planet = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()?.PlanetEntity;
+                if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+                var planet = colonyInfoDB?.PlanetEntity;
                 if (planet != null && planet.IsValid)
                     PushEntityRefresh(planet, sub.FactionId);
             }
@@ -437,7 +438,7 @@ namespace Pulsar4X.Engine.Api
             int asked = originBodyId ?? -1;
             if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return TransferWindowTable.None(systemId ?? "", asked, "Unknown faction for session.");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
 
@@ -493,7 +494,7 @@ namespace Pulsar4X.Engine.Api
         {
             if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return DeltaVMapView.None(systemId ?? "", "Unknown faction for session.");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
             if (system == null)
                 return DeltaVMapView.None(systemId ?? "", "system not known");
@@ -514,10 +515,10 @@ namespace Pulsar4X.Engine.Api
                 }
             }
             origin ??= system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                .Where(b => known.Contains(b.Id) && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Moon
-                            && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Asteroid && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Comet
+                .Where(b => known.Contains(b.Id) && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Moon
+                            && (b.TryGetDataBlob<SystemBodyInfoDB>(out var bSystemBodyInfoDB) ? bSystemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Asteroid && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB2) ? systemBodyInfoDB2 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Comet
                             && b.HasDataBlob<MassVolumeDB>())
-                .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().MassDry)
+                .OrderByDescending(b => (b.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)
                 .FirstOrDefault();
             if (origin == null)
                 return DeltaVMapView.None(systemId!, "no planet known in this system");
@@ -767,7 +768,8 @@ namespace Pulsar4X.Engine.Api
 
             if (_game.Factions.TryGetValue(session.FactionId, out var factionEntity))
             {
-                foreach (var systemId in factionEntity.GetDataBlob<FactionInfoDB>().KnownSystems)
+                if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                foreach (var systemId in factionInfoDB.KnownSystems)
                 {
                     var system = _projector.ProjectSystem(systemId, session.FactionId);
                     if (system != null)

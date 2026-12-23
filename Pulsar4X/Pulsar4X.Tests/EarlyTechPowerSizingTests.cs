@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -52,7 +53,7 @@ public class EarlyTechPowerSizingTests
 
     static Entity EarthHq(Game game) =>
         game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyPowerDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Earth HQ");
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth HQ");
 
     static double Potential_kW(ColonyPowerDB power)
     {
@@ -64,7 +65,7 @@ public class EarlyTechPowerSizingTests
     public void EarthHq_StartsWithTheSevenMegawattPlant_AndAn800tBank()
     {
         var colony = EarthHq(Start());
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var plant = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
         var battery = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Battery);
 
@@ -89,7 +90,7 @@ public class EarlyTechPowerSizingTests
     public void Day1Demand_IsUnderThePlant_AndFourteenDaysDoNotBrownOut()
     {
         var colony = EarthHq(Start());
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(power.Demand_kW, Is.LessThan(delivered),
             $"day-1 demand {power.Demand_kW:N1} kW must sit inside delivered {delivered:N1} kW");
@@ -108,7 +109,7 @@ public class EarlyTechPowerSizingTests
     public void FullPotential_ExceedsThePlant_AndDrainsTheBankInAFewDays()
     {
         var colony = EarthHq(Start());
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double potential = Potential_kW(power);
         double delivered = power.Generation_kW * power.GridEfficiency;
         double deficit = potential - delivered;
@@ -134,7 +135,8 @@ public class EarlyTechPowerSizingTests
     {
         var lab = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
             .Single(l => l.FactionOwnerID == colony.FactionOwnerID);
-        return (lab, lab.GetDataBlob<ResearcherDB>());
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        return (lab, researcherDB);
     }
 
     static void StartResearching(Entity lab, ResearcherDB researcher)
@@ -146,9 +148,9 @@ public class EarlyTechPowerSizingTests
     /// <summary>Queue a job on a production line (by its design id) so that it is running: the line draws its installed load.</summary>
     static void RunLine(Game game, Entity colony, string designId)
     {
-        var faction = game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!game.Factions[colony.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var line = industry.ProductionLines
             .First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
         var types = line.IndustryTypeRates.Keys.ToHashSet();
@@ -166,7 +168,7 @@ public class EarlyTechPowerSizingTests
     {
         var game = Start();
         var colony = EarthHq(game);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var (lab, researcher) = Lab(game, colony);
         StartResearching(lab, researcher);
         foreach (var line in running)
@@ -246,7 +248,7 @@ public class EarlyTechPowerSizingTests
     {
         var game = Start();
         var colony = EarthHq(game);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var (lab, researcher) = Lab(game, colony);
         var line = () => power.Consumers.Single(c => c.Tier == PowerTier.Research);
 
@@ -286,7 +288,7 @@ public class EarlyTechPowerSizingTests
     {
         var game = Start();
         var colony = EarthHq(game);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double Working(string designId) => power.Consumers.Single(c => c.DesignId == designId).Nameplate_kW;
         double Idle(string designId) => power.Consumers.Single(c => c.DesignId == designId).Draw_kW;
 

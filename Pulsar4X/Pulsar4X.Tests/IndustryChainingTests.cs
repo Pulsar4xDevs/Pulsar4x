@@ -59,7 +59,7 @@ public class IndustryChainingTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     sealed class World
@@ -74,7 +74,7 @@ public class IndustryChainingTests
     static World NewWorld()
     {
         var faction = SharedFaction.Value;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("plastic");
         info.Data.Unlock("hydrocarbons");
         var plastic = (Pulsar4X.Industry.ProcessedMaterial)info.Data.CargoGoods.GetAny("plastic")!;
@@ -85,7 +85,7 @@ public class IndustryChainingTests
         info.IndustryDesigns["plastic"] = plastic;
         var system = new StarSystem();
         system.Initialize(Game, "Chain-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var part = new ComponentDesign
         {
@@ -152,7 +152,7 @@ public class IndustryChainingTests
             new QueueIndustryJobCommand(colony.Id, lineId, designId, quantity, false, false));
 
     static List<IndustryJob> Jobs(Entity colony, string lineId)
-        => colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[lineId].Jobs;
+        => (colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines[lineId].Jobs;
 
     static List<string> IndustryLog(Entity colony)
         => colony.TryGetDataBlob<ShipLogDB>(out var log)
@@ -207,7 +207,7 @@ public class IndustryChainingTests
     {
         var world = NewWorld();
         var colony = Colony(world);
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines["fast-factory"] = new() { Name = "Big Factory", IndustryTypeRates = new() { ["component-construction"] = 300 } };
+        colony.Blob<IndustryAbilityDB>().ProductionLines["fast-factory"] = new() { Name = "Big Factory", IndustryTypeRates = new() { ["component-construction"] = 300 } };
         var construction = new LocalConstructionDB { PointsPerDay = 5 };
         colony.SetDataBlob(construction);
         var crate = Facility(world, ComponentMountType.PlanetInstallation | ComponentMountType.ShipCargo);
@@ -230,11 +230,11 @@ public class IndustryChainingTests
         var view = new GameProjector(Game).ProjectEntity(colony, world.Faction.Id).GetView<ConstructionView>()!;
         Assert.That(view.MadeToOrder.Single(o => o.DesignId == crate.UniqueID).OnTheWay, Is.EqualTo(1));
 
-        crate.OnConstructionComplete(colony, colony.GetDataBlob<CargoStorageDB>(), "fast-factory", job, crate);
+        crate.OnConstructionComplete(colony, colony.Blob<CargoStorageDB>(), "fast-factory", job, crate);
         Assert.That(construction.BuildQueue.Single().Kind, Is.EqualTo("Mount"));
 
         // One in the warehouse that nothing has claimed is mounted; no other is made.
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(crate), 1);
+        colony.Blob<CargoStorageDB>().AddCargoByUnit(new ComponentInstance(crate), 1);
         Assert.That(Install(world, colony, crate).Accepted, Is.True);
         Assert.That(construction.BuildQueue, Has.Count.EqualTo(2));
         Assert.That(Jobs(colony, "fast-factory"), Is.Empty);
@@ -255,7 +255,7 @@ public class IndustryChainingTests
         Assert.That(Install(world, colony, site).Accepted, Is.True);
         Assert.That(Install(world, colony, site).Accepted, Is.True);
 
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(2));
+        Assert.That(colony.Blob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(2));
         Assert.That(Jobs(colony, RefineryId).Sum(j => j.NumberOrdered), Is.EqualTo(batches), "two sites, 40 plastic each, 2 a batch");
     }
 
@@ -301,7 +301,8 @@ public class IndustryChainingTests
         var colony = Colony(world);
         SeatHead(world, colony);
         var plastic = world.Info.Data.CargoGoods.GetAny("plastic")!;
-        colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(plastic, 40);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(plastic, 40);
 
         Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
 
@@ -322,7 +323,10 @@ public class IndustryChainingTests
         SeatHead(world, colony);
         var plastic = world.Info.Data.CargoGoods.GetAny("plastic")!;
         if (plasticOnHand > 0)
-            colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(plastic, plasticOnHand);
+        {
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            colonyCargoStorageDB.AddCargoByUnit(plastic, plasticOnHand);
+        }
 
         for (int i = 0; i < 4; i++)
             Assert.That(Queue(world, colony, FactoryId, world.Part.UniqueID).Accepted, Is.True);
@@ -410,7 +414,8 @@ public class IndustryChainingTests
         Queue(world, colony, FactoryId, world.Part.UniqueID);
         Assert.That(Jobs(colony, RefineryId), Has.Count.EqualTo(1), "the unseated head's chaining stops");
         Assert.That(Jobs(colony, FactoryId), Has.Count.EqualTo(3));
-        Assert.That(head.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+        if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
     }
 
     [Test]
@@ -518,7 +523,8 @@ public class IndustryChainingTests
     {
         var world = NewWorld();
         var colony = Colony(world);
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Remove(RefineryId);
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        colonyIndustryAbilityDB.ProductionLines.Remove(RefineryId);
         SeatHead(world, colony);
 
         Queue(world, colony, FactoryId, world.Part.UniqueID);
@@ -536,7 +542,7 @@ public class IndustryChainingTests
         => View(colony).ProductionLines.Single(l => l.Id == lineId).Jobs[index].MissingInputs;
 
     static void Stock(World world, Entity colony, string cargoId, long units)
-        => Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(world.Info.Data.CargoGoods.GetAny(cargoId)!, units), Is.EqualTo(units));
+        => Assert.That((colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(world.Info.Data.CargoGoods.GetAny(cargoId)!, units), Is.EqualTo(units));
 
     [Test]
     public void MissingRawResource_IsListedButNotBuildable()
@@ -583,7 +589,8 @@ public class IndustryChainingTests
         var world = NewWorld();
         var colony = Colony(world);
         // A leftover component rate on the yard must not win, as in chaining.
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[YardId].IndustryTypeRates["component-construction"] = 1000;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines[YardId].IndustryTypeRates["component-construction"] = 1000;
         Queue(world, colony, YardId, world.Hull.UniqueID);
 
         var missing = Missing(colony, YardId).Single();
@@ -681,7 +688,8 @@ public class IndustryChainingTests
     {
         var world = NewWorld();
         var colony = Colony(world);
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Remove(RefineryId);
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines.Remove(RefineryId);
         Queue(world, colony, FactoryId, world.Part.UniqueID);
 
         var missing = Missing(colony, FactoryId).Single();
@@ -972,7 +980,7 @@ public class IndustryChainingTests
     // ----- cancel / priority / edit log lines -----
 
     static List<string> IndustryLines(Entity colony)
-        => colony.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).Where(t => t.StartsWith("Industry:")).ToList();
+        => (colony.TryGetDataBlob<ShipLogDB>(out var shipLogDB) ? shipLogDB : throw new KeyNotFoundException(nameof(ShipLogDB))).Entries.Select(e => e.Text).Where(t => t.StartsWith("Industry:")).ToList();
 
     [Test]
     public void CancellingAJob_WritesALogLine()

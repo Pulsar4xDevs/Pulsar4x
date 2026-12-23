@@ -196,11 +196,13 @@ public class ScenarioDesignEditorTests
             Assert.That(result, Is.Not.Null);
             var (game, faction, _, _) = result!.Value;
 
-            Assert.That(faction.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.ContainsKey(bunk.Id), Is.True);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Assert.That(factionInfoDB.InternalComponentDesigns.ContainsKey(bunk.Id), Is.True);
             var built = game.Systems
                 .SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                .Single(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<NameDB>().GetName(faction.Id) == "Editor Bunk I");
-            var design = built.GetDataBlob<ShipInfoDB>().Design;
+                .Single(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Editor Bunk I");
+            if (!built.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             Assert.That(design.UniqueID, Is.EqualTo(ship.Id));
             Assert.That(design.Components.Any(c => c.design.UniqueID == bunk.Id), Is.True);
         }

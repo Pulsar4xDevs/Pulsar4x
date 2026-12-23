@@ -49,7 +49,7 @@ public class CrewLifeSupportTests
         => game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>());
 
     static Entity ShipOfDesign(Game game, Entity faction, string designId)
-        => Ships(game).First(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<ShipInfoDB>().Design.UniqueID == designId);
+        => Ships(game).First(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == designId);
 
     static double ReactorOutput(IEnumerable<(ComponentDesign design, int count)> parts)
         => parts.Where(p => p.design.HasAttribute<EnergyGenerationAtb>()).Sum(p => p.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * p.count);
@@ -78,7 +78,8 @@ public class CrewLifeSupportTests
                     continue;
                 double lifeSupport = ShipCrew.Split(parts).Capacity * perCrew;
                 double reactors = ReactorOutput(parts);
-                TestContext.Out.WriteLine($"{scenario} {faction.GetDataBlob<NameDB>().DefaultName} {design.Name}: reactors {reactors:0.#} kW,"
+                if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                TestContext.Out.WriteLine($"{scenario} {nameDB.DefaultName} {design.Name}: reactors {reactors:0.#} kW,"
                     + $" sustain {sustain:0.#} + life support {lifeSupport:0.#} = {sustain + lifeSupport:0.#} kW, headroom {reactors / (sustain + lifeSupport) - 1:P0}");
                 Assert.That(reactors, Is.GreaterThanOrEqualTo(1.1 * (sustain + lifeSupport)), design.Name + ": 10 % over warp plus life support, solar not counted");
                 Assert.That(WarpMath.DesignWarpWarnings(parts), Is.Empty, design.Name);
@@ -96,7 +97,8 @@ public class CrewLifeSupportTests
         var (game, _) = Start(scenario);
         foreach (var ship in Ships(game).Where(s => s.HasDataBlob<ShipCrewDB>()))
         {
-            string name = ship.GetDataBlob<NameDB>().DefaultName;
+            if (!ship.TryGetDataBlob<NameDB>(out var shipNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = shipNameDB.DefaultName;
             int aboard = ShipCrew.Aboard(ship);
             if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power))
             {
@@ -116,7 +118,8 @@ public class CrewLifeSupportTests
     public void TheStarship_GetsA2tReactor_AndBerthsForItsCrew()
     {
         var (game, player) = Start(WarpTechStart);
-        var design = player.GetDataBlob<FactionInfoDB>().ShipDesigns["default-ship-design-starship"];
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns["default-ship-design-starship"];
         Assert.That(design.Components.Where(c => c.design.UniqueID == "default-design-reactor-2t").Sum(c => c.count), Is.EqualTo(1));
         Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty);
         // 3 bridge and parts crew plus the reactor's 3 (the bridge needs one fewer since the 2026-11-15 size pass), plus 1
@@ -137,8 +140,8 @@ public class CrewLifeSupportTests
     {
         var (game, player) = Start(WarpTechStart);
         var ship = ShipOfDesign(game, player, "default-ship-design-courier");
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
-        var crew = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var crew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         int aboard = crew.Aboard;
         Assert.That(aboard, Is.GreaterThan(4));
         double before = power.Demand;
@@ -162,8 +165,8 @@ public class CrewLifeSupportTests
     {
         var (game, player) = Start(WarpTechStart);
         var ship = ShipOfDesign(game, player, "default-ship-design-courier");
-        var warp = ship.GetDataBlob<WarpAbilityDB>();
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(MoveCostCalculator.Warp(MoveCostShip.FromEntity(ship), 1e10).Feasible, Is.True);
 
         // Pretend the crew needs as much as the plant makes less half the bubble: the warp is refused.
@@ -186,7 +189,8 @@ public class CrewLifeSupportTests
     public void ClosedLoopLifeSupport_IsInBothStarts_AndLevel1Is085PerCrew_OnShipsAndTheSealedTerm()
     {
         var (game, player) = Start(WarpTechStart);
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
         Assert.That(data.Techs.ContainsKey(CrewTech.LifeSupportEfficiency), Is.True);
         var tech = data.Techs[CrewTech.LifeSupportEfficiency];
         Assert.That(tech.Name, Is.EqualTo("Closed-Loop Life Support"));
@@ -199,10 +203,10 @@ public class CrewLifeSupportTests
         var ship = ShipOfDesign(game, player, "default-ship-design-courier");
         int aboard = ShipCrew.Aboard(ship);
         var mars = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == player.Id && c.GetDataBlob<NameDB>().DefaultName == "Mars HQ");
-        var info = mars.GetDataBlob<ColonyInfoDB>();
-        double cost = Math.Min(SpeciesDBExtensions.MAX_COST, game.GlobalManager.GetGlobalEntityById(info.Population.Keys.First())
-            .GetDataBlob<SpeciesDB>().ColonyCost(info.PlanetEntity));
+            .Single(c => c.FactionOwnerID == player.Id && (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Mars HQ");
+        if (!mars.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!game.GlobalManager.GetGlobalEntityById(info.Population.Keys.First()).TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        double cost = Math.Min(SpeciesDBExtensions.MAX_COST, speciesDB.ColonyCost(info.PlanetEntity));
         Assert.That(cost, Is.GreaterThan(0));
         long marsPeople = info.Population.Values.Sum();
         Assert.That(ColonyPowerProcessor.LifeSupport(mars, info).kW, Is.EqualTo(marsPeople * (0.05 + 0.6 * cost)).Within(1e-6));
@@ -216,9 +220,9 @@ public class CrewLifeSupportTests
             "the tech multiplies the sealed-world hostility term only");
 
         var earth = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == player.Id && c.GetDataBlob<NameDB>().DefaultName == "Earth HQ");
-        var earthInfo = earth.GetDataBlob<ColonyInfoDB>();
-        long earthResidents = earthInfo.Population.Values.Sum() + earth.GetDataBlob<ColonyCrewPoolDB>().Total;
+            .Single(c => c.FactionOwnerID == player.Id && (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth HQ");
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long earthResidents = earthInfo.Population.Values.Sum() + (earth.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB) ? colonyCrewPoolDB : throw new KeyNotFoundException(nameof(ColonyCrewPoolDB))).Total;
         Assert.That(ColonyPowerProcessor.LifeSupport(earth, earthInfo).kW, Is.EqualTo(earthResidents * 0.01).Within(1e-6),
             "garden worlds stay at 0.01 kW per person");
 
@@ -226,7 +230,8 @@ public class CrewLifeSupportTests
         // The early-tech company starts with nothing researched and only the foundations researchable, so it
         // stays locked behind Life Sciences. Factor 1 (the no-research default) still runs life support.
         var (earlyGame, earlyPlayer) = Start(EarlyTech);
-        var early = earlyPlayer.GetDataBlob<FactionInfoDB>().Data;
+        if (!earlyPlayer.TryGetDataBlob<FactionInfoDB>(out var earlyPlayerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var early = earlyPlayerFactionInfoDB.Data;
         Assert.That(early.Techs.ContainsKey(CrewTech.LifeSupportEfficiency), Is.False,
             "early-tech keeps it locked until Life Sciences is researched");
         Assert.That(CrewTech.LifeSupportFactor(early), Is.EqualTo(1));
@@ -235,17 +240,19 @@ public class CrewLifeSupportTests
         Assert.That(earlyAboard, Is.GreaterThanOrEqualTo(6), "the Mk0 Starship's part crew (her captain starts ashore)");
         Assert.That(ShipCrew.KWPerCrew(starship), Is.EqualTo(1));
         Assert.That(ShipCrew.LifeSupport(starship), Is.EqualTo(earlyAboard * 1.0).Within(1e-9));
-        var earlyPower = starship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!starship.TryGetDataBlob<EnergyGenAbilityDB>(out var earlyPower)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(earlyPower.TotalOutputMax, Is.GreaterThan(earlyPower.Demand),
             "solar covers must-run life support for the new crew");
-        Assert.That(starship.GetDataBlob<ShipCrewDB>().LifeSupportFailing, Is.False);
+        if (!starship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        Assert.That(shipCrewDB.LifeSupportFailing, Is.False);
     }
 
     [Test]
     public void Research_CompletingTheTech_RebooksTheFleetAtOnce()
     {
         var (game, player) = Start(WarpTechStart);
-        var data = player.GetDataBlob<FactionInfoDB>().Data;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         var ship = ShipOfDesign(game, player, "default-ship-design-courier");
         int aboard = ShipCrew.Aboard(ship);
         var tech = data.Techs[CrewTech.LifeSupportEfficiency];
@@ -254,7 +261,7 @@ public class CrewLifeSupportTests
             .FirstOrDefault(e => e.FactionOwnerID == player.Id);
         if (lab == null)
             Assert.Ignore("no starting lab in this start");
-        var researcher = lab!.GetDataBlob<Pulsar4X.Technology.ResearcherDB>();
+        if (!lab!.TryGetDataBlob<Pulsar4X.Technology.ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(Pulsar4X.Technology.ResearcherDB));
         while (researcher.TechQueue.TryDequeue(out _)) { }
         researcher.TechQueue.Enqueue(tech.UniqueID);
         tech.ResearchProgress = tech.ResearchCost; // one day of points finishes it
@@ -270,7 +277,8 @@ public class CrewLifeSupportTests
     public void LifeSupportFailing_FiresOnce_AndPausesTheClock_ForThePlayerOnly()
     {
         var (game, player) = Start(WarpTechStart);
-        var log = (FactionEventLog)player.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = (FactionEventLog)factionInfoDB.EventLog;
         Assert.That(log.HaltsOn(EventType.LifeSupportFailing), Is.True, "default on");
         Assert.That(game.Settings.DefaultHaltOnEvents[EventType.LifeSupportFailing], Is.True);
 
@@ -280,7 +288,7 @@ public class CrewLifeSupportTests
         try
         {
             var ship = ShipOfDesign(game, player, "default-ship-design-courier");
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             string id = power.EnergyType.UniqueID;
             DateTime at = ship.Manager!.ManagerSubpulses.NextSafeInterruptTime;
 
@@ -289,7 +297,8 @@ public class CrewLifeSupportTests
             power.AddDemand(power.TotalOutputMax, at);
             EnergyGenProcessor.EnergyGen(ship, at + TimeSpan.FromSeconds(10));
             Assert.That(events.Count(e => e.EntityId == ship.Id), Is.EqualTo(1));
-            Assert.That(ship.GetDataBlob<ShipCrewDB>().LifeSupportFailing, Is.True);
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipShipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+            Assert.That(shipShipCrewDB.LifeSupportFailing, Is.True);
             var reason = game.TimePulse.GetPauseReason(player.Id);
             Assert.That(reason, Is.Not.Null, "the player's clock pauses");
             Assert.That(reason!.Event.EventType, Is.EqualTo(EventType.LifeSupportFailing));
@@ -302,12 +311,13 @@ public class CrewLifeSupportTests
             // Fixed: the flag clears, and a new failure warns again.
             power.AddDemand(-power.TotalOutputMax, at + TimeSpan.FromSeconds(30));
             EnergyGenProcessor.EnergyGen(ship, at + TimeSpan.FromSeconds(40));
-            Assert.That(ship.GetDataBlob<ShipCrewDB>().LifeSupportFailing, Is.False);
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+            Assert.That(shipCrewDB.LifeSupportFailing, Is.False);
 
             // An NPC ship's failure is filed for the NPC and does not stop the shared clock.
             var npcShip = Ships(game).First(s => s.FactionOwnerID != player.Id && s.HasDataBlob<ShipCrewDB>()
                 && s.HasDataBlob<EnergyGenAbilityDB>() && ShipCrew.LifeSupport(s) > 0);
-            var npcPower = npcShip.GetDataBlob<EnergyGenAbilityDB>();
+            if (!npcShip.TryGetDataBlob<EnergyGenAbilityDB>(out var npcPower)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             DateTime npcAt = npcShip.Manager!.ManagerSubpulses.NextSafeInterruptTime;
             npcPower.EnergyStored[npcPower.EnergyType.UniqueID] = 0;
             npcPower.AddDemand(npcPower.TotalOutputMax, npcAt);

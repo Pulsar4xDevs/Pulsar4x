@@ -117,7 +117,7 @@ public class ShuttleClearanceTests
     {
         var game = Pulsar4X.Engine.GameSetup.NewFromScenario("Data", scenario, 12345).Game;
         var designs = game.Factions.Values.Where(f => f.HasDataBlob<Pulsar4X.Factions.FactionInfoDB>())
-            .SelectMany(f => f.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().ShipDesigns.Values)
+            .SelectMany(f => (f.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB))).ShipDesigns.Values)
             .Where(d => Pulsar4X.Storage.CargoShuttles.BaysOf(d).Count == 0)
             .GroupBy(d => d.UniqueID).Select(g => g.First()).ToList();
         Assert.That(designs, Is.Not.Empty);

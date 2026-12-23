@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -43,8 +44,10 @@ public class InfrastructureTemperatureTests
 
     static ComponentDesigner Prefab(Entity faction, string id)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        return new ComponentDesigner(data.ComponentTemplates["infrastructure"], data, faction.GetDataBlob<FactionTechDB>(), id);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        return new ComponentDesigner(data.ComponentTemplates["infrastructure"], data, factionTechDB, id);
     }
 
     static (double Min, double Max, double Width) Track(ComponentDesigner designer)
@@ -102,7 +105,8 @@ public class InfrastructureTemperatureTests
     public void TemperatureTechs_OpenTheTrack_AndWidenTheWindow()
     {
         var (_, faction) = Start(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         var before = Track(Prefab(faction, "before"));
 
         data.IncrementTechLevel("tech-life-sciences");
@@ -141,8 +145,10 @@ public class InfrastructureTemperatureTests
         Assert.That(colderStill, Is.LessThan(prefab.ComponentDesignProperties["Power Output"].Value),
             "the built-in 10 kW source covers a Ceres window");
 
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var site = new ComponentDesigner(data.ComponentTemplates["infrastructure-site"], data, faction.GetDataBlob<FactionTechDB>(), "site-power");
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var site = new ComponentDesigner(data.ComponentTemplates["infrastructure-site"], data, factionFactionTechDB, "site-power");
         Assert.That(Draw(site, -20, 50), Is.EqualTo(0).Within(1e-9));
         Assert.That(Draw(site, -90, -20), Is.EqualTo(20 * colder).Within(1e-9), "a site supports 20 times a prefab and draws 20 times as much");
     }
@@ -151,7 +157,7 @@ public class InfrastructureTemperatureTests
     public void ABodyOutsideTheWindow_GetsNoSupport()
     {
         var (game, faction) = Start(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var luna = Body(game, "Luna");
 
         var hot = Prefab(faction, "hot-only");
@@ -166,7 +172,8 @@ public class InfrastructureTemperatureTests
 
         var colony = ColonyFactory.CreateColony(faction, info.Species.First(), luna, 0);
         colony.AddComponent(hotDesign);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna), Is.EqualTo(0),
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.GetPopulationSupportValue(luna), Is.EqualTo(0),
             "Luna is inside the gravity and pressure windows but too cold for this one");
 
         var fits = Prefab(faction, "luna-fit");
@@ -175,7 +182,8 @@ public class InfrastructureTemperatureTests
         fits.ComponentDesignProperties["Min Gravity"].SetValueFromInput(1.4, clampToTrack: false);
         fits.ComponentDesignProperties["Max Gravity"].SetValueFromInput(1.8, clampToTrack: false);
         colony.AddComponent(fits.CreateDesign(faction));
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna), Is.EqualTo(200));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(colonyComponentInstancesDB.GetPopulationSupportValue(luna), Is.EqualTo(200));
     }
 
     [Test]
@@ -187,7 +195,7 @@ public class InfrastructureTemperatureTests
         {
             var body = Body(game, name);
             var colonies = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-                .Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == body)
+                .Where(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == body)
                 .ToList();
             Assert.That(colonies, Is.Not.Empty, name);
             long support = colonies.Max(c => c.TryGetDataBlob<ComponentInstancesDB>(out var instances)

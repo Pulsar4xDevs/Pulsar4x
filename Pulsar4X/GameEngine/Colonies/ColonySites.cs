@@ -42,15 +42,17 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static void Place(Entity colony, double? latitudeDeg, double? longitudeDeg)
         {
-            var info = colony.GetDataBlob<ColonyInfoDB>();
-            double radius = info.PlanetEntity.GetDataBlob<MassVolumeDB>().RadiusInM;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            if (!info.PlanetEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double radius = massVolumeDB.RadiusInM;
             var (lat, lon) = latitudeDeg is { } givenLat && longitudeDeg is { } givenLon
                 ? (InBand(givenLat), givenLon)
                 : Pick(colony);
             info.SiteLatitudeDeg = lat;
             info.SiteLongitudeDeg = lon;
             var at = colony.Manager?.ManagerSubpulses?.StarSysDateTime;
-            colony.GetDataBlob<PositionDB>().RelativePosition = (at is { } now ? UpAt(info.PlanetEntity, lat, lon, now) : Up(lat, lon)) * radius;
+            if (!colony.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.RelativePosition = (at is { } now ? UpAt(info.PlanetEntity, lat, lon, now) : Up(lat, lon)) * radius;
         }
 
         /// <summary>The system-frame unit vector from <paramref name="body"/>'s centre to a site at <paramref name="latitudeDeg"/>,
@@ -113,15 +115,17 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static (double LatitudeDeg, double LongitudeDeg) Pick(Entity colony)
         {
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double radius = bodyMassVolumeDB.RadiusInM;
             int seed = colony.Manager?.Game?.Settings?.MasterSeed ?? GameSettings.DefaultMasterSeed;
             var others = new List<Vector3>();
             if (colony.Manager != null)
             {
                 foreach (var other in colony.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                 {
-                    var otherInfo = other.GetDataBlob<ColonyInfoDB>();
+                    if (!other.TryGetDataBlob<ColonyInfoDB>(out var otherInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                     if (other.Id == colony.Id || otherInfo.PlanetEntity?.Id != body.Id
                         || otherInfo.SiteLatitudeDeg is not { } otherLat || otherInfo.SiteLongitudeDeg is not { } otherLon)
                         continue;
@@ -167,7 +171,7 @@ namespace Pulsar4X.Colonies
             {
                 foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                 {
-                    var info = colony.GetDataBlob<ColonyInfoDB>();
+                    if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                     if (info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon || Math.Abs(lat) <= MaxLatitudeDeg
                         || info.PlanetEntity == null || !info.PlanetEntity.HasDataBlob<MassVolumeDB>() || !colony.HasDataBlob<PositionDB>())
                         continue;

@@ -32,7 +32,7 @@ namespace Pulsar4X.Client
         public static string ModsPath = "Mods";
         public static string ResourcesPath = "Resources";
         private readonly GlobalUIState _state;
-        private ITheme _theme;
+        private ITheme _theme = null!;
         // Sound: closed (silent, no-op) when there is no audio device. See docs/design/audio.md.
         private readonly Audio.AudioManager _audio;
         private readonly Audio.ThrusterAudio _thrusterAudio;
@@ -157,12 +157,14 @@ namespace Pulsar4X.Client
             // Theme
             Styles.Theme = _theme;
             _theme.Apply();
+            // One corner style across themes: windows round like the function bar and the kit cards inside them.
+            ImGui.GetStyle().WindowRounding = Interface.Widgets.Kit.WindowRounding;
         }
 
-        internal event EventHandler<SDL.Event> MouseMoveOccured;
-        internal event EventHandler<SDL.Event> MouseButtonDownOccured;
-        internal event EventHandler<SDL.Event> MouseButtonUpOccured;
-        internal event EventHandler<SDL.Event> MouseWheelOccured;
+        internal event EventHandler<SDL.Event>? MouseMoveOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonDownOccured;
+        internal event EventHandler<SDL.Event>? MouseButtonUpOccured;
+        internal event EventHandler<SDL.Event>? MouseWheelOccured;
 
         public override void HandleEvent(SDL.Event e)
         {
@@ -325,6 +327,9 @@ namespace Pulsar4X.Client
 
             // Render the maneuver node panel overlay (if active)
             _state.DisplayManeuverNodePanel();
+
+            // Over everything while a game is built or read.
+            LoadingScreen.Draw(_state);
         }
 
         private void DisplaySimulationFault()
@@ -601,7 +606,7 @@ namespace Pulsar4X.Client
                 H = cached.Height
             };
 
-            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, ref frect);
+            SDL.RenderTexture(renderer, cached.Texture, IntPtr.Zero, in frect);
         }
 
         private static void ClearDebugTextCache()

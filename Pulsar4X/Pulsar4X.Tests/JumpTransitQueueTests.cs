@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
@@ -59,7 +60,7 @@ public class JumpTransitQueueTests
             s.Game.ProcessorManager.GetInstanceProcessor(nameof(ActionQueueProcessor)).ProcessEntity(entity, s.Due);
     }
 
-    static EntityAction[] Queue(Entity e) => e.GetDataBlob<ActionQueueDB>().ActionList.ToArray();
+    static EntityAction[] Queue(Entity e) => (e.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB) ? actionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.ToArray();
 
     /// <summary>
     /// The first second of the next step for the system <paramref name="entity"/> is in: tagged entities removed, then
@@ -71,7 +72,7 @@ public class JumpTransitQueueTests
         // Sol too, as every active system runs in a step: it drops the copy of the ship it held tagged for removal.
         foreach (var manager in new[] { (EntityManager)s.Sol, entity.Manager }.Distinct())
         {
-            var pulses = manager.ManagerSubpulses;
+            var pulses = manager!.ManagerSubpulses;
             pulses.ProcessSystem(pulses.StarSysDateTime + TimeSpan.FromSeconds(1));
         }
         s.Game.Transfers.ApplyPending();
@@ -84,16 +85,17 @@ public class JumpTransitQueueTests
         var there = HandIn(s, ShipJumpAction.Create(s.Ship, s.Gate));
         // Straight back through the far gate: a movement line behind the jump, due at once. Only the jump in front of it
         // (blocking, even before it is due) holds it back.
-        var back = ShipJumpAction.Create(s.Ship, s.FarSide.GetDataBlob<JumpPointDB>());
+        if (!s.FarSide.TryGetDataBlob<JumpPointDB>(out var jumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+        var back = ShipJumpAction.Create(s.Ship, jumpPointDB);
         Assert.That(s.Game.OrderHandler.HandleOrder(back), Is.True);
-        Assert.That(back.IsFinished(), Is.False, "held behind the jump when handed in");
+        Assert.That(back.PollFinished(), Is.False, "held behind the jump when handed in");
 
         ProcessInStep(s, s.Ship);
 
         Assert.That(s.Game.Transfers.Count, Is.EqualTo(1), "only the first jump ran; the second waits behind it");
         Assert.That(s.Ship.Manager, Is.SameAs(s.Sol));
         Assert.That(there.Status, Is.Not.EqualTo(ActionStatus.Succeeded), "not done while the ship is at the near gate");
-        Assert.That(back.IsFinished(), Is.False, "the line behind the jump did not run at the near gate");
+        Assert.That(back.PollFinished(), Is.False, "the line behind the jump did not run at the near gate");
 
         s.Game.Transfers.ApplyPending();
         Assert.That(s.Ship.Manager, Is.SameAs(s.FarSide.Manager), "arrived");
@@ -101,10 +103,11 @@ public class JumpTransitQueueTests
 
         // The wake ran the queue in the far system at the arrival instant: the first jump settled and the second ran
         // (its transit applied at the end of that step). Without the wake the ship would still be waiting at the far gate.
-        Assert.That(there.IsFinished(), Is.True);
-        Assert.That(back.IsFinished(), Is.True);
+        Assert.That(there.PollFinished(), Is.True);
+        Assert.That(back.PollFinished(), Is.True);
         Assert.That(s.Ship.Manager, Is.SameAs(s.Sol), "the follow-on line ran straight after the arrival");
-        Assert.That(s.Ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(s.Gate.OwningEntity));
+        if (!s.Ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.Parent, Is.SameAs(s.Gate.OwningEntity));
         Assert.That(Queue(s.Ship), Does.Not.Contain(there), "the first line left the queue (the second's own wake settles it next)");
         Assert.That(s.Game.Transfers.Count, Is.Zero);
     }
@@ -150,7 +153,8 @@ public class JumpTransitQueueTests
         s.Game.Transfers.ApplyPending();
 
         Assert.That(s.Ship.Manager, Is.SameAs(s.Sol), "the cancelled jump did not happen");
-        Assert.That(s.Ship.GetDataBlob<PositionDB>().Parent, Is.Not.SameAs(s.FarSide));
+        if (!s.Ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(shipPositionDB.Parent, Is.Not.SameAs(s.FarSide));
         Assert.That(Queue(s.Ship), Does.Not.Contain(jump));
         Assert.That(s.Game.Transfers.Count, Is.Zero);
     }
@@ -169,7 +173,7 @@ public class JumpTransitQueueTests
         Assert.That(jump.Status, Is.EqualTo(ActionStatus.Failed), "the order hears about it instead of waiting for ever");
         Assert.That(jump.FailureMessage, Does.Contain("removed"));
         Assert.That(jump.IsRunning, Is.False);
-        Assert.That(s.FarSide.Manager.IsValidEntity(s.Ship), Is.False);
+        Assert.That(s.FarSide.Manager!.IsValidEntity(s.Ship), Is.False);
     }
 
     [Test]
@@ -238,14 +242,16 @@ public class JumpTransitQueueTests
         var fleet = s.Game.GlobalManager.GetAllEntitiesWithDataBlob<FleetDB>()
             .Concat(s.Sol.GetAllEntitiesWithDataBlob<FleetDB>())
             .Where(f => f.FactionOwnerID == s.Faction && f.HasDataBlob<ActionQueueDB>())
-            .FirstOrDefault(f => f.GetDataBlob<FleetDB>().Children.Any(c => c.HasDataBlob<ShipInfoDB>()));
+            .FirstOrDefault(f => (f.TryGetDataBlob<FleetDB>(out var fleetDB) ? fleetDB : throw new KeyNotFoundException(nameof(FleetDB))).Children.Any(c => c.HasDataBlob<ShipInfoDB>()));
         Assume.That(fleet, Is.Not.Null, "a player fleet with ships");
-        var ships = fleet!.GetDataBlob<FleetDB>().Children.Where(c => c.HasDataBlob<ShipInfoDB>()).ToList();
+        if (!fleet!.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+        var ships = fleetDB2.Children.Where(c => c.HasDataBlob<ShipInfoDB>()).ToList();
         // Already at the gate, so the order queues only the jumps (no warp).
         foreach (var ship in ships)
         {
             if (ship.Manager != s.Sol) Assert.Ignore("the fleet's ships are not all in Sol");
-            ship.GetDataBlob<PositionDB>().SetParent(s.Gate.OwningEntity);
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.SetParent(s.Gate.OwningEntity);
         }
         var order = new JumpOrder
         {
@@ -264,7 +270,7 @@ public class JumpTransitQueueTests
         Assert.That(fleetManager, Is.Not.SameAs(s.FarSide.Manager), "the fleet entity has not followed yet");
 
         ProcessInStep(s, fleet);                 // all ships done: the fleet's own transfer is queued
-        Assert.That(order.IsFinished(), Is.False, "not finished while the fleet entity is still on the near side");
+        Assert.That(order.PollFinished(), Is.False, "not finished while the fleet entity is still on the near side");
         Assert.That(order.Status, Is.Not.EqualTo(ActionStatus.Succeeded));
         Assert.That(fleet.Manager, Is.SameAs(fleetManager));
         Assert.That(s.Game.Transfers.Count, Is.EqualTo(1), "one fleet transfer, not one per pass");
@@ -272,7 +278,7 @@ public class JumpTransitQueueTests
         s.Game.Transfers.ApplyPending();
 
         Assert.That(fleet.Manager, Is.SameAs(s.FarSide.Manager));
-        Assert.That(order.IsFinished(), Is.True);
+        Assert.That(order.PollFinished(), Is.True);
         NextStepsFirstSecond(s, fleet);
         Assert.That(Queue(fleet), Does.Not.Contain(order), "the wake settled the finished order at the arrival instant");
     }

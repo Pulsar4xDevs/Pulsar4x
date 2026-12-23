@@ -400,8 +400,9 @@ namespace Pulsar4X.Client.Rendering
                 float up = upright ? (corner.At.Z - low.Y) / (high.Y - low.Y) : (corner.At.Y - low.X) / (high.X - low.X);
                 corner.Uv = new Vector2(2 * along - 1, 2 * up - 1) * half;
             }
-            foreach (float sx in stackalloc float[] { -1, 1 })
-                foreach (float sy in stackalloc float[] { -1, 1 })
+            ReadOnlySpan<float> sides = stackalloc float[] { -1, 1 };
+            foreach (float sx in sides)
+                foreach (float sy in sides)
                 {
                     int n = Cut(whole, part, new Vector2(sx, 0), 0, true);
                     n = Cut(part[..n], quarter, new Vector2(0, sy), 0, true);

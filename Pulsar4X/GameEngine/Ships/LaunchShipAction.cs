@@ -18,8 +18,6 @@ public class LaunchShipAction : EntityAction
 
     [JsonProperty]
     private string _padId;
-    [JsonProperty]
-    private bool _hasLaunched = false;
 
     public static void CreateCommand(int factionId, Entity colonyEntity, string padId)
     {
@@ -36,21 +34,10 @@ public class LaunchShipAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (!IsRunning)
-        {
-            IsRunning = true;
-        }
+        MarkRunning();
 
         if (LaunchComplexProcessor.TryLaunchShip(_entityCommanding, _padId))
-        {
-            _hasLaunched = true;
-        }
-    }
-
-    internal override bool IsFinished()
-    {
-        _isFinished = _hasLaunched;
-        return _isFinished;
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)

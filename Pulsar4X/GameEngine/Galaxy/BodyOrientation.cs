@@ -45,8 +45,9 @@ namespace Pulsar4X.Galaxy
             double bestD = double.MaxValue;
             // A black hole gives no daylight: it counts only when there is no other star.
             var stars = body.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>();
-            if (stars.Exists(s => s.GetDataBlob<StarInfoDB>().SpectralType != SpectralType.BH))
-                stars = stars.FindAll(s => s.GetDataBlob<StarInfoDB>().SpectralType != SpectralType.BH);
+            var shining = stars.FindAll(s => s.TryGetDataBlob<StarInfoDB>(out var info) && info.SpectralType != SpectralType.BH);
+            if (shining.Count > 0)
+                stars = shining;
             foreach (var star in stars)
             {
                 if (star.Id == body.Id || !star.TryGetDataBlob<PositionDB>(out var sp))

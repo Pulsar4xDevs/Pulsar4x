@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
@@ -49,8 +50,8 @@ public class SensorBandGapTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var game = created.Game;
         var faction = created.Faction;
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         info.Data.Unlock("missile-electronics-suite");
 
         foreach (var templateId in new[] { "passive-sensor", "missile-electronics-suite" })
@@ -100,8 +101,8 @@ public class SensorBandGapTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
         var game = created.Game;
         var faction = created.Faction;
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
 
         var torch = new ComponentDesigner(info.Data.ComponentTemplates["beam-fire-control"], info.Data, techs, "gap-fc")
             .ComponentDesignProperties["Torch Wavelength"];

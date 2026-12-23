@@ -52,26 +52,26 @@ public class RefuelStopTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
-        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == CommanderTypes.Navy);
+            .Single(s => s.Blob<NameDB>().GetName(_faction.Id) == "Starship I");
+        var officer = Info.Commanders.First(c => c.Blob<CommanderDB>().Type == CommanderTypes.Navy);
         Assert.That(new CommandTranslator(_game).Translate(_faction, _ship, new AssignCaptainCommand(_ship.Id, officer.Id)).Accepted, Is.True);
         _luna = NameLookup.GetFirstEntityWithName(_sol, "Luna");
         _hq = _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
             .First(c => c.FactionOwnerID == _faction.Id
-                        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
+                        && c.Blob<ColonyInfoDB>().PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
     }
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.Blob<FactionInfoDB>();
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
-    long Free => _ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(_fuel);
+    long Free => _ship.Blob<CargoStorageDB>().GetFreeUnitSpace(_fuel);
     double LunaDv => MovePlanner.Preview(_ship, _luna, Now).DeltaV;
 
     void DrainTo(double deltaV)
     {
-        var store = _ship.GetDataBlob<CargoStorageDB>();
+        var store = _ship.Blob<CargoStorageDB>();
         long step = Math.Max(1, store.GetUnitsStored(_fuel, false) / 400);
-        while (_ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV > deltaV && store.GetUnitsStored(_fuel, false) > step)
+        while (_ship.Blob<NewtonThrustAbilityDB>().DeltaV > deltaV && store.GetUnitsStored(_fuel, false) > step)
         {
             store.RemoveCargoByUnit(_fuel, step);
             CargoTransferProcessor.UpdateMassFuelAndDeltaV(_ship);
@@ -82,7 +82,7 @@ public class RefuelStopTests
     Entity LunaDepot(long units)
     {
         var colony = ColonyFactory.CreateColony(_faction, Info.Species[0], _luna, 0);
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        var store = colony.Blob<CargoStorageDB>();
         store.TypeStores[_fuel.CargoTypeID] = new TypeStore(1e9);
         Assert.That(store.AddCargoByUnit(_fuel, units), Is.EqualTo(units));
         return colony;
@@ -107,10 +107,10 @@ public class RefuelStopTests
 
     string Describe()
     {
-        var goal = _ship.GetDataBlob<GoalsDB>().GivenGoal;
+        var goal = _ship.Blob<GoalsDB>().GivenGoal;
         string log = _ship.TryGetDataBlob<ShipLogDB>(out var book) ? string.Join(" / ", book.Entries.Select(e => e.Text)) : "";
         return $"{goal?.Status} '{goal?.Message}' queue: "
-               + string.Join(" | ", _ship.GetDataBlob<ActionQueueDB>().ActionList.Select(a => $"{a.Name}[{a.Status}]")) + " log: " + log;
+               + string.Join(" | ", _ship.Blob<ActionQueueDB>().ActionList.Select(a => $"{a.Name}[{a.Status}]")) + " log: " + log;
     }
 
     [Test]
@@ -167,14 +167,14 @@ public class RefuelStopTests
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = _luna.Id };
         long wanted = Free;
         AgentProcessor.AssignGoal(_ship, goal);
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>().Count(), Is.EqualTo(1), Describe());
+        Assert.That(_ship.Blob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>().Count(), Is.EqualTo(1), Describe());
 
-        RunUntil(() => _ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Any()
+        RunUntil(() => _ship.Blob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Any()
                        || goal.Status is GoalStatus.Completed or GoalStatus.Failed, TimeSpan.FromDays(5));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), Describe());
-        Assert.That(_ship.GetDataBlob<GoalsDB>().ActiveGoal, Is.SameAs(goal));
+        Assert.That(_ship.Blob<GoalsDB>().ActiveGoal, Is.SameAs(goal));
         Assert.That(Free, Is.GreaterThan(0).And.LessThan(wanted), "part of a tank");
-        Assert.That(_ship.GetDataBlob<ShipLogDB>().Entries.Count(e => e.Text.StartsWith("Refuelling")), Is.EqualTo(1), Describe());
+        Assert.That(_ship.Blob<ShipLogDB>().Entries.Count(e => e.Text.StartsWith("Refuelling")), Is.EqualTo(1), Describe());
     }
 
     [Test]
@@ -191,7 +191,7 @@ public class RefuelStopTests
         var luna = LunaDepot(100_000_000);
         DrainTo(LunaDv * 0.2);
         long empty = MoveRefuelStop.UnitsForLeg(_ship, luna, 0, Now);
-        long loaded = MoveRefuelStop.UnitsForLeg(_ship, luna, _ship.GetDataBlob<MassVolumeDB>().MassDry * 0.2, Now);
+        long loaded = MoveRefuelStop.UnitsForLeg(_ship, luna, _ship.Blob<MassVolumeDB>().MassDry * 0.2, Now);
         Assert.That(empty, Is.GreaterThan(0));
         Assert.That(loaded, Is.GreaterThan(empty));
     }
@@ -201,7 +201,7 @@ public class RefuelStopTests
     {
         // The Earth colony changes hands: it has the Spaceport and the fuel.
         var other = FactionFactory.CreateFaction(_game, "Sellers");
-        var otherInfo = other.GetDataBlob<FactionInfoDB>();
+        var otherInfo = other.Blob<FactionInfoDB>();
         otherInfo.Data.Unlock(_fuel.UniqueID);
         otherInfo.Grants[_faction.Id] = FactionGrants.Trade;
         Info.Grants[other.Id] = FactionGrants.Trade;
@@ -228,8 +228,8 @@ public class RefuelStopTests
     {
         DrainTo(LunaDv * 0.5);
         var fleet = FleetFactory.Create(_sol, _faction.Id, "Flotilla");
-        fleet.GetDataBlob<FleetDB>().AddChild(_ship);
-        fleet.GetDataBlob<FleetDB>().FlagShipID = _ship.Id;
+        fleet.Blob<FleetDB>().AddChild(_ship);
+        fleet.Blob<FleetDB>().FlagShipID = _ship.Id;
         var order = new Goal(GoalType.MoveTo) { TargetEntityID = _luna.Id };
         AgentProcessor.AssignGoal(fleet, order);
 
@@ -239,7 +239,7 @@ public class RefuelStopTests
         {
             stopped |= Share()?.Message?.StartsWith("Refuelling") == true;
             return order.Status is GoalStatus.Completed or GoalStatus.Failed
-                || _ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Any();
+                || _ship.Blob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Any();
         }, TimeSpan.FromDays(5));
 
         Assert.That(stopped, Is.True, Describe());

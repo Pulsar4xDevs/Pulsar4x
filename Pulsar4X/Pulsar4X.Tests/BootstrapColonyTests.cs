@@ -55,7 +55,7 @@ public class BootstrapColonyTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -73,11 +73,13 @@ public class BootstrapColonyTests
         // A second plan with the load queued must not load twice or finish.
         var load = plan.Actions.OfType<LoadGoodsAction>().Single();
         load.ParentGoalId = goal.Id;
-        scene.Ship.GetDataBlob<ActionQueueDB>().Enqueue(load);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.Enqueue(load);
         plan = new BootstrapColonyPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(plan.Actions, Is.Empty);
-        scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Remove(load);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        shipActionQueueDB.ActionList.Remove(load);
 
         scene.Load();
         plan = new BootstrapColonyPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
@@ -87,14 +89,15 @@ public class BootstrapColonyTests
         Assert.That(plan.Actions, Has.Count.EqualTo(1));
 
         mount.ParentGoalId = goal.Id;
-        scene.Ship.GetDataBlob<ActionQueueDB>().Enqueue(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB2.Enqueue(mount);
         Assert.That(mount.IsValidCommand(Game), Is.True);
-        Assert.That(mount.IsFinished(), Is.False);
+        Assert.That(mount.PollFinished(), Is.False);
         mount.Execute(scene.Ship.StarSysDateTime);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Running), mount.FailureMessage);
         Assert.That(scene.Bay.BuildQueue.Select(job => job.Instance), Is.EquivalentTo(scene.Crates));
         Assert.That(scene.Bay.BuildQueue.All(job => job.TargetEntityId == scene.Dest.Id), Is.True);
-        Assert.That(mount.IsFinished(), Is.False);
+        Assert.That(mount.PollFinished(), Is.False);
 
         plan = new BootstrapColonyPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active));
@@ -102,13 +105,15 @@ public class BootstrapColonyTests
 
         new LocalConstructionProcessor().ProcessEntity(scene.Ship, 0);
 
-        Assert.That(mount.IsFinished(), Is.True);
+        Assert.That(mount.PollFinished(), Is.True);
         Assert.That(mount.Status, Is.Not.EqualTo(ActionStatus.Failed));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
         Assert.That(Mounted(scene.Dest), Is.EquivalentTo(scene.Crates));
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(scene.Crates[0], false), Is.EqualTo(0));
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(scene.Crates[0], false), Is.EqualTo(0));
 
-        scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Remove(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB3)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB3.ActionList.Remove(mount);
         plan = new BootstrapColonyPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Completed));
         Assert.That(plan.Message, Is.EqualTo("Mounted 2 crates"));
@@ -169,7 +174,7 @@ public class BootstrapColonyTests
     public void CratesThatDoNotFitTheHold_FailTheGoal()
     {
         var scene = Build(crates: 2);
-        var hold = scene.Ship.GetDataBlob<CargoStorageDB>();
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double one = scene.Crates[0].VolumePerUnit;
         hold.TypeStores["general-storage"] = new TypeStore(one * 1.5);
 
@@ -184,8 +189,10 @@ public class BootstrapColonyTests
     {
         var scene = Build(crates: 2);
         scene.Load();
-        scene.Ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
-        scene.Dest.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.TransferRangeDv_mps = 0;
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var destCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        destCargoStorageDB.TransferRangeDv_mps = 0;
         var mount = MountFromHoldAction.Create(scene.Ship, scene.Dest.Id, scene.Crates.Select(crate => crate.ID).ToList());
 
         Assert.That(mount.IsValidCommand(Game), Is.True);
@@ -193,7 +200,7 @@ public class BootstrapColonyTests
 
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
         Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
-        Assert.That(mount.IsFinished(), Is.True);
+        Assert.That(mount.PollFinished(), Is.True);
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
     }
 
@@ -207,10 +214,12 @@ public class BootstrapColonyTests
         mount.Execute(scene.Ship.StarSysDateTime);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Running), mount.FailureMessage);
 
-        scene.Dest.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
-        scene.Ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 0;
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = 0;
 
-        Assert.That(mount.IsFinished(), Is.True);
+        Assert.That(mount.PollFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
         Assert.That(mount.FailureMessage, Does.StartWith("Out of range for the Construction Bay"));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
@@ -225,9 +234,10 @@ public class BootstrapColonyTests
         Assert.That(mount.IsValidCommand(Game), Is.True);
         mount.Execute(scene.Ship.StarSysDateTime);
 
-        scene.Ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(scene.Crates[1], 1);
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.RemoveCargoByUnit(scene.Crates[1], 1);
 
-        Assert.That(mount.IsFinished(), Is.True);
+        Assert.That(mount.PollFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
         Assert.That(mount.FailureMessage, Is.EqualTo("A crate is missing from the hold."));
         Assert.That(scene.Bay.BuildQueue, Is.Empty);
@@ -245,7 +255,7 @@ public class BootstrapColonyTests
 
         scene.Dest.Destroy();
 
-        Assert.That(mount.IsFinished(), Is.True);
+        Assert.That(mount.PollFinished(), Is.True);
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Failed));
         Assert.That(mount.FailureMessage, Is.EqualTo("The colony is gone."));
     }
@@ -257,7 +267,8 @@ public class BootstrapColonyTests
         var result = scene.Translate(scene.Ship, scene.Command(Infra, 1));
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().GivenGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.GivenGoal;
         Assert.That(goal, Is.Not.Null);
         Assert.That(goal!.Type, Is.EqualTo(GoalType.BootstrapColony));
         Assert.That(goal.SourceEntityId, Is.EqualTo(scene.Source.Id));
@@ -270,7 +281,8 @@ public class BootstrapColonyTests
     public void Translator_RejectsAShipWithoutACaptain()
     {
         var scene = Build(crates: 1);
-        scene.Ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!scene.Ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = -1;
 
         var result = scene.Translate(scene.Ship, scene.Command(Infra, 1));
 
@@ -284,7 +296,8 @@ public class BootstrapColonyTests
         var scene = Build(crates: 1);
         var freighter = ShipFactory.CreateShip(
             scene.Info.ShipDesigns["default-ship-design-freighter"], scene.Faction, scene.Planet, "Freighter");
-        freighter.GetDataBlob<ShipInfoDB>().CommanderID = 1;
+        if (!freighter.TryGetDataBlob<ShipInfoDB>(out var freighterShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        freighterShipInfoDB.CommanderID = 1;
 
         var result = scene.Translate(freighter, new BootstrapColonyCommand(
             freighter.Id, scene.Source.Id, scene.Dest.Id, new[] { new BootstrapCrateRequest(Infra, 1) }));
@@ -353,8 +366,8 @@ public class BootstrapColonyTests
         var cityHall = scene.Info.ComponentDesigns["default-design-city-hall"];
         Assert.That(LocalConstructionJob.IsSiteOnly(cityHall), Is.True);
         var siteOnly = new ComponentInstance(cityHall);
-        var hold = scene.Ship.GetDataBlob<CargoStorageDB>();
-        var warehouse = scene.Source.GetDataBlob<CargoStorageDB>();
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var warehouse)) throw new KeyNotFoundException(nameof(CargoStorageDB));
 
         // The colony warehouse still takes it (factory output, uninstall), the ship's hold does not.
         Assert.That(warehouse.AddCargoByUnit(siteOnly, 1), Is.EqualTo(1));
@@ -389,7 +402,7 @@ public class BootstrapColonyTests
         Assert.That(row.IsCrate, Is.True);
         Assert.That(row.DesignId, Is.EqualTo(Infra));
 
-        var root = scene.Faction.GetDataBlob<FleetDB>();
+        if (!scene.Faction.TryGetDataBlob<FleetDB>(out var root)) throw new KeyNotFoundException(nameof(FleetDB));
         root.AddChild(scene.Ship);
         root.AddChild(freighter);
         var ships = projector.ProjectFleetHierarchy(scene.Faction.Id);
@@ -412,7 +425,8 @@ public class BootstrapColonyTests
     static ComponentInstance Stock(Scene scene, string designId)
     {
         var crate = new ComponentInstance(scene.Info.ComponentDesigns[designId]);
-        Assert.That(scene.Source.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var sourceCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(sourceCargoStorageDB.AddCargoByUnit(crate, 1), Is.EqualTo(1));
         return crate;
     }
 
@@ -421,7 +435,7 @@ public class BootstrapColonyTests
     static void StockResources(Scene scene, Dictionary<string, long> amounts)
     {
         foreach (var (cargoId, amount) in amounts)
-            Assert.That(scene.Source.GetDataBlob<CargoStorageDB>()
+            Assert.That((scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB)))
                 .AddCargoByUnit(scene.Info.Data.CargoGoods.GetAny(cargoId)!, amount), Is.EqualTo(amount));
     }
 
@@ -436,7 +450,10 @@ public class BootstrapColonyTests
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
         if (addShip)
-            fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
+        {
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(scene.Ship);
+        }
         var builds = cityHalls > 0 ? new[] { new BootstrapCrateRequest(CityHall, cityHalls) } : Array.Empty<BootstrapCrateRequest>();
         var result = scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(design, crates) }, builds, infra));
@@ -444,7 +461,7 @@ public class BootstrapColonyTests
         return (fleet, goal, result);
     }
 
-    static Goal ShipTrip(Entity ship) => ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+    static Goal ShipTrip(Entity ship) => (ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB) ? shipGoalsDB : throw new KeyNotFoundException(nameof(GoalsDB))).ActiveGoal!;
 
     static DateTime Now(Scene scene) => scene.Ship.StarSysDateTime;
 
@@ -460,23 +477,24 @@ public class BootstrapColonyTests
 
     static List<ShipmentCargo> Packages(Scene scene, Goal goal) => goal.BootstrapPackageIds.Select(id => Package(scene, id)).ToList();
 
-    static long Units(Entity holder, ICargoable item) => holder.GetDataBlob<CargoStorageDB>().GetUnitsStored(item, false);
+    static long Units(Entity holder, ICargoable item) => (holder.TryGetDataBlob<CargoStorageDB>(out var holderCargoStorageDB) ? holderCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(item, false);
 
     /// <summary>Runs a queued transfer to the end, like the cargo processor does between pulses.</summary>
     static void Drain(Entity holder)
     {
-        holder.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
-        var blob = holder.GetDataBlob<CargoTransferDB>();
+        if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRate = 1_000_000;
+        if (!holder.TryGetDataBlob<CargoTransferDB>(out var blob)) throw new KeyNotFoundException(nameof(CargoTransferDB));
         var processor = new CargoTransferProcessor();
         for (int i = 0; i < 8; i++)
         {
             processor.ProcessEntity(blob, 10);
-            if (!blob.TransferData.EscroHeldInPrimary.Any(t => t.count > 0) && !blob.TransferData.EscroHeldInSecondary.Any(t => t.count > 0))
+            if (!blob.TransferData!.EscroHeldInPrimary.Any(t => t.count > 0) && !blob.TransferData.EscroHeldInSecondary.Any(t => t.count > 0))
                 break;
         }
-        Assert.That(blob.TransferData.EscroHeldInPrimary.Any(t => t.count > 0) || blob.TransferData.EscroHeldInSecondary.Any(t => t.count > 0),
+        Assert.That(blob.TransferData!.EscroHeldInPrimary.Any(t => t.count > 0) || blob.TransferData.EscroHeldInSecondary.Any(t => t.count > 0),
             Is.False, "transfer escrow did not clear");
-        holder.Manager.Game.ProcessorManager.GetInstanceProcessor(nameof(ActionQueueProcessor))
+        holder.Manager!.Game.ProcessorManager.GetInstanceProcessor(nameof(ActionQueueProcessor))
             .ProcessEntity(holder, holder.StarSysDateTime);
     }
 
@@ -540,7 +558,8 @@ public class BootstrapColonyTests
 
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
-        fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetFleetDB.AddChild(scene.Ship);
         var result = scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(Infra, 1), new BootstrapCrateRequest(Factory, 2) }));
 
@@ -634,7 +653,8 @@ public class BootstrapColonyTests
         trip.Status = GoalStatus.Failed;
         trip.Message = "out of range";
         scene.Ship.SetDataBlob(new GoalsDB { ActiveGoal = trip, GivenGoal = trip });
-        scene.Ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+        if (!scene.Ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipShipInfoDB.CommanderID = -1;
 
         var plan = PlanFleet(fleet, goal, scene);
 
@@ -720,7 +740,8 @@ public class BootstrapColonyTests
         var infra = scene.Info.ComponentDesigns[Infra];
         var job = new LocalConstructionJob(infra, new ComponentInstance(infra));
         job.PointCost = perDay * 3; // a heavier job, so the colony is a day behind
-        scene.Dest.GetDataBlob<LocalConstructionDB>().BuildQueue.Enqueue(job);
+        if (!scene.Dest.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        localConstructionDB.BuildQueue.Enqueue(job);
 
         long colonyFree = BootstrapPackage.FreeBuildPoints(scene.Dest, out bool colonyCan);
         long shipFree = BootstrapPackage.FreeBuildPoints(scene.Ship, out bool shipCan);
@@ -780,7 +801,8 @@ public class BootstrapColonyTests
         var mount = plan.Actions.OfType<MountFromHoldAction>().Single();
         Assert.That(plan.Actions.OfType<CargoTransferOrder>(), Is.Empty);
         mount.ParentGoalId = trip.Id;
-        scene.Ship.GetDataBlob<ActionQueueDB>().Enqueue(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.Enqueue(mount);
         Assert.That(mount.IsValidCommand(Game), Is.True);
         mount.Execute(Now(scene));
         Assert.That(mount.Status, Is.EqualTo(ActionStatus.Running), mount.FailureMessage);
@@ -797,7 +819,8 @@ public class BootstrapColonyTests
         Assert.That(Mounted(scene.Dest), Is.EquivalentTo(new[] { crate }));
         Assert.That(Units(scene.Ship, crate), Is.EqualTo(0));
         Assert.That(Units(scene.Dest, crate), Is.EqualTo(0), "it was never unloaded to the colony");
-        scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Remove(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB2.ActionList.Remove(mount);
         trip.Status = GoalStatus.Completed;
         var done = PlanFleet(fleet, goal, scene);
         Assert.That(done.Status, Is.EqualTo(GoalStatus.Completed), done.Message);
@@ -821,7 +844,7 @@ public class BootstrapColonyTests
         Drain(scene.Source);
         Assert.That(Units(scene.Ship, crate), Is.EqualTo(1));
         plan = new DeliverShipmentPlan().Plan(scene.Ship, trip, Now(scene));
-        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message + " " + string.Join(",", scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Select(a => a.GetType().Name)));
+        Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active), plan.Message + " " + string.Join(",", (scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB) ? actionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.Select(a => a.GetType().Name)));
         Drain(scene.Dest);
         Assert.That(Units(scene.Dest, crate), Is.EqualTo(1));
 
@@ -833,7 +856,7 @@ public class BootstrapColonyTests
 
         var mounting = PlanFleet(fleet, goal, scene);
         Assert.That(mounting.Status, Is.EqualTo(GoalStatus.Active), mounting.Message);
-        var colonyBay = scene.Dest.GetDataBlob<LocalConstructionDB>();
+        if (!scene.Dest.TryGetDataBlob<LocalConstructionDB>(out var colonyBay)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         Assert.That(colonyBay.BuildQueue.Select(job => job.Instance), Is.EquivalentTo(new[] { crate }));
 
         new LocalConstructionProcessor().ProcessEntity(scene.Dest, 0);
@@ -853,17 +876,22 @@ public class BootstrapColonyTests
         StockResources(scene, BootstrapResources.Derive(scene.Info, new[] { new BootstrapCrateLine { DesignId = CityHall, Count = 1 } }));
         var spare = ShipFactory.CreateShip(
             scene.Info.ShipDesigns["default-ship-design-colony-ship"], scene.Faction, scene.Planet, "Spare Ship");
-        spare.GetDataBlob<ShipInfoDB>().CommanderID = 2;
-        spare.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!spare.TryGetDataBlob<ShipInfoDB>(out var spareShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        spareShipInfoDB.CommanderID = 2;
+        if (!spare.TryGetDataBlob<CargoStorageDB>(out var spareCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        spareCargoStorageDB.TransferRangeDv_mps = 1e12;
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
-        fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
-        fleet.GetDataBlob<FleetDB>().AddChild(spare);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(scene.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB2)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB2.AddChild(spare);
         var result = scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(Infra, 1) }, new[] { new BootstrapCrateRequest(CityHall, 1) }));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var goal = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
-        var carrier = new[] { scene.Ship, spare }.Single(ship => ship.HasDataBlob<GoalsDB>() && ship.GetDataBlob<GoalsDB>().ActiveGoal?.ParentGoalId == goal.Id);
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var fleetGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = fleetGoalsDB.ActiveGoal!;
+        var carrier = new[] { scene.Ship, spare }.Single(ship => ship.HasDataBlob<GoalsDB>() && (ship.TryGetDataBlob<GoalsDB>(out var goalsDB) ? goalsDB : throw new KeyNotFoundException(nameof(GoalsDB))).ActiveGoal?.ParentGoalId == goal.Id);
         var trip = ShipTrip(carrier);
         Assert.That(Package(scene, trip.CargoId).Lines.All(line => line.IsCrate), Is.True, "the crates are served first");
 
@@ -896,11 +924,13 @@ public class BootstrapColonyTests
         Drain(scene.Source);
         var mount = new BootstrapColonyPlan().Plan(scene.Ship, trip, Now(scene)).Actions.OfType<MountFromHoldAction>().Single();
         mount.ParentGoalId = trip.Id;
-        scene.Ship.GetDataBlob<ActionQueueDB>().Enqueue(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.Enqueue(mount);
         Assert.That(mount.IsValidCommand(Game), Is.True);
         mount.Execute(Now(scene));
         new LocalConstructionProcessor().ProcessEntity(scene.Ship, 0);
-        scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.Remove(mount);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB2.ActionList.Remove(mount);
         trip.Status = GoalStatus.Completed;
 
         // Now the resources go, as a DeliverShipment of the resource package.
@@ -1012,8 +1042,10 @@ public class BootstrapColonyTests
         var scene = Build(crates: 1);
         // A Mars crate sits in the destination's cargo and not the source's.
         var marsCrate = new ComponentInstance(scene.Info.ComponentDesigns[MarsInfra]);
-        scene.Dest.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000);
-        Assert.That(scene.Dest.GetDataBlob<CargoStorageDB>().AddCargoByUnit(marsCrate, 1), Is.EqualTo(1));
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores["general-storage"] = new TypeStore(1_000_000);
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.AddCargoByUnit(marsCrate, 1), Is.EqualTo(1));
         scene.SetClimate(3.7, 0.95f, -63f);
 
         var (_, _, result) = Order(scene);
@@ -1226,7 +1258,8 @@ public class BootstrapColonyTests
         StockResources(scene, BootstrapResources.Derive(scene.Info, new[] { new BootstrapCrateLine { DesignId = CityHall, Count = 3 } }));
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
-        fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(scene.Ship);
         CommandResult Send(params BootstrapCrateRequest[] builds)
             => scene.Translate(fleet, new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
                 new[] { new BootstrapCrateRequest(Infra, 1) }, builds));
@@ -1238,7 +1271,8 @@ public class BootstrapColonyTests
 
         var result = Send(new BootstrapCrateRequest(CityHall, 1), new BootstrapCrateRequest(CityHall, 2));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var goal = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal!;
         Assert.That(goal.BootstrapSiteBuilds.Select(l => (l.DesignId, l.Count)), Is.EqualTo(new[] { (CityHall, 3) }));
     }
 
@@ -1248,18 +1282,21 @@ public class BootstrapColonyTests
         var scene = Build(crates: 2);
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
-        fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(scene.Ship);
         var command = new FleetBootstrapCommand(fleet.Id, scene.Source.Id, scene.Dest.Id,
             new[] { new BootstrapCrateRequest(Infra, 1), new BootstrapCrateRequest(Infra, 1) });
 
         var result = scene.Translate(fleet, command);
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        var fleetGoal = fleet.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var fleetGoal = goalsDB.ActiveGoal!;
         Assert.That(fleetGoal.Type, Is.EqualTo(GoalType.FleetBootstrap));
         // Two lines for one design merge into one, quantity two.
         Assert.That(fleetGoal.BootstrapCrates.Select(line => (line.DesignId, line.Count)), Is.EqualTo(new[] { (Infra, 2) }));
-        var shipGoal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB2)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var shipGoal = goalsDB2.ActiveGoal!;
         Assert.That(shipGoal.ParentGoalId, Is.EqualTo(fleetGoal.Id));
         Assert.That(shipGoal.CargoId, Is.EqualTo(fleetGoal.BootstrapPackageIds[0]));
         Assert.That(Package(scene, shipGoal.CargoId).Lines.Sum(line => line.Units), Is.EqualTo(2));
@@ -1329,7 +1366,8 @@ public class BootstrapColonyTests
         var scene = Build(crates: 1);
         var fleet = FleetFactory.Create(scene.System, scene.Faction.Id, "Fleet");
         BridgeTestKit.FlagHeadquarters(fleet, scene.Ship); // a fleet bootstrap is a fleet goal: it needs a Flag Bridge
-        fleet.GetDataBlob<FleetDB>().AddChild(scene.Ship);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.AddChild(scene.Ship);
         CommandResult Send(Entity target, params BootstrapCrateRequest[] lines)
             => scene.Translate(target, new FleetBootstrapCommand(target.Id, scene.Source.Id, scene.Dest.Id, lines));
 
@@ -1419,7 +1457,7 @@ public class BootstrapColonyTests
         => fleet.Ships.Concat(fleet.SubFleets.SelectMany(AllShips));
 
     static List<ComponentInstance> Mounted(Entity entity)
-        => entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        => (entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.ToList();
 
     [Test]
     public void ColonyShipDesign_CarriesAPlainShipBridge_SoItIsAtHelmUntilACaptainSits()
@@ -1457,20 +1495,23 @@ public class BootstrapColonyTests
     static void AssertBootstrapBrake(CaptureEllipseTests fx, int nav, string path)
     {
         var (ship, mars) = fx.EarthShipAimedAtMars(1, captained: true);
-        var earth = ship.GetDataBlob<PositionDB>().Parent;
-        var game = ship.Manager.Game;
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var earth = positionDB.Parent;
+        var game = ship.Manager!.Game;
         Assert.IsTrue(game.Factions.TryGetValue(ship.FactionOwnerID, out var faction));
-        UnlockInfra(game, faction);
+        UnlockInfra(game, faction!);
         ship.SetDataBlob(new LocalConstructionDB { PointsPerDay = 5 });
-        ship.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores["general-storage"] = new TypeStore(1_000_000_000);
         Assert.IsTrue(CommanderSkills.TryGetCommander(ship, out _, out var commander));
         CommanderSkills.Grant(commander, SkillDomain.Nav, nav);
 
         bool loadFromMars = path == "load";
-        var source = ColonyOn(loadFromMars ? mars : earth, faction, loadFromMars ? "Mars source" : "Earth");
-        var dest = ColonyOn(loadFromMars ? earth : mars, faction, loadFromMars ? "Earth dest" : "Mars");
+        var source = ColonyOn((loadFromMars ? mars : earth)!, faction!, loadFromMars ? "Mars source" : "Earth");
+        var dest = ColonyOn((loadFromMars ? earth : mars)!, faction!, loadFromMars ? "Earth dest" : "Mars");
 
-        var design = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns[Infra];
+        if (!faction!.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ComponentDesigns[Infra];
         var crate = new ComponentInstance(design);
         var goal = new Goal(GoalType.BootstrapColony)
         {
@@ -1482,7 +1523,7 @@ public class BootstrapColonyTests
 
         if (path == "package")
         {
-            var sourceStore = source.GetDataBlob<CargoStorageDB>();
+            if (!source.TryGetDataBlob<CargoStorageDB>(out var sourceStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             Assert.That(sourceStore.AddCargoByUnit(crate, 1), Is.EqualTo(1));
             Assert.IsTrue(ShipmentBook.TrySeal(
                 source, dest, new (ICargoable, long)[] { (crate, 1) }, "bootstrap-brake",
@@ -1491,16 +1532,19 @@ public class BootstrapColonyTests
             var line = shipment.Lines.Single();
             ShipmentBook.ReleaseLine(source, shipment, line, ship.Id);
             Assert.That(sourceStore.RemoveCargoByUnit(line.Held, 1), Is.EqualTo(1));
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(line.Held, 1), Is.EqualTo(1));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB2.AddCargoByUnit(line.Held, 1), Is.EqualTo(1));
             goal.CargoId = shipment.UniqueID;
         }
         else if (loadFromMars)
         {
-            Assert.That(source.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+            if (!source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB3.AddCargoByUnit(crate, 1), Is.EqualTo(1));
         }
         else
         {
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB4)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB4.AddCargoByUnit(crate, 1), Is.EqualTo(1));
         }
 
         var plan = new BootstrapColonyPlan().Plan(ship, goal, ship.StarSysDateTime);
@@ -1522,7 +1566,7 @@ public class BootstrapColonyTests
 
     static void UnlockInfra(Game game, Entity faction)
     {
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var component = game.StartingGameData.ComponentDesigns[Infra];
         info.Data.Unlock(component.TemplateId);
         foreach (var cargo in new[] { "iron", "aluminium", "titanium", "tungsten" })
@@ -1541,20 +1585,24 @@ public class BootstrapColonyTests
     static Entity ColonyOn(Entity planet, Entity owner, string name)
     {
         var colony = Entity.Create(owner.Id);
-        planet.Manager.AddEntity(colony, new List<BaseDataBlob>
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        planet.Manager!.AddEntity(colony, new List<BaseDataBlob>
         {
             new NameDB(name),
             new ColonyInfoDB { PlanetEntity = planet },
             new CargoStorageDB(),
             new ActionQueueDB(),
             new ComponentInstancesDB(),
-            new PositionDB(new Vector3(planet.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), planet),
+            new PositionDB(new Vector3(massVolumeDB.RadiusInM, 0, 0), planet),
         });
         colony.FactionOwnerID = owner.Id;
-        colony.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        colonyCargoStorageDB.TypeStores["general-storage"] = new TypeStore(1_000_000_000);
         // A Spaceport's reach: a Construction Bay's team shuttles down and needs a way back up (construction bay seeding 1219).
-        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        colony.GetDataBlob<NameDB>().SetName(owner.Id, name);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        nameDB.SetName(owner.Id, name);
         return colony;
     }
 
@@ -1567,31 +1615,39 @@ public class BootstrapColonyTests
             _factionsMade = 1;
         }
         var faction = FactionFactory.CreateFaction(Game, "Bootstrap-" + Guid.NewGuid().ToString("N"));
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         PrepareDesigns(faction, info);
         var system = new StarSystem();
         system.Initialize(Game, "Bootstrap-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
 
         var scene = new Scene { System = system, Faction = faction, Info = info };
         scene.Planet = scene.NewPlanet();
         scene.Source = scene.ColonyAt(scene.Planet, faction, "Source Colony");
         scene.Dest = scene.ColonyAt(scene.Planet, faction, "Empty Colony");
-        scene.Source.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000);
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores["general-storage"] = new TypeStore(1_000_000_000);
         // Small enough that the free unit count of a light resource stays inside an int.
-        scene.Dest.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000);
+        if (!scene.Dest.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TypeStores["general-storage"] = new TypeStore(1_000);
         scene.Ship = ShipFactory.CreateShip(
             info.ShipDesigns["default-ship-design-colony-ship"], faction, scene.Planet, "Colony Ship");
-        scene.Ship.GetDataBlob<ShipInfoDB>().CommanderID = 1;
-        scene.Bay = scene.Ship.GetDataBlob<LocalConstructionDB>();
+        if (!scene.Ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = 1;
+        if (!scene.Ship.TryGetDataBlob<LocalConstructionDB>(out var shipLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        scene.Bay = shipLocalConstructionDB;
 
         foreach (var holder in new[] { scene.Ship, scene.Source, scene.Dest })
-            holder.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        {
+            if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB3.TransferRangeDv_mps = 1e12;
+        }
 
         for (int i = 0; i < crates; i++)
         {
             var crate = new ComponentInstance(info.ComponentDesigns[Infra]);
-            Assert.That(scene.Source.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+            if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB4)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB4.AddCargoByUnit(crate, 1), Is.EqualTo(1));
             scene.Crates.Add(crate);
         }
         return scene;
@@ -1687,8 +1743,8 @@ public class BootstrapColonyTests
         /// <summary>What the finished load leaves: the crates in the ship's hold, not at the source.</summary>
         public void Load()
         {
-            var hold = Ship.GetDataBlob<CargoStorageDB>();
-            var source = Source.GetDataBlob<CargoStorageDB>();
+            if (!Ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!Source.TryGetDataBlob<CargoStorageDB>(out var source)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             foreach (var crate in Crates)
             {
                 Assert.That(source.RemoveCargoByUnit(crate, 1), Is.EqualTo(1));
@@ -1714,15 +1770,21 @@ public class BootstrapColonyTests
         /// <summary>The destination planet's gravity (m/s squared) and pressure (atm) as the infrastructure check reads them.</summary>
         public void SetClimate(double gravity, float pressure, float? surfaceTemperatureC = null)
         {
-            Planet.GetDataBlob<SystemBodyInfoDB>().Gravity = gravity;
-            Planet.GetDataBlob<AtmosphereDB>().Pressure = pressure;
+            if (!Planet.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            systemBodyInfoDB.Gravity = gravity;
+            if (!Planet.TryGetDataBlob<AtmosphereDB>(out var atmosphereDB)) throw new KeyNotFoundException(nameof(AtmosphereDB));
+            atmosphereDB.Pressure = pressure;
             if (surfaceTemperatureC is { } t)
-                Planet.GetDataBlob<AtmosphereDB>().SurfaceTemperature = t;
+            {
+                if (!Planet.TryGetDataBlob<AtmosphereDB>(out var planetAtmosphereDB)) throw new KeyNotFoundException(nameof(AtmosphereDB));
+                planetAtmosphereDB.SurfaceTemperature = t;
+            }
         }
 
         public Entity ColonyAt(Entity planet, Entity owner, string name)
         {
             var colony = Entity.Create(owner.Id);
+            if (!planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             System.AddEntity(colony, new List<BaseDataBlob>
             {
                 new NameDB(name),
@@ -1730,9 +1792,10 @@ public class BootstrapColonyTests
                 new CargoStorageDB(),
                 new ActionQueueDB(),
                 new ComponentInstancesDB(),
-                new PositionDB(new Vector3(planet.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), planet),
+                new PositionDB(new Vector3(planetMassVolumeDB.RadiusInM, 0, 0), planet),
             });
-            colony.GetDataBlob<NameDB>().SetName(owner.Id, name);
+            if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            colonyNameDB.SetName(owner.Id, name);
             return colony;
         }
     }

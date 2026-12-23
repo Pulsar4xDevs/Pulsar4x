@@ -36,7 +36,7 @@ internal static class TrafficFollowBar
         float y = work.WorkPos.Y + work.WorkSize.Y - 12;
         ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(0.5f, 1f));
         ImGui.SetNextWindowBgAlpha(0.7f);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 12f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Kit.WindowRounding);
         float top = y;
         try
         {
@@ -85,7 +85,7 @@ internal static class TrafficFollowBar
     {
         ImGui.SetNextWindowPos(at, ImGuiCond.Always, new Vector2(0.5f, 1f));
         ImGui.SetNextWindowBgAlpha(0.7f);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 12f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Kit.WindowRounding);
         try
         {
             using var w = Window.Scope("###traffic-manifest", Flags | ImGuiWindowFlags.NoInputs);

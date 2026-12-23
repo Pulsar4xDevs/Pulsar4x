@@ -43,14 +43,14 @@ public class WaterTiersTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string Body(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    static long Pop(Entity c) => NavalAcademyCourse.PopulationOf(c.GetDataBlob<ColonyInfoDB>());
-    static ColonyNeedsDB Needs(Entity c) => c.GetDataBlob<ColonyNeedsDB>();
-    static ICargoable Good(Entity c, string id) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
+    static string Body(Entity c) => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName;
+    static long Pop(Entity c) => NavalAcademyCourse.PopulationOf(c.Blob<ColonyInfoDB>());
+    static ColonyNeedsDB Needs(Entity c) => c.Blob<ColonyNeedsDB>();
+    static ICargoable Good(Entity c, string id) => c.GetFactionOwner.Blob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
 
     static void SetStock(Entity c, string id, long units)
     {
-        var storage = c.GetDataBlob<CargoStorageDB>();
+        var storage = c.Blob<CargoStorageDB>();
         var good = Good(c, id);
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
@@ -95,14 +95,14 @@ public class WaterTiersTests
         Assert.That(WaterSector.PeopleWastePerDay(earth), Is.EqualTo(people * 10.0 * 0.9).Within(1e-6));
 
         // No farms grow and no treatment runs for the day, so the waste water is exactly 90 % of what was used.
-        foreach (var line in earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        foreach (var line in earth.Blob<IndustryAbilityDB>().ProductionLines.Values)
             line.IndustryTypeRates?.Remove(ColonyNeeds.Agriculture(earth));
         SetStock(earth, "food", 100_000);
         SetStock(earth, WaterSector.WasteWaterId, 0);
-        var treatment = earth.GetDataBlob<ComponentInstancesDB>().GetDesignsByType(typeof(WaterPlantAtb))
+        var treatment = earth.Blob<ComponentInstancesDB>().GetDesignsByType(typeof(WaterPlantAtb))
             .Where(d => d.GetAttribute<WaterPlantAtb>().Kind == WaterPlantKind.Treatment).ToList();
         foreach (var design in treatment)
-            foreach (var unit in earth.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign(design.UniqueID))
+            foreach (var unit in earth.Blob<ComponentInstancesDB>().GetComponentsBySpecificDesign(design.UniqueID))
                 unit.IsEnabled = false;
         ColonyNeeds.RunDay(earth, earth.StarSysDateTime.AddDays(1));
         Assert.That(ColonyNeeds.Stock(earth, "food"), Is.EqualTo(100_000 - people / 2));
@@ -194,7 +194,7 @@ public class WaterTiersTests
                     + $"power {Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(c, Pulsar4X.Energy.PowerTier.LifeSupport):0.00} "
                     + $"staff {Workforce.Share(c, StaffTier.Essential):0.00} infra {InfrastructureProcessor.GetEfficiency(c):0.00} "
                     + $"pumps {WaterSector.Capacity(c, WaterPlantKind.Pump):N0} treatment {WaterSector.Capacity(c, WaterPlantKind.Treatment):N0} "
-                    + $"funds {c.GetFactionOwner.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds():N0}");
+                    + $"funds {c.GetFactionOwner.Blob<FactionInfoDB>().Money.GetCurrentFunds():N0}");
                 Assert.That(db.DeathsTotal, Is.EqualTo(0), $"{c.GetName(c.FactionOwnerID)}: no deaths by month {month}");
                 Assert.That(db.ShortSince, Is.Null, $"{c.GetName(c.FactionOwnerID)}: no shortage in month {month}");
             }

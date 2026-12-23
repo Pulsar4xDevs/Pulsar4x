@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 
 namespace Pulsar4X.Energy
@@ -28,7 +29,7 @@ namespace Pulsar4X.Energy
                 {
                     // Recalc replaces the between-pass satisfaction with a capacity estimate; a
                     // colony that has run a daily pass keeps the satisfaction that pass delivered.
-                    var power = colony.GetDataBlob<ColonyPowerDB>();
+                    if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
                     var delivered = power.LastDispatch != default
                         ? new System.Collections.Generic.Dictionary<PowerTier, double>(power.TierSatisfaction)
                         : null;

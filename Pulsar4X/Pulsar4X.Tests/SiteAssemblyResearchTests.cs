@@ -26,7 +26,7 @@ public class SiteAssemblyResearchTests
     Entity _colony = null!;
     ComponentDesign _farm = null!;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.Blob<FactionInfoDB>();
 
     [SetUp]
     public void SetUp()
@@ -61,12 +61,12 @@ public class SiteAssemblyResearchTests
     [Test]
     public void AnUnresearchedSiteDesign_IsRefusedAndNotOffered_UntilItsResearchIsDone()
     {
-        int queued = _colony.GetDataBlob<LocalConstructionDB>().BuildQueue.Count;
+        int queued = _colony.Blob<LocalConstructionDB>().BuildQueue.Count;
         var refused = Assemble();
         Assert.That(refused.Accepted, Is.False);
         Assert.That(refused.RejectionReason, Is.EqualTo("New Solar Farm has not been researched yet."));
         Assert.That(AddToConstructionQueueOrder.CreateAssemble(_colony, _farm).IsValidCommand(_game), Is.False, "nor by an order of the engine's own");
-        Assert.That(_colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(queued));
+        Assert.That(_colony.Blob<LocalConstructionDB>().BuildQueue, Has.Count.EqualTo(queued));
         Assert.That(Offered(), Is.False);
         Assert.That(Summary().NeedsResearch, Is.True);
 
@@ -76,7 +76,7 @@ public class SiteAssemblyResearchTests
         Assert.That(Summary().NeedsResearch, Is.False);
         var accepted = Assemble();
         Assert.That(accepted.Accepted, Is.True, accepted.RejectionReason);
-        Assert.That(_colony.GetDataBlob<LocalConstructionDB>().BuildQueue.Any(j => j.Design == _farm), Is.True);
+        Assert.That(_colony.Blob<LocalConstructionDB>().BuildQueue.Any(j => j.Design == _farm), Is.True);
     }
 
     [Test]

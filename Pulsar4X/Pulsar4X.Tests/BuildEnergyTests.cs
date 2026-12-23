@@ -63,14 +63,15 @@ public class BuildEnergyTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     // ---- the default formula ----
 
@@ -308,7 +309,7 @@ public class BuildEnergyTests
     [Test]
     public void IdleLines_DrawTheHotelShare()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         ColonyPowerProcessor.Recalc(_earth);
@@ -339,14 +340,15 @@ public class BuildEnergyTests
     {
         _changed = true;
         var (lineId, _) = Refinery();
-        var old = _earth.GetDataBlob<ComponentInstancesDB>().AllComponents[lineId].Design;
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var old = componentInstancesDB.AllComponents[lineId].Design;
         var bigger = TemplateDesign("refinery-site", ("Size", 6000));
         StockAssemble(bigger);
 
         var result = new CommandTranslator(_game).Translate(_player, _earth, new UpgradeFacilityCommand(_earth.Id, lineId, bigger.UniqueID));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
-        var construction = _earth.GetDataBlob<LocalConstructionDB>();
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var job = construction.BuildQueue.Single(j => j.UpgradeLineId == lineId);
         Assert.That(FacilityUpgrade.ScrapEnergyFraction, Is.EqualTo(0.2));
         Assert.That(job.ScrapEnergy, Is.EqualTo(0.2 * old.EnergyCost).Within(1e-9), "a fifth of 80 MWh");
@@ -370,7 +372,8 @@ public class BuildEnergyTests
     public void CratesComeOffWhole_AndCostNoScrapEnergy()
     {
         Assert.That(FacilityUpgrade.ScrapEnergy(_earth, "no-such-line"), Is.EqualTo(0));
-        var crate = _earth.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var earthComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var crate = earthComponentInstancesDB.AllComponents.Values
             .FirstOrDefault(c => LocalConstructionJob.IsCrate(c.Design) && c.Design.EnergyCost > 0);
         Assume.That(crate, Is.Not.Null, "Earth has an installed crate design");
         Assert.That(FacilityUpgrade.ScrapEnergy(_earth, crate!.UniqueID), Is.EqualTo(0));
@@ -383,8 +386,8 @@ public class BuildEnergyTests
     {
         _changed = true;
         var lab = _sol.GetAllEntitiesWithDataBlob<ResearcherDB>()
-            .First(l => l.GetDataBlob<ResearcherDB>().LocationId == _earth.Id);
-        var db = lab.GetDataBlob<ResearcherDB>();
+            .First(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).LocationId == _earth.Id);
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var db)) throw new KeyNotFoundException(nameof(ResearcherDB));
         if (db.PointsPerDay.GetValue() <= 0)
             db.PointsPerDay = new ModifiableValue<int>(1000);
         db.CostPerDay = new ModifiableValue<decimal>(0);
@@ -450,8 +453,8 @@ public class BuildEnergyTests
 
     (string lineId, IndustryAbilityDB.ProductionLine line) Refinery()
     {
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var pair = industry.ProductionLines.First(l => instances.AllComponents.TryGetValue(l.Key, out var c)
             && c.Design.UniqueID == "default-design-refinery-site");
         return (pair.Key, pair.Value);
@@ -459,7 +462,8 @@ public class BuildEnergyTests
 
     IndustryJob QueueOnly(IndustryAbilityDB.ProductionLine line, string itemId, ushort count)
     {
-        foreach (var l in _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        foreach (var l in industryAbilityDB.ProductionLines.Values)
             l.Jobs.Clear();
         var job = new IndustryJob(Info, itemId);
         job.InitialiseJob(count, false);
@@ -483,7 +487,8 @@ public class BuildEnergyTests
     void Add(string id, long units)
     {
         var cargo = Info.Data.CargoGoods.GetAny(id)!;
-        _earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(cargo, units);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(cargo, units);
     }
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)

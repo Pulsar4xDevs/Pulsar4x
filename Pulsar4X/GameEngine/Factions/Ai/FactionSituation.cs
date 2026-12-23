@@ -88,7 +88,7 @@ namespace Pulsar4X.Factions.Ai
             foreach (var lab in NpcGeoPlan.Labs(game, faction.Id))
             {
                 s.Labs.Add(lab);
-                var r = lab.GetDataBlob<ResearcherDB>();
+                if (!lab.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 if (r.TechQueue.TryPeek(out _))
                     s.LabCostPerMonth += r.CostPerDay.GetValue() * 30;
             }

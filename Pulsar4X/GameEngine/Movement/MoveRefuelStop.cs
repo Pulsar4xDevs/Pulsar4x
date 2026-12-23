@@ -144,7 +144,7 @@ public static class MoveRefuelStop
     /// The goal-level stop. False when no stop is needed (plan the leg as usual). True with the
     /// plan for the next step of the stop: the move to the source, or, once there, the load.
     /// </summary>
-    internal static bool TryPlan(Entity ship, Entity target, Goal goal, DateTime now, out PlanResult result)
+    internal static bool TryPlan(Entity ship, Entity target, Goal? goal, DateTime now, out PlanResult result)
     {
         result = default;
         if (!TryDecide(ship, target, now, MovePlanner.OrderFrom(goal, null, 0, 0), out var stop))
@@ -158,7 +158,7 @@ public static class MoveRefuelStop
                 return false;
             string text = $"Refuelling at {sourceName} first: {stop.Why}";
             ShipLogBook.Append(ship, now, ShipLogKind.Own, text + ".");
-            if (!goal.SelfChosen)
+            if (goal is not { SelfChosen: true })
                 Pulsar4X.Comms.CommsBriefings.FuelDetour(ship, source, stop.Why, now);
             result = PlanResult.Continue(moves, text);
             return true;
@@ -203,7 +203,8 @@ public static class MoveRefuelStop
     {
         if (source.PricePerKg > 0)
         {
-            load = MarketExchangeAction.Create(ship, source.Entity.Id, ship.GetDataBlob<NewtonThrustAbilityDB>().FuelType,
+            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            load = MarketExchangeAction.Create(ship, source.Entity.Id, thrust.FuelType,
                 MarketSide.BuyFromMarket, units);
             return true;
         }
@@ -243,10 +244,11 @@ public static class MoveRefuelStop
         tank = default;
         if (!FuelSituation.TryGetFuelMass(ship, out var fuel, out double stored, out double capacity) || !(capacity > 0) || !(fuel.MassPerUnit > 0))
             return false;
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         if (!(thrust.ExhaustVelocity > 0) || !ship.TryGetDataBlob<MassVolumeDB>(out var mass) || !(mass.MassTotal > stored))
             return false;
-        tank = new Tank(fuel, stored, capacity, ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel),
+        tank = new Tank(fuel, stored, capacity, cargoStorageDB.GetFreeUnitSpace(fuel),
             mass.MassTotal - stored, thrust.ExhaustVelocity, thrust.DeltaV);
         return true;
     }
@@ -276,7 +278,8 @@ public static class MoveRefuelStop
             if (option.Mode == MoveMode.NewtonianTransfer)
                 deltaV = MovePlanner.DeltaVFrom(option.Reason);
         }
-        return deltaV > ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        return deltaV > thrust.DeltaV;
     }
 
     /// <summary>Fuel for a leg of <paramref name="share"/> of the Δv aboard can be had at <paramref name="target"/>, ours or bought.</summary>
@@ -323,7 +326,7 @@ public static class MoveRefuelStop
         }
         if (tanker && FuelSituation.TryFindFleetTanker(ship, fuel, out int tankerId, out _)
             && ship.Manager.TryGetEntityById(tankerId, out var mate))
-            Consider(mate, 0, mate.GetDataBlob<CargoStorageDB>().GetUnitsStored(fuel, false));
+            Consider(mate, 0, (mate.TryGetDataBlob<CargoStorageDB>(out var mateStore) ? mateStore : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(fuel, false));
         if (markets && !FactionSpending.IsBlocked(ship))
         {
             foreach (var market in ship.Manager.GetAllEntitiesWithDataBlob<LogiBaseDB>())

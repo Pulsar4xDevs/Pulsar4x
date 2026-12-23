@@ -53,19 +53,20 @@ public class PowerPriorityTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
         // Take the scenario's start bank off: each test sets up the batteries it needs.
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instances.TryGetComponentsByAttribute<EnergyStoreAtb>(out var bank))
             foreach (var unit in bank.ToList())
                 _earth.RemoveComponent(unit);
         Assert.That(Power.StoreMax_kJ, Is.EqualTo(0));
     }
 
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     /// <summary>The default order with <paramref name="entry"/> moved to just above <paramref name="above"/>.</summary>
     static List<PowerPriority> Moved(PowerPriority entry, PowerPriority above)
@@ -194,7 +195,8 @@ public class PowerPriorityTests
         Assert.That(industry, Is.GreaterThan(0));
         double lifeSupport = power.Delivered_kW - Tier(PowerTier.Control) - Tier(PowerTier.Storage) - industry - research / 2;
         double perPerson = power.LifeSupport_kW / power.LifeSupportColonists;
-        var population = _earth.GetDataBlob<ColonyInfoDB>().Population;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var population = colonyInfoDB.Population;
         long pool = power.LifeSupportColonists - population.Values.Sum();
         long people = (long)(lifeSupport / perPerson) - pool;
         Assert.That(people, Is.GreaterThan(0));
@@ -255,7 +257,8 @@ public class PowerPriorityTests
         var loaded = Game.Load(Game.Save(_game));
         var colony = loaded.Systems.Single(s => s.ID == "system-sol")
             .GetAllEntitiesWithDataBlob<ColonyPowerDB>().Single(e => e.Id == _earth.Id);
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().PriorityOrder, Is.EqualTo(custom));
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyColonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyColonyPowerDB.PriorityOrder, Is.EqualTo(custom));
     }
 
     // ---- API ----
@@ -310,7 +313,8 @@ public class PowerPriorityTests
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

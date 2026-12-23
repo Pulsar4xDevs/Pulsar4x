@@ -24,7 +24,7 @@ public class FuelConsumptionTechTests
     Entity _faction = null!;
     int _designs;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => _faction.Blob<FactionInfoDB>().Data;
 
     [SetUp]
     public void SetUp()

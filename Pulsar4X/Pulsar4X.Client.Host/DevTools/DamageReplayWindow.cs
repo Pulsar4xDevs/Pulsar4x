@@ -127,9 +127,9 @@ namespace Pulsar4X.Client
 
         internal static DamageReplayWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<DamageReplayWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<DamageReplayWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new DamageReplayWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new DamageReplayWindow());
         }
 
         /// <summary>

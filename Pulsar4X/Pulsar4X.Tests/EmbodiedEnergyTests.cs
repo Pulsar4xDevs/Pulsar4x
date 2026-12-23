@@ -56,7 +56,7 @@ public class EmbodiedEnergyTests
         ColonyFactory.CreateFromBlueprint(_game, _player, species, sol, NameLookup.GetFirstEntityWithName(sol, "Earth"), _store.Colonies["colony-earth"]);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     EmbodiedEnergy E => EmbodiedEnergy.For(Info.Data);
 
     static double X(string mineral) => EnergyPriceOracle.Ext(mineral);
@@ -222,7 +222,7 @@ public class EmbodiedEnergyTests
     public void CeresSeeds_ComeFromE_PlusDelivery_AllInTheBand()
     {
         var (game, depot, data) = PlacedDepot();
-        var policy = depot.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!depot.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         double delivery = EnergyPriceOracle.Delivery_kWhPerKg(game);
         Assert.That(delivery, Is.GreaterThan(0));
         foreach (var (good, side, original, phase5) in CeresBefore)
@@ -315,7 +315,7 @@ public class EmbodiedEnergyTests
     {
         var (game, depot, _) = PlacedDepot();
         MarketHistory.SeedPriorDays(depot);
-        var book = depot.GetDataBlob<LogiBaseDB>();
+        if (!depot.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         double delivery = EnergyPriceOracle.Delivery_kWhPerKg(game);
         foreach (var (good, kWh) in new[] { ("methalox", EnergyPriceOracle.Methalox_kWh + delivery), ("iron", EnergyPriceOracle.Iron_kWh + delivery) })
         {
@@ -360,10 +360,12 @@ public class EmbodiedEnergyTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345));
         var game = created!.Value.game;
         var faction = created.Value.faction;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         var prospector = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<NameDB>().GetName(faction.Id) == "Prospector I");
-        double hold_kg = StorageSpaceProcessor.CalculatedMaxStorage(prospector.GetDataBlob<ShipInfoDB>().Design)["general-storage"] * 1000;
+            .Single(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Prospector I");
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        double hold_kg = StorageSpaceProcessor.CalculatedMaxStorage(shipInfoDB.Design)["general-storage"] * 1000;
         var full = MoveCostShip.FromEntity(prospector) with { CargoMass_kg = hold_kg };
         double sun(double au) => GeneralMath.StandardGravitationalParameter(UniversalConstants.Units.SolarMassInKG)
                                  / Math.Pow(au * UniversalConstants.Units.MetersPerAu, 2);
@@ -390,7 +392,8 @@ public class EmbodiedEnergyTests
         // The depot's reference hauler is this ship as it starts, with a full 1,000 t hold.
         var live = MoveCostShip.FromEntity(prospector);
         var reference = EnergyPricing.ReferenceHauler;
-        Assert.That(prospector.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo("default-ship-design-miner"));
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var prospectorShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(prospectorShipInfoDB.Design.UniqueID, Is.EqualTo("default-ship-design-miner"));
         Assert.That(hold_kg, Is.EqualTo(EnergyPricing.ReferenceHold_kg));
         Assert.That(reference.DryMass_kg, Is.EqualTo(live.DryMass_kg).Within(1e-6));
         Assert.That(reference.FuelMass_kg, Is.EqualTo(live.FuelMass_kg).Within(1));
@@ -428,7 +431,8 @@ public class EmbodiedEnergyTests
         ColonyFactory.PlaceOwnedColonies(game, store, player, store.Species["species-human"]);
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var depot = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Ceres Depot");
-        return (game, depot, depot.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data);
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Ceres Depot");
+        if (!depot.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (game, depot, getFactionOwnerFactionInfoDB.Data);
     }
 }

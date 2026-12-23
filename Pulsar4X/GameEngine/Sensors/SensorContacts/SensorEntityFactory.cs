@@ -54,12 +54,12 @@ namespace Pulsar4X.Sensors
             //if (sensorInfo.DetectedEntity.HasDataBlob<OrbitDB>())
             //{ SetOrbitClone(detectedEntity.GetDataBlob<OrbitDB>(), sensorInfo); }
 
-            return sensorInfo.SensorContact;
+            return sensorInfo.SensorContact!;
         }
 
         private static SensorPositionDB SetPositionClone( SensorInfoDB sensorInfo)
         {
-            PositionDB position = sensorInfo.DetectedEntity.GetDataBlob<PositionDB>();
+            if (!sensorInfo.DetectedEntity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
             SensorPositionDB sensorEntityPosition = new SensorPositionDB(position);
             //tweak add some random noise depending on quality;
             return sensorEntityPosition;
@@ -105,9 +105,9 @@ namespace Pulsar4X.Sensors
         {
 
             T sensorEntitesDB;
-            if (sensorInfo.DetectedEntity.HasDataBlob<T>())
+            if (sensorInfo.DetectedEntity.TryGetDataBlob<T>(out var blob))
             {
-                sensorEntitesDB = sensorInfo.DetectedEntity.GetDataBlob<T>();
+                sensorEntitesDB = blob;
 
             }
             else

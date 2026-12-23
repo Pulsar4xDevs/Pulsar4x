@@ -43,9 +43,9 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
 
     internal static FeedbackWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<FeedbackWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<FeedbackWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new FeedbackWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new FeedbackWindow());
     }
 
     /// <summary>True while a feedback submit that attached a save is still packing.</summary>
@@ -53,7 +53,7 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
     {
         get
         {
-            if (!_uiState.TryGetUniqueWindow<FeedbackWindow>(out var window))
+            if (!_uiState.WindowManager.TryGetUniqueWindow<FeedbackWindow>(out var window))
                 return false;
             if (!FeedbackService.IsBusy)
             {
@@ -90,7 +90,7 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
     /// <summary>Called from <see cref="SDL3Window.OnBeforePresent"/> so the grab has this frame's pixels and not this window.</summary>
     public static void CaptureIfPending(IntPtr renderer)
     {
-        if (!_uiState.TryGetUniqueWindow<FeedbackWindow>(out var window) || !window._pendingCapture)
+        if (!_uiState.WindowManager.TryGetUniqueWindow<FeedbackWindow>(out var window) || !window._pendingCapture)
             return;
         window._pendingCapture = false;
         FeedbackWindowCapture.DestroyThumbnail(ref window._thumbnail);

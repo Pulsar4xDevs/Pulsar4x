@@ -304,7 +304,7 @@ public static class DropPods
     /// <summary>Why nothing packs at <paramref name="source"/>: packing takes <paramref name="needed"/> parts, more than it has. Says when more are being made.</summary>
     internal static string PartsShortReason(Entity source, long needed)
         => string.Format(CultureInfo.InvariantCulture, "Not enough Drop Pod Parts at {0}: packing takes {1:N0}, it has {2:N0}.{3}",
-            source.GetName(source.FactionOwnerID), needed, PartsIn(source.GetDataBlob<CargoStorageDB>()),
+            source.GetName(source.FactionOwnerID), needed, PartsIn(source.TryGetDataBlob<CargoStorageDB>(out var store) ? store : throw new KeyNotFoundException(nameof(CargoStorageDB))),
             PartsGood(source) is { } parts && Pulsar4X.Logistics.LoadStock.IsInProduction(source, parts) ? " More are being made there." : "");
 
     /// <summary>True when <paramref name="item"/> is packed cargo arriving at a colony (<paramref name="dest"/>), where it unpacks (<see cref="Unpack"/>).</summary>
@@ -345,7 +345,7 @@ public static class DropPods
             || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId) is not { MassPerUnit: > 0 } scrap)
             return;
         long kg = packs * Pulsar4X.Api.DropPodPacking.ScrapKgPerPack(packed.Contents.MassPerUnit, packed.ShellKg, atmosphere);
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         if (!store.TypeStores.ContainsKey(scrap.CargoTypeID))
             store.TypeStores.Add(scrap.CargoTypeID, new TypeStore(0));
         var mix = ScrapRecycling.MeltParts(info, new Dictionary<string, double> { [Pulsar4X.Api.DropPodPacking.PartsId] = kg });

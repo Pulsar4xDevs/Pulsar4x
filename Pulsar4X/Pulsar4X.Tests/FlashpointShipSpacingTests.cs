@@ -25,7 +25,8 @@ public class FlashpointShipSpacingTests
 
     static Vector3 MapPosition(Entity ship)
     {
-        var p = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var p = positionDB.AbsolutePosition;
         return new Vector3(p.X, p.Y, 0);
     }
 
@@ -40,9 +41,13 @@ public class FlashpointShipSpacingTests
             if (d < best)
             {
                 best = d;
-                best3D = (ships[i].GetDataBlob<PositionDB>().AbsolutePosition - ships[j].GetDataBlob<PositionDB>().AbsolutePosition).Length();
-                a = ships[i].GetDataBlob<NameDB>().DefaultName;
-                b = ships[j].GetDataBlob<NameDB>().DefaultName;
+                if (!ships[i].TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!ships[j].TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+                best3D = (positionDB.AbsolutePosition - positionDB2.AbsolutePosition).Length();
+                if (!ships[i].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                a = nameDB.DefaultName;
+                if (!ships[j].TryGetDataBlob<NameDB>(out var nameDB2)) throw new KeyNotFoundException(nameof(NameDB));
+                b = nameDB2.DefaultName;
             }
         }
         return (best, a, b, best3D);

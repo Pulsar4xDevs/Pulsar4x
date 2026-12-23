@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -31,7 +32,7 @@ public class SoiRadiusTests
         int roots = 0;
         foreach (var body in bodies)
         {
-            var orbit = body.GetDataBlob<OrbitDB>();
+            if (!body.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             double fromEntity = body.GetSOI_m();
             double fromOrbitMath = OrbitMath.GetSOIRadius(orbit);
             double fromProperty = orbit.SOI_m;
@@ -45,12 +46,14 @@ public class SoiRadiusTests
 
         var earth = bodies.Single(body => body.GetDefaultName() == "Earth");
         double earthSoi = earth.GetSOI_m();
-        Assert.That(earthSoi, Is.GreaterThan(earth.GetDataBlob<MassVolumeDB>().RadiusInM));
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(earthSoi, Is.GreaterThan(massVolumeDB.RadiusInM));
         Assert.That(double.IsFinite(earthSoi), Is.True);
 
         var ship = ShipOnHyperbola(sol, earth, game);
         var exit = QueuedExit(ship);
-        var predicted = OrbitMath.TimeToRadius(ship.GetDataBlob<OrbitDB>(), earthSoi);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var predicted = OrbitMath.TimeToRadius(orbitDB, earthSoi);
         Assert.That(exit, Is.EqualTo(predicted).Within(TimeSpan.FromSeconds(1)));
     }
 
@@ -82,7 +85,8 @@ public class SoiRadiusTests
         double mu = OrbitMath.SGP(earth, ship);
         double speed = Math.Sqrt(2.0 * mu / rp) * 1.05;
         ship.SetDataBlob(OrbitDB.FromVelocity(earth, ship, new Vector3(0, speed, 0), epoch));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThanOrEqualTo(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(shipOrbitDB.Eccentricity, Is.GreaterThanOrEqualTo(1));
         Assert.That(game, Is.Not.Null);
         return ship;
     }
@@ -90,7 +94,7 @@ public class SoiRadiusTests
     static DateTime QueuedExit(Entity ship)
     {
         DateTime? at = null;
-        foreach (var item in ship.Manager.ManagerSubpulses.InstanceProcessorsQueue)
+        foreach (var item in ship.Manager!.ManagerSubpulses.InstanceProcessorsQueue)
         {
             if (item.Item.Item1 != nameof(ChangeSOIProcessor) || item.Item.Item2 != ship)
                 continue;

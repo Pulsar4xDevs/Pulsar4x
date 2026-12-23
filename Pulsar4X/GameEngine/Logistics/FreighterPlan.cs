@@ -99,7 +99,8 @@ public class FreighterPlan : IGoalPlanner
                     if (!MarketBook.TryGet(to, sell.CargoId, out var buy) || buy.BuyQuantity <= 0)
                         continue;
 
-                    long free = Math.Max(0, ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(cargo));
+                    if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                    long free = Math.Max(0, cargoStorageDB.GetFreeUnitSpace(cargo));
                     double units = Math.Min(buy.BuyQuantity, Math.Min(available, free));
                     if (units <= 0 || GoalMemory.AvoidsRoute(ship, from.Id, to.Id, sell.CargoId, now))
                         continue;

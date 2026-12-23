@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -38,7 +39,8 @@ public class FuelFarmTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(Template);
         data.Unlock("fuel-tank");
         return (faction, data);
@@ -130,8 +132,10 @@ public class FuelFarmTests
         int farms = 0;
         foreach (var colony in colonies)
         {
-            string name = colony.GetDataBlob<NameDB>().DefaultName;
-            foreach (var component in colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
+            if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.DefaultName;
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            foreach (var component in componentInstancesDB.AllComponents.Values)
             {
                 var design = component.Design;
                 if (design.ComponentType != "Fuel Storage")

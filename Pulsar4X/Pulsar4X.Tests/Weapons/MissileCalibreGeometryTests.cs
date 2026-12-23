@@ -156,7 +156,7 @@ namespace Pulsar4X.Tests.Weapons
         public void CategoryOf_AFreshMissileEngine_IsEngines()
         {
             var data = _kit.Info.Data;
-            var techs = _kit.Faction.GetDataBlob<FactionTechDB>();
+            if (!_kit.Faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
             foreach (var id in new[] { "missile-srb", "missile-liquid-engine" })
             {
                 var designer = new ComponentDesigner(data.ComponentTemplates[id], data, techs);

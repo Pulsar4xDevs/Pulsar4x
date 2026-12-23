@@ -71,8 +71,10 @@ public class CargoTransferDataDB : BaseDataBlob
     {
         PrimaryEntity = primary;
         SecondaryEntity = secondary;
-        PrimaryStorageDB = primary.GetDataBlob<CargoStorageDB>();
-        SecondaryStorageDB = secondary.GetDataBlob<CargoStorageDB>();
+        if (!primary.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        PrimaryStorageDB = cargoStorageDB;
+        if (!secondary.TryGetDataBlob<CargoStorageDB>(out var secondaryCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        SecondaryStorageDB = secondaryCargoStorageDB;
         OrderedToTransfer = itemsToTransfer;
         
         PrimaryStorageDB.EscroItems.Add(this);

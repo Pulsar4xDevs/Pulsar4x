@@ -58,7 +58,8 @@ public class TravelTimeTests
     public void NoWarpReturnsNone()
     {
         var scene = Scene.Build();
-        scene.Ship.GetDataBlob<WarpAbilityDB>().MaxSpeed = 0;
+        if (!scene.Ship.TryGetDataBlob<WarpAbilityDB>(out var warpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        warpAbilityDB.MaxSpeed = 0;
         var colony = scene.Place(scene.Here, scene.Star, new Vector3(1e9, 0, 0));
 
         Assert.That(TravelTime.TryNearest(scene.Ship, new[] { colony }, out _, out _, out var reason), Is.False);
@@ -103,7 +104,7 @@ public class TravelTimeTests
         public static Scene Build(bool linkThere = false, bool loose = false)
         {
             var faction = FactionFactory.CreateFaction(Game, "travel-" + Guid.NewGuid().ToString("N"));
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var here = SystemWithStar("Here");
             info.KnownSystems.Add(here.System.ID);
 

@@ -52,9 +52,9 @@ namespace Pulsar4X.Client
 
         internal static ProductionPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<ProductionPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<ProductionPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new ProductionPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new ProductionPanel());
         }
 
         /// <summary>Open the panel showing only jobs waiting for an input.</summary>

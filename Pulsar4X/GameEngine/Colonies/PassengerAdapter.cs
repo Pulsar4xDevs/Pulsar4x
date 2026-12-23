@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -155,8 +156,8 @@ namespace Pulsar4X.Colonies
             if (!CanBoard(colony, ship, passengers, count, out var available, out _))
                 return 0;
 
-            var info = colony.GetDataBlob<ColonyInfoDB>();
-            var hold = ship.GetDataBlob<CargoStorageDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             long aboard = hold.AddCargoByUnit(passengers, available);
             if (aboard <= 0)
                 return 0;

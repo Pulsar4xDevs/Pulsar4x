@@ -647,7 +647,7 @@ namespace Pulsar4X.Client
 
             var componentsByDesign = instancesDB.ComponentsByDesign;
             var faction = instancesDB.OwningEntity.Manager.Game.Factions[instancesDB.OwningEntity.FactionOwnerID];
-            FactionInfoDB factionInfoDB = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             string[] designNames = new string[componentsByDesign.Count];
             string[][] componentNames = new string[componentsByDesign.Count][];

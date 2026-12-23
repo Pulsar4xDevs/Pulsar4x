@@ -59,15 +59,18 @@ public class MineralGroupTechTests
         var (game, earth, info) = EarthWithIronMine();
         int ironId = info.Data.CargoGoods.GetMineral("iron").ID;
         MineResourcesProcessor.CalcMaxRate(earth);
-        long before = earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId];
+        if (!earth.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        long before = miningDB.ActualMiningRate[ironId];
         Assert.That(before, Is.GreaterThan(0));
 
         Research(earth, info, MiningHelper.BaseMetalsTechId);
-        Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(before), "iron is not a base metal");
+        if (!earth.TryGetDataBlob<MiningDB>(out var earthMiningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(earthMiningDB.ActualMiningRate[ironId], Is.EqualTo(before), "iron is not a base metal");
 
         Research(earth, info, MiningHelper.BulkOreTechId);
         Assert.That(info.Data.Techs[MiningHelper.BulkOreTechId].Level, Is.EqualTo(1));
-        Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(System.Convert.ToInt64(before * 1.1)).Within(1),
+        if (!earth.TryGetDataBlob<MiningDB>(out var miningDB2)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB2.ActualMiningRate[ironId], Is.EqualTo(System.Convert.ToInt64(before * 1.1)).Within(1),
             "the existing mine gets +10% on the level-up, with no redesign");
     }
 
@@ -99,21 +102,23 @@ public class MineralGroupTechTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
 
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(instances.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mines), Is.True);
         foreach (var mine in mines.ToList())
             earth.RemoveComponent(mine);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         earth.AddComponent(info.ComponentDesigns["default-design-iron-mine"]);
 
         // A known iron deposit at full access, so the rate is the design's.
         int ironId = info.Data.CargoGoods.GetMineral("iron").ID;
-        var minerals = earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>();
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!colonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         if (!minerals.Minerals.TryGetValue(ironId, out var deposit))
         {
             deposit = new MineralDeposit();

@@ -58,8 +58,8 @@ public class NpcCompanyProductionTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity ForceSpawn(string cargoId, Entity? sponsor = null)
     {
@@ -125,7 +125,7 @@ public class NpcCompanyProductionTests
         var info = Info(_amc);
         var cargo = info.Data.CargoGoods.GetAny(cargoId);
         Assert.That(cargo, Is.Not.Null, cargoId + " is known to the sponsor");
-        var storage = _amc.GetDataBlob<CargoStorageDB>();
+        if (!_amc.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         storage.AddCargoByUnit(cargo!, amount);
         decimal ask = 1;
         if (_amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy) && policy.Rows.TryGetValue(cargoId, out var row) && row.Ask > 0)
@@ -143,7 +143,7 @@ public class NpcCompanyProductionTests
         Assert.That(company.IndustryDesigns.ContainsKey(Plastic), Is.True, "the plastic recipe is registered and unlocked");
         Assert.That(company.IndustryDesigns[Plastic], Is.InstanceOf<ProcessedMaterial>());
         // Hydrocarbons is an input of plastic: the buy row and hold must be in place, with no use sink.
-        var policy = plastic.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!plastic.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         Assert.That(policy.Rows.ContainsKey(Hydrocarbons), Is.True, "seeded a Buy row for the hydrocarbon input");
         Assert.That(policy.Rows[Hydrocarbons].Bid, Is.EqualTo(StockRules.OpeningBid(_game, plastic, company, Hydrocarbons)), "the player's opening bid (best ask), not an NPC-only factor");
         Assert.That(policy.Rows[Hydrocarbons].UsePerDay, Is.EqualTo(0), "input buys are a hold, not a consumption sink");

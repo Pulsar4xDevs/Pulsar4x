@@ -26,7 +26,7 @@ public class CrewBerthTests
     Entity _faction = null!;
     int _designs;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionDataStore Data => Info.Data;
 
     [SetUp]
@@ -163,10 +163,13 @@ public class CrewBerthTests
 
         var stock = new Dictionary<string, (int crew, int bunks, int slots)>();
         foreach (var faction in game.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()))
-        foreach (var design in faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values)
+        {
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            foreach (var design in factionFactionInfoDB.ShipDesigns.Values)
         {
             stock[design.Name] = (design.CrewReq, design.CrewBerths, design.OfficerSlots);
-            TestContext.Out.WriteLine($"{design.Name} ({faction.GetDataBlob<NameDB>().DefaultName}): crew {design.CrewReq}, bunks {design.CrewBerths}, slots {design.OfficerSlots}, mass {design.MassPerUnit}");
+            if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{design.Name} ({nameDB.DefaultName}): crew {design.CrewReq}, bunks {design.CrewBerths}, slots {design.OfficerSlots}, mass {design.MassPerUnit}");
             Assert.That(design.CrewBerths, Is.EqualTo(ShipCrew.Berths(design.Components)), design.Name);
             Assert.That(design.CrewBerths, Is.GreaterThanOrEqualTo(design.CrewReq), design.Name);
             Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty, design.Name);
@@ -175,13 +178,15 @@ public class CrewBerthTests
             else
                 Assert.That((design.CrewReq, design.CrewBerths, design.OfficerSlots), Is.EqualTo((0, 0, 0)), design.Name + ": automated");
         }
+        }
 
         // Every starting ship bunks its crew; a bridged ship also has an officer slot for its captain.
         var ships = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).ToList();
         Assert.That(ships, Is.Not.Empty);
         foreach (var ship in ships)
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             int captain = ShipCrew.HasCaptain(ship) ? 1 : 0;
             Assert.That(design.CrewBerths, Is.GreaterThanOrEqualTo(design.CrewReq), design.Name + ": a bunk for every crew member");
             Assert.That(design.OfficerSlots, Is.GreaterThanOrEqualTo(captain), design.Name + ": a slot for the captain");

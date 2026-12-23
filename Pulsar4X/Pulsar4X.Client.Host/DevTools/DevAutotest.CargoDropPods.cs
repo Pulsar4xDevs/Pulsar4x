@@ -40,25 +40,26 @@ namespace Pulsar4X.Client
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Data.IncrementTechLevel("tech-composite-materials");
             var sol = game.Systems.Single(s => s.ID == activation.SystemId);
-            Entity BodyNamed(string name) => sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b.GetDataBlob<NameDB>().DefaultName == name);
+            Entity BodyNamed(string name) => sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
             var earth = BodyNamed("Earth");
             var mars = BodyNamed("Mars");
-            var earthColony = info.Colonies.First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earth);
+            var earthColony = info.Colonies.First(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earth);
 
             var freighter = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Freighter")
                 ?? info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()));
             freighter.GetOrCreateLayout(game.StartingGameData);
             Entity Freighter(Entity body, string name)
-                => ShipFactory.CreateShip(freighter, faction, new Orbital.Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 250_000, 0, 0), body, name);
+                => ShipFactory.CreateShip(freighter, faction, new Orbital.Vector3((body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM + 250_000, 0, 0), body, name);
             var earthShip = Freighter(earth, "Freighter Gaia");
             var marsShip = Freighter(mars, "Freighter Ares");
             var marsColony = ColonyFactory.CreateColony(faction, info.Species[0], mars, 1000);
-            marsColony.GetDataBlob<NameDB>().SetName(faction.Id, "Mars Landing");
+            if (!marsColony.TryGetDataBlob<NameDB>(out var marsColonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            marsColonyNameDB.SetName(faction.Id, "Mars Landing");
 
-            var earthStore = earthColony.GetDataBlob<CargoStorageDB>();
+            if (!earthColony.TryGetDataBlob<CargoStorageDB>(out var earthStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             var goods = earthStore.TypeStores.Values.SelectMany(t => t.GetCargoables().Values
                     .Where(c => PackedCargo.CanPack(c) && t.CurrentStoreInUnits.TryGetValue(c.ID, out var n) && n >= 1000))
                 .OrderBy(c => c.UniqueID == "iron" ? 0 : 1).ThenBy(c => c.Name).Take(2).ToList();
@@ -76,7 +77,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
             StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             yield return SettleFrames;
@@ -130,7 +131,7 @@ namespace Pulsar4X.Client
             yield return 30;
             Shot("cdp-b-load-accepted");
             yield return 2;
-            var gaiaHold = earthShip.GetDataBlob<CargoStorageDB>();
+            if (!earthShip.TryGetDataBlob<CargoStorageDB>(out var gaiaHold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             var limit = game.TimePulse.GameGlobalDateTime + TimeSpan.FromHours(2);
             while (goods.Any(g => PackedCargo.In(gaiaHold, g) is not { } p || gaiaHold.GetUnitsStored(p, false) * p.UnitsPerPack < 1000)
                    && game.TimePulse.GameGlobalDateTime < limit)
@@ -195,14 +196,14 @@ namespace Pulsar4X.Client
                 Log("No drop pods on the map");
                 LogTransferState(marsShip, marsColony);
             }
-            var marsStore = marsColony.GetDataBlob<CargoStorageDB>();
+            if (!marsColony.TryGetDataBlob<CargoStorageDB>(out var marsStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             limit = game.TimePulse.GameGlobalDateTime + TimeSpan.FromHours(4);
             while (marsStore.GetUnitsStored(iron, false) < 1000 && game.TimePulse.GameGlobalDateTime < limit)
                 StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             var landings = marsColony.TryGetDataBlob<DropPodLandingsDB>(out var l) ? l.Landings : new List<DropPodLandingsDB.Landing>();
             Log(FormattableString.Invariant($"Mars Landing: iron {marsStore.GetUnitsStored(iron, false)}, stored mass {marsStore.TotalStoredMass:0} kg; landings: ")
                 + string.Join("; ", landings.Select(x => $"{x.Units} {x.Name} in {x.Pods} pods (air {x.Atmosphere}, cargo {x.Cargo})"))
-                + FormattableString.Invariant($"; Freighter Ares hold mass {marsShip.GetDataBlob<CargoStorageDB>().TotalStoredMass:0} kg"));
+                + FormattableString.Invariant($"; Freighter Ares hold mass {(marsShip.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TotalStoredMass:0} kg"));
             yield return SettleFrames;
 
             // Mars Landing's stores, with the unpacked iron, as Create Transfer lists them (the colony card's stores start folded).

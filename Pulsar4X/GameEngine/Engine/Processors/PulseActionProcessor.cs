@@ -12,7 +12,7 @@ namespace Pulsar4X.Engine
         [ThreadStatic]
         private static EntityManager _currentManager;
         [ThreadStatic]
-        private static Game _game;
+        private static Game _game = null!;
         [ThreadStatic]
         private static SystemEntityJumpPair _jumpPair;
 

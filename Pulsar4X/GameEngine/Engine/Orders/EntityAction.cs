@@ -36,9 +36,30 @@ namespace GameEngine.Engine.Orders
         [JsonProperty]
         public string ParentGoalId { get; set; } = "";
 
-        /// <summary>Observable outcome the agent layer reads; maintained by the ActionQueueProcessor.</summary>
+        /// <summary>
+        /// Where the action is in its life. The action moves it itself with <see cref="MarkRunning"/>,
+        /// <see cref="Succeed"/> and <see cref="Fail"/>; the agent layer and the client read it.
+        /// </summary>
         [JsonProperty]
         public ActionStatus Status { get; set; } = ActionStatus.Queued;
+
+        /// <summary>
+        /// Set by <see cref="Succeed"/> until the ActionQueueProcessor has seen the success: woken the agent and held
+        /// the lanes for that pass. An action may succeed outside the processor (a jump transfer that lands between passes).
+        /// </summary>
+        [JsonProperty]
+        internal bool SuccessUnreported { get; set; }
+
+        /// <summary>Started and not yet ended.</summary>
+        public bool IsRunning => Status == ActionStatus.Running;
+
+        /// <summary>Ended, whether it succeeded or failed.</summary>
+        public bool IsFinished => Status is ActionStatus.Succeeded or ActionStatus.Failed;
+
+        /// <summary>A save from before <see cref="Status"/> drove the action kept its end in this field.</summary>
+        [JsonProperty("_isFinished")]
+        private bool LegacyIsFinished { set { if (value) _legacyFinished = true; } }
+        private bool _legacyFinished;
 
         public bool UseActionLanes = true;
         public abstract ActionLaneTypes ActionLanes { get; }
@@ -130,8 +151,9 @@ namespace GameEngine.Engine.Orders
             else if (Status != ActionStatus.Failed && Status != ActionStatus.Succeeded)
                 Fail("The commanding entity is missing.");
 
-            if (Status == ActionStatus.Running)
-                IsRunning = true;
+            if (_legacyFinished && !IsFinished)
+                Succeed();
+            _legacyFinished = false;
         }
 
         protected virtual void BindCommanding(Entity entity)
@@ -143,8 +165,41 @@ namespace GameEngine.Engine.Orders
         {
             Status = ActionStatus.Failed;
             FailureMessage = message;
-            IsRunning = false;
+            SuccessUnreported = false;
             ShipLogBook.NoteFailed(this);
+        }
+
+        /// <summary>Queued → Running. An action that has already ended stays ended.</summary>
+        protected void MarkRunning()
+        {
+            if (Status == ActionStatus.Queued)
+                Status = ActionStatus.Running;
+        }
+
+        /// <summary>Ends the action as done. A failure is not turned into a success.</summary>
+        protected internal void Succeed()
+        {
+            if (IsFinished)
+                return;
+            Status = ActionStatus.Succeeded;
+            SuccessUnreported = true;
+        }
+
+        /// <summary>
+        /// Looks at the world and ends the action when it is done (<see cref="Succeed"/>) or cannot be done (<see cref="Fail"/>).
+        /// Called through <see cref="PollFinished"/> before and after each <see cref="Execute"/> pass, and by a parent order
+        /// that waits on this one. Orders that end inside <see cref="Execute"/> need not override it.
+        /// </summary>
+        protected virtual void CheckProgress()
+        {
+        }
+
+        /// <summary>Checks progress if the action has not ended, then says whether it has.</summary>
+        internal bool PollFinished()
+        {
+            if (!IsFinished)
+                CheckProgress();
+            return IsFinished;
         }
 
         /// <summary>
@@ -168,17 +223,7 @@ namespace GameEngine.Engine.Orders
 
         public bool PauseOnAction = false;
 
-        [JsonIgnore]
-        [Obsolete]
-        public bool IsRunning { get; protected set; } = false;
-        [Obsolete]
-        internal abstract bool IsFinished();
-        [JsonProperty][Obsolete]
-        protected bool _isFinished = false;
-        [Obsolete]
-        public bool GetIsFinished { get { return _isFinished; }}
-        
-        
+
         public abstract EntityAction Clone();
     }
 

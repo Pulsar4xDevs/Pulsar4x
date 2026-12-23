@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -51,7 +52,9 @@ public class OrdnanceVisibilityTests
         _enemyShip = ShipFactory.CreateShip(shooterDesign, _player, _kit.Planet, 0, "Enemy Shooter");
         _enemyShip.FactionOwnerID = _enemy.Id;
         // A bare faction has no fuel unlocked, and stowing or launching a missile re-reads the fuel mass by the owner's cargo list.
-        _enemy.GetDataBlob<FactionInfoDB>().Data.Unlock(_enemyShip.GetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>().FuelType);
+        if (!_enemy.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!_enemyShip.TryGetDataBlob<Pulsar4X.Movement.NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.NewtonThrustAbilityDB));
+        factionInfoDB.Data.Unlock(newtonThrustAbilityDB.FuelType);
         _playerShip = ShipFactory.CreateShip(_kit.ShipDesign, _player, _kit.Planet, 0.0005, "Player Target");
         _projector = new GameProjector(_kit.Game);
     }
@@ -67,7 +70,8 @@ public class OrdnanceVisibilityTests
         var design = _kit.Missile("vis-" + Guid.NewGuid().ToString("N"), 2, (_kit.Srb(), 1), (_kit.Explosive(), 1));
         CargoTransferProcessor.AddStartingCount(_enemyShip, design, 2);
         Assume.That(design.IsValid, Is.True, string.Join("; ", design.ValidationErrors));
-        Assume.That(_enemyShip.GetDataBlob<CargoStorageDB>().GetUnitsStored(design, false), Is.EqualTo(2), "stowed");
+        if (!_enemyShip.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assume.That(cargoStorageDB.GetUnitsStored(design, false), Is.EqualTo(2), "stowed");
         var missile = MissileProcessor.LaunchMissile(_enemyShip, _playerShip, new MissileLauncherAtb(0, 0, 0, 0, 1000, 10), design, 1);
         Assert.That(missile, Is.Not.Null, "the enemy launched");
         Assert.That(missile!.FactionOwnerID, Is.EqualTo(_enemy.Id));
@@ -99,7 +103,7 @@ public class OrdnanceVisibilityTests
         var before = Manager.GetAllEntitiesWithDataBlob<KineticSalvoDB>().Select(e => e.Id).ToHashSet();
         Assert.That(atb.TryFire(_enemyShip, _playerShip, instance.GetAbilityState<KineticWeaponState>(), Manager.StarSysDateTime), Is.GreaterThan(0));
         var salvo = Manager.GetAllEntitiesWithDataBlob<KineticSalvoDB>().Single(e => !before.Contains(e.Id));
-        var db = salvo.GetDataBlob<KineticSalvoDB>();
+        if (!salvo.TryGetDataBlob<KineticSalvoDB>(out var db)) throw new KeyNotFoundException(nameof(KineticSalvoDB));
 
         Assert.That(Manager.IsEntityVisibleToFaction(salvo, _player.Id), Is.True, "the target's side sees the rounds coming");
         Assert.That(Manager.IsEntityVisibleToFaction(salvo, _bystander.Id), Is.False);

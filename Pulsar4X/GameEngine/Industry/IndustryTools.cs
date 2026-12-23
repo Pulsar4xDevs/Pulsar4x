@@ -53,7 +53,7 @@ namespace Pulsar4X.Industry
 
         public static void AddJob(Entity industryEntity, string plineID, IndustryJob job)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             AddJob(industryDB, plineID, job);
         }
 
@@ -70,7 +70,7 @@ namespace Pulsar4X.Industry
 
         public static void ChangeJobPriority(Entity industryEntity, string prodLine, string jobID, int delta)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -99,7 +99,7 @@ namespace Pulsar4X.Industry
 
         public static void EditExsistingJob(Entity industryEntity, string prodLine, string jobID, bool RepeatJob = false, ushort NumberOrderd = 1, bool autoInstall = false)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -142,7 +142,7 @@ namespace Pulsar4X.Industry
 
         public static void CancelExsistingJob(Entity industryEntity, string prodLine, string jobID)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -450,10 +450,12 @@ namespace Pulsar4X.Industry
         {
             foreach (var kvp in toUse.ToArray())
             {
-                ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
+                if (!fromCargo.OwningEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                ICargoable? cargoItem = factionInfoDB.Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
                 if (cargoItem is null)
                 {
-                    if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
+                    if (!fromCargo.OwningEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    if (getFactionOwnerFactionInfoDB.InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
                     {
                         if (design != null)
                             cargoItem = (ICargoable)design;
@@ -465,11 +467,11 @@ namespace Pulsar4X.Industry
                 }
                 // A component design counts both stacked under its design ID and as individual instances
                 // (factory output is one entry per part); everything else is a plain stack.
-                long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem, false), kvp.Value);
+                long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem!, false), kvp.Value);
 
                 if (amountUsedThisTick > 0)
                 {
-                    long used = fromCargo.RemoveUnitsByDesign(cargoItem, amountUsedThisTick);
+                    long used = fromCargo.RemoveUnitsByDesign(cargoItem!, amountUsedThisTick);
                     toUse[kvp.Key] -= used;
                 }
             }
@@ -701,7 +703,7 @@ namespace Pulsar4X.Industry
         internal static List<InputShortfall> InputShortfalls(Entity colony, IReadOnlyDictionary<string, long> required, CargoStorageDB? stockpile, IndustryJob? parent = null)
         {
             var found = new List<InputShortfall>();
-            var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+            if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             // What the colony's other queued jobs still need of these inputs. It claims the stock first, then what the
             // queued jobs will make, so one feeder's output is not counted as supply for every job that needs it.
             var otherDemand = new Dictionary<string, long>();

@@ -38,9 +38,11 @@ public class DesignWarpWarningTests
         var game = created!.Value.game;
         var player = created.Value.faction;
         _tanker = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.FactionOwnerID == player.Id && s.GetDataBlob<NameDB>().GetName(player.Id) == "Tanker I");
-        _tankerParts = _tanker.GetDataBlob<ShipInfoDB>().Design.Components.ToList();
-        _info = player.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>();
+            .Single(s => s.FactionOwnerID == player.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "Tanker I");
+        if (!_tanker.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        _tankerParts = shipInfoDB.Design.Components.ToList();
+        if (!player.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        _info = factionInfoDB;
 
         Assert.That(Count<WarpDriveAtb>(_tankerParts), Is.EqualTo(1));
         Assert.That(Count<EnergyGenerationAtb>(_tankerParts), Is.EqualTo(2));
@@ -69,8 +71,8 @@ public class DesignWarpWarningTests
     public void DesignTotals_MatchTheBuiltTanker()
     {
         // The sums DesignWarpWarnings makes, written out, equal what installation gave the built ship.
-        var warp = _tanker.GetDataBlob<WarpAbilityDB>();
-        var power = _tanker.GetDataBlob<EnergyGenAbilityDB>();
+        if (!_tanker.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        if (!_tanker.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double liveStore = power.EnergyStoreMax[warp.EnergyType];
         double liveOutput = power.MaxOutputFromReactor;
 

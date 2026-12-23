@@ -40,14 +40,14 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
 
             var colonies = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().ToList();
             var home = colonies.FirstOrDefault(c => c.FactionOwnerID == faction.Id && c.HasDataBlob<LogiBaseDB>()
-                && NameOf(c.GetDataBlob<ColonyInfoDB>().PlanetEntity) == "Earth") ?? throw new InvalidOperationException("no player Earth office");
+                && c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) && NameOf(colonyInfo.PlanetEntity) == "Earth") ?? throw new InvalidOperationException("no player Earth office");
             BlendedMarketSeed(game, info, home, colonies);
             // Re-sends the whole system to the client, as a reveal does, so the seeded piles and listings show.
             game.Messages.Publish(Message.Create(MessageTypes.StarSystemRevealed, home.Id, system.ManagerID, faction.Id));
@@ -145,8 +145,8 @@ namespace Pulsar4X.Client
             int i = 0;
             foreach (var office in colonies.Where(c => c != home && c.HasDataBlob<LogiBaseDB>() && c.HasDataBlob<CargoStorageDB>()).OrderBy(c => c.Id))
             {
-                var store = office.GetDataBlob<CargoStorageDB>();
-                var book = office.GetDataBlob<LogiBaseDB>();
+                if (!office.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                if (!office.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
                 void Offer(ICargoable good, Dictionary<string, double> mix, long units, decimal ask)
                 {
                     Blends.Add(store, good, units, null);
@@ -165,8 +165,8 @@ namespace Pulsar4X.Client
 
             // The player's own piles: scrap from salvage, a mixed pantry and some local luxuries, each listed so the goods
             // list opens into grades.
-            var own = home.GetDataBlob<CargoStorageDB>();
-            var ownBook = home.GetDataBlob<LogiBaseDB>();
+            if (!home.TryGetDataBlob<CargoStorageDB>(out var own)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!home.TryGetDataBlob<LogiBaseDB>(out var ownBook)) throw new KeyNotFoundException(nameof(LogiBaseDB));
             Blends.Add(own, scrap, 1_420_000 - own.GetUnitsStored(scrap, false), null);
             Blends.Set(own, scrap, Mix(("stainless-steel", 0.46), ("titanium", 0.19), ("electronics", 0.14), ("aluminium", 0.09), ("copper", 0.07), ("carbon-fibre", 0.05)));
             Blends.Add(own, food, 860_000 - own.GetUnitsStored(food, false), null);

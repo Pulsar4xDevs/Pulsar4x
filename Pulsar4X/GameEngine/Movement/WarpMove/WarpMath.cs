@@ -21,11 +21,11 @@ public static class WarpMath
     public static void CalcMaxWarpAndEnergyUsage(Entity ship)
     {
         Dictionary<string, double> totalFuelUsage = new Dictionary<string, double>();
-        var instancesDB = ship.GetDataBlob<ComponentInstancesDB>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         int totalEnginePower = instancesDB.GetTotalEnginePower(out totalFuelUsage);
 
         //Note: TN aurora uses the TCS for max speed calcs.
-        WarpAbilityDB warpDB = ship.GetDataBlob<WarpAbilityDB>();
+        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warpDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
         warpDB.TotalWarpPower = totalEnginePower;
         //propulsionDB.FuelUsePerKM = totalFuelUsage;
         // MaxSpeed is derived from TotalWarpPower and the dry mass; nothing to store.
@@ -52,7 +52,8 @@ public static class WarpMath
     public static (Vector3 position, DateTime etiDateTime) GetInterceptPosition(Entity mover, Entity target, DateTime atDateTime, Vector3 offsetPosition = new Vector3())
     {
         var moverPos = (Vector3)MoveMath.GetAbsoluteFuturePosition(mover, atDateTime);
-        double spd_m = mover.GetDataBlob<WarpAbilityDB>().MaxSpeed;
+        if (!mover.TryGetDataBlob<WarpAbilityDB>(out var warpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        double spd_m = warpAbilityDB.MaxSpeed;
         return GetInterceptPosition(moverPos, spd_m, target, atDateTime, offsetPosition);
     }
 
@@ -66,7 +67,8 @@ public static class WarpMath
         var tgtPos = (Vector3)MoveMath.GetAbsoluteFuturePosition(target, atDateTime);
         var exitPos = tgtPos + offsetPosition;
 
-        var tgtMoveType = target.GetDataBlob<PositionDB>().MoveType;
+        if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var tgtMoveType = positionDB.MoveType;
         switch (tgtMoveType)
         {
             case PositionDB.MoveTypes.None:
@@ -76,7 +78,8 @@ public static class WarpMath
             }
             case PositionDB.MoveTypes.Orbit:
             {
-                return GetInterceptPosition_m(moverAbsolutePos, speed, target.GetDataBlob<OrbitDB>(), atDateTime, offsetPosition);
+                if (!target.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                return GetInterceptPosition_m(moverAbsolutePos, speed, orbitDB, atDateTime, offsetPosition);
             }
             //For the following cases, we need to know if the target is an object which is owned by the same empire and we know what it's doing,
             //or if that info is unknown and how do we try predict?
@@ -101,7 +104,8 @@ public static class WarpMath
     public static (Vector3 position, DateTime etiDateTime) GetInterceptPosition(Entity mover, OrbitDB targetOrbit, DateTime atDateTime, Vector3 offsetPosition = new Vector3())
     {
         var moverPos = (Vector3)MoveMath.GetAbsoluteFuturePosition(mover, atDateTime);
-        double spd_m = mover.GetDataBlob<WarpAbilityDB>().MaxSpeed;
+        if (!mover.TryGetDataBlob<WarpAbilityDB>(out var moverWarpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        double spd_m = moverWarpAbilityDB.MaxSpeed;
         return WarpMath.GetInterceptPosition_m(moverPos, spd_m, targetOrbit, atDateTime, offsetPosition);
     }
     /// <summary>
@@ -239,7 +243,7 @@ public static class WarpMath
         double sustain = 0;
         double creation = 0;
         double output = 0;
-        string energyType = null;
+        string? energyType = null;
         bool hasDrive = false;
         foreach (var (design, count) in components)
         {
@@ -338,13 +342,14 @@ public static class WarpMath
     public static (double speed, double demandKW, string limitLine, Vector3 exit, DateTime exitTime, string refusal) PriceCruise(
         Entity ship, Entity target, DateTime at, Vector3 offset)
     {
-        var warp = ship.GetDataBlob<WarpAbilityDB>();
+        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
         double drive = warp.MaxSpeed;
         double sustain = warp.BubbleSustainCost;
         // Crew plan phase 4: life support comes off the top; the bubble gets what is left.
         double lifeSupportKW = Pulsar4X.Ships.ShipCrew.LifeSupport(ship);
         double outputKW = ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power) ? Math.Max(0, power.TotalOutputMax - lifeSupportKW) : 0;
-        var shipPos = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var shipPos = shipPositionDB.AbsolutePosition;
 
         if (!(drive > 0) || !double.IsFinite(drive))
             return (drive, sustain, "", shipPos, at, WarpRefusal(drive, sustain, outputKW, lifeSupportKW));
@@ -368,9 +373,10 @@ public static class WarpMath
     static (double speed, double demandKW, string limitLine) PriceHeading(
         Entity ship, Vector3 shipPos, Vector3 exitPos, double driveSpeed, double sustain, double outputKW)
     {
-        var warp = ship.GetDataBlob<WarpAbilityDB>();
+        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
         double mass = ship.TryGetDataBlob<MassVolumeDB>(out var massDb) ? massDb.MassTotal : 0;
-        var root = ship.GetDataBlob<PositionDB>().Root;
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var root = positionDB.Root;
         if (root == null
             || root == Entity.InvalidEntity
             || !root.IsValid

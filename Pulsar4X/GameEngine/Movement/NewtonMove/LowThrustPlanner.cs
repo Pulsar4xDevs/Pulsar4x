@@ -91,7 +91,7 @@ namespace Pulsar4X.Movement
                 return false;
             }
             state = new ShipState(orbit.Parent, r, Math.Atan2(pos.Y, pos.X), hz >= 0 ? 1 : -1,
-                ship.GetDataBlob<MassVolumeDB>().MassTotal, at);
+                (ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassTotal, at);
             return true;
         }
 
@@ -114,7 +114,7 @@ namespace Pulsar4X.Movement
             var child = ChildToward(P, target);
             if (child == null)
             {
-                if (!P.HasDataBlob<OrbitDB>() || P.GetDataBlob<OrbitDB>().Parent == null)
+                if (!P.HasDataBlob<OrbitDB>() || (P.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).Parent == null)
                     return new Leg(LegKind.Fail, $"cannot find a path to {Name(target, ship)}");
                 double sphere = P.GetSOI_m();
                 if (!double.IsFinite(sphere))
@@ -244,7 +244,8 @@ namespace Pulsar4X.Movement
         public static ShipState HandoverUp(Entity ship, Entity target, ShipState s)
         {
             var from = s.Parent;
-            var grand = from.GetDataBlob<OrbitDB>().Parent!;
+            if (!from.TryGetDataBlob<OrbitDB>(out var fromOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var grand = fromOrbitDB.Parent!;
             var p = Relative(from, grand, s.At);
             var p2 = Relative(from, grand, s.At + TimeSpan.FromSeconds(60));
             int sense = p.X * p2.Y - p.Y * p2.X >= 0 ? 1 : -1;

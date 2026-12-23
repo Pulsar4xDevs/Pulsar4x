@@ -79,7 +79,8 @@ namespace Pulsar4X.Tests
 
             // The validated-then-replace semantics kept the existing order intact.
             Assert.That(_game.GlobalManager.TryGetGlobalEntityById(fleetId, out var fleet), Is.True);
-            Assert.That(fleet.GetDataBlob<FleetDB>().StandingOrders, Has.Count.EqualTo(1));
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            Assert.That(fleetDB.StandingOrders, Has.Count.EqualTo(1));
         }
 
         [Test]

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -42,7 +43,7 @@ public class EarlyTechCampaignTests
 
     static Entity Rock(StarSystem system) => system.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single().OwningEntity!;
 
-    static Entity Luna(Game game) => game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Luna Concord");
+    static Entity Luna(Game game) => game.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna Concord");
 
     static Entity Prospector(Game game, Entity luna)
         => game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
@@ -53,11 +54,14 @@ public class EarlyTechCampaignTests
     {
         var warp = Start(WarpTech);
         var early = Start(EarlyTech);
-        var warpDoom = Rock(warp.System).GetDataBlob<DoomsdayAsteroidDB>();
-        var earlyDoom = Rock(early.System).GetDataBlob<DoomsdayAsteroidDB>();
+        if (!Rock(warp.System).TryGetDataBlob<DoomsdayAsteroidDB>(out var warpDoom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        if (!Rock(early.System).TryGetDataBlob<DoomsdayAsteroidDB>(out var earlyDoom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
 
-        Assert.That(Rock(early.System).GetDataBlob<MassVolumeDB>().RadiusInM, Is.EqualTo(2750).Within(1), "5.5 km across");
-        Assert.That(Rock(early.System).GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(Rock(warp.System).GetDataBlob<MassVolumeDB>().MassDry));
+        if (!Rock(early.System).TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB.RadiusInM, Is.EqualTo(2750).Within(1), "5.5 km across");
+        if (!Rock(early.System).TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!Rock(warp.System).TryGetDataBlob<MassVolumeDB>(out var massVolumeDB3)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB2.MassDry, Is.EqualTo(massVolumeDB3.MassDry));
         Assert.That(earlyDoom.PredictedImpactDate, Is.EqualTo(warpDoom.PredictedImpactDate));
         Assert.That(earlyDoom.TargetBodyId, Is.EqualTo(early.Body.Id), "it hits the player's home");
         Assert.That(early.Game.TimePulse.GameGlobalDateTime, Is.EqualTo(warp.Game.TimePulse.GameGlobalDateTime));
@@ -68,16 +72,19 @@ public class EarlyTechCampaignTests
     {
         var game = Start(EarlyTech).Game;
         var luna = Luna(game);
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         Assert.That(db.Profile.Has(FactionGoalType.Prospect), Is.True);
-        var colony = luna.GetDataBlob<FactionInfoDB>().Colonies.Single(c => c.IsValid);
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var colony = factionInfoDB.Colonies.Single(c => c.IsValid);
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(db.Profile.FoodWaterDays));
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(db.Profile.FoodWaterDays));
 
         var prospector = Prospector(game, luna);
-        Assert.That(prospector.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Concord Prospector"));
+        if (!prospector.TryGetDataBlob<NameDB>(out var prospectorNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(prospectorNameDB.DefaultName, Is.EqualTo("Concord Prospector"));
         Assert.That(prospector.HasDataBlob<WarpAbilityDB>(), Is.False, "no warp drive in Early Tech");
-        var design = prospector.GetDataBlob<ShipInfoDB>().Design;
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         Assert.That(design.Components.Any(c => c.design.UniqueID == "default-design-passive-sensor-s50"), Is.True);
         var spec = MoveCostShip.FromEntity(prospector);
         double deltaV = spec.ExhaustVelocity * Math.Log(spec.MassTotal_kg / (spec.MassTotal_kg - spec.FuelMass_kg));
@@ -91,9 +98,9 @@ public class EarlyTechCampaignTests
         var game = created.Game;
         var sol = created.System;
         var luna = Luna(game);
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         var rock = Rock(sol);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var now = game.TimePulse.GameGlobalDateTime;
         string Log() => string.Join("\n", db.Log.Select(d => d.ToString()));
         FactionAiDecision? LastMove(Entity ship) => db.Log.LastOrDefault(d => d.TargetId == ship.Id && d.Action == nameof(MoveToBodyCommand));
@@ -113,12 +120,15 @@ public class EarlyTechCampaignTests
 
         // A Prospector round Earth waits while a transfer would reach the rock decades before its confirming pass.
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
-        var info = luna.GetDataBlob<FactionInfoDB>();
-        double r = earth.GetDataBlob<MassVolumeDB>().RadiusInM * 4;
-        var second = ShipFactory.CreateShip(prospector.GetDataBlob<ShipInfoDB>().Design, luna, new Vector3(r, 0, 0), earth, "Second Prospector");
-        CargoTransferProcessor.AddRemoveCargoMass(second, info.Data.CargoGoods.GetAny("methalox"), 1_000_000);
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = earthMassVolumeDB.RadiusInM * 4;
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var prospectorShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var second = ShipFactory.CreateShip(prospectorShipInfoDB.Design, luna, new Vector3(r, 0, 0), earth, "Second Prospector");
+        CargoTransferProcessor.AddRemoveCargoMass(second, info.Data.CargoGoods.GetAny("methalox")!, 1_000_000);
         var captain = CommanderFactory.Create(sol, luna.Id, CommanderFactory.CreateShipCaptain(game));
-        second.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+        if (!second.TryGetDataBlob<ShipInfoDB>(out var secondShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        secondShipInfoDB.CommanderID = captain.Id;
         Assert.That(ProspectPlanner.MoonsPlanet(second), Is.Null);
         Assert.That(ProspectPlanner.ArrivesOnTheConfirmingPass(second, rock, now), Is.False);
         FactionAi.RunPass(game, luna, now.AddDays(2));
@@ -127,7 +137,8 @@ public class EarlyTechCampaignTests
         // A rock about two years before its confirming pass: a transfer sent now flies past it on the pass, and the Prospector goes.
         rock.Destroy();
         var passing = DoomAsteroidBeltSightingTests.SolStartRock(sol, earth, 6.75);
-        passing.GetDataBlob<DoomsdayAsteroidDB>().DetectedBy[luna.Id] = now;
+        if (!passing.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        doomsdayAsteroidDB.DetectedBy[luna.Id] = now;
         Assert.That(ProspectPlanner.ArrivesOnTheConfirmingPass(second, passing, now.AddDays(3)), Is.True);
         FactionAi.RunPass(game, luna, now.AddDays(3));
         var meet = LastMove(second);
@@ -143,15 +154,19 @@ public class EarlyTechCampaignTests
         var game = created.Game;
         var sol = created.System;
         var luna = Luna(game);
-        var design = Prospector(game, luna).GetDataBlob<ShipInfoDB>().Design;
+        if (!Prospector(game, luna).TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         var now = game.TimePulse.GameGlobalDateTime;
         var sun = sol.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(s => s.Id).First();
 
         Entity Alongside(Entity rock)
         {
-            SensorProfileTools.UpdateReflectionProfile(rock.GetDataBlob<SensorProfileDB>(), SensorProfileTools.Illuminators(sol), now);
-            var rockPos = rock.GetDataBlob<PositionDB>().AbsolutePosition;
-            var sunPos = sun.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!rock.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            SensorProfileTools.UpdateReflectionProfile(sensorProfileDB, SensorProfileTools.Illuminators(sol), now);
+            if (!rock.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var rockPos = positionDB.AbsolutePosition;
+            if (!sun.TryGetDataBlob<PositionDB>(out var sunPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var sunPos = sunPositionDB.AbsolutePosition;
             return ShipFactory.CreateShip(design, luna, rockPos - sunPos + Vector3.Normalise(sunPos - rockPos) * 1e9, sun, "Shadow");
         }
 
@@ -159,13 +174,14 @@ public class EarlyTechCampaignTests
         var early = DoomAsteroidBeltSightingTests.SolStartRock(sol, created.Body, 7);
         var earlyShip = Alongside(early);
         Assert.That(DoomAsteroidComms.SightedBy(earlyShip, early, now), Is.True);
-        Assert.That(DoomAsteroidComms.CheckBeltSighting(early, early.GetDataBlob<DoomsdayAsteroidDB>(), now), Is.Null);
+        if (!early.TryGetDataBlob<DoomsdayAsteroidDB>(out var earlyDoomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(DoomAsteroidComms.CheckBeltSighting(early, earlyDoomsdayAsteroidDB, now), Is.Null);
         early.Destroy();
         earlyShip.Destroy();
 
         // On the pass (4.5 years out) it goes public, named for Luna Concord.
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(sol, created.Body, 4.5);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Alongside(rock);
         Assert.That(DoomAsteroidComms.CheckBeltSighting(rock, doom, now), Is.SameAs(luna));
         Assert.That(doom.LateDiscoveryBy, Is.EqualTo(luna.Id));
@@ -184,14 +200,14 @@ public class EarlyTechCampaignTests
         var sol = created.System;
         created.System.IncrementExternalObserver(priority: true);
         var luna = Luna(game);
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         var prospector = Prospector(game, luna);
         Rock(sol).Destroy();
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(sol, created.Body, 7);
         // Only Luna Concord flies here: without the other colonies the years run in about half the time.
         foreach (var colony in sol.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().Where(c => c.FactionOwnerID != luna.Id).ToList())
             sol.TagEntityForRemoval(colony);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        var doom = rock.Blob<DoomsdayAsteroidDB>();
         doom.DetectedBy[luna.Id] = game.TimePulse.GameGlobalDateTime;
         var opens = DoomAsteroidComms.PublicSightingFrom(doom);
         var fallback = doom.PredictedImpactDate.AddDays(-365.25 * DoomAsteroidComms.LateDiscoveryYears);

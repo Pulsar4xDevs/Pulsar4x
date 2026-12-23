@@ -82,7 +82,7 @@ public class MarketExchangeAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (_entityCommanding == null)
         {
@@ -156,7 +156,7 @@ public class MarketExchangeAction : EntityAction
 
         // A colony's people are not stock in its warehouse, so no bound reads the hold.
         // PassengerAdapter caps them once it knows which side is the colony.
-        long marketStock = colonists ? long.MaxValue : MarketBook.Sellable(market, listing, marketGood);
+        long marketStock = colonists ? long.MaxValue : MarketBook.Sellable(market, listing!, marketGood);
         long shipFree = colonists ? long.MaxValue : FreeUnits(_entityCommanding, shipGood);
         long shipStock = colonists ? long.MaxValue : MarketBook.Stock(_entityCommanding, shipGood);
         long marketFree = colonists ? long.MaxValue : FreeUnits(market, marketGood);
@@ -281,7 +281,7 @@ public class MarketExchangeAction : EntityAction
                 if (why == "The ship has no passenger capacity.")
                 {
                     _details = why;
-                    _isFinished = true;
+                    Succeed();
                     return;
                 }
                 Fail(why);
@@ -318,7 +318,7 @@ public class MarketExchangeAction : EntityAction
             }
 
             _details = $"{Side} {moved_People} {CargoId}";
-            _isFinished = true;
+            Succeed();
             return;
         }
 
@@ -377,10 +377,9 @@ public class MarketExchangeAction : EntityAction
         }
 
         _details = $"{Side} {moved} {CargoId}";
-        _isFinished = true;
+        Succeed();
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -406,11 +405,11 @@ public class MarketExchangeAction : EntityAction
         };
     }
 
-    void Fail(string message)
+    new void Fail(string message)
     {
         base.Fail(message);
         _details = message;
-        _isFinished = true;
+        Succeed();
     }
 
     /// <summary>

@@ -50,8 +50,8 @@ public class ExpanseCombatScenarioTests
     static Dictionary<string, Entity> SidesByAbbreviation(Game game)
         => game.Factions.Values
             .Where(f => f.TryGetDataBlob<FactionInfoDB>(out _) && f.TryGetDataBlob<NameDB>(out _))
-            .Where(f => ExpanseFlashpointStart.Sides.Any(s => s.Name == f.GetDataBlob<NameDB>().DefaultName))
-            .ToDictionary(f => ExpanseFlashpointStart.Sides.Single(s => s.Name == f.GetDataBlob<NameDB>().DefaultName).Abbreviation);
+            .Where(f => ExpanseFlashpointStart.Sides.Any(s => s.Name == (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName))
+            .ToDictionary(f => ExpanseFlashpointStart.Sides.Single(s => s.Name == (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName).Abbreviation);
 
     List<Entity> Ships(int factionId)
         => _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == factionId).ToList();
@@ -60,7 +60,7 @@ public class ExpanseCombatScenarioTests
     {
         var names = ExpanseFlashpointStart.Sides.SelectMany(s => s.TaskForce.Select(t => t.Name)).ToHashSet();
         return _created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Where(s => names.Contains(s.GetDataBlob<NameDB>().DefaultName))
+            .Where(s => names.Contains((s.TryGetDataBlob<NameDB>(out var sNameDB) ? sNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName))
             .ToList();
     }
 
@@ -77,18 +77,19 @@ public class ExpanseCombatScenarioTests
         var sides = SidesByAbbreviation(game);
         Assert.That(sides.Keys, Is.EquivalentTo(new[] { "UNN", "MCRN", "OPA" }));
         Assert.That(game.LocalHumanFactionId, Is.EqualTo(sides[player].Id), "the scenario entry picks the player's side");
-        Assert.That(created.Body.GetDataBlob<NameDB>().DefaultName, Is.EqualTo(home));
+        if (!created.Body.TryGetDataBlob<NameDB>(out var bodyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(bodyNameDB.DefaultName, Is.EqualTo(home));
 
         foreach (var side in ExpanseFlashpointStart.Sides)
         {
             var faction = sides[side.Abbreviation];
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.KnownSystems, Does.Contain(created.System.ID));
-            Assert.That(info.Colonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName),
+            Assert.That(info.Colonies.Select(c => ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB) ? planetEntityNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName),
                 Does.Contain(side.HomeBody), $"{side.Abbreviation} has its home colony");
             foreach (var other in sides.Values.Where(o => o.Id != faction.Id))
                 Assert.That(info.Stances.TryGetValue(other.Id, out var stance) ? stance : (FactionStance?)null, Is.EqualTo(FactionStance.Hostile),
-                    $"{side.Abbreviation} is hostile to {other.GetDataBlob<NameDB>().DefaultName}");
+                    $"{side.Abbreviation} is hostile to {(other.TryGetDataBlob<NameDB>(out var otherNameDB) ? otherNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName}");
 
             // The new weapons are open to every side for the Ship and Missile Designers.
             foreach (var template in new[] { "railgun", "autocannon", "ciws-turret", "point-defence-mount", "laser-weapon", "missile-launcher", "missile-warhead-he", "missile-warhead-shaped", "missile-warhead-laser",
@@ -105,7 +106,7 @@ public class ExpanseCombatScenarioTests
         var problems = new List<string>();
         foreach (var faction in SidesByAbbreviation(Game).Values)
         {
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var id in ShipClasses)
             {
                 Assert.That(info.ShipDesigns.TryGetValue(id, out var design), Is.True, $"{id} missing");
@@ -125,7 +126,7 @@ public class ExpanseCombatScenarioTests
 
             foreach (var kind in new[] { ExpanseFlashpointStart.Dart, ExpanseFlashpointStart.Torpedo, ExpanseFlashpointStart.Mirv, ExpanseFlashpointStart.Bpl })
             {
-                var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == faction.GetDataBlob<NameDB>().DefaultName);
+                var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == (faction.TryGetDataBlob<NameDB>(out var factionNameDB) ? factionNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
                 var ordnance = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)];
                 Assert.That(ordnance.IsValid, Is.True, string.Join("; ", ordnance.ValidationErrors));
                 Assert.That(ordnance.DeltaV_ms, Is.GreaterThan(1000), $"{ordnance.Name} Δv");
@@ -140,8 +141,8 @@ public class ExpanseCombatScenarioTests
     {
         foreach (var faction in SidesByAbbreviation(Game).Values)
         {
-            var info = faction.GetDataBlob<FactionInfoDB>();
-            var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == faction.GetDataBlob<NameDB>().DefaultName);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == (faction.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
             ElectronicsSuite? Suite(string kind) => ElectronicsSuite.Of(info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, kind)].Components);
 
             Assert.That(Suite(ExpanseFlashpointStart.Dart), Is.Null, "the Dart is a true dumbfire");
@@ -178,12 +179,15 @@ public class ExpanseCombatScenarioTests
         var classesSeen = new HashSet<string>();
         foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>())
         {
-            string designId = ship.GetDataBlob<ShipInfoDB>().Design.UniqueID;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            string designId = shipInfoDB.Design.UniqueID;
             if (!ShipClasses.Contains(designId))
                 continue;
             classesSeen.Add(designId);
-            string name = $"{ship.GetDataBlob<NameDB>().DefaultName} ({designId})";
-            var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+            if (!ship.TryGetDataBlob<NameDB>(out var shipNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = $"{shipNameDB.DefaultName} ({designId})";
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var components = componentInstancesDB.AllComponents.Values.ToList();
             var interceptorLaunchers = components
                 .Where(c => c.TryGetAbilityState<WeaponState>(out var w) && w!.FireWeaponInstructions is MissileLauncherAtb
                             && w.AssignedOrdnance?.TargetClass == MissileTargetClass.Missile)
@@ -192,7 +196,8 @@ public class ExpanseCombatScenarioTests
             Assert.That(interceptorLaunchers, Has.Count.GreaterThanOrEqualTo(2), $"{name} interceptor launchers");
             var interceptor = interceptorLaunchers[0].AssignedOrdnance!;
             Assert.That(interceptor.Name, Is.EqualTo("Interceptor"));
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(interceptor, false), Is.InRange(10, 20), $"{name} Interceptors in the magazine");
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.GetUnitsStored(interceptor, false), Is.InRange(10, 20), $"{name} Interceptors in the magazine");
 
             // Point defence fires them; a fire control would fire them at its ship target.
             Assert.That(ship.TryGetDataBlob<PointDefenceDB>(out var pd) && pd.Doctrine != InterceptorDoctrine.Hold, Is.True, $"{name} point defence fires interceptors");
@@ -230,18 +235,22 @@ public class ExpanseCombatScenarioTests
         {
         foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>())
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipShipInfoDB.Design;
             if (!StockArmour.TryGetValue(design.UniqueID, out var armour) || !seen.Add(design.UniqueID))
                 continue;
-            var cargoLibrary = created.Game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>().Data.CargoGoods;
-            var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-            double fuel = ship.GetDataBlob<CargoStorageDB>().GetMassStored(cargoLibrary.GetAny(thrust.FuelType), false);
+            if (!created.Game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var cargoLibrary = factionInfoDB.Data.CargoGoods;
+            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            double fuel = shipCargoStorageDB.GetMassStored(cargoLibrary.GetAny(thrust.FuelType)!, false);
             double ve = thrust.ExhaustVelocity;
             double ArmourMass(float mm) => ShipDesign.ArmorMass(design.Components, (design.Armor.type, mm), cargoLibrary);
             double DeltaV(double mass) => ve * Math.Log(mass / (mass - fuel));
 
             // The ship as it starts (fully fuelled), and the same ship with its old armour.
-            double massNow = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double massNow = massVolumeDB.MassTotal;
             double massOld = massNow - (ArmourMass(design.Armor.thickness) - ArmourMass(armour.oldMm));
             double dvNow = DeltaV(massNow), dvOld = DeltaV(massOld);
             double loss = 1 - dvNow / dvOld;
@@ -274,21 +283,24 @@ public class ExpanseCombatScenarioTests
         Assert.That(ships, Has.Count.EqualTo(ExpanseFlashpointStart.Sides.Sum(s => s.TaskForce.Length)));
         foreach (var ship in ships)
         {
-            string name = ship.GetDataBlob<NameDB>().DefaultName;
-            var cargo = ship.GetDataBlob<CargoStorageDB>();
-            var info = Game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
-            TestContext.Out.WriteLine($"{name}: methalox {cargo.GetUnitsStored(info.Data.CargoGoods["methalox"], false)}, missiles {info.MissileDesigns.Values.Sum(d => cargo.GetUnitsStored(d, false))}, accel {ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons / ship.GetDataBlob<MassVolumeDB>().MassTotal:F2} m/s2");
+            if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.DefaultName;
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!Game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            TestContext.Out.WriteLine($"{name}: methalox {cargo.GetUnitsStored(info.Data.CargoGoods["methalox"], false)}, missiles {info.MissileDesigns.Values.Sum(d => cargo.GetUnitsStored(d, false))}, accel {(ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB) ? newtonThrustAbilityDB : throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB))).ThrustInNewtons / (ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB) ? shipMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassTotal:F2} m/s2");
 
             Assert.That(cargo.GetUnitsStored(info.Data.CargoGoods["methalox"], false), Is.GreaterThan(0), $"{name} fuelled");
-            var fireControls = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fireControls = shipComponentInstancesDB.AllComponents.Values
                 .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
             Assert.That(fireControls.Any(fc => fc.GetChildrenInstances().Length > 0 && fc.IsEngaging && fc.Target != null), Is.True, $"{name} engaging");
             Assert.That(ship.HasDataBlob<GenericFiringWeaponsDB>(), Is.True);
             Assert.That(ship.HasDataBlob<PointDefenceDB>(), Is.True, $"{name} has point defence");
 
-            var position = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var position = positionDB.AbsolutePosition;
             double nearestEnemy = ships.Where(o => o.FactionOwnerID != ship.FactionOwnerID)
-                .Min(o => (o.GetDataBlob<PositionDB>().AbsolutePosition - position).Length());
+                .Min(o => ((o.TryGetDataBlob<PositionDB>(out var oPositionDB) ? oPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition - position).Length());
             Assert.That(nearestEnemy, Is.LessThan(15_000), $"{name} is within weapons range of an enemy");
         }
     }
@@ -298,8 +310,8 @@ public class ExpanseCombatScenarioTests
     {
         var ships = TaskForceShips();
         // Taken before the fight: a ship destroyed in it loses its datablobs, but these objects keep the rounds and kills.
-        var components = ships.SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().AllComponents.Values).ToList();
-        var pointDefence = ships.Where(s => s.HasDataBlob<PointDefenceDB>()).Select(s => s.GetDataBlob<PointDefenceDB>()).ToList();
+        var components = ships.SelectMany(s => (s.TryGetDataBlob<ComponentInstancesDB>(out var sComponentInstancesDB) ? sComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values).ToList();
+        var pointDefence = ships.Where(s => s.HasDataBlob<PointDefenceDB>()).Select(s => s.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB) ? pointDefenceDB : throw new KeyNotFoundException(nameof(PointDefenceDB))).ToList();
         var start = Game.TimePulse.GameGlobalDateTime;
         Game.Damage.Replays.Capacity = 100_000; // keep every hit of the run, not only the last 50
         var missileDesignsSeen = new HashSet<string>();
@@ -310,7 +322,8 @@ public class ExpanseCombatScenarioTests
             Assert.That(Game.TimePulse.LastFault, Is.Null, () => Game.TimePulse.LastFault!.ExceptionText);
             foreach (var missile in _created.System.GetAllDataBlobsOfType<MissileGuidanceDB>())
             {
-                missileDesignsSeen.Add(missile.OwningEntity!.GetDataBlob<NameDB>().GetName(missile.OwningEntity.FactionOwnerID).Split(" x")[0]);
+                if (!missile.OwningEntity!.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                missileDesignsSeen.Add(nameDB.GetName(missile.OwningEntity.FactionOwnerID).Split(" x")[0]);
                 if (missile.NestingLevel > 0)
                     submunitionsSeen++;
             }

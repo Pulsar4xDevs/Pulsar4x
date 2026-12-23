@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Components;
@@ -117,7 +118,8 @@ public class FactoryManufacturedGoodsTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "FactoryGoods", "FG", 0);
-        return (faction, faction.GetDataBlob<FactionInfoDB>().Data);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (faction, factionInfoDB.Data);
     }
 
     static ComponentDesign Design(Entity faction, FactionDataStore data, ModDataStore store, string designId)

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
@@ -126,8 +127,10 @@ public class ThrumbroodHealingTests
     /// <summary>A ship of the player (hostile: no stance set) 10 km from the creature, with its weapons firing.</summary>
     static Entity Warship(ThrumbroodScene s)
     {
-        var design = s.Player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.OrderBy(d => d.UniqueID).First();
-        double r = 2 * s.Body.GetDataBlob<MassVolumeDB>().RadiusInM; // where SpawnLarva puts the creature
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns.Values.OrderBy(d => d.UniqueID).First();
+        if (!s.Body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = 2 * massVolumeDB.RadiusInM; // where SpawnLarva puts the creature
         var ship = ShipFactory.CreateShip(design, s.Player, s.Body, 10_000 / r, "Warship");
         ship.SetDataBlob(new GenericFiringWeaponsDB(Array.Empty<ComponentInstance>()));
         return ship;

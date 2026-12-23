@@ -57,7 +57,8 @@ public class SpaceportShipLaunchTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(_sol, store.Species["species-human"]);
         species.FactionOwnerID = _player.Id;
-        _info = _player.GetDataBlob<FactionInfoDB>();
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _info.Species.Add(species);
         _planet = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, species, _sol, _planet, store.Colonies["colony-earth"]);
@@ -78,17 +79,17 @@ public class SpaceportShipLaunchTests
         finally { ComponentDesigner.StartResearched = false; }
     }
 
-    LaunchComplexDB Launch => _earth.GetDataBlob<LaunchComplexDB>();
+    LaunchComplexDB Launch => _earth.TryGetDataBlob<LaunchComplexDB>(out var launchComplexDB) ? launchComplexDB : throw new KeyNotFoundException(nameof(LaunchComplexDB));
 
     IndustryAbilityDB.ProductionLine Yard
-        => _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("ship-assembly"));
+        => (_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("ship-assembly"));
 
     ICargoable Rp1 => _info.Data.CargoGoods.GetAny("rp-1")!;
 
-    double Rp1Kg() => _earth.GetDataBlob<CargoStorageDB>().GetMassStored(Rp1, false);
+    double Rp1Kg() => (_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetMassStored(Rp1, false);
 
     List<Entity> ShipsNamed(string name)
-        => _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.GetDataBlob<NameDB>().GetName(_player.Id) == name).ToList();
+        => _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_player.Id) == name).ToList();
 
     // ---- the Spaceport design ----
 
@@ -126,7 +127,8 @@ public class SpaceportShipLaunchTests
     [Test]
     public void Earth_GetsItsShipPadsFromItsSpaceport_AndTheStartingLaunchQueue()
     {
-        var port = _earth.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-spaceport"].Single();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var port = componentInstancesDB.ComponentsByDesign["default-design-spaceport"].Single();
         Assert.That(Launch.Pads.Keys, Is.EquivalentTo(Enumerable.Range(0, 4).Select(i => LaunchComplexAtb.PadKey(port.UniqueID, i))));
         Assert.That(Launch.Pads.Values.Select(p => p.MaxTonnage), Is.All.EqualTo(100_000));
         Assert.That(Launch.Pads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("rp-1"));
@@ -186,7 +188,8 @@ public class SpaceportShipLaunchTests
         Assert.That(_info.Data.ComponentTemplates["planetary-spaceport-crate"].Properties.Any(p => p.AttributeType?.Contains("LaunchComplexAtb") == true), Is.False);
 
         // Earth without its site-built Spaceport's pads, and a prefab installed: still no pad.
-        foreach (var port in _earth.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign["default-design-spaceport"].ToList())
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var earthComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        foreach (var port in earthComponentInstancesDB.ComponentsByDesign["default-design-spaceport"].ToList())
             _earth.RemoveComponent(port);
         Assert.That(_earth.HasDataBlob<LaunchComplexDB>(), Is.False);
         _earth.AddComponent(stock);
@@ -216,7 +219,8 @@ public class SpaceportShipLaunchTests
         Assert.That(launchers, Is.EquivalentTo(new[] { "spaceport" }));
 
         // Every scenario colony that installs a Spaceport names designs that exist; none names the old Launch Complex.
-        var installed = _earth.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys;
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var installed = componentInstancesDB.ComponentsByDesign.Keys;
         Assert.That(installed, Does.Not.Contain("default-design-launch-complex"));
     }
 
@@ -260,7 +264,7 @@ public class SpaceportShipLaunchTests
 
         var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
         var earth = colonies.Single(c => c.FactionOwnerID == faction.Id
-            && c.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.ContainsKey("default-design-spaceport"));
+            && (c.TryGetDataBlob<ComponentInstancesDB>(out var cComponentInstancesDB) ? cComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).ComponentsByDesign.ContainsKey("default-design-spaceport"));
         Assert.That(earth.TryGetDataBlob<LaunchComplexDB>(out var launch), Is.True, "Earth's Spaceport gives it launch pads");
         Assert.That(launch!.Pads, Has.Count.EqualTo(4));
         Assert.That(launch.Pads.Values.Select(p => p.MaxTonnage), Is.All.GreaterThanOrEqualTo(100_000));
@@ -268,10 +272,11 @@ public class SpaceportShipLaunchTests
         // Every colony with a site-built Spaceport (the NPC blocs too) can launch ships; none has a Launch Complex.
         foreach (var colony in colonies)
         {
-            var designs = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys.ToList();
+            if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var designs = colonyComponentInstancesDB.ComponentsByDesign.Keys.ToList();
             Assert.That(designs, Does.Not.Contain("default-design-launch-complex"));
             if (designs.Contains("default-design-spaceport"))
-                Assert.That(colony.HasDataBlob<LaunchComplexDB>(), Is.True, colony.GetDataBlob<NameDB>().DefaultName);
+                Assert.That(colony.HasDataBlob<LaunchComplexDB>(), Is.True, (colony.TryGetDataBlob<NameDB>(out var colonyNameDB) ? colonyNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
         }
     }
 }

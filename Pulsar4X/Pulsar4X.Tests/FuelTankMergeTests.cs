@@ -45,7 +45,8 @@ public class FuelTankMergeTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, WarpTechStore());
         var faction = FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(Template);
         return (game, faction, data);
     }
@@ -146,7 +147,8 @@ public class FuelTankMergeTests
     public void VolumeAndRadius_AreLinked_EitherCanBeTheInput()
     {
         var (_, faction, data) = Faction();
-        var designer = new ComponentDesigner(data.ComponentTemplates[Template], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[Template], data, factionTechDB);
         var volume = designer.ComponentDesignProperties["Tank Volume"];
         var radius = designer.ComponentDesignProperties["Tank Radius"];
         Assert.That(volume.LinkedPropertyName, Is.EqualTo("Tank Radius"));
@@ -189,7 +191,7 @@ public class FuelTankMergeTests
     public void OnlyTheInputOfThePair_IsSavedAndReplayed()
     {
         var (_, faction, data) = Faction();
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = data.ComponentTemplates[Template];
         var designer = DesignerInputs.Build(data, techs, template, new[]
         {
@@ -295,8 +297,8 @@ public class FuelTankMergeTests
 
         string json = Game.Save(game);
         var loaded = Game.Load(json);
-        var info = loaded.Factions[faction.Id].GetDataBlob<FactionInfoDB>();
-        var techs = loaded.Factions[faction.Id].GetDataBlob<FactionTechDB>();
+        if (!loaded.Factions[faction.Id].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!loaded.Factions[faction.Id].TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
 
         foreach (var before in new[] { hold, steel, carbon })
         {
@@ -325,7 +327,7 @@ public class FuelTankMergeTests
     public void DesignerApi_ListsEachMaterialWithItsStats()
     {
         var (_, faction, data) = Faction();
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = data.ComponentTemplates[Template];
 
         var options = DesignerInputs.OptionStats(data, techs, template, new[] { new DesignerInput("Tank Volume", 1000) }, "Shell Material");
@@ -382,7 +384,7 @@ public class FuelTankMergeTests
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), scenario);
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345678));
         Assert.That(created, Is.Not.Null);
-        var info = created!.Value.faction.GetDataBlob<FactionInfoDB>();
+        if (!created!.Value.faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.Data.ComponentTemplates.ContainsKey(Template), Is.True, "the start list unlocks fuel-tank");
 
         var withTanks = info.ShipDesigns.Values

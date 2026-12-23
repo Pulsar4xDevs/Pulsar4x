@@ -39,9 +39,9 @@ public class DropPodPartsTests
     Entity _earth = null!;
     Entity _ship = null!;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Ground => _earth.GetDataBlob<CargoStorageDB>();
-    CargoStorageDB Hold => _ship.GetDataBlob<CargoStorageDB>();
+    FactionInfoDB Info => _faction.Blob<FactionInfoDB>();
+    CargoStorageDB Ground => _earth.Blob<CargoStorageDB>();
+    CargoStorageDB Hold => _ship.Blob<CargoStorageDB>();
     ICargoable Parts => Info.Data.CargoGoods.GetAny(DropPodPacking.PartsId)!;
     ICargoable Iron => Info.Data.CargoGoods.GetAny("iron")!;
 
@@ -56,18 +56,18 @@ public class DropPodPartsTests
         Set(Iron, 10_000);
     }
 
-    static string BodyName(Entity colony) => colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
+    static string BodyName(Entity colony) => colony.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName;
 
     /// <summary>A freighter 300 km up over the body, with a big hold and shuttles that reach a Spaceport's orbit only.</summary>
     Entity Freighter(string bodyName)
     {
-        var body = NameLookup.GetFirstEntityWithName(_earth.Manager, bodyName);
+        var body = NameLookup.GetFirstEntityWithName(_earth.Manager!, bodyName);
         var hold = new CargoStorageDB("general-storage", 1e6);
         hold.SetTransferBays(new List<(double, double)> { (100.0, 500.0) });
         var ship = Entity.Create();
-        _earth.Manager.AddEntity(ship, new BaseDataBlob[]
+        _earth.Manager!.AddEntity(ship, new BaseDataBlob[]
         {
-            hold, new PositionDB(new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM + 300_000, 0, 0), body),
+            hold, new PositionDB(new Vector3(body.Blob<MassVolumeDB>().RadiusInM + 300_000, 0, 0), body),
             new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"), new ActionQueueDB(), new ShipInfoDB(),
         });
         ship.FactionOwnerID = _faction.Id;
@@ -76,12 +76,12 @@ public class DropPodPartsTests
 
     Entity Outpost(string bodyName)
     {
-        var body = NameLookup.GetFirstEntityWithName(_earth.Manager, bodyName);
+        var body = NameLookup.GetFirstEntityWithName(_earth.Manager!, bodyName);
         var colony = Entity.Create();
-        _earth.Manager.AddEntity(colony, new BaseDataBlob[]
+        _earth.Manager!.AddEntity(colony, new BaseDataBlob[]
         {
             new ColonyInfoDB(new Dictionary<int, long>(), body), new CargoStorageDB("general-storage", 1e5),
-            new PositionDB(new Vector3(body.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), body), new NameDB(bodyName + " Outpost"),
+            new PositionDB(new Vector3(body.Blob<MassVolumeDB>().RadiusInM, 0, 0), body), new NameDB(bodyName + " Outpost"),
             new ComponentInstancesDB(), new MassVolumeDB(), new ActionQueueDB(),
         });
         colony.FactionOwnerID = _faction.Id;
@@ -107,7 +107,7 @@ public class DropPodPartsTests
         => new CommandTranslator(_game).Translate(_faction, _earth,
             new TransferCargoCommand(_earth.Id, _ship.Id, new[] { new CargoTransferItem(Iron.ID, units) }) { PackInDropPods = true });
 
-    IEnumerable<IndustryJob> PartsJobs => _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs)
+    IEnumerable<IndustryJob> PartsJobs => _earth.Blob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs)
         .Where(j => j.ItemGuid == DropPodPacking.PartsId);
 
     void SeatHead()
@@ -129,7 +129,7 @@ public class DropPodPartsTests
         Assert.That(design.ResourceCosts.Values.Sum(), Is.GreaterThanOrEqualTo(design.OutputAmount), "no mass out of nothing");
         Assert.That(design.ResourceCosts.Keys.All(id => Info.IndustryDesigns.ContainsKey(id)), Is.True, "every input can be made at the start");
 
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        var industry = _earth.Blob<IndustryAbilityDB>();
         var job = new IndustryJob(design);
         job.InitialiseJob(1, false);
         Assert.That(IndustryTools.SetJobToFastest(industry, job), Is.True, "a Factory line takes it");

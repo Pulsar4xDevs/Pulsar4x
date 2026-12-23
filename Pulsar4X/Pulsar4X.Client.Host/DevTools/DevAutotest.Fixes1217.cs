@@ -50,7 +50,7 @@ namespace Pulsar4X.Client
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
             // The comms window sets the tutorial targets every frame; without it the script's own targets stay.
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
 
             // ---- item 2: the Production tab's Queue button at 1280 x 720 ----
@@ -133,9 +133,9 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
             // ---- item 1: the warp ring in the Ship Design window's 3D view, and on the map ----
             var courier = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Cargo Courier");
@@ -161,7 +161,7 @@ namespace Pulsar4X.Client
                 yield return 10;
             }
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
-            var warpShip = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().FirstOrDefault(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<ShipInfoDB>().Design.Name == "Cargo Courier");
+            var warpShip = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().FirstOrDefault(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.Name == "Cargo Courier");
             if (warpShip == null)
                 Log("No Cargo Courier ship in the start system");
             else
@@ -177,7 +177,8 @@ namespace Pulsar4X.Client
                 var stars = alpha.GetAllEntitiesWithDataBlob<StarInfoDB>().ToList();
                 foreach (var star in stars)
                 {
-                    var p = star.GetDataBlob<PositionDB>().AbsolutePosition;
+                    if (!star.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                    var p = positionDB.AbsolutePosition;
                     Log(FormattableString.Invariant($"{NameOf(star)}: at ({p.X / UniversalConstants.Units.MetersPerAu:0.00}, {p.Y / UniversalConstants.Units.MetersPerAu:0.00}) AU"));
                 }
                 // Revealed as a jump does (JumpPointReveal): known, the stars shown, and the system pushed to the client.
@@ -188,7 +189,8 @@ namespace Pulsar4X.Client
                 yield return 30;
                 _state.SetActiveSystem(alpha.ID, refresh: true);
                 yield return 60;
-                var a = stars[0].GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!stars[0].TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+                var a = positionDB2.AbsolutePosition;
                 foreach (var (zoom, tag) in new[] { (12f, "wide"), (200f, "a-close") })
                 {
                     _state.Camera.CenterOnPosition(a.X, a.Y, a.Z);

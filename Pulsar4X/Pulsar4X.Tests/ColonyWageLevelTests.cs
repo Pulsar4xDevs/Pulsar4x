@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -40,14 +41,14 @@ public class ColonyWageLevelTests
         _game.Settings.EnforceSingleThread = true;
         _company = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == _player.Id
-                && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+                && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         ColonyNeeds.Ensure(_company);
         Needs.Satisfaction = 50;
     }
 
-    ColonyWorkforceDB Wf => _company.GetDataBlob<ColonyWorkforceDB>();
-    ColonyNeedsDB Needs => _company.GetDataBlob<ColonyNeedsDB>();
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    ColonyWorkforceDB Wf => _company.TryGetDataBlob<ColonyWorkforceDB>(out var colonyWorkforceDB) ? colonyWorkforceDB : throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
+    ColonyNeedsDB Needs => _company.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB) ? colonyNeedsDB : throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     double Target => ColonyNeeds.Target(_company, Needs);
     WorkforceView View => new GameProjector(_game).ProjectEntity(_company, _player.Id).GetView<WorkforceView>()!;
 

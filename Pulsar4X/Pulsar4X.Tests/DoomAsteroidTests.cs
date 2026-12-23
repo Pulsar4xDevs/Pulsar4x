@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Damage;
@@ -98,15 +99,15 @@ public class DoomAsteroidTests
     {
         var now = _sys.StarSysDateTime;
         var rock = Doom();
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
-        var orbit = rock.GetDataBlob<OrbitDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        if (!rock.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
 
         Assert.That((doom.PredictedImpactDate - now).TotalDays / 365.25, Is.EqualTo(50).Within(0.01));
         Assert.That(doom.TargetBodyId, Is.EqualTo(_earth.Id));
         Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Inbound));
         Assert.That(orbit.Eccentricity, Is.InRange(0.3, 0.9), "a bound Apollo-type orbit");
 
-        var earthOrbit = _earth.GetDataBlob<OrbitDB>();
+        if (!_earth.TryGetDataBlob<OrbitDB>(out var earthOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var miss = (OrbitMath.GetPosition(orbit, doom.PredictedImpactDate) - OrbitMath.GetPosition(earthOrbit, doom.PredictedImpactDate)).Length();
         Assert.That(miss, Is.LessThan(EarthRadiusM), "at the impact date it is inside Earth");
         var today = (OrbitMath.GetPosition(orbit, now) - OrbitMath.GetPosition(earthOrbit, now)).Length();
@@ -129,7 +130,7 @@ public class DoomAsteroidTests
 
         new GeoSurveyProcessor(ship, rock).ProcessEntity(ship, _sys.StarSysDateTime);
 
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(DoomAsteroidScan.HasAlienTechLead(doom, faction.Id), Is.True);
         Assert.That(DoomAsteroidScan.Scan(rock, faction.Id, _sys.StarSysDateTime), Is.False, "found only once");
         Assert.That(DoomAsteroidScan.DiscoveryText(rock, doom), Does.Contain("Earth").And.Contain("on purpose"));
@@ -155,7 +156,7 @@ public class DoomAsteroidTests
     {
         UseRetiredSandSimSetting();
         var rock = Doom();
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var impact = ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0));
         var slug = new KineticHit(impact, 50, new Vec3d(-15000, 0, 0), SourceId: "railgun");
 
@@ -198,7 +199,7 @@ public class DoomAsteroidTests
         Assert.That(rock.IsValid, Is.False, "the split rock is gone");
         var pieces = _sys.GetAllEntitiesWithDataBlob<DoomFragmentDB>();
         Assert.That(pieces, Is.Not.Empty, "its pieces are bodies of their own");
-        Assert.That(pieces.All(p => p.GetDataBlob<DoomFragmentDB>().RootId == rock.Id), Is.True);
+        Assert.That(pieces.All(p => (p.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).RootId == rock.Id), Is.True);
     }
 
     [Test]
@@ -212,7 +213,7 @@ public class DoomAsteroidTests
 
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { impactor });
 
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.State, Is.EqualTo(DoomAsteroidState.Deflected));
         Assert.That(DoomAsteroidDamage.PredictedMissDistanceM(doom, rock.StarSysDateTime), Is.GreaterThan(1.5 * EarthRadiusM));
@@ -228,7 +229,7 @@ public class DoomAsteroidTests
         // Since the splitting doom asteroid the outcome is the fracture's (Cratered, below Q*D,eff), not DamageSim3D's "Intact".
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new BlastHit(impact, 4.184e15, 100, "nuke") });
 
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.Integrity, Is.GreaterThan(0.9));
         Assert.That(doom.DeflectionDeltaVMs, Is.GreaterThan(5e-3));
@@ -243,7 +244,8 @@ public class DoomAsteroidTests
 
         Assert.That(DoomAsteroidProcessor.Impact(rock), Is.True);
 
-        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().State, Is.EqualTo(DoomAsteroidState.Impacted));
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(doomsdayAsteroidDB.State, Is.EqualTo(DoomAsteroidState.Impacted));
         Assert.That(_game.Damage.Replays.Snapshot().Single().TargetName, Is.EqualTo("Earth"));
         Assert.That(DoomAsteroidProcessor.Impact(rock), Is.False, "it hits once");
     }

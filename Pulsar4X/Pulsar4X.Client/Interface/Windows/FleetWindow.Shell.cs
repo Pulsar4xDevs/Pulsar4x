@@ -251,7 +251,7 @@ namespace Pulsar4X.Client
                     Kit.Tip(shipView.CrewNote);
             }
             else
-                Kit.StatTile("ship-crew", "Crew", "—", "", Kit.Faint, Kit.Glyph.Person, width);
+                Kit.StatTile("ship-crew", "Crew", "—", "not known", Kit.Faint, Kit.Glyph.Person, width);
             ImGui.SameLine(0, 10);
             if (ShipHolds.CargoVolume(cargo) is { Max: > 0 } hold)
             {

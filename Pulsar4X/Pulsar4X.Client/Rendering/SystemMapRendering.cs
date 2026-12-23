@@ -101,7 +101,7 @@ namespace Pulsar4X.Client.Rendering
         };
 
         ConcurrentDictionary<int, InteractableState[]> _interactable = new ();
-        IOrderedEnumerable<IGrouping<byte, InteractableState>> _interactableGrouped;
+        IOrderedEnumerable<IGrouping<byte, InteractableState>> _interactableGrouped = null!;
 
         internal List<IDrawData> SelectedEntityExtras = new List<IDrawData>();
         MissileInterceptOverlay? _missileInterceptOverlay;
@@ -128,7 +128,7 @@ namespace Pulsar4X.Client.Rendering
             }
 
             var mainWin = (PulsarMainWindow)window;
-            mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) => {
+            mainWin.MouseButtonDownOccured += (object? sender, SDL.Event e) => {
                 if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
 
@@ -154,7 +154,7 @@ namespace Pulsar4X.Client.Rendering
                     }
                 }
             };
-            mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
+            mainWin.MouseButtonUpOccured += (object? sender, SDL.Event e) => {
                 if (!_isDisplayed || mainWin.PlatformBackend.WantsMouseCapture())
                     return;
                 // A right drag turned the view (map-zoom item 1): no object menu on its release.
@@ -183,7 +183,7 @@ namespace Pulsar4X.Client.Rendering
                     }
                 }
             };
-            mainWin.MouseMoveOccured += (object sender, SDL.Event e) => {
+            mainWin.MouseMoveOccured += (object? sender, SDL.Event e) => {
                 if (!_isDisplayed)
                     return;
                 foreach (var i in _interactableGrouped)
@@ -235,13 +235,13 @@ namespace Pulsar4X.Client.Rendering
             };
 
             _camera.PanOccured +=
-                (object sender, Orbital.Vector3 pos) => _updateLabels = true;
+                (object? sender, Orbital.Vector3 pos) => _updateLabels = true;
 
             _camera.ZoomOccured +=
-                (object sender, float zoom) => _updateLabels = true;
+                (object? sender, float zoom) => _updateLabels = true;
 
             SystemViewPreferences.GetInstance().ViewUpdateOccured +=
-                (object sender, SystemViewPreferences.View view) => _updateLabels = true;
+                (object? sender, SystemViewPreferences.View view) => _updateLabels = true;
 
             // should be empty
             _interactableGrouped = _interactable

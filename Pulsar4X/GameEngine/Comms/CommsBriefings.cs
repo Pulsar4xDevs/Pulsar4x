@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
@@ -60,7 +61,7 @@ public static class CommsBriefings
     /// </summary>
     public static CommsMessage DoomAsteroidCountdown(Entity faction, Entity asteroid, int yearsMark, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         string rock = asteroid.GetName(faction.Id);
         string body = yearsMark <= 1
             ? $"{rock} is less than a year out and still on course for {doom.TargetName}, impact {doom.PredictedImpactDate:yyyy-MM-dd}. "
@@ -78,7 +79,7 @@ public static class CommsBriefings
     /// </summary>
     public static CommsMessage? DoomAsteroidOutcome(Entity faction, Entity asteroid, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         string rock = asteroid.GetName(faction.Id);
         string key = $"doom-{doom.State.ToString().ToLowerInvariant()}:{asteroid.Id}";
         switch (doom.State)
@@ -93,9 +94,9 @@ public static class CommsBriefings
             case DoomAsteroidState.Split:
             {
                 var pieces = asteroid.Manager!.GetAllEntitiesWithDataBlob<DoomFragmentDB>()
-                    .Where(e => e.GetDataBlob<DoomFragmentDB>().ParentId == asteroid.Id).ToList();
-                bool cloud = asteroid.Manager.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Any(e => e.GetDataBlob<DebrisCloudDB>().SplitDate == now);
-                var largest = pieces.Select(e => e.GetDataBlob<DoomsdayAsteroidDB>()).OrderByDescending(d => d.MassKg).FirstOrDefault();
+                    .Where(e => (e.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).ParentId == asteroid.Id).ToList();
+                bool cloud = asteroid.Manager.GetAllEntitiesWithDataBlob<DebrisCloudDB>().Any(e => (e.TryGetDataBlob<DebrisCloudDB>(out var debrisCloudDB) ? debrisCloudDB : throw new KeyNotFoundException(nameof(DebrisCloudDB))).SplitDate == now);
+                var largest = pieces.Select(e => e.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).OrderByDescending(d => d.MassKg).FirstOrDefault();
                 return FactionComms.PostFromAdministrator(faction, CommsCategory.Alert,
                     $"{rock} has split",
                     $"{rock} has broken up into {pieces.Count} pieces big enough to track"
@@ -223,6 +224,6 @@ public static class CommsBriefings
         if (colony?.Manager == null)
             return null;
         return colony.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .FirstOrDefault(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Asteroid);
+            .FirstOrDefault(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Asteroid);
     }
 }

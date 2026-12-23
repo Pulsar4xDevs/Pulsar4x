@@ -467,7 +467,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return;
         if (!CountsMatch(ship, design))
             return;
-        ship.GetDataBlob<ShipInfoDB>().SetDesign(design);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.SetDesign(design);
         // The armour may have changed, and with it the hull's albedo.
         if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
             profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);

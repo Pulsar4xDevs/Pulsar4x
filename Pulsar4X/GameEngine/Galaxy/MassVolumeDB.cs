@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Orbital;
 using Pulsar4X.Sensors;
 using Pulsar4X.Storage;
@@ -163,7 +164,8 @@ namespace Pulsar4X.Galaxy
         /// </summary>
         public void UpdateMassTotal()
         {
-            UpdateMassTotal(OwningEntity.GetDataBlob<CargoStorageDB>());
+            if (!OwningEntity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            UpdateMassTotal(cargoStorageDB);
         }
 
         /// <summary>
@@ -244,7 +246,8 @@ namespace Pulsar4X.Galaxy
 
         public void SensorUpdate(SensorInfoDB sensorInfo)
         {
-            Update(sensorInfo.DetectedEntity.GetDataBlob<MassVolumeDB>(), sensorInfo);
+            if (!sensorInfo.DetectedEntity.TryGetDataBlob<MassVolumeDB>(out var detectedEntityMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            Update(detectedEntityMassVolumeDB, sensorInfo);
         }
 
         void Update(MassVolumeDB originalDB, SensorInfoDB sensorInfo)

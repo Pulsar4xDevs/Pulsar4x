@@ -35,12 +35,12 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
     internal static CreateTransferWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<CreateTransferWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<CreateTransferWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new CreateTransferWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new CreateTransferWindow());
     }
 
     public void SetLeft(int entityId, string systemId)
@@ -380,7 +380,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         ImGui.PopStyleColor();
         if (shellKg > 0)
         {
-            var (text, tooFew) = MoveGoodsCargoUi.PartsLine(ItemsById(from!).Values, shellKg, GetName(from));
+            var (text, tooFew) = MoveGoodsCargoUi.PartsLine(ItemsById(from!).Values, shellKg, GetName(from)!);
             ImGui.PushStyleColor(ImGuiCol.Text, tooFew ? Styles.MediocreColor : DropPodColour);
             PlainText.Wrapped(text);
             ImGui.PopStyleColor();

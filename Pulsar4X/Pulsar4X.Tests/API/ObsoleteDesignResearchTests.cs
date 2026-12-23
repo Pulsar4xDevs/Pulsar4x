@@ -22,7 +22,7 @@ namespace Pulsar4X.Tests
         PlayerSession _session;
         ComponentDesign _design = null!;
 
-        FactionInfoDB Info => _game.Factions[_session.FactionId].GetDataBlob<FactionInfoDB>();
+        FactionInfoDB Info => _game.Factions[_session.FactionId].Blob<FactionInfoDB>();
 
         [SetUp]
         public void MakeDesign()
@@ -98,7 +98,7 @@ namespace Pulsar4X.Tests
 
             foreach (var lab in labs)
             {
-                Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue.ToList(), Is.EqualTo(new[] { other }));
+                Assert.That(lab.Blob<ResearcherDB>().TechQueue.ToList(), Is.EqualTo(new[] { other }));
                 Assert.That(received.Any(e => e.Type == GameEventType.EntityChanged && e.EntityId == lab.Id), Is.True, "the lab's view is refreshed");
             }
 

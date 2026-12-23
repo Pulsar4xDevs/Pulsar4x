@@ -43,10 +43,10 @@ public class MultiFactionEarthBlocDataTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    int Species => _ecn.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+    static string BodyName(Entity c) => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName;
+    Entity Named(string name) => Colonies().Single(c => c.Blob<NameDB>().DefaultName == name);
+    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.Blob<FactionInfoDB>();
+    int Species => _ecn.Blob<ColonyInfoDB>().Population.Keys.First();
 
     /// <summary>Gets the blocs' first daily pass done (the listing is set up there).</summary>
     void FirstPass()
@@ -88,7 +88,9 @@ public class MultiFactionEarthBlocDataTests
     {
         var luna = Named("Luna Concord");
         var names = Info(luna).Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID, m => m.Name.ToLowerInvariant());
-        var present = luna.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals.Keys
+        if (!luna.TryGetDataBlob<ColonyInfoDB>(out var lunaColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!lunaColonyInfoDB.PlanetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        var present = mineralsDB.Minerals.Keys
             .Select(id => names[id]).ToList();
         Assert.That(present, Is.SupersetOf(new[] { "iron", "aluminium", "silicon", "titanium" }));
         Assert.That(present.Count, Is.GreaterThanOrEqualTo(6));

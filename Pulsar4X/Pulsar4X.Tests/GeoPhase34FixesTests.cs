@@ -37,7 +37,7 @@ public class GeoPhase34FixesTests
     {
         var w = World();
         int ironId = Id(w.Info, "iron");
-        var minerals = w.Body.GetDataBlob<MineralsDB>();
+        if (!w.Body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         Put(minerals.Minerals, ironId, 4_000_000, 0.5, w.Info.FactionMask);
         Put(minerals.MantleMinerals, ironId, 9_000_000, 0.5, w.Info.FactionMask);
         // Seabed is there but unsurveyed: the view must not show it.
@@ -68,7 +68,7 @@ public class GeoPhase34FixesTests
     {
         var w = World();
         int ironId = Id(w.Info, "iron");
-        var minerals = w.Body.GetDataBlob<MineralsDB>();
+        if (!w.Body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         Put(minerals.Minerals, ironId, 4_000_000, 0.5, w.Info.FactionMask);
         Put(minerals.MantleMinerals, ironId, 9_000_000, 0.5, AccessLevel.None);
         w.Colony.AddComponent(Mine("crust", 20_000, "p2-crust-only"));
@@ -124,7 +124,7 @@ public class GeoPhase34FixesTests
         lunaColony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 100 });
         var station = Station("seabed", 10, "q-seabed");
         var mantleStation = Station("mantle", 10, "q-mantle");
-        var info = w.Faction.GetDataBlob<FactionInfoDB>();
+        var info = w.Faction.Blob<FactionInfoDB>();
         info.IndustryDesigns[station.UniqueID] = station;
         info.IndustryDesigns[mantleStation.UniqueID] = mantleStation;
 
@@ -139,7 +139,7 @@ public class GeoPhase34FixesTests
         var w = World();
         var lunaColony = ColonyFactory.CreateColony(w.Faction, w.Species, Luna(w));
         lunaColony.SetDataBlob(new LocalConstructionDB { PointsPerDay = 100 });
-        var construction = lunaColony.GetDataBlob<LocalConstructionDB>();
+        if (!lunaColony.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var job = new LocalConstructionJob(Mine("seabed", 10_000, "d-seabed"));
         job.ResourcesRemaining.Clear();
         job.PointCost = 1;
@@ -148,7 +148,8 @@ public class GeoPhase34FixesTests
         new LocalConstructionProcessor().ProcessEntity(lunaColony, 0);
 
         Assert.That(construction.BuildQueue, Is.Empty, "the job is dropped, not left blocking the queue");
-        Assert.That(lunaColony.GetDataBlob<MiningDB>().NumberOfMines, Is.Zero, "no seabed mine was installed");
+        if (!lunaColony.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.NumberOfMines, Is.Zero, "no seabed mine was installed");
     }
 
     // ---- P3b: Earth stays exempt from the L1 founding gate ----
@@ -166,7 +167,8 @@ public class GeoPhase34FixesTests
 
         var species = SpeciesFactory.CreateFromBlueprint(w.System, w.Store.Species["species-human"]);
         species.FactionOwnerID = later.Id;
-        later.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!later.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(species);
         var order = CreateColonyOrder.CreateCommand(later, species, w.Body);
         Assert.That(order.IsValidCommand(w.Game), Is.True, "the founding order is valid without L1");
         order.Execute(w.Body.StarSysDateTime);
@@ -202,17 +204,20 @@ public class GeoPhase34FixesTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        playerFactionInfoDB.Species.Add(species);
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instances.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mines))
         {
             foreach (var mine in mines.ToList())
                 earth.RemoveComponent(mine);
         }
-        return new Scene(game, store, sol, player, player.GetDataBlob<FactionInfoDB>(), species, earth,
-            earth.GetDataBlob<ColonyInfoDB>().PlanetEntity);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        return new Scene(game, store, sol, player, factionInfoDB, species, earth,
+            colonyInfoDB.PlanetEntity);
     }
 
     static Entity Luna(Scene w) => NameLookup.GetFirstEntityWithName(w.System, "Luna");

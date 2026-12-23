@@ -60,7 +60,8 @@ namespace Pulsar4X.Storage
         }
         public void ProcessEntity(Entity entity, int deltaSeconds)
         {
-            ProcessEntity(entity.GetDataBlob<CargoTransferDB>(), deltaSeconds);
+            if (!entity.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            ProcessEntity(cargoTransferDB, deltaSeconds);
         }
 
         /// <summary>Every line of <paramref name="transferDB"/> for <paramref name="deltaSeconds"/>, the end's rate shared between them.</summary>
@@ -300,13 +301,13 @@ namespace Pulsar4X.Storage
                 var sourceItem = packedCargo != null && packing.Contains(packedCargo.ID) ? packedCargo.Contents : cargoItem;
                 long sourcePerUnit = sourceItem == cargoItem ? 1 : packedCargo!.UnitsPerPack;
                 long partsPerUnit = sourceItem == cargoItem ? 0 : packedCargo!.ShellKg;
-                bool unpacks = DropPods.UnpacksOn(cargoItem, moveTo?.OwningEntity);
+                bool unpacks = DropPods.UnpacksOn(cargoItem, moveTo.OwningEntity);
                 // People land on a colony's books. The colony has no passenger store, so its free
                 // mass is not the limit. Warehouse goods still stop at the destination's free mass.
                 bool landing = IsPassengerLanding(cargoItem, moveTo);
                 bool fromBooks = IsPassengerBooks(cargoItem, moveFrom);
                 // Prefab drop pods 1219: a drop-pod facility arriving at a colony is never refused for room (DropPods.Land).
-                bool deploys = DropPods.DeploysOn(cargoItem, moveTo?.OwningEntity);
+                bool deploys = DropPods.DeploysOn(cargoItem, moveTo.OwningEntity);
                 if (!landing && !deploys && !unpacks)
                     massToXfer = Math.Min(massToXfer, CargoMath.GetFreeMass(moveTo, cargoItem));
 
@@ -391,7 +392,7 @@ namespace Pulsar4X.Storage
                     if (staying > 0)
                     {
                         if (fromBooks && cargoItem is SpeciesCargo passengers)
-                            ReturnPeople(moveFrom.OwningEntity, passengers, staying);
+                            ReturnPeople(moveFrom.OwningEntity!, passengers, staying);
                         else
                         {
                             PutUnitsBack(moveFrom, sourceItem, staying * sourcePerUnit);
@@ -474,7 +475,7 @@ namespace Pulsar4X.Storage
         /// <param name="amountInMass"></param>
         internal static double AddCargoItems(Entity entity, ICargoable item, int amount)
         {
-            CargoStorageDB cargo = entity.GetDataBlob<CargoStorageDB>();
+            if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double amountSuccess = cargo.AddCargoByUnit(item, amount);
             UpdateMassFuelAndDeltaV(entity);
             return amountSuccess;
@@ -504,7 +505,7 @@ namespace Pulsar4X.Storage
         /// <param name="amountInMass"></param>
         internal static double RemoveCargoItems(Entity entity, ICargoable item, int amount)
         {
-            CargoStorageDB cargo = entity.GetDataBlob<CargoStorageDB>();
+            if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double amountSuccess = cargo.RemoveCargoByUnit(item, amount);
             UpdateMassFuelAndDeltaV(entity);
             return amountSuccess;
@@ -518,7 +519,7 @@ namespace Pulsar4X.Storage
         /// <param name="amountInMass"></param>
         internal static double AddRemoveCargoMass(Entity entity, ICargoable item, double amountInMass)
         {
-            CargoStorageDB cargo = entity.GetDataBlob<CargoStorageDB>();
+            if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double amountSuccess = cargo.AddRemoveCargoByMass(item, amountInMass);
             UpdateMassFuelAndDeltaV(entity);
             return amountSuccess;
@@ -532,7 +533,7 @@ namespace Pulsar4X.Storage
         internal static double AddRemoveCargoMass(CargoStorageDB storeDB, ICargoable item, double amountInMass)
         {
             double amountSuccess = storeDB.AddRemoveCargoByMass(item, amountInMass);
-            UpdateMassFuelAndDeltaV(storeDB.OwningEntity);
+            UpdateMassFuelAndDeltaV(storeDB.OwningEntity!);
             return amountSuccess;
         }
 
@@ -546,7 +547,7 @@ namespace Pulsar4X.Storage
         /// <param name="amountInVolume"></param>
         internal static double AddRemoveCargoVolume(Entity entity, ICargoable item, double amountInVolume)
         {
-            CargoStorageDB cargo = entity.GetDataBlob<CargoStorageDB>();
+            if (!entity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double amountSuccess = cargo.AddRemoveCargoByVolume(item, amountInVolume);
             UpdateMassFuelAndDeltaV(entity);
             return amountSuccess;
@@ -554,18 +555,18 @@ namespace Pulsar4X.Storage
 
         internal static void UpdateMassFuelAndDeltaV(Entity entity)
         {
-            if(!entity.TryGetDataBlob(out NewtonThrustAbilityDB newtdb))
+            if(!entity.TryGetDataBlob(out NewtonThrustAbilityDB? newtdb))
                 return;
-            if (!entity.TryGetDataBlob(out MassVolumeDB massdb))
+            if (!entity.TryGetDataBlob(out MassVolumeDB? massdb))
                 return;
-            if(!entity.TryGetDataBlob(out CargoStorageDB storedb))
+            if(!entity.TryGetDataBlob(out CargoStorageDB? storedb))
                 return;
 
             massdb.UpdateMassTotal();
             var cargoLib = entity.GetFactionCargoDefinitions();
             var fuelTypeID = newtdb.FuelType;
             var fuelType = cargoLib.GetAny(fuelTypeID);
-            var fuelMass = storedb.GetMassStored(fuelType, false);
+            var fuelMass = storedb.GetMassStored(fuelType!, false);
             newtdb.SetFuel(fuelMass, massdb.MassTotal);
         }
 
@@ -611,8 +612,8 @@ namespace Pulsar4X.Storage
         /// <summary>The range both ends reach (the shorter one's) and the combined rate there.</summary>
         public static (double bestDVRange, double bestRate) GetBestRangeRate(Entity from, Entity to)
         {
-            var fromdb = from.GetDataBlob<CargoStorageDB>();
-            var todb = to.GetDataBlob<CargoStorageDB>();
+            if (!from.TryGetDataBlob<CargoStorageDB>(out var fromdb)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!to.TryGetDataBlob<CargoStorageDB>(out var todb)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double bestXferRange_ms = Math.Min(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
             return (bestXferRange_ms, CalcTransferRate(bestXferRange_ms, fromdb, todb));
         }
@@ -620,8 +621,8 @@ namespace Pulsar4X.Storage
         /// <summary>The longest range either end reaches and the rate there (only that end's bays that reach it).</summary>
         public static (double maxDVRange, double lowRate) GetMaxRangeRate(Entity from, Entity to)
         {
-            var fromdb = from.GetDataBlob<CargoStorageDB>();
-            var todb = to.GetDataBlob<CargoStorageDB>();
+            if (!from.TryGetDataBlob<CargoStorageDB>(out var fromdb)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            if (!to.TryGetDataBlob<CargoStorageDB>(out var todb)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             double maxRange = Math.Max(fromdb.TransferRangeDv_mps, todb.TransferRangeDv_mps);
             return (maxRange, CalcTransferRate(maxRange, fromdb, todb));
         }

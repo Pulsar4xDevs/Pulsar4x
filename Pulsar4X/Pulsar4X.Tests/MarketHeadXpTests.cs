@@ -46,7 +46,7 @@ public class MarketHeadXpTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -100,7 +100,7 @@ public class MarketHeadXpTests
 
         var action = w.RunExchange(MarketSide.BuyFromMarket, 4);
 
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
         Assert.That(CommanderSkills.Get(w.HeadDb, SkillDomain.Trade), Is.EqualTo(1));
         Assert.That(w.Ship.HasDataBlob<CommanderDB>(), Is.False);
@@ -115,7 +115,7 @@ public class MarketHeadXpTests
         w.StockSeller("iron", 40);
 
         var action = w.RunExchange(MarketSide.BuyFromMarket, 4);
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(CommanderSkills.Get(w.HeadDb, SkillDomain.Trade), Is.EqualTo(0));
     }
 
@@ -128,7 +128,7 @@ public class MarketHeadXpTests
         w.StockShip("iron", 15);
 
         var action = w.RunExchange(MarketSide.SellToMarket, 6);
-        Assert.That(action.IsFinished(), Is.True);
+        Assert.That(action.PollFinished(), Is.True);
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.Details);
         Assert.That(CommanderSkills.Get(w.HeadDb, SkillDomain.Trade), Is.EqualTo(0));
     }
@@ -207,8 +207,8 @@ public class MarketHeadXpTests
         {
             var sellerFaction = FactionFactory.CreateFaction(Game, "Sell-" + Guid.NewGuid().ToString("N"));
             var buyerFaction = sameFaction ? sellerFaction : FactionFactory.CreateFaction(Game, "Buy-" + Guid.NewGuid().ToString("N"));
-            var sellerInfo = sellerFaction.GetDataBlob<FactionInfoDB>();
-            var buyerInfo = buyerFaction.GetDataBlob<FactionInfoDB>();
+            if (!sellerFaction.TryGetDataBlob<FactionInfoDB>(out var sellerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!buyerFaction.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             sellerInfo.Data.Unlock("iron");
             if (!sameFaction)
             {
@@ -221,7 +221,7 @@ public class MarketHeadXpTests
 
             var system = new StarSystem();
             system.Initialize(Game, "Xp-" + Guid.NewGuid().ToString("N"), -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             var star = Entity.Create();
             system.AddEntity(star, new List<BaseDataBlob>
             {
@@ -251,7 +251,8 @@ public class MarketHeadXpTests
             {
                 head = CommanderFactory.Create(system, sellerFaction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
                 Assert.That(MarketSeat.Seat(seller, head, seller.StarSysDateTime), Is.Null);
-                headDb = head.GetDataBlob<CommanderDB>();
+                if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+                headDb = commanderDB;
             }
 
             return new World
@@ -318,12 +319,13 @@ public class MarketHeadXpTests
         }
 
         public void StockSeller(string id, long units)
-            => Assert.That(Seller.GetDataBlob<CargoStorageDB>().AddCargoByUnit(SellerInfo.Data.CargoGoods.GetAny(id)!, units), Is.EqualTo(units));
+            => Assert.That((Seller.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(SellerInfo.Data.CargoGoods.GetAny(id)!, units), Is.EqualTo(units));
 
         public void StockShip(string id, long units)
         {
             var good = BuyerInfo.Data.CargoGoods.GetAny(id)!;
-            Assert.That(Ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(good, units), Is.EqualTo(units));
+            if (!Ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(shipCargoStorageDB.AddCargoByUnit(good, units), Is.EqualTo(units));
         }
 
         public void FundBuyer(decimal amount)

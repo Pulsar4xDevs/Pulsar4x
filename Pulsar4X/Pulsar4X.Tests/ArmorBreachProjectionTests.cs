@@ -36,7 +36,8 @@ public class ArmorBreachProjectionTests
         int compared = 0;
         foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             var outline = design?.Layout?.ArmorOutlineM;
             if (outline == null || design!.Armor.type == null || design.Armor.thickness <= 0)
                 continue;
@@ -67,7 +68,8 @@ public class ArmorBreachProjectionTests
         Assert.That(medinaView.ArmorBreaches, Is.Null, "no damaged plates, nothing carried");
         var allParts = medinaView.ExternalParts!;
         Assert.That(allParts, Is.Not.Empty);
-        var layout = medina.GetDataBlob<ShipInfoDB>().Design!.Layout!;
+        if (!medina.TryGetDataBlob<ShipInfoDB>(out var medinaShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var layout = medinaShipInfoDB.Design!.Layout!;
         Assert.That(allParts.All(p => layout.Find(p.SlotId) != null), Is.True, "each external part names its layout slot");
         var again = projector.ProjectSystem(system, faction).Entities.Single(e => e.Id == medina.Id).GetView<ShipView>()!;
         Assert.That(ReferenceEquals(again.ExternalParts, allParts), Is.True, "intact: the shared array");
@@ -76,7 +78,7 @@ public class ArmorBreachProjectionTests
         var target = allParts.FirstOrDefault(p => p.Kind == ExternalPartKind.Sensor) ?? allParts.First();
         string slotId = target.SlotId;
         int removedParts = allParts.Count(p => p.SlotId == slotId);
-        var parts = medina.GetDataBlob<ComponentInstancesDB>();
+        if (!medina.TryGetDataBlob<ComponentInstancesDB>(out var parts)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(parts.BySlot.ContainsKey(slotId), Is.True);
         var kill = new DamageResult(DamageStatus.Completed, "test",
             new[] { new ComponentDamage(slotId, 1f, 0f, true) }, Array.Empty<Breach>(), Array.Empty<DebrisBody>());
@@ -94,7 +96,7 @@ public class ArmorBreachProjectionTests
 
         // The design's shared array itself is untouched, and a sister ship of the design still has all her parts.
         var sister = system.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .FirstOrDefault(s => s.Id != medina.Id && ReferenceEquals(s.GetDataBlob<ShipInfoDB>().Design?.Layout, layout));
+            .FirstOrDefault(s => s.Id != medina.Id && ReferenceEquals((s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Layout, layout));
         if (sister != null)
         {
             var sisterParts = projector.ProjectSystem(system, sister.FactionOwnerID).Entities.SingleOrDefault(e => e.Id == sister.Id)?.GetView<ShipView>()?.ExternalParts;
@@ -113,6 +115,6 @@ public class ArmorBreachProjectionTests
         var repaired = projector.ProjectSystem(system, faction).Entities.Single(e => e.Id == medina.Id).GetView<ShipView>()!;
         Assert.That(repaired.ArmorBreaches, Is.Null, "repaired armour clears breaches");
 
-        TestContext.Out.WriteLine($"{medinaView.DesignName}: {allParts.Count} external parts, {removedParts} of slot {slotId} ({target.Kind}) removed -> {after.ExternalParts.Count}; plates compared on {compared} ship(s)");
+        TestContext.Out.WriteLine($"{medinaView.DesignName}: {allParts.Count} external parts, {removedParts} of slot {slotId} ({target.Kind}) removed -> {after.ExternalParts!.Count}; plates compared on {compared} ship(s)");
     }
 }

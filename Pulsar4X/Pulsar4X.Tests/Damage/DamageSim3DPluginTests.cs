@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -45,10 +46,10 @@ public class DamageSim3DPluginTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
     }
 
     [TearDown]
@@ -167,8 +168,10 @@ public class DamageSim3DPluginTests
             Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message + " | " + string.Join("; ", _game.Damage.PluginMessages));
             Assert.That(applied.Result.Status, Is.EqualTo(DamageStatus.Completed), applied.Result.Message);
             Assert.That(applied.Result.Components.All(c => c.NewHealth is >= 0f and <= 1f && c.NewHealth <= c.PriorHealth), Is.True);
-            Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineId, Is.EqualTo(EngineId), $"{name}: the engine's blob is kept on the ship");
-            Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineBlob, Is.Not.Null.And.Not.Empty);
+            if (!ship.TryGetDataBlob<ShipDamageStateDB>(out var shipDamageStateDB)) throw new KeyNotFoundException(nameof(ShipDamageStateDB));
+            Assert.That(shipDamageStateDB.EngineId, Is.EqualTo(EngineId), $"{name}: the engine's blob is kept on the ship");
+            if (!ship.TryGetDataBlob<ShipDamageStateDB>(out var shipShipDamageStateDB)) throw new KeyNotFoundException(nameof(ShipDamageStateDB));
+            Assert.That(shipShipDamageStateDB.EngineBlob, Is.Not.Null.And.Not.Empty);
         }
         TestContext.Progress.WriteLine($"DamageSim3D gas={gas} on '{_design.Name}': " + string.Join(", ", timings));
         // Counted from the applications: a destroyed component leaves the ship, so the survivors alone may show nothing.
@@ -184,7 +187,8 @@ public class DamageSim3DPluginTests
     public void TheDevTestHit_GivesTheXRayItsModelShotsAndModules_AndLeavesTheShipAlone()
     {
         var ship = ShipFactory.CreateShip(_design, _faction, _planet, "DamageSim3D X-ray");
-        var before = ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var before = componentInstancesDB.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent);
 
         var record = DamageSim3DTestHit.Run(_game, ship, -3, out string? problem);
         Assert.That(problem, Is.Null);
@@ -192,7 +196,7 @@ public class DamageSim3DPluginTests
         Assert.That(record.EngineId, Is.EqualTo(EngineId));
         Assert.That(replay.Model, Is.Not.Null, "contract 1.5.0 records cross the plugin boundary");
         // Its modules are the ship's parts and its structural supports.
-        Assert.That(replay.Model!.Modules.Select(m => m.SlotId).Where(id => !ShipSupports.IsSupportSlot(id)), Is.SubsetOf(ship.GetDataBlob<ComponentInstancesDB>().BySlot.Keys));
+        Assert.That(replay.Model!.Modules.Select(m => m.SlotId).Where(id => !ShipSupports.IsSupportSlot(id)), Is.SubsetOf((ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB) ? shipComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Keys));
         Assert.That(replay.Shots!.Count, Is.EqualTo(3));
         Assert.That(replay.Shots.Count(s => s.FirstImpact != null), Is.GreaterThan(0), string.Join(", ", replay.Shots.Select(s => s.Verdict)));
         Assert.That(replay.Modules!.Count, Is.EqualTo(replay.Model.Modules.Count));
@@ -213,7 +217,8 @@ public class DamageSim3DPluginTests
         Assert.That(renderer.Triangles.Count, Is.GreaterThan(replay.Model.Plates.Count / 2));
 
         // Nothing was applied.
-        Assert.That(ship.GetDataBlob<ComponentInstancesDB>().BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent), Is.EqualTo(before));
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB2.BySlot.ToDictionary(kv => kv.Key, kv => kv.Value.HealthPercent), Is.EqualTo(before));
         Assert.That(ship.TryGetDataBlob<ShipDamageStateDB>(out var state) && state.EngineBlob != null, Is.False);
         Assert.That(_game.Damage.Replays.Count, Is.Zero);
     }
@@ -232,14 +237,15 @@ public class DamageSim3DPluginTests
         Assert.That(applied.Result.EngineId, Is.EqualTo(EngineId), applied.Result.Message);
         Assert.That(File.Exists(Path.Combine(PluginDir, "Data", "pulsar-materials.json")), Is.False, "Pulsar's materials come from the scene, not a file");
 
-        var saved = ship.GetDataBlob<ShipDamageStateDB>();
+        if (!ship.TryGetDataBlob<ShipDamageStateDB>(out var saved)) throw new KeyNotFoundException(nameof(ShipDamageStateDB));
         if (!saved.ChangesOverTime)
             Assert.Ignore("the hit left nothing venting or burning");
         var again = _game.Damage.BringUpToDate(ship);
         Assert.That(again, Is.Not.Null, "an empty batch at the ship's time");
         Assert.That(again!.Result.EngineId, Is.EqualTo(EngineId));
         Assert.That(again.Result.Status, Is.EqualTo(DamageStatus.Completed), again.Result.Message);
-        Assert.That(ship.GetDataBlob<ShipDamageStateDB>().EngineId, Is.EqualTo(EngineId), "the state is saved again");
+        if (!ship.TryGetDataBlob<ShipDamageStateDB>(out var shipDamageStateDB)) throw new KeyNotFoundException(nameof(ShipDamageStateDB));
+        Assert.That(shipDamageStateDB.EngineId, Is.EqualTo(EngineId), "the state is saved again");
         Assert.That(_game.Damage.BringUpToDate(_faction.Id), Is.LessThanOrEqualTo(1));
     }
 
@@ -280,7 +286,7 @@ public class DamageSim3DPluginTests
             health[c.SlotId] = c.NewHealth;
         state = state with { HealthBySlot = health };
 
-        var mass = ship.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>();
+        if (!ship.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
         double dry = mass.MassDry, total = mass.MassTotal;
         DamageResult later;
         using (var prepared = engine.PrepareScene(scene, state))

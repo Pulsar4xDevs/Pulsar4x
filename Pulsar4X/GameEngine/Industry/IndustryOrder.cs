@@ -159,7 +159,8 @@ namespace Pulsar4X.Industry
                             IndustryTools.AutoAddSubJobs(_entityCommanding, _job);
                         IndustryTools.AddJob(_entityCommanding, productionLineID, _job);
                         string lineName = productionLineID;
-                        if (_entityCommanding.GetDataBlob<IndustryAbilityDB>().ProductionLines.TryGetValue(productionLineID, out var queuedLine)
+                        if (!_entityCommanding.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+                        if (industryAbilityDB.ProductionLines.TryGetValue(productionLineID, out var queuedLine)
                             && !string.IsNullOrEmpty(queuedLine.Name))
                             lineName = queuedLine.Name;
                         ShipLogBook.NoteIndustryJob(_entityCommanding, _job.NumberOrdered, _job.Name, lineName, _job.Auto);
@@ -197,7 +198,7 @@ namespace Pulsar4X.Industry
                 }
 
 
-                IsRunning = true;
+                MarkRunning();
             }
         }
 
@@ -219,7 +220,7 @@ namespace Pulsar4X.Industry
 
             if (CommandHelpers.IsCommandValid(game.GlobalManager, RequestingFactionGuid, EntityCommandingGuid, out _factionEntity, out _entityCommanding))
             {
-                var factionInfo = _factionEntity.GetDataBlob<FactionInfoDB>();
+                if (!_factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 //_job.InitialiseJob(factionInfo, _entityCommanding, ItemID, NumberOrderd, RepeatJob);
 
                 /* TODO: should we check this? do we need to?
@@ -238,19 +239,10 @@ namespace Pulsar4X.Industry
             return false;
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
-            if (_job == null)
-                return _isFinished;
-            if (_job.Auto == false && _job.NumberCompleted == _job.NumberOrdered)
-            {
-                _isFinished = true;
-            }
-            else
-            {
-                _isFinished = false;
-            }
-            return _isFinished;
+            if (_job != null && _job.Auto == false && _job.NumberCompleted == _job.NumberOrdered)
+                Succeed();
         }
 
         public override EntityAction Clone()
