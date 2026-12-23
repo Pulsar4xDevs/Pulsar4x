@@ -140,7 +140,7 @@ public class TargetBodyPreviewTests
         Assert.That(au_mars, Is.InRange(1.3, 1.7));
 
         var rows = TargetBodyPreview.SolarRows(Body("Mars"), _factionId, panel, surface: false);
-        Assert.That(rows.Single().Label, Is.EqualTo("Solar Output (" + au_mars.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " AU)"));
+        Assert.That(Row(rows, "Solar Output").Label, Is.EqualTo("Solar Output (" + au_mars.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " AU)"));
     }
 
     [Test]
@@ -169,6 +169,34 @@ public class TargetBodyPreviewTests
         var array = TargetBodyPreview.Rows(Designer("solarArray"), earth, _factionId);
         Assert.That(array.Count(r => r.Label.StartsWith("Solar Output (")), Is.EqualTo(1));
         Assert.That(array.Any(r => r.Label.StartsWith("On the surface")), Is.False);
+    }
+
+    [TestCase("solarArray")]
+    [TestCase("solar-farm")]
+    public void Solar_TunedToAStar_GivesMoreUnderIt_AndThePickedLightLightsTheRows(string templateId)
+    {
+        var dwarf = SensorDesignPreview.Presets.Single(p => p.Name.StartsWith("Red dwarf"));
+        var designer = Designer(templateId);
+        double Output() => SolarAt1AU.Under(dwarf, Installed(SolarAt1AU.LivePanel(designer)!));
+        double untuned = Output();
+
+        TargetBodyPreview.SolarWavelength(designer)!.SetValueFromInput(dwarf.Peak_nm);
+
+        Assert.That(SolarAt1AU.LivePanel(designer)!.AbsorptionWaveformCapability.WavelengthAverage_nm, Is.EqualTo(dwarf.Peak_nm).Within(0.5));
+        Assert.That(Output(), Is.GreaterThan(untuned));
+        var rows = TargetBodyPreview.Rows(designer, Body("Mars"), _factionId, dwarf);
+        Assert.That(Row(rows, "Lit by").Value, Does.StartWith("Red dwarf"));
+        Assert.That(Row(rows, "Solar Output (").Label, Is.EqualTo("Solar Output (1.00 AU)"), "a preset is at 1 AU, wherever the body is");
+        Assert.That(Row(rows, "Solar Output (").Value, Is.EqualTo(Pulsar4X.Api.Stringify.Power(Output())));
+    }
+
+    [Test]
+    public void Solar_UnderABodysOwnStar_IsTheSameWorkedOutEitherWay()
+    {
+        var panel = Installed(SolarAt1AU.LivePanel(Designer("solarArray"))!);
+        var mars = Body("Mars");
+        double live = SolarAt1AU.AtDistance(TargetBodyPreview.StarOf(mars)!, TargetBodyPreview.StarDistance_m(mars), panel);
+        Assert.That(SolarAt1AU.Under(SensorDesignPreview.StarFor(mars, _factionId)!, panel), Is.EqualTo(live).Within(0.01 * live));
     }
 
     // ---- cargo transfer ----

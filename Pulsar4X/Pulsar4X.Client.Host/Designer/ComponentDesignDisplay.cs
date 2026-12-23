@@ -79,8 +79,8 @@ namespace Pulsar4X.Client
         private Entity? _previewBody;
         private bool _previewAllBodies;
         private List<PreviewRow> _previewRows = new();
-        /// <summary>The light a sensor design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
-        private int _sensorStarPreset;
+        /// <summary>The light a sensor or solar design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
+        private int _lightPreset;
         /// <summary>Range, m, the sensor triangle view puts its reference targets at.</summary>
         private double _sensorPlotRange_m = 1e8;
         private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass, object? Sensor, int Light) _previewKey;
@@ -794,8 +794,8 @@ namespace Pulsar4X.Client
             var key = (body, (object?)TargetBodyPreview.Live<EnergySolarGenerationAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue,
-                (object?)receiver, _sensorStarPreset);
-            PreviewStar? presetStar = _sensorStarPreset > 0 ? SensorDesignPreview.Presets[_sensorStarPreset - 1] : null;
+                (object?)receiver, _lightPreset);
+            PreviewStar? presetStar = _lightPreset > 0 ? SensorDesignPreview.Presets[_lightPreset - 1] : null;
             if (key != _previewKey)
             {
                 _previewKey = key;
@@ -803,6 +803,8 @@ namespace Pulsar4X.Client
             }
             if (receiver is { IsEnergyGen: false })
                 GuiSensorPreview(body, receiver, presetStar);
+            else if (key.Item2 != null)
+                GuiSolarLight(body, presetStar);
             if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 return;
             ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
@@ -837,20 +839,7 @@ namespace Pulsar4X.Client
         {
             int factionId = GameLifecycle.Instance?.Faction?.Id ?? -1;
             var star = presetStar ?? SensorDesignPreview.StarFor(body, factionId);
-            var labels = new List<string> { "Star of " + body.GetName(factionId) };
-            labels.AddRange(SensorDesignPreview.Presets.Select(p => p.Name + " (1 AU)"));
-            ImGui.Text("Light");
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(220);
-            if (ImGui.BeginCombo("##sensorLight", labels[Math.Clamp(_sensorStarPreset, 0, labels.Count - 1)]))
-            {
-                for (int i = 0; i < labels.Count; i++)
-                    if (ImGui.Selectable(labels[i], i == _sensorStarPreset))
-                        _sensorStarPreset = i;
-                ImGui.EndCombo();
-            }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The star lighting the reference targets in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
+            LightCombo(body, "The star lighting the reference targets in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
 
             if (_componentDesigner != null
                 && _componentDesigner.ComponentDesignProperties.TryGetValue("Min Detection Wavelength", out var low)
@@ -882,6 +871,39 @@ namespace Pulsar4X.Client
                 var (signals, names) = SensorDesignPreview.TrianglesAt(star, _sensorPlotRange_m);
                 SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names);
             }
+        }
+
+        /// <summary>The "Light" picker: the previewed body's own star, or a spectral-class preset.</summary>
+        private void LightCombo(Entity body, string tip)
+        {
+            var labels = new List<string> { "Star of " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) };
+            labels.AddRange(SensorDesignPreview.Presets.Select(p => p.Name + " (1 AU)"));
+            ImGui.Text("Light");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("##previewLight", labels[Math.Clamp(_lightPreset, 0, labels.Count - 1)]))
+            {
+                for (int i = 0; i < labels.Count; i++)
+                    if (ImGui.Selectable(labels[i], i == _lightPreset))
+                        _lightPreset = i;
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
+        }
+
+        /// <summary>For solar panels and farms: the light they are previewed under, and "Tune to star", as a sensor has.</summary>
+        private void GuiSolarLight(Entity body, PreviewStar? presetStar)
+        {
+            LightCombo(body, "The star lighting the panels in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
+            var star = presetStar ?? SensorDesignPreview.StarFor(body, GameLifecycle.Instance?.Faction?.Id ?? -1);
+            if (star == null || _componentDesigner == null || TargetBodyPreview.SolarWavelength(_componentDesigner) is not { } wavelength)
+                return;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Tune to star"))
+                wavelength.SetValueFromInput(star.Peak_nm);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Set the ideal absorption wavelength to {star.Name}'s peak ({star.Peak_nm:0} nm).");
         }
 
         /// <summary>Sets the band to <see cref="SensorDesignPreview.TuneBand"/> round <paramref name="peak_nm"/>.</summary>
