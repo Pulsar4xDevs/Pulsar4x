@@ -155,7 +155,7 @@ namespace Pulsar4X.Industry
                             Fail(ObsoleteDesigns.Refusal);
                             return;
                         }
-                        if (AutoAddSubJobs && GameEngine.People.IndustrySeat.HasHead(_entityCommanding))
+                        if (AutoAddSubJobs && ColonyAutomation.RunsIndustry(_entityCommanding))
                             IndustryTools.AutoAddSubJobs(_entityCommanding, _job);
                         IndustryTools.AddJob(_entityCommanding, productionLineID, _job);
                         string lineName = productionLineID;

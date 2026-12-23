@@ -582,7 +582,7 @@ namespace Pulsar4X.Industry
         /// <summary>
         /// Queues a one-shot job on this colony's fastest accepting line for each buildable input the stockpile is
         /// short of, recursively, and writes one colony log line per job, in the industry head's name. This is the
-        /// industry head's work: the caller checks <see cref="GameEngine.People.IndustrySeat.HasHead"/> first.
+        /// industry head's work: the caller checks <see cref="ColonyAutomation.RunsIndustry"/> first.
         /// </summary>
         public static void AutoAddSubJobs(Entity industryEntity, IndustryJob job)
         {
@@ -749,7 +749,7 @@ namespace Pulsar4X.Industry
         /// </summary>
         internal static int AutoQueueRefitParts(Entity colony)
         {
-            if (!GameEngine.People.IndustrySeat.HasHead(colony)
+            if (!ColonyAutomation.RunsIndustry(colony)
                 || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
                 || colony.GetFactionOwner == null
                 || !colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info))
@@ -796,6 +796,8 @@ namespace Pulsar4X.Industry
                 && head.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var db)
                 && !string.IsNullOrEmpty(db.Name))
                 return db.Name;
+            if (ColonyAutomation.Administrator(colony) is { Name.Length: > 0 } administrator)
+                return administrator.Name;
             return "head";
         }
 
@@ -823,7 +825,7 @@ namespace Pulsar4X.Industry
         {
             if (TrySplitJob(industrydb, job))
                 return true;
-            var lineId = FastestLineId(industrydb, job.TypeID);
+            var lineId = ColonyAutomation.BestLineId(industrydb, job) ?? FastestLineId(industrydb, job.TypeID);
             if (lineId == null)
                 return false;
             AddJob(industrydb, lineId, job);

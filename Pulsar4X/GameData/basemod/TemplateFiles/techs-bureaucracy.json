@@ -10,5 +10,17 @@
       "DataFormula": "[Level] + 1",
       "CostFormula": "50000 * Pow([Level] + 1, 3)"
     }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-colony-automation",
+      "Name": "Colony Automation",
+      "Description": "Planning systems for a colony's industry. Level 1: with no industry head, the administrator in the city-hall chair does the head's work. Level 2: the jobs they queue go to the line that makes them fastest, specialists included. Level 3: and the queue already on each line counts, so a job goes where it will finish first. Needs Industrial Base.",
+      "Category": "tech-category-bureaucracy",
+      "MaxLevel": 3,
+      "DataFormula": "[Level]",
+      "CostFormula": "(1 + [Level]) * 3000"
+    }
   }
 ]

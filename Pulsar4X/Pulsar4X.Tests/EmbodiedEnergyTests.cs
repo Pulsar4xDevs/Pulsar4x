@@ -72,7 +72,7 @@ public class EmbodiedEnergyTests
         ["methalox"] = EnergyPriceOracle.Methalox_kWh,         // (1748 + 1950 HC + 6650 O2) / 8500
         ["rp-1"] = (567 + 2500 * X("hydrocarbons") + 6110 * EnergyPriceOracle.Oxygen_kWh) / 8500,
         ["hydrolox"] = (18771 + 10926 * X("water")) / 8500,
-        ["ntp"] = (1200 + 100 * X("hydrocarbons") + 1 * X("fissionables")) / 100,
+        ["ntp"] = (2700 + 892 * X("water") + 1 * X("fissionables")) / 100,
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
         ["electronics"] = (1000 + 2 * X("copper") + 2 * Plastic + 1 * X("aluminium") + 1 * X("silicon")) / 5,

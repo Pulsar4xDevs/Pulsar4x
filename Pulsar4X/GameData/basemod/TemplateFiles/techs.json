@@ -52,6 +52,7 @@
           "tech-precision-manufacturing",
           "tech-munitions-production",
           "tech-orbital-industry",
+          "tech-colony-automation",
           "tech-construction-yards"
         ]
       }
@@ -1695,7 +1696,25 @@
       "CostFormula": "(1 + [Level]) * 3000",
       "Unlocks": {
         "1": [
-          "zero-g-crystal"
+          "zero-g-crystal",
+          "tech-lab-instruments"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-lab-instruments",
+      "Name": "Laboratory Instruments",
+      "Description": "Detectors and optics cut from zero-g crystal: opens Laboratory Instruments, which labs use up for 20 % more research points. Needs Zero-G Crystal Growth.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "lab-instruments"
         ]
       }
     }

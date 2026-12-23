@@ -197,7 +197,7 @@ public static class StockRules
     public static int QueueTowardMin(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage)
             || Info(colony) is not { } info)
@@ -256,7 +256,7 @@ public static class StockRules
     public static int RecycleAboveIndustryMax(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
         int queued = 0;

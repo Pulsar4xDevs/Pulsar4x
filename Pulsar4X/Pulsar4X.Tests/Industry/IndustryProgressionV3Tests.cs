@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.People;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Client;
@@ -16,8 +17,10 @@ using Pulsar4X.Factions;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.Names;
+using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
 
@@ -403,5 +406,106 @@ public class IndustryProgressionV3Tests
         var titanium = mats["titanium"];
         Assert.That(alloy.YieldStrength / alloy.Density, Is.GreaterThan(titanium.YieldStrength / titanium.Density));
         Assert.That(1 / Recipe("zero-g-alloy").VolumePerUnit, Is.EqualTo(alloy.Density).Within(1), "the good's density is its material's");
+    }
+
+    // ---- chunk 4: research, administrators, instruments and nuclear propellant ----
+
+    [Test]
+    public void EveryV3BuildingAndGood_BeyondTheShipParts_IsBehindATech()
+    {
+        var unlocks = _game.StartingGameData.Techs.Values.Where(t => t.Unlocks != null).SelectMany(t => t.Unlocks.Values.SelectMany(v => v)).ToHashSet();
+        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        foreach (var id in new[]
+        {
+            "precision-works", "hydroponics", "bio-lab", "construction-yard", "munitions-plant", "zero-g-module", "orbital-drydock",
+            "fertiliser", "fertiliser-leaching", "explosives", "zero-g", "zero-g-alloy", "zero-g-crystal", "zero-g-armor", "lab-instruments",
+        })
+        {
+            Assert.That(unlocks, Does.Contain(id));
+            Assert.That(data.CargoGoods.GetAny(id), Is.Null, id);
+            Assert.That(data.ComponentTemplates.ContainsKey(id) || data.Armor.ContainsKey(id), Is.False, id);
+        }
+    }
+
+    [Test]
+    public void NuclearPropellant_SplitsWater_AndKeepsTheOxygen()
+    {
+        var ntp = Recipe("ntp");
+        Assert.That(ntp.ResourceCosts.Keys, Is.EquivalentTo(new[] { "water", "fissionables" }));
+        Assert.That(ntp.Sector, Is.EqualTo(Sectors.Chemical));
+        long outKg = ntp.OutputAmount + ntp.ByProducts!["oxygen"];
+        Assert.That(outKg, Is.LessThanOrEqualTo(ntp.ResourceCosts.Values.Sum()));
+        Assert.That(ntp.ByProducts["oxygen"] / 99.0, Is.EqualTo(8).Within(0.05), "water is eight parts oxygen to one of hydrogen");
+    }
+
+    [Test]
+    public void LabInstruments_AreOptional_AndGiveAFifthMoreResearch()
+    {
+        ANewRecipe_NeverMakesMassFromNothing("lab-instruments");
+        var earth = PlayerOn("Earth");
+        var info = Info(earth);
+        var lab = earth.Manager!.GetAllEntitiesWithDataBlob<ResearcherDB>()
+            .First(l => l.GetDataBlob<ResearcherDB>().LocationId == earth.Id);
+        var researcher = lab.GetDataBlob<ResearcherDB>();
+        Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1), "not known yet");
+        info.Data.Unlock("lab-instruments");
+        Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1), "none in stock: the lab runs as before");
+        Set(earth, "lab-instruments", 15);
+        Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1 + LabInstruments.Boost));
+        Assert.That(Stock(earth, "lab-instruments"), Is.EqualTo(5));
+        Assert.That(LabInstruments.UseDay(lab, researcher, info), Is.EqualTo(1), "less than a day's worth is not used");
+        Assert.That(Stock(earth, "lab-instruments"), Is.EqualTo(5));
+    }
+
+    void SetAutomation(int tier)
+    {
+        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        data.Unlock(ColonyAutomation.TechId);
+        while (data.Techs[ColonyAutomation.TechId].Level < tier)
+            data.IncrementTechLevel(ColonyAutomation.TechId);
+    }
+
+    [Test]
+    public void Tier1_TheAdministratorStandsInForAnEmptyIndustrySeat()
+    {
+        var earth = PlayerOn("Earth");
+        IndustrySeat.Unseat(earth, earth.StarSysDateTime);
+        var chair = earth.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.SeatType >= AdminLevel.Colony);
+        var person = CommanderFactory.Create(earth.Manager!, _player.Id, new CommanderDB { Name = "Test Administrator", Type = CommanderTypes.Civilian });
+        chair.CommanderID = person.Id;
+        Assert.That(ColonyAutomation.RunsIndustry(earth), Is.False, "tier 0: the seat is empty");
+        SetAutomation(1);
+        Assert.That(ColonyAutomation.RunsIndustry(earth), Is.True);
+        Assert.That(IndustryTools.HeadName(earth), Is.EqualTo("Test Administrator"));
+        chair.CommanderID = -1;
+        Assert.That(ColonyAutomation.RunsIndustry(earth), Is.False, "someone has to be there");
+    }
+
+    [Test]
+    public void Tiers2And3_SendAJobToItsSpecialist_ThenToWhereItFinishesFirst()
+    {
+        var earth = PlayerOn("Earth");
+        var info = Info(earth);
+        earth.AddComponent(Design("default-design-precision-works"));
+        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        foreach (var l in industry.ProductionLines.Values)
+            l.Jobs.Clear();
+        var (worksId, works) = industry.ProductionLines.Single(kv => kv.Value.Sector == Sectors.Precision);
+        // One plain factory of the same nominal rate beside it.
+        foreach (var other in industry.ProductionLines.Where(kv => kv.Key != worksId && kv.Value.IndustryTypeRates.ContainsKey("manufacturing")).Skip(1).ToList())
+            industry.ProductionLines.Remove(other.Key);
+        var (plainId, plain) = industry.ProductionLines.Single(kv => kv.Key != worksId && kv.Value.IndustryTypeRates.ContainsKey("manufacturing"));
+        plain.IndustryTypeRates["manufacturing"] = works.IndustryTypeRates["manufacturing"];
+
+        IndustryJob Job(string id, ushort n) { var j = new IndustryJob(info, id); j.InitialiseJob(n, false); return j; }
+        var vessel = Job("pressure-vessel", 10);
+        Assert.That(ColonyAutomation.BestLineId(industry, vessel), Is.Null, "tier 0 keeps the plain rule");
+        SetAutomation(2);
+        Assert.That(ColonyAutomation.BestLineId(industry, vessel), Is.EqualTo(worksId));
+        Assert.That(ColonyAutomation.BestLineId(industry, Job("consumer-goods", 10)), Is.EqualTo(plainId), "off its sector the works is half as fast");
+        works.Jobs.Add(Job("pressure-vessel", 1000));
+        Assert.That(ColonyAutomation.BestLineId(industry, vessel), Is.EqualTo(worksId), "tier 2 does not look at the queue");
+        SetAutomation(3);
+        Assert.That(ColonyAutomation.BestLineId(industry, vessel), Is.EqualTo(plainId), "tier 3 does");
     }
 }

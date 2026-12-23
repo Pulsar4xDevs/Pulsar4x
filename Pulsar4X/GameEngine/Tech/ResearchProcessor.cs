@@ -109,6 +109,8 @@ namespace Pulsar4X.Technology
             if(!Pulsar4X.Factions.FactionSpending.TryAccrueResearch(entity.Manager.Game, entity.FactionOwnerID, factionInfoDB, at, cost))
                 return;
 
+            // Instruments are spent only on a day the lab really ran (paid for and powered).
+            rawPoints *= LabInstruments.UseDay(entity, researcherDB, factionInfoDB);
             double total = rawPoints + researcherDB.ResearchPointCarry;
             int pointsToAdd = (int)total;   // the whole points; always >= 0 here
             researcherDB.ResearchPointCarry = total - pointsToAdd;

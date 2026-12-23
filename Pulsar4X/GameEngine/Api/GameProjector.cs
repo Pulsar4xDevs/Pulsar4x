@@ -2824,8 +2824,8 @@ namespace Pulsar4X.Engine.Api
                     .Where(colony => SurfaceLaunch.BlockedReason(holder, colony, holder.FactionOwnerID) != null).Select(colony => colony.Id).ToList(),
                 DropPodsOnlyColonyIds = isColony ? Array.Empty<int>() : DropPodsOnlyColonies(holder),
                 StockRules = isColony ? StockRuleViews(holder, storage) : Array.Empty<StockRuleView>(),
-                IndustrySeatFilled = isColony && IndustrySeat.HasHead(holder),
-                ProducedLastMonth = isColony && IndustrySeat.HasHead(holder)
+                IndustrySeatFilled = isColony && Pulsar4X.Industry.ColonyAutomation.RunsIndustry(holder),
+                ProducedLastMonth = isColony && Pulsar4X.Industry.ColonyAutomation.RunsIndustry(holder)
                     && holder.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industryDB)
                     ? new Dictionary<string, long>(Pulsar4X.Industry.ProductionOutput.LastMonth(industryDB, holder.StarSysDateTime))
                     : new Dictionary<string, long>(),

@@ -176,7 +176,7 @@ public class BuildEnergyTests
         var expected = new Dictionary<string, double>
         {
             ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1000, ["methalox"] = 1748, ["rp-1"] = 567,
-            ["hydrolox"] = 18771, ["ntp"] = 1200, ["fissile-fuels"] = 400, ["space-crete"] = 50,
+            ["hydrolox"] = 18771, ["ntp"] = 2700, ["fissile-fuels"] = 400, ["space-crete"] = 50,
         };
         foreach (var (id, kWh) in expected)
             Assert.That(_store.ProcessedMaterials[id].BatchEnergy, Is.EqualTo(kWh), id);

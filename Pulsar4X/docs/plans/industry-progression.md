@@ -130,7 +130,7 @@ Six part families, facilities first:
 - **Built.** pressure-vessel, precision-assembly and Precision Works; ship components move to parts; armor stays raw.
 - **Built.** Fertiliser and its routes; population scrap; Hydroponics and Bio-lab; Construction Yard; Munitions Plant.
 - **Built.** Stations: Zero-G Module, zero-g-alloy and zero-g-crystal, zero-G armor, orbital drydock and the surface mass cap.
-- Research gates, administrator automation tiers, optional lab instruments, NTP from water.
+- **Built.** Research gates, administrator automation tiers, optional lab instruments, NTP from water.
 
 ## 6. Open questions
 
@@ -142,7 +142,7 @@ Six part families, facilities first:
 
 ## 7. Build status and defaults (22 Dec 2026)
 
-v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is part built, see "v3 built" below.
+v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is built (23 Dec 2026), see "v3 built" below.
 
 ### What v1 built
 
@@ -241,15 +241,23 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 - **Orbital Drydock** (`tech-orbital-drydock`): a slip four times what the same slip research gives on the ground. As in stations.md, a finished hull leaves with no pad and no tonnage limit. It still burns the launch fuel of its mass, for shuttling the parts up.
 - **Surface mass cap**: a slip on the ground stops at 250 t however much slip research we have (33 levels in; it used to run on to 585 t). Every stock hull is far below that.
 
+**Research, administrators, instruments, propellant.**
+- **Gates**: every v3 building and good is behind a tech except the two precision parts. The new techs cost 1,000 to 5,000 RP times (level + 1) and hang under Industrial Base or Life Sciences.
+- **Colony Automation** (`tech-colony-automation`, three levels, `GameEngine/Industry/ColonyAutomation.cs`): 1, the administrator in the city-hall chair does the industry head's work while that seat is empty; 2, the jobs they queue go to the line that makes them fastest, sector and practice included; 3, the work already queued on each line counts too. It writes no bids and starts no building, as colony-administrator.md asks.
+- **Laboratory Instruments** (40 precision assemblies + 45 control units + 20 zero-g crystal): a lab with a project uses 10 kg a day from its colony and gets 20% more research points. With less than 10 kg in stock it runs as before and uses none.
+- **NTP** is 892 water + 1 fissionables for 100 kg, with 792 oxygen kept, in the `chemical` sector. It takes 2,700 kWh a batch (was 1,200 from hydrocarbons), so a refinery makes a little under half as much a day.
+
 Defaults we took:
 - The two precision parts are open from the start and only their building is gated.
 - Biosolids, population scrap and fertiliser use have fixed shares in code, not tech levels. Fertiliser is worth nothing to a colony that has no farm, so its biosolids stop at 1,000 kg there.
 - The surface cap is one number for every body, not scaled by gravity, and covers hulls only.
+- Instruments are used up rather than installed, and need zero-g crystal, which gives the crystal a use.
 
 Left for later:
 - NPC company kits and the `expanse-flashpoint`, `orbital-strike-qa` and `testing` scenarios did not get stocks of the new parts.
 - No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
 - Lifting an orbital facility itself is not charged launch fuel. A free-standing station with its own stores stays with stations.md. NPCs do not plan for orbital facilities or the new specialists.
+- The one-click "queue this input" button still uses the plain fastest line; only jobs an industry head or administrator queues use the automation tiers.
 
 ### Follow-ups
 

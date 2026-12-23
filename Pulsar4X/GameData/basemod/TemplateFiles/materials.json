@@ -137,22 +137,26 @@
       "UniqueID": "ntp",
       "PartMatUniqueID": "lh2",
       "Name": "Nuclear Thruster Propellant",
-      "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package. Stored as liquid hydrogen (70.85 kg/m^3, its lh2 PartMat).",
+      "Description": "Composite fuel for nuclear thrusters, hydrogen with encapsulated fissile package: 892 kg of water split into 99 kg of hydrogen and 792 kg of oxygen (kept), with 1 kg of fissionables. Stored as liquid hydrogen (70.85 kg/m^3, its lh2 PartMat).",
       "CargoTypeID": "fuel-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.014114326,
       "ResourceCosts": {
-        "hydrocarbons": 100,
+        "water": 892,
         "fissionables": 1
       },
       "IndustryPointCosts": 100,
-      "EnergyCost": 1200,
+      "EnergyCost": 2700,
       "IndustryTypeID": "refining",
       "WealthCost": 3,
       "OutputAmount": 100,
       "Formulas": {
         "ExhaustVelocity": "7000",
         "FuelType": "ntr"
+      },
+      "Sector": "chemical",
+      "ByProducts": {
+        "oxygen": 792
       }
     }
   },
@@ -942,6 +946,29 @@
       "IndustryPointCosts": 400,
       "EnergyCost": 4000,
       "IndustryTypeID": "zero-g",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "lab-instruments",
+      "Name": "Laboratory Instruments",
+      "Description": "Sensors, samples and test rigs that wear out in use: 40 kg of precision assemblies, 45 kg of control units and 20 kg of zero-g crystal make 100 kg. A Research Lab with a project uses 10 kg a day from its colony and gets 20 % more research points; it runs without them.",
+      "VolumePerUnit": 0.002,
+      "ResourceCosts": {
+        "precision-assembly": 40,
+        "control-unit": 45,
+        "zero-g-crystal": 20
+      },
+      "IndustryPointCosts": 200,
+      "EnergyCost": 800,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "precision",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
