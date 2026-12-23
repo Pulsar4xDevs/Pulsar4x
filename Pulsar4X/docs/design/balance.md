@@ -67,6 +67,8 @@ Packing cargo in drop pods uses up Drop Pod Parts (`drop-pod-parts`, a Factory g
 - No destination named (Create Transfer, a load to wait aboard), or a world drop pods cannot land on: as for thick air. The share is fixed when the goods are packed, and the packs can still be dropped anywhere drop pods can.
 - A pack is 50 kg of goods and its shell is whole kg, so shares round up in steps of 2%.
 - Prefab facilities and colonists use no parts and keep the mass they had.
+- Dropped pods become scrap in the receiving colony's store, kept over capacity if need be, with the mix Drop Pod Parts are made of (`DropPods.ScrapShells`). In air the whole shell counts, up to 17.5% of the cargo (the heaviest shell made for air). On an airless world only the 10% frame is left, because the rest was propellant.
+- No scrap from prefab drop pods (they become part of the facility), from colonists' pods (no parts or mass of their own), or from packs carried down by shuttle, to a Spaceport or not (they were not dropped).
 
 ## Clock ladder
 

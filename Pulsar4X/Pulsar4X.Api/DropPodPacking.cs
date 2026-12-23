@@ -9,7 +9,8 @@ namespace Pulsar4X.Api;
 /// <para>
 /// Packed cargo travels in packs: a pack is <see cref="UnitsPerPack"/> units of the goods, about <see cref="PackKg"/> (one unit to a
 /// pack when a unit is heavier), plus its share of the pod shell, rounded up to whole kg. A drop pod holds <see cref="KgPerPod"/> of
-/// contents. The shell is expended when the pods land: the contents unpack into the colony's stores and the shell is left on the ground.
+/// contents. The shell is expended when the pods land: the contents unpack into the colony's stores and what is
+/// left of the shell becomes scrap there (<see cref="ScrapKgPerPack"/>).
 /// </para>
 /// <para>
 /// Drop pod parts 1224: the shell is made of <see cref="PartsId"/>, 1 kg a unit, taken from the store the goods are packed at, so the
@@ -83,6 +84,15 @@ public static class DropPodPacking
     /// <summary>The pod shell one pack carries, kg (and the parts it takes): <paramref name="shellShare"/> of its contents, rounded up, at least 1 kg.</summary>
     public static long ShellKgPerPack(double massPerUnitKg, double shellShare = ShellShare)
         => Math.Max(1, (long)Math.Ceiling(UnitsPerPack(massPerUnitKg) * massPerUnitKg * shellShare - 1e-9));
+
+    /// <summary>
+    /// Scrap one dropped pack leaves where it lands, kg: the dry part of its shell of <paramref name="shellKg"/>. In air
+    /// (<paramref name="atmosphere"/>) the shell is all heat shield, parachute and frame, so all of it, up to the heaviest shell made for
+    /// a world with air: more than that is the propellant of a pod packed for an airless world. On an airless world the propellant is
+    /// burned on the way down and the frame is left (<see cref="ShellShare"/>).
+    /// </summary>
+    public static long ScrapKgPerPack(double massPerUnitKg, long shellKg, bool atmosphere)
+        => Math.Min(shellKg, ShellKgPerPack(massPerUnitKg, atmosphere ? AerobrakeShare(0) : ShellShare));
 
     /// <summary>
     /// Hold space one pack of goods weighing <paramref name="massPerUnitKg"/> and filling <paramref name="volumePerUnitM3"/> each takes,

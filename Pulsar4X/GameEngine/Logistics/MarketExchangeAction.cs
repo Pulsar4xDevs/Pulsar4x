@@ -537,7 +537,8 @@ public class MarketExchangeAction : EntityAction
     /// <summary>
     /// Cargo drop pods 1219: unpacks whole packs (enough for <paramref name="units"/> of the goods, rounded up) from the hold into the
     /// colony's stores as <paramref name="goods"/>, the market faction's own good (another faction's colony keeps its own library
-    /// object); the shells are expended. <paramref name="dropped"/>: they came down by drop pod, for the colony view's landing.
+    /// object); the shells are expended. <paramref name="dropped"/>: they came down by drop pod, so the shells become scrap
+    /// there (the market's) and the colony view shows the landing.
     /// Returns the goods' units moved.
     /// </summary>
     long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, ICargoable shipGood, ICargoable goods, long units, bool dropped)
@@ -550,7 +551,11 @@ public class MarketExchangeAction : EntityAction
             long removed = hold.RemoveCargoByUnit(pack, (units - sold + pack.UnitsPerPack - 1) / pack.UnitsPerPack);
             long unpacked = DropPods.Unpack(colony, pack, removed, goods);
             if (dropped && unpacked > 0)
-                DropPods.RecordLanding(market, pack, unpacked, false, SurfaceLaunch.LegOf(_entityCommanding, market));
+            {
+                var leg = SurfaceLaunch.LegOf(_entityCommanding, market);
+                DropPods.ScrapShells(market, pack, unpacked, leg.Atmosphere);
+                DropPods.RecordLanding(market, pack, unpacked, false, leg);
+            }
             sold += unpacked * pack.UnitsPerPack;
         }
         return sold;

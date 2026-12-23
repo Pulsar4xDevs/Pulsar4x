@@ -314,8 +314,8 @@ public static class DropPods
     /// <summary>
     /// Cargo drop pods 1219: unpacks <paramref name="packs"/> of <paramref name="packed"/> into <paramref name="colony"/>'s store: the
     /// goods go in as far as there is room and the rest is kept over capacity (on the ground in their opened pods, as a packed
-    /// prefab), in a store of no room when the colony has none for that cargo type. The pod shells are expended: their mass is left
-    /// behind and is not stored. <paramref name="goods"/>: the goods as the colony's faction knows them, when it is not the packer's
+    /// prefab), in a store of no room when the colony has none for that cargo type. The pod shells are expended: a pack that was dropped
+    /// leaves scrap (<see cref="ScrapShells"/>), one carried down by shuttle leaves nothing. <paramref name="goods"/>: the goods as the colony's faction knows them, when it is not the packer's
     /// (a sale to another faction's market); null unpacks <see cref="PackedCargo.Contents"/>. Returns the packs unpacked (all of them).
     /// <para>
     /// Fuel drops: fuel packs like any goods (crates in the general hold, <see cref="PackedCargo"/>), so it unpacks here into the
@@ -331,6 +331,27 @@ public static class DropPods
             colony.TypeStores.Add(goods.CargoTypeID, new TypeStore(0));
         long units = colony.AddCargoByUnitUnbounded(goods, packs * packed.UnitsPerPack);
         return units / packed.UnitsPerPack;
+    }
+
+    /// <summary>
+    /// Drop pod scrap 1224: the shells of <paramref name="packs"/> of <paramref name="packed"/> that were dropped on
+    /// <paramref name="colony"/> become scrap in its store, with the mix Drop Pod Parts are made of: the dry shell only
+    /// (<see cref="Pulsar4X.Api.DropPodPacking.ScrapKgPerPack"/>). Kept over capacity if need be, as the goods are. Only packed cargo
+    /// leaves scrap: a prefab's pods become part of the facility, and colonists' pods have no parts or mass of their own.
+    /// </summary>
+    internal static void ScrapShells(Entity colony, PackedCargo packed, long packs, bool atmosphere)
+    {
+        if (packs <= 0 || colony.Manager?.Game is not { } game || !game.Factions.TryGetValue(colony.FactionOwnerID, out var faction)
+            || !faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId) is not { MassPerUnit: > 0 } scrap)
+            return;
+        long kg = packs * Pulsar4X.Api.DropPodPacking.ScrapKgPerPack(packed.Contents.MassPerUnit, packed.ShellKg, atmosphere);
+        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!store.TypeStores.ContainsKey(scrap.CargoTypeID))
+            store.TypeStores.Add(scrap.CargoTypeID, new TypeStore(0));
+        var mix = ScrapRecycling.MeltParts(info, new Dictionary<string, double> { [Pulsar4X.Api.DropPodPacking.PartsId] = kg });
+        long before = store.GetUnitsStored(scrap, false);
+        long added = store.AddCargoByUnitUnbounded(scrap, kg / scrap.MassPerUnit);
+        Blends.Received(store, scrap, before, added, Pulsar4X.Api.BlendMath.Cap(mix));
     }
 
     /// <summary>

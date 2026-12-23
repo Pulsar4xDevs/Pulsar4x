@@ -262,7 +262,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             if (SelectedPeople(from, selected))
                 PlainText.Wrapped($"Colonists land as far as {colony} has room for them (its infrastructure's support); the rest stay aboard.");
             if (SelectedPacked(from, selected))
-                PlainText.Wrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the pod shells are left on the ground.");
+                PlainText.Wrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the spent pod shells become scrap there.");
         }
         else
         {

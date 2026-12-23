@@ -2796,7 +2796,7 @@ namespace Pulsar4X.Engine.Api
                         description = $"{packed.Contents.Name} packed in expendable drop pods: "
                             + $"{DropPodPacking.KgPerPod:0} kg of goods to a pod, plus {100.0 * packed.ShellKg / packed.ContentKgPerPack:0} per cent for the pod shells. "
                             + "Dropped from low orbit one way down onto a colony with no Spaceport, it unpacks into the colony's stores; "
-                            + "the shells are left on the ground. It unpacks the same way at any colony it is unloaded at.";
+                            + "the spent shells become scrap there. It also unpacks at any colony it is unloaded at.";
                     }
 
                     items.Add(new CargoItemView(

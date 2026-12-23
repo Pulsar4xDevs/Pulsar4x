@@ -21,7 +21,7 @@ namespace Pulsar4X.Storage;
 /// <para>
 /// It goes down like any drop pod (<see cref="DropPods"/>): from low orbit, one way, onto a colony with no Spaceport. Wherever it
 /// reaches a colony (dropped, or through a Spaceport) it unpacks there into the goods (<see cref="DropPods.Unpack"/>) and the shells
-/// are expended. Between ships it stays packed. A colony never holds packed cargo, so it is never lifted back up.
+/// are expended; dropped ones become scrap (<see cref="DropPods.ScrapShells"/>). Between ships it stays packed. A colony never holds packed cargo, so it is never lifted back up.
 /// </para>
 /// It has an id of its own, one per goods item and shell mass in a store (<see cref="For"/>), so it never merges with the open goods,
 /// nor a load packed for Mars with one packed for Luna.

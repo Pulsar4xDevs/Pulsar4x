@@ -345,7 +345,7 @@ namespace Pulsar4X.Storage
                 else if (deploys)
                 {
                     // Construction bay seeding 1219: a self-deploying prefab dropped by drop pod sets itself up; any other lands packed,
-                    // in the warehouse or on the ground beside it.
+                    // in the warehouse or on the ground beside it. Its pods become part of the facility, so they leave no scrap.
                     var colony = moveTo.OwningEntity!;
                     var (packed, setUp) = DropPods.Land(colony, moveTo, cargoItem, countToXfer, dropped: droppedAcross != null);
                     moved = packed + setUp;
@@ -362,7 +362,7 @@ namespace Pulsar4X.Storage
                 }
                 else if (unpacks)
                 {
-                    // Cargo drop pods 1219: the goods go into the colony's stores, the pod shells are expended.
+                    // Cargo drop pods 1219: the goods go into the colony's stores, the shells of dropped pods become scrap.
                     var colony = moveTo.OwningEntity!;
                     moved = DropPods.Unpack(moveTo, packedCargo!, countToXfer);
                     if (moved < countToXfer)
@@ -371,7 +371,10 @@ namespace Pulsar4X.Storage
                         DropPods.ReturnParts(moveFrom, (countToXfer - moved) * partsPerUnit);
                     }
                     if (moved > 0 && droppedAcross is { } cargoLeg)
+                    {
+                        DropPods.ScrapShells(colony, packedCargo!, moved, cargoLeg.Atmosphere);
                         DropPods.RecordLanding(colony, cargoItem, moved, deployed: false, cargoLeg);
+                    }
                 }
                 else
                 {

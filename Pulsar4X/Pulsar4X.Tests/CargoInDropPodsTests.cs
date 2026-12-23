@@ -314,7 +314,7 @@ public class CargoInDropPodsTests
         Assert.That(hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6), "the pods and their shells left the ship");
         Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(1000), "unpacked into iron, over the warehouse's room if need be");
         Assert.That(ground.GetUnitsStored(packed, false), Is.EqualTo(0), "no packed cargo on a colony");
-        Assert.That(ground.TotalStoredMass - ground.GetMassStored(Parts, false), Is.EqualTo(1000).Within(1e-6), "the shells are expended, not stored");
+        Assert.That(ground.TotalStoredMass - ground.GetMassStored(Parts, false), Is.EqualTo(1000).Within(1e-6), "the shells are expended (this bare faction does not know scrap: DropPodScrapTests)");
 
         var landing = mars.GetDataBlob<DropPodLandingsDB>().Landings.Single();
         Assert.That((landing.Name, landing.Units, landing.Pods, landing.Atmosphere, landing.Cargo, landing.Deployed), Is.EqualTo(("Iron", 1000L, 2, true, true, false)));
@@ -355,7 +355,7 @@ public class CargoInDropPodsTests
         var packed = PackedAboard(ship, Iron, 200);
         RunTransfer(ship, earth, new List<(ICargoable, long)> { (packed, -4) }, 3600);
         Assert.That(earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(200));
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().TotalStoredMass - 10_000, Is.EqualTo(200).Within(1e-6), "shells expended");
+        Assert.That(earth.GetDataBlob<CargoStorageDB>().TotalStoredMass - 10_000, Is.EqualTo(200).Within(1e-6), "shells expended (no scrap known here)");
 
         var (_, a) = ColonyAndFreighter("Mars", 300_000);
         var (_, b) = ColonyAndFreighter("Mars", 300_000);
