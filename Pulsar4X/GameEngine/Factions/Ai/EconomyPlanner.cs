@@ -16,7 +16,8 @@ namespace Pulsar4X.Factions.Ai
     /// <summary>
     /// Economy (proposal 5.5): keep Concrete made where there is a refinery, and put up one building at a time on each colony
     /// from a role list (infrastructure when the colony is near its cap, a farm for a colony that eats from stock, a lab while
-    /// the money allows, then <see cref="NpcGeoPlan"/>'s survey stations and layer mines). Q13: a building is queued only with
+    /// the money allows, a sector specialist or an orbital facility (<see cref="SpecialistPlan"/>), then <see cref="NpcGeoPlan"/>'s
+    /// survey stations and layer mines). Q13: a building is queued only with
     /// every material in the warehouse; until then the brain raises a Make target for what the colony can make and a market
     /// buy for the rest, and waits. A wait longer than the profile's <see cref="FactionAiProfile.BuildAbandonDays"/> is given up.
     /// </summary>
@@ -61,7 +62,12 @@ namespace Pulsar4X.Factions.Ai
                 Continue(ctx, intent);
 
             foreach (var cs in ctx.Situation.Colonies)
-                KeepConcrete(ctx, cs.Colony);
+            {
+                KeepMade(ctx, cs.Colony, ConcreteId, FactionAiSettings.ConcreteMake);
+                // The crystal has one maker, the Zero-G Module, so only a faction that put one up makes its labs' instruments.
+                if (ctx.Situation.Labs.Count > 0 && FactionAiTools.CanMake(ctx.Info, cs.Colony, Pulsar4X.Technology.LabInstruments.CrystalId))
+                    KeepMade(ctx, cs.Colony, Pulsar4X.Technology.LabInstruments.Id, FactionAiSettings.InstrumentsMakePerLab * ctx.Situation.Labs.Count);
+            }
 
             int started = 0;
             foreach (var cs in ctx.Situation.Colonies)
@@ -94,9 +100,14 @@ namespace Pulsar4X.Factions.Ai
                 options.Add((infra, $"population {cs.People:N0} of {cs.MaxPopulation:N0}: more infrastructure"));
 
             // On Earth the Water Works keep the farms watered, so a short pantry there gets a farm whatever the water stock.
-            if (cs.FoodDays < ctx.Profile.FoodWaterDays && (cs.Habitable || cs.WaterDays >= ctx.Profile.FoodWaterDays)
-                && FactionAiTools.DesignOfTemplate(info, "farm-site") is { } farm)
-                options.Add((farm, $"{cs.FoodDays:0} days of food: another farm"));
+            if (cs.FoodDays < ctx.Profile.FoodWaterDays && (cs.Habitable || cs.WaterDays >= ctx.Profile.FoodWaterDays))
+            {
+                // A Hydroponics Hall grows half as much again as a farm its size; the farm is there for a colony that cannot run one.
+                if (FactionAiTools.DesignOfTemplate(info, "hydroponics") is { } hall)
+                    options.Add((hall, $"{cs.FoodDays:0} days of food: a hydroponics hall"));
+                if (FactionAiTools.DesignOfTemplate(info, "farm-site") is { } farm)
+                    options.Add((farm, $"{cs.FoodDays:0} days of food: another farm"));
+            }
 
             // Prospect: no yard can build the belt miner yet, so a shipyard comes before another lab.
             if (ctx.Profile.Has(FactionGoalType.Prospect) && ProspectPlanner.NeedsYard(ctx)
@@ -107,6 +118,11 @@ namespace Pulsar4X.Factions.Ai
                 && ctx.Situation.RunwayWithLabs >= ctx.Profile.LabRunwayMonths * 2
                 && FactionAiTools.DesignOfTemplate(info, "research-lab") is { } lab)
                 options.Add((lab, $"{ctx.Situation.Labs.Count} of {ctx.Profile.MaxLabs} labs and the money for another"));
+
+            options.AddRange(SpecialistPlan.Specialised(info, colony));
+            // Orbital facilities are the dear end of the list: twice the runway of an ordinary building, as for another lab.
+            if (ctx.Situation.RunwayWithLabs >= ctx.Profile.BuildRunwayMonths * 2)
+                options.AddRange(SpecialistPlan.Orbital(ctx, colony));
 
             foreach (var station in NpcGeoPlan.StationCandidates(ctx.Game, ctx.Faction.Id, info, colony))
                 options.Add((station, "a survey station for a layer not yet surveyed"));
@@ -197,7 +213,7 @@ namespace Pulsar4X.Factions.Ai
         {
             var queued = FactionAiTools.SiteNeeds(colony);
             var shortfall = new Dictionary<string, long>(StringComparer.Ordinal);
-            foreach (var (id, amount) in (design.ResourceCosts ?? new Dictionary<string, long>()).OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach (var (id, amount) in FactionAiTools.BuildNeeds(ctx.Info, colony, design))
             {
                 if (amount <= 0)
                     continue;
@@ -215,10 +231,8 @@ namespace Pulsar4X.Factions.Ai
         /// </summary>
         static void RaiseSupply(FactionAiContext ctx, Entity colony, FactionAiBuildIntent intent, ComponentDesign design)
         {
-            if (!design.ResourceCosts?.Any() ?? true)
-                return;
             var queued = FactionAiTools.SiteNeeds(colony);
-            foreach (var (id, amount) in design.ResourceCosts!.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            foreach (var (id, amount) in FactionAiTools.BuildNeeds(ctx.Info, colony, design))
             {
                 if (ctx.CommandsLeft <= 0)
                     return;
@@ -307,17 +321,20 @@ namespace Pulsar4X.Factions.Ai
                 ctx.Db.Builds.Remove(intent);
         }
 
-        /// <summary>A colony with a refinery and an industry head keeps a Concrete Make target, so the refinery makes it from regolith and water.</summary>
-        static void KeepConcrete(FactionAiContext ctx, Entity colony)
+        /// <summary>
+        /// A standing Make target on a colony with a line for the good and an industry head: Concrete at a refinery, from regolith and
+        /// water, and the labs' instruments.
+        /// </summary>
+        static void KeepMade(FactionAiContext ctx, Entity colony, string cargoId, long units)
         {
-            if (!FactionAiTools.CanMake(ctx.Info, colony, ConcreteId))
+            if (!FactionAiTools.CanMake(ctx.Info, colony, cargoId))
                 return;
-            var rule = StockRules.Get(colony, ConcreteId);
-            if ((rule?.Min ?? 0) >= FactionAiSettings.ConcreteMake)
+            var rule = StockRules.Get(colony, cargoId);
+            if ((rule?.Min ?? 0) >= units)
                 return;
-            ctx.Issue(colony, new SetStockRangeCommand(colony.Id, ConcreteId, rule?.MarketMin, FactionAiSettings.ConcreteMake,
-                    MaxOrNull(rule?.IndustryMax, FactionAiSettings.ConcreteMake), rule?.Max),
-                $"keep {FactionAiSettings.ConcreteMake:N0} Concrete made at the refinery", key: "concrete:" + colony.Id);
+            ctx.Issue(colony, new SetStockRangeCommand(colony.Id, cargoId, rule?.MarketMin, units,
+                    MaxOrNull(rule?.IndustryMax, units), rule?.Max),
+                $"keep {units:N0} {ctx.Info.IndustryDesigns[cargoId].Name} made here", key: "keep:" + cargoId + ":" + colony.Id);
         }
 
         static string Describe(Dictionary<string, long> shortfall)

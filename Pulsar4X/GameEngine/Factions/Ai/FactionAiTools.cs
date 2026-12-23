@@ -60,6 +60,20 @@ namespace Pulsar4X.Factions.Ai
         }
 
         /// <summary>
+        /// Everything the colony must have in stock to put one <paramref name="design"/> up, in id order: its recipe, and for an orbital
+        /// facility the launch fuel that lifts it (<see cref="OrbitalAtb.LiftFuel"/>), on top of the power plants' reserve of that fuel.
+        /// </summary>
+        internal static IEnumerable<KeyValuePair<string, long>> BuildNeeds(FactionInfoDB info, Entity colony, ComponentDesign design)
+        {
+            var needs = new Dictionary<string, long>(design.ResourceCosts ?? new Dictionary<string, long>(), StringComparer.Ordinal);
+            var (fuelId, kg) = OrbitalAtb.LiftFuel(design, colony);
+            if (kg > 0 && LocalConstructionProcessor.TryResolve(info, fuelId, out var fuel))
+                needs[fuelId] = needs.GetValueOrDefault(fuelId) + (long)Math.Ceiling(kg / Math.Max(1, fuel.MassPerUnit))
+                    + ColonyPowerProcessor.FuelReserveUnits(colony, fuelId);
+            return needs.OrderBy(kv => kv.Key, StringComparer.Ordinal);
+        }
+
+        /// <summary>
         /// Why this colony cannot run the design now (the same checks <see cref="NpcGeoPlan.TryQueueBuild"/> makes), or null:
         /// the body refuses it, no construction site, short of crew or of spare power.
         /// </summary>

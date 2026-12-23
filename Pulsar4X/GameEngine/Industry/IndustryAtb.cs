@@ -15,6 +15,8 @@ namespace Pulsar4X.Industry
 
         [JsonProperty]
         private double MaxProductionVolume;
+        /// <summary>The heaviest hull a shipyard's slip holds, kg; infinite on a line with no limit.</summary>
+        internal double MaxVolume => MaxProductionVolume;
         [JsonProperty]
         private IndustryAbilityDB.ProductionLine _productionLine;
 

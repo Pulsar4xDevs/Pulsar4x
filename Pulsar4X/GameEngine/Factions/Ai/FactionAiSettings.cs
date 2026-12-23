@@ -77,6 +77,9 @@ namespace Pulsar4X.Factions.Ai
         /// <summary>Concrete kept on hand by a Make target on a colony with a refinery.</summary>
         public const long ConcreteMake = 20_000;
 
+        /// <summary>Laboratory Instruments kept on hand for each lab, kg: a month at 10 kg a day.</summary>
+        public const long InstrumentsMakePerLab = 300;
+
         /// <summary>A colony at this share of its population cap wants more infrastructure.</summary>
         public const double InfrastructureFullShare = 0.9;
 
