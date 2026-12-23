@@ -3130,8 +3130,9 @@ namespace Pulsar4X.Engine.Api
             bool hasInstallationRate = entity.TryGetDataBlob<LocalConstructionDB>(out var localConstruction)
                 && localConstruction.PointsPerDay > 0;
 
+            // A deleted ship design is left in IndustryDesigns for its jobs under way; it is not offered.
             var sortedDesigns = factionInfo.IndustryDesigns.Values
-                .Where(d => d.IsValid)
+                .Where(d => d.IsValid && (d is not ShipDesign || factionInfo.ShipDesigns.ContainsKey(d.UniqueID)))
                 .OrderBy(d => d.Name)
                 .ToList();
 

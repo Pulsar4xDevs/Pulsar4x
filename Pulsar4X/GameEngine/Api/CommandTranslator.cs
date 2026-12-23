@@ -3295,8 +3295,10 @@ namespace Pulsar4X.Engine.Api
         {
             var delete = (DeleteShipDesignCommand)command;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
-                || !factionInfo.ShipDesigns.Remove(delete.DesignId))
+                || !factionInfo.ShipDesigns.Remove(delete.DesignId, out var deleted))
                 return CommandResult.Reject($"Ship design {delete.DesignId} not found.");
+            // It stays in IndustryDesigns for hulls and jobs already under way, but no new one is started.
+            deleted.IsObsolete = true;
 
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }

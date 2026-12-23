@@ -138,6 +138,27 @@ namespace Pulsar4X.Tests
         }
 
         [Test]
+        public void A_deleted_ship_design_leaves_the_yards_list_and_cannot_be_queued_but_its_job_keeps_going()
+        {
+            var session = Connect();
+            var (componentId, shipId) = MakeDesigns(session);
+            // A yard only offers a hull that can fly; the test's one-engine hull stands in for one.
+            Info(session).ShipDesigns[shipId].IsValid = true;
+            var yard = MakeYard(session, componentId);
+            ProductionLineView Line() => _projector.ProjectEntity(yard, session.FactionId)!.GetView<IndustryView>()!.ProductionLines.Single(l => l.Id == "yard");
+            Assert.That(Line().Constructibles.Select(d => d.DesignId), Does.Contain(shipId));
+            var queued = _server.SubmitCommand(session, new QueueIndustryJobCommand(yard.Id, "yard", shipId, 1, false, false));
+            Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
+
+            var delete = _server.SubmitCommand(session, new DeleteShipDesignCommand(session.FactionId, shipId));
+
+            Assert.That(delete.Accepted, Is.True, delete.RejectionReason);
+            Assert.That(Line().Constructibles.Select(d => d.DesignId), Does.Not.Contain(shipId));
+            Assert.That(Line().Jobs.Select(j => j.DesignId), Is.EqualTo(new[] { shipId }), "the hull already ordered is still built");
+            Assert.That(_server.SubmitCommand(session, new QueueIndustryJobCommand(yard.Id, "yard", shipId, 1, false, false)).Accepted, Is.False);
+        }
+
+        [Test]
         public void Unknown_design_ids_are_a_clear_rejection()
         {
             var session = Connect();
