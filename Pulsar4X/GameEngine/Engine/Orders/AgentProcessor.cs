@@ -409,7 +409,12 @@ public class AgentProcessor : IInstanceProcessor
     {
         var planners = new Dictionary<GoalType, IGoalPlanner>();
 
+        // Only this assembly and those built against it can hold a planner. Scanning every loaded assembly (ImGui, SDL,
+        // Json.NET, the framework) cost about 0.2 s of every new game.
+        var engine = typeof(IGoalPlanner).Assembly;
+        string engineName = engine.GetName().Name!;
         var plannerTypes = AppDomain.CurrentDomain.GetAssemblies()
+                                    .Where(a => a == engine || a.GetReferencedAssemblies().Any(r => r.Name == engineName))
                                     .SelectMany(a =>
                                     {
                                         try { return a.GetTypes(); }
