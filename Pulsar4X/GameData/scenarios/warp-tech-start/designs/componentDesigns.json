@@ -1653,5 +1653,19 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-precision-works",
+      "Name": "Precision Works",
+      "TemplateId": "precision-works",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
   }
 ]

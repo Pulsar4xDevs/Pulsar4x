@@ -42,6 +42,8 @@ public static class Sectors
     public const string Smelting = "smelting";
     public const string Chemical = "chemical";
     public const string Electronics = "electronics";
+    /// <summary>Pressure vessels and precision assemblies (plan v3): the Precision Works.</summary>
+    public const string Precision = "precision";
 
     public const double SpecialistPoints = 1.5;
     public const double SpecialistEnergy = 0.8;
@@ -93,6 +95,6 @@ public static class Sectors
         if (scrapKg <= 0 || goods.GetAny(BlendMath.ScrapId) is not { MassPerUnit: > 0 } scrap)
             return;
         var mix = recipe.ResourceCosts.ToDictionary(kv => kv.Key, kv => kv.Value * (double)MassOf(kv.Key));
-        Blends.Add(storage, scrap, scrapKg / scrap.MassPerUnit, BlendMath.Cap(mix));
+        Blends.Add(storage, scrap, scrapKg / scrap.MassPerUnit, BlendMath.Cap(ScrapRecycling.MeltParts(info, mix)));
     }
 }

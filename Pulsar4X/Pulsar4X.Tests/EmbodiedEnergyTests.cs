@@ -61,6 +61,9 @@ public class EmbodiedEnergyTests
 
     static double X(string mineral) => EnergyPriceOracle.Ext(mineral);
     static double Plastic => (600 + 105 * X("hydrocarbons")) / 100;
+    static double Harness => (200 + 70 * X("copper") + 25 * Plastic + 10 * X("aluminium")) / 100;
+    static double Motor => (250 + 58 * EnergyPriceOracle.Steel_kWh + 40 * X("copper") + 7 * X("rare-earth-elements")) / 100;
+    static double ControlUnit => (500 + 40 * X("silicon") + 10 * X("copper") + 20 * Harness + 35 * X("aluminium")) / 100;
 
     /// <summary>Hand-worked kWh per unit of every good a stock design uses (materials.json recipes, minerals.json extraction).</summary>
     static readonly Dictionary<string, double> HandE = new()
@@ -73,6 +76,15 @@ public class EmbodiedEnergyTests
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
         ["electronics"] = (1000 + 2 * X("copper") + 2 * Plastic + 1 * X("aluminium") + 1 * X("silicon")) / 5,
+        // The parts ship components are built from (industry plan v3).
+        ["structural-steel"] = (100 + 105 * EnergyPriceOracle.Steel_kWh) / 100,
+        ["light-structure"] = (300 + 85 * X("aluminium") + 20 * X("titanium")) / 100,
+        ["fluid-system"] = (200 + 70 * EnergyPriceOracle.Steel_kWh + 20 * X("copper") + 15 * Plastic) / 100,
+        ["power-harness"] = Harness,
+        ["electric-motor"] = Motor,
+        ["control-unit"] = ControlUnit,
+        ["pressure-vessel"] = (200 + 90 * EnergyPriceOracle.Steel_kWh + 15 * X("titanium")) / 100,
+        ["precision-assembly"] = (600 + 55 * EnergyPriceOracle.Steel_kWh + 10 * X("tungsten") + 20 * Motor + 20 * ControlUnit) / 100,
         ["space-crete"] = (50 + 95 * X("regolith") + 5 * X("water")) / 100, // Concrete
     };
 

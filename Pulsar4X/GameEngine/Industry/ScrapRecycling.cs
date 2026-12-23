@@ -126,8 +126,38 @@ public static class ScrapRecycling
         var mass = new Dictionary<string, double>();
         foreach (var (id, units) in Recycling.ReturnsOf(info, design, 1.0))
             mass[id] = units * (double)MassOf(info, id);
-        return BlendMath.Cap(mass);
+        return BlendMath.Cap(MeltParts(info, mass));
     }
+
+    /// <summary>
+    /// A composition with its manufactured parts (<see cref="IsPart"/>: control units, pressure vessels and the like) broken down
+    /// into what they were made of, so scrap melts back to metals and never to finished parts. Total mass is unchanged.
+    /// </summary>
+    public static Dictionary<string, double> MeltParts(FactionInfoDB? info, IReadOnlyDictionary<string, double> mass)
+    {
+        var melted = new Dictionary<string, double>(StringComparer.Ordinal);
+        void Add(string id, double kg, int depth)
+        {
+            if (depth < 8 && Part(info, id) is { } part)
+            {
+                double input = part.ResourceCosts.Sum(kv => kv.Value * (double)MassOf(info, kv.Key));
+                foreach (var (inputId, units) in part.ResourceCosts)
+                    Add(inputId, kg * units * MassOf(info, inputId) / input, depth + 1);
+            }
+            else
+                melted[id] = melted.GetValueOrDefault(id) + kg;
+        }
+        foreach (var (id, kg) in mass)
+            Add(id, kg, 0);
+        return melted;
+    }
+
+    /// <summary>True for a manufactured part: a good made by a solid recipe that leaves process scrap (industry progression plan §4.5).</summary>
+    public static bool IsPart(ProcessedMaterial? good)
+        => good is { ScrapShare: > 0, OutputAmount: > 0 } && good.ResourceCosts is { Count: > 0 };
+
+    static ProcessedMaterial? Part(FactionInfoDB? info, string id)
+        => info?.Data is { } data && (data.CargoGoods.GetAny(id) ?? data.LockedCargoGoods.GetAny(id)) is ProcessedMaterial good && IsPart(good) ? good : null;
 
     /// <summary>Build mass of a design's resources (parts expanded), kg.</summary>
     public static double BuildMassKg(FactionInfoDB? info, IConstructableDesign design)

@@ -127,7 +127,7 @@ Six part families, facilities first:
 
 ### v3: depth and space
 
-- pressure-vessel, precision-assembly and Precision Works; ship components move to parts; armor stays raw.
+- **Built.** pressure-vessel, precision-assembly and Precision Works; ship components move to parts; armor stays raw.
 - Fertiliser and its routes; population scrap; Hydroponics and Bio-lab; Construction Yard; Munitions Plant.
 - Stations: Zero-G Module, zero-g-alloy and zero-g-crystal, zero-G armor, orbital drydock and the surface mass cap.
 - Research gates, administrator automation tiers, optional lab instruments, NTP from water.
@@ -142,7 +142,7 @@ Six part families, facilities first:
 
 ## 7. Build status and defaults (22 Dec 2026)
 
-v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is not started.
+v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is part built, see "v3 built" below.
 
 ### What v1 built
 
@@ -218,6 +218,21 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
   - The Warp Tech blocs start with 1,500 kg of fissile fuel (was 359). The City Farms draw 25 MW, so the old stock ran a bloc's plant dry in about two years and its water plants stopped.
   - On a habitable world the water ceiling is 40 days of use, not 210. Its Water Works never stop, and at 210 days a bloc's water (2 Mt) filled the warehouse until the food had no room. The pumping above the ceiling is the spare the people use.
   - Luna gets four ice harvesters, a 60,000-size treatment plant and a 60,000 m³ Luna Warehouse (water is general cargo; its old 12,500 m³ could not hold the 120-day water guard at 10 kg a person, and the water crowded out its iron). Luna starts with 48,000 t of water, about 380 days at its 126 t a day. Mars and Ceres start with 180 days of water at comfort (Ceres a little over, so it still lists a surplus), and Mars' and Ceres' small treatment plant is now size 5,000. Every company kit carries a treatment plant and 180 days of water.
+
+### v3 built (23 Dec 2026)
+
+**Precision parts and ship components.**
+- `pressure-vessel` (90 stainless steel + 15 titanium) and `precision-assembly` (55 stainless, 10 tungsten, 20 motors, 20 control units): 100 kg a batch with the usual 4.5% process scrap. A Factory makes both; the **Precision Works** (`precision` sector, site-built, `tech-precision-manufacturing`) is their specialist.
+- Every ship component now costs parts. Only its working core stays raw: lithium in batteries, graphite and fissile fuel in reactors, magnets, detector silicon, tungsten slugs, a carbon-fibre tank shell. A steel fuel-tank shell is pressure vessel, an aluminium one light structure. Armor stays raw.
+- A component's inputs add up to its mass. The steam-turbine reactor's did not (the core cost 1.36 times its mass, the generator 0.75), so we fixed it.
+- Scrap from a part, or from a component made of parts, melts back to the raw metals in it (`ScrapRecycling.MeltParts`), so recycling never hands back finished parts.
+- Both goods are known from the start, because ships need them; only the building is behind a tech. Every start colony that held the first six parts holds the two new ones too.
+
+Defaults we took:
+- The two precision parts are open from the start and only their building is gated.
+
+Left for later:
+- NPC company kits and the `expanse-flashpoint`, `orbital-strike-qa` and `testing` scenarios did not get stocks of the new parts.
 
 ### Follow-ups
 

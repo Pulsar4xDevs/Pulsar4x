@@ -1929,8 +1929,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "60",
-        "aluminium": "60"
+        "structural-steel": "60",
+        "light-structure": "60"
       },
       "Shape": {
         "Envelope": {
@@ -1953,8 +1953,8 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 0.4
+              "structural-steel": 1.0,
+              "light-structure": 0.4
             }
           },
           {
@@ -1965,8 +1965,8 @@
             "W": 0.1,
             "H": 0.9,
             "Resources": {
-              "aluminium": 0.6,
-              "stainless-steel": 0.2
+              "light-structure": 0.6,
+              "structural-steel": 0.2
             }
           },
           {

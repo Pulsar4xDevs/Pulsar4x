@@ -785,5 +785,53 @@
       "OutputAmount": 0,
       "ScrapRecoveryYield": 0.7
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "pressure-vessel",
+      "Name": "Pressure Vessel",
+      "Description": "Welded and tested shells for reactors, combustion chambers and crew modules: 90 kg stainless steel and 15 kg titanium give 100 kg. Precision Works recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "stainless-steel",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "stainless-steel": 90,
+        "titanium": 15
+      },
+      "IndustryPointCosts": 20,
+      "EnergyCost": 200,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "precision",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "precision-assembly",
+      "Name": "Precision Assembly",
+      "Description": "Turbopumps, gimbals, optics and gun mechanisms ground to microns: 55 kg stainless, 10 kg tungsten, 20 kg electric motor and 20 kg control unit give 100 kg. Precision Works recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "stainless-steel",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "stainless-steel": 55,
+        "tungsten": 10,
+        "electric-motor": 20,
+        "control-unit": 20
+      },
+      "IndustryPointCosts": 150,
+      "EnergyCost": 600,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "precision",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
   }
 ]

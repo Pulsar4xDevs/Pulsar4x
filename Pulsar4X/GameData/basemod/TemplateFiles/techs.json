@@ -48,7 +48,8 @@
           "tech-academy-candidate-search",
           "tech-administration-level",
           "tech-salvage-operations",
-          "tech-advanced-recycling"
+          "tech-advanced-recycling",
+          "tech-precision-manufacturing"
         ]
       }
     }
@@ -1563,6 +1564,23 @@
           "advanced-recycling",
           "scrap-reclamation",
           "residue-reprocessing"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-precision-manufacturing",
+      "Name": "Precision Manufacturing",
+      "Description": "Clean halls, five-axis machining and electron-beam welding: opens the Precision Works, the specialist for pressure vessels and precision assemblies. A Factory makes both without it, slower. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "precision-works"
         ]
       }
     }

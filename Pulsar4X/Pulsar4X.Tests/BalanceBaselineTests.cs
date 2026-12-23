@@ -87,7 +87,7 @@ public class BalanceBaselineTests
 
             var reactor = Design(faction, data, "reactor");
             Assert.That(reactor.ResourceCosts.ContainsKey("fissile-fuels"), Is.False);
-            Assert.That(reactor.ResourceCosts["stainless-steel"], Is.EqualTo(750));
+            Assert.That(reactor.ResourceCosts["pressure-vessel"], Is.EqualTo(825));
         }
         finally
         {

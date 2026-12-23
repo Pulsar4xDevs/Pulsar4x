@@ -523,10 +523,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mining Rate') / 1, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.4",
-        "plastic": "[Mass] * 0.2",
-        "aluminium": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.3"
+        "structural-steel": "[Mass] * 0.35",
+        "electric-motor": "[Mass] * 0.30",
+        "precision-assembly": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -547,9 +548,8 @@
             "W": 0.15,
             "H": 0.7,
             "Resources": {
-              "copper": 0.5,
-              "plastic": 0.4,
-              "aluminium": 0.4
+              "power-harness": 1.0,
+              "control-unit": 1.0
             }
           },
           {
@@ -560,9 +560,8 @@
             "W": 0.35,
             "H": 0.9,
             "Resources": {
-              "stainless-steel": 0.6,
-              "aluminium": 0.6,
-              "plastic": 0.6
+              "structural-steel": 0.6,
+              "electric-motor": 0.3
             }
           },
           {
@@ -573,8 +572,7 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "copper": 1.0,
-              "stainless-steel": 0.3
+              "electric-motor": 1.0
             },
             "Form": "Cylinder"
           },
@@ -586,8 +584,8 @@
             "W": 0.3,
             "H": 0.8,
             "Resources": {
-              "stainless-steel": 1.0,
-              "copper": 0.1
+              "structural-steel": 0.6,
+              "precision-assembly": 1.0
             },
             "Form": "Cylinder",
             "ArmorLineX": 0.75,
@@ -2131,8 +2129,8 @@
         "BuildPointCost": "[Mass] * PropertyValue('Build Points per kg')"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * PropertyValue('Stainless Steel Share')",
-        "aluminium": "[Mass] * PropertyValue('Aluminium Share')",
+        "pressure-vessel": "[Mass] * PropertyValue('Stainless Steel Share')",
+        "light-structure": "[Mass] * PropertyValue('Aluminium Share')",
         "carbon-fibre": "[Mass] * PropertyValue('Carbon Fibre Share')"
       },
       "Shape": {
@@ -2158,8 +2156,8 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 1.0,
+              "pressure-vessel": 1.0,
+              "light-structure": 1.0,
               "carbon-fibre": 1.0
             },
             "Domed": true
@@ -3995,11 +3993,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.6",
-        "aluminium": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.50",
+        "electric-motor": "[Mass] * 0.20",
+        "precision-assembly": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -4022,7 +4020,7 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "iron": 1.0
+              "structural-steel": 1.0
             }
           },
           {
@@ -4033,9 +4031,9 @@
             "W": 0.5,
             "H": 0.9,
             "Resources": {
-              "stainless-steel": 1.0,
-              "iron": 0.6,
-              "copper": 0.5
+              "electric-motor": 1.0,
+              "precision-assembly": 1.0,
+              "structural-steel": 0.5
             }
           },
           {
@@ -4046,8 +4044,7 @@
             "W": 0.25,
             "H": 0.9,
             "Resources": {
-              "aluminium": 1.0,
-              "iron": 0.2
+              "structural-steel": 0.4
             }
           },
           {
@@ -4058,9 +4055,8 @@
             "W": 0.15,
             "H": 0.9,
             "Resources": {
-              "plastic": 1.0,
-              "copper": 0.5,
-              "aluminium": 0.3
+              "control-unit": 1.0,
+              "power-harness": 1.0
             },
             "Contents": "crew"
           }
@@ -7608,6 +7604,245 @@
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.5"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "precision-works",
+      "Name": "Precision Works",
+      "Formulas": {
+        "Description": "Site-built precision specialist: pressure vessels and precision assemblies at 1.5x points and 0.8x energy; other manufacturing at half speed. It builds no components or installations.",
+        "Mass": "PropertyValue('Size') * 2.5",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "[Mass] * 0.08 * Pow(PropertyValue('Size') / 1000, -0.25)",
+        "ResearchCost": "0",
+        "CreditCost": "120 * Pow(PropertyValue('Size') / 1000, 1.1)",
+        "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
+      },
+      "ResourceCost": {
+        "iron": "[Mass] * 0.30",
+        "space-crete": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.15",
+        "electric-motor": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "industry",
+          "Albedo": 0.35,
+          "Hardness": "Heavy",
+          "HeightM": 18,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "perimeter-wall",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.02,
+            "Resources": {
+              "space-crete": 0.3,
+              "iron": 0.3
+            },
+            "Rise": {
+              "Form": "Wall",
+              "Top": 0.1
+            }
+          },
+          {
+            "Id": "assembly-hall",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.6,
+            "H": 0.75,
+            "Resources": {
+              "space-crete": 1.0,
+              "iron": 1.0,
+              "structural-steel": 1.0,
+              "control-unit": 1.0
+            },
+            "Rise": {
+              "Form": "Sawtooth",
+              "Top": 1
+            }
+          },
+          {
+            "Id": "roof-bays",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.08,
+            "W": 0.54,
+            "H": 0.65,
+            "Thickness": 0.04,
+            "Resources": {
+              "structural-steel": 0.3
+            },
+            "Rise": {
+              "Form": "Block",
+              "Base": 0.62,
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "machine-shop",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.45,
+            "Resources": {
+              "electric-motor": 1.0,
+              "power-harness": 1.0,
+              "structural-steel": 0.3
+            },
+            "Rise": {
+              "Form": "Hall",
+              "Top": 0.7
+            }
+          },
+          {
+            "Id": "loading-yard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.68,
+            "W": 0.28,
+            "H": 0.3,
+            "Resources": {
+              "iron": 0.2,
+              "space-crete": 0.2
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 0.05
+            }
+          },
+          {
+            "Id": "chimney",
+            "Side": "Port",
+            "Op": "disc",
+            "X": 0.6,
+            "W": 0.05,
+            "H": 0.08,
+            "Resources": {
+              "iron": 0.1,
+              "structural-steel": 0.1
+            },
+            "Rise": {
+              "Form": "Block",
+              "Top": 1.6
+            }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "None",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'Installed load: 120 kWh per construction point per day (machine tools, cranes, furnaces, HVAC), drawn in full while a job runs; idle it draws 20 %.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Process Capacity') * 12"
+        },
+        {
+          "Name": "Process Capacity",
+          "Units": "kW",
+          "DescriptionFormula": "'Energy the factory can turn into work: 10 kWh per construction point. It caps the energy a day can spend.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "(PropertyValue('Manufacturing Points') * 10 / 24) * Pow(PropertyValue('Size') / 1000, -0.15)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 4, PropertyValue('Process Capacity'))",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Size",
+          "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "TechData('tech-factory-max-size')",
+          "MinFormula": "1000",
+          "StepFormula": "50",
+          "PropertyFormula": "1000"
+        },
+        {
+          "Name": "Component Construction Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Daily production towards components'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Installation Construction Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Daily production towards installations'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Fighter Construction Points",
+          "Better": "Higher",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Ordnance Construction Points",
+          "Better": "Higher",
+          "DescriptionFormula": "'Daily production towards ordnance'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Manufacturing Points",
+          "DescriptionFormula": "'Daily production towards manufactured goods'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 0.1"
+        },
+        {
+          "Name": "Construction Points",
+          "GuiHint": "None",
+          "DataDict": {
+            "manufacturing": "PropertyValue('Manufacturing Points')"
+          },
+          "PropertyFormula": "AtbConstrArgs([GuidDict])",
+          "AttributeType": "Pulsar4X.Industry.IndustryAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Size') * 20"
+        },
+        {
+          "Name": "DBargsSector",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('precision')",
+          "AttributeType": "Pulsar4X.Industry.SectorAtb"
         }
       ]
     }

@@ -100,8 +100,8 @@ public class RecycleTests
     }
 
     /// <summary>
-    /// The scrap returned is the design's build mass, rounded down per item, and no raw material comes back directly;
-    /// the warehouse scrap pile carries the build materials in its blend.
+    /// The scrap returned is the design's build mass, rounded down per item, and nothing it was built from comes back directly;
+    /// the warehouse scrap pile carries the raw materials in its blend.
     /// </summary>
     void AssertScrap(IConstructableDesign design, IReadOnlyDictionary<string, long> returned, int items)
     {
@@ -112,7 +112,11 @@ public class RecycleTests
         foreach (var id in raw.Keys)
             Assert.That(returned.GetValueOrDefault(id), Is.EqualTo(0), id + " comes back inside the scrap");
         var scrap = Info.Data.CargoGoods.GetAny(ScrapRecycling.ScrapId)!;
-        Assert.That(Blends.Of(Storage, scrap).Keys, Does.Contain(raw.OrderByDescending(r => r.Value * (double)Info.Data.CargoGoods.GetAny(r.Key)!.MassPerUnit).First().Key));
+        // A manufactured part melts back to its own raw materials (industry plan v3), so look for the main one's main input.
+        string main = raw.OrderByDescending(r => r.Value * (double)Info.Data.CargoGoods.GetAny(r.Key)!.MassPerUnit).First().Key;
+        if (Info.Data.CargoGoods.GetAny(main) is ProcessedMaterial good && ScrapRecycling.IsPart(good))
+            main = good.ResourceCosts.OrderByDescending(r => r.Value).First().Key;
+        Assert.That(Blends.Of(Storage, scrap).Keys, Does.Contain(main));
     }
 
     Dictionary<string, long> Snapshot(IEnumerable<string> ids) => ids.Distinct().ToDictionary(id => id, Units);

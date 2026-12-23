@@ -136,8 +136,8 @@ public class FuelTankDesignerUiTests
         Assert.That(rows[0].Cost, Is.EqualTo(options[0].CreditCost.ToString(Styles.IntFormat)));
         Assert.That(rows[0].BuildPoints, Is.EqualTo(options[0].BuildPoints.ToString(Styles.IntFormat)));
         Assert.That(rows[0].Details, Does.Contain("Shell Density: ").And.Contain("kg/m^3"));
-        Assert.That(rows[0].Details, Does.Contain("<stainless-steel>: ").And.Not.Contain("<aluminium>"));
-        Assert.That(rows[1].Details, Does.Contain("<aluminium>: ").And.Not.Contain("<stainless-steel>"));
+        Assert.That(rows[0].Details, Does.Contain("<pressure-vessel>: ").And.Not.Contain("<light-structure>"));
+        Assert.That(rows[1].Details, Does.Contain("<light-structure>: ").And.Not.Contain("<pressure-vessel>"));
     }
 
     [Test]

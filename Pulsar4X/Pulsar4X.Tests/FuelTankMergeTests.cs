@@ -95,7 +95,7 @@ public class FuelTankMergeTests
         Assert.That(design.UniqueID, Is.EqualTo(designId));
         Assert.That(design.TemplateID, Is.EqualTo(Template));
         Assert.That(Shell(design), Is.EqualTo("stainless-steel"));
-        AssertTank(design, mass, volume, (int)mass, buildPoints, new Dictionary<string, long> { ["stainless-steel"] = mass });
+        AssertTank(design, mass, volume, (int)mass, buildPoints, new Dictionary<string, long> { ["pressure-vessel"] = mass });
     }
 
     /// <summary>All-in-3d phase B: a tank holding <paramref name="held"/> m^3 takes that over (1 - 2 x 0.02)^3 of room (its wall allowance).</summary>
@@ -215,10 +215,11 @@ public class FuelTankMergeTests
     const long NewStainless2500 = 28561; // t 4 mm (gauge-limited; pressure would need 2.8 mm)
     const long NewStainless1000 = 15531; // t 4 mm (gauge-limited; pressure would need 2.1 mm)
 
-    // Material, strength (MPa), minimum gauge, density, build points and credits per kg, resource.
+    // Material, strength (MPa), minimum gauge, density, build points and credits per kg, the part it is built from
+    // (industry plan v3: a steel shell is a pressure vessel, an aluminium one light structure).
     // At 10,000 m^3 (r 13.37 m) every material is pressure-limited.
-    [TestCase("stainless-steel", 900, 0.004, 8000, 0.1, 1.0, "stainless-steel")]
-    [TestCase("aluminium", 250, 0.004, 2700, 0.15, 1.1, "aluminium")]
+    [TestCase("stainless-steel", 900, 0.004, 8000, 0.1, 1.0, "pressure-vessel")]
+    [TestCase("aluminium", 250, 0.004, 2700, 0.15, 1.1, "light-structure")]
     [TestCase("carbon-fibre", 600, 0.002, 1600, 1.5, 12.0, "carbon-fibre")]
     public void EachMaterial_SetsMassCostAndBuildPoints(string material, double strength, double minGauge, double density,
         double buildPointsPerKg, double creditsPerKg, string resource)
@@ -268,7 +269,7 @@ public class FuelTankMergeTests
         var missing = Create(faction, data, Blueprint("missing", Template, ("Tank Volume", new JValue(1000))));
         foreach (var design in new[] { unknown, missing })
             AssertTank(design, NewStainless1000, 1000, (int)NewStainless1000, NewStainless1000 / 10,
-                new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 });
+                new Dictionary<string, long> { ["pressure-vessel"] = NewStainless1000 });
     }
 
     [Test]
@@ -280,7 +281,7 @@ public class FuelTankMergeTests
         var byId = Create(faction, data, Blueprint("by-id", Template,
             ("Shell Material", new JValue("aluminium")), ("Tank Volume", new JValue(1000))));
         Assert.That(byLabel.MassPerUnit, Is.EqualTo(byId.MassPerUnit));
-        Assert.That(byLabel.ResourceCosts.Keys, Is.EquivalentTo(new[] { "aluminium" }));
+        Assert.That(byLabel.ResourceCosts.Keys, Is.EquivalentTo(new[] { "light-structure" }));
     }
 
     [Test]
@@ -338,7 +339,7 @@ public class FuelTankMergeTests
         Assert.That(steel.CreditCost, Is.EqualTo(NewStainless1000));
         Assert.That(steel.BuildPoints, Is.EqualTo(NewStainless1000 / 10));
         Assert.That(steel.Volume, Is.EqualTo(OuterVolume(1000)).Within(1e-6), "1000 m^3 held, with the wall allowance round it");
-        Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["stainless-steel"] = NewStainless1000 }));
+        Assert.That(steel.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { ["pressure-vessel"] = NewStainless1000 }));
         Assert.That(steel.DisplayStats["Shell Density"], Is.EqualTo(8000));
         Assert.That(steel.DisplayStats["Shell Thickness"], Is.EqualTo(0.004).Within(1e-12));
         Assert.That(steel.DisplayStats["Fittings Mass"], Is.EqualTo(50));
@@ -346,7 +347,7 @@ public class FuelTankMergeTests
         Assert.That(steel.DisplayStats.Keys, Has.No.Member("Shell Areal Mass"));
 
         var aluminium = options[1];
-        Assert.That(aluminium.ResourceCosts.Keys, Is.EquivalentTo(new[] { "aluminium" }));
+        Assert.That(aluminium.ResourceCosts.Keys, Is.EquivalentTo(new[] { "light-structure" }));
         Assert.That(aluminium.DisplayStats["Shell Density"], Is.EqualTo(2700));
         Assert.That(aluminium.DisplayStats["Fittings Mass"], Is.EqualTo(50));
         Assert.That(aluminium.Mass, Is.LessThan(steel.Mass));
@@ -358,9 +359,9 @@ public class FuelTankMergeTests
     // fibre as given in docs/plans/fuel-tank-merge.md): removing them changes none of the three. Stainless steel then
     // moved from 300 MPa / 3 mm (59975 kg) to 900 MPa / 4 mm (Jon, 11 Dec 2026): gauge-limited, the old flat 4 mm
     // tank plus the 50 kg fittings.
-    [TestCase("stainless-steel", 28561, 28561, 2856)]
-    [TestCase("carbon-fibre", 6051, 72612, 9076)]
-    public void TheThreeMaterials_KeepTheirNumbers(string material, long mass, int credits, long buildPoints)
+    [TestCase("stainless-steel", "pressure-vessel", 28561, 28561, 2856)]
+    [TestCase("carbon-fibre", "carbon-fibre", 6051, 72612, 9076)]
+    public void TheThreeMaterials_KeepTheirNumbers(string material, string part, long mass, int credits, long buildPoints)
     {
         var (_, faction, data) = Faction();
         var design = Create(faction, data, Blueprint("tank-" + material, Template,
@@ -368,7 +369,7 @@ public class FuelTankMergeTests
         Assert.That(design.MassPerUnit, Is.EqualTo(mass));
         Assert.That(design.CreditCost, Is.EqualTo(credits));
         Assert.That(design.IndustryPointCosts, Is.EqualTo(buildPoints));
-        Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { [material] = mass }));
+        Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long> { [part] = mass }));
     }
 
     // The starting ships of both player scenarios load and find their tanks, which are stainless fuel-tank designs.

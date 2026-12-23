@@ -35,6 +35,8 @@
         { "Id": "default-design-grid-battery-350t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 60000 },
+        { "Id": "precision-assembly", "Amount": 40000 },
         { "Id": "structural-steel", "Amount": 60000 },
         { "Id": "light-structure", "Amount": 20000 },
         { "Id": "fluid-system", "Amount": 20000 },
@@ -68,6 +70,8 @@
         { "Id": "hydrolox", "Amount": 9000000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -471,6 +475,8 @@
         { "Id": "default-design-grid-battery-600t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 3000 },
+        { "Id": "precision-assembly", "Amount": 1500 },
         { "Id": "structural-steel", "Amount": 15000 },
         { "Id": "light-structure", "Amount": 5000 },
         { "Id": "fluid-system", "Amount": 8000 },
@@ -489,6 +495,8 @@
         { "Id": "methalox", "Amount": 2000, "Type": "byCount" }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -654,6 +662,8 @@
         { "Id": "default-design-fuel-tank-3000", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 2000 },
+        { "Id": "precision-assembly", "Amount": 1000 },
         { "Id": "structural-steel", "Amount": 8000 },
         { "Id": "light-structure", "Amount": 4000 },
         { "Id": "fluid-system", "Amount": 4000 },
@@ -670,6 +680,8 @@
         { "Id": "methalox", "Amount": 500, "Type": "byCount" }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -743,6 +755,8 @@
         { "Id": "default-design-grid-battery-50t", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 2000 },
+        { "Id": "precision-assembly", "Amount": 1000 },
         { "Id": "structural-steel", "Amount": 5000 },
         { "Id": "light-structure", "Amount": 5000 },
         { "Id": "fluid-system", "Amount": 3000 },
@@ -759,6 +773,8 @@
         { "Id": "water", "Amount": 1450000 }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -863,6 +879,8 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 15000 },
+        { "Id": "precision-assembly", "Amount": 8000 },
         { "Id": "structural-steel", "Amount": 40000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
@@ -894,6 +912,8 @@
         { "CargoId": "hydrocarbons", "Role": "Sell" }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -1144,6 +1164,8 @@
         { "Id": "default-design-naval-academy", "Amount": 1 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 15000 },
+        { "Id": "precision-assembly", "Amount": 8000 },
         { "Id": "structural-steel", "Amount": 40000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
@@ -1178,6 +1200,8 @@
         { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",
@@ -1427,6 +1451,8 @@
         { "Id": "default-design-research-lab", "Amount": 2 }
       ],
       "Cargo": [
+        { "Id": "pressure-vessel", "Amount": 15000 },
+        { "Id": "precision-assembly", "Amount": 8000 },
         { "Id": "structural-steel", "Amount": 40000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
@@ -1462,6 +1488,8 @@
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
+        "pressure-vessel",
+        "precision-assembly",
         "scrap",
         "recycling",
         "scrap-smelting",

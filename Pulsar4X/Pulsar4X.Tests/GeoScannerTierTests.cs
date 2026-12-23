@@ -170,7 +170,7 @@ public class GeoScannerTierTests
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Templates", "TP", 0);
         var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        foreach (var id in new[] { "geo-surveyor", "crust-surveyor", "stainless-steel", "plastic", "aluminium", "copper" })
+        foreach (var id in new[] { "geo-surveyor", "crust-surveyor", "light-structure", "precision-assembly", "power-harness", "control-unit" })
             data.Unlock(id);
 
         var surface = Design(faction, data, "geo-surveyor", 4);
