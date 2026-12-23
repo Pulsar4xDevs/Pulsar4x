@@ -15,7 +15,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "stainless-steel": "[Mass] * 1",
+        "explosives": "[Mass] * 1"
       },
       "Shape": {
         "Envelope": {
@@ -45,7 +46,7 @@
               "Ceiling": 0.3
             },
             "Resources": {
-              "stainless-steel": 0.35
+              "stainless-steel": 1.0
             }
           },
           {
@@ -56,7 +57,7 @@
             "W": 0.8,
             "H": 0.8,
             "Resources": {
-              "stainless-steel": 0.6
+              "explosives": 0.95
             },
             "Contents": "explosive"
           },
@@ -68,7 +69,7 @@
             "W": 0.16,
             "H": 0.25,
             "Resources": {
-              "stainless-steel": 0.05
+              "explosives": 0.05
             },
             "Contents": "explosive"
           }
@@ -201,7 +202,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "stainless-steel": "[Mass] * 1",
+        "explosives": "[Mass] * 1"
       },
       "Shape": {
         "Envelope": {
@@ -223,7 +225,7 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "stainless-steel": 0.25
+              "stainless-steel": 0.5
             }
           },
           {
@@ -234,7 +236,7 @@
             "W": 0.6,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.5
+              "explosives": 1.0
             },
             "Contents": "explosive"
           },
@@ -254,7 +256,7 @@
               "Ceiling": 0.94
             },
             "Resources": {
-              "stainless-steel": 0.25
+              "stainless-steel": 0.5
             }
           }
         ],
@@ -405,7 +407,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "precision-assembly": "[Mass] * 1.2",
+        "explosives": "[Mass] * 0.8"
       },
       "Shape": {
         "Envelope": {
@@ -427,7 +430,7 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 0.2
+              "precision-assembly": 0.3
             }
           },
           {
@@ -446,7 +449,7 @@
               "Ceiling": 0.9
             },
             "Resources": {
-              "stainless-steel": 0.35
+              "explosives": 1.0
             },
             "Contents": "explosive"
           },
@@ -466,7 +469,7 @@
               "Ceiling": 0.95
             },
             "Resources": {
-              "stainless-steel": 0.45
+              "precision-assembly": 0.7
             },
             "ArmorLineX": 0.6,
             "Bond": "Bolted"
@@ -628,7 +631,9 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "structural-steel": "[Mass] * 1",
+        "precision-assembly": "[Mass] * 0.5",
+        "explosives": "[Mass] * 0.5"
       },
       "Shape": {
         "Envelope": {
@@ -650,7 +655,7 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "stainless-steel": 0.6
+              "structural-steel": 1.0
             }
           },
           {
@@ -661,7 +666,7 @@
             "W": 0.12,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.25
+              "precision-assembly": 1.0
             },
             "Contents": "machinery"
           },
@@ -673,7 +678,7 @@
             "W": 0.76,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.15
+              "explosives": 1.0
             },
             "Contents": "ordnance"
           }
@@ -817,7 +822,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "stainless-steel": "[Mass] * 1.5",
+        "explosives": "[Mass] * 0.5"
       },
       "Shape": {
         "Envelope": {
@@ -850,7 +856,7 @@
             "H": 1.0,
             "Thickness": 0.15,
             "Resources": {
-              "stainless-steel": 0.4
+              "stainless-steel": 0.5
             }
           },
           {
@@ -861,7 +867,7 @@
             "W": 0.55,
             "H": 0.6,
             "Resources": {
-              "stainless-steel": 0.15
+              "explosives": 1.0
             },
             "Contents": "explosive"
           },
@@ -881,7 +887,7 @@
               "Ceiling": 1.0
             },
             "Resources": {
-              "stainless-steel": 0.35
+              "stainless-steel": 0.4
             },
             "Form": "Sphere",
             "ArmorLineX": 0.85
@@ -1024,7 +1030,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "stainless-steel": "[Mass] * 0.6",
+        "explosives": "[Mass] * 1.4"
       },
       "Shape": {
         "Envelope": {
@@ -1046,7 +1053,7 @@
             "H": 1.0,
             "Thickness": 0.04,
             "Resources": {
-              "stainless-steel": 0.2
+              "stainless-steel": 0.7
             }
           },
           {
@@ -1057,7 +1064,7 @@
             "W": 0.15,
             "H": 0.5,
             "Resources": {
-              "stainless-steel": 0.1
+              "stainless-steel": 0.3
             }
           },
           {
@@ -1076,7 +1083,7 @@
               "Ceiling": 1.0
             },
             "Resources": {
-              "stainless-steel": 0.7
+              "explosives": 1.0
             },
             "Contents": "explosive",
             "ArmorLineX": 0.8,
@@ -1178,7 +1185,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 8"
+        "pressure-vessel": "[Mass] * 1.6",
+        "explosives": "[Mass] * 0.4"
       },
       "Shape": {
         "Envelope": {
@@ -1200,7 +1208,7 @@
             "H": 1.0,
             "Thickness": 0.08,
             "Resources": {
-              "stainless-steel": 0.6
+              "pressure-vessel": 0.6
             }
           },
           {
@@ -1211,7 +1219,7 @@
             "W": 0.7,
             "H": 0.84,
             "Resources": {
-              "stainless-steel": 0.1
+              "explosives": 1.0
             },
             "Contents": "fuel"
           },
@@ -1223,7 +1231,7 @@
             "W": 0.08,
             "H": 0.3,
             "Resources": {
-              "stainless-steel": 0.05
+              "pressure-vessel": 0.15
             }
           },
           {
@@ -1234,7 +1242,7 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "stainless-steel": 0.25
+              "pressure-vessel": 0.25
             },
             "ArmorLineX": 0.1,
             "Bond": "Bolted"
@@ -1340,10 +1348,9 @@
         "BuildPointCost": "[Mass] * 1.5"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 4",
-        "titanium": "[Mass] * 2",
-        "copper": "[Mass] * 2",
-        "tungsten": "[Mass] * 1"
+        "precision-assembly": "[Mass] * 1.2",
+        "pressure-vessel": "[Mass] * 0.5",
+        "tungsten": "[Mass] * 0.3"
       },
       "Shape": {
         "Envelope": {
@@ -1364,8 +1371,7 @@
             "W": 0.35,
             "H": 0.85,
             "Resources": {
-              "tungsten": 1.0,
-              "titanium": 0.3
+              "tungsten": 1.0
             },
             "ArmorLineX": 0.15,
             "Bond": "Bolted"
@@ -1378,8 +1384,7 @@
             "W": 0.2,
             "H": 0.5,
             "Resources": {
-              "copper": 1.0,
-              "stainless-steel": 0.3
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -1390,8 +1395,7 @@
             "W": 0.3,
             "H": 0.8,
             "Resources": {
-              "titanium": 0.7,
-              "stainless-steel": 0.6
+              "precision-assembly": 0.7
             },
             "Contents": "machinery"
           },
@@ -1403,8 +1407,7 @@
             "W": 0.15,
             "H": 1.0,
             "Resources": {
-              "stainless-steel": 0.5,
-              "copper": 0.2
+              "precision-assembly": 0.3
             }
           }
         ],
@@ -1515,7 +1518,7 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 8"
+        "control-unit": "[Mass] * 2"
       },
       "Shape": {
         "Envelope": {
@@ -1537,7 +1540,7 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "copper": 0.2
+              "control-unit": 0.2
             }
           },
           {
@@ -1548,7 +1551,7 @@
             "W": 0.4,
             "H": 0.8,
             "Resources": {
-              "copper": 0.4
+              "control-unit": 0.4
             },
             "Contents": "electronics"
           },
@@ -1560,7 +1563,7 @@
             "W": 0.15,
             "H": 0.5,
             "Resources": {
-              "copper": 0.15
+              "control-unit": 0.15
             },
             "Contents": "electronics"
           },
@@ -1572,7 +1575,7 @@
             "W": 0.4,
             "H": 0.9,
             "Resources": {
-              "copper": 0.25
+              "control-unit": 0.25
             },
             "Form": "Sphere",
             "ArmorLineX": 0.7,

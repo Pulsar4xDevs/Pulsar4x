@@ -256,7 +256,8 @@
       "FuelEnergyCost": 30,
       "IndustryTypeID": "refining",
       "WealthCost": 0,
-      "OutputAmount": 100
+      "OutputAmount": 100,
+      "Sector": "construction"
     }
   },
   {
@@ -301,7 +302,8 @@
       "EnergyCost": 1,
       "IndustryTypeID": "agriculture",
       "WealthCost": 0,
-      "OutputAmount": 1
+      "OutputAmount": 1,
+      "Sector": "bio"
     }
   },
   {
@@ -310,7 +312,7 @@
       "UniqueID": "consumer-goods",
       "Roles": ["consumer-goods"],
       "Name": "Consumer Goods",
-      "Description": "Everyday goods a colony wants, 2 kg per 1,000 people a month. Met: growth +10%, satisfaction +10; missing: satisfaction -10.",
+      "Description": "Everyday goods a colony wants, 2 kg per 1,000 people a month. Met: growth +10%, satisfaction +10; missing: satisfaction -10. Most of what people replace comes back as scrap.",
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.002,
@@ -343,7 +345,8 @@
       "EnergyCost": 540,
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
-      "OutputAmount": 20
+      "OutputAmount": 20,
+      "Sector": "bio"
     }
   },
   {
@@ -832,6 +835,73 @@
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "fertiliser",
+      "Name": "Fertiliser",
+      "Description": "Nitrogen and mineral feed: 60 kg of hydrocarbons and 50 kg of water make 100 kg. Waste Water Treatment Plants also leave a little as biosolids, and a Bio-lab leaches it from regolith. Farms spread 20 g per kg of food and grow up to 25 % more; they run without it.",
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+        "hydrocarbons": 60,
+        "water": 50
+      },
+      "IndustryPointCosts": 100,
+      "EnergyCost": 800,
+      "IndustryTypeID": "refining",
+      "Sector": "chemical",
+      "WealthCost": 0,
+      "OutputAmount": 100
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "fertiliser-leaching",
+      "Name": "Regolith Bioleaching",
+      "Description": "Bacteria draw phosphate, potassium and nitrogen compounds out of ground rock: 300 kg of regolith and 20 kg of water give 100 kg of fertiliser; the rest is spent slurry. Bio-lab recipe, for worlds without hydrocarbons.",
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "regolith": 300,
+        "water": 20
+      },
+      "IndustryPointCosts": 150,
+      "EnergyCost": 300,
+      "IndustryTypeID": "refining",
+      "Sector": "bio",
+      "WealthCost": 0,
+      "OutputAmount": 0,
+      "ByProducts": {
+        "fertiliser": 100
+      }
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "explosives",
+      "Name": "Explosives",
+      "Description": "Plastic-bonded high explosive for warheads and solid motors: 75 kg of hydrocarbons and 30 kg of plastic make 100 kg. Munitions Plant recipe; a Factory makes it too, slower.",
+      "PartMatUniqueID": "delrin",
+      "VolumePerUnit": 0.0006,
+      "ResourceCosts": {
+        "hydrocarbons": 75,
+        "plastic": 30
+      },
+      "IndustryPointCosts": 60,
+      "EnergyCost": 500,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "munitions",
+      "WealthCost": 0,
+      "OutputAmount": 100
     }
   }
 ]

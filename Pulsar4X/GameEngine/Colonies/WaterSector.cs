@@ -201,7 +201,7 @@ namespace Pulsar4X.Colonies
         /// <summary>
         /// Waste Water Treatment Plants treat stored waste water for the days elapsed, up to their capacity. The recovered water
         /// goes into stock up to <see cref="Ceiling"/>; recovered water above it is discharged clean (rivers, sea, vents), and the
-        /// lost 5-20 % is gone. What is not treated stays stored. Returns kg of waste water treated.
+        /// lost 5-20 % is sludge, a little of it kept as fertiliser (<see cref="Fertiliser.AddBiosolids"/>). What is not treated stays stored. Returns kg of waste water treated.
         /// </summary>
         public static long TreatDays(Entity colony, int days)
         {
@@ -220,6 +220,7 @@ namespace Pulsar4X.Colonies
             long keep = Math.Min(recovered, Math.Max(0, room));
             if (keep > 0)
                 storage.AddCargoByUnit(water, keep);
+            Fertiliser.AddBiosolids(colony, treat);
             return treat;
         }
 

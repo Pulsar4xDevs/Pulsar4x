@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Storage;
@@ -44,13 +45,31 @@ public static class Sectors
     public const string Electronics = "electronics";
     /// <summary>Pressure vessels and precision assemblies (plan v3): the Precision Works.</summary>
     public const string Precision = "precision";
+    /// <summary>Food, medical supplies and bioleached fertiliser (plan v3): Hydroponics and the Bio-lab.</summary>
+    public const string Bio = "bio";
+    /// <summary>Installations and Concrete (plan v3): the Construction Yard.</summary>
+    public const string Construction = "construction";
+    /// <summary>Explosives, missile parts and ordnance (plan v3): the Munitions Plant.</summary>
+    public const string Munitions = "munitions";
 
     public const double SpecialistPoints = 1.5;
     public const double SpecialistEnergy = 0.8;
     public const double OffSectorPoints = 0.5;
 
-    /// <summary>The recipe's sector, or null.</summary>
-    public static string? SectorOf(IConstructableDesign? design) => design is ProcessedMaterial m && !string.IsNullOrEmpty(m.Sector) ? m.Sector : null;
+    /// <summary>
+    /// The sector of a job, or null: a recipe's own Sector tag; missile parts and assembled ordnance are munitions; an
+    /// installation that is not also a ship component is construction.
+    /// </summary>
+    public static string? SectorOf(IConstructableDesign? design) => design switch
+    {
+        null => null,
+        ProcessedMaterial m => string.IsNullOrEmpty(m.Sector) ? null : m.Sector,
+        ComponentDesign c when c.ComponentMountType.HasFlag(ComponentMountType.Missile) => Munitions,
+        Pulsar4X.Weapons.OrdnanceDesign => Munitions,
+        // Cockpits, quarters and fuel tanks share the installation job type, but they are ship parts.
+        ComponentDesign { IndustryTypeID: "installation-construction" } c when !c.ComponentMountType.HasFlag(ComponentMountType.ShipComponent) => Construction,
+        _ => null,
+    };
 
     /// <summary>Job points per line point: 1.5 for a specialist's own sector, 0.5 for its other recipes, 1 on a generalist.</summary>
     public static double PointFactor(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)

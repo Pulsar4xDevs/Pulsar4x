@@ -454,6 +454,9 @@ namespace Pulsar4X.Colonies
                 double need = people / 1000.0 * WantPer1000(id) * months;
                 double got = Draw(colony, id, need);
                 bool met = got + 0.5 >= Math.Ceiling(need);
+                // What people replace they throw away (medical supplies are used up).
+                if (id != MedicalId)
+                    PopulationScrap.Discard(colony, Good(colony, id), got);
                 if (id == ConsumerGoodsId) db.ConsumerMet = met;
                 else if (id == MedicalId) db.MedicalMet = met;
                 else db.LuxuryMet = met;
@@ -614,6 +617,7 @@ namespace Pulsar4X.Colonies
         /// its nameplate draws) into 1 kg food per point per day, scaled by infrastructure, life-support power, essential
         /// staffing and the satisfaction output factor, until the food rule's Make (IndustryMin), else the food row's Max (else
         /// 180 days of use, at least 30 t).
+        /// Fertiliser in stock grows up to a quarter more (<see cref="Fertiliser"/>), and a Hydroponics line grows food at the specialist's rate.
         /// Food is never queued as an industry job (the market pass skips it). Runs inside the needs pass so a background system (whose hotloops run
         /// less often) still grows the right amount for the days elapsed. Returns kg grown.
         /// </summary>
@@ -629,7 +633,7 @@ namespace Pulsar4X.Colonies
                 if (line.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(agriculture))
                     line.Jobs.RemoveAll(j => j.ItemGuid == foodId);
             }
-            double rate = FarmRate(colony);
+            double rate = FarmRate(colony, days, out double fertilised);
             if (rate <= 0)
                 return 0;
             var food = Cargo(colony, FoodId);
@@ -645,44 +649,45 @@ namespace Pulsar4X.Colonies
                 return 0;
             long used = storage.RemoveCargoByUnit(water, grow);
             WaterSector.AddWaste(colony, used * WaterSector.FarmWasteShare);
+            Fertiliser.Spread(colony, used, fertilised);
             return Blends.Add(storage, food, used, new Dictionary<string, double> { [Blends.FoodOrigin(colony)] = 1 });
         }
 
-        /// <summary>The colony's farm points: kg of food (and of water) its agriculture lines can turn over a day at full share.</summary>
+        /// <summary>
+        /// The colony's farm points: kg of food (and of water) its agriculture lines can turn over a day at full share. A bio
+        /// specialist's line (Hydroponics) counts at its sector's rate (<see cref="Sectors.PointFactor"/>).
+        /// </summary>
         public static double FarmPoints(Entity colony)
         {
             if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
                 return 0;
             string agriculture = Agriculture(colony);
+            var food = Cargo(colony, FoodId) as IConstructableDesign;
             double points = 0;
             foreach (var line in industry.ProductionLines.Values)
                 if (line.IndustryTypeRates != null && line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
-                    points += rate;
+                    points += food == null ? rate : rate * Sectors.PointFactor(line, food);
             return points;
         }
 
         /// <summary>
         /// The farms' food a day at full stock room, kg (the same in water): the agriculture lines' points, scaled as
-        /// <see cref="FarmDays"/> scales them. 0 without farms.
+        /// <see cref="FarmDays"/> scales them, with the fertiliser in stock spread over <paramref name="days"/>
+        /// (<paramref name="fertilised"/>: the share of full use it covers). 0 without farms.
         /// </summary>
-        static double FarmRate(Entity colony)
+        static double FarmRate(Entity colony, int days, out double fertilised)
         {
-            if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industry))
-                return 0;
-            double points = 0;
-            string agriculture = Agriculture(colony);
-            foreach (var line in industry.ProductionLines.Values)
-            {
-                if (line.IndustryTypeRates != null && line.IndustryTypeRates.TryGetValue(agriculture, out var rate))
-                    points += rate;
-            }
+            fertilised = 0;
+            double points = FarmPoints(colony);
             if (points <= 0)
                 return 0;
-            return points
+            double plain = points
                 * InfrastructureProcessor.GetEfficiency(colony)
                 * Pulsar4X.Energy.ColonyPowerProcessor.Satisfaction(colony, Pulsar4X.Energy.PowerTier.LifeSupport)
                 * Workforce.Share(colony, StaffTier.Essential)
                 * OutputFactor(colony);
+            fertilised = Fertiliser.Coverage(colony, plain * days);
+            return plain * (1 + Fertiliser.Boost * fertilised);
         }
 
         /// <summary>
@@ -692,7 +697,7 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static double FarmWaterPerDay(Entity colony)
         {
-            double rate = FarmRate(colony);
+            double rate = FarmRate(colony, 1, out _);
             if (rate <= 0)
                 return 0;
             double room = Math.Max(0, FoodCap(colony) - Stock(colony, FoodId));

@@ -128,7 +128,7 @@ Six part families, facilities first:
 ### v3: depth and space
 
 - **Built.** pressure-vessel, precision-assembly and Precision Works; ship components move to parts; armor stays raw.
-- Fertiliser and its routes; population scrap; Hydroponics and Bio-lab; Construction Yard; Munitions Plant.
+- **Built.** Fertiliser and its routes; population scrap; Hydroponics and Bio-lab; Construction Yard; Munitions Plant.
 - Stations: Zero-G Module, zero-g-alloy and zero-g-crystal, zero-G armor, orbital drydock and the surface mass cap.
 - Research gates, administrator automation tiers, optional lab instruments, NTP from water.
 
@@ -228,11 +228,20 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 - Scrap from a part, or from a component made of parts, melts back to the raw metals in it (`ScrapRecycling.MeltParts`), so recycling never hands back finished parts.
 - Both goods are known from the start, because ships need them; only the building is behind a tech. Every start colony that held the first six parts holds the two new ones too.
 
+**Fertiliser, biology, yards.**
+- `fertiliser` (behind `tech-agronomy`, after Life Sciences) has three routes: a chemical recipe (60 hydrocarbons + 50 water), biosolids from waste-water treatment (0.2% of the water treated, out of what the plant already loses, up to 60 days of the farms' use), and bioleaching of regolith in a Bio-lab (300 regolith + 20 water).
+- Farms spread 20 g per kg of food and grow up to 25% more, with water to match. It is optional: a farm without it runs at its old rate, and a part-stock gives a part of the bonus (`GameEngine/Colonies/Fertiliser.cs`).
+- **Population scrap** (`PopulationScrap.cs`): 80% of the consumer and luxury goods people draw comes back as scrap with the blend of what the goods were made of. Medical supplies are used up. The scrap cap and the dumps handle it like any scrap.
+- New site-built specialists: **Hydroponics Hall** and **Bio-lab** (`bio`: food, medical supplies, bioleaching), **Construction Yard** (`construction`: installations and Concrete, from `tech-construction-yards`) and **Munitions Plant** (`munitions`: explosives, missile parts, ordnance, from `tech-munitions-production`). A generalist still does everything they do.
+- `explosives` (75 hydrocarbons + 30 plastic). Missile parts moved to parts and explosives at twice their mass; they used to cost eight times it in stainless steel.
+
 Defaults we took:
 - The two precision parts are open from the start and only their building is gated.
+- Biosolids, population scrap and fertiliser use have fixed shares in code, not tech levels. Fertiliser is worth nothing to a colony that has no farm, so its biosolids stop at 1,000 kg there.
 
 Left for later:
 - NPC company kits and the `expanse-flashpoint`, `orbital-strike-qa` and `testing` scenarios did not get stocks of the new parts.
+- No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
 
 ### Follow-ups
 

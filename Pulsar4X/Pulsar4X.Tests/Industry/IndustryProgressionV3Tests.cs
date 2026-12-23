@@ -211,4 +211,110 @@ public class IndustryProgressionV3Tests
         Assert.That(melted["iron"], Is.EqualTo(10).Within(1e-9));
         Assert.That(melted.Keys, Does.Not.Contain("power-harness"));
     }
+
+    // ---- chunk 2: fertiliser, population scrap and the bio, construction and munitions specialists ----
+
+    /// <summary>A quiet mars to farm on: nothing but the stocks a test sets.</summary>
+    Entity FarmTown(long water, long fertiliser)
+    {
+        var mars = PlayerOn("Mars");
+        Info(mars).Data.Unlock("fertiliser");
+        Set(mars, "water", water);
+        Set(mars, "food", 0);
+        Set(mars, "fertiliser", fertiliser);
+        return mars;
+    }
+
+    static void Set(Entity colony, string id, long units)
+    {
+        var storage = colony.GetDataBlob<CargoStorageDB>();
+        var good = Good(colony, id);
+        storage.RemoveCargoByUnit(good, storage.GetUnitsStored(good, false));
+        if (units > 0)
+            Assert.That(storage.AddCargoByUnit(good, units), Is.EqualTo(units), $"room for {id}");
+    }
+
+    static long Stock(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good(colony, id), false);
+
+    [Test]
+    public void Fertiliser_GrowsAQuarterMoreFood_AndIsUsedUp_ButNoFarmNeedsIt()
+    {
+        var mars = FarmTown(50_000, 0);
+        long plain = ColonyNeeds.FarmDays(mars, 1);
+        Assert.That(plain, Is.GreaterThan(0), "farms run without fertiliser");
+
+        FarmTown(50_000, 1_000);
+        long fed = ColonyNeeds.FarmDays(mars, 1);
+        Assert.That(fed, Is.EqualTo(plain * (1 + Fertiliser.Boost)).Within(2));
+        Assert.That(1_000 - Stock(mars, "fertiliser"), Is.EqualTo(Math.Ceiling(fed * Fertiliser.PerKgFood)).Within(1));
+
+        // Half the fertiliser a full day needs gives half the extra.
+        FarmTown(50_000, (long)(fed * Fertiliser.PerKgFood / 2));
+        Assert.That(ColonyNeeds.FarmDays(mars, 1), Is.EqualTo(plain * (1 + Fertiliser.Boost / 2)).Within(plain * 0.02 + 2));
+    }
+
+    [Test]
+    public void Biosolids_StopAtTheirCap_AndNeedTheTech()
+    {
+        var mars = PlayerOn("Mars");
+        Assert.That(Info(mars).Data.CargoGoods.GetAny("fertiliser"), Is.Null, "Agronomy is not known at the start");
+        Assert.That(Fertiliser.AddBiosolids(mars, 1_000_000), Is.Zero);
+        FarmTown(1_000, 0);
+        Assert.That(Fertiliser.AddBiosolids(mars, 100_000), Is.EqualTo(200));
+        long cap = Fertiliser.Cap(mars);
+        Assert.That(cap, Is.GreaterThanOrEqualTo(Fertiliser.CapFloorKg));
+        Fertiliser.AddBiosolids(mars, 1_000_000_000);
+        Assert.That(Stock(mars, "fertiliser"), Is.LessThanOrEqualTo(cap));
+        Assert.That(Fertiliser.BiosolidsShare, Is.LessThan(0.05), "within the sludge the best plant loses, so mass is conserved");
+    }
+
+    [TestCase("fertiliser")]
+    [TestCase("fertiliser-leaching")]
+    [TestCase("explosives")]
+    public void ANewRecipe_NeverMakesMassFromNothing(string id)
+    {
+        var recipe = Recipe(id);
+        double input = recipe.ResourceCosts.Sum(kv => kv.Value * (double)MassOf(kv.Key));
+        double output = recipe.OutputAmount * (double)recipe.MassPerUnit
+            + (recipe.ByProducts?.Sum(kv => kv.Value * (double)MassOf(kv.Key)) ?? 0) + Sectors.ProcessScrapKg(recipe, MassOf);
+        Assert.That(output, Is.GreaterThan(0).And.LessThanOrEqualTo(input));
+    }
+
+    [Test]
+    public void GoodsPeopleReplace_ComeBackAsScrap_OfWhatTheyWereMadeOf()
+    {
+        var earth = PlayerOn("Earth");
+        Set(earth, "scrap", 0);
+        long kg = PopulationScrap.Discard(earth, "consumer-goods", 1_000);
+        Assert.That(kg, Is.EqualTo(800).Within(1));
+        Assert.That(Stock(earth, "scrap") * Good(earth, "scrap").MassPerUnit, Is.EqualTo(kg));
+        Assert.That(PopulationScrap.Discard(earth, "consumer-goods", 0), Is.Zero);
+    }
+
+    [TestCase("default-design-bio-lab", Sectors.Bio, "medical-supplies")]
+    [TestCase("default-design-bio-lab", Sectors.Bio, "fertiliser-leaching")]
+    [TestCase("default-design-hydroponics", Sectors.Bio, "food")]
+    [TestCase("default-design-construction-yard", Sectors.Construction, "space-crete")]
+    [TestCase("default-design-munitions-plant", Sectors.Munitions, "explosives")]
+    public void ABioYardOrMunitionsBuilding_IsASiteBuiltSpecialist(string designId, string sector, string recipeId)
+        => AssertSpecialist(designId, sector, recipeId);
+
+    [Test]
+    public void HydroponicsGrowsHalfAgainAsMuch_AsAFarmOfTheSameSize()
+    {
+        var earth = PlayerOn("Earth");
+        double before = ColonyNeeds.FarmPoints(earth);
+        earth.AddComponent(Design("default-design-hydroponics"));
+        Assert.That(ColonyNeeds.FarmPoints(earth) - before, Is.EqualTo(5000 * 0.4 * Sectors.SpecialistPoints).Within(1e-6));
+    }
+
+    [Test]
+    public void InstallationsAndMissileParts_BelongToTheirYards()
+    {
+        var info = _player.GetDataBlob<FactionInfoDB>();
+        Assert.That(Sectors.SectorOf(Design("default-design-precision-works")), Is.EqualTo(Sectors.Construction));
+        Assert.That(Sectors.SectorOf(info.ComponentDesigns["default-design-Cockpit"]), Is.Null);
+        Assert.That(Sectors.SectorOf(Design("default-design-missile-srb")), Is.EqualTo(Sectors.Munitions));
+        Assert.That(Sectors.SectorOf(Recipe("consumer-goods")), Is.Null);
+    }
 }

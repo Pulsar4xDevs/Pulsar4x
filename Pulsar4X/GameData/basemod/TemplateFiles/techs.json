@@ -49,7 +49,9 @@
           "tech-administration-level",
           "tech-salvage-operations",
           "tech-advanced-recycling",
-          "tech-precision-manufacturing"
+          "tech-precision-manufacturing",
+          "tech-munitions-production",
+          "tech-construction-yards"
         ]
       }
     }
@@ -74,7 +76,8 @@
           "tech-infra-pressure-max-extension",
           "tech-infra-temperature-range",
           "tech-infra-temperature-min-extension",
-          "tech-infra-temperature-max-extension"
+          "tech-infra-temperature-max-extension",
+          "tech-agronomy"
         ]
       }
     }
@@ -1581,6 +1584,61 @@
       "Unlocks": {
         "1": [
           "precision-works"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-agronomy",
+      "Name": "Agronomy",
+      "Description": "Soil chemistry and stacked growing: opens fertiliser (from hydrocarbons, from waste-water biosolids, or leached from regolith), the Hydroponics Hall and the Bio-lab. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "fertiliser",
+          "fertiliser-leaching",
+          "hydroponics",
+          "bio-lab"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-munitions-production",
+      "Name": "Munitions Production",
+      "Description": "Safe bulk handling of high explosive: opens explosives and the Munitions Plant. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "explosives",
+          "munitions-plant"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-construction-yards",
+      "Name": "Construction Yards",
+      "Description": "Standing yards with their own batching plant: opens the Construction Yard, the specialist for installations and Concrete. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "construction-yard"
         ]
       }
     }

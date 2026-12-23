@@ -1667,5 +1667,61 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hydroponics",
+      "Name": "Hydroponics Hall",
+      "TemplateId": "hydroponics",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-bio-lab",
+      "Name": "Bio-lab",
+      "TemplateId": "bio-lab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-construction-yard",
+      "Name": "Construction Yard",
+      "TemplateId": "construction-yard",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-munitions-plant",
+      "Name": "Munitions Plant",
+      "TemplateId": "munitions-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
   }
 ]
