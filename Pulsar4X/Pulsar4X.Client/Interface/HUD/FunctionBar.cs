@@ -14,22 +14,32 @@ namespace Pulsar4X.Client
     {
         internal enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance }
 
-        static readonly (Function Function, string Label, string Tip, string? TutorialId)[] _buttons =
+        static readonly (Function Function, Kit.Glyph Glyph, string Label, string Tip, string? TutorialId)[] _buttons =
         {
-            (Function.Production, "Production", "Every production line, job and construction queue, with the job form beside them", null),
-            (Function.Mining, "Mining & Survey", "Every body you mine or know deposits on, and how far each is surveyed", null),
-            (Function.Stock, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
-            (Function.Market, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
-            (Function.People, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
-            (Function.Power, "Power", "Generation against demand for every colony and ship, short ones first", null),
-            (Function.Defence, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
-            (Function.Fleets, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
-            (Function.Research, "Research", "Labs, scientists and the tech queue", null),
-            (Function.Design, "Design", "Every ship, component and missile design; a row opens its designer", null),
-            (Function.Finance, "Finance", "Balance, transactions and assets valuation", null),
+            (Function.Production, Kit.Glyph.Factory, "Production", "Every production line, job and construction queue, with the job form beside them", null),
+            (Function.Mining, Kit.Glyph.Pick, "Mining & Survey", "Every body you mine or know deposits on, and how far each is surveyed", null),
+            (Function.Stock, Kit.Glyph.Box, "Stock & Logistics", "What every colony and ship holds, with stock rules, installing and transfers", null),
+            (Function.Market, Kit.Glyph.Chart, "Market", "Every market office you can see: listings, prices, chart, intel, buy and ship", null),
+            (Function.People, Kit.Glyph.Person, "People", "Posts and who holds them, the roster, workforce and welfare, crew and training", null),
+            (Function.Power, Kit.Glyph.Bolt, "Power", "Generation against demand for every colony and ship, short ones first", null),
+            (Function.Defence, Kit.Glyph.Shield, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
+            (Function.Fleets, Kit.Glyph.Rocket, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
+            (Function.Research, Kit.Glyph.Flask, "Research", "Labs, scientists and the tech queue", null),
+            (Function.Design, Kit.Glyph.Ruler, "Design", "Every ship, component and missile design; a row opens its designer", null),
+            (Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),
         };
 
-        const float ButtonWidth = 118f;
+        // Row geometry. Slid in, a row is just its icon column; slid out it also holds the label and the key.
+        const float RowHeight = 34f;
+        const float IconColumn = 40f;
+        const float IconPx = 17f;
+        const float SlideSeconds = 0.14f;
+        /// <summary>Space between the status strip along the top and the bar, so the two read as separate pieces.</summary>
+        const float GapBelowStrip = 8f;
+        float _expandedWidth;
+
+        /// <summary>How far the bar is slid out: 0 icons only, 1 icons and labels. Eased toward the setting each frame.</summary>
+        float _slide = -1f;
 
         /// <summary>The key for each function, in bar order: 1 to 9, 0, then -.</summary>
         internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" };
@@ -63,48 +73,132 @@ namespace Pulsar4X.Client
 
             KeepOneInPanel();
 
+            bool collapsed = _uiState.GameSettings.FunctionBarCollapsed;
+            float target = collapsed ? 0f : 1f;
+            if (_slide < 0f)
+                _slide = target;
+            float step = ImGui.GetIO().DeltaTime / SlideSeconds;
+            _slide = _slide < target ? MathF.Min(target, _slide + step) : MathF.Max(target, _slide - step);
+            float ease = _slide * _slide * (3f - 2f * _slide);
+            if (_expandedWidth <= 0f)
+                _expandedWidth = ExpandedWidth();
+            float rowWidth = IconColumn + (_expandedWidth - IconColumn) * ease;
+
             var work = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, Math.Max(work.WorkPos.Y, StatusStrip.Bottom)));
-            using (var w = Window.Scope("###function-bar", _flags))
+            ImGui.SetNextWindowPos(new Vector2(work.WorkPos.X, Math.Max(work.WorkPos.Y, StatusStrip.Bottom) + GapBelowStrip));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(6, 8));
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 2));
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+            using (var w = Window.Scope("###function-bar", _flags | ImGuiWindowFlags.NoBackground))
             {
+                ImGui.PopStyleVar(3);
                 if (!w.Visible) return;
 
-                var style = ImGui.GetStyle();
+                // The panel: flush with the screen edge on the left, rounded on the right.
+                var dl = ImGui.GetWindowDrawList();
+                var min = ImGui.GetWindowPos();
+                var max = min + ImGui.GetWindowSize();
+                dl.AddRectFilled(min, max, Kit.U32(Kit.Alpha(Kit.Surface, 0.97f)), 12f, ImDrawFlags.RoundCornersRight);
+                dl.AddRect(min - new Vector2(1, 0), max, Kit.U32(Kit.Line), 12f, ImDrawFlags.RoundCornersRight, 1f);
+
                 for (int index = 0; index < _buttons.Length; index++)
                 {
-                    var (function, label, tip, tutorialId) = _buttons[index];
+                    var (function, glyph, label, tip, tutorialId) = _buttons[index];
                     bool lit = _active == function && IsOpen(function);
-                    if (lit)
-                        ImGui.PushStyleColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive]);
-                    bool clicked = ImGui.Button($"{label}##fn", new Vector2(ButtonWidth, 0));
-                    if (lit)
-                        ImGui.PopStyleColor();
+                    bool clicked = Row($"##fn-{function}", glyph, label, Keys[index], lit, rowWidth, ease);
                     if (tutorialId != null)
                         TutorialHighlight.Item(tutorialId);
                     TutorialHighlight.Item("function:" + function);
                     if (ImGui.IsItemHovered())
-                        PlainText.Tooltip((lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
+                        PlainText.Tooltip((ease < 0.5f ? label + "\n" : "")
+                            + (lit ? tip + "\nClick again to close." : tip + "\nShift-click to open it wide, over the map.")
                             + $"\nKey: {Keys[index]} (Shift+{Keys[index]} wide)");
 
                     if (clicked)
                         Press(function, ImGui.GetIO().KeyShift);
                 }
 
-                ImGui.Spacing();
+                Divider(rowWidth);
+
                 bool wide = DockLayout.Wide;
-                if (wide)
-                    ImGui.PushStyleColor(ImGuiCol.Button, style.Colors[(int)ImGuiCol.ButtonActive]);
-                if (ImGui.Button(wide ? "Narrow##fn-wide" : "Wide##fn-wide", new Vector2(ButtonWidth, 0)))
+                if (Row("##fn-wide", Kit.Glyph.Expand, wide ? "Narrow panel" : "Wide panel", null, wide, rowWidth, ease))
                     DockLayout.Wide = !wide;
-                if (wide)
-                    ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
                     PlainText.Tooltip(wide
                         ? "Back to the panel beside the map (Esc)"
                         : "Stretch the open panel over the map, for long tables");
 
+                if (Row("##fn-slide", collapsed ? Kit.Glyph.ChevronRight : Kit.Glyph.ChevronLeft, "Collapse", null, false, rowWidth, ease))
+                    _uiState.GameSettings.FunctionBarCollapsed = !collapsed;
+                if (ImGui.IsItemHovered())
+                    PlainText.Tooltip(collapsed ? "Slide the bar out, with its labels" : "Slide the bar in to its icons");
+
                 DockLayout.BarRight = ImGui.GetWindowPos().X + ImGui.GetWindowWidth();
             }
+        }
+
+        /// <summary>
+        /// One row of the bar: its icon, and as the bar slides out its label and key. Lit, it is tinted with an accent edge.
+        /// Returns true when clicked.
+        /// </summary>
+        private bool Row(string id, Kit.Glyph glyph, string label, string? key, bool lit, float width, float ease)
+        {
+            var p = ImGui.GetCursorScreenPos();
+            var size = new Vector2(width, RowHeight);
+            bool clicked = ImGui.InvisibleButton(id, size);
+            bool hover = ImGui.IsItemHovered();
+            bool held = ImGui.IsItemActive();
+
+            var dl = ImGui.GetWindowDrawList();
+            if (lit)
+            {
+                dl.AddRectFilled(p, p + size, Kit.U32(Kit.Alpha(Kit.Accent, hover ? 0.24f : 0.16f)), 8f);
+                dl.AddRectFilled(p + new Vector2(0, 8), p + new Vector2(3, RowHeight - 8), Kit.U32(Kit.Accent), 1.5f);
+            }
+            else if (hover)
+                dl.AddRectFilled(p, p + size, Kit.U32(held ? Kit.Line : Kit.SurfaceHover), 8f);
+
+            var ink = lit ? Kit.Accent : hover ? Kit.Text : Kit.Muted;
+            Kit.DrawGlyph(dl, glyph, p + new Vector2(IconColumn * 0.5f, RowHeight * 0.5f), IconPx, Kit.U32(ink));
+
+            if (ease > 0.02f)
+            {
+                // Clipped to the row, so the label slides out from under the icon column rather than spilling over the map.
+                dl.PushClipRect(p, p + size, true);
+                var text = lit || hover ? Kit.Text : Vector4.Lerp(Kit.Muted, Kit.Text, 0.45f);
+                var textSize = Kit.Measure(label, Kit.BodyPx);
+                dl.AddText(Styles.MediumFont, Kit.BodyPx, new Vector2(p.X + IconColumn, p.Y + (RowHeight - textSize.Y) * 0.5f),
+                    Kit.U32(Kit.Alpha(text, ease)), label);
+                if (key != null)
+                {
+                    var keySize = Kit.Measure(key, Kit.SmallPx);
+                    // At its slid-out place, so while sliding it passes under the clip rather than over the label.
+                    var boxMax = new Vector2(p.X + _expandedWidth - 8, p.Y + RowHeight * 0.5f + 9);
+                    var boxMin = new Vector2(boxMax.X - MathF.Max(18, keySize.X + 10), boxMax.Y - 18);
+                    dl.AddRect(boxMin, boxMax, Kit.U32(Kit.Alpha(Kit.Line, ease)), 4f, ImDrawFlags.None, 1f);
+                    dl.AddText(Styles.MediumFont, Kit.SmallPx, (boxMin + boxMax - keySize) * 0.5f, Kit.U32(Kit.Alpha(Kit.Faint, ease)), key);
+                }
+                dl.PopClipRect();
+            }
+            return clicked;
+        }
+
+        /// <summary>A hairline between the functions and the bar's own controls.</summary>
+        private static void Divider(float width)
+        {
+            ImGui.Dummy(new Vector2(width, 6));
+            var p = ImGui.GetCursorScreenPos() - new Vector2(0, 5);
+            ImGui.GetWindowDrawList().AddLine(p + new Vector2(8, 0), p + new Vector2(width - 8, 0), Kit.U32(Kit.Line), 1f);
+            ImGui.Dummy(new Vector2(width, 2));
+        }
+
+        /// <summary>Slid out, the bar is as wide as its longest label with the icon column and a key box.</summary>
+        private static float ExpandedWidth()
+        {
+            float widest = Kit.Measure("Narrow panel", Kit.BodyPx).X;
+            foreach (var button in _buttons)
+                widest = MathF.Max(widest, Kit.Measure(button.Label, Kit.BodyPx).X);
+            return MathF.Ceiling(IconColumn + widest + 14 + 18 + 10);
         }
 
         private static (string Key, Func<bool> IsOpen, Action Close)[] DockedWindows()
@@ -187,7 +281,7 @@ namespace Pulsar4X.Client
         /// <summary>The functions in bar order with their labels, for the command palette.</summary>
         internal static IEnumerable<(Function Function, string Label, string Tip)> Functions()
         {
-            foreach (var (function, label, tip, _) in _buttons)
+            foreach (var (function, _, label, tip, _) in _buttons)
                 yield return (function, label, tip);
         }
 

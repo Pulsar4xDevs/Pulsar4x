@@ -148,7 +148,7 @@ public static class Kit
 
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -404,6 +404,64 @@ public static class Kit
                 dl.AddCircleFilled(c + new Vector2(0, h * 0.78f), t * 1.1f, col);
                 dl.AddCircleFilled(c + new Vector2(0, -h * 0.7f), t * 0.7f, col);
                 break;
+            case Glyph.Shield:
+            {
+                // A heater shield: flat shoulders, sides curving in to a point.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.PathLineTo(P(-0.75f, -0.62f));
+                dl.PathLineTo(P(0f, -0.92f));
+                dl.PathLineTo(P(0.75f, -0.62f));
+                dl.PathBezierCubicCurveTo(P(0.75f, 0.1f), P(0.45f, 0.6f), P(0f, 0.92f), 10);
+                dl.PathBezierCubicCurveTo(P(-0.45f, 0.6f), P(-0.75f, 0.1f), P(-0.75f, -0.62f), 10);
+                dl.PathStroke(col, ImDrawFlags.Closed, t);
+                dl.AddLine(P(0f, -0.55f), P(0f, 0.5f), col, t * 0.8f);
+                break;
+            }
+            case Glyph.Chart:
+            {
+                // Axes and a line rising to the right, a price chart.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(-0.85f, -0.85f), P(-0.85f, 0.85f), col, t * 0.8f);
+                dl.AddLine(P(-0.85f, 0.85f), P(0.9f, 0.85f), col, t * 0.8f);
+                dl.PathLineTo(P(-0.55f, 0.4f));
+                dl.PathLineTo(P(-0.15f, -0.05f));
+                dl.PathLineTo(P(0.15f, 0.22f));
+                dl.PathLineTo(P(0.7f, -0.55f));
+                dl.PathStroke(col, ImDrawFlags.None, t);
+                dl.AddCircleFilled(P(0.7f, -0.55f), t * 1.1f, col);
+                break;
+            }
+            case Glyph.Factory:
+            {
+                // Saw-tooth roof and a chimney.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.PathLineTo(P(-0.9f, 0.85f));
+                dl.PathLineTo(P(-0.9f, -0.1f));
+                dl.PathLineTo(P(-0.42f, 0.25f));
+                dl.PathLineTo(P(-0.42f, -0.1f));
+                dl.PathLineTo(P(0.08f, 0.25f));
+                dl.PathLineTo(P(0.35f, 0.25f));
+                dl.PathLineTo(P(0.35f, -0.85f));
+                dl.PathLineTo(P(0.75f, -0.85f));
+                dl.PathLineTo(P(0.75f, 0.85f));
+                dl.PathStroke(col, ImDrawFlags.Closed, t);
+                dl.AddRectFilled(P(-0.6f, 0.45f), P(-0.3f, 0.65f), col, 1f);
+                dl.AddRectFilled(P(-0.1f, 0.45f), P(0.2f, 0.65f), col, 1f);
+                break;
+            }
+            case Glyph.Expand:
+            {
+                // Arrows out to two bars: stretch sideways.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(-0.95f, -0.75f), P(-0.95f, 0.75f), col, t);
+                dl.AddLine(P(0.95f, -0.75f), P(0.95f, 0.75f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(0.6f, 0f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(-0.25f, -0.35f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(-0.25f, 0.35f), col, t);
+                dl.AddLine(P(0.6f, 0f), P(0.25f, -0.35f), col, t);
+                dl.AddLine(P(0.6f, 0f), P(0.25f, 0.35f), col, t);
+                break;
+            }
             case Glyph.Timeline:
                 dl.AddRectFilled(c + new Vector2(-h * 0.8f, -h * 0.7f), c + new Vector2(h * 0.2f, -h * 0.3f), col, 1.5f);
                 dl.AddRectFilled(c + new Vector2(-h * 0.4f, -h * 0.2f), c + new Vector2(h * 0.8f, h * 0.2f), col, 1.5f);
