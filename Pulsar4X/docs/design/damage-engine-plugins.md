@@ -155,6 +155,10 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   component being destroyed by the resolve, such as metal burned in a fire over game time. Pulsar counts it
   (`DamageApplication.StructureLostKg`) and logs it, but since all-in-3d phase A it no longer takes it off the ship's dry mass. DamageSim3D 0.9.0 fills it, mostly in the empty batches of `BringUpToDate`; Simple and
   SandSim leave it null.
+* Ground targets and sampling (contract 1.9.0, all optional, so a 1.8 plugin still loads): `ShipScene.Kind` (`SceneKind`: Ship by
+  default, GroundUnit, Interior), `SceneModule.HitPoints`, `HullBody3D.BulkheadsXM` (empty: none), `KineticHit.IsFragment`, the flags
+  `DamageCaps.GroundTargets` and `Interiors`, and `IDamageSampler` (every shot meets the undamaged scene; one `SampleShot` each).
+  Pulsar sends a GroundUnit scene only to an engine with `GroundTargets`; see [ground combat tables](ground-combat-tables.md).
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 
