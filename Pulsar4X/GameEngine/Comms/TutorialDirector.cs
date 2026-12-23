@@ -268,10 +268,27 @@ public static class TutorialDirector
         new TutorialStep("prefabs", CommsSpeakerRole.Captain,
             "Prefabs for {moon}",
             "Now build it. Queue the {prefab}: in Production press Add job on the {prefab-line} line, pick the {prefab} tile, and press Queue at the bottom. "
-            + "Infrastructure, power and a Prefab Spaceport follow the same way.",
+            + "The rest of what {moon} needs is built the same way; I have a list.",
             TutorialFocus.TutorialShip, TutorialTrigger.PrefabQueued,
             "Queue a {prefab} job on the {prefab-line} line.",
             "function:Production > production-new-job:{prefab-line} > production-design:{prefab} > production-queue:{prefab}"),
+        // Playtest 1224: what a colony with nobody and nothing on it needs, in the order it needs it. The two that set themselves
+        // up are DropPods.SelfDeploys; the office builds nothing without colonists (LocalConstructionProcessor.ColonyRate).
+        new TutorialStep("colony-essentials", CommsSpeakerRole.Captain,
+            "What {moon} cannot do without",
+            "A warehouse keeps nobody alive. Bring these too, about in this order:\n"
+            + "1. Prefab Infrastructure: homes and life support for 200 people each, a little power and some storage. It only works inside "
+            + "the gravity, pressure and temperature ranges it was designed for, so design one whose ranges cover {moon}.\n"
+            + "2. Prefab Construction Office: it puts the other prefabs together. These first two set themselves up where their pods land; "
+            + "everything else lands packed and waits for the office.\n"
+            + "3. Colonists: the office, the farm and the rest do nothing without people to work them.\n"
+            + "4. Prefab Power Generator: for the water, the farm and whatever you build after. Panels give nothing at night, so add a Grid Battery.\n"
+            + "5. Water: a Prefab Ice Harvester where there is ice in the ground (a Prefab Water Works needs open water), "
+            + "and a Waste Water Treatment Plant to use most of it again.\n"
+            + "6. Food: a Prefab Farm, which turns water and power into food. Send food and water with the first colonists to last until both run.\n"
+            + "A Prefab Spaceport comes next, to send cargo up again, and a Prefab Refinery and Factory when {moon} should make its own goods.",
+            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
+            "Press Next. Queue them on the {prefab-line} line as you did the {prefab}."),
         new TutorialStep("refuel", CommsSpeakerRole.Captain,
             "Refuel at {planet}",
             "One more thing before the crates are ready: the trip out and the survey cost us fuel, and we will be flying "

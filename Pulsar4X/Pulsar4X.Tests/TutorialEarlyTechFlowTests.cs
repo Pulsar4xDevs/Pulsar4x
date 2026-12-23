@@ -13,6 +13,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.People;
@@ -176,7 +177,10 @@ public class TutorialEarlyTechFlowTests
             .And.EndWith("production-queue:" + lunaWarehouse.UniqueID));
         var queued = Submit(new QueueIndustryJobCommand(Earth.Id, prefabLineId, lunaWarehouse.UniqueID, 1, false, false));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"), "queuing the warehouse finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colony-essentials"), "queuing the warehouse finishes the step");
+        Assert.That(Message("colony-essentials").Body, Does.Contain("Luna").And.Not.Contain("{"));
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony-essentials")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"));
 
         // The refuel is the last thing the captain asks for.
         Assert.That(Message("refuel").SpeakerEntityId, Is.EqualTo(officer.Id));
@@ -193,6 +197,47 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
         Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));
         Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+    }
+
+    /// <summary>
+    /// Playtest 1224: every part the essentials step names can be had on day one, and what it says of them is so.
+    /// </summary>
+    [Test]
+    public void TheEssentialsStep_NamesPartsTheStartHas_AndSaysWhatTheyDo()
+    {
+        string body = TutorialDirector.Steps.Single(s => s.Id == "colony-essentials").Body;
+        ComponentDesign Of(string templateId, string named)
+        {
+            Assert.That(Info.Data.ComponentTemplates[templateId].Name, Is.EqualTo(named));
+            Assert.That(body, Does.Contain(named));
+            var design = Info.ComponentDesigns.Values.First(d => d.TemplateID == templateId);
+            Assert.That(Info.IndustryDesigns.ContainsKey(design.UniqueID), Is.True, named + " needs no research");
+            TutorialDirector.TutorialLine(_player, design.UniqueID, out var line);
+            Assert.That(line, Is.Not.Empty, "Earth has a line that makes a " + named);
+            return design;
+        }
+
+        var infrastructure = Of("infrastructure", "Prefab Infrastructure");
+        var office = Of("local-construction", "Prefab Construction Office");
+        var packed = new[]
+        {
+            Of("prefab-power", "Prefab Power Generator"), Of("ice-harvester", "Prefab Ice Harvester"), Of("water-works", "Prefab Water Works"),
+            Of("waste-water-treatment", "Waste Water Treatment Plant"), Of("farm", "Prefab Farm"), Of("planetary-spaceport-crate", "Prefab Spaceport"),
+        };
+        Assert.That(Pulsar4X.Storage.DropPods.SelfDeploys(infrastructure) && Pulsar4X.Storage.DropPods.SelfDeploys(office), Is.True, "the first two set themselves up");
+        Assert.That(packed.Any(Pulsar4X.Storage.DropPods.SelfDeploys), Is.False, "the rest land packed");
+        Assert.That(packed.All(LocalConstructionJob.IsCrate), Is.True, "and can be carried");
+        Assert.That(infrastructure.GetAttribute<PopulationSupportAtbDB>().PopulationCapacity, Is.EqualTo(200));
+
+        // The infrastructure we start with is for Earth; one for Luna can be designed at once.
+        var luna = TutorialDirector.HomeMoon(_player)!;
+        double gravity = luna.GetDataBlob<SystemBodyInfoDB>().Gravity;
+        Assert.That(infrastructure.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(gravity), Is.False);
+        var designer = new ComponentDesigner(Info.Data.ComponentTemplates["infrastructure"], Info.Data, _player.GetDataBlob<FactionTechDB>());
+        var low = designer.ComponentDesignProperties["Min Gravity"];
+        low.SetMin();
+        Assert.That(low.MinValue, Is.LessThan(gravity), "the gravity range reaches down to Luna's");
+        Assert.That(luna.GetDataBlob<MineralsDB>().Minerals.ContainsKey(Info.Data.CargoGoods.GetAny("water")!.ID), Is.True, "and there is ice in the ground");
     }
 
     [Test, Timeout(300000)]
