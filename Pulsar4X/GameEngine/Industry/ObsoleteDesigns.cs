@@ -30,6 +30,35 @@ namespace Pulsar4X.Industry
             => design is ComponentDesign { IsObsolete: true } or ShipDesign { IsObsolete: true };
 
         /// <summary>
+        /// True for the research project of a design marked obsolete before it was finished: it is not listed, queued or worked on
+        /// until the design is brought back into use. Its progress is kept.
+        /// </summary>
+        public static bool ClosesResearch(Tech tech)
+            => tech.Level < tech.MaxLevel && tech.Design is { IsObsolete: true };
+
+        /// <summary>
+        /// Takes the project of a design just marked obsolete out of every lab queue of the faction. As with any project taken off
+        /// a queue, nothing is refunded and the progress stays on the project.
+        /// </summary>
+        internal static void DropResearch(Game game, Entity faction, ComponentDesign design)
+        {
+            if (string.IsNullOrEmpty(design.TechID) || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || !info.Data.Techs.TryGetValue(design.TechID, out var tech) || !ClosesResearch(tech))
+                return;
+            foreach (var manager in game.GlobalManagerDictionary.Values)
+                foreach (var lab in manager.GetAllEntitiesWithDataBlob<ResearcherDB>())
+                {
+                    if (lab.FactionOwnerID != faction.Id)
+                        continue;
+                    int queued = lab.GetDataBlob<ResearcherDB>().TechQueue.Count(id => id == design.TechID);
+                    for (int i = 0; i < queued; i++)
+                        game.OrderHandler.HandleOrder(RemoveTechFromQueueOrder.Create(lab, design.TechID));
+                    if (queued > 0)
+                        ResearchProcessor.PublishQueueChanged(lab);
+                }
+        }
+
+        /// <summary>
         /// Deletes the faction's obsolete designs that nothing uses any more (Jon, 7 Dec 2026). Ship designs go first, so
         /// one removed in this pass frees its parts in the same pass.
         /// <para>An obsolete ship design is kept while a ship of it exists, or a job, finished hull, launch pad or launch

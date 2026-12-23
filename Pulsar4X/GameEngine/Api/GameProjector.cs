@@ -3941,8 +3941,10 @@ namespace Pulsar4X.Engine.Api
                 .OrderBy(c => c.Name)
                 .ToList();
 
-            var techs = new List<TechSnapshot>(data.Techs.Count);
-            foreach (var tech in data.Techs.Values)
+            // The project of a design marked obsolete before it was finished is not offered (ObsoleteDesigns.ClosesResearch).
+            var open = data.Techs.Values.Where(t => !ObsoleteDesigns.ClosesResearch(t)).ToList();
+            var techs = new List<TechSnapshot>(open.Count);
+            foreach (var tech in open)
             {
                 var unlocks = new List<string>();
                 if (tech.Unlocks.TryGetValue(tech.Level + 1, out var unlockIds))
@@ -3986,7 +3988,7 @@ namespace Pulsar4X.Engine.Api
                 tree.Add(new TechTreeEntrySnapshot(tech.UniqueID, tech.Name, tech.Description ?? "", tech.Category ?? "", categoryName,
                     tech.Level, tech.MaxLevel, locked) { Opens = opens });
             }
-            foreach (var tech in data.Techs.Values)
+            foreach (var tech in open)
                 AddToTree(tech, false);
             foreach (var tech in data.LockedTechs.Values)
                 if (!data.Techs.ContainsKey(tech.UniqueID))

@@ -217,7 +217,8 @@ namespace Pulsar4X.Factions
         public bool IsResearchable(string id)
         {
             return Techs.ContainsKey(id)
-                    && Techs[id].Level < Techs[id].MaxLevel;
+                    && Techs[id].Level < Techs[id].MaxLevel
+                    && !Pulsar4X.Industry.ObsoleteDesigns.ClosesResearch(Techs[id]);
         }
 
         public void IncrementTechLevel(string id)

@@ -3409,6 +3409,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            if (design.IsObsolete)
+                ObsoleteDesigns.DropResearch(_game, faction, design);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
