@@ -130,16 +130,29 @@ namespace Pulsar4X.Client
             Shapes.AddRange(shapes);
         }
 
-        protected override Vector2 ScreenAt(Camera camera) => camera.SphereOnScreen(WorldPosition_m).Centre;
+        /// <summary>
+        /// Set by the map each frame: the star is past the distance at which it leaves other things out
+        /// (<see cref="Rendering.MapDistanceCull"/>). It is then drawn in the sky behind everything (<see cref="Camera.InSky"/>), with a
+        /// glow while it is only a point, growing in with the view's tilt.
+        /// </summary>
+        public bool InSky { get; set; }
+
+        /// <summary>Where the star is drawn, and the scale of its radius over the zoom's.</summary>
+        public (Vector2 Centre, double Scale) Place(Camera camera)
+            => InSky ? camera.InSky(WorldPosition_m) : camera.SphereOnScreen(WorldPosition_m);
+
+        protected override Vector2 ScreenAt(Camera camera) => Place(camera).Centre;
 
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            var viewRadius = (float)(_bodyRadiusAU * camera.ZoomLevel * camera.SphereOnScreen(WorldPosition_m).Scale);
+            var viewRadius = (float)(_bodyRadiusAU * camera.ZoomLevel * Place(camera).Scale);
             _radiusPx = viewRadius;
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(UserOrbitSettings.OrbitBodyType.Star)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, UserOrbitSettings.OrbitBodyType.Star);
             Scale = Math.Max(viewRadius, minPixels) * 0.01f;
+            if (InSky)
+                Scale *= (float)camera.ViewBlend;
             base.OnFrameUpdate(matrix, camera);
         }
 
@@ -161,12 +174,17 @@ namespace Pulsar4X.Client
             double radius = _radiusPx;
             if (radius < SphereFromPx)
             {
+                if (InSky)
+                {
+                    var at = Place(camera).Centre;
+                    DrawGlow(rendererPtr, at.X, at.Y, DrawnRadiusPx, (_color.R, _color.G, _color.B));
+                }
                 base.Draw(rendererPtr, camera);
                 return;
             }
             // The centre in double: ViewScreenPos saturates at int range, and zoomed right in on a ship the Sun (1.4e10 px in radius at
             // the zoom cap) drawn round a centre held at 2.1e9 px instead of its true 3e12 px filled the window.
-            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
+            var (centre, _) = Place(camera);
             double cx = centre.X, cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X, viewH = (int)camera.ViewPortSize.Y;
             double reach = radius * (1 + GlowRadii);
@@ -244,7 +262,7 @@ namespace Pulsar4X.Client
             double radius = DrawnRadiusPx;
             if (radius >= SysBodyIcon.HugeRadiusPx)
                 return;
-            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
+            var (centre, _) = Place(camera);
             double length = StarLook.BeamLength(radius);
             if (centre.X + length < 0 || centre.Y + length < 0 || centre.X - length > camera.ViewPortSize.X || centre.Y - length > camera.ViewPortSize.Y)
                 return;
@@ -268,7 +286,7 @@ namespace Pulsar4X.Client
         /// </summary>
         void DrawBlackHole(IntPtr renderer, Camera camera)
         {
-            var (centre, _) = camera.SphereOnScreen(WorldPosition_m);
+            var (centre, _) = Place(camera);
             double cx = centre.X, cy = centre.Y;
             double core = StarLook.CoreRadius(_radiusPx, DrawnRadiusPx);
             var (inner, outer) = StarLook.Ring(_star.HasAccretionDisk);

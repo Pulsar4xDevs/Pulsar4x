@@ -624,6 +624,9 @@ namespace Pulsar4X.Client.Rendering
                 // Playtest 1223: a ship whose shuttle the camera follows does not draw its shuttles' far ends in to the screen's edge.
                 if (item is ShipIcon ship)
                     ship.ShuttlesFollowed = _state.TrafficFollow.FollowsShuttlesOf(id);
+                // Past the render distance (as last frame's camera had it) a star is not left out: it goes in the sky.
+                if (item is StarIcon star)
+                    star.InSky = _culled.Contains(id);
                 item.OnFrameUpdate(matrix, _camera);
             }
 
@@ -844,7 +847,8 @@ namespace Pulsar4X.Client.Rendering
         /// Fills <see cref="_culled"/> (last frame's set moves to <see cref="_culledBefore"/>): tilted, every body, star, ship and
         /// other icon farther from the camera's point than <see cref="MapDistanceCull.KeepRadius_m"/>, except the pinned object
         /// and the body it orbits. The keep radius covers the pinned object's own sphere of influence and, when it orbits a
-        /// planet or moon, that parent's, so the parent's moons and nearby ships stay. Empty when not tilted.
+        /// planet or moon, that parent's, so the parent's moons and nearby ships stay. Empty when not tilted. A star in it loses only
+        /// its label and its clicks: it is still drawn, in the sky behind everything (<see cref="StarIcon.InSky"/>).
         /// </summary>
         void UpdateCulled()
         {
@@ -1043,10 +1047,15 @@ namespace Pulsar4X.Client.Rendering
             double bigR = 0;
             // A star or body behind the camera (Camera.IsBehindCamera: past the eye's near plane where it would cover the
             // camera's point) is not drawn, nor used to split the lines, so it cannot cover the ship the camera is on.
-            // Far things (_culled, MapDistanceCull) are left out too, except a star's disc. A drawn sphere's disc on screen is
-            // kept as an occluder for the labels (Draw).
+            // Far things (_culled, MapDistanceCull) are left out too, except a star, which goes in the sky under everything else. A
+            // drawn sphere's disc on screen is kept as an occluder for the labels (Draw).
             foreach (var (id, item) in _entityIcons)
             {
+                if (item is StarIcon { InSky: true })
+                {
+                    _depthOrder.Add((double.NegativeInfinity, KindOrder(item), item));
+                    continue;
+                }
                 if (item is StarIcon star)
                 {
                     if (_camera.IsBehindCamera(item.WorldPosition_m, star.WorldRadiusM))
