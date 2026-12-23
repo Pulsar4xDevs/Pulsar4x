@@ -119,6 +119,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [UI inventory](design/ui-inventory.md) | Every client window, its entry points, controls and click depth from the map (2026-12-17). Input for the UI redesign. |
 | [Production window](design/ui-production-window.md) | The first window redone inside, hierarchy first (asked 18 Dec): what the player asks of Production, what the old layout got wrong, the overview / detail split, wording and colour rules. Built 2026-12-18 on `ui-work`, **not played**. The other windows follow the same way. |
 | [Good inspector](design/ui-good-inspector.md) | Click a good's name anywhere: how to get it and what uses it, one hop each way, with Back and Forward, the colony's stock and a Queue button. Built 2026-12-24, **not played**. |
+| [Ship textures, liveries and damage marks](design/ship-textures.md) | Built 2026-12-24 (job ship-textures-claude-1224), tests pass, **not played**. The 3D ships on the map take a texture atlas painted in code, a livery from the faction id, and scorching from armour breaches and component health, all in the one sorted draw. |
 | [Dense information and shallow navigation](design/ui-dense-information-research.md) | Research for the UI redesign: display theory, professional and 4X precedent, navigation patterns, tables, Dear ImGui. Ends with principles and four candidate layouts. |
 | [Audio](design/audio.md) | Procedural SDL3 audio: the manager and how to add a voice, when the main-thruster sound plays, and the engines' `ThrusterSound` profile fields. |
 
