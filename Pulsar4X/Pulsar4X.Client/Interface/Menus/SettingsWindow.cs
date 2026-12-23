@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using Newtonsoft.Json;
 using Vector3 = System.Numerics.Vector3;
 using Pulsar4X.Client.Interface.Widgets;
 
@@ -20,6 +21,7 @@ namespace Pulsar4X.Client
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
         private bool _selectMapTab = false;
+        private readonly SettingsAutoSave _autoSave;
 
         internal void OpenOnMapTab()
         {
@@ -44,7 +46,13 @@ namespace Pulsar4X.Client
                 if (curRes >= 0)
                     _currentResolutionIndex = curRes + 1;
             }
+            _autoSave = new SettingsAutoSave(Snapshot());
         }
+
+        /// <summary>Everything <see cref="SaveSettings"/> writes, as text, to see whether a control changed any of it.</summary>
+        private static string Snapshot()
+            => JsonConvert.SerializeObject(_uiState.GameSettings) + JsonConvert.SerializeObject(_uiState.UserOrbitSettingsMtx);
+
         internal static SettingsWindow GetInstance()
         {
             if(_uiState.TryGetUniqueWindow<SettingsWindow>(out var window))
@@ -134,6 +142,10 @@ namespace Pulsar4X.Client
                     }
                 }
             }
+
+            // Also when the window was just closed with a control still held. A dev autotest saves nothing.
+            if (_autoSave.ShouldSave(IsActive && ImGui.IsAnyItemActive(), Snapshot) && !GameSettings.SaveDisabled)
+                SaveSettings();
         }
 
         private void DisplayVideoSettings()
