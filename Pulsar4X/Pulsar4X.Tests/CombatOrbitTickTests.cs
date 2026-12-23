@@ -329,7 +329,8 @@ public class CombatOrbitTickTests
         Assert.That(system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == medina.Id), Is.True);
 
         // Cease fire on every fire control, as the Cease Fire order does, and make sure nobody else targets Medina.
-        medina.RemoveDataBlob<GenericFiringWeaponsDB>();
+        if (medina.HasDataBlob<GenericFiringWeaponsDB>())
+            medina.RemoveDataBlob<GenericFiringWeaponsDB>();
         if (!medina.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
         foreach (var c in componentInstancesDB.AllComponents.Values)
             if (c.HasAblity<FireControlAbilityState>())

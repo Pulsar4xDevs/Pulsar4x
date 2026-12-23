@@ -342,7 +342,7 @@ namespace Pulsar4X.Client
             ImGui.Checkbox("Snap", ref _snap);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(140);
-            ImGui.SliderFloat("##shapeGrid", ref _grid, 0.01f, 0.25f, "grid %.3f");
+            DotSlider.SliderFloat("##shapeGrid", ref _grid, 0.01f, 0.25f, "grid %.3f");
             ImGui.SameLine();
             ImGui.Checkbox("Hardpoints", ref _showHardpoints);
 
@@ -817,7 +817,7 @@ namespace Pulsar4X.Client
             }
             float arc = (float)spec.Placement.ClearArcDeg;
             ImGui.SetNextItemWidth(200);
-            if (ImGui.SliderFloat("Placement.ClearArcDeg", ref arc, 0, 360, "%.0f deg"))
+            if (DotSlider.SliderFloat("Placement.ClearArcDeg", ref arc, 0, 360, "%.0f deg"))
             {
                 spec.Placement.ClearArcDeg = Math.Round(arc);
                 _dirty = true;
@@ -930,7 +930,7 @@ namespace Pulsar4X.Client
             ImGui.BeginDisabled(zone.Op != ZoneOp.Shell);
             float thickness = (float)zone.Thickness;
             ImGui.SetNextItemWidth(200);
-            if (ImGui.SliderFloat("Thickness (shell)", ref thickness, 0, 0.5f, "%.3f"))
+            if (DotSlider.SliderFloat("Thickness (shell)", ref thickness, 0, 0.5f, "%.3f"))
             {
                 zone.Thickness = Math.Round(thickness, 4);
                 changed = true;
@@ -998,7 +998,7 @@ namespace Pulsar4X.Client
                 ImGui.SameLine();
                 float l = (float)line;
                 ImGui.SetNextItemWidth(160);
-                if (ImGui.SliderFloat("ArmorLineX", ref l, (float)zone.X, (float)(zone.X + zone.W), "%.3f"))
+                if (DotSlider.SliderFloat("ArmorLineX", ref l, (float)zone.X, (float)(zone.X + zone.W), "%.3f"))
                 {
                     zone.ArmorLineX = Math.Round(l, 4);
                     _dirty = true;
@@ -1013,7 +1013,7 @@ namespace Pulsar4X.Client
         {
             float v = (float)value;
             ImGui.SetNextItemWidth(200);
-            if (!ImGui.SliderFloat(label, ref v, 0, 1, "%.3f"))
+            if (!DotSlider.SliderFloat(label, ref v, 0, 1, "%.3f"))
                 return false;
             set(Math.Round(v, 4));
             return true;

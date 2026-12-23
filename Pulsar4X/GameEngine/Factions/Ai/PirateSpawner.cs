@@ -39,7 +39,7 @@ namespace Pulsar4X.Factions.Ai
             if (roll < state.NextRoll)
                 return;
             state.NextRoll = roll + 1;
-            var random = new Random(unchecked(game.Settings.MasterSeed * 17 + roll * 65537 + 911));
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "pirate-spawn", roll));
             if (random.NextDouble() >= FactionAiSettings.PirateChance)
             {
                 LastRefusal = "roll";

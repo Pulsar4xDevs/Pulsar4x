@@ -121,7 +121,7 @@ namespace Pulsar4X.Client
                 _camera.Frame(model);
             ImGui.SameLine();
             ImGui.SetNextItemWidth(100);
-            ImGui.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
+            DotSlider.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
             ImGui.SameLine();
             ImGui.Checkbox("Wire##" + id, ref _options.ShowHullWire);
             if (!ReferenceEquals(_nozzleModel, model))
@@ -139,7 +139,7 @@ namespace Pulsar4X.Client
                 {
                     ImGui.SameLine();
                     ImGui.SetNextItemWidth(90);
-                    ImGui.SliderFloat("##burn-throttle-" + id, ref _burnThrottle, 0.01f, 1f, "thrust %.2f");
+                    DotSlider.SliderFloat("##burn-throttle-" + id, ref _burnThrottle, 0.01f, 1f, "thrust %.2f");
                 }
             }
             _options.EngineThrottle = _hasNozzles ? EngineThrottle : 0f;

@@ -59,7 +59,9 @@ public class CrewPayTests
     void GoNegative(FactionInfoDB info, decimal below = 1000m)
         => info.Money.AddExpense(Now, TransactionCategory.Trade, "test drain", info.Money.GetCurrentFunds() + below);
 
-    Entity Npc => _game.Factions.Values.First(f => f.Id != _player.Id && f.Id != _game.GameMasterFaction.Id && f.HasDataBlob<FactionInfoDB>());
+    // An NPC without its own economy: one that runs one (NpcEconomy, multi-faction phase 6) pays wages like the player.
+    Entity Npc => _game.Factions.Values.First(f => f.Id != _player.Id && f.Id != _game.GameMasterFaction.Id
+                                                   && f.TryGetDataBlob<FactionInfoDB>(out var info) && !info.NpcEconomy);
 
     // ---- wages ----
 

@@ -123,13 +123,14 @@ public class CrewLifeSupportTests
         Assert.That(design.Components.Where(c => c.design.UniqueID == "default-design-reactor-2t").Sum(c => c.count), Is.EqualTo(1));
         Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty);
         // 3 bridge and parts crew plus the reactor's 3 (the bridge needs one fewer since the 2026-11-15 size pass), plus 1
-        // for the Thermal Sensor T10 (sensor rework); the captain has an officer slot on the bridge, not a crew bunk.
-        Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(7), "3 crew, the reactor's 3 and the T10's 1");
-        Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(7), "every bunk filled");
-        Assert.That(design.CrewBerths, Is.EqualTo(7), "a crew bunk for every crew member");
+        // for the Thermal Sensor T10 (sensor rework), plus 1 for the light shuttlebay and a one-bunk quarters for it (shuttlebay
+        // rework, 19 Dec 2026); the captain has an officer slot on the bridge, not a crew bunk.
+        Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(8), "3 crew, the reactor's 3, the T10's 1 and the shuttlebay's 1");
+        Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(8), "every bunk filled");
+        Assert.That(design.CrewBerths, Is.EqualTo(8), "a crew bunk for every crew member");
         Assert.That(design.OfficerSlots, Is.EqualTo(4), "the captain's slot");
         Assert.That(ReactorOutput(design.Components), Is.EqualTo(15).Within(1e-9));
-        Assert.That(ReactorOutput(design.Components), Is.GreaterThan(1.1 * 7), "carries its crew and captain's 7 kW with headroom");
+        Assert.That(ReactorOutput(design.Components), Is.GreaterThan(1.1 * 8), "carries its 8 crew at 1 kW each with headroom");
     }
 
     // ---- ship life support ----

@@ -492,7 +492,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X - 160));
             string stepText = _step == 0 ? "before" : steps == 1 && r.Replay?.Frames.Count is not > 0 ? "after" : $"hit {_step} / {steps}";
-            if (ImGui.SliderInt("##replayStep", ref _step, 0, steps, stepText))
+            if (DotSlider.SliderInt("##replayStep", ref _step, 0, steps, stepText))
                 _playing = false;
             ImGui.SameLine();
             ImGui.Checkbox("Changed only", ref _changedOnly);
@@ -605,7 +605,9 @@ namespace Pulsar4X.Client
             }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(140);
-            ImGui.SliderFloat("##kfPlaySeconds", ref _playSeconds, 1, 60, "plays in %.1f s", ImGuiSliderFlags.Logarithmic);
+            double playSeconds = _playSeconds;
+            if (DotSlider.SliderDoubleLog("##kfPlaySeconds", ref playSeconds, 1, 60, 0, "plays in %.1f s"))
+                _playSeconds = (float)playSeconds;
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip(spanS > 0
                     ? FormattableString.Invariant($"Real seconds the whole replay takes: {spanS * 1e3:0.###} ms of sim at x{spanS / Math.Max(_playSeconds, 1):0.######} speed.")
@@ -632,7 +634,7 @@ namespace Pulsar4X.Client
             double timeS = DamageReplayGridRaster.TimeAt(_keyframes, _playStep);
             float scrub = (float)_playStep;
             ImGui.SetNextItemWidth(Math.Max(100, ImGui.GetContentRegionAvail().X - 160));
-            if (ImGui.SliderFloat("##kfStep", ref scrub, 0, last, FormattableString.Invariant($"t = {timeS * 1e3:0.000} ms   keyframe {_step + 1} / {_keyframes.Count}")))
+            if (DotSlider.SliderFloat("##kfStep", ref scrub, 0, last, FormattableString.Invariant($"t = {timeS * 1e3:0.000} ms   keyframe {_step + 1} / {_keyframes.Count}")))
             {
                 _playStep = Math.Clamp(scrub, 0, last);
                 _step = Math.Clamp((int)Math.Floor(_playStep), 0, last);
@@ -846,8 +848,8 @@ namespace Pulsar4X.Client
             }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(130);
-            float zoom = (float)_shownView.Zoom;
-            if (ImGui.SliderFloat("##viewZoom", ref zoom, (float)ReplayView.MinZoom, (float)ReplayView.MaxZoom, "zoom %.2fx", ImGuiSliderFlags.Logarithmic))
+            double zoom = _shownView.Zoom;
+            if (DotSlider.SliderDoubleLog("##viewZoom", ref zoom, ReplayView.MinZoom, ReplayView.MaxZoom, 0, "zoom %.2fx"))
             {
                 _view = _shownView.ZoomCentred(zoom);
                 _viewMode = ReplayViewMode.Manual;
@@ -866,7 +868,7 @@ namespace Pulsar4X.Client
             {
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(130);
-                ImGui.SliderFloat("##followCloseness", ref _closeness, (float)ReplayView.MinCloseness, (float)ReplayView.MaxCloseness, "closer x%.1f", ImGuiSliderFlags.Logarithmic);
+                DotSlider.SliderFloat("##followCloseness", ref _closeness, (float)ReplayView.MinCloseness, (float)ReplayView.MaxCloseness, "closer x%.1f", ImGuiSliderFlags.Logarithmic);
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip("How many times closer the follow close-up is than the whole ship.");
             }
@@ -1345,10 +1347,10 @@ namespace Pulsar4X.Client
             }
             ImGui.SameLine();
             ImGui.SetNextItemWidth(90);
-            ImGui.SliderFloat("##xrayHullAlpha", ref _xrayOptions.HullAlpha, 0, 1, "hull %.2f");
+            DotSlider.SliderFloat("##xrayHullAlpha", ref _xrayOptions.HullAlpha, 0, 1, "hull %.2f");
             ImGui.SameLine();
             ImGui.SetNextItemWidth(90);
-            ImGui.SliderFloat("##xrayModuleAlpha", ref _xrayOptions.ModuleAlpha, 0, 1, "modules %.2f");
+            DotSlider.SliderFloat("##xrayModuleAlpha", ref _xrayOptions.ModuleAlpha, 0, 1, "modules %.2f");
             ImGui.SameLine();
             if (ImGui.SmallButton("Front"))
             {
@@ -1443,7 +1445,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             float play = (float)_cinematicPlayS;
             ImGui.SetNextItemWidth(Math.Max(120, ImGui.GetContentRegionAvail().X - 520));
-            if (ImGui.SliderFloat("##cineScrub", ref play, 0, (float)c.TotalS, FormattableString.Invariant($"%.1f s   {ImpactCinematic.ClockText(c.RealAt(play))}")))
+            if (DotSlider.SliderFloat("##cineScrub", ref play, 0, (float)c.TotalS, FormattableString.Invariant($"%.1f s   {ImpactCinematic.ClockText(c.RealAt(play))}")))
             {
                 _cinematicPlayS = play;
                 _cinematicPlaying = false;

@@ -300,10 +300,12 @@ public class MultiFactionEarthPhase7aTests
         Start(WarpTechStart);
         var luna = Named("Luna Concord");
         Assert.That(Pop(luna), Is.EqualTo(12_000));
-        Assert.That(AgriculturePoints(luna), Is.EqualTo(4000), "2 farm sites, 2 t/day each");
-        // Luna's map data has no water deposit (iron only), so its water is bought: 12 t people + 4 t farms a day.
-        Assert.That(ColonyNeeds.Stock(luna, "food"), Is.EqualTo(360_000));
-        Assert.That(ColonyNeeds.Stock(luna, "water"), Is.EqualTo(2_880_000));
+        // Four farm sites and three times the old stock of food and water since 22 Dec 2026 (09f905d75, so the
+        // faction AI's food guard passes at the start).
+        Assert.That(AgriculturePoints(luna), Is.EqualTo(8000), "4 farm sites, 2 t/day each");
+        // Luna's map data has no water deposit (iron only), so its water is bought.
+        Assert.That(ColonyNeeds.Stock(luna, "food"), Is.EqualTo(1_080_000));
+        Assert.That(ColonyNeeds.Stock(luna, "water"), Is.EqualTo(8_640_000));
         if (!luna.TryGetDataBlob<ColonyMarketPolicyDB>(out var lunaColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         var rows = lunaColonyMarketPolicyDB.Rows;
         Assert.That(rows["food"].Min, Is.EqualTo(180 * 2000));

@@ -64,7 +64,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             float move = settings.ReplayCameraTransitionS;
             ImGui.SetNextItemWidth(120);
-            if (ImGui.SliderFloat("##replayCameraMove", ref move, 0, 3, move <= 0 ? "move: cut" : "move %.2f s"))
+            if (DotSlider.SliderFloat("##replayCameraMove", ref move, 0, 3, move <= 0 ? "move: cut" : "move %.2f s"))
                 settings.ReplayCameraTransitionS = Math.Clamp(move, 0, 3);
             if (ImGui.IsItemDeactivatedAfterEdit())
                 settings.Save();
@@ -73,7 +73,7 @@ namespace Pulsar4X.Client
             ImGui.SameLine();
             float hit = settings.ReplayHitSeconds;
             ImGui.SetNextItemWidth(130);
-            if (ImGui.SliderFloat("##replayHitSeconds", ref hit, 0, 20, hit <= 0 ? "0.6 s a frame" : "a hit plays %.1f s"))
+            if (DotSlider.SliderFloat("##replayHitSeconds", ref hit, 0, 20, hit <= 0 ? "0.6 s a frame" : "a hit plays %.1f s"))
                 settings.ReplayHitSeconds = Math.Clamp(hit, 0, 20);
             if (ImGui.IsItemDeactivatedAfterEdit())
                 settings.Save();

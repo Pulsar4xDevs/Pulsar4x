@@ -26,6 +26,10 @@ public class EnergyGenHotloopProcessor : IHotloopProcessor
         var entities = manager.GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>();
         foreach (var entity in entities)
         {
+            // A ship destroyed earlier in this step keeps its datablobs until the next pulse;
+            // running it here would book an energy interrupt that fires after they are gone.
+            if (!entity.IsValid)
+                continue;
             ProcessEntity(entity, deltaSeconds);
         }
         return entities.Count;

@@ -29,10 +29,10 @@ public class ResearchCategoryRollTests
         ["tech-category-power-propulsion"] = 27,
         ["tech-category-power"] = 16,
         ["tech-category-mining"] = 9,
-        ["tech-category-sensors"] = 9,
-        ["tech-category-construction-production"] = 9, // + Cryogenic Steel Alloys, 11 Dec 2026
-        ["tech-category-missiles-kinetic-weapons"] = 8,
-        ["tech-category-biology-genetics"] = 7,
+        ["tech-category-sensors"] = 16, // + six detector techs and Coherent Processing (sensor phases, active sensors), 14 Dec 2026
+        ["tech-category-construction-production"] = 10, // + Cryogenic Steel Alloys, 11 Dec 2026; + salvage, 19 Dec 2026
+        ["tech-category-missiles-kinetic-weapons"] = 12, // + launcher drive techs, 13 Dec 2026; + ejectable magazines, 16 Dec 2026
+        ["tech-category-biology-genetics"] = 10, // + the infrastructure thermal techs, 20 Dec 2026
         ["tech-category-bureaucracy"] = 4,
     };
 

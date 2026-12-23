@@ -78,7 +78,8 @@ public class PortraitThrumbroodEngineHookTests
     [Test]
     public void AnOrdinaryShip_KeepsItsCaptain_OrTheEmptyChair()
     {
-        var created = GameSetup.NewFromScenario("Data", EarlyTech, 1801);
+        // Warp Tech: Early Tech's Starship I starts with her captain ashore (19 Dec 2026), so no ship there has one.
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 1801);
         var game = created.Game;
         int factionId = created.Faction.Id;
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())

@@ -182,7 +182,11 @@ public class PrefabAuditTests
         if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var panels = grid.Plants.Single(p => p.Name == power.Name);
         double farmDraw = info.ComponentDesigns["default-design-farm-small"].GetAttribute<PowerConsumerAtb>().Draw_kW;
-        Assert.That(panels.Output_kW, Is.GreaterThan(farmDraw), $"{panels.Output_kW:0} kW of panels on Luna for a {farmDraw:0} kW farm");
+        // Colony solar has day and night from the colony's site (23 Dec 2026): a row's Output_kW is its average over the coming
+        // day, none through a lunar night. The prefab is sized on the day average of its full-sun nameplate.
+        double dayAverage = panels.Nameplate_kW * ColonyPowerProcessor.SolarDayFraction;
+        Assert.That(dayAverage, Is.GreaterThan(farmDraw), $"{dayAverage:0} kW of panels on Luna (day average) for a {farmDraw:0} kW farm");
+        Assert.That(panels.Output_kW, Is.EqualTo(panels.Nameplate_kW * grid.SunlitShare).Within(1e-6), "the coming day's average");
         Assert.That(ColonyPowerProcessor.Satisfaction(colony, PowerTier.Industry), Is.EqualTo(1));
     }
 

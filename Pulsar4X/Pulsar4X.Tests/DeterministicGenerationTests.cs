@@ -260,6 +260,7 @@ public class DeterministicGenerationTests
             ["Engine/Orders/Conditions/ConditionItem.cs"] = (new[] { "Guid.NewGuid" }, "condition identity"),
             ["Industry/JobBase.cs"] = (new[] { "Guid.NewGuid" }, "job identity"),
             ["Engine/PerformanceStopwatch.cs"] = (new[] { "DateTime.Now", "DateTime.UtcNow" }, "profiling"),
+            ["Damage/DamageEngineAutoTuner.cs"] = (new[] { "DateTime.UtcNow" }, "when this machine's damage-engine benchmark was measured; never fed to the simulation"),
         };
         var patterns = new[] { "new Random(", "new System.Random(", "Random.Shared", "RandomNumberGenerator", "Environment.TickCount", "Guid.NewGuid", "DateTime.Now", "DateTime.UtcNow" };
 
