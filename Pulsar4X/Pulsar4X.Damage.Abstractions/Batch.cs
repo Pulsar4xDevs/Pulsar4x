@@ -50,6 +50,12 @@ public sealed record KineticHit(
     /// </summary>
     public double DragCoefficient { get; init; }
 
+    /// <summary>
+    /// Contract 1.9.0. The projectile is a chunky fragment (a shell splinter), not a shaped round: an engine that tells the two apart
+    /// gives it a fragment's shape. Init-only.
+    /// </summary>
+    public bool IsFragment { get; init; }
+
     /// <summary>½mv². The burst is not included; see <see cref="InternalBurstSpec.EnergyJ"/>.</summary>
     public override double IncomingEnergyJ => 0.5 * MassKg * RelativeVelocityMs.Dot(RelativeVelocityMs);
 

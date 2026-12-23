@@ -48,6 +48,10 @@ public enum DamageCaps
     /// an empty <see cref="DamageBatch"/> at the current game time (no regular tick).
     /// </summary>
     ElapsedTime = 1 << 16,
+    /// <summary>Contract 1.9.0. Resolves <see cref="SceneKind.GroundUnit"/> scenes: people and vehicles at their real size.</summary>
+    GroundTargets = 1 << 17,
+    /// <summary>Contract 1.9.0. Resolves <see cref="SceneKind.Interior"/> scenes.</summary>
+    Interiors = 1 << 18,
 }
 
 /// <summary>How long a resolve takes, roughly, so Pulsar can choose where to use an engine.</summary>
@@ -126,6 +130,19 @@ public interface IDamageEngine
 
     /// <summary>The scene's state for the save, or null when the engine keeps nothing beyond the health Pulsar holds.</summary>
     ShipDamageState? CaptureState(IDamageScene scene);
+}
+
+/// <summary>
+/// Contract 1.9.0. Optional, beside <see cref="IDamageEngine"/>: many separate shots at one scene in one call, for Pulsar's ground
+/// combat tables. An engine without it is sampled by one PrepareScene and Resolve per shot.
+/// </summary>
+public interface IDamageSampler
+{
+    /// <summary>
+    /// Fires each shot at <paramref name="scene"/> as it was built: no shot meets another's damage. One <see cref="SampleShot"/> per
+    /// shot, in order; shot i depends only on the scene, the shot, <paramref name="seed"/> and i, on any thread count.
+    /// </summary>
+    SampleResult Sample(ShipScene scene, IReadOnlyList<DamageEvent> shots, ulong seed, CancellationToken cancel);
 }
 
 /// <summary>An engine's working copy of one ship.</summary>

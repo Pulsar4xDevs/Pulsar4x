@@ -48,6 +48,29 @@ public sealed record ShipScene(
     /// (and from Pulsar before contract 1.3.0). Init-only.
     /// </summary>
     public IReadOnlyList<MaterialProfile>? MaterialLibrary { get; init; }
+
+    /// <summary>
+    /// Contract 1.9.0. What the scene is of. Pulsar sends a <see cref="SceneKind.GroundUnit"/> or <see cref="SceneKind.Interior"/>
+    /// as such only to an engine that declares <see cref="DamageCaps.GroundTargets"/> or <see cref="DamageCaps.Interiors"/>. Init-only.
+    /// </summary>
+    public SceneKind Kind { get; init; }
+}
+
+/// <summary>Contract 1.9.0. What a <see cref="ShipScene"/> is of.</summary>
+public enum SceneKind
+{
+    /// <summary>A ship, or any scene from before contract 1.9.0 (a missile, a colony's cut, a body's impact site).</summary>
+    Ship,
+    /// <summary>
+    /// One person or vehicle at its real size. A vehicle's bow is +X and its roof +Z; a person lies along X, feet at 0, head at the
+    /// +X end, chest up (+Z), whatever the pose in play. The shell is <see cref="ShipScene.Hull"/>'s stations with each zone's
+    /// layers from <see cref="Scene3D.Plates"/> (all five zones; the innermost layer is the body's own skin); the parts are
+    /// <see cref="Scene3D.Modules"/>, each with its solids and <see cref="SceneModule.HitPoints"/>. An engine takes it as given: it
+    /// does not enlarge it, add plates or bulkheads, or move parts, and declines it when it cannot.
+    /// </summary>
+    GroundUnit,
+    /// <summary>The inside of a ship or building, for fighting in its rooms. Reserved: nothing sends it yet.</summary>
+    Interior,
 }
 
 /// <summary>
@@ -72,7 +95,11 @@ public sealed record SceneModule(
     double VolumeM3,
     int Crew,
     ModuleMount Mount,
-    IReadOnlyList<ModuleRole> AlsoRoles);
+    IReadOnlyList<ModuleRole> AlsoRoles)
+{
+    /// <summary>Contract 1.9.0. The part's hit points, in the engine's scale. Null: the engine works them out. Init-only.</summary>
+    public double? HitPoints { get; init; }
+}
 
 /// <summary>What a module is for. New values are added at the end.</summary>
 public enum ModuleRole
@@ -158,6 +185,12 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// <see cref="Section"/>: an engine that does not read it sees the plain section, which holds the moulded one.
     /// </summary>
     public IReadOnlyList<IReadOnlyList<double>>? Mould { get; init; }
+
+    /// <summary>
+    /// Contract 1.9.0. Where the hull's transverse bulkheads stand, metres along X. Empty: it has none. Null: not said (a ship gets
+    /// the engine's own, a ground unit none). Init-only.
+    /// </summary>
+    public IReadOnlyList<double>? BulkheadsXM { get; init; }
 }
 
 /// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>
