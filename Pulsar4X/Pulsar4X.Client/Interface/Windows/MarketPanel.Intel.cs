@@ -160,7 +160,7 @@ namespace Pulsar4X.Client
                     {
                         var row = ProfitHintsUi.Row(hint);
                         ImGui.TableNextRow(ImGuiTableRowFlags.None, 28);
-                        ImGui.TableNextColumn(); Kit.Label(row.Name, Kit.Text);
+                        ImGui.TableNextColumn(); GoodInspectorWindow.Link(hint.CargoId, row.Name, id);
                         NumberCell(row.SellPrice, Kit.Text, 22);
                         NumberCell(row.UnitCost, Kit.Muted, 22);
                         NumberCell($"{row.Margin} ({row.MarginPercent})", Kit.Success, 22);

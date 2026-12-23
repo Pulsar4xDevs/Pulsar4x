@@ -84,7 +84,7 @@ namespace Pulsar4X.Client
             Kit.IconTile(Kit.Glyph.Coins, office.Own ? Kit.Accent : Kit.Teal, 40);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
-            Kit.Title(name, Kit.TitlePx + 2);
+            GoodInspectorWindow.Link(cargoId, name, office.Own ? id : null, px: Kit.TitlePx + 2);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
             Kit.Small(good != null ? $"{(office.Own ? "Listed at" : "In the book at")} {office.Name} · {(office.Own ? "your market office" : office.Whose)}"
                 : $"Not listed at {office.Name}");

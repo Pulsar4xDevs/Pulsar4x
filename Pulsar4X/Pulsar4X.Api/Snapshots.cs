@@ -2727,7 +2727,11 @@ public sealed record RefitJobInfo(int ShipEntityId, string ShipName, string From
     public long PointsPerDay { get; init; }
 }
 
-public sealed record ResourceRequirement(string Name, long Amount);
+public sealed record ResourceRequirement(string Name, long Amount)
+{
+    /// <summary>The good's cargo or design id; empty where the row was not made for one.</summary>
+    public string ItemId { get; init; } = "";
+}
 
 /// <summary>The kinds of production line that can build a missing input, for <see cref="MissingInputView.LineKind"/>.</summary>
 public static class IndustryLineKinds
@@ -2876,7 +2880,11 @@ public sealed record IndustryCostItem(
     /// <summary>Units currently in the entity's stockpile.</summary>
     long Available,
     /// <summary>Whether the faction could produce/mine more of this input itself.</summary>
-    bool CanProduce);
+    bool CanProduce)
+{
+    /// <summary>The input's cargo or design id.</summary>
+    public string ItemId { get; init; } = "";
+}
 
 /// <summary>An entity's installation queue: the daily rate, the jobs, stored crates, and site-only designs.
 /// A ship also lists same-faction colonies in transfer range.</summary>

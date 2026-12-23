@@ -220,7 +220,7 @@ namespace Pulsar4X.Client
             // Left: what it is, and how many.
             ImGui.BeginGroup();
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + left - 10);
-            Kit.Title(design.Name, 20);
+            GoodInspectorWindow.Link(design.DesignId, design.Name, entityId, px: 20, width: left - 10);
             if (design.Description.Length > 0)
                 Kit.Wrapped(design.Description, Kit.Muted, Kit.SmallPx);
             ImGui.PopTextWrapPos();
@@ -261,7 +261,7 @@ namespace Pulsar4X.Client
                 NeedRow(cost.Name, total, cost.Available, rightW, null,
                     cost.Available >= total ? $"{cost.Available:N0} here, enough."
                     : cost.CanProduce ? "Make it here, bring it in, or buy it. The job waits for it, taking it as it arrives."
-                    : "Nothing here can make it: bring it in or buy it. The job waits for it.");
+                    : "Nothing here can make it: bring it in or buy it. The job waits for it.", cost.ItemId, entityId);
             }
             if (design.Automated)
                 Kit.Small(CrewRules.AutomatedState);
@@ -321,8 +321,11 @@ namespace Pulsar4X.Client
             return HaveNeedStatus.Missing;
         }
 
-        /// <summary>One input: its name, how many against what is here as a bar (green enough, yellow short, red none), and the shortfall.</summary>
-        static void NeedRow(string name, long need, long have, float width, string? note, string tip)
+        /// <summary>
+        /// One input: its name (a link to its inspector page, given <paramref name="itemId"/>), how many against what is here as
+        /// a bar (green enough, yellow short, red none), and the shortfall.
+        /// </summary>
+        static void NeedRow(string name, long need, long have, float width, string? note, string tip, string itemId = "", int? placeId = null)
         {
             var p = ImGui.GetCursorScreenPos();
             var dl = ImGui.GetWindowDrawList();
@@ -330,7 +333,13 @@ namespace Pulsar4X.Client
             var status = work ? HaveNeedStatus.Enough : ClassifyHaveNeed(have, need);
             bool enough = status == HaveNeedStatus.Enough;
             var tone = status switch { HaveNeedStatus.Enough => Kit.Success, HaveNeedStatus.Partial => Kit.Warning, _ => Kit.Danger };
-            Kit.TextFit(p, name, width * 0.36f, Kit.Text, Kit.SmallPx + 1);
+            if (itemId.Length > 0)
+            {
+                GoodInspectorWindow.Link(itemId, name, placeId, px: Kit.SmallPx + 1, width: width * 0.36f);
+                ImGui.SetCursorScreenPos(p);
+            }
+            else
+                Kit.TextFit(p, name, width * 0.36f, Kit.Text, Kit.SmallPx + 1);
             var barAt = p + new Vector2(width * 0.38f, 5);
             var barSize = new Vector2(width * 0.3f, 7);
             if (work)

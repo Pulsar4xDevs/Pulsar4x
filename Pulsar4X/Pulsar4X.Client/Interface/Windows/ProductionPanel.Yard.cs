@@ -405,7 +405,8 @@ namespace Pulsar4X.Client
                 float w = ImGui.GetContentRegionAvail().X;
                 NeedRow("Work", selected.PointCost, -1, w, $"{rate:N0}/day", "Installation points.");
                 foreach (var cost in selected.Costs)
-                    NeedRow(cost.Name, cost.PerUnit, cost.Available, w, null, cost.Available >= cost.PerUnit ? "Enough is here." : "The upgrade waits for it.");
+                    NeedRow(cost.Name, cost.PerUnit, cost.Available, w, null, cost.Available >= cost.PerUnit ? "Enough is here." : "The upgrade waits for it.",
+                        cost.ItemId, entityId);
             }
             if (selected.Kind != "Mount" && selected.Costs.Count > 0)
                 Kit.EndCard();

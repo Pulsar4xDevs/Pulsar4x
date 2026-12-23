@@ -362,7 +362,8 @@ namespace Pulsar4X.Client
 
                     // Good: a dot in the state's colour, then the name.
                     dl.AddCircleFilled(new Vector2(rowStart.X + 5, cy), 3.5f, Kit.U32(word.Length > 0 && word != "On target" ? colour : Kit.Line));
-                    Kit.TextFit(new Vector2(rowStart.X + 16, blend != null ? textY - 9 : textY), good.Name, ImGui.GetColumnWidth() - 20, Kit.Text);
+                    ImGui.SetCursorScreenPos(new Vector2(rowStart.X + 16, blend != null ? textY - 9 : textY));
+                    GoodInspectorWindow.Link(good.CargoId, good.Name, place.Entity.Id, width: ImGui.GetColumnWidth() - 20);
                     string pinKey = place.Entity.Id + ":" + good.CargoId;
                     if (blend != null)
                     {
@@ -490,7 +491,7 @@ namespace Pulsar4X.Client
             Kit.IconTile(Kit.Glyph.Box, word.Length > 0 && word != "On target" ? colour : Kit.Accent, 44);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
-            Kit.Title(good.Name, Kit.HeroPx);
+            GoodInspectorWindow.Link(good.CargoId, good.Name, id, px: Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
             string kind = good.Kind.Length > 0 ? good.Kind : "Good";
             Kit.Small($"{kind} at {place.Name}" + (good.Row.TypeName.Length > 0 ? $" · {good.Row.TypeName} store" : ""));

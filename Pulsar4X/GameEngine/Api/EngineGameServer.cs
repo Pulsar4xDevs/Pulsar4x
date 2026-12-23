@@ -411,6 +411,18 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.ProfitHints.For(_game, colony);
         }
 
+        public GoodInfoView? GetGoodInfo(PlayerSession session, string goodId, int? placeId)
+        {
+            if (string.IsNullOrEmpty(goodId) || !_game.Factions.TryGetValue(session.FactionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return null;
+            // Somebody else's place, or one that is gone, gives the page without a place.
+            Entity? place = null;
+            if (placeId is { } id && _game.GlobalManager.TryGetGlobalEntityById(id, out var found) && found.FactionOwnerID == session.FactionId)
+                place = found;
+            return Pulsar4X.Industry.GoodSources.For(_game, info, place, goodId);
+        }
+
         public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         {
             // Any ship the map shows: its hull outline is in the snapshot already.

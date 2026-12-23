@@ -67,6 +67,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public ProfitHintsView GetProfitHints(int colonyId)
         => Inner.GetProfitHints(colonyId);
 
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId)
+        => Inner.GetGoodInfo(goodId, placeId);
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
         => Inner.PreviewTransferWindows(systemId, originBodyId);
 

@@ -646,7 +646,7 @@ namespace Pulsar4X.Client
                         ImGui.TableNextColumn();
                         ImGui.Text("");
                         ImGui.SameLine();
-                        ImGui.Text(resourceName);
+                        GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
                         ImGui.TableNextColumn();
 
                         double? oldAmount = null;

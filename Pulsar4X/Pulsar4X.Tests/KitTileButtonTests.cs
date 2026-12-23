@@ -36,29 +36,62 @@ public class KitTileButtonTests
                 Kit.EndTile(min, size);
             });
 
-            void Click(float x, float y)
-            {
-                io.AddMousePosEvent(x, y);
-                Frame();
-                Frame();
-                io.AddMouseButtonEvent(0, true);
-                Frame();
-                Frame();
-                io.AddMouseButtonEvent(0, false);
-                Frame();
-                Frame();
-            }
-
             Frame();
             // The window's padding is zero, so the tile starts at (0, 0).
-            Click(size.X - 19, size.Y - 19);
+            Click(io, Frame, size.X - 19, size.Y - 19);
             Assert.That(buttonClicks, Is.EqualTo(1), "the corner button took its click");
             Assert.That(tileClicks, Is.EqualTo(0), "and the tile did not");
 
-            Click(40, 40);
+            Click(io, Frame, 40, 40);
             Assert.That(tileClicks, Is.EqualTo(1), "elsewhere the tile takes it");
             Assert.That(buttonClicks, Is.EqualTo(1));
         });
+    }
+
+    /// <summary>A good's name in a Stock or Market row opens the inspector; the rest of the row still opens the good's page there.</summary>
+    [Test]
+    public void ALinkInATableRow_TakesItsClick_AndTheRestOfTheRowStaysTheRows()
+    {
+        int rowClicks = 0, linkClicks = 0;
+        Run((io, frame) =>
+        {
+            void Frame() => frame(() =>
+            {
+                if (!ImGui.BeginTable("##table", 2, ImGuiTableFlags.None))
+                    return;
+                ImGui.TableNextRow(ImGuiTableRowFlags.None, 40);
+                ImGui.TableSetColumnIndex(0);
+                var start = ImGui.GetCursorScreenPos();
+                if (ImGui.Selectable("##row", false, ImGuiSelectableFlags.SpanAllColumns | ImGuiSelectableFlags.AllowOverlap, new Vector2(0, 40)))
+                    rowClicks++;
+                ImGui.SetCursorScreenPos(start + new Vector2(16, 12));
+                if (Kit.Link("Methalox##good", width: 200))
+                    linkClicks++;
+                ImGui.EndTable();
+            });
+
+            Frame();
+            Click(io, Frame, 30, 20);
+            Assert.That(linkClicks, Is.EqualTo(1), "the name");
+            Assert.That(rowClicks, Is.EqualTo(0));
+
+            Click(io, Frame, 250, 20);
+            Assert.That(rowClicks, Is.EqualTo(1), "past the name's text is the row");
+            Assert.That(linkClicks, Is.EqualTo(1));
+        });
+    }
+
+    static void Click(ImGuiIOPtr io, Action frame, float x, float y)
+    {
+        io.AddMousePosEvent(x, y);
+        frame();
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        frame();
+        frame();
     }
 
     /// <summary>Runs <paramref name="body"/> with an ImGui context on a dummy window; its second argument draws one frame.</summary>

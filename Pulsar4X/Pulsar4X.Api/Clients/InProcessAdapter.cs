@@ -102,6 +102,9 @@ public sealed class InProcessAdapter : IGameClient
         return _server.GetProfitHints(Session, colonyId);
     }
 
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId)
+        => IsConnected ? _server.GetGoodInfo(Session, goodId, placeId) : null;
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)

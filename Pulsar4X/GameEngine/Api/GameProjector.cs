@@ -3146,7 +3146,7 @@ namespace Pulsar4X.Engine.Api
                 {
                     var requirements = new List<ResourceRequirement>(job.ResourcesRequiredRemaining.Count);
                     foreach (var (resourceId, amount) in job.ResourcesRequiredRemaining)
-                        requirements.Add(new ResourceRequirement(ResolveItemName(factionInfo, resourceId), amount));
+                        requirements.Add(new ResourceRequirement(ResolveItemName(factionInfo, resourceId), amount) { ItemId = resourceId });
 
                     double percent = (1 - (double)job.ProductionPointsLeft / job.ProductionPointsCost) * 100;
                     jobs.Add(new IndustryJobView(
@@ -3195,7 +3195,7 @@ namespace Pulsar4X.Engine.Api
                         bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
                             || factionInfo.Data.CargoGoods.IsMineral(resourceId);
 
-                        costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), perUnit, available, canProduce));
+                        costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), perUnit, available, canProduce) { ItemId = resourceId });
                     }
 
                     bool isColonyInstallation = design is Pulsar4X.Components.ComponentDesign componentDesign
@@ -3431,7 +3431,7 @@ namespace Pulsar4X.Engine.Api
                         available = storage.GetUnitsStoredByDesign(cargoable, false);
                     bool canProduce = factionInfo.IndustryDesigns.ContainsKey(resourceId)
                         || factionInfo.Data.CargoGoods.IsMineral(resourceId);
-                    costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), amount, available, canProduce));
+                    costs.Add(new IndustryCostItem(ResolveItemName(factionInfo, resourceId), amount, available, canProduce) { ItemId = resourceId });
                 }
             }
 

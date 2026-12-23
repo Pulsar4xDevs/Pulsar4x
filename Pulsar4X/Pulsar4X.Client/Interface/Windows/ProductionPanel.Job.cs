@@ -97,7 +97,7 @@ namespace Pulsar4X.Client
                         long have = missing?.InStock ?? r.Amount;
                         NeedRow(r.Name, r.Amount, have, width * 0.6f, null,
                             missing == null ? "Enough is here." : $"{missing.InStock:N0} free here"
-                                + (missing.Stored > missing.InStock ? $" ({missing.Stored:N0} stored, the rest kept for jobs ahead)." : "."));
+                                + (missing.Stored > missing.InStock ? $" ({missing.Stored:N0} stored, the rest kept for jobs ahead)." : "."), r.ItemId, entityId);
                         if (missing != null)
                         {
                             ImGui.SameLine(width * 0.64f);

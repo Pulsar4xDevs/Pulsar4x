@@ -643,6 +643,27 @@ public static class Kit
         return clicked;
     }
 
+    /// <summary>
+    /// A name that opens its own page: text with a faint underline, blue under the pointer, cut to <paramref name="width"/> when
+    /// given. Returns true when clicked.
+    /// </summary>
+    public static bool Link(string label, Vector4? colour = null, float px = BodyPx, float width = 0)
+    {
+        string text = Visible(label);
+        var size = Measure(text, px);
+        if (width > 0)
+            size.X = MathF.Min(size.X, width);
+        var p = ImGui.GetCursorScreenPos();
+        bool clicked = ImGui.InvisibleButton(label, Vector2.Max(size, Vector2.One));
+        bool hover = ImGui.IsItemHovered();
+        if (hover)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var ink = hover ? Accent : colour ?? Text;
+        TextFit(p, text, size.X, ink, px);
+        ImGui.GetWindowDrawList().AddLine(p + new Vector2(0, size.Y), p + size, U32(Alpha(ink, hover ? 1f : 0.3f)), 1f);
+        return clicked;
+    }
+
     /// <summary>A small square button holding only a glyph, with a tooltip naming the action.</summary>
     public static bool IconButton(string id, Glyph glyph, string tooltip, Vector4? colour = null, float size = 24f, bool enabled = true)
     {

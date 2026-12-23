@@ -85,7 +85,7 @@ public static class ColonyAutomation
     }
 
     /// <summary>Job points a day the line gives the design.</summary>
-    static double Rate(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
+    internal static double Rate(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         => line.IndustryTypeRates.GetValueOrDefault(design.IndustryTypeID)
            * Sectors.PointFactor(line, design) * RepeatEfficiency.Factor(line, design);
 

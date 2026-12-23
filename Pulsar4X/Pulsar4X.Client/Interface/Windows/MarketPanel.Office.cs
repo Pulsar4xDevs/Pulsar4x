@@ -332,7 +332,8 @@ namespace Pulsar4X.Client
                         _gradesOpen.Add(good.CargoId);
                     Kit.Tip($"{good.Name} on offer that this colony can buy, by grade. Click to fold the grades out or in.");
                 }
-                Kit.TextFit(new Vector2(p.X + 8, p.Y + (rowH - Kit.BodyPx) * 0.5f - 1), good.Name, nameW, Kit.Text, Kit.BodyPx);
+                ImGui.SetCursorScreenPos(new Vector2(p.X + 8, p.Y + (rowH - Kit.BodyPx) * 0.5f - 1));
+                GoodInspectorWindow.Link(good.CargoId, good.Name, office.Own ? office.Entity.Id : null, width: nameW);
                 NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—", good.BuyQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
                 NumberCell(good.SellQuantity > 0 ? Money(good.Ask) : "—", good.SellQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
                 NumberCell(Qty(good.Stock), good.Stock > 0 ? Kit.Muted : Kit.Faint, rowH);
