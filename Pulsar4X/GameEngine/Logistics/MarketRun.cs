@@ -210,6 +210,8 @@ static class MarketRun
             return PlanResult.Continue(moves);
         }
 
+        if (MoveRefuelStop.TryPlan(ship, market, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, market, out var actions, out var reason, goal) || actions.Count == 0)
             return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);

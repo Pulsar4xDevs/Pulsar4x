@@ -104,6 +104,8 @@ public class ServeyBodyPlanner : IGoalPlanner
                 else
                     plan = PlanResult.Continue(new List<EntityAction>()); // still running
             }
+            else if (MoveRefuelStop.TryPlan(ship, targetEntity, goal, ship.StarSysDateTime, out var refuel))
+                plan = refuel;
             else if (MovePlanner.TryBuildMoveActions(
                          ship,
                          targetEntity,
@@ -165,6 +167,8 @@ public class ServeyBodyPlanner : IGoalPlanner
                 ? PlanResult.Continue(new List<EntityAction>())
                 : PlanResult.Fail("its sensors cannot resolve the body from here");
         }
+        if (MoveRefuelStop.TryPlan(ship, body, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (MovePlanner.TryBuildMoveActions(ship, body, out var moveActions, out var moveReason, goal))
             return PlanResult.Continue(moveActions);
         return PlanResult.Fail(moveReason, FailCause.Unreachable);

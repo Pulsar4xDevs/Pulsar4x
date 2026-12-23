@@ -60,10 +60,6 @@ public class PassengerPlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
 
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
-
         if (!HasBerths(managedEntity))
             return PlanResult.Fail(NoBerths, FailCause.Unit);
 
@@ -259,6 +255,8 @@ public class PassengerPlan : IGoalPlanner
 
     static PlanResult Move(Entity ship, Entity colony, Goal goal)
     {
+        if (MoveRefuelStop.TryPlan(ship, colony, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, colony, out var actions, out var reason, goal) || actions.Count == 0)
             return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);

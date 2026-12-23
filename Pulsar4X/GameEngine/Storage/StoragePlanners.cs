@@ -42,9 +42,9 @@ public class RefuelShipPlanner : IGoalPlanner
             return false;
 
         bool found = false;
-        foreach (var depot in MoveRefuelStop.Candidates(unit, fuel, unit.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel), null))
+        foreach (var depot in MoveRefuelStop.Sources(unit, fuel, unit.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(fuel), null, markets: false, tanker: true))
         {
-            if (!OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = depot.Id }, at, out var here))
+            if (!OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = depot.Entity.Id }, at, out var here))
                 continue;
             if (stored / capacity > 0.5 && (here.Hours > 0 || here.FuelShare > 0))
                 continue;

@@ -65,6 +65,8 @@ public class ScanAnomalyPlan : IGoalPlanner
                 else
                     plan = PlanResult.Continue(new List<EntityAction>()); // still running
             }
+            else if (MoveRefuelStop.TryPlan(ship, targetEntity, goal, ship.StarSysDateTime, out var refuel))
+                plan = refuel;
             else if (MovePlanner.TryBuildMoveActions(
                          ship,
                          targetEntity,

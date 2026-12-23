@@ -137,6 +137,8 @@ public class MineAsteroidsPlan : IGoalPlanner
         goal.TargetEntityID = rock.Id;
         goal.DestEntityId = -1;
 
+        if (MoveRefuelStop.TryPlan(ship, rock, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, rock, out var moveActions, out var moveReason, goal))
             return PlanResult.Fail(string.IsNullOrEmpty(moveReason) ? "cannot reach the asteroid" : moveReason, FailCause.Unreachable);
 
@@ -158,6 +160,10 @@ public class MineAsteroidsPlan : IGoalPlanner
 
         goal.DestEntityId = dest.Id;
         string name = dest.GetOwnersName();
+
+        if ((!selling || !MarketExchangeAction.InRange(ship, dest))
+            && MoveRefuelStop.TryPlan(ship, dest, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
 
         if (!selling)
         {

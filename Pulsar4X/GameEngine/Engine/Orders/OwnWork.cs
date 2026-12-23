@@ -183,7 +183,7 @@ static class OwnWork
         return true;
     }
 
-    /// <summary>One leg from where the ship is: hours and the share of its Δv. False when it cannot fly it.</summary>
+    /// <summary>One leg from where the ship is: hours and the share of its Δv. False when it cannot fly it, even with a stop for fuel.</summary>
     static bool TryLeg(Entity ship, Entity place, DateTime at, out double hours, out double fuelShare)
     {
         hours = 0;
@@ -195,13 +195,21 @@ static class OwnWork
         if (!MoveTargeting.TryResolve(place, out var target, out _))
             return false;
         var option = MovePlanner.Choose(MovePlanner.Evaluate(ship, target, at), Pulsar4X.Api.MoveDriveChoice.Auto, ship, target);
+        double deltaV = option.DeltaV;
         if (!option.Feasible)
-            return false;
-        if (option.Mode == MoveMode.AlreadyThere)
+        {
+            // Out of reach on this fuel, but not after a stop. The Δv it lacks already makes it a poor job.
+            if (!MoveRefuelStop.TryDecide(ship, place, at, null, out var stop)
+                || (!stop.Alongside && !TryLeg(ship, stop.At.Entity, at, out hours, out _)))
+                return false;
+            deltaV = stop.LegDeltaV;
+        }
+        else if (option.Mode == MoveMode.AlreadyThere)
             return true;
-        hours = option.EtaSeconds / 3600;
-        if (option.Mode == MoveMode.NewtonianTransfer && ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.DeltaV > 0)
-            fuelShare = option.DeltaV / thrust.DeltaV;
+        else
+            hours = option.EtaSeconds / 3600;
+        if (option.Mode != MoveMode.Warp && ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && deltaV > 0)
+            fuelShare = deltaV / Math.Max(1, thrust.DeltaV);
         return true;
     }
 

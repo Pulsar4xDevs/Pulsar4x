@@ -38,13 +38,8 @@ public class BootstrapColonyPlan : IGoalPlanner
             return PlanResult.Fail("The ship has no drive.");
 
         // A direct second plan while a leg is queued must not finish the goal or double a load.
-        // This runs before the fuel check so a ship that is mounting holds station.
         if (LegQueued(ship, goal))
             return PlanResult.Continue(new List<EntityAction>());
-
-        if (ship.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
 
         if (!MoveGoodsPlan.TryColony(ship, goal.SourceEntityId, out var source, out var reason)
             || !MoveGoodsPlan.TryColony(ship, goal.DestEntityId, out var dest, out reason))

@@ -32,10 +32,6 @@ public class TradePlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
 
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
-
         if (MarketRun.HasRoute(goal))
             return FollowRoute(managedEntity, goal);
 

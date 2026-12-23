@@ -95,17 +95,21 @@ public class MoveToPlan : IGoalPlanner
             }
         }
 
-        // Short of reaction mass with a source in reach: refuel first. Each finished step of the
-        // stop re-plans this goal, so once the tank is full this falls through to the trip.
-        if (MoveRefuelStop.TryPlan(ship, requested, goal,
-                MovePlanner.OrderFrom(goal, null, 0, 0), atDateTime, out var refuel))
+        // Fuel for the trip comes first. Each finished step of the stop re-plans this goal, so once
+        // there is enough aboard this falls through to the trip.
+        if (MoveRefuelStop.TryPlan(ship, requested, goal, atDateTime, out var refuel))
             return refuel;
 
         if (!MovePlanner.TryBuildMoveActions(ship, requested, out var actions, out string reason, atDateTime, goal))
             return PlanResult.Fail(reason, FailCause.Unreachable);
 
         if (actions.Count == 0)
+        {
+            // We flew here and the next leg is not known: fill up beside our own fuel.
+            if (goal.Status == GoalStatus.Active && MoveRefuelStop.TryFillOnArrival(ship, out var fill))
+                return fill;
             return PlanResult.Done(reason);
+        }
 
         return PlanResult.Continue(actions, reason);
     }

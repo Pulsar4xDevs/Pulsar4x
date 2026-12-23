@@ -107,17 +107,15 @@ public class TradePlannerTests
     }
 
     [Test]
-    public void LowFuel_FailsTrade_AndDoesNotAssignRefuel()
+    public void AnEmptyTank_AndACautiousCaptain_StillTradeByWarp()
     {
-        var scene = Scene.Build(lowFuel: true);
+        var scene = Scene.Build(cautious: true);
         var result = scene.Trade();
 
-        Assert.That(result.RejectionReason, Is.EqualTo("low on fuel"));
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
         var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
-        Assert.That(goal!.Status, Is.EqualTo(GoalStatus.Failed));
-        Assert.That(goal.Message, Is.EqualTo("low on fuel"));
+        Assert.That(goal!.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
         Assert.That(goal.Type, Is.EqualTo(GoalType.Trade));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().GivenGoal!.Type, Is.EqualTo(GoalType.Trade));
     }
 
     [Test]
@@ -196,7 +194,7 @@ public class TradePlannerTests
         public CommandResult Trade()
             => new CommandTranslator(Game).Translate(Faction, Ship, new TradeCommand(Ship.Id));
 
-        public static Scene Build(decimal ask = 10, decimal bid = 12, bool marsFriendly = true, bool lowFuel = false)
+        public static Scene Build(decimal ask = 10, decimal bid = 12, bool marsFriendly = true, bool cautious = false)
         {
             var modLoader = new ModLoader();
             var store = new ModDataStore();
@@ -244,7 +242,7 @@ public class TradePlannerTests
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
             GiveWarpPower(ship, game);
-            if (lowFuel)
+            if (cautious)
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(system, faction.Id, captain);

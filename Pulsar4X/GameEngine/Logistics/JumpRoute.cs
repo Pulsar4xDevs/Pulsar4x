@@ -101,6 +101,8 @@ static class JumpRoute
 
         if (!AtGate(ship, gate))
         {
+            if (goal != null && MoveRefuelStop.TryPlan(ship, gate, goal, ship.StarSysDateTime, out var refuel))
+                return refuel;
             if (!MovePlanner.TryBuildMoveActions(ship, gate, out var actions, out var reason, goal))
                 return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "no path" : reason, FailCause.Unreachable);
             if (actions.Count > 0)

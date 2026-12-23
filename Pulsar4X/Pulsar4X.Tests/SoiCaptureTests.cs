@@ -213,10 +213,23 @@ public class SoiCaptureTests
     static void SetField(object target, string name, object value)
         => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(target, value);
 
+    /// <summary>No fuel at our colonies, so a ship does not fill up on arrival and the fuel it burnt can be read off its tank.</summary>
+    static void EmptyOurDepots(Entity ship)
+    {
+        FuelSituation.TryGetFuelMass(ship, out var fuel, out _, out _);
+        foreach (var colony in ship.Manager.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+        {
+            var store = colony.GetDataBlob<CargoStorageDB>();
+            if (colony.FactionOwnerID == ship.FactionOwnerID)
+                store.RemoveCargoByUnit(fuel, store.GetUnitsStored(fuel, false));
+        }
+    }
+
     [Test]
     public void LunaToEarth_CapturesWithinThirtyDays()
     {
         var ship = ShipInLowLunaOrbit("Return");
+        EmptyOurDepots(ship);
         double planned = PlannedDeltaV(ship, _earth);
         double fuelBefore = Fuel(ship);
         double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
@@ -239,6 +252,7 @@ public class SoiCaptureTests
     public void LunaToEarth_FromSlightlySubsurfaceOrbit_CapturesWithinThirtyDays()
     {
         var ship = ShipInLowLunaOrbit("ReturnFromUndershoot");
+        EmptyOurDepots(ship);
         double surface = _luna.GetDataBlob<MassVolumeDB>().RadiusInM;
         var moon = MoonState(_luna, ship.StarSysDateTime);
         Vector3 normal = Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));

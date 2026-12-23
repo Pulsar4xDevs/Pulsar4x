@@ -125,16 +125,15 @@ public class FreighterPlannerTests
     }
 
     [Test]
-    public void LowFuel_FailsFreighter_AndDoesNotAssignRefuel()
+    public void AnEmptyTank_AndACautiousCaptain_StillHaulByWarp()
     {
-        var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200, lowFuel: true);
+        var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200, cautious: true);
         var result = scene.Haul();
 
-        Assert.That(result.RejectionReason, Is.EqualTo("low on fuel"));
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
         var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
-        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
         Assert.That(goal.Type, Is.EqualTo(GoalType.Freighter));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().GivenGoal!.Type, Is.EqualTo(GoalType.Freighter));
     }
 
     [Test]
@@ -174,7 +173,7 @@ public class FreighterPlannerTests
 
         public static Scene Build(
             long sell, long buy, int capacityUnits,
-            long foreignBuy = 0, long farSell = 0, long sourceStock = -1, bool lowFuel = false)
+            long foreignBuy = 0, long farSell = 0, long sourceStock = -1, bool cautious = false)
         {
             var modLoader = new ModLoader();
             var store = new ModDataStore();
@@ -230,7 +229,7 @@ public class FreighterPlannerTests
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
             AutonomousTradeTests.GiveWarpPower(ship, game);
-            if (lowFuel)
+            if (cautious)
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
 
             // A planet bridge and a captain cover every colony in this star system.

@@ -28,10 +28,6 @@ public class MoveGoodsPlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<CargoStorageDB>())
             return PlanResult.Fail("The ship has no cargo storage.", FailCause.Unit);
 
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
-
         // A direct second plan while the transfer is queued must not complete the trip.
         if (TransferQueued(managedEntity, goal))
             return PlanResult.Continue(new List<EntityAction>());
@@ -85,7 +81,7 @@ public class MoveGoodsPlan : IGoalPlanner
 
         // Concurrent transfers 1222: top the tank off beside the load; the trip waits for both.
         var plan = new List<EntityAction> { primary };
-        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(clamped)) is { } fuel)
+        if (FuelTopOff.Start(ship, source, FuelTopOff.ItemsOf(clamped), dest, FuelTopOff.MassOf(clamped)) is { } fuel)
             plan.Add(fuel);
         return PlanResult.Continue(plan, "Loading");
     }
@@ -181,6 +177,7 @@ public class MoveGoodsPlan : IGoalPlanner
     /// <summary>
     /// Same approach as a fuel buy. Spawn orbit sits just outside cargo range, so drop to low orbit
     /// when movement has nothing left to fly. Another system takes one jump leg.
+    /// With a goal, the next step may be a stop for fuel first (<see cref="MoveRefuelStop"/>).
     /// </summary>
     internal static bool TryMoveIntoRange(Entity ship, Entity colony, out List<EntityAction> moves, out string reason, Goal goal = null)
     {
@@ -199,6 +196,11 @@ public class MoveGoodsPlan : IGoalPlanner
             return true;
         }
 
+        if (goal != null && MoveRefuelStop.TryPlan(ship, colony, goal, ship.StarSysDateTime, out var refuel))
+        {
+            moves = new List<EntityAction>(refuel.Actions);
+            return true;
+        }
         if (!MovePlanner.TryBuildMoveActions(ship, colony, out moves, out reason, goal))
             return false;
         if (moves.Count > 0)
@@ -380,10 +382,6 @@ public class FleetMoveGoodsPlan : IGoalPlanner
     {
         if (!managedEntity.TryGetDataBlob<FleetDB>(out var fleet))
             return PlanResult.Fail("We have no subordinates to manage");
-
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
 
         Goal done = null;
         foreach (var child in fleet.Children)

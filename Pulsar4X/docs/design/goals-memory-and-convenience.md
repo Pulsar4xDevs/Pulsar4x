@@ -182,7 +182,7 @@ Defence stays defence. No stance changes and no attacks (decision Q11 of the AI 
 | Factor | Meaning | Range |
 |---|---|---|
 | `base` | role, orders and personality (each trait applied once) | 0 to about 1 |
-| `urgency` | how badly it is needed; ignores how easy it is | 0 to 3.5 |
+| `urgency` | how badly it is needed; ignores how easy it is | 0 to 3 |
 | `convenience` | how easy it is right now; ignores need | 0.25 to 1.5 |
 | `memory` | how it went lately | 0.2 to 1.25 |
 | `neglect` | how often it was wanted and passed over | 1 and up |
@@ -261,9 +261,9 @@ Our own warehouses and a fleet tanker cost 0. A market we may trade with costs i
 |---|---|
 | Before departing, alongside fuel | Load what the table says. At a cargo pickup it loads beside the cargo (`FuelTopOff`), counting the mass of the cargo |
 | Before departing, away from fuel | Stop only if the fuel aboard does not cover the leg and its margin, and a stop would fix that: fly to a source we *can* reach, load there, then plan the leg again from there |
-| After arriving | A `MoveTo` order that ends beside our own fuel fills the tank, since the next leg is not known. Every other order decides at its next departure, when the leg is known |
+| After arriving | A `MoveTo` order that ends beside our own fuel fills the tank, since the next leg is not known. So does a ship unloading beside our own fuel (`FuelTopOff`). Every other order decides at its next departure, when the leg is known |
 
-A detour picks the source with the lowest total cost: the fuel burnt to get there plus the price of the fuel we take on. A `Dry` depot is skipped.
+A detour picks the source with the lowest total cost: the fuel burnt to get there, at the lowest market price we see, plus the price of the fuel we take on. A `Dry` depot is skipped. A fleet-mate gives fuel only when the leg is not covered, so ships do not drain each other to top up. A departure window the player picked is not put off for fuel the leg does not need. At a cargo pickup, a ship whose next leg is a warp or a jump still fills up: that costs no time, and it has no leg to count from.
 
 **The order is never swapped out.** The stop is part of the order's own plan, as in `MoveRefuelStop` today: each finished step plans the same goal again from where the ship now is. The order keeps its id, a fleet still sees its child working, and there is nothing to restore. The ship log names each stop, and the captain reports a detour in Officer Comms. If no fuel can be reached, the ship flies the leg if it can. If it cannot, the order fails and says how much Δv it lacked.
 

@@ -110,21 +110,4 @@ public static class GoalWeighting
         }
         return best;
     }
-
-    /// <summary>
-    /// True when RefuelAt context urgency should interrupt a non-refuel GivenGoal.
-    /// Threshold is soft; Caution lowers the bar (multiplied into the base already).
-    /// </summary>
-    public static bool ShouldInterruptForRefuel(GoalsDB goalsDB, Goal? current)
-    {
-        if (current == null)
-            return false;
-        if (current.Type == GoalType.RefuelAt)
-            return false;
-        if (!goalsDB.EffectiveGoals.TryGetValue(GoalType.RefuelAt, out var refuel))
-            return false;
-        // Interrupt when refuel outranks the current task's effective weight and is clearly urgent.
-        float currentW = goalsDB.EffectiveGoals.TryGetValue(current.Type, out var cg) ? cg.Weight : 0.5f;
-        return refuel.Weight >= 2.0f && refuel.Weight > currentW;
-    }
 }

@@ -257,7 +257,7 @@ public class PlaytestMovementTests
     {
         var luna = Body("Luna");
         Assert.That(TankFraction(), Is.GreaterThanOrEqualTo(MoveRefuelStop.FullEnough), "precondition: quickstart tank is full");
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _, out _), Is.False);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _), Is.False);
 
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
@@ -279,9 +279,9 @@ public class PlaytestMovementTests
             Is.GreaterThanOrEqualTo(_ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(Fuel())),
             "precondition: Earth HQ can fill the tank");
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var source, out string why), Is.True);
-        Assert.That(source, Is.EqualTo(hq));
-        StringAssert.Contains("the trip to Luna needs", why);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var stop), Is.True);
+        Assert.That(stop.At.Entity, Is.EqualTo(hq));
+        StringAssert.Contains("the trip to Luna needs", stop.Why);
 
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
@@ -301,17 +301,17 @@ public class PlaytestMovementTests
     }
 
     [Test]
-    public void ShortTank_TripLeavesTankBelowReserve_RefuelsFirst()
+    public void ShortTank_TripLeavesNoMargin_RefuelsFirst()
     {
         var luna = Body("Luna");
         var tripDv = MovePlanner.Preview(_ship, luna, Now).DeltaV;
-        DrainTo(tripDv * 1.08);
+        DrainTo(tripDv * 1.03);
         var preview = MovePlanner.Preview(_ship, luna, Now);
         Assert.That(preview.Feasible, Is.True, "precondition: affordable. " + preview.Reason);
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var source, out string why), Is.True, why);
-        Assert.That(source, Is.EqualTo(EarthHq));
-        StringAssert.Contains("reserve 15", why);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var stop), Is.True);
+        Assert.That(stop.At.Entity, Is.EqualTo(EarthHq));
+        StringAssert.Contains("spare", stop.Why);
     }
 
     [Test]
@@ -323,7 +323,7 @@ public class PlaytestMovementTests
         var hqStore = EarthHq.GetDataBlob<CargoStorageDB>();
         hqStore.RemoveCargoByUnit(Fuel(), hqStore.GetUnitsStored(Fuel(), false));
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _, out _), Is.False);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _), Is.False);
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.False, Describe());
         StringAssert.Contains("Δv", result.RejectionReason);
@@ -331,7 +331,7 @@ public class PlaytestMovementTests
 
     /// <summary>
     /// Not alongside the source: the stop is a normal move to the colony first. A ship in a
-    /// 30,000 km Earth orbit is outside the arrived band of Earth HQ, so the plan descends.
+    /// 30,000 km Earth orbit is out of reach of Earth HQ's shuttles, so the plan descends.
     /// </summary>
     [Test]
     public void ShortTank_NotAtTheSource_MovesToTheColonyFirst()
@@ -340,6 +340,8 @@ public class PlaytestMovementTests
         var target = Body("Mars");
         Park(earth, 30_000e3);
         var hq = EarthHq;
+        // The colony's shuttles only serve low orbits here. At full range they would fuel the ship where it is.
+        hq.GetDataBlob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (1000, SurfaceLaunch.LaunchDv_mps(earth) + 1000) });
         var reach = MovePlanner.Preview(_ship, earth, Now); // a colony target resolves to its planet
         var trip = MovePlanner.Preview(_ship, target, Now);
         TestContext.WriteLine($"reach {reach.Feasible} {reach.DeltaV:0} '{reach.Reason}'; trip {trip.Feasible} {trip.DeltaV:0} '{trip.Reason}'");
@@ -347,8 +349,9 @@ public class PlaytestMovementTests
         Assert.That(trip.DeltaV, Is.GreaterThan(reach.DeltaV * 1.1), "precondition: the trip costs more than the colony");
 
         DrainTo((reach.DeltaV + trip.DeltaV) / 2);
-        Assert.That(MoveRefuelStop.TryDecide(_ship, target, Now, null, out var source, out string why), Is.True, Describe());
-        Assert.That(source, Is.EqualTo(hq));
+        Assert.That(MoveRefuelStop.TryDecide(_ship, target, Now, null, out var stop), Is.True, Describe());
+        Assert.That(stop.At.Entity, Is.EqualTo(hq));
+        Assert.That(stop.Alongside, Is.False);
 
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = target.Id };
         var plan = new MoveToPlan().PlanActions(_ship, goal, Now);
