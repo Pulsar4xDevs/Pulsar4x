@@ -358,6 +358,34 @@ public class CargoShuttleTests
         Assert.That(CargoShuttle.VisitorCount(55), Is.EqualTo(CargoShuttle.MaxShuttles));
     }
 
+    /// <summary>The ship designer's "Shuttles" box: for a ship with a hatch or a tank and no shuttlebay too, with visiting shuttles in view.</summary>
+    [Test]
+    public void DesignerPreview_WithoutAShuttlebay_ShowsShuttlesVisitingTheTanksAndHatches()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var data = kit.Game.StartingGameData;
+        var noBay = kit.Info.ShipDesigns.Values.First(d => !d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>())
+            && d.Components.Any(c => c.design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == ShipDesignLayout.FuelStoreTypeId));
+        var scene = ShipSceneBuilder.BuildForDesign(noBay, data)!;
+        var view = new Pulsar4X.Client.Model3DView
+        {
+            ShuttleBays = CargoShuttles.BaysOf(noBay),
+            DockingPoints = CargoShuttles.DockingPointsOf(noBay, scene, data),
+        };
+        Assert.That(view.ShuttleBays, Is.Empty);
+        Assert.That(view.HasShuttlePreview, Is.True, noBay.Name);
+        for (double t = 0; t < Pulsar4X.Client.Model3DView.PreviewRoundTripS; t += 1)
+        {
+            var b = new ModelMeshBuilder();
+            int added = view.AddShuttles(b, t);
+            Assert.That(added, Is.GreaterThan(0), $"at {t} s");
+            var (x, y) = Centre(b.ToMesh());
+            Assert.That(Math.Sqrt(x * x + y * y), Is.LessThan(250), "near the ship, where the view shows them");
+        }
+
+        Assert.That(new Pulsar4X.Client.Model3DView().HasShuttlePreview, Is.False, "nothing to fly to: no box");
+    }
+
     /// <summary>
     /// ADA-323: a Spaceport shuttle coming up flies a lane above the docking point's level and one going back a lane below, so two
     /// passing on the same line do not fly through each other. Each is level with the dock only half way through its stop.

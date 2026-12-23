@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using Pulsar4X.Damage;
@@ -62,9 +63,47 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Shuttle job: the shown design's shuttlebays (<see cref="Pulsar4X.Storage.CargoShuttles.BaysOf"/>), set by the ship designer;
         /// with any, the "Shuttles" box previews its cargo shuttles flying out of the bay and back, as the map draws them during a
-        /// cargo transfer. Empty: no box.
+        /// cargo transfer.
         /// </summary>
         public IReadOnlyList<ShuttleBay> ShuttleBays { get; set; } = Array.Empty<ShuttleBay>();
+
+        /// <summary>
+        /// The shown design's cargo hatches and refuelling nodes (<see cref="Pulsar4X.Storage.CargoShuttles.DockingPointsOf"/>), set by
+        /// the ship designer. A ship with these and no shuttlebay has the "Shuttles" box too: it previews a Spaceport's shuttles
+        /// visiting them, as the map draws them. With neither: no box.
+        /// </summary>
+        public IReadOnlyList<DockingPoint> DockingPoints { get; set; } = Array.Empty<DockingPoint>();
+
+        /// <summary>True when the design has something a cargo shuttle flies from or to, so the "Shuttles" box is shown.</summary>
+        public bool HasShuttlePreview => ShuttleBays.Count > 0 || DockingPoints.Count > 0;
+
+        /// <summary>
+        /// Adds the shuttles the preview shows at <paramref name="time"/> (seconds) to <paramref name="b"/>: the ship's own out of its
+        /// bays, or, without a bay, a Spaceport's, one to each cargo hatch and refuelling node up to four. Returns how many were added.
+        /// </summary>
+        internal int AddShuttles(ModelMeshBuilder b, double time)
+        {
+            int added = 0;
+            foreach (var bay in ShuttleBays)
+            {
+                // ADA-341: as many as the map flies from this bay (its own shuttles), not the old rate-and-volume count.
+                int count = CargoShuttle.CountFor(bay, bay.RateKgS);
+                double progress = CargoShuttle.Looping(time, PreviewRoundTripS, count);
+                added += CargoShuttle.AddFleet(b, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
+            }
+            if (ShuttleBays.Count == 0 && DockingPoints.Count > 0)
+            {
+                bool tanks = DockingPoints.Any(p => p.Fuel), hatches = DockingPoints.Any(p => !p.Fuel);
+                int count = Math.Min(4, DockingPoints.Count);
+                // The planet is far off to starboard, as below a ship in orbit.
+                added += CargoShuttle.AddVisitors(b, DockingPoints, tanks, CargoShuttle.Looping(time, PreviewRoundTripS, count), count, 1,
+                    0, -PreviewPlanetM, 0, 0, fuelAlongside: tanks && hatches);
+            }
+            return added;
+        }
+
+        /// <summary>How far off a visiting shuttle comes from in the preview, metres: near enough to be seen most of the way.</summary>
+        const double PreviewPlanetM = 150;
 
         /// <summary>Shuttle job: the "Shuttles" preview is on.</summary>
         public bool ShowShuttles
@@ -146,26 +185,21 @@ namespace Pulsar4X.Client
             double shuttleTime = 0;
             _options.Shuttles = null;
             var overlay = new ModelMeshBuilder();
-            if (ShuttleBays.Count > 0)
+            if (HasShuttlePreview)
             {
                 ImGui.SameLine();
                 ImGui.Checkbox("Shuttles##" + id, ref _shuttles);
                 if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("Preview the cargo shuttles, as the map draws them while the ship moves cargo.");
+                    ImGui.SetTooltip(ShuttleBays.Count > 0 ? "Preview the cargo shuttles, as the map draws them while the ship moves cargo."
+                        : "Preview a Spaceport's shuttles bringing cargo and fuel, as the map draws them. This ship has no shuttlebay of its own.");
                 if (_shuttles)
                 {
                     shuttleTime = ShuttleClock ?? ImGui.GetTime();
-                    foreach (var bay in ShuttleBays)
-                    {
-                        // ADA-341: as many as the map flies from this bay (its own shuttles), not the old rate-and-volume count.
-                        int count = CargoShuttle.CountFor(bay, bay.RateKgS);
-                        double progress = CargoShuttle.Looping(shuttleTime, PreviewRoundTripS, count);
-                        CargoShuttle.AddFleet(overlay, bay, progress, count, 1, CargoShuttle.Target(bay, bay.X, bay.Y, 0), false);
-                    }
+                    AddShuttles(overlay, shuttleTime);
                 }
             }
             ShuttleClearance.AddBoxes(overlay, ClearanceZones);
-            if (_shuttles && ShuttleBays.Count > 0 || ClearanceZones.Count > 0)
+            if (_shuttles && HasShuttlePreview || ClearanceZones.Count > 0)
                 _options.Shuttles = overlay.ToMesh();
 
             float top = ImGui.GetFrameHeightWithSpacing();
