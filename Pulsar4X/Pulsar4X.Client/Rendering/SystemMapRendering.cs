@@ -408,7 +408,10 @@ namespace Pulsar4X.Client.Rendering
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
                     _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
                     entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant,
-                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId) : null));
+                    shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId) : null,
+                    // A foreign ship wears no colours until the sensors know whose it is.
+                    entity.GetView<ContactView>() is { Level: < ContactIdLevelView.Identified } ? null : ShipLivery.Of(entity.FactionId),
+                    new ShipDamage(shipId, shipView.ArmorBreaches, shipView.AverageComponentHealth)));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())

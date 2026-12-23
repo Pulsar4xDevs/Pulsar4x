@@ -119,6 +119,9 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
+        // Ship textures 1224: the owner's livery and this ship's damage marks, drawn on the model's skin (ShipSkin).
+        ShipLivery? _livery;
+        ShipDamage? _wear;
         // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView or NewtonSimpleMoveView.ThrottleFraction), a plume from each nozzle, as long
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
@@ -157,7 +160,8 @@ namespace Pulsar4X.Client
         /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
         /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
-        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it).
+        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it), and
+        /// the 3D model's faction livery (<paramref name="livery"/>) and damage marks (<paramref name="damage"/>).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
@@ -165,8 +169,11 @@ namespace Pulsar4X.Client
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
-            ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null) : this(position)
+            ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null,
+            ShipLivery? livery = null, ShipDamage? damage = null) : this(position)
         {
+            _livery = livery;
+            _wear = damage;
             _attitude = attitude;
             _propellant = EnginePlume.PropellantOf(propellant);
             _clock = clock;
@@ -311,9 +318,9 @@ namespace Pulsar4X.Client
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
-                var mesh = lengthPx >= MapLod.ShipFineMinPx
-                    ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
-                    : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
+                bool fine = lengthPx >= MapLod.ShipFineMinPx;
+                var bare = RefuelHose.WithNodes(fine ? model.Fine : model.Coarse, model.DockingPoints);
+                var mesh = fine ? Plumed(bare, model.Nozzles, ref _plumedFine) : Plumed(bare, model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
                 var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
                     _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
@@ -325,7 +332,8 @@ namespace Pulsar4X.Client
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles,
+                    skin: ShipTextureAtlas.Shared.Ready ? ShipSkin.For(bare) : null, livery: _livery, damage: _wear);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
