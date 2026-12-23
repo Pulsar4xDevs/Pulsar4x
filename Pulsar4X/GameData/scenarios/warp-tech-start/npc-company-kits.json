@@ -23,7 +23,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -65,6 +73,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -90,7 +106,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -113,7 +129,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -155,6 +179,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -180,7 +212,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -203,7 +235,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -245,6 +285,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -270,7 +318,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -293,7 +341,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -335,6 +391,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -360,7 +424,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -383,7 +447,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -425,6 +497,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -450,7 +530,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -473,7 +553,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -515,6 +603,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -540,7 +636,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -563,7 +659,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -605,6 +709,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -630,7 +742,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -653,7 +765,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -695,6 +815,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -720,7 +848,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -743,7 +871,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -785,6 +921,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -810,7 +954,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -833,7 +977,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -875,6 +1027,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -900,7 +1060,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -923,7 +1083,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -965,6 +1133,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -990,7 +1166,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1013,7 +1189,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1055,6 +1239,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1080,7 +1272,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1103,7 +1295,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1145,6 +1345,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1170,7 +1378,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1193,7 +1401,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1235,6 +1451,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1260,7 +1484,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1283,7 +1507,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1325,6 +1557,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1350,7 +1590,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1373,7 +1613,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1415,6 +1663,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1440,7 +1696,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1468,7 +1724,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1518,6 +1782,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1543,7 +1815,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1566,7 +1838,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
           "Amount": 1
         },
         {
@@ -1583,7 +1855,7 @@
         },
         {
           "Id": "default-design-water-works-site",
-          "Amount": 1
+          "Amount": 2
         },
         {
           "Id": "default-design-warehouse",
@@ -1616,6 +1888,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1641,7 +1921,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
@@ -1668,7 +1948,15 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-waste-water-treatment",
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1714,6 +2002,14 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
           "Id": "structural-steel",
           "Amount": 15000
         },
@@ -1739,7 +2035,7 @@
         },
         {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",

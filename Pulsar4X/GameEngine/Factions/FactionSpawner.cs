@@ -321,7 +321,11 @@ namespace Pulsar4X.Factions
             if (!TryTakePeople(sponsorColony, people, out var species, out _))
                 return null;
             var installations = ScaledInstallations(game, kit, scale);
-            var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>()).ToList();
+            // The kit's food and water are for one seed population, so they grow with the people sent.
+            var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
+                .Select(i => i.Id is ColonyNeeds.FoodId or ColonyNeeds.WaterId
+                    ? new ColonyBlueprint.StartingItemBlueprint { Id = i.Id, Amount = i.Amount * (uint)scale, Type = i.Type } : i)
+                .ToList();
             double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(game, sponsorInfo, body, cargoId, kit, layer) * scale);
 
             var blueprint = new ColonyBlueprint
