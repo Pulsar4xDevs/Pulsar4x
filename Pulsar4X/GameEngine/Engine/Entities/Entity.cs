@@ -82,18 +82,6 @@ public class Entity : IDataBlobContainer, IEquatable<Entity>
         }
     }*/
 
-    [Obsolete("Use TryGetDataBlob<T>() instead.")]
-    public T GetDataBlob<T>() where T : BaseDataBlob
-    {
-        return Manager.GetDataBlob<T>(Id);
-    }
-
-    [Obsolete("Use TryGetDataBlob<T>() instead.")]
-    public BaseDataBlob GetDataBlob(Type type)
-    {
-        return Manager.GetDataBlob(Id, type);
-    }
-
     public bool HasDataBlob<T>() where T : BaseDataBlob
     {
         return Manager.HasDataBlob<T>(Id);

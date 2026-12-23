@@ -25,13 +25,6 @@ public class ProtoEntity : IDataBlobContainer
         SetDataBlob((BaseDataBlob)dataBlob);
     }
 
-    public T GetDataBlob<T>() where T : BaseDataBlob
-    {
-        var type = typeof(T);
-
-        return (T)DataBlobs.First(db => db.GetType() == type);
-    }
-
     public void SetDataBlob(BaseDataBlob dataBlob)
     {
         Type dbType = dataBlob.GetType();
@@ -50,14 +43,8 @@ public class ProtoEntity : IDataBlobContainer
     {
         var type = typeof(T);
 
-        if(DataBlobs.Any(db => db.GetType() == type))
-        {
-            value = GetDataBlob<T>();
-            return true;
-        }
-
-        value = null;
-        return false;
+        value = (T?)DataBlobs.Find(db => db.GetType() == type);
+        return value != null;
     }
 
     public List<BaseDataBlob> GetAllDataBlobs()

@@ -213,7 +213,8 @@ namespace Pulsar4X.Movement
 
             };
 
-            switch (targetEntity.GetDataBlob<PositionDB>().MoveType) //if the targetEntity's movetype is this:
+            if (!targetEntity.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            switch (targetPositionDB.MoveType) //if the targetEntity's movetype is this:
             {
                 case PositionDB.MoveTypes.None: //this means it's a grav anomaly, jump point
                 {
@@ -227,7 +228,7 @@ namespace Pulsar4X.Movement
                     (Vector3 pos, DateTime eti) targetIntercept  = WarpMath.GetInterceptPosition(orderEntity, targetEntity, transitStartDatetime, lowOrbitPos);
                     var lowOrbit = OrbitMath.KeplerCircularFromPosition(sgp, lowOrbitPos, targetIntercept.eti);
                     var lowOrbitState = OrbitMath.GetStateVectors3D(lowOrbit, targetIntercept.eti);
-                    var targetEntityOrbitDb = targetEntity.GetDataBlob<OrbitDB>();
+                    if (!targetEntity.TryGetDataBlob<OrbitDB>(out var targetEntityOrbitDb)) throw new KeyNotFoundException(nameof(OrbitDB));
                     Vector3 insertionVector = OrbitProcessor.GetOrbitalInsertionVector(departureState.vel, targetEntityOrbitDb, targetIntercept.eti);
                     var deltaV = insertionVector - lowOrbitState.velocity;
 
@@ -242,7 +243,7 @@ namespace Pulsar4X.Movement
                     // solve the intercept. MovePlanner rejects these before we get here; if we're
                     // reached anyway it's a bug in the caller, not a case to guess at.
                     throw new NotImplementedException(
-                        $"No warp intercept solution against a {targetEntity.GetDataBlob<PositionDB>().MoveType} target.");
+                        $"No warp intercept solution against a {targetPositionDB.MoveType} target.");
 
                 case PositionDB.MoveTypes.Warp:
                     // MoveTargeting.TryResolve chases warping targets to their destination, so a

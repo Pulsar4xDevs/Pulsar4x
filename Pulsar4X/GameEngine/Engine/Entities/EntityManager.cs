@@ -712,29 +712,6 @@ namespace Pulsar4X.Engine
             return new List<T>();  // Return an empty list if no datablobs of the specified type exist
         }
 
-        [Obsolete("Use TryGetDataBlob<T>() instead.")]
-        internal T GetDataBlob<T>(int entityID) where T : BaseDataBlob
-        {
-            Type blobType = typeof(T);
-            if(TryGetDataBlob<T>(entityID, out var dataBlob))
-            {
-                return dataBlob;
-            }
-
-            throw new KeyNotFoundException($"BlobType {blobType} not found in Manager: {ManagerID}");
-        }
-
-        [Obsolete("Use TryGetDataBlob<T>() instead.")]
-        internal BaseDataBlob GetDataBlob(int entityID, Type type)
-        {
-            if(TryGetDataBlob(entityID, type, out var dataBlob))
-            {
-                return (BaseDataBlob)dataBlob;
-            }
-
-            throw new KeyNotFoundException($"BlobType {type} not found in Manager: {ManagerID}");
-        }
-
         internal bool HasDataBlob<T>(int entityID) where T: BaseDataBlob
         {
             Type blobType = typeof(T);
