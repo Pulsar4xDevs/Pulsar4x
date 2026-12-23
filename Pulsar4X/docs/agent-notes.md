@@ -639,3 +639,12 @@ Still open, not looked into far:
 ### Tests that lag the industry data on IndustryReworkBranch
 
 2026-12-23, merge of DevBranch `b3c347f8a` into IndustryReworkBranch `6d0374c88`. These fail with the same values at `6d0374c88` alone, and all but the first two pass at `b3c347f8a`, so their expected values predate the industry work: `ACharter_StartsWithASmallConstructionSite_...("food", ...)` and `WarpTechStart_WarpShipsHaveAJumpDrive_...` (both also fail on DevBranch, noted above); six of `EarlyTechPowerSizingTests` (every demand is about 0.6 MW over its range); `EarlyStart_` and `WarpStart_PlayerEarth_ChainsOnDayOne` (one job, wants more); `BothStarts_PlaceThreeBlocsOnEarth_...` (Early Tech crew 7,113, wants 5,525); `StockPrefabWarehouse_KeepsItsCosts` (now built from facility parts). `OutpostsStartOnCrates_AndOnlyLunaAndCeresKeepCityHall` fails on `default-design-warehouse-luna`, added by `1c257af1f`; it was not rerun on the parents. The chaining two may be a real change in what the head queues: look before changing the number.
+
+### Seven more tests fail at IndustryReworkBranch `ee1ddc2f3`, before the industry polish pass
+
+2026-12-23, job industry-polish-1223. Run on an untouched export of `ee1ddc2f3`; the polish pass changes none of them.
+
+- `PrefabAuditTests.EveryStockDesignNamedPrefab_...` and `EveryTemplateNamedPrefab_...`: the Prefab Water Works (`water-works`) has no drop pods.
+- `EveryTemplateProperty_DescriptionAndFormulas_...`: the ice harvester's "Water Per Day" description has an unescaped apostrophe ("body's"), so its tooltip does not evaluate.
+- `WarpTechPowerSizingTests.Day1Demand_AndFullPotential_...` and `EverythingWorking_IsCovered_...`: demand is about 0.6 MW over the range, as in the Early Tech ones above.
+- `MultiFactionEarthPhase4Tests.BlocKits_AndDemandRows_...` (20,000,000, wants 100,000) and `MultiFactionEarthPhase6Tests.Bloc_CollectsTax_...` (3 cr tax, wants 2): expected values from before the tiered water and bloc tax change.

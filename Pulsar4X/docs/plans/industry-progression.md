@@ -142,7 +142,7 @@ Six part families, facilities first:
 
 ## 7. Build status and defaults (22 Dec 2026)
 
-v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is built (23 Dec 2026), see "v3 built" below.
+v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, scrap, residue, dumps); v2 is `58354f738`. v3 is built (23 Dec 2026), see "v3 built" below, and the polish pass after it.
 
 ### What v1 built
 
@@ -257,16 +257,41 @@ Defaults we took:
 - The surface cap is one number for every body, not scaled by gravity, and covers hulls only.
 - Instruments are used up rather than installed, and need zero-g crystal, which gives the crystal a use.
 
+### Polish pass built (23 Dec 2026)
+
+Commits: `ad23c7f3d` (speed, launch fuel, one-click line), `5036fcf37` (power, tanks and prefab infrastructure on parts), `ebeeb016d` (NPC planning), `e963e7e5f` (assay, Luna's slots), `1678c43cf` (kits and scenarios).
+
+Build status: the solution builds with 0 errors. Of 747 focused tests, 732 pass and 15 fail; none of the 15 comes from this pass (nine also fail on an untouched copy of `ee1ddc2f3`, the other six are the Early Tech power sizing tests already in agent-notes). They include 45-day runs of the three test scenarios with nobody short of food, water or power (the flashpoint run without its ships, as the battle steps too slowly), and the hands-off Luna and Earth runs of two and three years. We have not run the full suite or looked at any of this in the GUI. The new tests are in `Pulsar4X.Tests/Industry/IndustryPolishTests.cs`.
+
+**Scenarios and NPC companies.**
+- Every company kit holds all eight parts, a Town Treatment Plant (80 t a day), two Water Works and a farm, with 90 days of food and 54 of water. Food and water grow with the number of people a scaled charter sends; before, 40,000 people got the food of 5,000.
+- `expanse-flashpoint`: Earth, Mars and Ceres have farms, water (Water Works or ice harvesters), a treatment plant, a warehouse, 180 days of food, 180 days of water (30 on Earth) and stocks of parts and zero-g goods.
+- `orbital-strike-qa`: the target colony has farms, Water Works, treatment, 90 days of food, 30 of water, parts and enough infrastructure for its 20,000 people. It also has a fuel tank now. Without one its fissile fuel was never stored, and its reactor ran on nothing once the battery was flat.
+- `testing` adds only ships and designs to the Warp Tech start, so it already had the stocks and needed no edit.
+- Luna lists its methalox again in both starts. Parts are a colony's own building stock, so automatic listings offer them only in a slot nothing else fills. This holds for every NPC market.
+
+**NPC planning** (`GameEngine/Factions/Ai/SpecialistPlan.cs`).
+- A colony puts up a sector's specialist once its plain lines have 15 days a month of that sector's work (queued now plus made last month), one a sector. Its automated jobs then go to that line.
+- Hydroponics comes before another farm when food is short and the tech is there.
+- With a Spaceport and twice the usual money runway: one Zero-G Module for a faction with labs, and one Orbital Drydock when it holds a hull no ground slip of its own takes. The launch fuel to lift them is stocked like any material.
+- A faction that makes zero-g crystal keeps 300 kg of Laboratory Instruments a lab.
+
+**Assay for an NPC buyer.** An NPC buying a scrap or residue lot on a market it does not run compares the ask with what the lot's own blend melts for, and passes by a dearer lot. This applies to its ships and to freight sealing.
+
+**Mechanics.**
+- A specialist is a true 1.5x. The line keeps the unused part of a point (`ProductionLine.PointCredit`) for its next batch, and energy follows the job points done.
+- Lifting an orbital facility burns the colony's launch fuel for its mass (about 13 kg a kg from Earth), spread over the assembly. With no fuel the job waits and says so ("Not enough RP-1"). A free-standing station stays with [stations.md](stations.md).
+- The one-click "queue this input" button uses the automation tiers when an industry head or administrator runs the colony's industry, and the plain fastest line otherwise.
+- Power plants and the site batteries are iron, Concrete and parts; the prefab generators and prefab infrastructure are parts only; a fuel farm is structural steel and fluid systems. Solar cells, lithium and graphite stay raw. Masses are unchanged. Fuel and fluid tanks were already on parts.
+
+Defaults we took:
+- An NPC declines a dear lot. It does not haggle the ask down.
+- Orbital facilities are one of each a faction, not one a colony.
+- Company kits hold no zero-g goods, as those are behind a tech.
+- The NPC thresholds (15 days of work, twice the runway) are first guesses, if we want to tune them.
+
 Left for later:
-- NPC company kits and the `expanse-flashpoint`, `orbital-strike-qa` and `testing` scenarios did not get stocks of the new parts.
 - No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
-- Lifting an orbital facility itself is not charged launch fuel. A free-standing station with its own stores stays with stations.md. NPCs do not plan for orbital facilities or the new specialists.
-- The one-click "queue this input" button still uses the plain fastest line; only jobs an industry head or administrator queues use the automation tiers.
-
-### Follow-ups
-
-- A specialist batch rounds its line points up (`ceil(points left / 1.5)`), so it lands at about 1.43× rather than 1.5×.
-- Power plants, batteries, fuel farms, fuel and fluid tanks and the prefab infrastructure still cost raw materials. They have their own physics and formulas, so we left them for a later pass.
-- The other scenarios (`expanse-flashpoint`, `orbital-strike-qa`, `testing`) did not get the water and food rebalance. Their colonies now draw 10 kg of water a person a day and may run short.
-- An NPC buyer with no market seat still pays the listed ask for a scrap lot. Only an NPC-managed market applies the assay price.
-- Luna's 15 t of starting structural steel now outranks its 2,000 methalox for the last trade-office pile slot, so Luna no longer lists methalox at the start.
+- A free-standing station with its own stores stays with stations.md.
+- NPCs do not plan the Advanced Recycler: they queue no residue work for it.
+- The refit panel's "Queue the missing parts" button still picks the plain fastest line.
