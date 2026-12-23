@@ -90,6 +90,13 @@ namespace Pulsar4X.Client.Rendering
         /// side of the planet's centre. A point outside the disc, or in front of it, is seen.</summary>
         public static bool Hidden(Vector3 v) => v.X * v.X + v.Y * v.Y < 1 && v.Z < 0;
 
+        /// <summary>How deep behind the disc's edge a point has faded out, radii (<see cref="Seen"/>).</summary>
+        public const double LimbFade = 0.03;
+
+        /// <summary>How much of a point (planet view frame, radii) is seen, 0..1: 1 where it is not <see cref="Hidden"/>, down to 0 over
+        /// <see cref="LimbFade"/> behind the disc's edge, so what flies behind the planet fades out and does not pop.</summary>
+        public static double Seen(Vector3 v) => v.Z < 0 ? Smooth((Math.Sqrt(v.X * v.X + v.Y * v.Y) - 1 + LimbFade) / LimbFade) : 1;
+
         /// <summary>
         /// A landing site <paramref name="site"/> (unit, any frame) moved across the ground by up to <paramref name="share"/> radii for
         /// pod <paramref name="pod"/> (<see cref="DropPodCapsule.Spread"/> picks the side and a second hash the reach), so a drop's pods

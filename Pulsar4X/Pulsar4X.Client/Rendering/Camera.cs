@@ -133,8 +133,16 @@ namespace Pulsar4X.Client
         /// <see cref="TiltEaseSeconds"/>.</summary>
         public double ViewBlend => AutoTilt ? _ease : 0;
 
-        /// <summary>The 3D look's tilt before easing: <see cref="MaxTiltDegrees"/> plus the player's change, radians.</summary>
-        public double FullTiltRad => Math.Clamp(MaxTiltDegrees * Math.PI / 180 + _userTilt, 0, MaxUserTiltDegrees * Math.PI / 180);
+        /// <summary>The 3D look's tilt before easing: <see cref="MaxTiltDegrees"/> plus the player's change, radians. Negative (the top of
+        /// the map tipped toward the viewer) only while <see cref="SteerOverGround"/> holds the ground at the bottom of the screen.</summary>
+        public double FullTiltRad => Math.Clamp(MaxTiltDegrees * Math.PI / 180 + _userTilt, MinSteeredTiltDegrees * Math.PI / 180, MaxUserTiltDegrees * Math.PI / 180);
+
+        /// <summary>The least tilt <see cref="SteerOverGround"/> needs: a site at the south pole, seen from <see cref="SteerElevationDegrees"/> up.</summary>
+        public const double MinSteeredTiltDegrees = -90 - SteerElevationDegrees;
+
+        /// <summary>How tilted the map is for drawing it far to near and leaving out what is far, radians, never negative: the tilt's
+        /// size, or, looking at a point in space (<see cref="HasFocus"/>), how far the view is into 3D, as that view may pass through no tilt.</summary>
+        public double DepthTiltRad => Math.Max(Math.Abs(TiltRad), HasFocus ? ViewBlend : 0);
 
         /// <summary>The tilt now, radians: 0 (straight down) unless the pinned object is drawn in 3D, then <see cref="FullTiltRad"/>,
         /// eased in and out over <see cref="TiltEaseSeconds"/>. A view effect only: the world stays on the z = 0 plane.</summary>
@@ -182,7 +190,8 @@ namespace Pulsar4X.Client
                 return false;
             _azimuth = Math.IEEERemainder(_azimuth + dxPixels * OrbitRadiansPerPixel, 2 * Math.PI);
             double full = MaxTiltDegrees * Math.PI / 180;
-            _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, -full, MaxUserTiltDegrees * Math.PI / 180 - full);
+            // From a steered view (SteerOverGround) that is tipped past the map's own least tilt, the drag goes on from there.
+            _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, Math.Min(-full, _userTilt), MaxUserTiltDegrees * Math.PI / 180 - full);
             PanOccured?.Invoke(this, _camWorldPos_m);
             return true;
         }
@@ -262,8 +271,6 @@ namespace Pulsar4X.Client
         {
             if (HasFocus)
             {
-                if (TiltRad == 0)
-                    return false;
                 var (x, y, z) = FromFocus(Flat(centreM));
                 double share = ViewBlend * GroundShareNow(), near = EyeDistance_m() * (1 - NearPlaneFraction);
                 double across2 = x * x + y * y, r2 = radius_m * radius_m;
@@ -367,13 +374,21 @@ namespace Pulsar4X.Client
         {
             _focus_m = null;
             _groundRadius = 0;
+            // The map's own view is never tipped the other way (SteerOverGround): the same viewer, the map's far side up.
+            double full = MaxTiltDegrees * Math.PI / 180;
+            if (FullTiltRad < 0)
+            {
+                _userTilt = Math.Min(-FullTiltRad, MaxUserTiltDegrees * Math.PI / 180) - full;
+                _azimuth = Math.IEEERemainder(_azimuth + Math.PI, 2 * Math.PI);
+            }
         }
 
         /// <summary>
-        /// Turns the view, as a right drag would, no further than it must for the ground under the focus to face the viewer: the
-        /// focus's direction from the ground's centre is brought within <see cref="SteerSlackDegrees"/> of the way to the viewer in
-        /// turn and in tilt, easing over about a third of a second of <paramref name="dtSeconds"/>. A colony's site is then never seen
-        /// edge-on, and what flies over it never behind its planet. Nothing with no focus or no ground.
+        /// Turns and tilts the view so the ground under the focus lies at the bottom of the screen: the focus's direction from the
+        /// ground's centre (straight up, there) points straight up the screen, seen from <see cref="SteerElevationDegrees"/> above the
+        /// horizon, easing over about a third of a second of <paramref name="dtSeconds"/>. The same from the pad to orbit, so a ride has
+        /// no turn of its own; a colony's site is never seen edge-on, and what flies over it is never behind its planet. It takes the
+        /// view's turn and tilt alone (the tilt may go negative), so everything drawn by those two follows. Nothing with no focus or no ground.
         /// </summary>
         public void SteerOverGround(double dtSeconds)
         {
@@ -385,20 +400,16 @@ namespace Pulsar4X.Client
                 return;
             const double Deg = Math.PI / 180;
             double lat = Math.Asin(Math.Clamp(up.Z / length, -1, 1));
-            // The viewer stands toward the screen's bottom: turned by the azimuth, the focus's direction should point there. Near a pole
-            // it points nowhere in particular and any turn does.
-            double pole = Math.Clamp((Math.Abs(lat) / Deg - 65) / 20, 0, 1);
-            double slack = (SteerSlackDegrees + (180 - SteerSlackDegrees) * pole) * Deg;
-            double turn = Math.IEEERemainder(-Math.PI / 2 - Math.Atan2(up.Y, up.X) - _azimuth, 2 * Math.PI);
-            turn = Math.Sign(turn) * Math.Max(0, Math.Abs(turn) - slack);
-            // The viewer's height over the plane is 90° less the tilt.
-            double lift = lat - (Math.PI / 2 - FullTiltRad);
-            lift = Math.Sign(lift) * Math.Max(0, Math.Abs(lift) - SteerSlackDegrees * Deg);
-            Ease(_azimuth + turn, _userTilt - lift, dtSeconds);
+            // Turned by the azimuth, the up direction's part in the map's plane points up the screen. At a pole it has none and any turn does.
+            double pole = Math.Clamp((Math.Abs(lat) / Deg - 80) / 8, 0, 1);
+            double turn = Math.IEEERemainder(Math.PI / 2 - Math.Atan2(up.Y, up.X) - _azimuth, 2 * Math.PI) * (1 - pole);
+            // Tilted by t it then stands lat - t toward the viewer (MapFrames.WorldToView): the elevation wanted.
+            Ease(_azimuth + turn, lat - SteerElevationDegrees * Deg - MaxTiltDegrees * Deg, dtSeconds);
         }
 
-        /// <summary>How far the ground under the focus may be turned from the viewer, degrees each way (<see cref="SteerOverGround"/>).</summary>
-        public const double SteerSlackDegrees = 35;
+        /// <summary>How far above the horizon the viewer stands over the ground under the focus, degrees (<see cref="SteerOverGround"/>):
+        /// high enough that a colony's tiles keep most of their area, low enough that the planet's edge shows below the sky from orbit.</summary>
+        public const double SteerElevationDegrees = 38;
 
         /// <summary>Eases the player's turn and tilt change (<see cref="UserOrbit"/>) toward the given ones; exactly there once near.</summary>
         public void Ease(double azimuth, double userTilt, double dtSeconds)
@@ -407,7 +418,7 @@ namespace Pulsar4X.Client
             double turn = Math.IEEERemainder(azimuth - _azimuth, 2 * Math.PI);
             _azimuth = Math.IEEERemainder(_azimuth + (Math.Abs(turn) < 1e-4 ? turn : k * turn), 2 * Math.PI);
             double full = MaxTiltDegrees * Math.PI / 180;
-            double tilt = Math.Clamp(userTilt, -full, MaxUserTiltDegrees * Math.PI / 180 - full) - _userTilt;
+            double tilt = Math.Clamp(userTilt, MinSteeredTiltDegrees * Math.PI / 180 - full, MaxUserTiltDegrees * Math.PI / 180 - full) - _userTilt;
             _userTilt += Math.Abs(tilt) < 1e-4 ? tilt : k * tilt;
         }
 
@@ -477,6 +488,29 @@ namespace Pulsar4X.Client
             return (new Orbital.Vector2(c.X + x * ppm, c.Y - y * ppm), scale);
         }
 
+        /// <summary>How far inside the window's edge a star out of the view is held, pixels (<see cref="InSky"/>).</summary>
+        public const double SkyMarginPx = 28;
+
+        /// <summary>
+        /// Where a star far past everything else drawn stands in the sky behind it, whatever the view's own scale (a colony's and a
+        /// followed ferry's are orthographic, which puts a star billions of pixels off): its centre on screen in its true direction from
+        /// what the camera looks at, through a view <see cref="EyeFovDegrees"/> high, and the scale of its radius over the zoom's (its
+        /// true angular size). A star outside that view, or behind the viewer, is held at the window's edge on its side.
+        /// </summary>
+        public (Orbital.Vector2 Centre, double Scale) InSky(Orbital.Vector3 centreM)
+        {
+            var (x, y, z) = FromFocus(Flat(centreM));
+            double distance = Math.Sqrt(x * x + y * y + z * z), eye = EyeDistance_m();
+            double eyePx = eye * ZoomLevel / UniversalConstants.Units.MetersPerAu;
+            var c = ViewPortCenter;
+            // Right behind the viewer: no side is nearer than another.
+            if (z >= 0 && Math.Abs(x) + Math.Abs(y) < 1e-9 * distance)
+                y = distance;
+            double toEdge = Math.Min(Math.Max(1, c.X - SkyMarginPx) / Math.Abs(x), Math.Max(1, c.Y - SkyMarginPx) / Math.Abs(y));
+            double k = z < 0 ? Math.Min(eyePx / -z, toEdge) : toEdge;
+            return (new Orbital.Vector2(c.X + x * k, c.Y - y * k), distance > 0 ? eye / distance : 1);
+        }
+
         (double x, double y, double z) FromFocus(Orbital.Vector3 worldM)
         {
             var d = worldM - FocusM;
@@ -486,7 +520,7 @@ namespace Pulsar4X.Client
         double FocusScale(double zView)
         {
             double eye = EyeDistance_m();
-            if (TiltRad == 0 || !(eye > 0) || !double.IsFinite(eye))
+            if (!(eye > 0) || !double.IsFinite(eye))
                 return 1;
             return eye / Math.Max(eye - ViewBlend * zView, eye * NearPlaneFraction);
         }
@@ -754,6 +788,13 @@ namespace Pulsar4X.Client
             var cam = CameraWorldPosition;
             var c = ViewPortCenter;
             double t = TiltRad, p = PerspectiveBlend;
+            if (HasFocus)
+            {
+                // From the focus itself: seen edge-on (90°) the map's plane has no point under it to measure from.
+                var (fx, fy, _) = FromFocus(new Orbital.Vector3(worldCoord_m.X, worldCoord_m.Y, 0));
+                double perM = ZoomLevel / UniversalConstants.Units.MetersPerAu;
+                return new Orbital.Vector2(c.X + fx * perM, c.Y - fy * perM);
+            }
             if (t == 0 || p == 0)
             {
                 var (sx, sy) = PlaneToScreen(Distance.MToAU(worldCoord_m.X - cam.X) * ZoomLevel, Distance.MToAU(worldCoord_m.Y - cam.Y) * ZoomLevel);

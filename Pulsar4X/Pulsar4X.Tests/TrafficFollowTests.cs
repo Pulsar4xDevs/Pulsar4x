@@ -116,7 +116,7 @@ public class TrafficFollowTests
         Assert.That((first.WorldM - ShipAt).Length(), Is.LessThan(0.01 * (PlanetAt + offset - ShipAt).Length()), "no snap");
         camera = camera with { WorldM = first.WorldM, Zoom = first.Zoom ?? camera.Zoom };
 
-        camera = Run(follow, camera, TrafficFollowController.TransitionSeconds + 0.1, () => new[] { pod }, world);
+        camera = Run(follow, camera, follow.EaseSeconds + 0.1, () => new[] { pod }, world);
         Near(camera.WorldM, PlanetAt + offset, 1, "on the pod once eased");
         Assert.That(camera.Zoom, Is.EqualTo(pod.FollowZoom).Within(1e-6 * pod.FollowZoom), "at the follow zoom");
 
@@ -181,7 +181,7 @@ public class TrafficFollowTests
         var pod = Pod(0, 0.2, new Vector3(3e6, 4e6, 0));
         var camera = OnShip(zoom: 1e10);
         follow.Start(pod, ShipFocus, "sol", camera, world.Anchor);
-        camera = Run(follow, camera, 0.35 * TrafficFollowController.TransitionSeconds, () => new[] { pod }, world);
+        camera = Run(follow, camera, 0.35 * follow.EaseSeconds, () => new[] { pod }, world);
         Assert.That(camera.Zoom, Is.LessThan(1e10 / 5), "well on its way out");
         Assert.That((camera.WorldM - ShipAt).Length(), Is.LessThan(0.05 * (PlanetAt + pod.OffsetM - ShipAt).Length()), "has hardly moved");
     }
@@ -211,7 +211,7 @@ public class TrafficFollowTests
         camera = camera with { WorldM = c.WorldM, Zoom = c.Zoom!.Value * 1.25 };
         c = follow.Step(Dt, camera, new[] { pod }, world.Anchor)!.Value;
         Assert.That(c.Zoom, Is.Null, "left to the player");
-        camera = Run(follow, camera with { WorldM = c.WorldM }, TrafficFollowController.TransitionSeconds, () => new[] { pod }, world);
+        camera = Run(follow, camera with { WorldM = c.WorldM }, follow.EaseSeconds, () => new[] { pod }, world);
         Near(camera.WorldM, PlanetAt + pod.OffsetM, 1, "still lands on the pod");
     }
 
@@ -300,7 +300,7 @@ public class TrafficFollowTests
         var last = Pod(2, 0.3, new Vector3(5e6, 6e6, 0));
         var camera = Run(follow, OnShip(), 0, () => Array.Empty<TrafficVehicle>(), world);
         follow.Start(lead, ShipFocus, "sol", camera, world.Anchor);
-        camera = Run(follow, camera, TrafficFollowController.TransitionSeconds + 0.1, () => new[] { lead, behind, last }, world);
+        camera = Run(follow, camera, follow.EaseSeconds + 0.1, () => new[] { lead, behind, last }, world);
 
         var down = lead with { Progress = 0.97, Arrived = true };
         camera = Run(follow, camera, 0.5 * TrafficFollowController.LingerSeconds, () => new[] { down, behind, last }, world);
@@ -326,14 +326,14 @@ public class TrafficFollowTests
         var pod = Pod(0, 0.9, new Vector3(2e6, 5e6, 0));
         var start = OnShip(world: ShipAt + new Vector3(30, 40, 0), zoom: 2e9);
         follow.Start(pod, ShipFocus, "sol", start, world.Anchor);
-        var camera = Run(follow, start, TrafficFollowController.TransitionSeconds + 0.1, () => new[] { pod }, world);
+        var camera = Run(follow, start, follow.EaseSeconds + 0.1, () => new[] { pod }, world);
 
         camera = Run(follow, camera, TrafficFollowController.LingerSeconds + 0.05, Array.Empty<TrafficVehicle>, world);
         Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Returning));
 
         // The ship moved on meanwhile: the camera goes back to it, as far off it as it started, at the zoom it had.
         world.At[Ship] = ShipAt + new Vector3(5e5, 5e5, 0);
-        camera = Run(follow, camera, TrafficFollowController.TransitionSeconds + 0.1, Array.Empty<TrafficVehicle>, world);
+        camera = Run(follow, camera, follow.EaseSeconds + 0.1, Array.Empty<TrafficVehicle>, world);
         Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Idle));
         Near(camera.WorldM, world.At[Ship] + new Vector3(30, 40, 0), 1e-3, "back on the ship");
         Assert.That(camera.Zoom, Is.EqualTo(2e9).Within(1), "at its zoom");
@@ -347,11 +347,76 @@ public class TrafficFollowTests
         var follow = new TrafficFollowController();
         var pod = Pod(0, 0.3, new Vector3(2e6, 5e6, 0));
         follow.Start(pod, ShipFocus, "sol", OnShip(), world.Anchor);
-        var camera = Run(follow, OnShip(), TrafficFollowController.TransitionSeconds + 0.1, () => new[] { pod }, world);
+        var camera = Run(follow, OnShip(), follow.EaseSeconds + 0.1, () => new[] { pod }, world);
         follow.Back(camera, world.Anchor);
         var c = follow.Step(Dt, camera, new[] { pod }, world.Anchor)!.Value;
         Assert.That((c.WorldM - camera.WorldM).Length(), Is.LessThan(0.01 * (camera.WorldM - ShipAt).Length()), "no snap");
         Assert.That(follow.Mode, Is.EqualTo(TrafficFollowController.FollowMode.Returning));
+    }
+
+    // The playtest's snap: the player zoomed out to the planet during the ride; at its end the camera dived back to the ship close up.
+    [Test]
+    public void TheRideEnds_AtTheZoomThePlayerHas()
+    {
+        var world = new World();
+        var follow = new TrafficFollowController();
+        var ferry = Ferry(0, 0.3, new Vector3(-3e5, 0, 0));
+        follow.Start(ferry, ShipFocus, "sol", OnShip(zoom: 6e11), world.Anchor);
+        var camera = Run(follow, OnShip(zoom: 6e11), follow.EaseSeconds + 0.1, () => new[] { ferry }, world);
+        camera = Run(follow, camera with { Zoom = 7e6 }, 1, () => new[] { ferry }, world);
+        camera = Run(follow, camera, TrafficFollowController.LingerSeconds + follow.EaseSeconds + 1, Array.Empty<TrafficVehicle>, world);
+        Assert.That(follow.Active, Is.False, "gone back to the ship");
+        Near(camera.WorldM, ShipAt, 1, "on it");
+        Assert.That(camera.Zoom, Is.EqualTo(7e6), "without diving in");
+    }
+
+    // The button's own way back does change the zoom, however far: never faster than a flight in.
+    [Test]
+    public void GoingBack_FromThePlanetToTheShip_IsNotASnap()
+    {
+        var world = new World();
+        var follow = new TrafficFollowController();
+        var ferry = Ferry(0, 0.3, new Vector3(-3e5, 0, 0));
+        follow.Start(ferry, ShipFocus, "sol", OnShip(zoom: 6e11), world.Anchor);
+        var camera = Run(follow, OnShip(zoom: 6e11), follow.EaseSeconds + 0.1, () => new[] { ferry }, world) with { Zoom = 6e6 };
+        follow.Back(camera, world.Anchor);
+        double frames = follow.EaseSeconds / Dt;
+        for (int i = 0; i < frames + 2 && follow.Active; i++)
+        {
+            double before = camera.Zoom;
+            camera = Run(follow, camera, 0.5 * Dt, Array.Empty<TrafficVehicle>, world);
+            Assert.That(camera.Zoom / before, Is.InRange(1 - 1e-9, 1.15), $"frame {i}");
+        }
+        Assert.That(camera.Zoom, Is.EqualTo(6e11).Within(1));
+    }
+
+    // Near its ship a followed ferry is watched from far enough out to see the ship, coming in smoothly as they close; far away and at
+    // the dock at the ride's own zoom.
+    [Test]
+    public void TheApproach_KeepsTheShipInView_AndZoomsInSmoothly()
+    {
+        const double length = SpaceportShuttle.LengthM, height = 720;
+        var world = new World();
+        var follow = new TrafficFollowController();
+        double home = TrafficFollowController.FerryLengthPx / Distance.MToAU(length);
+        TrafficVehicle At(double distance) => Ferry(0, 0.3, new Vector3(-distance, 0, 0)) with
+        {
+            ShipInView = TrafficFollowController.ShipInViewZoom(distance, length, height),
+        };
+        follow.Start(At(4e5), ShipFocus, "sol", OnShip(zoom: home), world.Anchor);
+        var camera = Run(follow, OnShip(zoom: home), follow.EaseSeconds + 0.1, () => new[] { At(4e5) }, world);
+        Assert.That(camera.Zoom, Is.EqualTo(home), "far from the ship: the ride's zoom");
+        for (double d = 4e5; d > 10; d *= 0.99)
+        {
+            double before = camera.Zoom;
+            camera = Run(follow, camera, 0.5 * Dt, () => new[] { At(d) }, world);
+            double perM = camera.Zoom * Distance.MToAU(1);
+            Assert.That(camera.Zoom / before, Is.InRange(0.93, 1.03), $"no snap at {d} m");
+            Assert.That(perM * length, Is.GreaterThanOrEqualTo(TrafficFollowController.FerryWithShipPx - 1e-6), "the ferry still its model");
+            if (d < 280)
+                Assert.That(d * perM, Is.LessThanOrEqualTo(0.4 * height + 1e-6), $"the ship in the window at {d} m");
+        }
+        Assert.That(camera.Zoom, Is.EqualTo(home), "at the dock: the ride's zoom again");
     }
 
     [Test]
@@ -378,7 +443,7 @@ public class TrafficFollowTests
         var follow = new TrafficFollowController();
         var pod = Pod(0, 0.3, new Vector3(2e6, 5e6, 0));
         follow.Start(pod, ShipFocus, "sol", OnShip(), world.Anchor);
-        var camera = Run(follow, OnShip(), TrafficFollowController.TransitionSeconds + 0.1, () => new[] { pod }, world);
+        var camera = Run(follow, OnShip(), follow.EaseSeconds + 0.1, () => new[] { pod }, world);
         var unseen = pod with { Shown = false };
         camera = Run(follow, camera, 0.5 * TrafficFollowController.UnseenSeconds, () => new[] { unseen }, world);
         Assert.That(follow.Active, Is.True, "a moment out of sight is fine");
