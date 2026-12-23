@@ -113,14 +113,18 @@ public class DesignWarpWarningTests
     public void LifeSupport_CountsInTheSustainCheck()
     {
         // Crew plan phase 4: one drive and one 3 t reactor (25.4 kW) holds the 15 kW bubble alone,
-        // but not with the crew's life support on top.
+        // but not with the crew's life support on top. The life support per crew is set here so that it overflows the
+        // spare output whatever crew the stock parts need (9 since the Dec crew-formula passes, under the 10.4 kW spare at 1 kW).
         var parts = Tanker(drives: 1, reactors: 1, batteries: 4);
         double output = parts.Where(p => p.design.HasAttribute<EnergyGenerationAtb>()).Sum(p => p.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * p.count);
         double sustain = parts.Where(p => p.design.HasAttribute<WarpDriveAtb>()).Sum(p => p.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * p.count);
         int crew = ShipCrew.Split(parts).Capacity;
+        Assume.That(crew, Is.GreaterThan(0));
+        double kWPerCrew = 1.5 * (output - sustain) / crew;
         Assert.That(output, Is.GreaterThan(sustain));
-        Assert.That(output, Is.LessThan(sustain + crew * 1.0));
-        var warnings = WarpMath.DesignWarpWarnings(parts);
+        Assert.That(output, Is.LessThan(sustain + crew * kWPerCrew));
+        Assert.That(WarpMath.DesignWarpWarnings(parts, kWPerCrew: 0.5 * (output - sustain) / crew), Is.Empty, "life support inside the spare output");
+        var warnings = WarpMath.DesignWarpWarnings(parts, kWPerCrew: kWPerCrew);
         Assert.That(warnings, Has.Count.EqualTo(1));
         Assert.That(warnings[0], Does.Contain("plus life support"));
     }
@@ -144,13 +148,14 @@ public class DesignWarpWarningTests
         double sustain = parts.Where(p => p.design.HasAttribute<WarpDriveAtb>()).Sum(p => p.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * p.count);
         int crew = ShipCrew.Split(parts).Capacity;
         Assume.That(crew, Is.GreaterThan(0));
-        double fits = (output - sustain) / crew * 0.9;
+        double kWPerCrew = 1.5 * (output - sustain) / crew;   // as in LifeSupport_CountsInTheSustainCheck: it overflows at factor 1
+        double fits = (output - sustain) / (crew * kWPerCrew) * 0.9;
         Assert.That(fits, Is.GreaterThan(0).And.LessThan(1));
 
-        Assert.That(WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: 1), Has.Count.EqualTo(1), "default factor 1 is unchanged");
-        Assert.That(WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: fits), Is.Empty, "the closed-loop factor applies");
-        var warned = WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: 1, kWPerCrew: 1);
-        Assert.That(warned[0], Does.Contain(Pulsar4X.Api.Stringify.Power(crew * 1.0)));
+        Assert.That(WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: 1, kWPerCrew: kWPerCrew), Has.Count.EqualTo(1), "default factor 1 is unchanged");
+        Assert.That(WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: fits, kWPerCrew: kWPerCrew), Is.Empty, "the closed-loop factor applies");
+        var warned = WarpMath.DesignWarpWarnings(parts, lifeSupportFactor: 1, kWPerCrew: kWPerCrew);
+        Assert.That(warned[0], Does.Contain(Pulsar4X.Api.Stringify.Power(crew * kWPerCrew)));
         // CrewTech's factor for the faction's research is what the designer passes: 1 before any research.
         Assert.That(CrewTech.LifeSupportFactor(_info.Data), Is.EqualTo(1).Within(1e-9), "no research at the start");
     }

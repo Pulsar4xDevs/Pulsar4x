@@ -989,7 +989,8 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The viewing faction's sensor contact on <paramref name="e"/>, or null.</summary>
         private static Pulsar4X.Sensors.SensorContact? ContactOf(Entity e, int factionId)
         {
-            if (e.Manager == null || e.FactionOwnerID == factionId)
+            // HasSensorContact first: GetSensorContacts adds a table for the faction, and throws for a viewer with none (-1).
+            if (e.Manager == null || e.FactionOwnerID == factionId || !e.Manager.HasSensorContact(factionId, e.Id))
                 return null;
             return e.Manager.GetSensorContacts(factionId).TryGetSensorContact(e.Id, out var contact) && contact?.SensorInfo != null ? contact : null;
         }
@@ -1963,7 +1964,7 @@ namespace Pulsar4X.Engine.Api
                 TotalFuelKg = thrust.TotalFuel_kg,
                 FuelCapacityKg = fuelCapacityKg,
                 FuelName = fuelName,
-                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo)
+                Sound = ship.TryGetDataBlob<ShipInfoDB>(out var shipInfo) && shipInfo.Design != null
                     ? Pulsar4X.Movement.ThrusterSound.Of(shipInfo.Design.Components, ship.Manager?.Game?.StartingGameData)
                     : ThrusterSoundProfile.Default,
             };

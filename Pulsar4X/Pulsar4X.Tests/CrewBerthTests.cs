@@ -204,14 +204,15 @@ public class CrewBerthTests
         {
             Assert.That(stock.Keys, Does.Contain("Crust Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
             // The crew plan table (crew, crew bunks, officer slots), slots 2 / 4 / 6. Since the crew sanity pass (f10d8e1ea: reactors,
-            // warp drives and sensors need fewer crew) the quarters sized to the old part crew leave spare bunks.
-            Assert.That(stock["Cargo Courier"], Is.EqualTo((8, 14, 2)));
-            Assert.That(stock["Freighter"], Is.EqualTo((18, 24, 4)));
-            Assert.That(stock["Colony Ship"], Is.EqualTo((37, 45, 4)));
-            Assert.That(stock["Tanker"], Is.EqualTo((15, 21, 4)));
+            // warp drives and sensors need fewer crew) the quarters sized to the old part crew leave spare bunks. Re-read after the
+            // 19-20 Dec shuttlebay, spaceport and sensor reworks.
+            Assert.That(stock["Cargo Courier"], Is.EqualTo((9, 14, 2)));
+            Assert.That(stock["Freighter"], Is.EqualTo((15, 24, 4)));
+            Assert.That(stock["Colony Ship"], Is.EqualTo((34, 45, 4)));
+            Assert.That(stock["Tanker"], Is.EqualTo((12, 21, 4)));
             Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((16, 28, 4)));
             Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((39, 51, 6)));
-            Assert.That(stock["Starship"], Is.EqualTo((7, 7, 4)));
+            Assert.That(stock["Starship"], Is.EqualTo((8, 8, 4)));
             Assert.That(stock["Surveyor"], Is.EqualTo((33, 36, 6)));
             Assert.That(stock["Miner"], Is.EqualTo((12, 16, 6)));
             Assert.That(stock["Crust Surveyor"], Is.EqualTo((14, 17, 4)));

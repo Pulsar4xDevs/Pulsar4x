@@ -22,7 +22,10 @@ public class MagazineAtb : IComponentDesignAttribute
 {
     [JsonProperty] public bool Ejectable { get; private set; }
 
+    // A save holds Ejectable as a bool; the designer's constructor takes the template's number.
     [JsonConstructor]
+    private MagazineAtb() { }
+
     public MagazineAtb(double ejectable)
     {
         Ejectable = ejectable >= 0.5;

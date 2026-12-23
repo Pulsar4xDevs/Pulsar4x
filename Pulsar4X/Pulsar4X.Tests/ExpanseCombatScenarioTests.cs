@@ -297,6 +297,9 @@ public class ExpanseCombatScenarioTests
     public void AFewMinutesOfCombat_FiresEveryWeaponType_InterceptsMissiles_AndRecordsHits()
     {
         var ships = TaskForceShips();
+        // Taken before the fight: a ship destroyed in it loses its datablobs, but these objects keep the rounds and kills.
+        var components = ships.SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().AllComponents.Values).ToList();
+        var pointDefence = ships.Where(s => s.HasDataBlob<PointDefenceDB>()).Select(s => s.GetDataBlob<PointDefenceDB>()).ToList();
         var start = Game.TimePulse.GameGlobalDateTime;
         Game.Damage.Replays.Capacity = 100_000; // keep every hit of the run, not only the last 50
         var missileDesignsSeen = new HashSet<string>();
@@ -314,10 +317,10 @@ public class ExpanseCombatScenarioTests
             beamsSeen += _created.System.GetAllDataBlobsOfType<BeamInfoDB>().Count;
         }
 
-        var kinetic = ships.SelectMany(s => s.GetDataBlob<ComponentInstancesDB>().AllComponents.Values)
+        var kinetic = components
             .Where(c => c.HasAblity<KineticWeaponState>())
             .Select(c => (c.Design.Name, c.GetAbilityState<KineticWeaponState>().RoundsFired)).ToList();
-        var engagements = ships.Where(s => s.HasDataBlob<PointDefenceDB>()).SelectMany(s => s.GetDataBlob<PointDefenceDB>().Engagements).ToList();
+        var engagements = pointDefence.SelectMany(pd => pd.Engagements).ToList();
         var replays = Game.Damage.Replays.Snapshot();
         var impactKinds = replays.SelectMany(r => r.Impacts.Select(i => i.Kind.ToString())).ToHashSet();
         TestContext.Out.WriteLine($"missile designs flown: {string.Join(", ", missileDesignsSeen)}; submunition samples {submunitionsSeen}; beam samples {beamsSeen}");

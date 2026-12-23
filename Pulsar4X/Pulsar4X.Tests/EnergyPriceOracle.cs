@@ -70,8 +70,9 @@ static class EnergyPriceOracle
         // (40,467 at 49,422 kg). Item 19: its 1 t jump drive (+4 kg armour, 51,813 kg): int(2e6 / 51,813 x 1000) = 38,600 m/s.
         // Fuel tanks (11 Dec 2026): 50 kg fittings on each of its two tanks (51,913 kg): int(2e6 / 51,913 x 1000) = 38,525 m/s.
         // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg): int(2e6 / 52,173 x 1000) = 38,334 m/s.
+        // 19-23 Dec part changes (+72 kg, 52,245 kg, EnergyPricing.ReferenceHauler): int(2e6 / 52,245 x 1000) = 38,281 m/s.
         // Bleed-capped at half.
-        double speed = 38334 * 0.5;
+        double speed = 38281 * 0.5;
         double legKJ = 4e6 / 3 + 15 * (au * UniversalConstants.Units.MetersPerAu / speed);
         // Energy phase 6: the turbine's fissile fuel for that energy (50 kW of heat per 15 kW,
         // 40e9 kJ per kg) at its embodied energy.

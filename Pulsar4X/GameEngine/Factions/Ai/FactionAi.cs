@@ -132,7 +132,7 @@ namespace Pulsar4X.Factions.Ai
             var profile = db.Profile;
             var difficulty = game.Settings.FactionAiDifficulty;
             long logBefore = db.TotalDecisions;
-            var random = new Random(unchecked(game.Settings.MasterSeed * 31 + faction.Id * 7919 + db.Passes * 104729));
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "faction-ai", faction.Id), "pass", db.Passes));
             var situation = FactionSituation.Build(game, faction, info, db, now);
             var ctx = new FactionAiContext(game, faction, info, db, profile, difficulty, situation, random);
             db.PruneCooldowns(now);

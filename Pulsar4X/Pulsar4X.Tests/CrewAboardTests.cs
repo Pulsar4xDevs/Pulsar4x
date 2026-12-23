@@ -477,19 +477,22 @@ public class CrewAboardTests
     public void Launch_DrawsTheLargestSpeciesPoolFirst()
     {
         int other = Human + 100_000;
+        var courier = Design("default-ship-design-courier");
+        Assert.That(courier.CrewReq, Is.GreaterThan(1), "the larger pool has to fall below the other one");
+        // The other pool is the larger by CrewReq - 1, so the launch leaves it one below the human pool.
+        int otherStart = 20 + courier.CrewReq - 1;
         Pool.Trained.Clear();
         Pool.Add(Human, 20);
-        Pool.Add(other, 30);
-        var courier = Design("default-ship-design-courier");
+        Pool.Add(other, otherStart);
         Launch(courier, "Crewtest Species");
-        // 14 from the 30, the 20 untouched.
-        Assert.That(Pool.Trained[other], Is.EqualTo(30 - courier.CrewReq));
+        // The crew all come from the larger pool, the 20 untouched.
+        Assert.That(Pool.Trained[other], Is.EqualTo(otherStart - courier.CrewReq));
         Assert.That(Pool.Trained[Human], Is.EqualTo(20));
 
         Assert.That(Pool.Take(10, out int first), Is.EqualTo(10));
         Assert.That(first, Is.EqualTo(Human), "now the larger");
         Assert.That(Pool.Trained[Human], Is.EqualTo(10));
-        Assert.That(Pool.Trained[other], Is.EqualTo(30 - courier.CrewReq));
+        Assert.That(Pool.Trained[other], Is.EqualTo(otherStart - courier.CrewReq));
     }
 
     [Test]
