@@ -126,6 +126,10 @@ namespace Pulsar4X.Technology
                 if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
                 {
                     var game = entity.Manager?.Game ?? _game;
+                    // An unlocked recipe (carbon fibre) is something the lines can make now, as a start's recipes are.
+                    foreach (var id in unlocked)
+                        if (factionDataStore.CargoGoods.GetAny(id) is Pulsar4X.Industry.ProcessedMaterial { IndustryTypeID.Length: > 0 } recipe)
+                            RegisterConstructableDesign(factionInfoDB, recipe);
                     Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(game, factionInfoDB, unlocked);
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -7,10 +8,14 @@ using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
 using Pulsar4X.Names;
+using Pulsar4X.People;
+using Pulsar4X.Technology;
 
 namespace Pulsar4X.Tests;
 
@@ -104,6 +109,28 @@ public class CompositeMaterialsTechTests
             data.IncrementTechLevel(Tech);
             AssertUnlocked(data, who);
         }
+    }
+
+    [Test]
+    public void ResearchedInALab_CarbonFibreIsSomethingTheLinesCanMake()
+    {
+        Start("Pulsar4x.Scenario.WarpTechStart", out var player);
+        var info = player.GetDataBlob<FactionInfoDB>();
+        Assert.That(info.IndustryDesigns.ContainsKey(CarbonFibre), Is.False);
+        info.Data.Techs[Tech].ResearchCost = 1;
+
+        var researcher = new ResearcherDB(null!)
+        {
+            PointsPerDay = new ModifiableValue<int>(1_000),
+            CostPerDay = new ModifiableValue<decimal>(0),
+        };
+        researcher.TechQueue.Enqueue(Tech);
+        var lab = Entity.Create(player.Id);
+        info.Colonies.First(c => c.IsValid).Manager!.AddEntity(lab, new List<BaseDataBlob> { researcher });
+        new ResearchProcessor().DoResearch(lab);
+
+        AssertUnlocked(info.Data, "after the lab");
+        Assert.That(info.IndustryDesigns[CarbonFibre], Is.SameAs(info.Data.CargoGoods.GetMaterial(CarbonFibre)));
     }
 
     [Test]
