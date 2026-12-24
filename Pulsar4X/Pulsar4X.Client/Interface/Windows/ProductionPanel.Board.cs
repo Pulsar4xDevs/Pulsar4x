@@ -71,6 +71,12 @@ namespace Pulsar4X.Client
             Kit.Title(line.Name);
             ImGui.SameLine(0, 10);
             Kit.Pill(state, stateColour);
+            if (ZeroGUi.LineBadge(line) is { Length: > 0 } badge)
+            {
+                ImGui.SameLine(0, 6);
+                Kit.Pill(badge, Kit.Violet);
+                Kit.Tip(ZeroGUi.LineTip(line));
+            }
             double rate = LineRate(line);
             string facts = rate > 0 ? $"{rate:N0} industry pts/day" : "no rate";
             if (line.IsShipyard)

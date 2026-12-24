@@ -200,8 +200,8 @@ namespace Pulsar4X.Client
         void RefreshComponentDesigns()
         {
             AllShipComponents = _factionInfoDB.ComponentDesigns.Values.ToList();
-            // The orbital facilities first: only a station is offered them (Offers).
-            AllShipComponents.Sort((a, b) => (b.HasAttribute<Pulsar4X.Industry.OrbitalAtb>(), a.Name).CompareTo((a.HasAttribute<Pulsar4X.Industry.OrbitalAtb>(), b.Name)));
+            // The orbital facilities and the sectors' workshops first: only a station is offered them (Offers).
+            AllShipComponents.Sort((a, b) => (Stations.IsStationFacility(b), a.Name).CompareTo((Stations.IsStationFacility(a), b.Name)));
 
             var templatesByGroup = AllShipComponents.GroupBy(t => t.ComponentType);
             var groupNames = templatesByGroup.Select(g => g.Key).ToList();
@@ -556,13 +556,13 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// Whether the parts list offers <paramref name="part"/>. A station is offered the orbital facilities and every ship part but
-        /// the ones that move a ship.
+        /// Whether the parts list offers <paramref name="part"/>. A station is offered the orbital facilities, the sectors' workshops
+        /// and every ship part but the ones that move a ship.
         /// </summary>
         bool Offers(ComponentDesign part)
             => SelectedDesignStation
                 ? !Stations.IsPropulsion(part) && Stations.MountRefusal(part, true) == null
-                    && (part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent) || part.HasAttribute<Pulsar4X.Industry.OrbitalAtb>())
+                    && (part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent) || Stations.IsStationFacility(part))
                 : part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent);
 
         /// <summary>
@@ -1273,7 +1273,7 @@ namespace Pulsar4X.Client
                 throw new NullReferenceException();
 
             DisplayHelpers.Header("Available Components", SelectedDesignStation
-                ? "Parts for a station: orbital facilities first. Engines and jump drives are left out, as a station does not move."
+                ? "Parts for a station: orbital facilities and sector workshops first. Engines and jump drives are left out, as a station does not move."
                 : "");
 
             var availableSize = ImGui.GetContentRegionAvail();
@@ -1443,14 +1443,16 @@ namespace Pulsar4X.Client
             }
             var fitted = SelectedComponents.Where(c => c.count > 0).ToList();
             var slips = fitted.Where(c => Stations.SlipKg(c.design) > 0).ToList();
-            int zeroG = fitted.Where(c => c.design.HasAttribute<Pulsar4X.Industry.OrbitalAtb>() && Stations.SlipKg(c.design) == 0).Sum(c => c.count);
+            var zeroGLines = fitted.Where(c => Stations.IsZeroGFacility(c.design)).ToList();
+            int zeroG = zeroGLines.Sum(c => c.count);
             int bays = fitted.Where(c => c.design.HasAttribute<CargoTransferAtb>()).Sum(c => c.count);
             Row("Structure", Stringify.Mass(_structureMass), "Trusses, joints and the docking spine, in the mass above: "
                 + Stringify.Mass(Stations.BaseStructure_kg) + $" and {Stations.StructureShare:P0} of the mass of the parts.");
-            Row("Industry load", Stringify.Power(_industryPower), "What its orbital facilities draw with every line at work, in the draw under Power. An idle line draws a fifth.");
+            Row("Industry load", Stringify.Power(_industryPower), "What its facilities draw with every line at work, in the draw under Power. An idle line draws a fifth.");
             Row("Drydock slip", slips.Count == 0 ? "none" : Stringify.Mass(slips.Max(c => Stations.SlipKg(c.design))) + (slips.Sum(c => c.count) > 1 ? $" x{slips.Sum(c => c.count)}" : ""),
                 "The heaviest hull it can build. Finished hulls go straight into its orbit: no launch pad and no launch fuel.");
-            Row("Zero-G lines", zeroG == 0 ? "none" : zeroG.ToString(Styles.IntFormat), "Lines for work that needs free fall, or gains from it.");
+            Row("Zero-G lines", zeroG == 0 ? "none" : zeroG.ToString(Styles.IntFormat), "Lines for work that needs free fall, or gains from it. A sector's workshop keeps its sector's speed and does ordinary work too."
+                + string.Concat(zeroGLines.Select(c => $"\n{c.count} x {c.design.Name}")));
             Row("Transfer bays", bays == 0 ? "none" : bays.ToString(Styles.IntFormat), "Shuttlebays that trade cargo with the colony below and with ships. With none, the other side does the handling.");
         }
 
