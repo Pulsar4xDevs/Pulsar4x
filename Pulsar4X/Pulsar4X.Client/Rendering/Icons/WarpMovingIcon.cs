@@ -78,10 +78,13 @@ namespace Pulsar4X.Client
             var rpos = camera.ViewCoordinateV2_m(_currentRelativeEndPoint);
             _drawPoints[2] = new SDL.SDL_Point(){x = (int)rpos.X, y = (int)rpos.Y};
             */
+            const double maxCoord = 1e6;
             for (int index = 0; index < _bezierCurve.Length; index++)
             {
                 var pos = camera.ViewCoordinateV2_m(_bezierCurve[index]);
-                _bezierDrawPoints[index] = new SDL.FPoint(){ X = Convert.ToInt32(pos.X), Y = Convert.ToInt32(pos.Y)};
+                float x = double.IsFinite(pos.X) ? (float)Math.Clamp(pos.X, -maxCoord, maxCoord) : 0f;
+                float y = double.IsFinite(pos.Y) ? (float)Math.Clamp(pos.Y, -maxCoord, maxCoord) : 0f;
+                _bezierDrawPoints[index] = new SDL.FPoint() { X = x, Y = y };
             }
         }
 
