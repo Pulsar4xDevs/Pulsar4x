@@ -3343,6 +3343,9 @@ namespace Pulsar4X.Engine.Api
                         else
                             design.PinSlot(pin.SlotId, pin.CentreX, pin.CentreY, pin.RotationDeg, pin.TiltDeg, pin.ZM);
                     }
+                    var abreast = save.LayoutPins.Where(p => p.SideBySide).Select(p => p.SlotId).ToHashSet(StringComparer.Ordinal);
+                    if (design.Layout != null)
+                        design.Layout = design.Layout with { Slots = design.Layout.Slots.Select(s => s with { SideBySide = abreast.Contains(s.SlotId) }).ToList() };
                     // Lays it out again round the pins, and the supports (and so the mass) follow the new layout.
                     design.Recalculate(factionInfo);
                 }

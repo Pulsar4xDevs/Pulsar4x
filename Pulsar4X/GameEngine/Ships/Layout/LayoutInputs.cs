@@ -142,10 +142,22 @@ public sealed record LayoutSlotInput
     /// </summary>
     public SpineMount Spine { get; init; }
     /// <summary>
-    /// The slot's row in the design's component list (designer overhaul phase 4, Q2): inside the armour the spine runs fore to
-    /// aft in this order wherever the rules allow (engines always at the stern). Equal (zero) when the list order is not known.
+    /// The slot's row in the design's component list (designer overhaul phase 4, Q2). Ship designer 1224: every part, inside or
+    /// outside the armour, stands by its centre along the ship no further aft than the parts of an earlier row and no further
+    /// fore than those of a later one (level is fine), wherever a spot allows. Equal (zero) on every slot when the list order is
+    /// not known: the style's own order is used then.
     /// </summary>
     public int ListOrder { get; init; }
+    /// <summary>
+    /// Ship designer 1224: this outer part is placed by the style's rules alone, without regard to <see cref="ListOrder"/> (where the
+    /// list's order leaves the guns no clear field of fire, <c>ShipDesignLayout.Solve</c>).
+    /// </summary>
+    public bool AnyOrder { get; init; }
+    /// <summary>
+    /// Ship designer 1224: the copies of this part inside the armour stand side by side, half of them each side of the centreline
+    /// (an odd one on it), instead of in decks on it (<see cref="SlotPlacement.SideBySide"/>).
+    /// </summary>
+    public bool SideBySide { get; init; }
 }
 
 /// <summary>The hull the layout is wrapped to.</summary>

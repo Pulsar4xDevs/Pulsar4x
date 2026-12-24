@@ -201,12 +201,12 @@ public class SolarRingTests
         design.SetSideMountSlots(Panels(design).Select(p => p.SlotId).ToList(), Data);
         var before = Panels(design);
         double x = before[0].RectM.Centre.X;
-        // As the designer drags and drops it, snapping.
-        ShipDesignLayout.MoveSlot(design, before[1].SlotId, ShipDesignLayout.MirrorTwinOf(design.Layout!, before[1].SlotId), x - 0.5, 0);
+        // As the designer drags and drops it, snapping; not far, as a warp ring stands just aft of the panels.
+        ShipDesignLayout.MoveSlot(design, before[1].SlotId, ShipDesignLayout.MirrorTwinOf(design.Layout!, before[1].SlotId), x - 0.2, 0);
         ShipDesignLayout.DropSlot(design, before[1].SlotId, Data, snap: true);
         design.RefreshLayout(Data);
         var moved = Panels(design);
-        Assert.That(moved.All(p => Math.Abs(p.RectM.Centre.X - (x - 0.5)) < 1e-6 && p.Pinned), Is.True, "the whole ring moved and is pinned");
+        Assert.That(moved.All(p => Math.Abs(p.RectM.Centre.X - (x - 0.2)) < 1e-6 && p.Pinned), Is.True, "the whole ring moved and is pinned");
         AssertRing(design, SpineMounts.RingAngles(3, side: true), side: true, "after a drag");
         // The side mount goes with the save: the slots the designer sends as side-mounted.
         var sideMounted = design.Layout!.Slots.Where(s => s.ComponentDesignId == Panel && !s.SpineMounted).Select(s => s.SlotId).ToList();

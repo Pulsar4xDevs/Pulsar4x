@@ -201,6 +201,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### 'fusion-fuel' has no physics profile
+
+2026-12-25, job ada-ship-designer-cones-1224. `ComponentShapeTests.EveryTemplateResourceHasAPhysicsProfile` fails: the mod data names the resource 'fusion-fuel', which has no PartMat.
+
 ### The drawn nose of a coasting ship is not the one a hit is worked out for
 
 2026-12-24, job ada-ship-visuals-attitude-1224. The map now holds a coasting ship's nose fixed in space (`MapHeading.CommandedOf`, `ShipAttitude`), but `ShipFacing.GetFacing` (damage) still takes prograde for a ship with no burn or warp, so the side that is hit can differ from the side drawn toward the shot. The drawn heading is the client's alone and is not saved. To make them agree the ship needs an attitude of its own in the engine.

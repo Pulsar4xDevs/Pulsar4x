@@ -968,8 +968,10 @@ public sealed record SaveNamingRuleCommand(int TargetEntityId, NamingRuleScope S
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
 /// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the
 /// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.
-/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.</summary>
-public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null);
+/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.
+/// <see cref="SideBySide"/>: a copy of an inside part arranged side by side with its other copies instead of in decks (ship designer 1224).</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null,
+    bool SideBySide = false);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 

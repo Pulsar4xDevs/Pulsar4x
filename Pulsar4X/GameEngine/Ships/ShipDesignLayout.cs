@@ -320,6 +320,10 @@ namespace Pulsar4X.Ships
             bool SideLikeItsDesign(LayoutSlotInput s)
                 => LayoutRules.CanMountOnSpine(s) && LayoutRules.SpineByDefault(s)
                    && previous?.Slots.FirstOrDefault(p => p.ComponentDesignId == s.ComponentDesignId) is { SpineMounted: false };
+            // Ship designer 1224: copies the player stood side by side stay so, and a copy new to the layout joins them.
+            bool Abreast(LayoutSlotInput s) => LayoutRules.ClassifyKind(s) == LayoutMountKind.Internal
+                && (previous?.Find(s.SlotId) ?? previous?.Slots.FirstOrDefault(p => p.ComponentDesignId == s.ComponentDesignId)) is { SideBySide: true };
+            slots = slots.Select(s => Abreast(s) ? s with { SideBySide = true } : s).ToList();
             var inputs = slots.Select(s => previous?.Find(s.SlotId) switch
             {
                 { Pinned: true } p => s with { Pinned = true, SideMount = !p.SpineMounted, Spine = SpineOf(s, p) },
@@ -330,32 +334,72 @@ namespace Pulsar4X.Ships
             }).ToList();
             var hull = HullFor(design, style);
             var layout = new AutoLayoutSolver().Solve(inputs, hull, style, previous);
+            // Ship designer 1224: a part new to the design goes where the list has it. When the parts inside the hull, held where they
+            // were as another was moved, leave it no room there, they are let go and laid out in the list's order round it.
+            bool Inside(string id) => inputs.Any(i => i.SlotId == id && LayoutRules.ClassifyKind(i) == LayoutMountKind.Internal);
+            if (previous != null && inputs.Any(i => i.Held)
+                && LayoutRules.OutOfListOrder(layout, inputs).Any(p => (previous.Find(p.Before) == null || previous.Find(p.After) == null) && Inside(p.Before) && Inside(p.After)))
+            {
+                inputs = inputs.Select(i => i.Held && LayoutRules.ClassifyKind(i) == LayoutMountKind.Internal ? i with { Held = false } : i).ToList();
+                layout = new AutoLayoutSolver().Solve(inputs, hull, style, previous);
+            }
             // Designer overhaul phase 3: an outer part the solver left with an error (a gun whose arc the rounded nose blocks, a
             // sensor on a face it may not use) is moved to the nearest spot where it has none; failing that, an outer part next to it
             // (the sensor in front of the gun) is moved instead. A part the player pinned or holds stays.
             var validator = new LayoutValidator();
             var tried = new HashSet<string>(StringComparer.Ordinal);
             bool Free(SlotPlacement? p) => p is { Pinned: false, Held: false };
+            ShipLayout Fixed(ShipLayout layout)
+            {
+                tried.Clear();
+                for (int round = 0; round < MaxAutoFixes; round++)
+                {
+                    var stuck = validator.Validate(layout, inputs, style).Errors
+                        .Select(e => layout.Find(e.SlotId))
+                        .FirstOrDefault(p => Free(p) && !tried.Contains(p!.SlotId));
+                    if (stuck == null)
+                        break;
+                    tried.Add(stuck.SlotId);
+                    if (MirrorTwinOf(layout, stuck.SlotId) is { } twin)
+                        tried.Add(twin);
+                    var found = ValidSpot(layout, stuck.SlotId, inputs, style, hull, inOrder: true) ?? ValidSpot(layout, stuck.SlotId, inputs, style, hull);
+                    var kinds = inputs.ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
+                    foreach (var near in layout.Slots
+                                 .Where(o => found == null && o.SlotId != stuck.SlotId && Free(o) && o.MountedOnSlotId == null
+                                             && kinds.TryGetValue(o.SlotId, out var k) && k != LayoutMountKind.Internal)
+                                 .OrderBy(o => o.RectM.DistanceTo(stuck.RectM))
+                                 .Take(MaxNeighbourFixes))
+                        found = ValidSpot(layout, near.SlotId, inputs, style, hull, evenWithoutError: true);
+                    if (found != null)
+                        layout = found;
+                }
+                return layout;
+            }
+            layout = Fixed(layout);
+            // Ship designer 1224: a clear field of fire comes before the list's order. Where errors are left (two rows of guns either side of
+            // one of turrets), the guns, sensors and panels are placed by the style's rules alone, if that leaves fewer.
+            int errors = validator.Validate(layout, inputs, style).Errors.Count;
+            if (errors > 0)
+            {
+                var free = Fixed(new AutoLayoutSolver().Solve(inputs.Select(i => Inside(i.SlotId) || LayoutRules.HasPlume(i) ? i : i with { AnyOrder = true }).ToList(), hull, style, previous));
+                if (validator.Validate(free, inputs, style).Errors.Count < errors)
+                    layout = free;
+            }
+            // Ship designer 1224: then an outer part still out of the list's order (a sensor listed behind the gun beside it) goes to the
+            // nearest spot in it where nothing is made worse; it stays where it is when there is none. Engines (a ring of them stands as
+            // one) and the parts on the spine are where the solver has them.
+            bool Movable(string id) => layout.Find(id) is { OnSpine: false } p && Free(p) && !Inside(id) && !LayoutRules.HasPlume(inputs.First(i => i.SlotId == id));
+            tried.Clear();
             for (int round = 0; round < MaxAutoFixes; round++)
             {
-                var stuck = validator.Validate(layout, inputs, style).Errors
-                    .Select(e => layout.Find(e.SlotId))
-                    .FirstOrDefault(p => Free(p) && !tried.Contains(p!.SlotId));
-                if (stuck == null)
+                var stray = LayoutRules.OutOfListOrder(layout, inputs).SelectMany(p => new[] { p.After, p.Before })
+                    .FirstOrDefault(id => Movable(id) && !tried.Contains(id));
+                if (stray == null)
                     break;
-                tried.Add(stuck.SlotId);
-                if (MirrorTwinOf(layout, stuck.SlotId) is { } twin)
+                tried.Add(stray);
+                if (MirrorTwinOf(layout, stray) is { } twin)
                     tried.Add(twin);
-                var found = ValidSpot(layout, stuck.SlotId, inputs, style, hull);
-                var kinds = inputs.ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
-                foreach (var near in layout.Slots
-                             .Where(o => found == null && o.SlotId != stuck.SlotId && Free(o) && o.MountedOnSlotId == null
-                                         && kinds.TryGetValue(o.SlotId, out var k) && k != LayoutMountKind.Internal)
-                             .OrderBy(o => o.RectM.DistanceTo(stuck.RectM))
-                             .Take(MaxNeighbourFixes))
-                    found = ValidSpot(layout, near.SlotId, inputs, style, hull, evenWithoutError: true);
-                if (found != null)
-                    layout = found;
+                layout = ValidSpot(layout, stray, inputs, style, hull, evenWithoutError: true, inOrder: true) ?? layout;
             }
             return layout;
         }
@@ -378,9 +422,12 @@ namespace Pulsar4X.Ships
         /// nose blocks moves back along the curve). Each sits on the armour the other parts give, turned out of the face it lands on; its
         /// arc is tried straight and then at free angles of up to 45° either way (Q5). A spot that passes these cheap checks is checked
         /// in full, with the armour wrapped round it again. No other part moves. The slot and its twin keep their pinned and held flags.
+        /// Ship designer 1224: with <paramref name="inOrder"/> only spots in the parts list's order will do
+        /// (<see cref="LayoutRules.OutOfListOrder"/>), and for a part out of it now a spot that leaves no more errors than there are.
+        /// An engine at the stern keeps to it, and one on a side to the sides, stood off the hull so its plume passes it.
         /// </summary>
         public static ShipLayout? ValidSpot(ShipLayout layout, string slotId, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style,
-            LayoutHullInput hull, bool evenWithoutError = false)
+            LayoutHullInput hull, bool evenWithoutError = false, bool inOrder = false)
         {
             var slot = layout.Find(slotId);
             var input = inputs.FirstOrDefault(i => i.SlotId == slotId);
@@ -392,11 +439,25 @@ namespace Pulsar4X.Ships
             string? twinId = MirrorTwinOf(layout, slotId);
             var twin = twinId != null ? layout.Find(twinId) : null;
             bool Mine(LayoutIssue e) => e.SlotId == slotId || (twinId != null && e.SlotId == twinId);
-            if (now.Count == 0 || (!evenWithoutError && !now.Any(Mine)))
+            // How far along the ship the list lets it (and its twin) stand.
+            double least = double.NegativeInfinity, most = double.PositiveInfinity;
+            if (inOrder)
+                foreach (var other in inputs.Where(i => i.ListOrder != input.ListOrder))
+                {
+                    if (layout.Find(other.SlotId) is not { } o)
+                        continue;
+                    if (other.ListOrder < input.ListOrder)
+                        most = Math.Min(most, o.RectM.Centre.X);
+                    else
+                        least = Math.Max(least, o.RectM.Centre.X);
+                }
+            bool stray = slot.RectM.Centre.X < least - MirrorToleranceM || slot.RectM.Centre.X > most + MirrorToleranceM;
+            if (least > most + MirrorToleranceM || !stray && (now.Count == 0 || (!evenWithoutError && !now.Any(Mine))))
                 return null;
 
-            var natural = LayoutRules.NaturalFace(input);
             var allowed = LayoutRules.AllowedFaces(input, style);
+            if (LayoutRules.HasPlume(input))
+                allowed &= LayoutRules.FaceOf(slot.RectM, layout.ArmorOutlineM) is LayoutFace.Port or LayoutFace.Starboard ? LayoutFace.Both : ~LayoutFace.Both;
             var box = layout.ArmorOutlineM.Bounds;
             var at = slot.RectM.Centre;
             // Where to start: where it is, and the nearest point of each face it may go on (a twin keeps to its own side).
@@ -405,18 +466,20 @@ namespace Pulsar4X.Ships
                 starts.Add(new Vec2(box.MaxX, twin == null ? 0 : at.Y));
             if ((allowed & LayoutFace.Aft) != 0)
                 starts.Add(new Vec2(box.MinX, twin == null ? 0 : at.Y));
+            double level = Math.Max(least, Math.Min(most, at.X)); // where it is, or the nearest the list lets it stand
             if ((allowed & LayoutFace.Port) != 0 && (twin == null || at.Y >= 0))
-                starts.Add(new Vec2(at.X, box.MaxY));
+                starts.Add(new Vec2(level, box.MaxY));
             if ((allowed & LayoutFace.Starboard) != 0 && (twin == null || at.Y <= 0))
-                starts.Add(new Vec2(at.X, box.MinY));
+                starts.Add(new Vec2(level, box.MinY));
             double[] steps = { 0, -0.5, 0.5, -1, 1, -1.5, 1.5, -2, 2, -3, 3, -4, 4, -6, 6, -8, 8 };
             var spots = starts
                 .SelectMany(start => steps.SelectMany(dx => steps.Select(dy => (Centre: new Vec2(start.X + dx, start.Y + dy),
                     // A face it may go on counts as near (a quarter of the way there); aft before fore at one distance.
                     Cost: (start - at).Length / 4 + Math.Abs(dx) + Math.Abs(dy) + (dx > 0 ? 0.01 : 0)))))
+                .Where(t => t.Centre.X >= least - LayoutSettings.Default.DistanceToleranceM && t.Centre.X <= most + LayoutSettings.Default.DistanceToleranceM)
                 .OrderBy(t => t.Cost)
                 .Take(MaxSpotTries);
-            double[] tilts = { 0, 15, -15, 30, -30, 45, -45 };
+            double[] tilts = LayoutRules.HasPlume(input) ? new double[] { 0 } : new double[] { 0, 15, -15, 30, -30, 45, -45 };
 
             // The armour the other parts give (as the snap uses): each try sits on it, and is checked against it cheaply first.
             var settings = style.ApplyTo(LayoutSettings.Default);
@@ -425,11 +488,7 @@ namespace Pulsar4X.Ships
             var kinds = inputs.GroupBy(i => i.SlotId).ToDictionary(g => g.Key, g => LayoutRules.ClassifyKind(g.First()), StringComparer.Ordinal);
             // A spine panel stands above or below the hull, out of the way of the plan's outer parts.
             var others = layout.Slots.Where(o => o.SlotId != slotId && o.SlotId != twinId && o.MountedOnSlotId != slotId && !o.OnSpine).ToList();
-            var parts = others.Select(o =>
-            {
-                var k = kinds.TryGetValue(o.SlotId, out var found) ? found : LayoutMountKind.External;
-                return new HullPart(o.RectM, k, k == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
-            }).ToList();
+            var parts = HullContour.PartsOf(layout with { Slots = others }, inputs);
             var armour = HullContour.Outline(parts, style.ArmorClearanceM, hull.ArmorThicknessM, settings.StraddleInsideFraction, 0, layout.Ends);
             // Other parts' arcs, which the spot must stay out of.
             var otherArcs = others
@@ -451,13 +510,14 @@ namespace Pulsar4X.Ships
                 var face = LayoutRules.OutwardFace(slot.RectM with { Centre = centre }, armour);
                 if ((allowed & face) == 0)
                     continue;
-                int rotation = LayoutRules.RotationFor(natural, face);
+                int rotation = LayoutRules.RotationOn(input, face);
                 bool turned = (slot.RotationDeg / 90) % 2 != (rotation / 90) % 2;
                 var rect = new RectM(centre.X, centre.Y, turned ? slot.RectM.Width : slot.RectM.Length, turned ? slot.RectM.Length : slot.RectM.Width);
-                if (LayoutSnap.ArmourInset(rect, face, armour, inside) is not { } inset)
+                if (LayoutSnap.ArmourInset(rect, face, armour, LayoutRules.HullKind(input, face) == LayoutMountKind.External ? 0 : inside) is not { } inset)
                     continue;
                 var outward = LayoutRules.Direction(face);
                 rect = rect with { Centre = rect.Centre - outward * inset };
+                rect = rect with { Centre = rect.Centre + outward * LayoutRules.PlumeStandoffM(input, rect, face, armour, settings) };
                 // On the armour it must still face that way (a spot can land on a step it does not face).
                 if (LayoutRules.OutwardFace(rect, armour) != face)
                     continue;
@@ -498,10 +558,10 @@ namespace Pulsar4X.Ships
 
                 var candidate = WithPinned(layout, slotId, rect.Centre.X, rect.Centre.Y, rotation, tilt.Value)!;
                 if (twin != null)
-                    candidate = WithPinned(candidate, twin.SlotId, rect.Centre.X, -rect.Centre.Y, LayoutRules.RotationFor(natural, LayoutRules.MirrorFace(face)), -tilt.Value)!;
+                    candidate = WithPinned(candidate, twin.SlotId, rect.Centre.X, -rect.Centre.Y, LayoutRules.RotationOn(input, LayoutRules.MirrorFace(face)), -tilt.Value)!;
                 candidate = Recontour(candidate, inputs, style, hull);
                 var errors = validator.Validate(candidate, inputs, style).Errors;
-                if (!errors.Any(Mine) && errors.Count < now.Count)
+                if (stray ? errors.Count <= now.Count : !errors.Any(Mine) && errors.Count < now.Count)
                 {
                     return candidate with
                     {
@@ -621,16 +681,7 @@ namespace Pulsar4X.Ships
         public static ShipLayout Recontour(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style, LayoutHullInput hull)
         {
             var settings = style.ApplyTo(LayoutSettings.Default);
-            var kinds = new Dictionary<string, LayoutMountKind>(StringComparer.Ordinal);
-            foreach (var input in inputs)
-                kinds.TryAdd(input.SlotId, LayoutRules.ClassifyKind(input));
-            // A spine panel stands above or below the hull and is left out of the armour.
-            var parts = layout.Slots.Where(s => !s.OnSpine).Select(s =>
-            {
-                // A slot the design no longer has is left out of the armour.
-                var kind = kinds.TryGetValue(s.SlotId, out var k) ? k : LayoutMountKind.External;
-                return new HullPart(s.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None, s.Pinned);
-            }).ToList();
+            var parts = HullContour.PartsOf(layout, inputs);
             // Armour-standoff-1219: the armour stands the bulkhead gap and the armour standoff off the parts.
             double gap = style.ArmorClearanceM;
             // The ends the layout was made with, which may be simpler than the style's (see AutoLayoutSolver).
@@ -957,10 +1008,17 @@ namespace Pulsar4X.Ships
                 if (edge > 0)
                 {
                     var style = StyleFor(design);
-                    var kind = SlotInputs(design, data).FirstOrDefault(i => i.SlotId == slotId) is { } input ? LayoutRules.ClassifyKind(input) : LayoutMountKind.Internal;
+                    var input = SlotInputs(design, data).FirstOrDefault(i => i.SlotId == slotId);
+                    var kind = input != null ? LayoutRules.ClassifyKind(input) : LayoutMountKind.Internal;
                     stops.Add(kind == LayoutMountKind.Internal
                         ? edge - HullFor(design, style).ArmorThicknessM - style.ArmorClearanceM - half
                         : edge);
+                    // Ship designer 1224: an engine beside the hull, as near as its plume passes clear.
+                    if (input != null && LayoutRules.HasPlume(input))
+                    {
+                        var beside = slot.RectM with { Centre = new Vec2(slot.RectM.Centre.X, side * (edge + half)) };
+                        stops.Add(edge + half + LayoutRules.PlumeStandoffM(input, beside, side > 0 ? LayoutFace.Port : LayoutFace.Starboard, outline, style.ApplyTo(LayoutSettings.Default)));
+                    }
                 }
             }
             return Distinct(stops.Where(y => y >= 0));
@@ -1136,10 +1194,85 @@ namespace Pulsar4X.Ships
         }
 
         /// <summary>
+        /// Ship designer 1224: how the copies of a part inside the hull at slot <paramref name="slotId"/>'s station stand (<see cref="StackOf"/>):
+        /// true side by side (port and starboard of the centreline), false in decks on it. Null when there is nothing to choose: a
+        /// part outside the hull or through its armour, one alone there, or one laid across the ship.
+        /// </summary>
+        public static bool? IsSideBySide(ShipDesign design, string slotId, ModDataStore? data)
+        {
+            var layout = design.Layout;
+            var input = SlotInputs(design, data).FirstOrDefault(i => i.SlotId == slotId);
+            if (layout?.Find(slotId) == null || input == null || input.SpansBeam || LayoutRules.ClassifyKind(input) != LayoutMountKind.Internal)
+                return null;
+            var group = StackOf(layout, slotId).Select(id => layout.Find(id)!).ToList();
+            return group.Count < 2 ? null : group.Any(s => Math.Abs(s.RectM.Centre.Y) > MirrorToleranceM);
+        }
+
+        /// <summary>
+        /// Ship designer 1224: the designer's Arrangement switch. The copies of a part inside the hull at slot <paramref name="slotId"/>'s
+        /// station stand side by side: half of them each side of the centreline, in decks alike, an odd one left on it, close in or
+        /// just clear of a part they share the station with (a long gun they flank). Or they stand in decks on the centreline again.
+        /// They stay at their station, are pinned there, and keep the arrangement when the design is laid out again
+        /// (<see cref="SlotPlacement.SideBySide"/>); the rest settle round them (<see cref="Settle"/>). False, and why in
+        /// <paramref name="message"/>, when there is nothing to arrange (<see cref="IsSideBySide"/>), they stand so already, or the
+        /// hull's fixed diameter is too low for them in decks.
+        /// </summary>
+        public static bool SetSideBySide(ShipDesign design, string slotId, bool sideBySide, ModDataStore? data, out string message)
+        {
+            message = "";
+            if (IsSideBySide(design, slotId, data) is not { } now || now == sideBySide)
+            {
+                message = "Nothing to arrange: only copies of a part inside the hull, at one spot along the ship, stand in decks or side by side.";
+                return false;
+            }
+            var before = design.Layout!;
+            var group = StackOf(before, slotId).Select(id => before.Find(id)!).OrderBy(s => s.SlotId, StringComparer.Ordinal).ToList();
+            double x = before.Find(slotId)!.RectM.Centre.X, width = group[0].RectM.Width, height = group[0].HeightM;
+            var style = StyleFor(design);
+            var hull = HullFor(design, style);
+            double gap = Math.Max(0, style.ApplyTo(LayoutSettings.Default).InternalSpacingM);
+            double Tall(int decks) => decks * height + (decks - 1) * gap;
+            int middle = sideBySide ? group.Count % 2 : group.Count, each = (group.Count - middle) / 2;
+            double room = hull.DiameterM - 2 * (hull.ArmorThicknessM + style.ArmorClearanceM);
+            if (hull.FixedDiameter && Tall(Math.Max(middle, each)) > room + SnapStepToleranceM && !sideBySide)
+            {
+                message = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "Too tall in decks: {0:0.##} m, and the hull's fixed diameter leaves {1:0.##} m.", Tall(middle), room);
+                return false;
+            }
+            // Clear of the parts they stand beside, which stay where they are: those on the centreline at their station and height.
+            double off = middle > 0 ? width + gap : (width + gap) / 2;
+            if (sideBySide && middle == 0)
+                foreach (var o in before.Slots.Where(o => !group.Contains(o) && !o.OnSpine && o.MountedOnSlotId == null
+                                                          && Math.Min(o.RectM.MaxX, group[0].RectM.MaxX) - Math.Max(o.RectM.MinX, group[0].RectM.MinX) > SnapStepToleranceM
+                                                          && o.RectM.MinY < 0 && o.RectM.MaxY > 0))
+                    off = Math.Max(off, Math.Max(-o.RectM.MinY, o.RectM.MaxY) + gap + width / 2);
+            void Stand(IEnumerable<SlotPlacement> decks, int count, double y)
+            {
+                double z = -Tall(count) / 2 + height / 2;
+                foreach (var part in decks)
+                {
+                    design.PinSlot(part.SlotId, x, y, part.RotationDeg, part.TiltDeg, z);
+                    z += height + gap;
+                }
+            }
+            Stand(group.Take(middle), middle, 0);
+            Stand(group.Skip(middle).Take(each), each, off);
+            Stand(group.Skip(middle + each), each, -off);
+            var ids = group.Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal);
+            design.Layout = design.Layout! with { Slots = design.Layout.Slots.Select(s => ids.Contains(s.SlotId) ? s with { SideBySide = sideBySide } : s).ToList() };
+            Settle(design, before, ids, data);
+            message = sideBySide ? "Side by side: port and starboard of the centreline." : "In decks on the centreline.";
+            return true;
+        }
+
+        /// <summary>
         /// The designer's In/Out snap buttons: slot <paramref name="slotId"/> jumps to the next of its <see cref="AcrossStops"/> out
         /// from the centreline (or in), on the side it is on (port when on the centreline), is pinned there, and the rest are laid
-        /// out again; its mirror twin takes the mirror spot unless <paramref name="mirror"/> is false. False when there is no further
-        /// stop that way.
+        /// out again; its mirror twin takes the mirror spot unless <paramref name="mirror"/> is false. Ship designer 1224: Out on copies
+        /// standing in decks on the centreline splits them into a pair each side of it, and In on such a pair as close in as it goes
+        /// stands them in decks again (<see cref="SetSideBySide"/>); without <paramref name="mirror"/> the decks move as one. False
+        /// when there is no further stop that way.
         /// </summary>
         public static bool SnapAcross(ShipDesign design, string slotId, bool outward, ModDataStore? data, bool mirror = true)
             => SnapAcross(design, slotId, outward, data, mirror, out _);
@@ -1161,14 +1294,22 @@ namespace Pulsar4X.Ships
                 message = "A ring of panels stands on the hull's skin: In and Out do not move it. Fore and Aft slide it along the hull.";
                 return false;
             }
+            var abreast = mirror ? IsSideBySide(design, slotId, data) : null;
+            if (outward && abreast == false)
+                return SetSideBySide(design, slotId, true, data, out message);
             double y = Math.Abs(slot.RectM.Centre.Y);
             double side = slot.RectM.Centre.Y < -MirrorToleranceM ? -1 : 1;
             string? twin = mirror ? MirrorTwinOf(layout!, slotId) : null;
             // A pair cannot meet closer than half a width off the centreline (MoveSlot), so those stops are skipped.
             double least = twin != null ? slot.RectM.Width / 2 - SnapStepToleranceM : 0;
+            // Copies either side of one left on the centreline come no closer than beside it.
+            if (abreast == true && twin != null && StackOf(layout!, slotId).Any(id => Math.Abs(layout!.Find(id)!.RectM.Centre.Y) <= MirrorToleranceM))
+                least = slot.RectM.Width - SnapStepToleranceM;
             var stops = AcrossStops(design, layout!, slotId, data).Where(s => s >= least).ToList();
             double? next = outward ? stops.Where(s => s > y + SnapStepToleranceM).Cast<double?>().FirstOrDefault()
                 : stops.Where(s => s < y - SnapStepToleranceM).Cast<double?>().LastOrDefault();
+            if (next == null && !outward && abreast == true && twin != null)
+                return SetSideBySide(design, slotId, false, data, out message);
             if (next == null)
             {
                 message = outward ? "Already at the outermost spot: nothing further out to snap to."
@@ -1320,15 +1461,14 @@ namespace Pulsar4X.Ships
                 // takes the mirrored turn. (Not a panel of a ring at an angle, job mount-roll-thirds-1220: its angle points it.)
                 if (exposed && slot.RadialDeg == null)
                 {
-                    var natural = LayoutRules.NaturalFace(input!);
                     var face = LayoutRules.OutwardFace(slot.RectM, design.Layout.ArmorOutlineM);
-                    int rotation = LayoutRules.RotationFor(natural, face);
+                    int rotation = LayoutRules.RotationOn(input!, face);
                     if (rotation != slot.RotationDeg)
                     {
                         design.PinSlot(slotId, slot.RectM.Centre.X, slot.RectM.Centre.Y, rotation);
                         var twin = twinId != null ? design.Layout.Find(twinId) : null;
                         if (twin != null)
-                            design.PinSlot(twin.SlotId, twin.RectM.Centre.X, twin.RectM.Centre.Y, LayoutRules.RotationFor(natural, LayoutRules.MirrorFace(face)));
+                            design.PinSlot(twin.SlotId, twin.RectM.Centre.X, twin.RectM.Centre.Y, LayoutRules.RotationOn(input!, LayoutRules.MirrorFace(face)));
                         Settle(design, before!, new[] { slotId }, data);
                         slot = design.Layout.Find(slotId)!;
                     }
@@ -1342,59 +1482,125 @@ namespace Pulsar4X.Ships
             return true;
         }
 
-        /// <summary>How far (metres, centre to centre) a moved part must pass a neighbour along the ship before its row moves past
-        /// that neighbour's in the list (<see cref="ReorderRowByPlan"/>), so a part dropped level with another does not flip the order.</summary>
-        public const double ReorderMarginM = 0.1;
+        /// <summary>Two rows whose parts' centres along the ship are closer than this (metres) are level: the list keeps the order it has
+        /// (<see cref="ReorderRowByPlan"/>), so a part dropped level with another does not flip it.</summary>
+        public const double ReorderMarginM = 1e-3;
 
         /// <summary>
-        /// Designer overhaul phase 4 (plan to list, Q2): after slot <paramref name="slotId"/>, a part inside the armour, was moved along
-        /// the ship, its row moves in the design's component list so the rows inside the armour run fore to aft as on the plan: it goes
-        /// just before the first other such row (in list order) whose parts sit aft of it, by their centres, or after the last of them.
-        /// Engines (always aft) and outer parts keep their rows. Nothing moves on the plan: slot ids do not depend on the order of
-        /// other designs' rows. False when the row stayed where it was.
+        /// Designer overhaul phase 4 (plan to list, Q2): after slot <paramref name="slotId"/> was moved along the ship, its row moves in
+        /// the design's component list to where it stands on the plan, by the centres of the rows' parts: the place that leaves the
+        /// fewest other rows on the wrong side of it, the nearest one when several do as well. Ship designer 1224: every part counts,
+        /// inside or outside the armour, engines too. Nothing moves on the plan: slot ids do not depend on the order of other
+        /// designs' rows, and it never passes another row of its own design. False when the row stayed where it was.
         /// </summary>
         public static bool ReorderRowByPlan(ShipDesign design, string? slotId, ModDataStore? data)
         {
             var layout = design.Layout;
-            if (layout == null || slotId == null)
-                return false;
             var rows = design.Components;
-            var kinds = SlotInputs(design, data).ToDictionary(i => i.SlotId, i => LayoutRules.ClassifyKind(i), StringComparer.Ordinal);
-            // Each row's slots on the plan, and whether it lies inside the armour (and is not an engine).
-            var station = new double?[rows.Count];
-            int moved = -1;
-            for (int row = 0; row < rows.Count; row++)
-            {
-                var ids = Enumerable.Range(0, rows[row].count).Select(n => ShipFactory.SlotIdFor(rows, row, n)).ToList();
-                if (ids.Contains(slotId))
-                    moved = row;
-                var placed = ids.Select(layout.Find).OfType<SlotPlacement>().ToList();
-                bool inside = placed.Count > 0 && CategoryOf(rows[row].design) != CoreCategory.Engines
-                              && ids.All(id => kinds.TryGetValue(id, out var k) && k == LayoutMountKind.Internal);
-                if (inside)
-                    station[row] = placed.Average(p => p.RectM.Centre.X);
-            }
-            if (moved < 0 || station[moved] == null)
+            int moved = slotId == null || layout == null ? -1
+                : Enumerable.Range(0, rows.Count).Cast<int?>().FirstOrDefault(row => RowSlots(rows, row!.Value).Contains(slotId)) ?? -1;
+            if (moved < 0)
                 return false;
-            double at = station[moved]!.Value;
-            int target = -1;
-            for (int row = 0; row < rows.Count && target < 0; row++)
-            {
-                if (row != moved && station[row] is { } other && other < at - ReorderMarginM)
-                    target = row;
-            }
-            if (target < 0)
-                target = Enumerable.Range(0, rows.Count).LastOrDefault(row => row != moved && station[row] != null, -1) + 1;
-            if (target <= 0 && station.Count(x => x != null) < 2)
-                return false;
-            // Already in place: the rows before it are all fore of it (or level), and the next inside row is aft.
-            int insertAt = target > moved ? target - 1 : target;
-            if (insertAt == moved)
+            int to = RowPlace(rows, moved, RowStations(rows, layout!));
+            if (to == moved)
                 return false;
             var item = rows[moved];
             rows.RemoveAt(moved);
-            rows.Insert(insertAt, item);
+            rows.Insert(to, item);
             return true;
+        }
+
+        static IEnumerable<string> RowSlots(List<(ComponentDesign design, int count)> rows, int row)
+            => Enumerable.Range(0, rows[row].count).Select(n => ShipFactory.SlotIdFor(rows, row, n));
+
+        /// <summary>Each row's place along the ship: the mean of its parts' centres in <paramref name="layout"/>; null when it has none there.</summary>
+        static double?[] RowStations(List<(ComponentDesign design, int count)> rows, ShipLayout layout)
+            => Enumerable.Range(0, rows.Count).Select(row => RowSlots(rows, row).Select(layout.Find).OfType<SlotPlacement>()
+                .Select(p => (double?)p.RectM.Centre.X).Average()).ToArray();
+
+        /// <summary>
+        /// Where row <paramref name="moved"/> belongs among the others by <paramref name="station"/>, as its index once it has left its old
+        /// place: the fewest rows out of order with it, then the nearest to where it is. It does not pass a row of its own design.
+        /// </summary>
+        static int RowPlace(List<(ComponentDesign design, int count)> rows, int moved, double?[] station)
+        {
+            if (station[moved] is not { } at)
+                return moved;
+            var others = Enumerable.Range(0, rows.Count).Where(row => row != moved).ToList();
+            bool Own(int row) => rows[row].design.UniqueID == rows[moved].design.UniqueID;
+            int first = others.FindLastIndex(row => row < moved && Own(row)) + 1;
+            int last = others.FindIndex(row => row > moved && Own(row));
+            if (last < 0)
+                last = others.Count;
+            int Wrong(int place) => others.Where((row, i) => i < place ? station[row] < at - ReorderMarginM : station[row] > at + ReorderMarginM).Count();
+            return Enumerable.Range(first, last - first + 1).OrderBy(Wrong).ThenBy(place => Math.Abs(place - moved)).First();
+        }
+
+        /// <summary>
+        /// Ship designer 1224: where each row's parts stand when the design's style alone orders them (<see cref="ResolvedLayoutStyle.CoreOrderForeToAft"/>:
+        /// by default the fuel aft, the engines at the stern), whatever the list's order, pins and mounts.
+        /// </summary>
+        static double?[] StyleStations(ShipDesign design, ModDataStore? data)
+        {
+            var style = StyleFor(design);
+            var inputs = SlotInputs(design, data).Select(i => i with { ListOrder = 0 }).ToList();
+            return RowStations(design.Components, new AutoLayoutSolver().Solve(inputs, HullFor(design, style), style));
+        }
+
+        /// <summary>
+        /// Ship designer 1224: puts the rows of the design's component list in its style's order, fore to aft (<see cref="StyleStations"/>);
+        /// rows the style leaves level keep the order they have. The style only suggests: this is done when a stock design is made
+        /// and when the player picks a style, and the list's order is followed from then on. Nothing moves on the plan until the
+        /// next layout. False when the rows were in that order already.
+        /// </summary>
+        public static bool OrderRowsByStyle(ShipDesign design, ModDataStore? data)
+            => design.Components.Count > 1 && OrderRows(design, StyleStations(design, data));
+
+        /// <summary>
+        /// Ship designer 1224: holds every part of a saved design where it is (<see cref="SlotPlacement.Held"/>) when its plan is out of the
+        /// list's order (one saved before the outer parts and engines followed the list, or whose list asks for what cannot be), so
+        /// opening it does not lay it out afresh; reordering the list, or Auto-Layout, then does. True when it held them.
+        /// </summary>
+        public static bool HoldSavedPlan(ShipDesign design, ModDataStore? data)
+        {
+            if (design.Layout == null || !LayoutRules.OutOfListOrder(design.Layout, SlotInputs(design, data)).Any())
+                return false;
+            design.Layout = design.Layout with { Slots = design.Layout.Slots.Select(s => s.Pinned ? s : s with { Held = true }).ToList() };
+            return true;
+        }
+
+        static bool OrderRows(ShipDesign design, double?[] station)
+        {
+            var rows = design.Components;
+            var order = Enumerable.Range(0, rows.Count).OrderByDescending(row => Math.Round(station[row] ?? double.NegativeInfinity, 3)).ToList();
+            // Rows of one design keep their order among themselves: their slot ids follow it.
+            foreach (var own in order.GroupBy(row => rows[row].design.UniqueID).Where(g => g.Count() > 1).ToList())
+            {
+                var places = own.Select(row => order.IndexOf(row)).ToList();
+                foreach (var (place, row) in places.Zip(own.OrderBy(row => row).ToList()))
+                    order[place] = row;
+            }
+            if (order.SequenceEqual(Enumerable.Range(0, rows.Count)))
+                return false;
+            var sorted = order.Select(row => rows[row]).ToList();
+            rows.Clear();
+            rows.AddRange(sorted);
+            return true;
+        }
+
+        /// <summary>
+        /// Ship designer 1224: adds a row of <paramref name="count"/> of <paramref name="component"/> to the design's component list where its
+        /// style would have it (a fuel tank toward the stern, a thruster last), among the rows as the player has ordered them. The
+        /// player may move it anywhere after. Returns its index.
+        /// </summary>
+        public static int AddRowByStyle(ShipDesign design, ComponentDesign component, int count, ModDataStore? data)
+        {
+            var rows = design.Components;
+            rows.Add((component, count));
+            int to = RowPlace(rows, rows.Count - 1, StyleStations(design, data));
+            rows.RemoveAt(rows.Count - 1);
+            rows.Insert(to, (component, count));
+            return to;
         }
 
         /// <summary>

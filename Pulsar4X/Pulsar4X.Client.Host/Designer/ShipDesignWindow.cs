@@ -275,6 +275,7 @@ namespace Pulsar4X.Client
             SelectedComponents = _workingDesign.Components;
             // ADA-340: a design saved with a row of 0 shows without it (slot ids do not change: a row of 0 has no slots).
             ShipDesignUi.RemoveEmptyRows(SelectedComponents);
+            ShipDesignLayout.HoldSavedPlan(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB));
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
             // The plan is a hull's: a station opens in 3D.
@@ -752,8 +753,8 @@ namespace Pulsar4X.Client
                     // The working layout is refreshed every recalculation, so its pins name the saved component rows.
                     // Held slots (left where they were while others moved) go too, so the saved layout is the one on screen.
                     var pins = (_workingDesign?.Layout?.Slots ?? Array.Empty<Pulsar4X.Ships.Layout.SlotPlacement>())
-                        .Where(s => s.Pinned || s.Held)
-                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, s.Held, s.ZM))
+                        .Where(s => s.Pinned || s.Held || s.SideBySide)
+                        .Select(s => new ShipLayoutPin(s.SlotId, s.RectM.Centre.X, s.RectM.Centre.Y, s.RotationDeg, s.TiltDeg, !s.Pinned, s.ZM, s.SideBySide))
                         .ToList();
                     // Job solar-mounts-layout-1219: the solar panels mounted on the sides (always sent: empty puts every panel on the spine).
                     var solarDesigns = (_workingDesign?.Components ?? new List<(ComponentDesign design, int count)>())
@@ -1366,7 +1367,11 @@ namespace Pulsar4X.Client
                     ImGui.SameLine();
                     if(ImGui.SmallButton("+ Add###add-component-" + i))
                     {
-                        ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
+                        // Ship designer 1224: the layout style suggests its place in the list; the player may move it anywhere after.
+                        if (_workingDesign != null && ReferenceEquals(_workingDesign.Components, SelectedComponents))
+                            ShipDesignLayout.AddRowByStyle(_workingDesign, AvailableShipComponents[i], 1, ShipDesignLayout.DataFor(_factionInfoDB));
+                        else
+                            ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
                         MarkEdited();
                     }
                     DesignerUiHooks.Item("add:" + design.Name);
@@ -1812,9 +1817,19 @@ namespace Pulsar4X.Client
                 _workingDesign.Armor = (_armor, _armorThickness);
                 // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
                 // its order (the parts held by earlier moves are let go). Ship designer 1222b: list order alone owns the spine, so the
-                // parts inside the hull and the engines are let go too; pins outside the hull stay.
+                // parts inside the hull and the engines are let go too; pins outside the hull stay where the new order lets them.
                 if (_listReordered)
-                    _workingDesign.RelayoutInListOrder(ShipDesignLayout.DataFor(_factionInfoDB));
+                {
+                    var data = ShipDesignLayout.DataFor(_factionInfoDB);
+                    _workingDesign.RelayoutInListOrder(data);
+                    // Ship designer 1224: say so when a part cannot stand where the list has it (a sensor off the nose, three engines ahead of the hull's parts).
+                    var (before, after) = Pulsar4X.Ships.Layout.LayoutRules.OutOfListOrder(_workingDesign.Layout!, ShipDesignLayout.SlotInputs(_workingDesign, data)).FirstOrDefault();
+                    if (before != null)
+                    {
+                        var names = ShipDesignLayout.SlotNames(_workingDesign);
+                        _layoutEditor.SetStatus($"{names[before]} is listed ahead of {names[after]} but cannot stand there: it stays aft of it.", true);
+                    }
+                }
                 else
                     _workingDesign.RefreshLayout(ShipDesignLayout.DataFor(_factionInfoDB));
                 _listReordered = false;

@@ -83,7 +83,8 @@ public class Designer3DTests
         var design = Copy("Tanker");
         var layout = design.Layout!;
         var part = layout.Slots.Where(s => s.Side == SlotSide.Inside).OrderBy(s => s.RectM.Centre.X).First();
-        var neighbour = layout.Slots.Where(s => s.SlotId != part.SlotId && s.Side == SlotSide.Inside).OrderBy(s => s.RectM.Centre.X).First();
+        var stack = ShipDesignLayout.StackOf(layout, part.SlotId);
+        var neighbour = layout.Slots.Where(s => !stack.Contains(s.SlotId) && s.Side == SlotSide.Inside).OrderBy(s => s.RectM.Centre.X).First();
         var stops = ShipDesignLayout.AlongStops(design, layout, part.SlotId);
         double half = part.RectM.Length / 2;
         double gap = ShipDesignLayout.StyleFor(design).BulkheadGapM;
@@ -189,12 +190,12 @@ public class Designer3DTests
     }
 
     /// <summary>
-    /// Item 6, job component-shapes: the copies of one row (the Gunship's three crew-quarters-1, its four 500 warp drives) stack in
+    /// Item 6, job component-shapes: the copies of one row (the Gunship's three crew-quarters-1, its four 330 warp drives) stack in
     /// decks: copies at one spot in the plan stand one above another (distinct ZM, their own heights apart), each at its own size,
     /// holding its own volume, and in 3D its solids sit at its deck's height, no part of it outside the hull's diameter.
     /// </summary>
     [TestCase("default-design-crew-quarters-1", 3)]
-    [TestCase("default-design-alcubierre-500", 4)]
+    [TestCase("default-design-alcubierre-330", 4)]
     public void StackedCopies_StandInDecks_EachAtItsOwnSize(string designId, int count)
     {
         var design = Stock("Sanctum Adroit Gunship");
@@ -412,7 +413,7 @@ public class Designer3DTests
     /// </summary>
     [TestCase("default-design-passive-sensor-s50")]
     [TestCase("default-design-battery-2t")]
-    [TestCase("default-design-reactor-4t")]
+    [TestCase("default-design-reactor-6t")]
     [TestCase("default-design-rs-25")]
     [TestCase("default-design-crew-quarters-1")]
     public void APartWithRoom_IsNoFullHeightColumn(string designId)

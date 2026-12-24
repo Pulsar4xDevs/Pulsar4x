@@ -67,6 +67,26 @@ public static class HullContour
     public const double MinKeelHalfWidthM = 1e-3;
 
     /// <summary>
+    /// The slots of <paramref name="layout"/> as the contour sees them: a straddler crosses the armour on the face of the layout's
+    /// outline it is nearest (an engine on a side stands outside it, <see cref="LayoutRules.HullKind"/>); a spine panel, above or
+    /// below the hull, is left out, and a slot with no input counts as outside the armour.
+    /// </summary>
+    public static List<HullPart> PartsOf(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs)
+    {
+        var byId = new Dictionary<string, LayoutSlotInput>(StringComparer.Ordinal);
+        foreach (var input in inputs)
+            byId.TryAdd(input.SlotId, input);
+        return layout.Slots.Where(s => !s.OnSpine).Select(s =>
+        {
+            if (!byId.TryGetValue(s.SlotId, out var input))
+                return new HullPart(s.RectM, LayoutMountKind.External, LayoutFace.None, s.Pinned);
+            bool straddles = LayoutRules.ClassifyKind(input) == LayoutMountKind.Straddle;
+            var face = straddles ? LayoutRules.FaceOf(s.RectM, layout.ArmorOutlineM) : LayoutFace.None;
+            return new HullPart(s.RectM, straddles ? LayoutRules.HullKind(input, face) : LayoutRules.ClassifyKind(input), face, s.Pinned);
+        }).ToList();
+    }
+
+    /// <summary>
     /// The armour outline round <paramref name="parts"/> (the outer face of the armour), or the spaced-armour skin when
     /// <paramref name="extraM"/> is the spaced-armour gap. Surface and external parts are left out, except that a pinned one on the centreline in front of a capped end (a sensor on the nose) stops the cap at its inner face.
     /// </summary>
