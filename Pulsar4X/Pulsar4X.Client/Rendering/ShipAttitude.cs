@@ -3,10 +3,11 @@ using System;
 namespace Pulsar4X.Client.Rendering
 {
     /// <summary>
-    /// A ship's drawn nose heading on the map, turned toward the heading it should have (MapHeading: the burn, else the velocity)
+    /// A ship's drawn nose heading on the map, turned toward the heading it is commanded to (MapHeading.CommandedOf: the burn or the warp)
     /// the short way round, like a ship on its reaction wheels and RCS: it speeds up at <see cref="MaxAccelRadS2"/> to at most
     /// <see cref="MaxRateRadS"/> faster than the target turns and slows down to meet it (half a turn takes about two and a half
-    /// seconds; a turning target is followed at its own rate, so the nose ends on it, not a steady angle behind). Run on
+    /// seconds; a turning target is followed at its own rate, so the nose ends on it, not a steady angle behind). Coasting, it is commanded
+    /// nowhere and holds its nose fixed in inertial space, the jets quiet. Run on
     /// wall-clock time, so the turn looks the same at any game speed and while paused. One per ship, kept across the icon's
     /// rebuilds (SystemMapRendering). Visual only; no SDL here.
     /// </summary>
@@ -33,6 +34,8 @@ namespace Pulsar4X.Client.Rendering
 
         double? _lastTime;
         double? _lastGoal;
+        double _lastGoalRate;
+        bool _coasting;
 
         /// <summary>The drawn nose heading, radians from +X (world frame); null until the first target.</summary>
         internal double? Heading { get; private set; }
@@ -49,24 +52,31 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Moves the drawn heading toward <paramref name="target"/> for the real time since the last call
         /// (<paramref name="nowSeconds"/>, any wall clock in seconds). Snaps to the target on the first call and after
-        /// <see cref="StaleSeconds"/> without one. A null target holds the heading.
+        /// <see cref="StaleSeconds"/> without one. A null target (coasting) finishes the turn to the last one, then holds there.
         /// </summary>
         internal double? Update(double? target, double nowSeconds)
         {
             double elapsed = _lastTime is { } last ? nowSeconds - last : double.PositiveInfinity;
             _lastTime = nowSeconds;
             double? previous = _lastGoal;
-            _lastGoal = target is { } t && double.IsFinite(t) ? t : null;
-            if (target is not { } goal || !double.IsFinite(goal))
+            if (target is { } t && double.IsFinite(t))
             {
-                RateRadS = 0;
-                Puff = 0;
-                return Heading;
+                _lastGoal = t;
+                _coasting = false;
             }
+            else if (!_coasting)
+            {
+                _coasting = true;
+                Release();
+                previous = _lastGoal;
+            }
+            if (_lastGoal is not { } goal)
+                return Heading;
             if (Heading == null || !(elapsed >= 0) || elapsed > StaleSeconds)
             {
                 Heading = Wrap(goal);
                 RateRadS = 0;
+                _lastGoalRate = 0;
                 Puff = 0;
                 return Heading;
             }
@@ -76,6 +86,7 @@ namespace Pulsar4X.Client.Rendering
             if (Math.Abs(sweep) > JumpRad || !(elapsed > 0))
                 sweep = 0;
             double goalRate = elapsed > 0 ? sweep / elapsed : 0;
+            _lastGoalRate = goalRate;
             double left = elapsed;
             while (left > 1e-9)
             {
@@ -84,6 +95,18 @@ namespace Pulsar4X.Client.Rendering
                 Step(goal - goalRate * left, goalRate, dt);
             }
             return Heading;
+        }
+
+        // The command ended. A nose turning with a turning target stops where its jets can stop it, instead of swinging past the
+        // target's last place and back; one still on its way to a fixed target goes on to it.
+        void Release()
+        {
+            if (_lastGoalRate == 0 || Heading is not { } heading || _lastGoal is not { } goal)
+                return;
+            RateRadS = Math.Clamp(RateRadS, -MaxRateRadS, MaxRateRadS);
+            double stop = Wrap(heading + RateRadS * Math.Abs(RateRadS) / (2 * MaxAccelRadS2));
+            if (Math.Abs(AngleDiff(goal, stop)) <= JumpRad)
+                _lastGoal = stop;
         }
 
         void Step(double goal, double goalRate, double dt)

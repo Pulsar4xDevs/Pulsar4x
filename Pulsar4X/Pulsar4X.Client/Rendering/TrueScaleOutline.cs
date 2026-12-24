@@ -209,8 +209,9 @@ namespace Pulsar4X.Client.Rendering
 
     /// <summary>
     /// Which way an entity's nose points on the map: along its thrust (the burn's Δv; the engines and plume aft) while burning or
-    /// about to burn, else along its velocity. A ship turns to the burn <see cref="BurnLeadSeconds"/> game seconds before its
-    /// engines light (ShipAttitude slews the drawn nose there).
+    /// about to burn, else along its velocity (<see cref="Of"/>: missiles, and a ship first seen). A ship turns to the burn
+    /// <see cref="BurnLeadSeconds"/> game seconds before its engines light (ShipAttitude slews the drawn nose there); coasting, it
+    /// keeps the heading it has (<see cref="CommandedOf"/>).
     /// </summary>
     internal static class MapHeading
     {
@@ -220,20 +221,34 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The nose heading in radians (world frame, from +X), or null when the entity has no usable direction.</summary>
         internal static double? Of(EntitySnapshot e, DateTime now)
         {
+            if (CommandedOf(e, now) is { } commanded)
+                return commanded;
             if (e.GetView<NewtonMoveView>() is { } nm)
             {
-                var dv = nm.ManeuverDeltaVMps;
-                if (nm.ThrustNewtons > 0 && BurnHeading(dv, nm.BurnStartsAt, now) is { } burn)
-                    return burn;
                 var v = nm.CurrentVectorMps;
                 if (v.X * v.X + v.Y * v.Y > 0)
                     return Math.Atan2(v.Y, v.X);
             }
-            if (e.GetView<NewtonSimpleMoveView>() is { } simple && BurnHeading(simple.BurnDeltaVMps, simple.BurnStartsAt, now) is { } simpleBurn)
-                return simpleBurn;
             var (_, vel) = MissileInterceptOverlay.RelativeStateOf(e, now);
             if (vel.X * vel.X + vel.Y * vel.Y > 0)
                 return Math.Atan2(vel.Y, vel.X);
+            return null;
+        }
+
+        /// <summary>The heading the entity's drive needs now: along a burn that is lit or about to be, or along its warp. Null while it
+        /// coasts (in orbit, or between burns): nothing turns it, so its nose stays where it points.</summary>
+        internal static double? CommandedOf(EntitySnapshot e, DateTime now)
+        {
+            if (e.GetView<NewtonMoveView>() is { ThrustNewtons: > 0 } nm && BurnHeading(nm.ManeuverDeltaVMps, nm.BurnStartsAt, now) is { } burn)
+                return burn;
+            if (e.GetView<NewtonSimpleMoveView>() is { } simple && BurnHeading(simple.BurnDeltaVMps, simple.BurnStartsAt, now) is { } simpleBurn)
+                return simpleBurn;
+            if (e.GetView<WarpMovingView>() is { } warp)
+            {
+                double x = warp.ExitPointAbsolute.X - warp.EntryPointAbsolute.X, y = warp.ExitPointAbsolute.Y - warp.EntryPointAbsolute.Y;
+                if (x * x + y * y > 0)
+                    return Math.Atan2(y, x);
+            }
             return null;
         }
 
