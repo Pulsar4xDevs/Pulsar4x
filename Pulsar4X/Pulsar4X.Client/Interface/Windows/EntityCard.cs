@@ -458,6 +458,8 @@ namespace Pulsar4X.Client
             }
             else if (e.GetView<ShipView>() is { } ship)
             {
+                if (ship.IsStation)
+                    bits.Add("Station");
                 bits.Add(string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName);
                 if (e.GetView<WarpMovingView>() is { } warp)
                     bits.Add("warping at " + Stringify.Velocity(warp.SpeedMps));
@@ -632,6 +634,14 @@ namespace Pulsar4X.Client
             }
             while (facts.Count % 3 != 0) facts.Add(new("", "", Kit.Text));
 
+            if (e.GetView<SurfaceLinkView>() is { } link)
+            {
+                var (state, colour) = SurfaceLinkDisplay.State(link);
+                facts.Add(new("Surface link", state, state == "Working" ? Kit.Text : colour, link.ColonyId == null
+                    ? "It trades by itself with a colony of yours on the body below."
+                    : $"With {link.ColonyName}. Today {link.Today.Lifted_kg / 1000:N0} t up, {link.Today.Landed_kg / 1000:N0} t down, "
+                      + $"{link.Today.Fuel_kg / 1000:N1} t of {link.FuelName} burned. {link.UpBlocker ?? link.DownBlocker}"));
+            }
             if (e.GetView<ThrustView>() is { } thrust)
             {
                 string fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "fuel" : thrust.FuelName;

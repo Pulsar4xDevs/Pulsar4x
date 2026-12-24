@@ -101,7 +101,28 @@ namespace Pulsar4X.Client
                 string fleet = owner != null ? $" · {owner.Name}" : " · unassigned";
                 string where = ShipWhere(ship);
                 Kit.Small((string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName) + fleet + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
-                NowLine(ship.Goal, ship.Orders, ship.Automated);
+                bool station = live?.IsStation == true;
+                if (station)
+                {
+                    Kit.Pill("Station", Kit.Violet, glyph: Kit.Glyph.Globe);
+                    Kit.Tip("No engines: it keeps the orbit it was released into and takes no move orders.");
+                    if (ship.Command.FlagHolderId == ship.Id)
+                    {
+                        ImGui.SameLine(0, 6);
+                        Kit.Pill("Flag Bridge: " + (ship.Command.FlagOfficerName ?? "no Flag Officer"),
+                            ship.Command.FlagOfficerId == null || !ship.Command.FlagWorking ? Kit.Warning : Kit.Success, glyph: Kit.Glyph.Flag);
+                        Kit.Tip("Fleets in this system can take it as their headquarters. Seat its Flag Officer under Command.");
+                    }
+                    if (SubjectEntity(galaxy)?.GetView<SurfaceLinkView>() is { } link)
+                    {
+                        ImGui.SameLine(0, 6);
+                        var (state, colour) = SurfaceLinkDisplay.State(link);
+                        Kit.Pill("Surface link: " + state, colour);
+                        Kit.Tip("The Surface Link tab has the switch, the rates and the launch fuel burned.");
+                    }
+                }
+                if (!station || HasGoal(ship.Goal) || ship.Orders.Any(o => !o.IsFinished))
+                    NowLine(ship.Goal, ship.Orders, ship.Automated);
                 ImGui.EndGroup();
                 if (!ship.Automated)
                 {
@@ -338,6 +359,7 @@ namespace Pulsar4X.Client
             Kit.Tip("Show it on the map.");
 
             CommandCard(fleet.Command, "fleet-command", 0);
+            HeadquartersPicker(galaxy, fleet);
 
             // One row per design, not per ship: "Bulwark × 8 · 3 idle". A design opens to its ships, in a box that
             // scrolls past six, so the card is the same size with eight ships or eighty.
@@ -560,6 +582,33 @@ namespace Pulsar4X.Client
                 ImGui.Dummy(new Vector2(1, 6));
             }
             Kit.EndCard();
+        }
+
+        /// <summary>
+        /// The fleet's headquarters: a station or ship of ours in its system with a Flag Bridge, whose Flag Officer runs the fleet when
+        /// its flagship has none. Not drawn with nothing to pick.
+        /// </summary>
+        private void HeadquartersPicker(IClientGalaxy galaxy, FleetSnapshot fleet)
+        {
+            static IEnumerable<ShipSnapshot> Ships(IEnumerable<FleetSnapshot> fleets) => fleets.SelectMany(f => f.Ships.Concat(Ships(f.SubFleets)));
+            var holders = galaxy.UnattachedShips.Concat(Ships(galaxy.Fleets))
+                .Where(s => s.Command.FlagHolderId == s.Id && s.SystemId == fleet.SystemId).OrderBy(s => s.Name, StringComparer.CurrentCulture).ToList();
+            int? current = fleet.Command.HeadquartersId;
+            if (holders.Count == 0 && current == null)
+                return;
+            Kit.Label("Headquarters", Kit.Muted, Kit.SmallPx + 1);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(260f);
+            if (ImGui.BeginCombo("##fleet-hq", current == null ? "none" : fleet.Command.HeadquartersName ?? "#" + current))
+            {
+                if (ImGui.Selectable("none##hq-none", current == null))
+                    SubmitFleetCommand(new SetFleetHeadquartersCommand(fleet.Id, -1));
+                foreach (var ship in holders)
+                    if (ImGui.Selectable($"{ship.Name} · {ship.Command.FlagOfficerName ?? "no Flag Officer"}##hq-{ship.Id}", ship.Id == current))
+                        SubmitFleetCommand(new SetFleetHeadquartersCommand(fleet.Id, ship.Id));
+                ImGui.EndCombo();
+            }
+            Kit.Tip("The station or ship whose Flag Bridge runs this fleet when the flagship has no working one.");
         }
 
         /// <summary>Command: the level in words, the reach, what limits it, and the flag bridge with its officer.</summary>
