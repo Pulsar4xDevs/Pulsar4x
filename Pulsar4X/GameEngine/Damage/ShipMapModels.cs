@@ -21,6 +21,7 @@ namespace Pulsar4X.Damage
     /// left out: the map draws the hull opaque. A warp drive is always internal, but its ring and the ends of its spokes stand
     /// outside the hull, so its module is taken too (what lies inside the hull is dropped like any straddling part's).
     /// A ship with no armour (<see cref="ShipDesign.IsUnarmoured"/>, ADA-410) has no hull: every part is in its model, and its truss.
+    /// A station has a model of its own (<see cref="StationModel"/>).
     /// </summary>
     public static class ShipMapModels
     {
@@ -37,7 +38,7 @@ namespace Pulsar4X.Damage
         const int Slices = 48;
 
         // One model per design layout, shared by every ship of the design; with no armour apart, as adding some need not change the layout.
-        static readonly ConditionalWeakTable<ShipLayout, ShipMapModel> Cache = new(), UnarmouredCache = new();
+        static readonly ConditionalWeakTable<ShipLayout, ShipMapModel> Cache = new(), UnarmouredCache = new(), StationCache = new();
 
         /// <summary>The design's model, built once per layout. Null when the design has no layout (one is never built here).</summary>
         public static ShipMapModel? Of(ShipDesign design, ModDataStore data)
@@ -45,6 +46,8 @@ namespace Pulsar4X.Damage
             var layout = design.Layout;
             if (layout == null)
                 return null;
+            if (design.Station)
+                return StationCache.GetValue(layout, _ => StationModel.Build(design));
             return (design.IsUnarmoured ? UnarmouredCache : Cache).GetValue(layout, _ => Build(design, data));
         }
 
@@ -202,6 +205,28 @@ namespace Pulsar4X.Damage
                         if (!spine || Math.Abs(Vector3.Dot(t.Normal, axis)) < 0.9f)
                             AddSliced(t, slice, (byte)kind, others, reach, points, triangles, normals, parts);
                 }
+            }
+            return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+        }
+
+        /// <summary>A station's solids (<see cref="StationModel"/>) as a mesh, in slices as a ship's with no armour.</summary>
+        internal static Mesh3D MeshOf(List<(ZoneSolid3D Solid, ExternalPartKind Kind)> solids, bool coarse)
+        {
+            var points = new List<float>();
+            var triangles = new List<int>();
+            var normals = new List<float>();
+            var parts = new List<byte>();
+            float slice = (float)Math.Max(0.25, solids.Max(s => Math.Abs(s.Solid.CenterM.X) + s.Solid.LengthM * Math.Abs(s.Solid.AxisM.X) / 2) * 4 / Slices);
+            var tris = new List<SolidMeshes.SolidTri>();
+            var rims = new List<(Vector3, Vector3)>();
+            var bodies = solids.Where(s => s.Solid.Form == SolidForm.Cylinder).Select(s => s.Solid).ToList();
+            foreach (var (solid, kind) in solids)
+            {
+                tris.Clear();
+                SolidMeshes.Tessellate(new ReplaySolid3D(solid, 0, 1, null, false), 0, tris, rims, coarse ? PartSegments : SolidMeshes.RingSegments);
+                var others = bodies.Where(b => !ReferenceEquals(b, solid)).ToList();
+                foreach (var t in tris)
+                    AddSliced(t, slice, (byte)kind, others, 0.01f, points, triangles, normals, parts);
             }
             return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
         }

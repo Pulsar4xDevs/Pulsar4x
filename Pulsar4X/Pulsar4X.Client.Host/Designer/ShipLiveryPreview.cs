@@ -114,13 +114,15 @@ namespace Pulsar4X.Client
             double heading, double tilt, double zoom, Vector2 pan, int width, int height, bool textured)
         {
             var points = model.Fine.Points;
-            double min = double.MaxValue, max = double.MinValue;
+            double min = double.MaxValue, max = double.MinValue, beam = 1;
             for (int i = 0; i < points.Length; i += 3)
             {
                 min = Math.Min(min, points[i]);
                 max = Math.Max(max, points[i]);
+                beam = Math.Max(beam, 2 * Math.Abs(points[i + 1]));
             }
-            double ppm = zoom * Math.Min(0.88 * width, 2.0 * height) / Math.Max(1, max - min), middle = (min + max) / 2 * ppm;
+            // A station's arms reach out wider than half its length: it is fitted by them.
+            double ppm = zoom * Math.Min(Math.Min(0.88 * width, 2.0 * height) / Math.Max(1, max - min), height / beam), middle = (min + max) / 2 * ppm;
             var mesh = RefuelHose.WithNodes(model.Fine, model.DockingPoints);
             // Lit from ahead and to starboard.
             double l = Math.Sqrt(0.35 * 0.35 + 0.9 * 0.9);

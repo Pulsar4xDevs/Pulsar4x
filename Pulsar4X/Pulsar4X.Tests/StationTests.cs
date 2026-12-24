@@ -8,6 +8,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
+using Pulsar4X.Damage;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
@@ -357,5 +358,25 @@ public class StationTests
             new IndustryProcessor().ProcessEntity(back, 86400);
         var info = loaded.Factions[_player.Id].Blob<FactionInfoDB>();
         Assert.That(back.Blob<CargoStorageDB>().GetUnitsStored(info.Data.CargoGoods.GetAny("zero-g-alloy")!, false), Is.EqualTo(100));
+    }
+
+    /// <summary>A station has a model of its own on the map and in the designer: a ring for its quarters, a cradle for its drydock.</summary>
+    [Test]
+    public void AStation_LooksLikeAStation()
+    {
+        var core = Saved("Core", Core());
+        var yard = Saved("Yard", Shipyard());
+        var data = _game.StartingGameData;
+        core.GetOrCreateLayout(data);
+        yard.GetOrCreateLayout(data);
+        var model = ShipMapModels.Of(core, data)!;
+        foreach (var kind in new[] { ExternalPartKind.Habitat, ExternalPartKind.Truss, ExternalPartKind.Cargo, ExternalPartKind.Reactor, ExternalPartKind.Radiator, ExternalPartKind.Sensor })
+            Assert.That(model.Fine.Parts, Does.Contain((byte)kind), kind.ToString());
+        Assert.That(model.Fine.Points.All(float.IsFinite));
+        Assert.That(model.Fine.Parts, Does.Not.Contain(ShipMapModel.Hull), "no lofted hull");
+        Assert.That(model.Coarse.TriangleCount, Is.LessThan(model.Fine.TriangleCount));
+        double Nose(ShipMapModel m) => Enumerable.Range(0, m.Fine.Points.Length / 3).Max(i => m.Fine.Points[3 * i]);
+        Assert.That(Nose(ShipMapModels.Of(yard, data)!), Is.GreaterThan(Nose(model) + 5), "the cradle stands out ahead");
+        TestContext.Out.WriteLine($"core {model.Coarse.TriangleCount} / {model.Fine.TriangleCount} triangles");
     }
 }

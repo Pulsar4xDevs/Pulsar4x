@@ -41,6 +41,10 @@ public static class Stations
     public static double StructureKg(IEnumerable<(ComponentDesign design, int count)> components)
         => BaseStructure_kg + StructureShare * components.Sum(c => (double)c.design.MassPerUnit * c.count);
 
+    /// <summary>The heaviest hull the part's slip holds, kg; 0 for a part with no slip.</summary>
+    public static double SlipKg(ComponentDesign design)
+        => design.TryGetAttribute<IndustryAtb>(out var line) && double.IsFinite(line.MaxVolume) ? line.MaxVolume : 0;
+
     /// <summary>True for a part that moves a ship: thrusters, warp drives and jump drives. The designer leaves them out for a station.</summary>
     public static bool IsPropulsion(ComponentDesign design)
         => design.HasAttribute<NewtonionThrustAtb>() || design.HasAttribute<WarpDriveAtb>() || design.HasAttribute<JumpDriveAtb>();
