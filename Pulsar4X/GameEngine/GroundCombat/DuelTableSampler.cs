@@ -105,6 +105,7 @@ public sealed class DuelTableSampler
     {
         note = !_info.Has(DamageCaps.GroundTargets) ? _info.Id == SimpleDamageEngine.EngineId ? null : $"{_info.DisplayName} does not take ground targets"
             : !_info.Has(DamageCaps.ArmorStretches) && target.Scene.Geometry3D!.Plates.Any(p => p.FromXM != null) ? $"{_info.DisplayName} does not take armour on one area of the body"
+            : !_info.Has(DamageCaps.HullFaces) && target.Scene.Hull!.Faces != null ? $"{_info.DisplayName} does not take a hull of flat faces"
             : null;
         return note == null && _info.Has(DamageCaps.GroundTargets);
     }
@@ -298,7 +299,7 @@ internal static class GroundAim
         var (ahead, up) = Upright(target);
         var left = new Vec3d(0, 1, 0);
         double shown = exposure == GroundExposure.Open ? 1 : target.IsPerson ? rules.HullDownShareOfPerson : rules.HullDownShareOfVehicle;
-        var rings = target.Scene.Hull!.Stations.Select(s => Corners.Select(c => new Vec3d(s.XM, c.Y * s.HalfWidthM, c.Z * s.HalfHeightM)).ToArray()).ToList();
+        var pieces = Pieces(target);
 
         // The R4 sequence: evenly spread in four dimensions, and any first part of it is too.
         const double g = 1.16730397826141868;
@@ -315,16 +316,41 @@ internal static class GroundAim
             var across = ahead * -Math.Sin(bearing) + left * Math.Cos(bearing);
             var upright = up * Math.Cos(elevation) - flat * Math.Sin(elevation);
 
-            var seen = rings.Select(ring => ring.Select(p => new Vec2d(p.Dot(across), p.Dot(upright))).ToArray()).ToList();
+            var seen = pieces.Select(piece => piece.Select(p => new Vec2d(p.Dot(across), p.Dot(upright))).ToArray()).ToList();
             double minX = seen.Min(r => r.Min(p => p.X)), maxX = seen.Max(r => r.Max(p => p.X));
             double minY = seen.Min(r => r.Min(p => p.Y)), maxY = seen.Max(r => r.Max(p => p.Y));
             minY = maxY - (maxY - minY) * shown;
             var at = new Vec2d(minX + (maxX - minX) * Spread(i, g), minY + (maxY - minY) * Spread(i, g * g));
-            // The outline is that of the hull's stretches between stations, each convex.
-            if (Enumerable.Range(1, seen.Count - 1).Any(s => InHullOf(seen[s - 1].Concat(seen[s]), at)))
+            if (seen.Any(piece => InHullOf(piece, at)))
                 lines.Add(new GroundAimLine(across * at.X + upright * at.Y, from));
         }
         return lines;
+    }
+
+    /// <summary>The corners of convex pieces whose outlines together are the target's: its flat faces, or a tube's stretches between stations.</summary>
+    static List<Vec3d[]> Pieces(GroundTarget target)
+    {
+        var hull = target.Scene.Hull!;
+        if (hull.Faces != null)
+            return hull.Faces.Select(f => f.CornersM.ToArray()).ToList();
+        var rings = hull.Stations.Select(s => Corners.Select(c => new Vec3d(s.XM, c.Y * s.HalfWidthM, c.Z * s.HalfHeightM)).ToArray()).ToList();
+        return Enumerable.Range(1, rings.Count - 1).Select(i => rings[i - 1].Concat(rings[i]).ToArray()).ToList();
+    }
+
+    /// <summary>The area of the outline of a hull with flat faces, seen with <paramref name="across"/> and <paramref name="up"/> in the picture, m².</summary>
+    public static double ShownM2(IReadOnlyList<HullFace> faces, Vec3d across, Vec3d up)
+    {
+        const int cells = 80;
+        var seen = faces.Select(f => f.CornersM.Select(p => new Vec2d(p.Dot(across), p.Dot(up))).ToArray()).ToList();
+        double minX = seen.Min(f => f.Min(p => p.X)), maxX = seen.Max(f => f.Max(p => p.X)), minY = seen.Min(f => f.Min(p => p.Y)), maxY = seen.Max(f => f.Max(p => p.Y));
+        int shown = 0;
+        for (int i = 0; i < cells * cells; i++)
+        {
+            var at = new Vec2d(minX + (maxX - minX) * (i % cells + 0.5) / cells, minY + (maxY - minY) * (i / cells + 0.5) / cells);
+            if (seen.Any(f => InHullOf(f, at)))
+                shown++;
+        }
+        return (maxX - minX) * (maxY - minY) * shown / (cells * cells);
     }
 
     /// <summary>A section of the hull: a box with its corners cut from (1, 0.4) to (0.6, 1) of its half size.</summary>

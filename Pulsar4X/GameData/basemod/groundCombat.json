@@ -571,11 +571,16 @@
       "Kind": "Hull",
       "MassKg": 24000,
       "Hull": {
-        "Stations": [
-          { "XM": -3.3, "HalfWidthM": 1.6, "HalfHeightM": 0.95 },
-          { "XM": -2.8, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
-          { "XM": 2.5, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
-          { "XM": 3.3, "HalfWidthM": 1.55, "HalfHeightM": 0.45 }
+        "Blocks": [
+          { "Name": "hull", "Levels": [
+            { "ZM": -1.0, "RearM": -3.0, "FrontM": 2.5, "HalfWidthM": 1.5 },
+            { "ZM": -0.45, "RearM": -3.3, "FrontM": 3.2, "HalfWidthM": 1.6 },
+            { "ZM": 0.45, "RearM": -3.2, "FrontM": 2.35, "HalfWidthM": 1.5 }
+          ] },
+          { "Name": "turret", "Levels": [
+            { "ZM": 0.45, "RearM": -1.4, "FrontM": 1.65, "HalfWidthM": 1.2 },
+            { "ZM": 1.1, "RearM": -1.25, "FrontM": 1.35, "HalfWidthM": 0.92 }
+          ] }
         ],
         "Layers": [
           { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 100 },
@@ -585,7 +590,9 @@
         ],
         "Bays": [
           { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.4, 1.7, 0.8] },
+          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
+          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.05, 0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
+          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.05, -0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.1, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -602,11 +609,16 @@
       "Kind": "Hull",
       "MassKg": 13000,
       "Hull": {
-        "Stations": [
-          { "XM": -3.0, "HalfWidthM": 1.6, "HalfHeightM": 0.9 },
-          { "XM": -2.6, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
-          { "XM": 2.5, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
-          { "XM": 3.1, "HalfWidthM": 1.55, "HalfHeightM": 0.45 }
+        "Blocks": [
+          { "Name": "hull", "Levels": [
+            { "ZM": -1.0, "RearM": -2.6, "FrontM": 2.4, "HalfWidthM": 1.42 },
+            { "ZM": -0.5, "RearM": -2.9, "FrontM": 2.9, "HalfWidthM": 1.45 },
+            { "ZM": 0.45, "RearM": -2.85, "FrontM": 2.3, "HalfWidthM": 1.4 }
+          ] },
+          { "Name": "turret", "Levels": [
+            { "ZM": 0.45, "RearM": -1.2, "FrontM": 1.55, "HalfWidthM": 1.05 },
+            { "ZM": 1.05, "RearM": -1.15, "FrontM": 1.32, "HalfWidthM": 0.88 }
+          ] }
         ],
         "Layers": [
           { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 40 },
@@ -616,7 +628,9 @@
         ],
         "Bays": [
           { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.4, 1.7, 0.8] },
+          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
+          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.05, 0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
+          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.05, -0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-1.95, 0, -0.05], "SizeM": [1.6, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -633,11 +647,16 @@
       "Kind": "Hull",
       "MassKg": 38000,
       "Hull": {
-        "Stations": [
-          { "XM": -3.6, "HalfWidthM": 1.7, "HalfHeightM": 0.95 },
-          { "XM": -3.0, "HalfWidthM": 1.7, "HalfHeightM": 1.15 },
-          { "XM": 2.8, "HalfWidthM": 1.7, "HalfHeightM": 1.15 },
-          { "XM": 3.6, "HalfWidthM": 1.65, "HalfHeightM": 0.5 }
+        "Blocks": [
+          { "Name": "hull", "Levels": [
+            { "ZM": -1.05, "RearM": -3.2, "FrontM": 2.7, "HalfWidthM": 1.6 },
+            { "ZM": -0.5, "RearM": -3.6, "FrontM": 3.6, "HalfWidthM": 1.7 },
+            { "ZM": 0.45, "RearM": -3.5, "FrontM": 2.5, "HalfWidthM": 1.6 }
+          ] },
+          { "Name": "turret", "Levels": [
+            { "ZM": 0.45, "RearM": -1.7, "FrontM": 1.95, "HalfWidthM": 1.35 },
+            { "ZM": 1.2, "RearM": -1.5, "FrontM": 1.5, "HalfWidthM": 1.0 }
+          ] }
         ],
         "Layers": [
           { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 180 },
@@ -647,7 +666,9 @@
         ],
         "Bays": [
           { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
-          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.6, 1.8, 0.85] },
+          { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.5, 0, 0.8], "SizeM": [1.9, 0.62, 0.5] },
+          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.1, 0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
+          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.1, -0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.2, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -932,9 +953,15 @@
       "Kind": "Hull",
       "MassKg": 500,
       "Hull": {
-        "Stations": [
-          { "XM": -1.5, "HalfWidthM": 1.0, "HalfHeightM": 0.7 },
-          { "XM": 1.5, "HalfWidthM": 1.0, "HalfHeightM": 0.7 }
+        "Blocks": [
+          { "Name": "shield", "Levels": [
+            { "ZM": -0.7, "RearM": 1.42, "FrontM": 1.54, "HalfWidthM": 1.0 },
+            { "ZM": 0.8, "RearM": 1.42, "FrontM": 1.44, "HalfWidthM": 1.0 }
+          ] },
+          { "Name": "crew", "Open": true, "Levels": [
+            { "ZM": -0.7, "RearM": -1.45, "FrontM": 1.42, "HalfWidthM": 0.85 },
+            { "ZM": 0.5, "RearM": -1.45, "FrontM": 1.42, "HalfWidthM": 0.85 }
+          ] }
         ],
         "Layers": [
           { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 8 },
@@ -970,10 +997,26 @@
       "Kind": "Hull",
       "MassKg": 3000,
       "Hull": {
-        "Stations": [
-          { "XM": -3.5, "HalfWidthM": 1.2, "HalfHeightM": 1.2 },
-          { "XM": 2.3, "HalfWidthM": 1.2, "HalfHeightM": 1.2 },
-          { "XM": 3.5, "HalfWidthM": 1.1, "HalfHeightM": 0.6 }
+        "Blocks": [
+          { "Name": "frame", "Levels": [
+            { "ZM": -1.2, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 },
+            { "ZM": -0.72, "RearM": -3.4, "FrontM": 3.4, "HalfWidthM": 0.75 }
+          ] },
+          { "Name": "bonnet", "Levels": [
+            { "ZM": -0.72, "RearM": 2.2, "FrontM": 3.5, "HalfWidthM": 0.8 },
+            { "ZM": 0.3, "RearM": 2.2, "FrontM": 3.4, "HalfWidthM": 0.8 }
+          ] },
+          { "Name": "cab", "Levels": [
+            { "ZM": -0.72, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
+            { "ZM": 0.3, "RearM": 1.2, "FrontM": 2.2, "HalfWidthM": 1.1 },
+            { "ZM": 0.62, "RearM": 1.2, "FrontM": 2.16, "HalfWidthM": 1.08 },
+            { "ZM": 1.0, "RearM": 1.2, "FrontM": 1.95, "HalfWidthM": 1.0 }
+          ] },
+          { "Name": "bed", "Levels": [
+            { "ZM": -0.72, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 },
+            { "ZM": 0.6, "RearM": -3.5, "FrontM": 1.05, "HalfWidthM": 1.2 },
+            { "ZM": 1.2, "RearM": -3.45, "FrontM": 1.02, "HalfWidthM": 0.6 }
+          ] }
         ],
         "Layers": [
           { "Zones": [ "Bow", "Broadside", "Stern", "Dorsal", "Ventral" ], "Material": "steel", "ThicknessMm": 1.5 }

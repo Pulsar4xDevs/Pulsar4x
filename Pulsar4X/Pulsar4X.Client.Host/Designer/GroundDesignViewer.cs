@@ -273,6 +273,7 @@ public sealed class GroundDesignViewer
             _options.Cut = cut;
             _options.HullAlpha = Looks == Look.SeeThrough ? 0.10f : 1;
             _options.ModuleAlpha = Looks == Look.SeeThrough ? 0.75f : 1;
+            _options.PlateHidden = Looks == Look.SeeThrough ? null : i => shown.Plates[i].Open;
             _options.PlateColour = i => ColourOf(shown, model, i);
             _options.SectionColour = i => MaterialColour(model.Plates[i].MaterialKey);
             _xray.Build(_camera, replay, time, _options);
@@ -378,7 +379,7 @@ public sealed class GroundDesignViewer
         {
             var p = model.Plates[i];
             Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
-            if (p.Bulkhead || p.Layer != 0 || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0 || cut is { } plane && Plane.DotCoordinate(plane, (a3 + b3 + c3) / 3) > 0
+            if (p.Bulkhead || p.Layer != 0 || _options.PlateHidden?.Invoke(i) == true || Vector3.Dot(V(p.Normal), _camera.Eye - a3) <= 0 || cut is { } plane && Plane.DotCoordinate(plane, (a3 + b3 + c3) / 3) > 0
                 || !_camera.Project(a3, out var a, out float da) || !_camera.Project(b3, out var b, out float db) || !_camera.Project(c3, out var c, out float dc))
                 continue;
             float Side(Vector2 u, Vector2 v) => (v.X - u.X) * (mouse.Y - u.Y) - (v.Y - u.Y) * (mouse.X - u.X);

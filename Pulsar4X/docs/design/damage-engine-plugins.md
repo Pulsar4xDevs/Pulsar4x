@@ -162,6 +162,9 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
 * Armour on a stretch of the hull (contract 1.10.0, optional, so a 1.9 plugin still loads): `ArmorPlate3D.FromXM` and `ToXM`, along the
   scene's X. On that stretch these plates replace, in every zone, the plates that have neither. An engine that reads them sets
   `DamageCaps.ArmorStretches`; one that does not is never sent such a target. Only ground units use it.
+* A hull of flat faces (contract 1.11.0, optional, so a 1.10 plugin still loads): `HullBody3D.Faces`, each a flat convex polygon with a
+  name and the zone whose plates are on it. They close round one body or several; `Stations` are then only the outline. An engine that
+  builds them sets `DamageCaps.HullFaces`; one that does not is never sent such a target. Only ground vehicles use it.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

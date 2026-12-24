@@ -191,7 +191,20 @@ public sealed record HullBody3D(double LengthM, double BeamM, double DiameterM, 
     /// the engine's own, a ground unit none). Init-only.
     /// </summary>
     public IReadOnlyList<double>? BulkheadsXM { get; init; }
+
+    /// <summary>
+    /// Contract 1.11.0. The hull face by face, for a body that is no tube: a vehicle with sloped plates and a turret. The faces close,
+    /// round one body or several, and each says which zone's plates are on it, however it slopes. <see cref="Stations"/> are then
+    /// only the outline it lies in. Null: the tube through the stations. Only a ground unit's scene has faces, and only an engine
+    /// with <see cref="DamageCaps.HullFaces"/> is sent one. Init-only.
+    /// </summary>
+    public IReadOnlyList<HullFace>? Faces { get; init; }
 }
+
+/// <summary>Contract 1.11.0. One flat face of a hull (<see cref="HullBody3D.Faces"/>).</summary>
+/// <param name="Name">The body it is of and its side: "turret front".</param>
+/// <param name="CornersM">A flat convex polygon, counter-clockwise seen from outside.</param>
+public sealed record HullFace(string Name, HullZone Zone, IReadOnlyList<Vec3d> CornersM);
 
 /// <summary>The shape of a hull's section (<see cref="HullBody3D.Section"/>), seen from the bow.</summary>
 public enum HullSectionShape

@@ -127,6 +127,8 @@ namespace Pulsar4X.Client
         public Pulsar4X.Api.Mesh3D? Shuttles;
         /// <summary>A plate's colour by its place in the model's list, instead of <see cref="HullColour"/>'s; null: none.</summary>
         public Func<int, Vector3>? PlateColour;
+        /// <summary>Which plates, by their place in the model's list, are left out; null: none.</summary>
+        public Func<int, bool>? PlateHidden;
         /// <summary>
         /// A cutaway: the hull on the far side of this plane, where its normal points, is not drawn, and each plate that it cuts shows its
         /// true thickness there (<see cref="SectionColour"/>). The modules stay whole. Null: nothing cut.
@@ -492,7 +494,7 @@ namespace Pulsar4X.Client
             for (int i = 0; i < model.Plates.Count; i++)
             {
                 var p = model.Plates[i];
-                if (p.Bulkhead && !opt.ShowBulkheads)
+                if (p.Bulkhead && !opt.ShowBulkheads || opt.PlateHidden?.Invoke(i) == true)
                     continue;
                 Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
                 var normal = V(p.Normal);

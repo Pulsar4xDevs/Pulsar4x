@@ -54,6 +54,8 @@ public enum DamageCaps
     Interiors = 1 << 18,
     /// <summary>Contract 1.10.0. Keeps the armour of a ground unit to the stretch it is on (<see cref="ArmorPlate3D.FromXM"/>).</summary>
     ArmorStretches = 1 << 19,
+    /// <summary>Contract 1.11.0. Builds a ground unit's hull from its own faces (<see cref="HullBody3D.Faces"/>).</summary>
+    HullFaces = 1 << 20,
 }
 
 /// <summary>How long a resolve takes, roughly, so Pulsar can choose where to use an engine.</summary>

@@ -149,16 +149,18 @@ public static class GroundSceneBuilder
         }).ToList();
 
         var blocks = parts.Select(p => Block(p, new Vec2d(p.CentreM.X, p.CentreM.Y), p.SizeM.X, p.SizeM.Y)).ToList();
-        double halfLength = hull.Stations.Max(s => Math.Abs(s.XM)), halfWidth = hull.Stations.Max(s => s.HalfWidthM);
-        return Target(design, data, hull.Stations, new List<Stretch> { new(null, null, hull.Layers) }, 0, parts, blocks, halfLength, halfWidth, 2 * hull.Stations.Max(s => s.HalfHeightM),
-            HullZone.Bow, HullZone.Stern, isPerson: false);
+        var stations = hull.Blocks.Count > 0 ? GroundHullShape.Outline(hull.Blocks) : hull.Stations;
+        double halfLength = stations.Max(s => Math.Abs(s.XM)), halfWidth = stations.Max(s => s.HalfWidthM);
+        return Target(design, data, stations, new List<Stretch> { new(null, null, hull.Layers) }, 0, parts, blocks, halfLength, halfWidth, 2 * stations.Max(s => s.HalfHeightM),
+            HullZone.Bow, HullZone.Stern, isPerson: false, hull.Blocks.Count > 0 ? GroundHullShape.Faces(hull.Blocks) : null);
     }
 
     /// <summary>Both scenes, from the shape, the layers over it (outermost first) and the parts in it.</summary>
     /// <param name="cut">Where along X the Simple scene's layers are taken from.</param>
     /// <param name="front">The zone facing the Simple scene's +X, <paramref name="rear"/> the one facing -X; its sides are Broadside.</param>
+    /// <param name="faces">The shape when it is no tube through the <paramref name="stations"/>, which are then its outline.</param>
     static GroundTarget Target(GroundDesignBlueprint design, ModDataStore data, List<GroundStationBlueprint> stations, List<Stretch> stretches, double cut,
-        List<Part> parts, List<SceneBlock> blocks, double halfX, double halfY, double depth, HullZone front, HullZone rear, bool isPerson)
+        List<Part> parts, List<SceneBlock> blocks, double halfX, double halfY, double depth, HullZone front, HullZone rear, bool isPerson, List<HullFace>? faces = null)
     {
         if (stations.Count < 2)
             throw new ArgumentException("its shape needs at least two stations");
@@ -229,7 +231,7 @@ public static class GroundSceneBuilder
             p.Module == ModuleRole.Crew ? 1 : 0, ModuleMount.Internal, Array.Empty<ModuleRole>()) { HitPoints = p.HitPoints }).ToList();
         double beam = 2 * stations.Max(s => s.HalfWidthM), height = 2 * stations.Max(s => s.HalfHeightM);
         var shape = new HullBody3D(stations[^1].XM - stations[0].XM, beam, Math.Max(beam, height),
-            stations.Select(s => new HullStation(s.XM, s.HalfWidthM, s.HalfHeightM)).ToList()) { BulkheadsXM = Array.Empty<double>() };
+            stations.Select(s => new HullStation(s.XM, s.HalfWidthM, s.HalfHeightM)).ToList()) { BulkheadsXM = Array.Empty<double>(), Faces = faces };
 
         var scene = new ShipScene(design.UniqueID, 1, "", materials.Values.ToList(), new[] { slice }, CellHintM, new Scene3D(plates, volumes))
         {

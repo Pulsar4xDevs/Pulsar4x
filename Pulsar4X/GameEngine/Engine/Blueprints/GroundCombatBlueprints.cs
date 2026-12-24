@@ -160,9 +160,35 @@ namespace Pulsar4X.Blueprints
         public double[] SizeM { get; set; } = { 0, 0, 0 };
     }
 
+    /// <summary>A level cut through a block: a rectangle at the height <see cref="ZM"/>, metres from the hull's middle.</summary>
+    public class GroundLevelBlueprint
+    {
+        public double ZM { get; set; }
+        public double RearM { get; set; }
+        public double FrontM { get; set; }
+        public double HalfWidthM { get; set; }
+    }
+
+    /// <summary>
+    /// A body with flat sides: its levels from the bottom up, joined by straight plates, so that a front which is shorter at the top is a
+    /// sloped one. Blocks may stand on or against one another, a turret on a hull; they must not go into one another.
+    /// </summary>
+    public class GroundBlockBlueprint
+    {
+        public string Name { get; set; } = "";
+        public List<GroundLevelBlueprint> Levels { get; set; } = new();
+        /// <summary>How far to the left of the middle it stands.</summary>
+        public double CentreYM { get; set; }
+        /// <summary>Open to the eye, such as the place of a gun's crew: views from outside show what is in it and not its thin skin.</summary>
+        public bool Open { get; set; }
+    }
+
     /// <summary>The body of a vehicle or emplacement.</summary>
     public class GroundHullBlueprint
     {
+        /// <summary>Its shape: flat-sided blocks. Every side has the armour of the zone it faces, however far it leans.</summary>
+        public List<GroundBlockBlueprint> Blocks { get; set; } = new();
+        /// <summary>Its shape when it has no <see cref="Blocks"/>: a tube with eight sides. There a side that leans enough counts as roof.</summary>
         public List<GroundStationBlueprint> Stations { get; set; } = new();
         /// <summary>Its armour, outermost first. Every zone needs at least one layer: thin sheet where it is unarmoured.</summary>
         public List<GroundLayerBlueprint> Layers { get; set; } = new();

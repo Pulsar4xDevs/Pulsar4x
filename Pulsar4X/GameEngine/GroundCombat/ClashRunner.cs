@@ -119,6 +119,25 @@ public sealed class ClashRunner
         return ammo;
     }
 
+    /// <summary>How tall a target stands, and the area it shows from the front, from abeam and from above.</summary>
+    internal static (double TallM, double FrontM2, double SideM2, double TopM2) SizeOf(GroundTarget target)
+    {
+        var hull = target.Scene.Hull!;
+        var stations = hull.Stations;
+        if (hull.Faces is { } faces)
+        {
+            Vec3d x = new(1, 0, 0), y = new(0, 1, 0), z = new(0, 0, 1);
+            var heights = faces.SelectMany(f => f.CornersM).Select(c => c.Z).ToList();
+            return (heights.Max() - heights.Min(), GroundAim.ShownM2(faces, y, z), GroundAim.ShownM2(faces, x, z), GroundAim.ShownM2(faces, x, y));
+        }
+        // The outline from abeam, or of a person from the front: along the stations.
+        double Along(Func<HullStation, double> half)
+            => Enumerable.Range(1, stations.Count - 1).Sum(i => (stations[i].XM - stations[i - 1].XM) * (half(stations[i]) + half(stations[i - 1])));
+        double across = stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM);
+        return target.IsPerson ? (stations[^1].XM, Along(s => s.HalfWidthM), Along(s => s.HalfHeightM), across)
+            : (2 * stations.Max(s => s.HalfHeightM), across, Along(s => s.HalfHeightM), Along(s => s.HalfWidthM));
+    }
+
     internal Piece PieceOf(string designId)
     {
         lock (_pieces)
@@ -134,15 +153,9 @@ public sealed class ClashRunner
             var weapons = guns.DistinctBy(g => g.UniqueID)
                 .Select(g => new Weapon(g, g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
-            var stations = target.Scene.Hull!.Stations;
-            // The outline from abeam, or of a person from the front: along the stations.
-            double Along(Func<HullStation, double> half)
-                => Enumerable.Range(1, stations.Count - 1).Sum(i => (stations[i].XM - stations[i - 1].XM) * (half(stations[i]) + half(stations[i - 1])));
+            var (tall, front, side, top) = SizeOf(target);
             double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson,
-                target.IsPerson ? stations[^1].XM : 2 * stations.Max(s => s.HalfHeightM),
-                target.IsPerson ? Along(s => s.HalfWidthM) : stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM),
-                Along(s => s.HalfHeightM), target.IsPerson ? stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM) : Along(s => s.HalfWidthM), speed, weapons, magazine,
+            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, speed, weapons, magazine,
                 ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
         }
     }

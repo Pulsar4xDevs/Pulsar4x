@@ -4,7 +4,7 @@
        engine (or an adapter in its own repository) can build against it alone. -->
   <PropertyGroup>
     <Product>Pulsar4X.Damage.Abstractions</Product>
-    <Version>1.10.0</Version>
+    <Version>1.11.0</Version>
     <PackageId>Pulsar4X.Damage.Abstractions</PackageId>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>

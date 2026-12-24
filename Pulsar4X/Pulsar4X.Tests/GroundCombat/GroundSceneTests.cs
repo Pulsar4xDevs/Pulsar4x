@@ -45,22 +45,91 @@ public class GroundSceneTests
         Assert.That(scene.Geometry3D!.Modules.Count, Is.EqualTo(placed), "every selected component is there");
 
         var volumes = scene.Geometry3D.Modules;
+        var blocks = target.IsPerson ? null : _data.GroundDesigns[id].Components.Select(c => _data.GroundComponents[c].Hull).OfType<GroundHullBlueprint>().Single().Blocks;
         foreach (var v in volumes)
         {
             foreach (double end in new[] { -1.0, 1.0 })
             {
+                if (blocks != null)
+                {
+                    foreach (var (left, up) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                    {
+                        var corner = v.CenterM + new Vec3d(end * v.HalfExtentsM.X, left * v.HalfExtentsM.Y, up * v.HalfExtentsM.Z);
+                        Assert.That(blocks.Any(b => Holds(b, corner)), Is.True, $"{v.SlotId} sticks out at {corner}");
+                    }
+                    continue;
+                }
                 var (halfWidth, halfHeight) = Section(scene.Hull, v.CenterM.X + end * v.HalfExtentsM.X);
-                // The shell is an octagon: a box with its corners cut from (1, 0.4) to (0.6, 1).
                 double y = Math.Abs(v.CenterM.Y) + v.HalfExtentsM.Y, z = Math.Abs(v.CenterM.Z) + v.HalfExtentsM.Z;
                 Assert.That(y / halfWidth, Is.LessThanOrEqualTo(1.001), $"{v.SlotId} sticks out sideways");
                 Assert.That(z / halfHeight, Is.LessThanOrEqualTo(1.001), $"{v.SlotId} sticks out up or down");
-                if (!target.IsPerson)
-                    Assert.That((y / halfWidth - 0.6) / 0.4 + (z / halfHeight - 0.4) / 0.6, Is.LessThanOrEqualTo(1.001), $"{v.SlotId} sticks out of a corner");
             }
             if (!target.IsPerson)
                 foreach (var other in volumes.Where(o => string.CompareOrdinal(o.SlotId, v.SlotId) > 0))
                     Assert.That(Apart(v, other), Is.True, $"{v.SlotId} and {other.SlotId} overlap");
         }
+    }
+
+    static bool Holds(GroundBlockBlueprint block, Vec3d p) => Enumerable.Range(1, block.Levels.Count - 1).Any(i =>
+    {
+        var (a, b) = (block.Levels[i - 1], block.Levels[i]);
+        double t = (p.Z - a.ZM) / (b.ZM - a.ZM);
+        double At(Func<GroundLevelBlueprint, double> of) => of(a) + t * (of(b) - of(a));
+        return t is > -1e-6 and < 1 + 1e-6 && p.X > At(l => l.RearM) - 1e-6 && p.X < At(l => l.FrontM) + 1e-6 && Math.Abs(p.Y - block.CentreYM) < At(l => l.HalfWidthM) + 1e-6;
+    });
+
+    static Vec3d DoubleArea(HullFace face)
+    {
+        var sum = Vec3d.Zero;
+        for (int i = 2; i < face.CornersM.Count; i++)
+        {
+            Vec3d u = face.CornersM[i - 1] - face.CornersM[0], v = face.CornersM[i] - face.CornersM[0];
+            sum += new Vec3d(u.Y * v.Z - u.Z * v.Y, u.Z * v.X - u.X * v.Z, u.X * v.Y - u.Y * v.X);
+        }
+        return sum;
+    }
+
+    /// <summary>
+    /// On the tube that a heavy tank was before, its slanted corners had the thin plate of roof and belly, by a hair of tilt. Now a side is
+    /// what it faces: what leans outward and up on a hull's flank is its side.
+    /// </summary>
+    [TestCase("light-tank-hull")]
+    [TestCase("tank-hull")]
+    [TestCase("heavy-tank-hull")]
+    [TestCase("gun-carriage")]
+    [TestCase("truck-body")]
+    public void AVehiclesShell_IsClosed_AndEachFaceIsOfTheSideItFaces(string hull)
+    {
+        var faces = GroundHullShape.Faces(_data.GroundComponents[hull].Hull!.Blocks);
+        var areas = faces.Select(f => (Face: f, Area: DoubleArea(f))).ToList();
+        var sum = areas.Aggregate(Vec3d.Zero, (s, f) => s + f.Area);
+        Assert.That(sum.Dot(sum), Is.LessThan(1e-12), "closed");
+        Assert.That(areas.Sum(f => f.Face.CornersM[0].Dot(f.Area)), Is.GreaterThan(0), "inside in");
+        foreach (var (face, area) in areas)
+        {
+            var facing = face.Zone switch { HullZone.Bow => area.X, HullZone.Stern => -area.X, HullZone.Dorsal => area.Z, HullZone.Ventral => -area.Z, _ => Math.Abs(area.Y) };
+            Assert.That(facing, Is.GreaterThan(0), face.Name);
+            if (face.Zone is HullZone.Dorsal or HullZone.Ventral)
+                Assert.That((area.X, area.Y), Is.EqualTo((0.0, 0.0)), face.Name + " is level");
+        }
+    }
+
+    /// <summary>Nothing of a turret's floor or of the deck under it is left between turret and hull.</summary>
+    [Test]
+    public void WhereOneBlockStandsOnAnother_ThereIsNoPlateBetweenThem()
+    {
+        GroundBlockBlueprint Block(string name, double z0, double z1, double x0, double x1, double y) => new()
+        {
+            Name = name, Levels = { new GroundLevelBlueprint { ZM = z0, RearM = x0, FrontM = x1, HalfWidthM = y }, new GroundLevelBlueprint { ZM = z1, RearM = x0, FrontM = x1, HalfWidthM = y } },
+        };
+        double Area(List<HullFace> faces, string name) => faces.Where(f => f.Name == name).Sum(f => Math.Sqrt(DoubleArea(f).Dot(DoubleArea(f))) / 2);
+        var faces = GroundHullShape.Faces(new[] { Block("hull", 0, 1, -3, 3, 1), Block("turret", 1, 2, -1, 1, 0.5), Block("box", 0, 1, 3, 4, 2) });
+        Assert.That(Area(faces, "hull roof"), Is.EqualTo(12 - 2).Within(1e-9));
+        Assert.That(Area(faces, "turret belly"), Is.Zero);
+        Assert.That(Area(faces, "turret roof"), Is.EqualTo(2).Within(1e-9));
+        Assert.That(Area(faces, "hull front"), Is.Zero, "the box stands against all of it");
+        Assert.That(Area(faces, "box rear"), Is.EqualTo(4 - 2).Within(1e-9));
+        Assert.Throws<ArgumentException>(() => GroundHullShape.Faces(new[] { Block("flat", 1, 1, 0, 1, 1) }));
     }
 
     static bool Apart(ModuleVolume3D a, ModuleVolume3D b)

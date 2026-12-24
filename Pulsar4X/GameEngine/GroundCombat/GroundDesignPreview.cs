@@ -14,7 +14,8 @@ namespace Pulsar4X.GroundCombat;
 /// <param name="Place">Where on the unit it is: "Torso, front", "Sides".</param>
 /// <param name="Layers">Every layer from this one in, outermost first: "10 mm hard steel".</param>
 /// <param name="SteelMm">What those layers are worth together, square on, as rolled armour steel.</param>
-public sealed record GroundPlateInfo(string Place, IReadOnlyList<string> Layers, double SteelMm);
+/// <param name="Open">Of a block that is open to the eye (<see cref="GroundBlockBlueprint.Open"/>): not to be drawn from outside.</param>
+public sealed record GroundPlateInfo(string Place, IReadOnlyList<string> Layers, double SteelMm, bool Open);
 
 /// <summary>A ground design as something to look at: the very model that the damage engine shoots at in the duel tables.</summary>
 /// <param name="Model">In the frame of <see cref="GroundTarget.Scene"/>, where a person lies along X.</param>
@@ -70,17 +71,20 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     {
         var body = target.IsPerson ? GroundSceneBuilder.BodyPlanOf(design.Species, data) : null;
         var corners = model.Plates.Select(p => (A: model.Vertices[p.A], B: model.Vertices[p.B], C: model.Vertices[p.C])).ToList();
+        // An engine's name for a plate has that of its face in it.
+        var open = design.Components.Select(c => data.GroundComponents[c].Hull).OfType<GroundHullBlueprint>().SelectMany(h => h.Blocks).Where(b => b.Open).Select(b => b.Name + " ").ToList();
         // No armour is this thick, and the other side of a body is further away.
         double deep = 0.45 * Math.Min(target.Scene.Hull!.Stations.Max(s => s.HalfWidthM), target.Scene.Hull.Stations.Max(s => s.HalfHeightM));
         return model.Plates.Select((plate, i) =>
         {
             var middle = (corners[i].A + corners[i].B + corners[i].C) * (1.0 / 3);
             string place = PlaceOf(plate.Zone, middle.X, body);
+            bool isOpen = open.Any(plate.Name.Contains);
             if (!exact || plate.Bulkhead)
-                return new GroundPlateInfo(place, Array.Empty<string>(), 0);
+                return new GroundPlateInfo(place, Array.Empty<string>(), 0, isOpen);
             var through = model.Plates.Select((p, k) => (Plate: p, Depth: k == i ? 0 : p.Bulkhead || p.Layer <= plate.Layer || p.Normal.Dot(plate.Normal) < 0.95 ? -1 : DepthAt(corners[k], p.Normal, middle, plate.Normal)))
                 .Where(p => p.Depth >= 0 && p.Depth <= deep).GroupBy(p => p.Plate.Layer).Select(g => g.MinBy(p => p.Depth)).OrderBy(p => p.Plate.Layer).Select(p => p.Plate).ToList();
-            return new GroundPlateInfo(place, through.Select(p => $"{p.ThicknessMm:0.#} mm {MaterialName(p.MaterialKey)}").ToList(), through.Sum(p => p.RhaMm));
+            return new GroundPlateInfo(place, through.Select(p => $"{p.ThicknessMm:0.#} mm {MaterialName(p.MaterialKey)}").ToList(), through.Sum(p => p.RhaMm), isOpen);
         }).ToList();
     }
 
@@ -112,7 +116,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
     public static string MaterialName(string key) => MaterialKeys.Parse(key).Id.Replace('-', ' ');
 
     /// <summary>
-    /// The barrels of a vehicle's guns, forward from where each gun was placed, and what a soldier holds: the weapon at the right shoulder and
+    /// The barrels of a vehicle's guns, forward from where each gun was placed, its wheels and tracks where they show, and what a soldier holds: the weapon at the right shoulder and
     /// the ammunition at the belt. Their sizes are guesses from calibre and weight.
     /// </summary>
     static List<ReplayModule3D> GearOf(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
@@ -121,8 +125,8 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         var gear = new List<ReplayModule3D>();
         void Add(string id, string name, string category, params ZoneSolid3D[] solids)
         {
-            // Every solid here lies along X or Z.
-            Vec3d Half(ZoneSolid3D s) => s.AxisM.X != 0 ? new Vec3d(s.LengthM, s.WidthM, s.HeightM) * 0.5 : new Vec3d(Math.Max(s.WidthM, s.HeightM), Math.Max(s.WidthM, s.HeightM), s.LengthM) * 0.5;
+            // Every solid here lies along X, Y or Z.
+            Vec3d Half(ZoneSolid3D s) => s.AxisM.X != 0 ? new Vec3d(s.LengthM, s.WidthM, s.HeightM) * 0.5 : s.AxisM.Y != 0 ? new Vec3d(s.WidthM, s.LengthM, s.HeightM) * 0.5 : new Vec3d(Math.Max(s.WidthM, s.HeightM), Math.Max(s.WidthM, s.HeightM), s.LengthM) * 0.5;
             var (low, high) = (solids.Select(s => s.CenterM - Half(s)).ToList(), solids.Select(s => s.CenterM + Half(s)).ToList());
             gear.Add(new ReplayModule3D("gear." + id, name, category, new Vec3d(low.Min(p => p.X), low.Min(p => p.Y), low.Min(p => p.Z)), new Vec3d(high.Max(p => p.X), high.Max(p => p.Y), high.Max(p => p.Z)), 1)
             {
@@ -133,12 +137,35 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
         if (!target.IsPerson)
         {
-            var forward = new Vec3d(1, 0, 0);
+            Vec3d forward = new(1, 0, 0), across = new(0, 1, 0);
+            double floor = target.Scene.Hull!.Faces is { } faces ? faces.SelectMany(f => f.CornersM).Min(c => c.Z) : -target.Scene.Hull.Stations.Max(s => s.HalfHeightM);
             foreach (var slot in target.Scene.Modules!)
             {
-                if (data.GroundComponents[slot.DesignId] is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
-                    continue;
+                var part = data.GroundComponents[slot.DesignId];
                 var volume = target.Scene.Geometry3D!.Modules.First(m => m.SlotId == slot.SlotId);
+                if (part.Kind == GroundComponentKind.RunningGear)
+                {
+                    // Wheels a little out of the sides, down to the ground: a row under a long track with its belt round them, two on an axle.
+                    var (at, half) = (volume.CenterM, volume.HalfExtentsM);
+                    double ground = floor - 0.15, radius = Math.Min(half.X, (at.Z + half.Z - ground) / 2), axle = ground + radius;
+                    bool axleOnly = Math.Abs(at.Y) < 1e-6;
+                    double side = axleOnly ? target.Scene.Hull.Stations.Max(s => s.HalfWidthM) : Math.Abs(at.Y) + half.Y, outside = axleOnly ? side : target.Scene.Hull.Stations.Max(s => s.HalfWidthM) + 0.05;
+                    foreach (int left in axleOnly ? new[] { 1, -1 } : new[] { Math.Sign(at.Y) })
+                    {
+                        var solids = new List<ZoneSolid3D>();
+                        double from = at.X - half.X + radius, to = at.X + half.X - radius, wide = axleOnly ? 0.3 : outside - Math.Abs(at.Y) + half.Y, y = left * (outside - wide / 2);
+                        int wheels = 1 + (int)((to - from) / (2 * radius));
+                        for (int i = 0; i < wheels; i++)
+                            solids.Add(Solid(SolidForm.Cylinder, new Vec3d(wheels == 1 ? at.X : from + (to - from) * i / (wheels - 1), y, axle), across, wide, 2 * radius, 2 * radius));
+                        if (wheels > 1)
+                            foreach (double z in new[] { ground, ground + 2 * radius })
+                                solids.Add(Solid(SolidForm.Column, new Vec3d(at.X, y, z), forward, to - from, wide, 0.06));
+                        Add($"{slot.SlotId}.{left}", part.Name, "Other", solids.ToArray());
+                    }
+                    continue;
+                }
+                if (part is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
+                    continue;
                 // Forty calibres long, and always some way out of the hull.
                 double calibre = round.CalibreMm / 1000, breech = volume.CenterM.X + volume.HalfExtentsM.X;
                 double length = Math.Max(40 * calibre, target.Scene.Hull!.Stations[^1].XM + 15 * calibre - breech);

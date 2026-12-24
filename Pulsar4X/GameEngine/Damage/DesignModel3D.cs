@@ -30,7 +30,22 @@ namespace Pulsar4X.Damage
             var plates = new List<ReplayPlate3D>();
             double thicknessM = scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0;
             string armourKey = scene.Geometry3D?.Plates.FirstOrDefault()?.MaterialKey ?? "";
-            if (scene.Hull is { Stations.Count: >= 2 } hull)
+            if (scene.Hull?.Faces is { } faces)
+            {
+                // A ground vehicle: its own flat faces.
+                foreach (var face in faces)
+                {
+                    int first = vertices.Count;
+                    vertices.AddRange(face.CornersM);
+                    var u = face.CornersM[1] - face.CornersM[0];
+                    var v = face.CornersM[2] - face.CornersM[0];
+                    var n = new Vec3d(u.Y * v.Z - u.Z * v.Y, u.Z * v.X - u.X * v.Z, u.X * v.Y - u.Y * v.X);
+                    n *= 1 / Math.Sqrt(n.Dot(n));
+                    for (int i = 2; i < face.CornersM.Count; i++)
+                        plates.Add(new ReplayPlate3D(first, first + i - 1, first + i, n, face.Name, face.Zone.ToString(), false, 0, armourKey, thicknessM * 1000, thicknessM * 1000, null, 0));
+                }
+            }
+            else if (scene.Hull is { Stations.Count: >= 2 } hull)
                 Loft(hull, segments, thicknessM, armourKey, vertices, plates);
 
             var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>());
