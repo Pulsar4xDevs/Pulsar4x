@@ -91,6 +91,62 @@ public class GroundWindowModelTests
         Assert.That(player.Rows(onlyHits: true), Is.EqualTo(new GroundLogRow[] { new(2, -1, -1), new(2, 1, -1), new(2, 1, 0) }));
     }
 
+    /// <summary>
+    /// Four beats seen by side 0, whose group 0 meets three of side 1: group 1 is seen in the second beat only, group 2 never, and it fires
+    /// at group 0 in the third; group 3 stands in sight all the time.
+    /// </summary>
+    static GroundClashPlayer Foggy()
+    {
+        var groups = Enumerable.Range(0, 4).Select(i => new GroundGroupView(i, "group " + i, "", i == 0 ? 0 : 1, GroundUnitKind.Infantry, 5)).ToArray();
+        var frames = Enumerable.Range(0, 5).Select(frame => new[]
+        {
+            Group(0, 0), Group(100 + frame, 0) with { Spotted = frame == 2 }, Group(200 + frame, 0), Group(300 + frame, 0) with { Spotted = true },
+        }).ToArray();
+        GroundLogLine Line(int beat, int group, int target, string text, int hits = 0)
+            => new(beat, group, target, text, Enumerable.Range(0, hits).Select(h => new GroundLogHit(h, "hit", true, true)).ToArray());
+        var log = new[]
+        {
+            Line(0, 1, -1, "1 advances"), Line(1, 1, -1, "1 is spotted"), Line(1, 0, 1, "0 fires at 1", 1), Line(2, 2, 0, "2 fires at 0", 2), Line(2, 2, -1, "2 stops"), Line(3, 3, 0, "3 fires at 0"),
+            Line(3, -1, -1, "side 1 withdraws"),
+        };
+        return new GroundClashPlayer(GroundClashView.None(1, 0, "") with { BeatMinutes = 5, Groups = groups, Frames = frames, Log = log }) { SeenBy = 0 };
+    }
+
+    [Test]
+    public void SpottedOnly_HidesTheEnemyNobodySaw_AndLeavesTheOthersWhereTheyWereLastSeen()
+    {
+        var player = Foggy();
+        int[] Seen(double at)
+        {
+            player.Seek(at);
+            return player.Shown().Select(g => g.Index).ToArray();
+        }
+        Assert.That(Seen(0), Is.EqualTo(new[] { 0, 3 }), "one's own, and the one in sight");
+        Assert.That(player.State(1), Is.Null);
+        Assert.That(Seen(1), Is.EqualTo(new[] { 0, 1, 3 }), "from the start of the beat in which it is spotted");
+        Assert.That(player.Shown()[1], Has.Property("LastSeen").False.And.Property("XM").EqualTo(101));
+        Assert.That(Seen(4), Is.EqualTo(new[] { 0, 1, 3 }));
+        var lost = player.Shown()[1];
+        Assert.That((lost.LastSeen, lost.XM, player.State(1)!.XM), Is.EqualTo((true, 102.0, 102.0)), "where it was at the end of that beat");
+        Assert.That(lost.Alpha, Is.LessThan(1));
+        Assert.That(player.Shown()[2].LastSeen, Is.False);
+
+        player.SeenBy = null;
+        for (int beat = 0; beat <= 4; beat++)
+            Assert.That(Seen(beat), Is.EqualTo(new[] { 0, 1, 2, 3 }), "all units");
+    }
+
+    [Test]
+    public void SpottedOnly_TheLogTellsWhatOnesOwnSideKnew()
+    {
+        var player = Foggy();
+        string[] Told() => player.Rows().Where(r => r.Line >= 0 && r.Hit < 0).Select(r => player.LineText(player.Clash.Log[r.Line])!).ToArray();
+        Assert.That(Told(), Is.EqualTo(new[] { "1 is spotted", "0 fires at 1", "An unseen enemy fires at group 0: 2 hits.", "3 fires at 0", "side 1 withdraws" }));
+        Assert.That(player.Rows(group: 0, onlyHits: true).Count(r => r.Hit >= 0), Is.EqualTo(3), "a hit can be looked at, whoever fired it");
+        player.SeenBy = null;
+        Assert.That(Told(), Is.EqualTo(player.Clash.Log.Select(l => l.Text)));
+    }
+
     [Test]
     public void SymbolsOnOneAnother_AreMovedApart_AndTheOthersStay()
     {

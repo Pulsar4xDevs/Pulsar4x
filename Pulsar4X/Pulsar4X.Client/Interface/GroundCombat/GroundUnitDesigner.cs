@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client;
+
+/// <summary>
+/// The unit designer in the Ground Forces panel: components on the left, and on the right what they make, what it costs, and a test fire
+/// against another design. The engine works it all out (<see cref="IGameClient.PreviewGroundDesign"/>); this only holds the list.
+/// </summary>
+internal sealed class GroundUnitDesigner
+{
+    static readonly (GroundPartKind Kind, string Title)[] _soldierParts =
+    {
+        (GroundPartKind.Gun, "Weapon"), (GroundPartKind.Ammunition, "Ammunition"), (GroundPartKind.WornArmour, "Armour and clothing"),
+    };
+    static readonly (GroundPartKind Kind, string Title)[] _vehicleParts =
+    {
+        (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Ammunition, "Ammunition"), (GroundPartKind.Engine, "Engine"),
+        (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo"),
+    };
+    static readonly string[] _kinds = { "Soldier", "Vehicle or gun" };
+
+    /// <summary>A soldier's; empty for a vehicle. Null until the first design is put on the table.</summary>
+    string? _species;
+    string _name = "";
+    List<string> _parts = new();
+    int _members = 1;
+
+    /// <summary>What the stats are of, and the stats.</summary>
+    GroundDesignSpec? _shown;
+    GroundDesignStats _stats = GroundDesignStats.None("");
+
+    string _against = "";
+    (GroundDesignSpec Spec, Task<GroundDesignStats> Result)? _test;
+    /// <summary>The design saved last, for the button that raises it.</summary>
+    string _saved = "";
+
+    bool Soldier => _species != "";
+
+    /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="raise"/> opens the raise form with a group in it.</summary>
+    public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    {
+        if (forces.Components.Count == 0 || forces.Designs.Count == 0)
+        {
+            Kit.Empty("designer-none", Kit.Glyph.Wrench, "Nothing to design with", "The game data have no ground components.");
+            return;
+        }
+        if (_species == null)
+            StartFrom(forces.Designs[0]);
+        // A new name, the same numbers.
+        var spec = new GroundDesignSpec("", _species!, _parts, _members);
+        if (_shown == null || !Same(_shown, spec))
+        {
+            _shown = spec with { Components = _parts.ToList() };
+            _stats = client.PreviewGroundDesign(_shown);
+        }
+
+        var room = ImGui.GetContentRegionAvail();
+        bool beside = room.X >= 820;
+        float left = beside ? MathF.Floor(room.X * 0.52f) : room.X;
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+        if (ImGui.BeginChild("##designer-parts", new Vector2(left, beside ? 0 : room.Y * 0.5f)))
+            Parts(forces);
+        ImGui.EndChild();
+        if (beside)
+            ImGui.SameLine(0, 12);
+        if (ImGui.BeginChild("##designer-result", Vector2.Zero))
+            Result(client, forces, order, raise);
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+    }
+
+    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Members == b.Members && a.Components.SequenceEqual(b.Components);
+
+    void StartFrom(GroundDesignView design)
+    {
+        _species = design.Species;
+        _parts = design.Components.ToList();
+        _members = design.Members;
+        _name = "";
+        _saved = "";
+    }
+
+    // ----- the components -----
+
+    void Parts(GroundForcesView forces)
+    {
+        int kind = Soldier ? 0 : 1;
+        if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => d.Species != "" == (kind == 0)) is { } first)
+            StartFrom(first);
+        Kit.SameLineIfFits(220, 12);
+        ImGui.SetNextItemWidth(220);
+        if (ImGui.BeginCombo("##designer-from", "Start from a design..."))
+        {
+            foreach (var design in forces.Designs.Where(d => d.Species != "" == Soldier))
+                if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))
+                    StartFrom(design);
+            ImGui.EndCombo();
+        }
+        Kit.Tip("Puts a copy of a design on the table, to change. The design itself stays as it is.");
+        if (Soldier && forces.Species.Count > 1)
+            foreach (var (id, name) in forces.Species)
+            {
+                Kit.SameLineIfFits(120);
+                if (Kit.Chip($"{name}##{id}", id == _species))
+                    _species = id;
+            }
+
+        foreach (var (part, title) in Soldier ? _soldierParts : _vehicleParts)
+        {
+            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier).OrderBy(c => c.MassKg).ToList();
+            if (choice.Count == 0)
+                continue;
+            // One hull, and one weapon in a soldier's hands: another takes its place. What is worn is worn once.
+            bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun;
+            Kit.Eyebrow(title + (one ? ": pick one" : ""));
+            foreach (var component in choice)
+                Part(component, choice, one, once);
+        }
+        ImGui.Dummy(new Vector2(0, 6));
+    }
+
+    void Part(GroundComponentView component, List<GroundComponentView> choice, bool one, bool once)
+    {
+        int count = _parts.Count(p => p == component.Id);
+        const float height = 44;
+        float width = ImGui.GetContentRegionAvail().X - 4, buttons = once ? 0 : 92;
+        var size = new Vector2(width, height);
+        bool clicked = Kit.BeginTile("part-" + component.Id, size, out var min, out _, selected: count > 0, fill: count > 0 ? Vector4.Lerp(Kit.Surface, Kit.Accent, 0.10f) : null);
+        Kit.Tip(component.Text);
+        var dl = ImGui.GetWindowDrawList();
+        var mark = min + new Vector2(20, height / 2);
+        if (once)
+        {
+            dl.AddCircle(mark, 8, Kit.U32(count > 0 ? Kit.Accent : Kit.Faint), 24, 1.5f);
+            if (count > 0)
+                Kit.DrawGlyph(dl, Kit.Glyph.Check, mark, 10, Kit.U32(Kit.Accent));
+        }
+        else
+            Kit.TextAt(mark - Kit.Measure(count.ToString(), Kit.TitlePx) / 2, count.ToString(), count > 0 ? Kit.Accent : Kit.Faint, Kit.TitlePx);
+        string mass = component.MassKg < 1000 ? $"{component.MassKg:0.#} kg" : $"{component.MassKg / 1000:0.#} t";
+        float massWidth = Kit.Measure(mass, Kit.SmallPx).X;
+        Kit.TextFit(min + new Vector2(42, 5), component.Name, width - 42 - buttons - massWidth - 20, Kit.Text);
+        Kit.TextAt(min + new Vector2(width - buttons - massWidth - 12, 7), mass, Kit.Muted, Kit.SmallPx);
+        Kit.TextFit(min + new Vector2(42, 24), component.Text, width - 42 - buttons - 12, Kit.Muted, Kit.SmallPx);
+        int change = 0;
+        if (!once)
+        {
+            ImGui.SetCursorScreenPos(min + new Vector2(width - 72, 8));
+            if (Kit.IconButton("##less-" + component.Id, Kit.Glyph.Minus, "One less", size: 28, enabled: count > 0))
+                change = -1;
+            clicked &= !ImGui.IsItemHovered();
+            ImGui.SetCursorScreenPos(min + new Vector2(width - 38, 8));
+            if (Kit.IconButton("##more-" + component.Id, Kit.Glyph.Plus, "One more", size: 28))
+                change = 1;
+            clicked &= !ImGui.IsItemHovered();
+        }
+        Kit.EndTile(min, size);
+        if (clicked)
+            change = once && count > 0 ? one ? 0 : -1 : 1;
+        if (change > 0 && one)
+            _parts.RemoveAll(p => choice.Any(c => c.Id == p));
+        if (change > 0)
+            // What a soldier puts on goes over the rest.
+            _parts.Insert(0, component.Id);
+        if (change < 0)
+            _parts.Remove(component.Id);
+        if (change != 0)
+            _saved = "";
+    }
+
+    // ----- what they make -----
+
+    void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    {
+        Kit.BeginCard("designer-save", padding: 12);
+        ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
+        ImGui.InputTextWithHint("##designer-name", "Name of the new design", ref _name, 60);
+        Kit.Stepper("designer-members", ref _members, 1, Math.Max(1, Soldier ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup));
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        Kit.Small(Soldier ? "soldiers in a group" : "vehicles in a group");
+        if (_stats.Problem.Length > 0)
+            Kit.Wrapped(_stats.Problem, Kit.Danger);
+        else
+        {
+            string goods = string.Join(", ", _stats.Goods.Where(g => g.Value > 0).Select(g => $"{GroundForcesWindow.Weight(g.Value * _members)} {forces.GoodNames.GetValueOrDefault(g.Key, g.Key)}"));
+            Kit.Wrapped($"A group of {_members} takes {_stats.People * _members} people{(goods.Length > 0 ? " and " + goods : "")}.", Kit.Muted, Kit.SmallPx);
+        }
+        bool ready = _stats.Problem.Length == 0 && _name.Trim().Length > 0;
+        if (Kit.Button("Save the design", Kit.Tone.Primary, Kit.Glyph.Check, enabled: ready && _saved.Length == 0))
+        {
+            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, new GroundDesignSpec(_name, _species!, _parts.ToList(), _members)));
+            order(saving);
+            saving.ContinueWith(s => _saved = s.Result.Accepted ? s.Result.CommandId ?? "" : "", TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
+        }
+        Kit.Tip(ready ? "A saved design is kept with the game, and can be raised as a group of an army. It is never changed again: a better one is a new design." : "It needs a name, and nothing wrong with it.");
+        if (_stats.Problem.Length == 0 && _name.Trim().Length == 0)
+            Kit.Small("Give it a name to save it.", Kit.Warning);
+        if (_saved.Length > 0)
+        {
+            ImGui.SameLine();
+            if (Kit.Button("Raise an army with it", Kit.Tone.Secondary, Kit.Glyph.Army))
+                raise(_saved);
+            Kit.Small("Saved.", Kit.Success);
+        }
+        Kit.EndCard();
+
+        foreach (var section in _stats.Stats.GroupBy(s => s.Section))
+            Section(section.Key, section);
+        TestFire(client, forces);
+        ImGui.Dummy(new Vector2(0, 6));
+    }
+
+    static void Section(string title, IEnumerable<GroundStatView> stats)
+    {
+        Kit.Eyebrow(title);
+        float names = MathF.Min(190, ImGui.GetContentRegionAvail().X * 0.45f);
+        foreach (var stat in stats)
+        {
+            Kit.Small(stat.Name);
+            ImGui.SameLine(names);
+            Kit.Wrapped(stat.Value, px: Kit.SmallPx);
+        }
+    }
+
+    void TestFire(IGameClient client, GroundForcesView forces)
+    {
+        Kit.Eyebrow("Test fire");
+        if (forces.Designs.All(d => d.Id != _against))
+            _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
+        ImGui.SetNextItemWidth(220);
+        if (ImGui.BeginCombo("##designer-against", forces.Designs.First(d => d.Id == _against).Name))
+        {
+            foreach (var design in forces.Designs)
+                if (ImGui.Selectable($"{design.Name}##{design.Id}", design.Id == _against))
+                    _against = design.Id;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        var spec = _shown! with { TestAgainst = _against };
+        bool testing = _test is { Result.IsCompleted: false };
+        if (Kit.Button(testing ? "Firing...##designer-test" : "Fire##designer-test", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx, enabled: !testing && _stats.Problem.Length == 0))
+            // Some thousand shots in 3D the first time: not in this frame.
+            _test = (spec, Task.Run(() => client.PreviewGroundDesign(spec)));
+        Kit.Tip("Both shoot at each other from close by, a good many times with each round. It shows how often one hit puts the target out of the fight.");
+        if (_test is not { } test)
+            return;
+        if (test.Result.IsFaulted)
+            Kit.Wrapped("The test fire failed: " + test.Result.Exception!.GetBaseException().Message, Kit.Danger, Kit.SmallPx);
+        else if (test.Result.IsCompleted)
+        {
+            if (!Same(test.Spec, spec) || test.Spec.TestAgainst != _against)
+                Kit.Small("The design or the target has changed since. Fire again.", Kit.Warning);
+            foreach (var section in test.Result.Result.Stats.Skip(_stats.Stats.Count).GroupBy(s => s.Section))
+                Section(section.Key, section);
+        }
+    }
+}

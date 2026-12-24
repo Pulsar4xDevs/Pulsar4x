@@ -30,6 +30,20 @@ Two hostile armies within 5 km begin a battle, or join the one that is there. Th
 enters by. Afterwards the victor goes on to where it was marching. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
 
+### What an army costs
+
+`ArmyRaising`; the numbers are `Raising` in the `GroundCombatRules`.
+
+- **Goods**, taken from the stock of the colony that raises it. Each kind of component takes some kilograms of cargo goods for each of its
+  own: hulls and tracks iron and structural steel, guns and engines iron and precision assembly, ammunition mostly iron, body armour light
+  structure. A tank squad is about 98 t.
+- **People**, who leave the population. One army takes at most a tenth of them, and only those without work.
+- **Time.** 2 days, and a day more for every 100 t of arms and vehicles. Until then the army musters: it neither marches nor fights. A march
+  ordered meanwhile begins when it is ready (`ArmyDB.ReadyAt`).
+
+Nothing is charged when the data have no `Raising`, for the Space Master's faction, or while `GameSettings.FreeArmies` is on. That is the
+Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` itself does not, so a scenario raises what it likes.
+
 ## Between clashes
 
 - **Supply.** Trucks fetch what their load, 400 km a day and the length of the road allow, and only over an open road. A hostile army within
@@ -82,21 +96,33 @@ which is not quite the speed the round had in the clash; the window shows both. 
 its battle began before shots were kept, or when the mod data have changed since. The window then says which.
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
-`ReplayGroundHit`. The orders are `RaiseArmyCommand`, `MarchArmyCommand`, `SetArmyPostureCommand` and `SupportGroundBattleCommand`.
-Playback shows both sides in full, also what the enemy never saw. The colonies of a body are known to everyone who stands on it.
+`ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
+`SetArmyPostureCommand`, `SupportGroundBattleCommand` and `SaveGroundDesignCommand`. The snapshot of a clash has both sides in full, also what
+the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
 
 ## The windows
 
 Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
 
-- **Armies and Ground Battles**, the crossed rectangle among the map tools at the top, or Ctrl+K. It lists battles and armies. An army can be
-  raised (for now at no cost and at once, 60 groups at most), sent to a colony on its body and given a posture. A fleet can be told to
-  support a battle. Each clash that has been fought opens in the other window.
+- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has three views:
+  - *Overview*: battles and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
+    that has been fought opens in the playback window.
+  - *Raise an army*: its groups (60 at most), where it goes, and what it costs against what the colony has.
+  - *Unit designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit). It takes the whole map area, as the ship designer does.
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
-- **A test enemy.** In SM mode a button on the SM toolbar (`TestGroundWar`) founds an enemy camp some 500 km from the player's largest colony
-  and sends an army against it.
+- **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
+  in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
+  and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
+- **For the Space Master**, on the SM toolbar: a test enemy (`TestGroundWar`), who founds a camp some 500 km from the player's largest colony
+  and sends an army against it, and the Free armies switch, which is also in the Ground Forces panel.
+
+## The Ground Combat Test start
+
+`GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
+sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
+both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start.
 
 The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
 window to be tested.
@@ -124,7 +150,7 @@ Seeds 1 to 200, the same forces as for one clash:
 
 ## Not done
 
-- What an army costs to raise, in people, goods and time.
+- Disbanding an army, and getting its people back. Its running costs.
 - Fuel used on the march, and refilling or reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
 - Beams, missiles, smoke and the limit on aimed shots.

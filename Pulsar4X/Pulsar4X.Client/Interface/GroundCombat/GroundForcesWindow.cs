@@ -9,17 +9,33 @@ using Pulsar4X.Client.Interface.Widgets;
 
 namespace Pulsar4X.Client;
 
-/// <summary>A faction's armies and ground battles: raise an army and send it, tell it what to do, have a fleet support a battle, and open a battle's playback.</summary>
+/// <summary>
+/// The Ground Forces function: a faction's battles and armies with their orders, the form that raises an army and says what it costs, and
+/// the unit designer. A battle's playback opens in a window of its own.
+/// </summary>
 public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 {
+    internal const string Title = "Ground Forces";
+    /// <summary>The Space Master's tool that makes armies free, registered by the host.</summary>
+    internal const string FreeArmiesTool = "ground-free-armies";
+
+    internal enum View { Overview, Raise, Designer }
+
+    static readonly string[] _views = { "Overview", "Raise an army", "Unit designer" };
+    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Wrench };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
-    /// <summary>What a new army has to begin with; what the game data do not have is left out.</summary>
-    static readonly Dictionary<string, int> _testForce = new() { ["rifle-section"] = 6, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 2, ["supply-column"] = 1 };
+    const string PostureTip = "Attack: goes for the enemy, and marches on after a victory.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
+    /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
+    static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
+    readonly GroundUnitDesigner _designer = new();
     readonly Dictionary<string, int> _groups = new();
-    string _name = "1st Army";
+    View _view;
+    string _notice = "", _name = "";
     int _home = -1, _goal = -1, _posture;
+    /// <summary>An army was raised by the form's last order. Set on whichever thread the order ends.</summary>
+    volatile bool _raised;
     /// <summary>The fleet picked for each battle, and the place picked for each army.</summary>
     readonly Dictionary<int, int> _fleets = new(), _goals = new();
 
@@ -30,50 +46,93 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         return _uiState.AddUniqueWindow(new GroundForcesWindow());
     }
 
-    string _notice = "";
-
-    /// <summary>Shows the window with something to tell at its top.</summary>
+    /// <summary>Shows the armies and battles, with something to tell above them.</summary>
     internal void Open(string notice)
     {
         _notice = notice;
         GroundForcesSource.Refresh();
+        Open(View.Overview);
+    }
+
+    internal void Open(View view)
+    {
+        _view = view;
         SetActive();
     }
+
+    /// <summary>The designer needs the room of the whole map area.</summary>
+    internal bool DesignerShown => IsActive && _view == View.Designer;
 
     internal override void Display()
     {
         if (!IsActive || _uiState.GameClient is not { } client)
             return;
-        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(760, 680), ImGui.GetMainViewport().WorkSize - new Vector2(40, 60)), ImGuiCond.FirstUseEver);
-        using var w = Window.Scope("Armies and Ground Battles", ref IsActive, _flags);
+        ImGui.SetNextWindowSize(new Vector2(760, 680), ImGuiCond.FirstUseEver);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
+        using var w = Window.Scope(Title, ref IsActive, _flags);
+        ImGui.PopStyleColor();
         if (!w.Visible)
             return;
+        Kit.PushBody();
+        Kit.PushInherited();
+        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
         var forces = GroundForcesSource.Get(client);
         if (forces.Reason.Length > 0)
+            Kit.Empty("ground-none", Kit.Glyph.Army, "No ground forces", forces.Reason);
+        else
+            Content(client, forces);
+        ImGui.PopStyleVar();
+        Kit.PopInherited();
+        Kit.PopFont();
+    }
+
+    void Content(IGameClient client, GroundForcesView forces)
+    {
+        if (_raised)
         {
-            Kit.Wrapped(forces.Reason, Kit.Muted);
-            return;
+            _raised = false;
+            _name = "";
+            _view = View.Overview;
+        }
+        int view = (int)_view;
+        if (Kit.Segmented("ground-view", ref view, _views, _viewGlyphs))
+            _view = (View)view;
+        if (_uiState.DevTools.FirstOrDefault(t => t.Key == FreeArmiesTool) is { } tool && (_uiState.SMenabled || tool.IsActive()))
+        {
+            Kit.SameLineIfFits(150, 14);
+            bool free = tool.IsActive();
+            if (Kit.Toggle("ground-free", "Free armies", ref free))
+            {
+                tool.Toggle();
+                GroundForcesSource.Refresh();
+            }
+            Kit.Tip("For testing: an army costs nothing and is ready at once. Off, it takes people, goods and time from its colony.");
         }
         _refusal.Draw(0);
-        if (_notice.Length > 0)
-            Kit.Wrapped(_notice, Kit.Warning);
+        if (_notice.Length > 0 && Kit.Callout("ground-notice", Kit.Glyph.Flag, Kit.Warning, "Space Master", _notice, "OK"))
+            _notice = "";
 
-        Kit.Title("Battles");
-        if (forces.Battles.Count == 0)
-            Kit.Small("None. One begins when hostile armies meet on a planet.");
-        foreach (var battle in forces.Battles.OrderBy(b => b.Over).ThenByDescending(b => b.Id))
-            Battle(client, forces, battle);
-
-        Kit.Rule();
-        Kit.Title("Armies");
-        if (forces.Armies.Count == 0)
-            Kit.Small("None yet.");
-        foreach (var army in forces.Armies)
-            Army(client, forces, army);
-
-        Kit.Rule();
-        Kit.Title("Raise an army");
-        Raise(client, forces);
+        if (_view == View.Designer)
+        {
+            _designer.Draw(client, forces, Watch, design =>
+            {
+                _groups[design] = Math.Max(1, _groups.GetValueOrDefault(design));
+                _view = View.Raise;
+            });
+            return;
+        }
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+        // A scroll place for each view.
+        if (ImGui.BeginChild("##ground-" + _view, Vector2.Zero))
+        {
+            if (_view == View.Raise)
+                Raise(client, forces);
+            else
+                Overview(client, forces);
+            ImGui.Dummy(new Vector2(0, 6));
+        }
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
     }
 
     void Order(IGameClient client, GameCommand command) => Watch(client.SubmitCommandAsync(command));
@@ -84,45 +143,64 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         GroundForcesSource.Refresh();
     }
 
+    // ----- battles and armies -----
+
+    void Overview(IGameClient client, GroundForcesView forces)
+    {
+        Kit.Eyebrow(forces.Battles.Count == 0 ? "Battles" : $"Battles ({forces.Battles.Count})");
+        if (forces.Battles.Count == 0)
+            Kit.Empty("ground-no-battles", Kit.Glyph.Flag, "No ground battles", "One begins when hostile armies meet on a planet.", height: 96);
+        foreach (var battle in forces.Battles.OrderBy(b => b.Over).ThenByDescending(b => b.Id))
+            Battle(client, forces, battle);
+
+        Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
+        if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
+            _view = View.Raise;
+        foreach (var army in forces.Armies)
+            Army(client, forces, army);
+    }
+
     void Battle(IGameClient client, GroundForcesView forces, GroundBattleView battle)
     {
         ImGui.PushID(battle.Id);
-        Kit.BeginCard("battle" + battle.Id, battle.Over ? Kit.Line : Kit.Danger, padding: 10);
-        Kit.Label($"{battle.Name} on {battle.BodyName}");
-        Kit.Small($"{string.Join(" against ", battle.SideNames)}. {battle.State}");
-        foreach (var clash in battle.Clashes)
+        var colour = battle.Over ? Kit.Faint : battle.WindowOpen ? Kit.Danger : Kit.Warning;
+        Kit.BeginCard("battle" + battle.Id, colour, padding: 12);
+        Kit.Label($"{battle.Name} on {battle.BodyName}", px: Kit.TitlePx);
+        Kit.SameLineIfFits(110, 10);
+        Kit.Pill(battle.Over ? "Over" : battle.WindowOpen ? "Fighting now" : "Between clashes", colour);
+        for (int side = 0; side < battle.SideNames.Count; side++)
         {
-            Kit.SameLineIfFits(140);
-            if (Kit.Button($"Clash {clash.Index + 1}, {clash.Opened:dd MMM}", Kit.Tone.Secondary, Kit.Glyph.Play, height: 26, px: Kit.SmallPx))
-                GroundBattleWindow.GetInstance().Open(battle.Id, clash.Index);
-            Kit.Tip($"Play it back.\n{clash.Text}");
+            if (side > 0)
+            {
+                ImGui.SameLine(0, 6);
+                Kit.Small("against");
+                ImGui.SameLine(0, 6);
+            }
+            Kit.Label(battle.SideNames[side] + (side == battle.YourSide ? " (you)" : ""), GroundSymbols.Side(side, battle.YourSide), Kit.SmallPx);
         }
+        Kit.Wrapped(battle.State + ".", Kit.Text, Kit.SmallPx);
+
         if (battle.Clashes.Count == 0)
-            Kit.Small("A clash can be played back once its window has closed.", Kit.Faint);
+            Kit.Wrapped("A clash can be watched once it has been fought to its end.", Kit.Muted, Kit.SmallPx);
+        else
+        {
+            var last = battle.Clashes[^1];
+            Kit.Wrapped($"{last.Opened:yyyy-MM-dd HH:mm}  {last.Text}", Kit.Muted, Kit.SmallPx);
+            if (Kit.Button("Watch the last clash", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
+                GroundBattleWindow.GetInstance().Open(battle.Id, last.Index);
+            Kit.Tip("Plays it back on its map, with a log in which every hit can be seen again in 3D.");
+            foreach (var clash in battle.Clashes.SkipLast(1).Reverse())
+            {
+                Kit.SameLineIfFits(110);
+                if (Kit.Chip($"Clash {clash.Index + 1}, {clash.Opened:dd MMM}", false))
+                    GroundBattleWindow.GetInstance().Open(battle.Id, clash.Index);
+                Kit.Tip($"Watch it.\n{clash.Text}");
+            }
+        }
 
         if (!battle.Over && battle.YourSide != null)
-        {
-            foreach (var fleet in forces.Fleets.Where(f => f.SupportsBattleId == battle.Id))
-            {
-                Kit.Small($"{fleet.Name} supports it.", Kit.Success);
-                ImGui.SameLine();
-                if (Kit.Button($"Stop##{fleet.Id}", Kit.Tone.Ghost, height: 22, px: Kit.SmallPx))
-                    Order(client, new SupportGroundBattleCommand(fleet.Id, -1));
-            }
-            var able = forces.Fleets.Where(f => f.CanSupport && f.SystemId == battle.SystemId && f.SupportsBattleId != battle.Id).ToList();
-            if (able.Count > 0)
-            {
-                int picked = Pick("##fleet", able.Select(f => (f.Id, f.Name)).ToList(), _fleets.GetValueOrDefault(battle.Id, -1), 220);
-                _fleets[battle.Id] = picked;
-                ImGui.SameLine();
-                if (Kit.Button("Support Ground Battle", Kit.Tone.Secondary, Kit.Glyph.Rocket, height: 26, px: Kit.SmallPx))
-                    Order(client, new SupportGroundBattleCommand(picked, battle.Id));
-                Kit.Tip("The fleet's guns fire on the enemy in this battle whenever they pass over it.");
-            }
-            else if (battle.Supporters.Count == 0)
-                Kit.Small("No fleet of yours in this system has a gun and a fire control to support it with.", Kit.Faint);
-        }
-        if (battle.Notes.Count > 0 && ImGui.TreeNode("What happened"))
+            Support(client, forces, battle);
+        if (battle.Notes.Count > 0 && ImGui.TreeNode("What happened between the clashes"))
         {
             foreach (var note in battle.Notes)
                 Kit.Wrapped(note, Kit.Muted, Kit.SmallPx);
@@ -132,32 +210,66 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         ImGui.PopID();
     }
 
+    /// <summary>The fleets that fire on the enemy from orbit, and one more.</summary>
+    void Support(IGameClient client, GroundForcesView forces, GroundBattleView battle)
+    {
+        foreach (var fleet in forces.Fleets.Where(f => f.SupportsBattleId == battle.Id))
+        {
+            Kit.Small($"{fleet.Name} supports it from orbit.", Kit.Success);
+            ImGui.SameLine();
+            if (Kit.Button($"Stop##{fleet.Id}", Kit.Tone.Ghost, height: 22, px: Kit.SmallPx))
+                Order(client, new SupportGroundBattleCommand(fleet.Id, -1));
+        }
+        var able = forces.Fleets.Where(f => f.CanSupport && f.SystemId == battle.SystemId && f.SupportsBattleId != battle.Id).ToList();
+        if (able.Count > 0)
+        {
+            int picked = Pick("##fleet", able.Select(f => (f.Id, f.Name)).ToList(), _fleets.GetValueOrDefault(battle.Id, -1), 200);
+            _fleets[battle.Id] = picked;
+            Kit.SameLineIfFits(190);
+            if (Kit.Button("Support Ground Battle", Kit.Tone.Secondary, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx))
+                Order(client, new SupportGroundBattleCommand(picked, battle.Id));
+            Kit.Tip("The fleet's guns fire on the enemy in this battle whenever they pass over it during a clash.");
+        }
+        else if (battle.Supporters.Count == 0)
+            Kit.Wrapped("No fleet of yours in this system has a gun and a fire control to support it with.", Kit.Faint, Kit.SmallPx);
+    }
+
     void Army(IGameClient client, GroundForcesView forces, GroundArmyView army)
     {
         ImGui.PushID(army.Id);
-        Kit.BeginCard("army" + army.Id, padding: 10);
-        Kit.Label($"{army.Name} on {army.BodyName}");
-        Kit.Small($"It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}. {army.Fit} of {army.Strength} fit: {string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}"))}.");
+        Kit.BeginCard("army" + army.Id, padding: 12);
+        Kit.Label(army.Name, px: Kit.TitlePx);
+        Kit.SameLineIfFits(110, 10);
+        Kit.Pill(army.BattleId >= 0 ? "In battle" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
+            army.BattleId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
+        Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
+        Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
+        Kit.DrawBar(ImGui.GetWindowDrawList(), bar, new Vector2(140, 6), (float)army.Fit / Math.Max(1, army.Strength), army.Fit * 2 < army.Strength ? Kit.Warning : Kit.Success);
+        ImGui.Dummy(new Vector2(140, 6));
+        ImGui.SameLine();
+        Kit.Small($"{army.Fit} of {army.Strength} fit");
+        Kit.Tip("People, and vehicles and guns, that can fight.");
+
         int posture = (int)army.Posture;
         if (Kit.Segmented("posture" + army.Id, ref posture, _postures))
             Order(client, new SetArmyPostureCommand(army.Id, (GroundPosture)posture));
-        ImGui.SameLine();
+        Kit.Tip(PostureTip);
         if (army.BattleId >= 0)
         {
+            Kit.SameLineIfFits(140, 12);
             if (Kit.Button("Watch the battle", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
                 GroundBattleWindow.GetInstance().Open(army.BattleId);
         }
-        else
+        else if (forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList() is { Count: > 0 } places)
         {
-            var places = forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList();
-            if (places.Count > 0)
-            {
-                int goal = Pick("##goal", places, _goals.GetValueOrDefault(army.Id, -1), 220);
-                _goals[army.Id] = goal;
-                ImGui.SameLine();
-                if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
-                    Order(client, new MarchArmyCommand(army.Id, goal));
-            }
+            Kit.SameLineIfFits(290, 12);
+            int goal = Pick("##goal", places, _goals.GetValueOrDefault(army.Id, -1), 180);
+            _goals[army.Id] = goal;
+            ImGui.SameLine();
+            if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
+                Order(client, new MarchArmyCommand(army.Id, goal));
+            Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight.");
         }
         Kit.EndCard();
         ImGui.PopID();
@@ -165,42 +277,94 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     static string SiteName(GroundSiteView site) => site.Name + (site.Yours ? "" : " (not yours)");
 
+    // ----- a new army -----
+
     void Raise(IGameClient client, GroundForcesView forces)
     {
         var homes = forces.Sites.Where(s => s.Yours).ToList();
         if (homes.Count == 0)
         {
-            Kit.Small("You have no colony with a place on its planet to raise one at.");
+            Kit.Empty("ground-no-home", Kit.Glyph.Globe, "Nowhere to raise an army", "You have no colony with a place on its planet.");
             return;
         }
         if (_groups.Count == 0)
-            foreach (var design in forces.GroupDesigns)
-                _groups[design.Id] = _testForce.GetValueOrDefault(design.Id);
+            foreach (var (design, count) in _firstForce)
+                _groups[design] = count;
+        if (_name.Length == 0)
+            _name = Enumerable.Range(1, forces.Armies.Count + 1).Select(n => Ordinal(n) + " Army").First(n => forces.Armies.All(a => a.Name != n));
 
-        ImGui.SetNextItemWidth(220);
+        Kit.Eyebrow("The army");
+        Kit.BeginCard("raise-who", padding: 12);
+        ImGui.SetNextItemWidth(240);
         ImGui.InputText("Name", ref _name, 60);
-        _home = Pick("At", homes.Select(s => (s.ColonyId, $"{s.Name} on {s.BodyName}")).ToList(), _home, 220);
-        int body = homes.First(s => s.ColonyId == _home).BodyId;
-        _goal = Pick("Then march to", forces.Sites.Where(s => s.BodyId == body && s.ColonyId != _home).Select(s => (s.ColonyId, SiteName(s))).Prepend((-1, "nowhere: it stays")).ToList(), _goal, 220);
+        _home = Pick("Raised at", homes.Select(s => (s.ColonyId, $"{s.Name} on {s.BodyName}")).ToList(), _home, 240);
+        var home = homes.First(s => s.ColonyId == _home);
+        _goal = Pick("Then marches to", forces.Sites.Where(s => s.BodyId == home.BodyId && s.ColonyId != _home).Select(s => (s.ColonyId, SiteName(s))).Prepend((-1, "nowhere, it stays")).ToList(), _goal, 240);
         Kit.Segmented("raise-posture", ref _posture, _postures);
+        Kit.Tip(PostureTip);
+        Kit.EndCard();
+
+        Kit.Eyebrow("Its groups");
         foreach (var design in forces.GroupDesigns)
         {
             int count = _groups.GetValueOrDefault(design.Id);
             Kit.Stepper("raise-" + design.Id, ref count, 0, 60);
             _groups[design.Id] = count;
-            ImGui.SameLine();
-            Kit.Small($"{design.Name} ({design.Members})", count > 0 ? Kit.Text : Kit.Muted);
+            ImGui.SameLine(0, 12);
+            ImGui.BeginGroup();
+            Kit.Label(design.Name + (design.Yours ? " (your design)" : ""), count > 0 ? Kit.Text : Kit.Muted);
+            Kit.Small($"{design.People} people, {Weight(design.KitKg)} of arms and vehicles", Kit.Faint);
+            ImGui.EndGroup();
         }
-        if (Kit.Button("Raise the army", Kit.Tone.Primary, Kit.Glyph.Plus))
-            Watch(RaiseAndSend(client, new RaiseArmyCommand(_home, _name, _groups.Where(g => g.Value > 0).ToDictionary(g => g.Key, g => g.Value), (GroundPosture)_posture), _goal));
-        Kit.Small("For now an army costs nothing, and stands ready at once.", Kit.Faint);
+        if (Kit.Button("Design a new unit", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
+            _view = View.Designer;
+
+        Kit.Eyebrow("What it takes");
+        Kit.BeginCard("raise-cost", padding: 12);
+        var chosen = forces.GroupDesigns.Where(d => _groups.GetValueOrDefault(d.Id) > 0).ToList();
+        int people = chosen.Sum(d => _groups[d.Id] * d.People), size = chosen.Sum(d => _groups[d.Id]);
+        bool enough = true;
+        if (forces.Raising.Free)
+            Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in it.", Kit.Success, Kit.SmallPx);
+        else
+        {
+            enough = Price("People", people, home.PeopleToSpare, n => $"{n:N0}", $"A colony spares at most {forces.Raising.MostShareOfPeople:P0} of its people for one army, and only those without work.");
+            foreach (var (good, name) in forces.GoodNames)
+                if (chosen.Sum(d => _groups[d.Id] * d.GoodsKg.GetValueOrDefault(good)) is var kg and > 0)
+                    enough &= Price(name, kg, home.StockKg.GetValueOrDefault(good), Weight, $"From the stock of {home.Name}.");
+            Kit.Small($"Ready after {forces.Raising.Days(chosen.Sum(d => _groups[d.Id] * d.KitKg)):0.0} days");
+        }
+        if (Kit.Button("Raise the army", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: enough && size > 0))
+            Watch(RaiseAndSend(client, new RaiseArmyCommand(_home, _name, chosen.ToDictionary(d => d.Id, d => _groups[d.Id]), (GroundPosture)_posture), _goal));
+        Kit.Tip(size == 0 ? "It needs at least one group." : enough ? "" : $"{home.Name} does not have enough of what is red.");
+        Kit.EndCard();
     }
 
-    static async Task<CommandResult> RaiseAndSend(IGameClient client, RaiseArmyCommand raise, int goal)
+    /// <summary>A line of the price: how much of what there is it takes. False when there is not enough.</summary>
+    static bool Price(string name, double needs, double has, Func<double, string> text, string tip)
+    {
+        bool enough = needs <= has;
+        Kit.Small(name, Kit.Text);
+        Kit.Tip(tip);
+        ImGui.SameLine(150);
+        var p = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
+        Kit.DrawBar(ImGui.GetWindowDrawList(), p, new Vector2(110, 6), has > 0 ? (float)(needs / has) : 1, enough ? Kit.Accent : Kit.Danger);
+        ImGui.Dummy(new Vector2(110, 6));
+        ImGui.SameLine();
+        Kit.Small($"{text(needs)} of {text(has)}", enough ? Kit.Muted : Kit.Danger);
+        return enough;
+    }
+
+    async Task<CommandResult> RaiseAndSend(IGameClient client, RaiseArmyCommand raise, int goal)
     {
         var raised = await client.SubmitCommandAsync(raise);
+        _raised = raised.Accepted;
         return raised.Accepted && goal >= 0 && int.TryParse(raised.CommandId, out int army) ? await client.SubmitCommandAsync(new MarchArmyCommand(army, goal)) : raised;
     }
+
+    internal static string Weight(double kg) => kg < 1000 ? $"{kg:0} kg" : $"{kg / 1000:N1} t";
+
+    static string Ordinal(int n) => n + (n % 100 is >= 11 and <= 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
 
     /// <summary>A list to pick one from; the first when what was picked is not in it.</summary>
     static int Pick(string label, IReadOnlyList<(int Id, string Name)> from, int picked, float width)

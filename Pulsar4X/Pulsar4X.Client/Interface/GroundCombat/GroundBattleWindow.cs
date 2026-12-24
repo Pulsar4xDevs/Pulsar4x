@@ -22,15 +22,20 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     const float SideWidth = 400, RowPx = 20, HitPanelHeight = 150;
     static readonly double[] _speeds = { 0.5, 1, 2, 4, 8 };
     static readonly string[] _speedNames = { "1/2x", "1x", "2x", "4x", "8x" };
+    static readonly string[] _sights = { "Spotted only", "All units" };
 
     IGameClient? _client;
     int _battleId = -1;
     GroundClashPlayer? _player;
     string _problem = "";
     int _speed = 1;
+    /// <summary>0 for what one's own side had spotted, 1 for all units. For one who only looks on it is always all.</summary>
+    int _sight;
     /// <summary>The group picked, by its place in the clash, or -1.</summary>
     int _group = -1;
     GroundHitView? _hit;
+    /// <summary>One's own side never saw who fired it.</summary>
+    bool _hitByUnseen;
 
     IntPtr _ground;
     float _zoom = 1;
@@ -39,7 +44,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
 
     bool _onlyGroup, _onlyHits;
     List<GroundLogRow> _rows = new();
-    (GroundClashPlayer?, int, bool) _rowsOf;
+    (GroundClashPlayer?, int, bool, int?) _rowsOf;
     int _beatInView = -1;
 
     internal static GroundBattleWindow GetInstance()
@@ -101,11 +106,25 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
         if (!IsActive || _client is not { } client)
             return;
-        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1240, 780), ImGui.GetMainViewport().WorkSize - new Vector2(40, 60)), ImGuiCond.FirstUseEver);
+        var work = ImGui.GetMainViewport();
+        var opens = Vector2.Min(new Vector2(1240, 780), work.WorkSize - new Vector2(40, 60));
+        ImGui.SetNextWindowSize(opens, ImGuiCond.FirstUseEver);
+        // Against the right side, so that what it was opened from can be seen.
+        ImGui.SetNextWindowPos(work.WorkPos + new Vector2(work.WorkSize.X - opens.X - 20, 50), ImGuiCond.FirstUseEver);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
         using var w = Window.Scope("Ground Battle Playback", ref IsActive, _flags);
+        ImGui.PopStyleColor();
         if (!w.Visible)
             return;
+        Kit.PushBody();
+        Kit.PushInherited();
+        Content(client);
+        Kit.PopInherited();
+        Kit.PopFont();
+    }
 
+    void Content(IGameClient client)
+    {
         var battles = GroundForcesSource.Get(client).Battles;
         if (battles.FirstOrDefault(b => b.Id == _battleId) is not { } battle)
         {
@@ -126,6 +145,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Load(client, battle.Clashes.Count - 1);
             return;
         }
+        player.SeenBy = _sight == 0 ? battle.YourSide : null;
         player.Advance(ImGui.GetIO().DeltaTime);
 
         var size = ImGui.GetContentRegionAvail();
@@ -178,6 +198,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         {
             ImGui.SameLine();
             Kit.Small("Coarse results: the damage engine in use has no ground targets.", Kit.Warning);
+        }
+        if (battle.YourSide != null)
+        {
+            Kit.SameLineIfFits(250, 14);
+            Kit.Segmented("ground-sight", ref _sight, _sights);
+            Kit.Tip("Spotted only: the enemy as your side saw it. A unit out of sight stays, faint, where it was last seen, and the log leaves out what nobody saw.\nAll units: both sides, as it really was.");
         }
     }
 
@@ -275,8 +301,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
 
         if (over >= 0)
         {
-            var (group, frame) = (clash.Groups[over], player.State(over));
-            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)})\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{frame.Action}"
+            var group = clash.Groups[over];
+            var (_, frame, _, _, _, _, lastSeen) = shown.First(g => g.Index == over);
+            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{frame.Action}"
                 + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means)));
         }
         else if (hovered && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -319,7 +346,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             return;
         foreach (var fire in player.Clash.Fire)
         {
-            if (fire.Beat != player.Beat || !places.TryGetValue(fire.From, out var from) || !places.TryGetValue(fire.To, out var to) || Vector2.Distance(from, to) < 1)
+            if (fire.Beat != player.Beat || !places.TryGetValue(fire.To, out var to))
+                continue;
+            if (fire.Hits > 0)
+                dl.AddCircle(to, 14 + (float)(now * 3 % 1) * 6, Kit.U32(new Vector4(1, 0.6f, 0.2f, 0.8f)), 20, 2);
+            // Of an enemy who fires unseen only the hits show.
+            if (player.Unseen(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from) || Vector2.Distance(from, to) < 1)
                 continue;
             var colour = GroundSymbols.Side(player.Clash.Groups[fire.From].Side, battle.YourSide);
             bool picked = _group == fire.From || _group == fire.To;
@@ -332,8 +364,6 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 float at = (float)((now * 1.5 + i / 3.0 + fire.From * 0.37) % 1) * length;
                 dl.AddLine(from + along * at, from + along * MathF.Min(length, at + 9), Kit.U32(new Vector4(1, 0.92f, 0.55f, 0.95f)), 2);
             }
-            if (fire.Hits > 0)
-                dl.AddCircle(to, 14 + (float)(now * 3 % 1) * 6, Kit.U32(new Vector4(1, 0.6f, 0.2f, 0.8f)), 20, 2);
         }
     }
 
@@ -368,7 +398,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         var dl = ImGui.GetWindowDrawList();
         var hits = new int[Math.Max(1, clash.Beats)];
         foreach (var line in clash.Log)
-            hits[line.Beat] += line.Hits.Count;
+            if (line.Hits.Count > 0 && player.LineText(line) != null)
+                hits[line.Beat] += line.Hits.Count;
         float most = Math.Max(1, hits.Max()), wide = width / hits.Length;
         for (int beat = 0; beat < hits.Length; beat++)
             dl.AddRectFilled(strip + new Vector2(beat * wide, 14 - 14 * hits[beat] / most), strip + new Vector2((beat + 1) * wide - 1, 14), Kit.U32(Kit.Alpha(Kit.Danger, beat == player.Beat ? 1 : 0.5f)));
@@ -424,11 +455,15 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 }
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
                     + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
+                if (player.SeenBy != null)
+                    Kit.Wrapped("A faint enemy is out of sight, and shown where it was last seen.", Kit.Muted, Kit.SmallPx);
+                Kit.Wrapped("The yellow ring is the objective. Click a symbol to see how the group is.", Kit.Muted, Kit.SmallPx);
             }
+            else if (player.State(_group) is not { } frame)
+                Kit.Wrapped("Your side has not seen this group yet.", Kit.Muted);
             else
             {
                 var group = clash.Groups[_group];
-                var frame = player.State(_group);
                 var p = ImGui.GetCursorScreenPos();
                 GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(18, 12), group.Kind, GroundSymbols.Side(group.Side, battle.YourSide), 1);
                 ImGui.Dummy(new Vector2(38, 24));
@@ -441,13 +476,20 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Measure("Dug in", frame.DugIn / 3, $"level {Math.Floor(frame.DugIn + 1e-6):0} of 3", new Vector4(0.95f, 0.80f, 0.45f, 1));
                 if (frame.Withdrawn)
                     Kit.Small("It has given up the fight.", Kit.Warning);
-                Kit.Small(frame.Spotted ? "The enemy knows where it is." : "The enemy does not see it.");
+                if (player.IsEnemy(_group))
+                    Kit.Small(player.Unseen(_group, player.Beat) ? "Out of sight. This is how it was last seen." : "Your side sees it.");
+                else
+                    Kit.Small(frame.Spotted ? "The enemy knows where it is." : "The enemy does not see it.");
                 Kit.Eyebrow("Members");
                 foreach (var m in frame.Members)
                     Kit.Small($"{m.Count} x {m.Name}", m.Name.EndsWith(", fit") ? Kit.Text : Kit.Warning);
-                Kit.Eyebrow("Ammunition and supplies");
-                foreach (var a in frame.Ammo)
-                    Kit.Small(a.Name.StartsWith("kg ") ? $"{a.Count} {a.Name}" : $"{a.Count} x {a.Name}", a.Count == 0 ? Kit.Danger : Kit.Text);
+                // Nobody sees into the enemy's magazines.
+                if (!player.IsEnemy(_group))
+                {
+                    Kit.Eyebrow("Ammunition and supplies");
+                    foreach (var a in frame.Ammo)
+                        Kit.Small(a.Name.StartsWith("kg ") ? $"{a.Count} {a.Name}" : $"{a.Count} x {a.Name}", a.Count == 0 ? Kit.Danger : Kit.Text);
+                }
             }
         }
         ImGui.EndChild();
@@ -476,10 +518,10 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         if (Kit.Chip("Only the group picked", _onlyGroup))
             _onlyGroup = !_onlyGroup;
         int about = _onlyGroup ? _group : -1;
-        if (_rowsOf != (player, about, _onlyHits))
+        if (_rowsOf != (player, about, _onlyHits, player.SeenBy))
         {
             _rows = player.Rows(about, _onlyHits);
-            _rowsOf = (player, about, _onlyHits);
+            _rowsOf = (player, about, _onlyHits, player.SeenBy);
             _beatInView = -1;
         }
 
@@ -528,14 +570,15 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         else if (row.Hit < 0)
         {
             var line = player.Clash.Log[row.Line];
-            Kit.TextAt(p + new Vector2(14, 2), line.Text, line.Group >= 0 && line.Group == _group ? Kit.Text : Kit.Muted, Kit.SmallPx);
+            string text = player.LineText(line) ?? "";
+            Kit.TextAt(p + new Vector2(14, 2), text, line.Group >= 0 && line.Group == _group ? Kit.Text : Kit.Muted, Kit.SmallPx);
             if (hovered)
-                PlainText.Tooltip(line.Text);
+                PlainText.Tooltip(text);
             if (clicked)
             {
                 player.Seek(row.Beat);
                 if (line.Group >= 0)
-                    _group = line.Group;
+                    _group = player.Unseen(line.Group, line.Beat) ? line.Target : line.Group;
             }
         }
         else
@@ -549,6 +592,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (clicked && hit.CanReplay)
             {
                 player.Seek(row.Beat);
+                _hitByUnseen = player.Clash.Log[row.Line].Group is >= 0 and var by && player.Unseen(by, row.Beat);
                 _hit = client.ReplayGroundHit(player.Clash.BattleId, player.Clash.Clash, hit.Event);
                 if (_hit.Reason.Length == 0)
                     OpenHit3D?.Invoke(_hit.ReplayTargetId, _hit.At, _hit.ReplaySequence);
@@ -573,7 +617,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                     OpenHit3D(hit.ReplayTargetId, hit.At, hit.ReplaySequence);
                 ImGui.SameLine();
                 Kit.Label($"{hit.Round} on {hit.Target}: {hit.Again}");
-                Kit.Wrapped($"{hit.Shooter} ({hit.Weapon}) at {hit.TargetGroup}, {hit.RangeM:0} m, {hit.From}. "
+                Kit.Wrapped($"{(_hitByUnseen ? "An unseen enemy" : $"{hit.Shooter} ({hit.Weapon})")} at {hit.TargetGroup}, {hit.RangeM:0} m, {hit.From}. "
                     + $"It meets the target {Math.Abs(hit.BearingDeg):0} degrees {(hit.BearingDeg >= 0 ? "left" : "right")} of its front and {hit.ElevationDeg:0} degrees above the level, "
                     + $"at {hit.FiredSpeedMs:0} m/s in the shot and {hit.ImpactSpeedMs:0} m/s in the clash. Seed {hit.Seed}, engine {hit.Engine}.", Kit.Muted, Kit.SmallPx);
                 Kit.Small($"The shot on an undamaged target, in the log: {hit.Logged}. Fired again: {hit.Again}. This target before the hit: {hit.Before}. After it: {hit.After}.", Kit.Text);

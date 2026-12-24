@@ -162,9 +162,19 @@ public static class DevToolWindows
             DevToolPlacement.SMToolbar));
 
         state.RegisterDevTool(new DevToolRegistration(
-            "ground-war", "Send a test army against your colony (Armies and Ground Battles)",
+            "ground-war", "Send a test army against your colony (Ground Forces)",
             () => GroundForcesWindow.GetInstance().Open(GameLifecycle.Instance is { Game: { } game, PlayerFaction: { } player } ? TestGroundWar.Start(game, player) : "No game is running."),
             () => false,
+            DevToolPlacement.SMToolbar));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            GroundForcesWindow.FreeArmiesTool, "Free armies: they cost nothing and are ready at once (Ground Forces)",
+            () =>
+            {
+                if (GameLifecycle.Instance?.Game is { } game)
+                    game.Settings.FreeArmies = !game.Settings.FreeArmies;
+            },
+            () => GameLifecycle.Instance?.Game?.Settings.FreeArmies == true,
             DevToolPlacement.SMToolbar));
 
         state.RegisterDevTool(new DevToolRegistration(

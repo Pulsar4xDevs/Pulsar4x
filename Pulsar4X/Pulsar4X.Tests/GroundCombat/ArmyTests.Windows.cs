@@ -53,6 +53,13 @@ public partial class ArmyTests
             var state = (GlobalUIState)RuntimeHelpers.GetUninitializedObject(typeof(GlobalUIState));
             foreach (var (name, value) in new (string, object)[] { ("ViewPort", viewport), ("GameClient", client), ("WindowManager", new WindowManager()), ("GameSettings", new GameSettings()) })
                 typeof(GlobalUIState).GetProperty(name, any)!.SetValue(state, value);
+            typeof(GlobalUIState).GetField("DevTools", any)!.SetValue(state, new List<DevToolRegistration>
+            {
+                new(GroundForcesWindow.FreeArmiesTool, "", () => world.Game.Settings.FreeArmies = !world.Game.Settings.FreeArmies, () => world.Game.Settings.FreeArmies, DevToolPlacement.SMToolbar),
+            });
+            state.SMenabled = true;
+            ImGui.StyleColorsDark();
+            ImGui.GetStyle().WindowRounding = 10;
             UpdateWindowState._uiState = state;
             // The 3D viewer reads the game's store of replays itself.
             var lifecycle = RuntimeHelpers.GetUninitializedObject(typeof(GameLifecycle));
@@ -79,10 +86,15 @@ public partial class ArmyTests
                 Frame();
             }
 
-            GroundForcesWindow.GetInstance().SetActive();
-            for (int i = 0; i < 3; i++)
-                Frame();
-            GroundForcesWindow.GetInstance().SetActive(false);
+            FunctionBar.GetInstance().SetActive();
+            var forces = GroundForcesWindow.GetInstance();
+            foreach (var view in Enum.GetValues<GroundForcesWindow.View>())
+            {
+                forces.Open(view);
+                for (int i = 0; i < 3; i++)
+                    Frame();
+            }
+            forces.SetActive(false);
 
             var opened = new List<(int Target, long Sequence)>();
             GroundBattleWindow.OpenHit3D = (target, at, sequence) =>
@@ -94,6 +106,13 @@ public partial class ArmyTests
             playback.Open(client.GetGroundForces().Battles[0].Id, 0);
             var player = (GroundClashPlayer)typeof(GroundBattleWindow).GetField("_player", any)!.GetValue(playback)!;
             player.Seek(player.Clash.Fire.First(f => f.Hits > 0).Beat + 0.5);
+            foreach (int sight in new[] { 1, 0 })
+            {
+                typeof(GroundBattleWindow).GetField("_sight", any)!.SetValue(playback, sight);
+                for (int i = 0; i < 3; i++)
+                    Frame();
+                Assert.That(player.SeenBy, Is.EqualTo(sight == 0 ? client.GetGroundForces().Battles[0].YourSide!.Value : (int?)null));
+            }
             typeof(GroundBattleWindow).GetField("_onlyHits", any)!.SetValue(playback, true);
             for (int i = 0; i < 3; i++)
                 Frame();
@@ -108,6 +127,7 @@ public partial class ArmyTests
             Assert.That(typeof(DamageReplayWindow).GetField("_xrayTabShown", any)!.GetValue(viewer), Is.True, "it shows it in 3D");
             Assert.That(typeof(DamageReplayWindow).GetField("_selectedSequence", any)!.GetValue(viewer), Is.EqualTo(opened[0].Sequence));
             viewer.SetActive(false);
+            Frame();
             player.Play();
             for (int i = 0; i < 90; i++)
                 Frame();

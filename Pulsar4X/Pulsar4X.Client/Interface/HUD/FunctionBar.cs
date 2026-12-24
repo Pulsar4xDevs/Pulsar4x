@@ -12,7 +12,7 @@ namespace Pulsar4X.Client
     /// </summary>
     public class FunctionBar : UniquePulsarGuiWindow<FunctionBar>
     {
-        internal enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance }
+        internal enum Function { Production, Mining, Stock, Market, People, Power, Defence, Fleets, Research, Design, Finance, Ground }
 
         static readonly (Function Function, Kit.Glyph Glyph, string Label, string Tip, string? TutorialId)[] _buttons =
         {
@@ -27,6 +27,7 @@ namespace Pulsar4X.Client
             (Function.Research, Kit.Glyph.Flask, "Research", "Labs, scientists and the tech queue", null),
             (Function.Design, Kit.Glyph.Ruler, "Design", "Every ship, component and missile design; a row opens its designer", null),
             (Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),
+            (Function.Ground, Kit.Glyph.Army, GroundForcesWindow.Title, "Armies and ground battles, raising an army, and the unit designer", null),
         };
 
         // Row geometry. Slid in, a row is just its icon column; slid out it also holds the label and the key.
@@ -39,8 +40,8 @@ namespace Pulsar4X.Client
         /// <summary>How far the bar is slid out: 0 icons only, 1 icons and labels. Eased toward the setting each frame.</summary>
         float _slide = -1f;
 
-        /// <summary>The key for each function, in bar order: 1 to 9, 0, then -.</summary>
-        internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-" };
+        /// <summary>The key for each function, in bar order: 1 to 9, 0, - then =.</summary>
+        internal static readonly string[] Keys = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=" };
 
         // The docked windows that were open last frame; one that has just opened pushes the others out of the panel.
         readonly HashSet<string> _openLastFrame = new();
@@ -215,6 +216,7 @@ namespace Pulsar4X.Client
                 ("research", () => ResearchWindow.GetInstance().GetActive(), () => ResearchWindow.GetInstance().SetActive(false)),
                 ("design", () => DesignPanel.GetInstance().GetActive(), () => DesignPanel.GetInstance().SetActive(false)),
                 ("finance", () => LedgerWindow.GetInstance().GetActive(), () => LedgerWindow.GetInstance().SetActive(false)),
+                ("ground", () => GroundForcesWindow.GetInstance().GetActive(), () => GroundForcesWindow.GetInstance().SetActive(false)),
             };
             foreach (var tool in _uiState.DevTools)
             {
@@ -297,6 +299,7 @@ namespace Pulsar4X.Client
                 case Function.Research: ResearchWindow.GetInstance().SetActive(true); break;
                 case Function.Design: DesignPanel.GetInstance().SetActive(true); break;
                 case Function.Finance: LedgerWindow.GetInstance().SetActive(true); break;
+                case Function.Ground: GroundForcesWindow.GetInstance().SetActive(true); break;
             }
         }
 
@@ -314,6 +317,7 @@ namespace Pulsar4X.Client
             Function.Fleets => FleetWindow.GetInstance().GetActive(),
             Function.Research => ResearchWindow.GetInstance().GetActive(),
             Function.Finance => LedgerWindow.GetInstance().GetActive(),
+            Function.Ground => GroundForcesWindow.GetInstance().GetActive(),
             Function.Design => DesignPanel.GetInstance().GetActive() || DesignerOpen(),
             _ => false,
         };
@@ -340,6 +344,7 @@ namespace Pulsar4X.Client
                 case Function.Fleets: FleetWindow.GetInstance().SetActive(false); break;
                 case Function.Research: ResearchWindow.GetInstance().SetActive(false); break;
                 case Function.Finance: LedgerWindow.GetInstance().SetActive(false); break;
+                case Function.Ground: GroundForcesWindow.GetInstance().SetActive(false); break;
                 case Function.Design:
                     DesignPanel.GetInstance().SetActive(false);
                     foreach (var tool in _uiState.DevTools)
