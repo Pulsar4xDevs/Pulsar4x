@@ -222,6 +222,7 @@
       "EnergyCost": 1000,
       "IndustryTypeID": "manufacturing",
       "Sector": "electronics",
+      "ZeroG": "bonus",
       "WealthCost": 2,
       "OutputAmount": 5
     }
@@ -942,7 +943,7 @@
       "MassPerUnit": 1,
       "UniqueID": "zero-g-alloy",
       "Name": "Zero-G Alloy",
-      "Description": "Titanium with tungsten held in suspension, which only stays mixed without weight: 85 kg of titanium and 20 kg of tungsten make 100 kg. Stronger than titanium for its mass; used for armour. Only a Zero-G Module makes it.",
+      "Description": "Titanium with tungsten held in suspension, which only stays mixed without weight: 85 kg of titanium and 20 kg of tungsten make 100 kg. Stronger than titanium for its mass; used for armour. Made only in orbit: by a Zero-G Module, or a workshop on a station.",
       "PartMatUniqueID": "zero-g-alloy",
       "VolumePerUnit": 0.000192678,
       "ResourceCosts": {
@@ -966,7 +967,7 @@
       "MassPerUnit": 1,
       "UniqueID": "zero-g-crystal",
       "Name": "Zero-G Crystal",
-      "Description": "Large flawless semiconductor and optical crystals, grown without convection or the weight of the melt: 100 kg of silicon and 5 kg of rare earths make 100 kg. Only a Zero-G Module makes it.",
+      "Description": "Large flawless semiconductor and optical crystals, grown without convection or the weight of the melt: 100 kg of silicon and 5 kg of rare earths make 100 kg. Made only in orbit: by a Zero-G Module, or a workshop on a station.",
       "VolumePerUnit": 0.00042,
       "ResourceCosts": {
         "silicon": 100,
@@ -987,19 +988,43 @@
     "Payload": {
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1,
+      "UniqueID": "zero-g-optics",
+      "Name": "Zero-G Optics",
+      "Description": "Mirrors, lenses and detector windows figured from zero-g crystal in titanium cells, true to a few atoms because nothing sags under its own weight: 85 kg of zero-g crystal and 20 kg of titanium make 100 kg. Used in Laboratory Instruments. Made only in orbit: by a Zero-G Module, or a workshop on a station.",
+      "VolumePerUnit": 0.0005,
+      "ResourceCosts": {
+        "zero-g-crystal": 85,
+        "titanium": 20
+      },
+      "IndustryPointCosts": 300,
+      "EnergyCost": 1500,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "precision",
+      "ZeroG": "required",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
       "UniqueID": "lab-instruments",
       "Name": "Laboratory Instruments",
-      "Description": "Sensors, samples and test rigs that wear out in use: 40 kg of precision assemblies, 45 kg of control units and 20 kg of zero-g crystal make 100 kg. A Research Lab with a project uses 10 kg a day from its colony and gets 20 % more research points; it runs without them.",
+      "Description": "Sensors, samples and test rigs that wear out in use: 40 kg of precision assemblies, 45 kg of control units and 20 kg of zero-g optics make 100 kg. A Research Lab with a project uses 10 kg a day from its colony and gets 20 % more research points; it runs without them.",
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
         "precision-assembly": 40,
         "control-unit": 45,
-        "zero-g-crystal": 20
+        "zero-g-optics": 20
       },
       "IndustryPointCosts": 200,
       "EnergyCost": 800,
       "IndustryTypeID": "manufacturing",
       "Sector": "precision",
+      "ZeroG": "bonus",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
@@ -1022,6 +1047,7 @@
       "EnergyCost": 50000,
       "IndustryTypeID": "refining",
       "Sector": "chemical",
+      "ZeroG": "bonus",
       "WealthCost": 0,
       "OutputAmount": 1,
       "ScrapShare": 0.045
@@ -1034,7 +1060,7 @@
       "MassPerUnit": 1,
       "UniqueID": "casimir-lattice",
       "Name": "Casimir Lattice",
-      "Description": "Stacked zero-g crystal plates held nanometres apart in tungsten and rare-earth frames, each gap a Casimir cavity: the negative-energy wall of the Superluminal Warp Drive. 60 kg of zero-g crystal, 30 kg of tungsten and 10 kg of rare earths make 100 kg. Only a Zero-G Module makes it.",
+      "Description": "Stacked zero-g crystal plates held nanometres apart in tungsten and rare-earth frames, each gap a Casimir cavity: the negative-energy wall of the Superluminal Warp Drive. 60 kg of zero-g crystal, 30 kg of tungsten and 10 kg of rare earths make 100 kg. Made only in orbit: by a Zero-G Module, or a workshop on a station.",
       "VolumePerUnit": 0.000125,
       "ResourceCosts": {
         "zero-g-crystal": 60,

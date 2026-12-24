@@ -93,8 +93,8 @@ namespace Pulsar4X.Blueprints
         public string? Sector { get; set; }
 
         /// <summary>
-        /// Optional. What weightlessness does for the recipe: "required" runs only on a zero-G line (the Zero-G Module), "bonus" runs
-        /// on the ground too but faster and with less scrap on a zero-G line, "none" (or unset) is ground work
+        /// Optional. What weightlessness does for the recipe: "required" runs only on a zero-G line (the Zero-G Module, or a
+        /// sector's workshop on a station), "bonus" runs on the ground too but faster and with less scrap on a zero-G line, "none" (or unset) is ground work
         /// (<see cref="Pulsar4X.Industry.Sectors"/>).
         /// </summary>
         public string? ZeroG { get; set; }

@@ -12,8 +12,8 @@ namespace Pulsar4X.Technology
     public static class LabInstruments
     {
         public const string Id = "lab-instruments";
-        /// <summary>The input only a Zero-G Module makes.</summary>
-        public const string CrystalId = "zero-g-crystal";
+        /// <summary>The input only a zero-G line makes.</summary>
+        public const string OpticsId = "zero-g-optics";
         public const long KgPerDay = 10;
         public const double Boost = 0.2;
 

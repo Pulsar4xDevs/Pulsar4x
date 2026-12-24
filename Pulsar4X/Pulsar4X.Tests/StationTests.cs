@@ -332,7 +332,125 @@ public class StationTests
         Assert.That(ship.Blob<ComponentInstancesDB>().AllComponents.Values.Count(c => c.Design == _battery), Is.EqualTo(2));
     }
 
+    // ---- sector workshops ----
+
+    /// <summary>The core with a sector's workshop in the module's place.</summary>
+    (ComponentDesign, int)[] Workshop(ComponentDesign shop) => Core().Where(p => p.Item1 != _module).Append((shop, 1)).ToArray();
+
+    void Know(params string[] recipes)
+    {
+        foreach (var id in recipes)
+        {
+            _info.Data.Unlock(id);
+            ResearchProcessor.RegisterConstructableDesign(_info, _info.Data.CargoGoods.GetMaterial(id));
+        }
+    }
+
+    CommandResult Queue(Entity station, ComponentDesign shop, string recipe, int batches = 1)
+        => new CommandTranslator(_game).Translate(_player, station, new QueueIndustryJobCommand(station.Id, LineId(station, shop), recipe, batches, false, false));
+
+    [TestCase("smelter-foundry", Sectors.Smelting)]
+    [TestCase("electronics-fab", Sectors.Electronics)]
+    [TestCase("precision-works", Sectors.Precision)]
+    [TestCase("chemical-plant", Sectors.Chemical)]
+    [TestCase("bio-lab", Sectors.Bio)]
+    public void ASectorsWorkshop_GoesOnAStation_AsAZeroGLineOfItsSector(string templateId, string sector)
+    {
+        var shop = Design(templateId, ("Size", 1000));
+        Assert.That(Save("Ship", false, Workshop(shop)).RejectionReason, Does.Contain("goes on a station"));
+        var design = Saved("Workshop", Workshop(shop));
+        Assert.That(design.IsValid);
+        var line = Line(Deployed(design), shop);
+        Assert.That(line.Orbital);
+        Assert.That(line.Sector, Is.EqualTo(sector));
+        Assert.That(Sectors.IsZeroGLine(line));
+
+        _earth.AddComponent(shop);
+        Assert.That(Line(_earth, shop).Orbital, Is.False, "the same workshop on the ground is a ground line");
+    }
+
+    [TestCase("dedicated-mine")]
+    [TestCase("mantle-mine")]
+    [TestCase("farm-site")]
+    [TestCase("hydroponics")]
+    [TestCase("shipyard")]
+    [TestCase("refinery-site")]
+    [TestCase("factory-site")]
+    [TestCase("construction-yard")]
+    [TestCase("munitions-plant")]
+    [TestCase("research-lab")]
+    public void AGroundFacility_StaysOffAStation(string templateId)
+    {
+        var facility = Design(templateId);
+        Assert.That(Stations.IsStationFacility(facility), Is.False);
+        Assert.That(Save("Grounded", true, Core().Append((facility, 1)).ToArray()).RejectionReason, Does.Contain("stands on a colony's ground"));
+    }
+
+    [Test]
+    public void AStationsFab_MakesOrdinaryBonusAndZeroGGoods()
+    {
+        Know("power-harness", "control-unit", "zero-g-crystal", "zero-g-optics", "casimir-lattice");
+        var fab = Design("electronics-fab", ("Size", 1000));
+        var station = Deployed(Saved("Fab", Workshop(fab)));
+        _earth.AddComponent(fab);
+        Assert.That(Queue(_earth, fab, "zero-g-crystal").RejectionReason, Does.Contain("Only a zero-G line"));
+
+        var storage = station.Blob<CargoStorageDB>();
+        foreach (var id in new[] { "copper", "plastic", "aluminium", "silicon", "rare-earth-elements", "titanium", "tungsten" })
+            storage.AddCargoByUnit(Good(id), 2000);
+        long Made(string recipe)
+        {
+            var queued = Queue(station, fab, recipe);
+            Assert.That(queued.Accepted, queued.RejectionReason);
+            long had = storage.GetUnitsStored(Good(recipe), false);
+            for (int day = 0; day < 60 && Line(station, fab).Jobs.Count > 0; day++)
+                new IndustryProcessor().ProcessEntity(station, 86400);
+            Assert.That(Line(station, fab).Jobs, Is.Empty, recipe);
+            return storage.GetUnitsStored(Good(recipe), false) - had;
+        }
+        Assert.That(Made("power-harness"), Is.EqualTo(100), "ordinary work");
+        Assert.That(Made("control-unit"), Is.EqualTo(102), "bonus: half the 4 kg of scrap is more product");
+        Assert.That(Made("zero-g-crystal"), Is.EqualTo(100));
+        Assert.That(Made("casimir-lattice"), Is.EqualTo(100), "from the crystal it has just made");
+        Assert.That(Made("zero-g-crystal"), Is.EqualTo(100));
+        Assert.That(Made("zero-g-optics"), Is.EqualTo(100), "another sector's, at half speed");
+    }
+
+    [Test]
+    public void AWorkshopPutBackOnItsStation_IsStillInOrbit()
+    {
+        var smelter = Design("smelter-foundry", ("Size", 1000));
+        var station = Deployed(Saved("Smelter", Workshop(smelter)));
+        // What a refit does with a part it could not stow.
+        var part = station.Blob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == smelter);
+        station.RemoveComponent(part);
+        Assert.That(station.Blob<IndustryAbilityDB>().ProductionLines, Is.Empty);
+        station.AddComponent(part);
+        Assert.That(Line(station, smelter).Orbital);
+        Assert.That(Line(station, smelter).Sector, Is.EqualTo(Sectors.Smelting));
+    }
+
     // ---- save and load ----
+
+    [Test]
+    public void AWorkshopsLineAndZeroGJobs_ComeBackFromASave()
+    {
+        Know("control-unit", "power-harness", "zero-g-crystal");
+        var fab = Design("electronics-fab", ("Size", 1000));
+        var station = Deployed(Saved("Fab", Workshop(fab)));
+        foreach (var recipe in new[] { "zero-g-crystal", "control-unit", "power-harness" })
+            Assert.That(Queue(station, fab, recipe).Accepted, recipe);
+
+        var loaded = Game.Load(Game.Save(_game));
+        var back = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(Stations.IsStation);
+        var line = back.Blob<IndustryAbilityDB>().ProductionLines[LineId(station, fab)];
+        Assert.That(line.Orbital);
+        Assert.That(line.Sector, Is.EqualTo(Sectors.Electronics));
+        Assert.That(line.Jobs.Select(j => j.ZeroG), Is.EqualTo(new[] { Sectors.ZeroGRequired, Sectors.ZeroGBonus, null }));
+        var info = loaded.Factions[_player.Id].Blob<FactionInfoDB>();
+        Assert.That(line.Jobs.All(j => IndustryTools.LineAccepts(line, info.IndustryDesigns[j.ItemGuid])));
+        Assert.That(Sectors.PointFactor(line, info.IndustryDesigns["control-unit"]), Is.EqualTo(1.5 * 1.25));
+    }
 
     [Test]
     public void AStation_ComesBackFromASave_AndGoesOnWorking()
@@ -377,6 +495,9 @@ public class StationTests
         Assert.That(model.Coarse.TriangleCount, Is.LessThan(model.Fine.TriangleCount));
         double Nose(ShipMapModel m) => Enumerable.Range(0, m.Fine.Points.Length / 3).Max(i => m.Fine.Points[3 * i]);
         Assert.That(Nose(ShipMapModels.Of(yard, data)!), Is.GreaterThan(Nose(model) + 5), "the cradle stands out ahead");
+        var fab = Saved("Fab", Workshop(Design("electronics-fab", ("Size", 1000))));
+        fab.GetOrCreateLayout(data);
+        Assert.That(ShipMapModels.Of(fab, data)!.Fine.Parts, Does.Contain((byte)ExternalPartKind.Sensor), "a sector's workshop stands on an arm like a module");
         TestContext.Out.WriteLine($"core {model.Coarse.TriangleCount} / {model.Fine.TriangleCount} triangles");
     }
 }

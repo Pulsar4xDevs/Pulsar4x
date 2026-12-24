@@ -43,7 +43,7 @@ namespace Pulsar4X.Damage
             // The hub: whatever has no place of its own.
             double holds = VolumeOf(IsHold), tanks = VolumeOf(IsTank), quarters = VolumeOf(d => ShipCrew.BerthsPer(d) > 0);
             double reactors = VolumeOf(d => d.HasAttribute<EnergyGenerationAtb>());
-            double workshops = VolumeOf(d => d.HasAttribute<OrbitalAtb>());
+            double workshops = VolumeOf(Stations.IsStationFacility);
             double panels = ShipDesign.GetSolarCollectionArea(design.Components);
             double rest = Math.Max(0, parts.Sum(c => c.design.VolumePerUnit * c.count) - holds - tanks - quarters - reactors - workshops);
             double hubR = Math.Max(3, Math.Cbrt(rest / (6 * Math.PI)));
@@ -85,11 +85,11 @@ namespace Pulsar4X.Damage
                         Box(wingKind, armX + along * (armW / 2 + 0.3 + wingW / 2), side * (root + (i + 0.5) * wingL / leaves), 0, wingW, 0.94 * wingL / leaves, 0.25);
             }
 
-            // The orbital workshops above and below in turn, at the ends of their own arms; a mast with none.
-            int shops = parts.Where(c => c.design.HasAttribute<OrbitalAtb>() && !IsYard(c.design)).Sum(c => c.count);
+            // The zero-G workshops above and below in turn, at the ends of their own arms; a mast with none.
+            int shops = parts.Where(c => Stations.IsZeroGFacility(c.design)).Sum(c => c.count);
             if (shops > 0)
             {
-                double each = parts.Where(c => c.design.HasAttribute<OrbitalAtb>() && !IsYard(c.design)).Sum(c => c.design.VolumePerUnit * c.count) / shops;
+                double each = VolumeOf(Stations.IsZeroGFacility) / shops;
                 double shopR = Math.Max(1.5, Math.Cbrt(each / (4 * Math.PI)));
                 for (int i = 0; i < Math.Min(shops, 8); i++)
                 {

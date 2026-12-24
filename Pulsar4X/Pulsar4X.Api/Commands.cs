@@ -876,7 +876,7 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="Livery"/>: the class's own livery; null keeps it, one with nothing chosen clears it (the class wears the faction's).
 /// A livery-only change is applied in place, so ships already built wear it.</para>
 /// <para><see cref="Station"/>: a station has no thrust and cannot move, and may carry orbital facilities (Zero-G Module, Orbital
-/// Drydock), which a ship may not.</para></summary>
+/// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
