@@ -94,8 +94,8 @@ Because `OfficerCommsWindow` already exists, the Flag Officer should post concis
 
 ---
 
-## 7. Open Questions
+## 7. Decisions (Agreed 24 Dec 2026)
 
-1. **Scope of personality traits:** Should personality axes live on every `CommanderDB` (so combat fleets, patrols, and colony/market heads can use them later) or start Navy / Flag Officer only?
-2. **Player override vs. officer choice:** Should the fleet window offer a per-fleet doctrine override (e.g. *Auto (Officer)* / *Cautious* / *Fast*), or should picking the right Flag Officer *be* the main lever?
-3. **Pre-sweep "clear" condition:** How thorough should a vanguard sweep be before calling the surveyor in — arriving at the body and completing one active/passive sensor cycle with no hostile/unknown contacts within a safety radius, or holding a short patrol loop?
+1. **Personality traits on every `CommanderDB`:** Personality axes live on every commander record (not Navy-only) so the data model stays clean and we can expand them to combat fleets, patrols, and colony/market heads later.
+2. **Flag Officer is the main lever:** No per-fleet doctrine override toggle — choosing the right Flag Officer for the mission is how we steer how cautious, fast, or stealthy a fleet operates.
+3. **Flyby pre-sweep (with high-`Nav` slingshot chaining):** A vanguard sweep clears a body with a flyby sensor pass (no unknown/hostile contacts inside the safety radius) rather than holding a long orbit. With high `Nav` skill, the patrol can use the flyby as a slingshot maneuver and time its next warp straight toward the following target body.
