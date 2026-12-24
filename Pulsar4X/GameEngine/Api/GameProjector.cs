@@ -2270,6 +2270,12 @@ namespace Pulsar4X.Engine.Api
                     && storage != null
                     && storage.TypeStores.ContainsKey(first.CargoTypeID);
 
+                bool orbital = first.Design.HasAttribute<OrbitalAtb>();
+                double padLimit = first.Design.TryGetAttribute<LaunchComplexAtb>(out var pads) ? SurfaceLimits.Limit_kg(entity, pads.MaxTonnage) : 0;
+                double slipLimit = 0;
+                if (first.Design.TryGetAttribute<IndustryAtb>(out var yard) && yard.IndustryPoints.ContainsKey(CoreIds.ShipAssembly))
+                    slipLimit = orbital ? yard.MaxVolume : SurfaceLimits.Limit_kg(entity, yard.MaxVolume);
+
                 groups.Add(new InstallationGroup(
                     designId,
                     first.Name,
@@ -2277,10 +2283,54 @@ namespace Pulsar4X.Engine.Api
                     first.Design.Description,
                     instances.Count,
                     instances.Count(i => i.IsEnabled),
-                    canStore));
+                    canStore)
+                {
+                    PadLimit_kg = padLimit,
+                    SlipLimit_kg = slipLimit,
+                    Orbital = orbital,
+                });
             }
 
-            return new InstallationsView(groups.OrderBy(g => g.Name).ToList());
+            return new InstallationsView(groups.OrderBy(g => g.Name).ToList()) { LaunchLimit = LaunchLimitOf(entity) };
+        }
+
+        /// <summary>How heavy a ship a colony or a station can build and launch (<see cref="SurfaceLimits"/>); null for anything else.</summary>
+        private static LaunchLimitView? LaunchLimitOf(Entity entity)
+        {
+            if (!entity.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(entity))
+                return null;
+
+            double groundSlip = 0, orbitalSlip = 0;
+            if (entity.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            {
+                foreach (var line in industry.ProductionLines.Values.Where(IndustryTools.IsShipyardLine))
+                {
+                    double slip = SurfaceLimits.Slip_kg(entity, line);
+                    if (line.Orbital)
+                        orbitalSlip = Math.Max(orbitalSlip, slip);
+                    else
+                        groundSlip = Math.Max(groundSlip, slip);
+                }
+            }
+            if (SurfaceLaunch.SurfaceBodyOf(entity) is not { } body)
+                return new LaunchLimitView(false) { OrbitalSlip_kg = orbitalSlip };
+
+            double cap = SurfaceLimits.Limit_kg(entity, SurfaceLimits.EarthCap_kg);
+            return new LaunchLimitView(true)
+            {
+                BodyName = body.GetName(entity.FactionOwnerID),
+                ClimbDv_mps = SurfaceLaunch.LaunchDv_mps(body),
+                LowOrbitDv_mps = SpaceportFuel.LowOrbitDv_mps(body).Up_mps,
+                Factor = SurfaceLimits.Factor(entity),
+                EarthCap_kg = SurfaceLimits.EarthCap_kg,
+                BodyCap_kg = cap,
+                HasGroundYard = groundSlip > 0,
+                Slip_kg = groundSlip > 0 ? groundSlip : cap,
+                OrbitalSlip_kg = orbitalSlip,
+                Pad_kg = entity.TryGetDataBlob<LaunchComplexDB>(out var launch)
+                    ? launch.Pads.Values.Select(pad => SurfaceLimits.Pad_kg(entity, pad)).DefaultIfEmpty(0).Max() : 0,
+                ReachesOrbit = LaunchComplexProcessor.ReachesOrbit(entity),
+            };
         }
 
         private static FireControlView? ToFireControlView(Entity entity)
@@ -3416,6 +3466,7 @@ namespace Pulsar4X.Engine.Api
                 RecycleItems = owner ? RecycleItemCandidates(entity, factionInfo) : Array.Empty<RecycleCandidateView>(),
                 QueuedOutput = owner ? IndustryTools.QueuedSupply(entity, factionInfo) : new Dictionary<string, long>(),
                 Pads = pads,
+                LaunchLimit = LaunchLimitOf(entity),
                 SpaceportFuel = owner ? SpaceportFuelOf(entity) : null,
                 IndustryHeadId = headId,
                 IndustryHeadName = headName,

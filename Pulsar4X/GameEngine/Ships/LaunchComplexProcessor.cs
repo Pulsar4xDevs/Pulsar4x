@@ -53,7 +53,7 @@ namespace Pulsar4X.Ships
         /// False when the colony's working Spaceports are all rated too low for the climb to low orbit. A colony with no working
         /// transfer bay is not judged here.
         /// </summary>
-        static bool ReachesOrbit(Entity colony)
+        internal static bool ReachesOrbit(Entity colony)
             => !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null
                || !colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
                || store.RateAt(SpaceportFuel.LowOrbitDv_mps(info.PlanetEntity).Up_mps) > 0;

@@ -34,6 +34,8 @@ namespace Pulsar4X.Client
             {
                 Kit.Eyebrow("Shipyards and launch pads");
                 Kit.Small("A shipyard builds hulls up to its slip's mass. A finished hull waits in the yard until a free launch pad lifts it, burning the pad's fuel.", Kit.Faint);
+                if (industry.LaunchLimit is { } limit)
+                    LaunchLimit(limit);
                 float avail = ImGui.GetContentRegionAvail().X;
                 int columns = Math.Max(1, (int)((avail + 10) / 260));
                 float tileW = (avail - (columns - 1) * 10) / columns;
@@ -48,7 +50,7 @@ namespace Pulsar4X.Client
                     if (n++ % columns != 0) ImGui.SameLine(0, 10);
                     PadTile(industry.Pads[i], i, tileW);
                 }
-                if (industry.Pads.Count == 0)
+                if (industry.Pads.Count == 0 && industry.LaunchLimit is not { OnSurface: false })
                     Kit.Callout("no-pads", Kit.Glyph.Warning, Kit.Warning, "No launch pad", "A finished hull cannot leave the yard. Build a Spaceport here.", null);
 
                 var hulls = yards.SelectMany(y => y.Hulls).ToList();
@@ -82,6 +84,37 @@ namespace Pulsar4X.Client
                 }
                 _recycleNotice.Draw(entityId);
             }
+        }
+
+        /// <summary>The heaviest ship this place builds and launches, and what sets it: the pads, the ground slips and the climb.</summary>
+        private static void LaunchLimit(LaunchLimitView limit)
+        {
+            string tip = LaunchLimitUi.Tip(limit);
+            if (!limit.OnSurface)
+            {
+                Kit.Small(LaunchLimitUi.NoSurfaceCap);
+                return;
+            }
+            string cap = "at most " + LaunchLimitUi.Tonnes(limit.BodyCap_kg);
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = avail >= 800 ? 4 : 2;
+            float w = (avail - (columns - 1) * 10) / columns;
+            Kit.StatTile("limit-ship", "Largest ship from here", LaunchLimitUi.Largest(limit), LaunchLimitUi.LargestNote(limit),
+                limit.Largest_kg > 0 ? Kit.Success : Kit.Warning, Kit.Glyph.Rocket, w);
+            Kit.Tip(tip);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-pad", "Launch pads lift", limit.Pad_kg > 0 ? LaunchLimitUi.Tonnes(limit.Pad_kg) : "no pad",
+                limit.ReachesOrbit ? $"{cap} from {limit.BodyName}" : "cannot reach low orbit",
+                limit.ReachesOrbit ? Kit.Faint : Kit.Danger, Kit.Glyph.Up, w);
+            Kit.Tip(tip);
+            if (columns == 4) ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-slip", "Ground slips hold", limit.HasGroundYard ? LaunchLimitUi.Tonnes(limit.Slip_kg) : "no yard",
+                $"{cap} on {limit.BodyName}", Kit.Faint, Kit.Glyph.Wrench, w);
+            Kit.Tip(tip);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-climb", "Climb to orbit", LaunchLimitUi.Speed(limit.ClimbDv_mps), $"x{LaunchLimitUi.Factor(limit)} the Earth rating",
+                Kit.Faint, Kit.Glyph.Globe, w);
+            Kit.Tip(tip);
         }
 
         private void HeadCard(Place place, IndustryView industry, IClientGalaxy galaxy)

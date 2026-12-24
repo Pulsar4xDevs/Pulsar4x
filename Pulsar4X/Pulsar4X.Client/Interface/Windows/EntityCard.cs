@@ -852,6 +852,8 @@ namespace Pulsar4X.Client
                         + (infra.CapacityAvailable < 0 ? " Over capacity: build more to bring output back." : "")));
                 else
                     facts.Add(new("Output", "no infrastructure", Kit.Warning, "Build infrastructure for the colony to produce."));
+                if (e.GetView<IndustryView>()?.LaunchLimit is { OnSurface: true } limit && (limit.HasGroundYard || limit.Pad_kg > 0))
+                    facts.Add(new("Largest ship", LaunchLimitUi.Largest(limit), limit.Largest_kg > 0 ? Kit.Text : Kit.Warning, LaunchLimitUi.Tip(limit)));
             }
 
             // State: the colony's problems in words, from its functions.
