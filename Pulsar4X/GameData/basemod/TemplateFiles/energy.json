@@ -949,6 +949,181 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "fusion-reactor",
+      "Name": "Fusion Reactor",
+      "Formulas": {
+        "Description": "A magnetically confined deuterium-lithium fusion plant. Heavy and costly, but at 0.15 kW/kg at level 0 it gives far more power per tonne than a fission plant, and its fuel is built in.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "Max(4, 0.01 * Pow([Mass], 0.6))",
+        "ResearchCost": "Min(5000, 1000 * Pow([Mass] / 10000, 0.5))",
+        "CreditCost": "[Mass] * 2 * Pow(PropertyValue('Mass') / 10000, 0.1)",
+        "BuildPointCost": "[Mass] * 2 * Pow(PropertyValue('Mass') / 10000, 0.15)"
+      },
+      "ResourceCost": {
+        "pressure-vessel": "[Mass] * 0.30",
+        "tungsten": "[Mass] * 0.10",
+        "lithium": "[Mass] * 0.05",
+        "rare-earth-elements": "[Mass] * 0.05",
+        "electric-motor": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.10",
+        "fusion-fuel": "PropertyValue('FuelMass')",
+        "structural-steel": "[Mass] * 0.09"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.5
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "vacuum-vessel",
+            "Side": "Aft",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 1.0,
+            "Thickness": 0.08,
+            "Resources": {
+              "pressure-vessel": 1.0,
+              "structural-steel": 1.0
+            }
+          },
+          {
+            "Id": "blanket",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.5,
+            "H": 0.8,
+            "Resources": {
+              "tungsten": 1.0,
+              "lithium": 1.0,
+              "fusion-fuel": 1.0
+            },
+            "Form": "Sphere"
+          },
+          {
+            "Id": "magnets",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 0.9,
+            "Resources": {
+              "rare-earth-elements": 1.0,
+              "power-harness": 0.5
+            }
+          },
+          {
+            "Id": "generator",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.8,
+            "Resources": {
+              "electric-motor": 1.0,
+              "power-harness": 0.5,
+              "control-unit": 1.0
+            }
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.8,
+            "Y": 0.0,
+            "Faces": "Port"
+          }
+        ]
+      },
+      "ComponentType": "Energy Generator",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the reactor'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "1000000",
+          "MinFormula": "10000",
+          "StepFormula": "100",
+          "PropertyFormula": "10000"
+        },
+        {
+          "Name": "FuelMass",
+          "Better": "Lower",
+          "Units": "kg",
+          "DescriptionFormula": "'Fusion fuel built into the reactor, 1% of its mass'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.01"
+        },
+        {
+          "Name": "Generator Efficiency",
+          "Better": "Higher",
+          "DescriptionFormula": "'Share of the fusion heat turned into electricity: Reactor Power Conversion, 30% at level 0.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-power-conversion')"
+        },
+        {
+          "Name": "GeneratorOutput",
+          "Better": "Higher",
+          "Units": "KW",
+          "DescriptionFormula": "'Electricity output: 0.15 kW/kg for a 10 tonne plant at level 0, rising as (Mass / 10 t)^0.2, times Reactor Power Density and Reactor Power Conversion.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "[Mass] * 0.15 * Pow([Mass] / 10000, 0.2) * TechData('tech-reactor-power-density') * TechData('tech-power-conversion') / 0.30"
+        },
+        {
+          "Name": "CoreOutput",
+          "Units": "KW",
+          "DescriptionFormula": "'Heat output of the reactor'",
+          "PropertyFormula": "PropertyValue('GeneratorOutput') / PropertyValue('Generator Efficiency')"
+        },
+        {
+          "Name": "Fuel Burn Rate",
+          "Units": "",
+          "DescriptionFormula": "'Fuel Consumption kg per second at Max Output: about 3e11 kJ of heat per kg of deuterium-lithium fuel'",
+          "PropertyFormula": "PropertyValue('CoreOutput') / 3e11"
+        },
+        {
+          "Name": "FuelDuration",
+          "Better": "Higher",
+          "Units": "s",
+          "DescriptionFormula": "''",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('FuelMass') / PropertyValue('Fuel Burn Rate')"
+        },
+        {
+          "Name": "DB",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(UniqueID('fusion-fuel'), PropertyValue('Fuel Burn Rate'), UniqueID('electricity'), PropertyValue('GeneratorOutput'), PropertyValue('FuelDuration'))",
+          "AttributeType": "Pulsar4X.Energy.EnergyGenerationAtb"
+        },
+        {
+          "Name": "Sensor Signature",
+          "Units": "unknown",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(1700, PropertyValue('CoreOutput'))",
+          "AttributeType": "Pulsar4X.Sensors.SensorSignatureAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "Name": "Solar Array",
       "UniqueID": "solarArray",
       "Formulas": {

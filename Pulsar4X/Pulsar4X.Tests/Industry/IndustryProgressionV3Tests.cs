@@ -43,6 +43,8 @@ public class IndustryProgressionV3Tests
     static readonly string[] CoreMaterials =
     {
         "lithium", "graphite", "rare-earth-elements", "nickel", "silicon", "tungsten", "fissile-fuels", "carbon-fibre",
+        // Two-tier warp (24 Dec 2026): the Fusion Reactor's built-in fuel, and the Superluminal drive's lattice wall and alloy frame.
+        "fusion-fuel", "casimir-lattice", "zero-g-alloy",
     };
 
     Game _game = null!;

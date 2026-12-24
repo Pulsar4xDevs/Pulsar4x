@@ -448,9 +448,9 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-bubble-creation-cost",
       "Name": "Alcubierre Bubble Creation Cost",
-      "Description": "Better ways to shape the warp bubble cut the energy the Alcubierre Warp Drive needs to create it. Needs Alcubierre Warp Drive.",
+      "Description": "Better ways to shape the warp bubble cut the energy the Alcubierre Warp Drive needs to create it: 12% less each level. Needs Alcubierre Warp Drive.",
       "MaxLevel": 10,
-      "DataFormula": "1.0 - [Level] * 0.05",
+      "DataFormula": "Pow(0.88, [Level])",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500",
       "Unlocks": {
@@ -465,15 +465,18 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-sustain-cost",
       "Name": "Alcubierre Sustain Cost",
-      "Description": "Better ways to hold the warp bubble cut the power the Alcubierre Warp Drive draws to sustain it. Needs Alcubierre Warp Drive. Level 4 opens Alcubierre Bleed and Gravitational Coupling.",
+      "Description": "Better ways to hold the warp bubble cut the power the Alcubierre Warp Drive draws to sustain it: 12% less each level. Needs Alcubierre Warp Drive. Level 4 opens Alcubierre Bleed and Gravitational Coupling; level 6 opens Superluminal Metric Theory.",
       "MaxLevel": 10,
-      "DataFormula": "1.0 - [Level] * 0.05 ",
+      "DataFormula": "Pow(0.88, [Level])",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500",
       "Unlocks": {
         "4": [
           "tech-alcubierre-bleed",
           "tech-alcubierre-gravitational-coupling"
+        ],
+        "6": [
+          "tech-superluminal-metric-theory"
         ]
       }
     }
@@ -500,9 +503,9 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-bleed",
       "Name": "Alcubierre Bleed",
-      "Description": "How much of its drive speed the Alcubierre Warp Drive may keep on a downhill warp. Needs Alcubierre Sustain Cost level 4.",
+      "Description": "How much of its drive speed a warp drive may keep on a downhill warp: 70% at level 0, +3 points a level, to 100%. Shared by the Alcubierre and Superluminal drives. Needs Alcubierre Sustain Cost level 4.",
       "MaxLevel": 10,
-      "DataFormula": "0.5 + [Level] * 0.05",
+      "DataFormula": "0.7 + [Level] * 0.03",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500"
     }
@@ -524,7 +527,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-max-power",
       "Name": "Rocket Engine Maximum Power",
-      "Description": "Raises the upper end of the engine power range. In this build only the Alcubierre Warp Drive's Efficiency vs Power slider reads it. Needs Chemical Rocketry.",
+      "Description": "Raises the upper end of the engine power range. In this build only the warp drives' Efficiency vs Power slider reads it (Alcubierre and Superluminal). Needs Chemical Rocketry.",
       "MaxLevel": 7,
       "DataFormula": "1 + ([Level] * 1.5)",
       "Category": "tech-category-power-propulsion",
@@ -536,7 +539,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-min-power",
       "Name": "Rocket Engine Minimum Power",
-      "Description": "Lowers the bottom of the engine power range. In this build only the Alcubierre Warp Drive's Efficiency vs Power slider reads it. Needs Chemical Rocketry.",
+      "Description": "Lowers the bottom of the engine power range. In this build only the warp drives' Efficiency vs Power slider reads it (Alcubierre and Superluminal). Needs Chemical Rocketry.",
       "MaxLevel": 7,
       "DataFormula": "0.9 - [Level] * 0.1",
       "Category": "tech-category-power-propulsion",
@@ -723,7 +726,8 @@
       "Unlocks": {
         "1": [
           "plasma-engine",
-          "argon-propellant"
+          "argon-propellant",
+          "tech-fusion-power"
         ]
       }
     }
@@ -1365,6 +1369,101 @@
   {
     "Type": "Tech",
     "Payload": {
+      "UniqueID": "tech-fusion-power",
+      "Name": "Fusion Power",
+      "Description": "Magnetically confined deuterium-lithium fusion: opens the Fusion Reactor, a large ship plant with its fuel built in, and Deuterium-Lithium Fusion Fuel. Needs Reactor Power Density level 4 or Plasma Drive Technology.",
+      "Category": "tech-category-power",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 20000",
+      "Unlocks": {
+        "1": [
+          "fusion-reactor",
+          "fusion-fuel"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-casimir-lattice",
+      "Name": "Casimir Lattices",
+      "Description": "Stacks of zero-g crystal plates held nanometres apart by tungsten and rare-earth frames, each gap a Casimir cavity: opens Casimir Lattice, made only at a Zero-G Module. The Superluminal Warp Drive is built from it. Needs Zero-G Crystal Growth.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 12000",
+      "Unlocks": {
+        "1": [
+          "casimir-lattice"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-superluminal-metric-theory",
+      "Name": "Superluminal Metric Theory",
+      "Description": "Warp metrics whose bubble outruns light. They need a wall of negative energy density, which only Casimir-type structures give. Opens Superluminal Warp Drive research. Needs Alcubierre Sustain Cost level 6.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 40000",
+      "Unlocks": {
+        "1": [
+          "tech-ftl-warp-drive"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-warp-drive",
+      "Name": "Superluminal Warp Drive",
+      "Description": "The Superluminal Warp Drive, a large drive walled with Casimir Lattice that can pass light speed, and its research lines: field efficiency and exotic wall density. It has no gravitational coupling, so it does not slow uphill. Needs Superluminal Metric Theory; building it needs Casimir Lattice.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 30000",
+      "Unlocks": {
+        "1": [
+          "ftl-warp-drive",
+          "tech-ftl-field-efficiency",
+          "tech-ftl-exotic-wall-density"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-field-efficiency",
+      "Name": "Superluminal Field Efficiency",
+      "Description": "Cuts the energy the Superluminal Warp Drive needs to create and to sustain its bubble: 15% less each level. Needs Superluminal Warp Drive.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 10,
+      "DataFormula": "Pow(0.85, [Level])",
+      "CostFormula": "5000 + [Level] * 2500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-exotic-wall-density",
+      "Name": "Superluminal Exotic Wall Density",
+      "Description": "Denser negative-energy walls give the Superluminal Warp Drive more power per tonne: +20% a level, to x3. Needs Superluminal Warp Drive.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 10,
+      "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "5000 + [Level] * 2500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
       "UniqueID": "tech-thermal-efficiency",
       "Name": "Thermal Plant Efficiency",
       "Description": "Better boilers, turbines and heat recovery. The share of fuel heat a thermal plant, methalox turbine or fission plant turns into electricity: 33% at level 0, +3 points a level. Simple-cycle plants stop at 45% (fission plants always do); Combined Cycle lifts the cap to 60%. New plant designs pick up the level; built plants keep the efficiency they were designed with. Needs Electrical Engineering.",
@@ -1417,7 +1516,12 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "4": [
+          "tech-fusion-power"
+        ]
+      }
     }
   },
   {
@@ -1697,7 +1801,8 @@
       "Unlocks": {
         "1": [
           "zero-g-crystal",
-          "tech-lab-instruments"
+          "tech-lab-instruments",
+          "tech-casimir-lattice"
         ]
       }
     }

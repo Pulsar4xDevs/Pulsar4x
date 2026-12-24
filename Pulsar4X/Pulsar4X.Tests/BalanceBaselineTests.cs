@@ -116,20 +116,43 @@ public class BalanceBaselineTests
             "tech-conventional-engine-max-power",
             "tech-conventional-engine-min-power",
             "tech-battery-capacity",
+            "tech-ftl-field-efficiency",
+            "tech-ftl-exotic-wall-density",
+            "tech-reactor-power-density",
+            "tech-power-conversion",
         })
             data.Unlock(tech);
 
         ComponentDesigner.StartResearched = true;
         try
         {
+            // Two-tier warp (24 Dec 2026): Tier 1 makes 25 times the power per kg, and at level 0 a 2 t drive's
+            // bubble is 2 GJ, the two stock 2 t batteries. Sustain 6e-7 kW per EP, coupling 0.0001, bleed 0.7.
             var drive = Design(faction, data, "alcubierre-warp-drive", ("Mass", 2000));
             var warp = drive.GetAttribute<WarpDriveAtb>();
-            Assert.That(warp.WarpPower, Is.EqualTo(2_000_000));
-            Assert.That(warp.BubbleCreationCost, Is.EqualTo(4_000_000d / 3d).Within(0.01));
-            Assert.That(warp.BubbleSustainCost, Is.EqualTo(15).Within(0.001));
+            Assert.That(warp.WarpPower, Is.EqualTo(50_000_000));
+            Assert.That(warp.BubbleCreationCost, Is.EqualTo(2_000_000).Within(0.01));
+            Assert.That(warp.BubbleSustainCost, Is.EqualTo(30).Within(0.001));
             Assert.That(warp.BubbleCollapseCost, Is.EqualTo(0).Within(0.001));
-            Assert.That(warp.Coupling, Is.EqualTo(0.0025).Within(1e-9));
-            Assert.That(warp.BleedFraction, Is.EqualTo(0.5).Within(1e-9));
+            Assert.That(warp.Coupling, Is.EqualTo(0.0001).Within(1e-12));
+            Assert.That(warp.BleedFraction, Is.EqualTo(0.7).Within(1e-9));
+
+            // Tier 2 at level 0: the default 50 t drive is 8.75e9 EP, past int.MaxValue, at a fiftieth of Tier 1's
+            // creation and an eighth of its sustain per EP, with no coupling.
+            var ftl = Design(faction, data, "ftl-warp-drive", ("Mass", 50000)).GetAttribute<WarpDriveAtb>();
+            Assert.That(ftl.WarpPower, Is.EqualTo(8_750_000_000d));
+            Assert.That(ftl.WarpPower, Is.GreaterThan(int.MaxValue));
+            Assert.That(ftl.BubbleCreationCost, Is.EqualTo(7_000_000).Within(0.01));
+            Assert.That(ftl.BubbleSustainCost, Is.EqualTo(700).Within(0.001));
+            Assert.That(ftl.Coupling, Is.EqualTo(0));
+            Assert.That(ftl.BleedFraction, Is.EqualTo(0.7).Within(1e-9));
+            Assert.That(ftl.EnergyType, Is.EqualTo("electricity"));
+
+            // Fusion Reactor: 0.15 kW/kg for the 10 t plant at level 0, its fuel built in.
+            var fusion = Design(faction, data, "fusion-reactor");
+            Assert.That(fusion.MassPerUnit, Is.EqualTo(10000));
+            Assert.That(fusion.GetAttribute<EnergyGenerationAtb>().PowerOutputMax, Is.EqualTo(1500).Within(0.001));
+            Assert.That(fusion.ResourceCosts["fusion-fuel"], Is.EqualTo(100));
 
             var battery = Design(faction, data, "battery-bank", ("Mass", 2000));
             Assert.That(battery.GetAttribute<EnergyStoreAtb>().MaxStore, Is.EqualTo(1_000_000).Within(0.01));

@@ -211,7 +211,17 @@
         "tech-detector-ingaas",
         "tech-detector-insb",
         "tech-detector-hgcdte",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-bleed",
+        "tech-alcubierre-gravitational-coupling",
+        "tech-conventional-engine-max-power",
+        "tech-conventional-engine-max-power",
+        "tech-battery-capacity",
+        "tech-battery-capacity"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -274,6 +284,7 @@
         "default-design-fission-plant-2",
         "default-design-alcubierre-2k",
         "default-design-alcubierre-500",
+        "default-design-alcubierre-330",
         "default-design-jump-drive-1k",
         "default-design-auto-mine",
         "default-design-asteroid-miner",
@@ -309,7 +320,9 @@
         "default-design-reactor-5t",
         "default-design-reactor-6t",
         "default-design-reactor-7t",
+        "default-design-reactor-10t",
         "default-design-reactor-72t",
+        "default-design-reactor-74t",
         "default-design-refinery",
         "default-design-rs-25",
         "default-design-shipyard",
@@ -365,7 +378,7 @@
               "DesignId": "default-ship-design-courier",
               "Name": "Planet Express Ship",
               "Cargo": [
-                { "Id": "hydrolox", "Amount": 20000000, "Type": "byVolume" },
+                { "Id": "hydrolox", "Amount": 1000, "Type": "byVolume" },
                 { "Id": "default-design-auto-mine", "Amount": 1, "Type": "byCount" }
               ]
             }
@@ -405,14 +418,14 @@
               "DesignId": "default-ship-design-surveyor",
               "Name": "Surveyor I",
               "Cargo": [
-                { "Id": "methalox", "Amount": 20000000, "Type": "byVolume" }
+                { "Id": "methalox", "Amount": 1000, "Type": "byVolume" }
               ]
             },
             {
               "DesignId": "default-ship-design-tanker",
               "Name": "Tanker I",
               "Cargo": [
-                { "Id": "methalox", "Amount": 20000000, "Type": "byVolume" }
+                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
               ]
             },
             {
@@ -608,7 +621,8 @@
         "default-design-cargo-hold-1t",
         "default-design-fuel-tank-1000",
         "default-design-alcubierre-500",
-        "default-design-reactor-3t"
+        "default-design-reactor-3t",
+        "default-design-reactor-7t"
       ],
       "ShipDesigns": [
         "default-ship-design-freighter",
@@ -634,7 +648,7 @@
               "DesignId": "ship-design-lode-prospector",
               "Name": "Concord Prospector",
               "Cargo": [
-                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+                { "Id": "methalox", "Amount": 1000, "Type": "byVolume" }
               ]
             }
           ]
@@ -1064,7 +1078,17 @@
         "tech-detector-ingaas",
         "tech-detector-insb",
         "tech-detector-hgcdte",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-bleed",
+        "tech-alcubierre-gravitational-coupling",
+        "tech-conventional-engine-max-power",
+        "tech-conventional-engine-max-power",
+        "tech-battery-capacity",
+        "tech-battery-capacity"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -1356,7 +1380,17 @@
         "tech-detector-ingaas",
         "tech-detector-insb",
         "tech-detector-hgcdte",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-bleed",
+        "tech-alcubierre-gravitational-coupling",
+        "tech-conventional-engine-max-power",
+        "tech-conventional-engine-max-power",
+        "tech-battery-capacity",
+        "tech-battery-capacity"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -1655,7 +1689,16 @@
         "tech-detector-ingaas",
         "tech-detector-insb",
         "tech-detector-hgcdte",
-        "tech-gravitic-theory"
+        "tech-gravitic-theory",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-bubble-creation-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-sustain-cost",
+        "tech-alcubierre-bleed",
+        "tech-alcubierre-gravitational-coupling",
+        "tech-conventional-engine-max-power",
+        "tech-conventional-engine-max-power",
+        "tech-battery-capacity"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",

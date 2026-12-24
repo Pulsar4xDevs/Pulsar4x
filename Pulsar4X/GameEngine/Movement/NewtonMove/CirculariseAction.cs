@@ -65,13 +65,15 @@ public class CirculariseAction : EntityAction
     }
 
     /// <summary>
-    /// Warp leftover hyperbolas around a tiny well cannot be integrated forward.
+    /// Warp leftover hyperbolas around a tiny well cannot be integrated forward, nor can a leftover
+    /// whose periapsis is under the parent's surface (a fast warp's drop-in, circularised after a pause).
     /// Sample r,v at the leftover epoch (drop-in), not a later pulse instant.
     /// </summary>
     internal static DateTime SampleAt(Entity ship, DateTime at)
     {
         if (ship.TryGetDataBlob<OrbitDB>(out var orbit)
-            && orbit.Eccentricity >= 1
+            && (orbit.Eccentricity >= 1
+                || orbit.Parent != null && orbit.Parent.TryGetDataBlob<MassVolumeDB>(out var parentMass) && orbit.Periapsis < parentMass.RadiusInM)
             && orbit.Epoch != default
             && orbit.Epoch <= at)
             return orbit.Epoch;

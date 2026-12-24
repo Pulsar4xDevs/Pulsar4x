@@ -996,5 +996,49 @@
       "OutputAmount": 100,
       "ScrapShare": 0.045
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "fusion-fuel",
+      "Name": "Deuterium-Lithium Fusion Fuel",
+      "Description": "Lithium deuteride pellets: deuterium enriched out of water, with lithium-6 to breed tritium in the reactor. 1,000 kg of water and 20 kg of lithium make 1 kg. A Fusion Reactor is built with its fuel inside; at ship-plant power it lasts decades.",
+      "VolumePerUnit": 0.00122,
+      "ResourceCosts": {
+        "water": 1000,
+        "lithium": 20
+      },
+      "IndustryPointCosts": 2000,
+      "EnergyCost": 50000,
+      "IndustryTypeID": "refining",
+      "Sector": "chemical",
+      "WealthCost": 0,
+      "OutputAmount": 1,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "CargoTypeID": "general-storage",
+      "MassPerUnit": 1,
+      "UniqueID": "casimir-lattice",
+      "Name": "Casimir Lattice",
+      "Description": "Stacked zero-g crystal plates held nanometres apart in tungsten and rare-earth frames, each gap a Casimir cavity: the negative-energy wall of the Superluminal Warp Drive. 60 kg of zero-g crystal, 30 kg of tungsten and 10 kg of rare earths make 100 kg. Only a Zero-G Module makes it.",
+      "VolumePerUnit": 0.000125,
+      "ResourceCosts": {
+        "zero-g-crystal": 60,
+        "tungsten": 30,
+        "rare-earth-elements": 10
+      },
+      "IndustryPointCosts": 1500,
+      "EnergyCost": 40000,
+      "IndustryTypeID": "zero-g",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
   }
 ]

@@ -84,7 +84,7 @@ namespace Pulsar4X.Tests
             double warpPower = warpAtb.WarpPower;
             Assert.AreEqual(warpPower * originalEngineNumber , warpAbility.TotalWarpPower, "Incorrect TotalEnginePower");
             double tonnage1 = mvdb.MassTotal;
-            int expectedSpeed1 = WarpMath.MaxSpeedCalc(warpAbility.TotalWarpPower, tonnage1);
+            double expectedSpeed1 = WarpMath.MaxSpeedCalc(warpAbility.TotalWarpPower, tonnage1);
             Assert.AreEqual(expectedSpeed1, warpAbility.MaxSpeed, "Incorrect Max Speed");
 
             _ship.AddComponent(_engineComponentDesign);
@@ -95,7 +95,7 @@ namespace Pulsar4X.Tests
 
             Assert.AreEqual(warpPower * add2engineNumber, warpAbility.TotalWarpPower, "Incorrect TotalEnginePower 2nd engine added");
             double tonnage2 = mvdb.MassTotal;
-            int expectedSpeed2 = WarpMath.MaxSpeedCalc(warpAbility.TotalWarpPower, tonnage2);
+            double expectedSpeed2 = WarpMath.MaxSpeedCalc(warpAbility.TotalWarpPower, tonnage2);
             Assert.AreEqual(expectedSpeed2, warpAbility.MaxSpeed, "Incorrect Max Speed 2nd engine");
 
 

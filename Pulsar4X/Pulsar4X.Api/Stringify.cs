@@ -410,28 +410,17 @@ namespace Pulsar4X.Api
 
             return stringDistance;
         }
+        /// <summary>
+        /// A speed in m/s. From 0.1 c up it reads as a fraction of light speed ("0.88 c", "3.48 c");
+        /// below that in Km/s, and under 1 km/s in m/s. c is <see cref="LightSecondMetres"/> per second.
+        /// </summary>
         public static string Velocity(double velocity_m, string format = "0.##")
         {
-            string stringVelocity = " 0 m/s";
-            if (velocity_m > 1.0e9)
-            {
-                velocity_m = velocity_m * 1.0e-9;
-                stringVelocity = velocity_m.ToString(format) + " Gm/s";
-            }
-            else if (velocity_m > 1.0e6)
-            {
-                velocity_m = velocity_m * 1.0e-6;
-                stringVelocity = velocity_m.ToString(format) + " Mm/s";
-            }
-            else if (velocity_m > 1.0e3)
-            {
-                velocity_m = velocity_m * 1.0e-3;
-                stringVelocity = velocity_m.ToString(format) + " Km/s";
-            }
-
-            else { stringVelocity = velocity_m.ToString(format) + " m/s"; }
-
-            return stringVelocity;
+            if (velocity_m >= 0.1 * LightSecondMetres)
+                return (velocity_m / LightSecondMetres).ToString(format) + " c";
+            if (velocity_m > 1.0e3)
+                return (velocity_m * 1.0e-3).ToString(format) + " Km/s";
+            return velocity_m.ToString(format) + " m/s";
         }
 
 

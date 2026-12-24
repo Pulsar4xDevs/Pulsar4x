@@ -539,3 +539,11 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 ### Agent orders and planners reach into other systems without a lock
 
 A threaded step (`EnableMultiThreading`) runs each system on its own thread, but `AgentProcessor.HandDown`/`AssignGoal`/`ScheduleAgent` write the `GoalsDB`, action queue and interrupt queue of a subordinate that may be in another system, and `MarketRun`, `SupplyLocalPlan`, `PassengerPlan` and `FleetParcel` read other systems' colonies live. `EngineGameServer` projects the whole fleet tree on whichever thread published `OrdersChanged`. Found by reading, not by a failing run. A fix would defer cross-system hand-downs, and the projection, to the end of the step, as transfers already are.
+
+### Removing a warp drive leaves its warp numbers on the ship
+
+2026-12-24, job tweaker-warp-speed-power-1224. `WarpDriveAtb.OnComponentUninstallation` is empty, so a refit or damage removal that takes a drive off leaves `WarpAbilityDB` with that drive's creation, sustain and collapse costs, its coupling and its bleed. `TotalWarpPower` is only rebuilt the next time a drive is installed (`WarpMath.CalcMaxWarpAndEnergyUsage`). With the two warp tiers (Alcubierre and Superluminal) a refit that swaps one tier for the other keeps the old tier's coupling, because installation takes the greater coupling. Read in the code during the two-tier warp change; no test shows it yet. Not changed: the fix touches refits, so ask Jon first.
+
+### A warp that starts and ends inside one tick misses its drop-in pause
+
+`Game.ArmHaltingInterupts` caps a step at a warp's `PredictedExitTime` only when the warp is already under way as the step starts (`WarpMovingDB.HasStarted`). Since the two-tier warp (24 Dec 2026) a stock ship charges, warps and drops in well inside a 5-day tick, so a checked Pause on the warp order (or a faction halting on WarpExited) stops the clock at the end of the tick, not at the drop-in instant. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` now steps hourly until the bubble opens to work around it. Fix: let a warp that opens mid-step cap the current step at its exit (or end the step at the bubble's opening when such a halt is wanted). Not fixed.

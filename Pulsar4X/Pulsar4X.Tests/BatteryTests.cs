@@ -33,6 +33,9 @@ public class BatteryTests
 {
     const double ThermalKgPerKJ = 1 / (0.33 * 42 * 1000);
     const double Day = 86400;
+    /// <summary>Battery capacity, kJ/kg: 500 x TechData('tech-battery-capacity'), which the Warp Tech start sets to
+    /// level 2 (1.4) since the two-tier warp change (24 Dec 2026).</summary>
+    const double BatteryKJPerKg = 500 * 1.4;
 
     ModDataStore _store = null!;
     Game _game = null!;
@@ -81,19 +84,19 @@ public class BatteryTests
     [Test]
     public void Templates_LiIonIsOneC_GridPackIsPointOneFiveC_BothNinetyPercentRoundTrip()
     {
-        // battery-bank: 500 kJ/kg at tech level 0, 1C: capacity / 3600 s.
+        // battery-bank: 500 kJ/kg at tech level 0 (700 at the start's level 2), 1C: capacity / 3600 s.
         var pack = FactionDesign("default-design-battery-2t").GetAttribute<EnergyStoreAtb>();
-        Assert.That(pack.MaxStore, Is.EqualTo(2000 * 500).Within(1e-9));
-        Assert.That(pack.MaxCharge_kW, Is.EqualTo(2000 * 500 / 3600.0).Within(1e-9));
-        Assert.That(pack.MaxDischarge_kW, Is.EqualTo(2000 * 500 / 3600.0).Within(1e-9));
+        Assert.That(pack.MaxStore, Is.EqualTo(2000 * BatteryKJPerKg).Within(1e-9));
+        Assert.That(pack.MaxCharge_kW, Is.EqualTo(2000 * BatteryKJPerKg / 3600.0).Within(1e-9));
+        Assert.That(pack.MaxDischarge_kW, Is.EqualTo(2000 * BatteryKJPerKg / 3600.0).Within(1e-9));
         Assert.That(pack.ChargeEfficiency, Is.EqualTo(0.9).Within(1e-12));
         Assert.That(pack.IsRated, Is.True);
 
         // grid-battery: 1000 t default (the stock bank's size since 2026-11-15; 100 t before), 0.15C.
         var grid = TemplateDesign("grid-battery").GetAttribute<EnergyStoreAtb>();
-        Assert.That(grid.MaxStore, Is.EqualTo(1000000.0 * 500).Within(1e-9));
-        Assert.That(grid.MaxCharge_kW, Is.EqualTo(1000000.0 * 500 * 0.15 / 3600).Within(1e-9));
-        Assert.That(grid.MaxDischarge_kW, Is.EqualTo(1000000.0 * 500 * 0.15 / 3600).Within(1e-9));
+        Assert.That(grid.MaxStore, Is.EqualTo(1000000.0 * BatteryKJPerKg).Within(1e-9));
+        Assert.That(grid.MaxCharge_kW, Is.EqualTo(1000000.0 * BatteryKJPerKg * 0.15 / 3600).Within(1e-9));
+        Assert.That(grid.MaxDischarge_kW, Is.EqualTo(1000000.0 * BatteryKJPerKg * 0.15 / 3600).Within(1e-9));
         Assert.That(grid.ChargeEfficiency, Is.EqualTo(0.9).Within(1e-12));
     }
 
@@ -257,7 +260,7 @@ public class BatteryTests
         var reactor = FactionDesign("default-design-reactor-2t");
         var pack = FactionDesign("default-design-battery-2t");
         double reactorKw = reactor.GetAttribute<EnergyGenerationAtb>().PowerOutputMax;
-        double packKJ = 2000 * 500;
+        double packKJ = 2000 * BatteryKJPerKg;
         var ship = ComponentShip((reactor, 1), (pack, 2));
         if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
@@ -288,13 +291,13 @@ public class BatteryTests
     {
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
         var power = Power;
-        double rate = 100000 * 500 * 0.15 / 3600;          // 2,083 kW
+        double rate = 100000 * BatteryKJPerKg * 0.15 / 3600;          // 2,917 kW
         Assert.That(power.MaxCharge_kW, Is.EqualTo(rate).Within(1e-9));
         Assert.That(power.ChargeEfficiency, Is.EqualTo(0.9).Within(1e-12));
         double demand = power.Demand_kW;
         Assert.That(power.Delivered_kW - demand, Is.GreaterThan(rate), "Earth's seeded fission has room to charge");
 
-        // A one-hour pass: room for 5e7 kJ would take 15,432 kW, so the 2,083 kW rate holds it.
+        // A one-hour pass: room for 7e7 kJ would take 21,605 kW, so the 2,917 kW rate holds it.
         ColonyPowerProcessor.RunDay(_earth, 3600);
         Assert.That(power.BatteryCharge_kW, Is.EqualTo(rate).Within(1e-9));
         Assert.That(power.Stored_kJ, Is.EqualTo(rate * 0.9 * 3600).Within(1e-6));
@@ -304,10 +307,11 @@ public class BatteryTests
         Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1));
 
         // A full day: the room left is the limit, and the store ends full.
-        double room = 5e7 - power.Stored_kJ;
+        double capacity = 100000 * BatteryKJPerKg;
+        double room = capacity - power.Stored_kJ;
         ColonyPowerProcessor.RunDay(_earth);
         Assert.That(power.BatteryCharge_kW, Is.EqualTo(room / (0.9 * Day)).Within(1e-9));
-        Assert.That(power.Stored_kJ, Is.EqualTo(5e7).Within(1e-3));
+        Assert.That(power.Stored_kJ, Is.EqualTo(capacity).Within(1e-3));
         Assert.That(power.History.Last().Stored_kJ, Is.EqualTo(power.Stored_kJ));
         Assert.That(power.History.Last().Charge_kW, Is.EqualTo(power.BatteryCharge_kW));
 
@@ -337,8 +341,8 @@ public class BatteryTests
         double delivered = plant * 0.92;
         double shortfall = demand - delivered;
         Assert.That(shortfall, Is.GreaterThan(0));
-        // Ten packs give up to 20,833 kW, but 5e8 kJ over a day averages 5,787 kW.
-        double discharge = Math.Min(shortfall, Math.Min(10 * 100000 * 500 * 0.15 / 3600, 5e8 / Day));
+        // Ten packs give up to 29,167 kW, but 5e8 kJ over a day averages 5,787 kW.
+        double discharge = Math.Min(shortfall, Math.Min(10 * 100000 * BatteryKJPerKg * 0.15 / 3600, 5e8 / Day));
         Assert.That(power.BatteryDischarge_kW, Is.EqualTo(discharge).Within(1e-6));
         Assert.That(power.Battery_kW, Is.EqualTo(-discharge).Within(1e-6));
         Assert.That(power.Stored_kJ, Is.EqualTo(5e8 - discharge * Day).Within(1e-3));
@@ -399,7 +403,7 @@ public class BatteryTests
         Assert.That(after.Demand_kW, Is.EqualTo(demand).Within(1e-6), "demand recalculated on load");
         Assert.That(after.Consumers, Is.Not.Empty);
         Assert.That(after.Stored_kJ, Is.EqualTo(stored));
-        Assert.That(after.MaxCharge_kW, Is.EqualTo(100000 * 500 * 0.15 / 3600).Within(1e-9));
+        Assert.That(after.MaxCharge_kW, Is.EqualTo(100000 * BatteryKJPerKg * 0.15 / 3600).Within(1e-9));
         Assert.That(after.LastDispatch, Is.EqualTo(power.LastDispatch));
         Assert.That(after.TierSatisfaction, Is.EqualTo(satisfaction), "the last pass's satisfaction is kept");
         Assert.That(after.History.Last().Stored_kJ, Is.EqualTo(stored));
@@ -454,7 +458,7 @@ public class BatteryTests
         _earth.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)));   // a 100 t pack
         var projector = new GameProjector(_game);
         var view = projector.ProjectEntity(_earth, _player.Id).GetView<ColonyPowerView>()!;
-        double rate = 100000 * 500 * 0.15 / 3600;
+        double rate = 100000 * BatteryKJPerKg * 0.15 / 3600;
         Assert.That(view.HasDispatched, Is.False, "awaiting the daily pass");
         Assert.That(view.LastDispatch, Is.Null);
         Assert.That(view.StoredFraction, Is.EqualTo(0));
@@ -467,8 +471,9 @@ public class BatteryTests
         Assert.That(view.HasDispatched, Is.True);
         Assert.That(view.LastDispatch, Is.EqualTo(_earth.StarSysDateTime));
         Assert.That(view.Battery_kW, Is.EqualTo(rate * 0.9).Within(1e-9));
-        Assert.That(view.StoredFraction, Is.EqualTo(rate * 0.9 * 3600 / 5e7).Within(1e-12));
-        Assert.That(view.TimeToFullOrEmpty_s, Is.EqualTo((5e7 - rate * 0.9 * 3600) / (rate * 0.9)).Within(1e-6));
+        double capacity = 100000 * BatteryKJPerKg;
+        Assert.That(view.StoredFraction, Is.EqualTo(rate * 0.9 * 3600 / capacity).Within(1e-12));
+        Assert.That(view.TimeToFullOrEmpty_s, Is.EqualTo((capacity - rate * 0.9 * 3600) / (rate * 0.9)).Within(1e-6));
         Assert.That(view.History.Last().Charge_kW, Is.EqualTo(rate).Within(1e-9));
         Assert.That(view.History.Last().Stored_kJ, Is.EqualTo(rate * 0.9 * 3600).Within(1e-6));
     }
