@@ -85,44 +85,63 @@ namespace Pulsar4X.Storage
             }
         }
 
+        // Under ByUniqueId's lock: that walks the definitions, and another system's thread may be looking an id up.
         public void Add(ICargoable cargoable)
         {
-            _definitionsVersion++;
-            _definitions[cargoable.ID] = cargoable;
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                _definitions[cargoable.ID] = cargoable;
+            }
         }
 
         public void Add(Mineral mineral)
         {
-            _definitionsVersion++;
-            _definitions[mineral.ID] = mineral;
-            _minerals[mineral.ID] = mineral;
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                _definitions[mineral.ID] = mineral;
+                _minerals[mineral.ID] = mineral;
+            }
         }
 
         public void Add(ProcessedMaterial material)
         {
-            _definitionsVersion++;
-            _definitions[material.ID] = material;
-            _processedMaterials[material.ID] = material;
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                _definitions[material.ID] = material;
+                _processedMaterials[material.ID] = material;
+            }
             // material.MineralsRequired?.ToList().ForEach(x => material.ResourceCosts[x.Key] = x.Value);
             // material.MaterialsRequired?.ToList().ForEach(x => material.ResourceCosts[x.Key] = x.Value);
         }
 
         public bool Remove(ICargoable cargoable)
         {
-            _definitionsVersion++;
-            return _definitions.Remove(cargoable.ID);
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                return _definitions.Remove(cargoable.ID);
+            }
         }
 
         public bool Remove(Mineral mineral)
         {
-            _definitionsVersion++;
-            return _definitions.Remove(mineral.ID) && _minerals.Remove(mineral.ID);
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                return _definitions.Remove(mineral.ID) && _minerals.Remove(mineral.ID);
+            }
         }
 
         public bool Remove(ProcessedMaterial material)
         {
-            _definitionsVersion++;
-            return _definitions.Remove(material.ID) && _processedMaterials.Remove(material.ID);
+            lock (_definitions)
+            {
+                _definitionsVersion++;
+                return _definitions.Remove(material.ID) && _processedMaterials.Remove(material.ID);
+            }
         }
 
         public ICargoable this[int id]
