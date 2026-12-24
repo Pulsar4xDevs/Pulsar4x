@@ -1071,7 +1071,7 @@
     "Payload": {
       "UniqueID": "tech-shipyard-slip-max-size",
       "Name": "Shipyard Slip Maximum Size",
-      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard, up to 250 t on the ground, and of the Orbital Drydock at four times the rate. Needs Industrial Base.",
+      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard, up to 220 t on the ground of Earth (more where the climb to orbit is easier), and of the Orbital Drydock at four times the rate. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 100,
       "DataFormula": "(1 + [Level]) * 5000",

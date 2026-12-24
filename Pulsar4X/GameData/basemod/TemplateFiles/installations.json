@@ -1781,9 +1781,9 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg). A slip on the ground stops at 250 t: a heavier hull cannot stand under its own weight and lift off. An Orbital Drydock goes further.'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg) on Earth. A slip on the ground of Earth stops at 220 t: a heavier hull cannot stand under its own weight and lift off. The easier the climb to orbit, the heavier the hull the same slip takes: 1.7 times on Mars, 3.7 times on Luna, 100 times on Ceres. An Orbital Drydock is not limited by the ground.'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 250000)",
+          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 220000)",
           "MinFormula": "1000",
           "StepFormula": "1000",
           "PropertyFormula": "85000"
@@ -9100,7 +9100,7 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground, with no 250 t cap'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground of Earth, with no 220 t cap'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "(TechData('tech-shipyard-slip-max-size') + 80000) * 4",
           "MinFormula": "1000",

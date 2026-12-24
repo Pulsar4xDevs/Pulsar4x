@@ -3252,7 +3252,7 @@ namespace Pulsar4X.Engine.Api
                     else if (!hasInstallationRate)
                         reason = "This colony has no installation points.";
 
-                    bool overSlip = design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume;
+                    bool overSlip = design is ShipDesign ship && SurfaceLimits.OverSlip(entity, line, ship.MassPerUnit);
                     ComponentMountFlags mountFlags = 0;
                     string componentType = "";
                     bool isShipDesign = false;
@@ -3281,7 +3281,7 @@ namespace Pulsar4X.Engine.Api
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
-                        SlipReason = overSlip ? "That design is over this slip." : "",
+                        SlipReason = design is ShipDesign heavy ? SurfaceLimits.SlipReason(entity, line, heavy.MassPerUnit) : "",
                         CrewRequired = design switch
                         {
                             ShipDesign s => s.CrewReq,
@@ -3344,9 +3344,10 @@ namespace Pulsar4X.Engine.Api
                     string designName = factionInfo.IndustryDesigns.TryGetValue(hull.DesignId, out var hullDesign)
                         ? hullDesign.Name
                         : hull.DesignId;
-                    hulls.Add(new YardHullView(
-                        hull.DesignId, designName, hull.Name, hull.Mass,
-                        LaunchComplexProcessor.HoldReason(entity, hull.Mass, line.Orbital)));
+                    string held = LaunchComplexProcessor.HoldReason(entity, hull.Mass, line.Orbital);
+                    if (held == LaunchComplexProcessor.OverTonnage && entity.TryGetDataBlob<LaunchComplexDB>(out var spaceport))
+                        held = SurfaceLimits.PadReason(entity, hull.Mass, spaceport.Pads.Values.Max(pad => SurfaceLimits.Pad_kg(entity, pad)));
+                    hulls.Add(new YardHullView(hull.DesignId, designName, hull.Name, hull.Mass, held));
                 }
 
                 lines.Add(new ProductionLineView(lineId, line.Name, currentRate)
@@ -3357,7 +3358,7 @@ namespace Pulsar4X.Engine.Api
                     RepeatItemName = line.RepeatItemId == null ? ""
                         : factionInfo.IndustryDesigns.TryGetValue(line.RepeatItemId, out var practised) ? practised.Name : line.RepeatItemId,
                     RepeatBonus = RepeatEfficiency.Bonus(line),
-                    SlipSize = line.MaxVolume,
+                    SlipSize = SurfaceLimits.Slip_kg(entity, line),
                     Hulls = hulls,
                     RefitPointsPerDay = refitPoints,
                     RefitSetupCost = ShipRefitJob.SetupCost,
@@ -3381,7 +3382,7 @@ namespace Pulsar4X.Engine.Api
                         ? onPad : null;
                     int required = padDesign?.CrewReq ?? 0;
                     int board = padDesign != null ? PadCrew(entity, padDesign).board : 0;
-                    pads.Add(new LaunchPadStateView(pad.MaxTonnage, pad.ShipDesignId == null)
+                    pads.Add(new LaunchPadStateView((long)SurfaceLimits.Pad_kg(entity, pad), pad.ShipDesignId == null)
                     {
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
                         ShipName = pad.ShipName ?? "",
@@ -3572,7 +3573,7 @@ namespace Pulsar4X.Engine.Api
             foreach (var ship in found)
             {
                 long mass = ShipRefitJob.ShipMass(ship);
-                bool over = mass > line.MaxVolume;
+                bool over = SurfaceLimits.OverSlip(yard, line, mass);
                 var parts = new List<RefitPartView>();
                 if (ship.TryGetDataBlob<ComponentInstancesDB>(out var components))
                 {
@@ -3590,7 +3591,7 @@ namespace Pulsar4X.Engine.Api
                 parts.Sort(CompareRefitParts);
                 ships.Add(new RefitShipView(ship.Id, ship.GetName(factionId), mass, over)
                 {
-                    SlipReason = over ? ShipRefitJob.OverSlip : "",
+                    SlipReason = over ? ShipRefitJob.OverSlip + " " + SurfaceLimits.SlipReason(yard, line, mass) : "",
                     Parts = parts,
                 });
             }

@@ -702,7 +702,7 @@ public class ShipRefitTests
             new NameDB("Body"),
             new PositionDB(0, 0, 0),
             new OrbitDB(),
-            MassVolumeDB.NewFromMassAndRadius_m(1e24, 6_000_000),
+            MassVolumeDB.NewFromMassAndRadius_m(6.565e24, 6_000_000), // Earth's climb to orbit: slip and pad ratings count as they are
             new SystemBodyInfoDB { LengthOfDay = TimeSpan.FromHours(24) },
         });
 

@@ -3637,8 +3637,8 @@ namespace Pulsar4X.Engine.Api
             if (!IndustryTools.LineAccepts(line!, design))
                 return CommandResult.Reject(IndustryTools.RejectionReason(line!, design));
 
-            if (design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume)
-                return CommandResult.Reject("That design is over this slip.");
+            if (design is ShipDesign ship && SurfaceLimits.OverSlip(commanded, line!, ship.MassPerUnit))
+                return CommandResult.Reject("That design is over this slip. " + SurfaceLimits.SlipReason(commanded, line!, ship.MassPerUnit));
 
             var job = new IndustryJob(factionInfo, queue.DesignId);
 

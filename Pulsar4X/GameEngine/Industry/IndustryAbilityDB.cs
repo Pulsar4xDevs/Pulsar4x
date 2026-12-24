@@ -20,6 +20,7 @@ namespace Pulsar4X.Industry
         public class ProductionLine
         {
             public string Name;
+            /// <summary>A shipyard slip's rating, kg: on the ground what it holds on Earth (<see cref="Pulsar4X.Ships.SurfaceLimits.Slip_kg"/> elsewhere).</summary>
             public double MaxVolume;
             public Dictionary<string, int> IndustryTypeRates = new ();
             public List<IndustryJob> Jobs = new ();

@@ -92,8 +92,13 @@ namespace Pulsar4X.Factions.Ai
 
             if (lines.Any(l => l.Orbital && IndustryTools.IsShipyardLine(l)) || FactionAiTools.DesignOfTemplate(ctx.Info, Drydock) is not { } dock)
                 yield break;
-            double ground = lines.Where(IndustryTools.IsShipyardLine).Select(l => l.MaxVolume)
-                .Append(FactionAiTools.DesignOfTemplate(ctx.Info, Shipyard) is { } yard ? SlipOf(yard) : 0).Max();
+            // What the ground holds follows the climb off each colony's body: a slip on Luna takes hulls one on Earth cannot.
+            double yardSlip = FactionAiTools.DesignOfTemplate(ctx.Info, Shipyard) is { } yard ? SlipOf(yard) : 0;
+            double ground = ctx.Situation.Colonies.SelectMany(c => (c.Colony.TryGetDataBlob<IndustryAbilityDB>(out var db)
+                        ? db.ProductionLines.Values.Where(IndustryTools.IsShipyardLine).Select(l => SurfaceLimits.Slip_kg(c.Colony, l))
+                        : Enumerable.Empty<double>())
+                    .Append(SurfaceLimits.Limit_kg(c.Colony, yardSlip)))
+                .Max();
             if (ground <= 0)
                 yield break; // it builds no hulls: a shipyard comes first
             var heavy = ctx.Info.ShipDesigns.Values

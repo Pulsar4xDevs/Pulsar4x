@@ -77,7 +77,7 @@ namespace Pulsar4X.Ships
             LaunchPad? firstFree = null;
             foreach (var pad in launch.Pads.Values)
             {
-                if (mass > pad.MaxTonnage)
+                if (mass > SurfaceLimits.Pad_kg(colony, pad))
                     continue;
                 anyFits = true;
                 if (pad.ShipDesignId != null)
@@ -144,7 +144,7 @@ namespace Pulsar4X.Ships
                         continue;
 
                     var shipDesign = (ShipDesign)designInfo;
-                    if (shipDesign.MassPerUnit > pad.MaxTonnage)
+                    if (shipDesign.MassPerUnit > SurfaceLimits.Pad_kg(colonyEntity, pad))
                         continue;
 
                     pad.ShipDesignId = entry.DesignId;
@@ -297,7 +297,7 @@ namespace Pulsar4X.Ships
                 {
                     if (launched.Contains(hull))
                         continue;
-                    if (hull.Mass > pad.MaxTonnage)
+                    if (hull.Mass > SurfaceLimits.Pad_kg(colony, pad))
                         continue;
 
                     if (TryLaunchHull(colony, hull, pad))

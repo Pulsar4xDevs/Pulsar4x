@@ -370,7 +370,7 @@ public class IndustryProgressionV3Tests
     }
 
     [Test]
-    public void AGroundSlipStopsAt250Tonnes_AndADrydockGoesPastIt()
+    public void AGroundSlipStopsAt220Tonnes_AndADrydockGoesPastIt()
     {
         _changed = true;
         var info = _player.Blob<FactionInfoDB>();
@@ -384,7 +384,7 @@ public class IndustryProgressionV3Tests
             slip.SetMax();
             return slip.MaxValue;
         }
-        Assert.That(Slip("shipyard"), Is.EqualTo(250_000));
+        Assert.That(Slip("shipyard"), Is.EqualTo(220_000));
         Assert.That(Slip("orbital-drydock"), Is.GreaterThan(1_000_000));
     }
 

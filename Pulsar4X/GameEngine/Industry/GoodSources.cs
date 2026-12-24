@@ -115,7 +115,7 @@ public static class GoodSources
             || ColonyAutomation.LineFor(industry, new IndustryJob(design)) is not { } lineId)
             return source;
         var line = industry.ProductionLines[lineId];
-        if (design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume)
+        if (design is ShipDesign ship && SurfaceLimits.OverSlip(place, line, ship.MassPerUnit))
             return source with { Where = $"Over the slip of {line.Name}." };
         double points = ColonyAutomation.Rate(line, design);
         return source with
