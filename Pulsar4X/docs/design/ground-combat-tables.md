@@ -17,7 +17,7 @@ A battle then draws one result from the table for each hit, which costs almost n
 
 | Type | What it is |
 |---|---|
-| `BodyPlan` | A species' body: shape, skin, parts with hit points. It names its species; a species no body plan names cannot raise infantry |
+| `BodyPlan` | A species' body: shape, skin, parts with hit points, and the areas that armour can be worn on. It names its species; a species no body plan names cannot raise infantry |
 | `GroundRound` | Calibre, mass, speed and material of what flies |
 | `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo |
 | `GroundDesign` | The list of components |
@@ -55,12 +55,29 @@ saved with a group of so many of it, and that group can be raised in an army.
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new.
 
 Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are three tank
-hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, a vest and two sets of plates.
+hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
+and two sets of plates for the torso, guards and plates for the limbs, and a vest and two sets of plates for the whole body.
+
+**Armour on an area of the body.** A body plan cuts the body into areas (`Areas`): head, torso and limbs for a human. An area is one or more
+stretches of the body's length, each with the sides of it that belong to the area. So the arms are the sides of the stretch whose front and
+back are the torso. A worn layer that names an `Area` is on that area only, and one with `Zones` as well only on those sides of it. A layer
+without an area is on its zones over the whole length of the body, as before there were areas, so older designs and their armour are unchanged.
+
+One hit of a rifle from ahead, share of the hits, each over the uniform:
+
+| Worn | Out of the fight | Cannot walk | Hurt or worse |
+|---|---|---|---|
+| Uniform only | 16 % | 30 % | 80 % |
+| Chest plates | 4 % | 30 % | 43 % |
+| Limb plates | 16 % | 1 % | 53 % |
+| Rifle plates (whole front and back) | 4 % | 0 % | 7 % |
 
 ## Scenes
 
 - **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
-  a helmet Bow. A zone runs most of the body's length, so chest armour also covers the legs.
+  a helmet Bow. A zone runs most of the body's length. Armour on an area is sent as plates that begin and end somewhere along X
+  (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so torso armour also guards the arms a
+  little from ahead.
 - **Vehicles** face +X. The shell is one tube with cut corners, turret included. The gun barrel outside it is not in the scene.
 - **Simple** gets a flat scene instead: a level cut through a standing torso, or the vehicle's plan. Head and legs are not in the cut,
   so a coarse table never has a soldier who cannot walk.
@@ -82,7 +99,7 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
   every world.
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
-  weak splinters that do little to vehicles). Any other engine, or one that
+  weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0). Any other engine, or one that
   fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
 - **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
@@ -91,7 +108,6 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 ## Known limits
 
-- A soldier's trunk and legs share a zone, so armour cannot cover the one without the other.
 - What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.

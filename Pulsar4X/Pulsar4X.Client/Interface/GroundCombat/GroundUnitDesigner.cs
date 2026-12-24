@@ -119,10 +119,16 @@ internal sealed class GroundUnitDesigner
                 continue;
             // One hull, and one weapon in a soldier's hands: another takes its place. What is worn is worn once.
             bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun;
-            Kit.Eyebrow(title + (one ? ": pick one" : ""));
-            foreach (var component in choice)
-                Part(component, choice, one, once);
+            // Armour by where it is worn: one area first, then what covers several.
+            foreach (var area in choice.GroupBy(c => c.WornOn).OrderBy(g => g.Key.Contains(' ')).ThenBy(g => g.Key, StringComparer.Ordinal))
+            {
+                Kit.Eyebrow(area.Key.Length > 0 ? "Armour: " + area.Key.ToLowerInvariant() : title + (one ? ": pick one" : ""));
+                foreach (var component in area)
+                    Part(component, choice, one, once);
+            }
         }
+        if (Soldier)
+            Kit.Small("What is put on last goes over the rest.");
         ImGui.Dummy(new Vector2(0, 6));
     }
 

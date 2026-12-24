@@ -364,7 +364,8 @@ public partial class ArmyTests
         var world = new World(_start);
         var red = world.Raise("Red home", "Red army", ArmyPosture.Attack);
         GroundArmies.March(red, BlueSite);
-        GroundArmies.March(world.Raise("Blue home", "Blue army", ArmyPosture.Attack), RedSite);
+        // One tank squad more than Red, so that it is Blue who wins, and not nobody.
+        GroundArmies.March(GroundArmies.Raise(world.Colony("Blue home"), "Blue army", new Dictionary<string, int>(TestForce) { ["tank-squad"] = 4 }, ArmyPosture.Attack), RedSite);
         // 200 km behind the battle, where it arrives on the third day.
         Assert.That(GroundArmies.March(world.Raise("Blue north", "Blue raiders", ArmyPosture.Defend), new RoutePoint(2, 19)), Is.True);
         world.Run(TimeSpan.FromDays(3));
@@ -502,8 +503,11 @@ public partial class ArmyTests
         Assert.That(world.Colony("Test enemy camp"), Is.Not.Null, "one camp for both armies");
         world.Raise("Red home", "Red guard", ArmyPosture.Defend);
         world.Run(TimeSpan.FromDays(4));
-        var battle = world.Battles.Single();
-        Assert.That(battle.SideNames, Is.EquivalentTo(new[] { player.Blob<NameDB>().DefaultName, "Test enemy" }), "armies of one faction do not fight each other");
+        Assert.That(world.Battles, Is.Not.Empty);
+        // A first battle can be over by now, and the next one have begun.
+        foreach (var fought in world.Battles)
+            Assert.That(fought.SideNames, Is.EquivalentTo(new[] { player.Blob<NameDB>().DefaultName, "Test enemy" }), "armies of one faction do not fight each other");
+        var battle = world.Battles[0];
         Assert.That(battle.Armies.Count(a => a.Name.StartsWith("Test enemy")), Is.EqualTo(2));
         Assert.That(battle.Reports, Is.Not.Empty);
     }

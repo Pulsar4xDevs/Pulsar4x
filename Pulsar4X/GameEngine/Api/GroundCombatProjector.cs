@@ -103,7 +103,7 @@ internal sealed class GroundCombatProjector
         {
             Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
                 : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup),
-            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c), GroundDesigner.Describe(c, data))).ToList(),
+            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c), GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data))).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             // A design with a group of nothing else can be copied in the designer.
             Designs = groupDesigns.Where(g => g.Members.Count == 1).Select(g => (Design: data.GroundDesigns[g.Members.Keys.First()], Count: g.Members.Values.First()))

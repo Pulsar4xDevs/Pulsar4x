@@ -51,6 +51,11 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>A person: Bow the head, Dorsal the front, Ventral the back, Broadside the sides, Stern the feet. A vehicle: Bow the front, Dorsal the roof, Ventral the belly.</summary>
         public List<HullZone> Zones { get; set; } = new();
+        /// <summary>
+        /// Worn armour only: the area of the body it is on (<see cref="BodyAreaBlueprint"/>), in those of its <see cref="Zones"/> that the
+        /// area has; no zones, all of them. Empty: its zones from neck to feet, so that a plate on the front also covers the legs.
+        /// </summary>
+        public string Area { get; set; } = "";
         /// <summary>A particle material (PartMat) id.</summary>
         public string Material { get; set; } = "";
         public double ThicknessMm { get; set; }
@@ -76,6 +81,27 @@ namespace Pulsar4X.Blueprints
         public double[] SizeM { get; set; } = { 0, 0, 0 };
     }
 
+    /// <summary>
+    /// An area of the body that armour can be worn on alone: the head, the torso, the limbs. Areas should not share any place, and their
+    /// stretches should begin and end at the body's stations, because DamageSim3D armours whole facets.
+    /// </summary>
+    public class BodyAreaBlueprint
+    {
+        public class StretchBlueprint
+        {
+            public string Name { get; set; } = "";
+            /// <summary>Height above the feet, metres.</summary>
+            public double FromM { get; set; }
+            public double ToM { get; set; }
+            /// <summary>Which of its sides: at the height of the chest, the arms are the Broadside and the torso the rest.</summary>
+            public List<HullZone> Zones { get; set; } = new();
+        }
+
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public List<StretchBlueprint> Stretches { get; set; } = new();
+    }
+
     /// <summary>What a person of a species is made of, standing 1:1. A species that no body plan names cannot raise infantry.</summary>
     public class BodyPlanBlueprint : Blueprint
     {
@@ -85,6 +111,7 @@ namespace Pulsar4X.Blueprints
         public string SkinMaterial { get; set; } = "";
         public double SkinMm { get; set; }
         public List<BodyPartBlueprint> Parts { get; set; } = new();
+        public List<BodyAreaBlueprint> Areas { get; set; } = new();
         /// <summary>Height, metres, of the level cut that the Simple engine is given (the torso), and how tall a slab it stands for.</summary>
         public double SimpleCutM { get; set; }
         public double SimpleCutThicknessM { get; set; }

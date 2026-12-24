@@ -89,9 +89,40 @@ public static class GroundSceneBuilder
         var at = Section(body.Stations, cut);
         var blocks = parts.Where(p => Math.Abs(p.CentreM.X - cut) <= p.SizeM.X / 2)
             .Select(p => Block(p, new Vec2d(p.CentreM.Z, p.CentreM.Y), p.SizeM.Z, p.SizeM.Y)).ToList();
-        return Target(design, data, body.Stations, worn, parts, blocks, at.HalfHeight, at.HalfWidth, body.SimpleCutThicknessM,
+        return Target(design, data, body.Stations, Stretches(body, worn), cut, parts, blocks, at.HalfHeight, at.HalfWidth, body.SimpleCutThicknessM,
             HullZone.Dorsal, HullZone.Ventral, isPerson: true);
     }
+
+    /// <summary>
+    /// What is worn from <paramref name="FromM"/> to <paramref name="ToM"/>, outermost first, each layer with just the zones it covers
+    /// there. No heights: everywhere that is in no other stretch.
+    /// </summary>
+    sealed record Stretch(double? FromM, double? ToM, List<GroundLayerBlueprint> Layers);
+
+    /// <summary>The body cut up wherever an area begins or ends that something is worn on. With nothing on an area alone it is in one piece.</summary>
+    static List<Stretch> Stretches(BodyPlanBlueprint body, List<GroundLayerBlueprint> worn)
+    {
+        if (worn.FirstOrDefault(l => l.Area != "" && body.Areas.All(a => a.Id != l.Area)) is { } nowhere)
+            throw new ArgumentException($"the body has no area '{nowhere.Area}' to wear {nowhere.Material} on");
+        var stretches = new List<Stretch> { new(null, null, worn.Where(l => l.Area == "").ToList()) };
+        var cuts = body.Areas.Where(a => worn.Any(l => l.Area == a.Id)).SelectMany(a => a.Stretches).SelectMany(s => new[] { s.FromM, s.ToM }).Distinct().Order().ToList();
+        for (int i = 1; i < cuts.Count; i++)
+        {
+            double middle = (cuts[i - 1] + cuts[i]) / 2;
+            var layers = worn.Select(l => (Worn: l, Zones: Enum.GetValues<HullZone>().Where(z => Covers(body, l, middle, z)).ToList())).Where(l => l.Zones.Count > 0).ToList();
+            if (layers.Any(l => l.Worn.Area != ""))
+                stretches.Add(new Stretch(cuts[i - 1], cuts[i], layers.Select(l => new GroundLayerBlueprint
+                {
+                    Zones = l.Zones, Material = l.Worn.Material, ThicknessMm = l.Worn.ThicknessMm, GapMm = l.Worn.GapMm,
+                }).ToList()));
+        }
+        return stretches;
+    }
+
+    /// <summary>Whether something worn covers a side of the body at a height.</summary>
+    internal static bool Covers(BodyPlanBlueprint body, GroundLayerBlueprint worn, double heightM, HullZone zone) => worn.Area == "" ? worn.Zones.Contains(zone)
+        : (worn.Zones.Count == 0 || worn.Zones.Contains(zone))
+            && body.Areas.Where(a => a.Id == worn.Area).SelectMany(a => a.Stretches).Any(s => heightM >= s.FromM && heightM <= s.ToM && s.Zones.Contains(zone));
 
     static GroundTarget Vehicle(GroundDesignBlueprint design, ModDataStore data)
     {
@@ -119,13 +150,14 @@ public static class GroundSceneBuilder
 
         var blocks = parts.Select(p => Block(p, new Vec2d(p.CentreM.X, p.CentreM.Y), p.SizeM.X, p.SizeM.Y)).ToList();
         double halfLength = hull.Stations.Max(s => Math.Abs(s.XM)), halfWidth = hull.Stations.Max(s => s.HalfWidthM);
-        return Target(design, data, hull.Stations, hull.Layers, parts, blocks, halfLength, halfWidth, 2 * hull.Stations.Max(s => s.HalfHeightM),
+        return Target(design, data, hull.Stations, new List<Stretch> { new(null, null, hull.Layers) }, 0, parts, blocks, halfLength, halfWidth, 2 * hull.Stations.Max(s => s.HalfHeightM),
             HullZone.Bow, HullZone.Stern, isPerson: false);
     }
 
     /// <summary>Both scenes, from the shape, the layers over it (outermost first) and the parts in it.</summary>
+    /// <param name="cut">Where along X the Simple scene's layers are taken from.</param>
     /// <param name="front">The zone facing the Simple scene's +X, <paramref name="rear"/> the one facing -X; its sides are Broadside.</param>
-    static GroundTarget Target(GroundDesignBlueprint design, ModDataStore data, List<GroundStationBlueprint> stations, List<GroundLayerBlueprint> layers,
+    static GroundTarget Target(GroundDesignBlueprint design, ModDataStore data, List<GroundStationBlueprint> stations, List<Stretch> stretches, double cut,
         List<Part> parts, List<SceneBlock> blocks, double halfX, double halfY, double depth, HullZone front, HullZone rear, bool isPerson)
     {
         if (stations.Count < 2)
@@ -134,13 +166,14 @@ public static class GroundSceneBuilder
         var table = new MaterialTable(data);
         MaterialProfile Profile(string id) => data.ParticleMaterials.ContainsKey(id) ? DamageMaterials.FromShape(table.PartMatProfile(id))
             : throw new ArgumentException($"the data has no material (PartMat) '{id}'");
-        var materials = layers.Select(l => l.Material).Concat(parts.Select(p => p.Material)).Append(MaterialKeys.DefaultMaterialId)
+        var materials = stretches.SelectMany(s => s.Layers).Select(l => l.Material).Concat(parts.Select(p => p.Material)).Append(MaterialKeys.DefaultMaterialId)
             .Distinct().OrderBy(id => id, StringComparer.Ordinal).Select(Profile).ToDictionary(m => m.Key);
 
         var plates = new List<ArmorPlate3D>();
+        foreach (var stretch in stretches)
         foreach (var zone in Enum.GetValues<HullZone>())
         {
-            var over = layers.Where(l => l.Zones.Contains(zone)).ToList();
+            var over = stretch.Layers.Where(l => l.Zones.Contains(zone)).ToList();
             if (over.Count == 0)
                 throw new ArgumentException($"its {zone} zone has no layer");
             for (int i = 0; i < over.Count; i++)
@@ -150,14 +183,17 @@ public static class GroundSceneBuilder
                     Zone = zone,
                     Layer = i,
                     StandoffM = i == 0 ? 0 : over[i - 1].GapMm / 1000,
+                    FromXM = stretch.FromM,
+                    ToXM = stretch.ToM,
                 });
         }
+        double? cutFrom = stretches.FirstOrDefault(s => s.FromM <= cut && s.ToM >= cut)?.FromM;
 
         // Simple stops a round at one plate only, by thickness times tensile strength, so a side's layers become one plate of its
         // strongest layer that is worth all of them.
         SceneBlock Side(string id, HullZone zone, Rect2d along)
         {
-            var over = plates.Where(p => p.Zone == zone).ToList();
+            var over = plates.Where(p => p.Zone == zone && p.FromXM == cutFrom).ToList();
             double Worth(ArmorPlate3D p) => p.ThicknessM * materials[p.MaterialKey].TensileStrengthPa;
             var main = over.OrderByDescending(Worth).First();
             double thickness = over.Sum(Worth) / materials[main.MaterialKey].TensileStrengthPa;

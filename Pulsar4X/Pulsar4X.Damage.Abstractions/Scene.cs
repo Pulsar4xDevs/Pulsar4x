@@ -487,6 +487,17 @@ public sealed record ArmorPlate3D(IReadOnlyList<Vec3d> VerticesM, double Thickne
 
     /// <summary>Empty space between the back of the layer outside this one and this plate, metres (0 for the outermost). Init-only.</summary>
     public double StandoffM { get; init; }
+
+    /// <summary>
+    /// Contract 1.10.0. The stretch of the hull this plate is on, metres along X: a breastplate, which does not cover the legs. On that
+    /// stretch the plates with the same <see cref="FromXM"/> and <see cref="ToXM"/> are all there is, in every zone; stretches do not
+    /// overlap. Null: a plate of every part of its zone that is in no stretch. Only a ground unit's scene has stretches, and only an
+    /// engine with <see cref="DamageCaps.ArmorStretches"/> is sent one. Init-only.
+    /// </summary>
+    public double? FromXM { get; init; }
+
+    /// <summary>Contract 1.10.0. Where the stretch that begins at <see cref="FromXM"/> ends. Init-only.</summary>
+    public double? ToXM { get; init; }
 }
 
 /// <summary>

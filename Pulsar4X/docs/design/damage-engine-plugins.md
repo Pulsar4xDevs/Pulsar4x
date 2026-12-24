@@ -159,6 +159,9 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
   default, GroundUnit, Interior), `SceneModule.HitPoints`, `HullBody3D.BulkheadsXM` (empty: none), `KineticHit.IsFragment`, the flags
   `DamageCaps.GroundTargets` and `Interiors`, and `IDamageSampler` (every shot meets the undamaged scene; one `SampleShot` each).
   Pulsar sends a GroundUnit scene only to an engine with `GroundTargets`; see [ground combat tables](ground-combat-tables.md).
+* Armour on a stretch of the hull (contract 1.10.0, optional, so a 1.9 plugin still loads): `ArmorPlate3D.FromXM` and `ToXM`, along the
+  scene's X. On that stretch these plates replace, in every zone, the plates that have neither. An engine that reads them sets
+  `DamageCaps.ArmorStretches`; one that does not is never sent such a target. Only ground units use it.
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

@@ -142,6 +142,21 @@ public partial class ArmyTests
     }
 
     [Test]
+    public void TheDesigner_TellsHeadTorsoArmsAndLegsApart()
+    {
+        var world = new World(_start);
+        var (made, session) = Client(world, "Red home");
+        using var server = made;
+        string Armour(params string[] parts) => string.Join("; ", server.PreviewGroundDesign(session, new GroundDesignSpec("Test", "species-human", parts, 5)).Stats
+            .Where(s => s.Section == "Armour").Select(s => $"{s.Name}: {s.Value}"));
+        Assert.That(Armour("heavy-helmet", "chest-plates", "limb-guards"), Is.EqualTo("Head: 5 mm hard steel + 9 mm aramid; Torso: 12 mm hard steel; Arms: 8 mm aramid; Legs: 8 mm aramid"));
+        Assert.That(Armour("helmet", "rifle-plates"), Is.EqualTo("Head: 9 mm aramid; Torso: 12 mm hard steel; Arms: none; Legs, front and back: 12 mm hard steel; Legs, sides: none"));
+        var on = server.GetGroundForces(session).Components.Where(c => c.WornOn != "").ToDictionary(c => c.Id, c => c.WornOn);
+        Assert.That((on["helmet"], on["chest-vest"], on["limb-plates"], on["rifle-plates"], on["uniform"]), Is.EqualTo(("Head", "Torso", "Limbs", "Torso and limbs", "Whole body")));
+        Assert.That(on.Keys, Does.Not.Contain("rifle"));
+    }
+
+    [Test]
     public void TheDesigner_SaysWhatIsWrong()
     {
         var world = new World(_start);

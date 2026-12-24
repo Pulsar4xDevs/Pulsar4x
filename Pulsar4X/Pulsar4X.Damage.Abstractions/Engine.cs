@@ -52,6 +52,8 @@ public enum DamageCaps
     GroundTargets = 1 << 17,
     /// <summary>Contract 1.9.0. Resolves <see cref="SceneKind.Interior"/> scenes.</summary>
     Interiors = 1 << 18,
+    /// <summary>Contract 1.10.0. Keeps the armour of a ground unit to the stretch it is on (<see cref="ArmorPlate3D.FromXM"/>).</summary>
+    ArmorStretches = 1 << 19,
 }
 
 /// <summary>How long a resolve takes, roughly, so Pulsar can choose where to use an engine.</summary>

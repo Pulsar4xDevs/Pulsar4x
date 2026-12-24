@@ -217,6 +217,44 @@ public class DuelTableTests
         }
     }
 
+    /// <summary>
+    /// Armour on one area helps there: limb plates save arms and legs, chest plates lives. An engine that cannot keep it there is not
+    /// given it, and the table says so.
+    /// </summary>
+    [Test]
+    public void ArmourOnAnArea_SavesWhatIsBehindIt()
+    {
+        DuelTable Fired(string id, string engineId, params string[] worn)
+        {
+            _data.GroundDesigns[id] = new GroundDesignBlueprint { UniqueID = id, Species = "species-human", Components = worn.Concat(new[] { "uniform", "rifle", "rifle-magazines" }).ToList() };
+            return Table("rifle-soldier", id, engineId);
+        }
+        _registry.Register(new StubEngine(DamageCaps.Kinetic | DamageCaps.GroundTargets));
+        var coarse = Fired("in-chest-plates", "stub", "chest-plates");
+        Assert.That(coarse.Coarse, Is.True);
+        Assert.That(coarse.Note, Does.Contain("one area of the body"));
+        Assert.That(Table("rifle-soldier", "rifle-soldier-armoured", "stub").Note, Does.Contain("no good"), "old armour is sent as before");
+
+        NeedsGroundTargets(DamageSim3D);
+        if (!_registry.Engines.Single(i => i.Id == DamageSim3D).Has(DamageCaps.ArmorStretches))
+            Assert.Ignore("The DamageSim3D package here is older than 0.11.0 and has no ArmorStretches.");
+        var bare = Fired("in-uniform", DamageSim3D);
+        var chest = Fired("in-chest-plates", DamageSim3D, "chest-plates");
+        var limbs = Fired("in-limb-plates", DamageSim3D, "limb-plates");
+        var whole = Fired("in-rifle-plates", DamageSim3D, "rifle-plates");
+        double Front(DuelTable t, GroundCondition any) => t.Rows.First(r => r.Aspect == GroundAspect.Front && r.Exposure == GroundExposure.Open).ShareWithAny(any);
+        foreach (var t in new[] { bare, chest, limbs, whole })
+        {
+            Assert.That(t.Note, Is.Null);
+            TestContext.Out.WriteLine($"{t.DefenderId}: from ahead out {Front(t, GroundCondition.Out):P0}, cannot walk {Front(t, GroundCondition.MobilityOut):P0}, hurt {Front(t, GroundCondition.CrewHurt):P0}");
+        }
+        Assert.That(Front(chest, GroundCondition.Out), Is.LessThan(Front(bare, GroundCondition.Out) / 2));
+        Assert.That(Front(chest, GroundCondition.MobilityOut), Is.EqualTo(Front(bare, GroundCondition.MobilityOut)).Within(0.05), "nothing on the legs");
+        Assert.That(Front(bare, GroundCondition.MobilityOut), Is.GreaterThan(0.1));
+        Assert.That(Front(limbs, GroundCondition.MobilityOut), Is.LessThan(Front(bare, GroundCondition.MobilityOut)));
+        Assert.That(Front(whole, GroundCondition.MobilityOut), Is.LessThan(Front(chest, GroundCondition.MobilityOut)), "the old plates run down to the shins");
+    }
+
     /// <summary>An engine from before contract 1.9.0 is never sent a person; one that fails on the scene gives way to Simple. Both say so.</summary>
     [Test]
     public void AnEngineWithoutGroundTargets_OrOneThatFails_GivesWayToSimple_AndTheTableSaysWhy()

@@ -85,7 +85,11 @@ public sealed class DuelTableSampler
     {
         string key = KeyOf(round, target);
         string? note = null;
-        if (_info.Has(DamageCaps.GroundTargets))
+        if (_info.Has(DamageCaps.GroundTargets) && !_info.Has(DamageCaps.ArmorStretches) && target.Scene.Geometry3D!.Plates.Any(p => p.FromXM != null))
+        {
+            note = $"{_info.DisplayName} does not take armour on one area of the body";
+        }
+        else if (_info.Has(DamageCaps.GroundTargets))
         {
             var engine = _registry.Create(_engineId, _context);
             // The registry gives Simple for an engine that cannot start.

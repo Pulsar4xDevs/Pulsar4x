@@ -47,7 +47,8 @@ public enum GroundPartKind
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
 /// <param name="Text">What it does, in a line.</param>
-public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text);
+/// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
+public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "");
 
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
 /// <param name="Members">How many of it are in its group.</param>

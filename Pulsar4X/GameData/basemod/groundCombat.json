@@ -215,6 +215,14 @@
         { "Id": "left-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, 0.085, 0], "SizeM": [0.81, 0.12, 0.12] },
         { "Id": "right-leg", "Role": "Mobility", "Material": "human-tissue", "MassKg": 11, "HitPoints": 3, "Form": "Cylinder", "CentreM": [0.435, -0.085, 0], "SizeM": [0.81, 0.12, 0.12] }
       ],
+      "Areas": [
+        { "Id": "head", "Name": "Head", "Stretches": [ { "Name": "Head", "FromM": 1.42, "ToM": 1.80, "Zones": [ "Bow" ] } ] },
+        { "Id": "torso", "Name": "Torso", "Stretches": [ { "Name": "Torso", "FromM": 0.85, "ToM": 1.42, "Zones": [ "Dorsal", "Ventral" ] } ] },
+        { "Id": "limbs", "Name": "Limbs", "Stretches": [
+          { "Name": "Arms", "FromM": 0.85, "ToM": 1.42, "Zones": [ "Broadside" ] },
+          { "Name": "Legs", "FromM": 0, "ToM": 0.85, "Zones": [ "Dorsal", "Ventral", "Broadside", "Stern" ] }
+        ] }
+      ],
       "SimpleCutM": 1.25,
       "SimpleCutThicknessM": 0.5
     }
@@ -454,6 +462,79 @@
       "Layers": [
         { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 18, "GapMm": 2 },
         { "Zones": [ "Broadside" ], "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-helmet",
+      "Name": "Heavy helmet",
+      "Kind": "WornArmour",
+      "MassKg": 5.7,
+      "Layers": [
+        { "Area": "head", "Material": "hard-steel", "ThicknessMm": 5, "GapMm": 2 },
+        { "Area": "head", "Material": "aramid", "ThicknessMm": 9, "GapMm": 10 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "chest-vest",
+      "Name": "Chest vest",
+      "Kind": "WornArmour",
+      "MassKg": 1.3,
+      "Layers": [
+        { "Area": "torso", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "chest-plates",
+      "Name": "Chest plates",
+      "Kind": "WornArmour",
+      "MassKg": 4.1,
+      "Layers": [
+        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 12, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-chest-plates",
+      "Name": "Heavy chest plates",
+      "Kind": "WornArmour",
+      "MassKg": 6,
+      "Layers": [
+        { "Area": "torso", "Material": "hard-steel", "ThicknessMm": 18, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "limb-guards",
+      "Name": "Limb guards",
+      "Kind": "WornArmour",
+      "MassKg": 2.7,
+      "Layers": [
+        { "Area": "limbs", "Material": "aramid", "ThicknessMm": 8, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "limb-plates",
+      "Name": "Limb plates",
+      "Kind": "WornArmour",
+      "MassKg": 5.5,
+      "Layers": [
+        { "Area": "limbs", "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2 }
       ]
     }
   },

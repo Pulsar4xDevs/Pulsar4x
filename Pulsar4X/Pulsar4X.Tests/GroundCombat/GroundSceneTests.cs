@@ -145,6 +145,44 @@ public class GroundSceneTests
         Assert.That(Layers("rifle-soldier-armoured", HullZone.Stern), Is.EqualTo("cloth human-skin"), "nothing on the feet");
     }
 
+    /// <summary>Head, torso and limbs apart (contract 1.10.0). What names no area makes the scene it always did, in one piece.</summary>
+    [Test]
+    public void ArmourOnAnArea_IsOnThatStretchOfTheBody_AndNowhereElse()
+    {
+        ArmorPlate3D[] Plates(params string[] worn) => GroundSceneBuilder.Build(new GroundDesignBlueprint
+        {
+            UniqueID = "worn", Species = "species-human", Components = worn.Append("uniform").Append("rifle").Append("rifle-magazines").ToList(),
+        }, _data).Scene.Geometry3D!.Plates.ToArray();
+        string At(ArmorPlate3D[] plates, double height, HullZone zone)
+        {
+            var on = plates.Where(p => p.Zone == zone && p.FromXM <= height && p.ToXM >= height).ToList();
+            return string.Join(" ", (on.Count > 0 ? on : plates.Where(p => p.Zone == zone && p.FromXM == null)).OrderBy(p => p.Layer).Select(p => p.MaterialKey));
+        }
+        Assert.That(Plates("helmet", "rifle-plates", "fragment-vest").All(p => p.FromXM == null && p.ToXM == null), Is.True);
+
+        var chest = Plates("chest-plates");
+        Assert.That(At(chest, 1.25, HullZone.Dorsal), Is.EqualTo("hard-steel cloth human-skin"));
+        Assert.That(At(chest, 1.25, HullZone.Broadside), Is.EqualTo("cloth human-skin"));
+        Assert.That(At(chest, 0.5, HullZone.Dorsal), Is.EqualTo("cloth human-skin"));
+        Assert.That(At(chest, 1.6, HullZone.Bow), Is.EqualTo("cloth human-skin"));
+
+        var all = Plates("heavy-helmet", "chest-vest", "limb-plates");
+        Assert.That(At(all, 1.6, HullZone.Bow), Is.EqualTo("hard-steel aramid cloth human-skin"));
+        Assert.That(At(all, 1.25, HullZone.Dorsal), Is.EqualTo("aramid cloth human-skin"));
+        Assert.That(At(all, 1.25, HullZone.Broadside), Is.EqualTo("hard-steel cloth human-skin"), "the arms");
+        Assert.That(At(all, 0.5, HullZone.Ventral), Is.EqualTo("hard-steel cloth human-skin"), "the legs");
+
+        // The Simple engine's cut is through the torso, so it has the torso's plates and the arms'.
+        SceneBlock Simple(string side, params string[] worn) => GroundSceneBuilder.Build(new GroundDesignBlueprint { UniqueID = "worn", Species = "species-human", Components = worn.Append("uniform").ToList() }, _data)
+            .SimpleScene.Slices[0].Blocks.Single(b => b.SlotId.EndsWith(side));
+        Assert.That(Simple("front", "chest-plates").ThicknessM, Is.EqualTo(Simple("front", "rifle-plates").ThicknessM).Within(1e-9));
+        Assert.That(Simple("front", "limb-plates").ThicknessM, Is.EqualTo(Simple("front").ThicknessM).Within(1e-9));
+        Assert.That(Simple("left", "limb-plates").MaterialKey, Is.EqualTo("hard-steel"));
+
+        _data.GroundComponents["chest-plates"].Layers[0].Area = "tail";
+        Assert.That(Assert.Throws<ArgumentException>(() => Plates("chest-plates"))!.Message, Does.Contain("no area 'tail'"));
+    }
+
     [Test]
     public void TheSceneHash_FollowsWhatIsInTheDesign()
     {
