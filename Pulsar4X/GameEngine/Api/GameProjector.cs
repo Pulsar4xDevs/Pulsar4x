@@ -3124,7 +3124,7 @@ namespace Pulsar4X.Engine.Api
             string? LineFor(IConstructableDesign builder, int batches)
             {
                 if (!ColonyAutomation.RunsIndustry(colony))
-                    return IndustryTools.FastestLineId(industry, builder.IndustryTypeID);
+                    return IndustryTools.FastestLineId(industry, builder.IndustryTypeID, Sectors.ZeroGOf(builder));
                 var feeder = new IndustryJob(builder);
                 feeder.InitialiseJob((ushort)Math.Clamp(batches, 1, ushort.MaxValue), false);
                 return ColonyAutomation.LineFor(industry, feeder);

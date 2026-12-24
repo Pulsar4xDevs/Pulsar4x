@@ -60,9 +60,9 @@ namespace Pulsar4X.Factions.Ai
             var days = new Dictionary<string, double>(StringComparer.Ordinal);
             void Add(IConstructableDesign design, double points)
             {
-                if (Sectors.SectorOf(design) is not { } sector || points <= 0)
+                if (Sectors.SectorOf(design) is not { } sector || points <= 0 || Sectors.ZeroGOf(design) == Sectors.ZeroGRequired)
                     return;
-                double rate = IndustryTools.EligibleLines(industry, design.IndustryTypeID).Sum(l => l.Rate);
+                double rate = IndustryTools.EligibleLines(industry, design.IndustryTypeID, Sectors.ZeroGOf(design)).Sum(l => l.Rate);
                 if (rate > 0)
                     days[sector] = days.GetValueOrDefault(sector) + points / rate;
             }
@@ -86,7 +86,7 @@ namespace Pulsar4X.Factions.Ai
             var lines = ctx.Situation.Colonies.SelectMany(c => c.Colony.TryGetDataBlob<IndustryAbilityDB>(out var db)
                 ? db.ProductionLines.Values : Enumerable.Empty<IndustryAbilityDB.ProductionLine>()).ToList();
 
-            if (ctx.Situation.Labs.Count > 0 && !lines.Any(l => l.IndustryTypeRates.ContainsKey("zero-g"))
+            if (ctx.Situation.Labs.Count > 0 && !lines.Any(Sectors.IsZeroGLine)
                 && FactionAiTools.DesignOfTemplate(ctx.Info, ZeroGModule) is { } module)
                 yield return (module, "zero-g crystal for the labs' instruments, and zero-g alloy");
 

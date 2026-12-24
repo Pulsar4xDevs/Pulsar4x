@@ -37,6 +37,10 @@ public class SectorAtb : IComponentDesignAttribute
 /// energy a job point, and anything else at <see cref="OffSectorPoints"/> x, so it never deadlocks a queue. A generalist line
 /// (Refinery, Factory) runs every recipe at 1x. A finished batch adds its recipe's by-products and, for solid manufacturing,
 /// its process scrap.
+/// <para>A line in orbit that is not a shipyard is a zero-G line (<see cref="IsZeroGLine"/>, the Zero-G Module). It runs only recipes
+/// that gain from weightlessness (<see cref="Pulsar4X.Blueprints.ProcessedMaterialBlueprint.ZeroG"/>): "required" ones run nowhere
+/// else; "bonus" ones run there at <see cref="ZeroGPoints"/> x points, on top of the sector factors, with
+/// <see cref="ZeroGScrap"/> x the process scrap, and what is not scrapped is extra product.</para>
 /// </summary>
 public static class Sectors
 {
@@ -56,6 +60,26 @@ public static class Sectors
     public const double SpecialistEnergy = 0.8;
     public const double OffSectorPoints = 0.5;
 
+    public const string ZeroGBonus = "bonus";
+    public const string ZeroGRequired = "required";
+    public const double ZeroGPoints = 1.25;
+    public const double ZeroGScrap = 0.5;
+
+    /// <summary>A recipe's zero-G tag, "bonus" or "required"; null for ground work and for anything that is not a recipe.</summary>
+    public static string? ZeroGOf(IConstructableDesign? design)
+        => design is ProcessedMaterial { ZeroG: ZeroGBonus or ZeroGRequired } m ? m.ZeroG : null;
+
+    /// <summary>True for a weightless workshop: a line in orbit that builds no ships.</summary>
+    public static bool IsZeroGLine(IndustryAbilityDB.ProductionLine line) => line.Orbital && !IndustryTools.IsShipyardLine(line);
+
+    /// <summary>A zero-G line takes only recipes that gain from it; every other line takes all but the ones that need it.</summary>
+    public static bool TakesZeroG(IndustryAbilityDB.ProductionLine line, string? zeroG)
+        => IsZeroGLine(line) ? zeroG != null : zeroG != ZeroGRequired;
+
+    /// <summary>True when the line runs the recipe better than the ground does: a "bonus" recipe on a zero-G line.</summary>
+    public static bool HasZeroGBonus(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
+        => ZeroGOf(design) == ZeroGBonus && IsZeroGLine(line);
+
     /// <summary>
     /// The sector of a job, or null: a recipe's own Sector tag; missile parts and assembled ordnance are munitions; an
     /// installation that is not also a ship component is construction.
@@ -71,31 +95,39 @@ public static class Sectors
         _ => null,
     };
 
-    /// <summary>Job points per line point: 1.5 for a specialist's own sector, 0.5 for its other recipes, 1 on a generalist.</summary>
+    /// <summary>
+    /// Job points per line point: 1.5 for a specialist's own sector, 0.5 for its other recipes, 1 on a generalist; times 1.25 for a
+    /// zero-G bonus recipe on a zero-G line.
+    /// </summary>
     public static double PointFactor(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
     {
+        double zeroG = HasZeroGBonus(line, design) ? ZeroGPoints : 1;
         if (string.IsNullOrEmpty(line.Sector))
-            return 1;
-        return SectorOf(design) == line.Sector ? SpecialistPoints : OffSectorPoints;
+            return zeroG;
+        return zeroG * (SectorOf(design) == line.Sector ? SpecialistPoints : OffSectorPoints);
     }
 
     /// <summary>Energy share per job point: 0.8 for a specialist's own sector, else 1.</summary>
     public static double EnergyFactor(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         => !string.IsNullOrEmpty(line.Sector) && SectorOf(design) == line.Sector ? SpecialistEnergy : 1;
 
-    /// <summary>Kilograms of process scrap one batch of the recipe gives: ScrapShare x the input mass, rounded down.</summary>
-    public static long ProcessScrapKg(ProcessedMaterial recipe, Func<string, long> massOf)
+    /// <summary>
+    /// Kilograms of process scrap one batch of the recipe gives: ScrapShare x the input mass, rounded down; half the share with the
+    /// zero-G bonus.
+    /// </summary>
+    public static long ProcessScrapKg(ProcessedMaterial recipe, Func<string, long> massOf, bool zeroGBonus = false)
     {
         if (recipe.ScrapShare is not double share || share <= 0 || recipe.ResourceCosts == null)
             return 0;
         double input = recipe.ResourceCosts.Sum(kv => kv.Value * (double)massOf(kv.Key));
-        return (long)Math.Floor(input * share + 1e-9);
+        return (long)Math.Floor(input * share * (zeroGBonus ? ZeroGScrap : 1) + 1e-9);
     }
 
     /// <summary>
     /// Adds a finished batch's by-products and process scrap (blended by the inputs' mass shares). What does not fit is lost.
+    /// With the zero-G bonus there is less scrap, and the mass saved is more of the product.
     /// </summary>
-    internal static void AddByProducts(Entity colony, CargoStorageDB storage, ProcessedMaterial recipe)
+    internal static void AddByProducts(Entity colony, CargoStorageDB storage, ProcessedMaterial recipe, bool zeroGBonus = false)
     {
         if ((recipe.ByProducts == null || recipe.ByProducts.Count == 0) && (recipe.ScrapShare ?? 0) <= 0)
             return;
@@ -110,7 +142,9 @@ public static class Sectors
                     storage.AddCargoByUnit(good, units);
 
         long MassOf(string id) => goods.GetAny(id) is { MassPerUnit: > 0 } g ? g.MassPerUnit : 1;
-        long scrapKg = ProcessScrapKg(recipe, MassOf);
+        long scrapKg = ProcessScrapKg(recipe, MassOf, zeroGBonus);
+        if (zeroGBonus && recipe.MassPerUnit > 0)
+            storage.AddCargoByUnit(recipe, (ProcessScrapKg(recipe, MassOf) - scrapKg) / recipe.MassPerUnit);
         if (scrapKg <= 0 || goods.GetAny(BlendMath.ScrapId) is not { MassPerUnit: > 0 } scrap)
             return;
         var mix = recipe.ResourceCosts.ToDictionary(kv => kv.Key, kv => kv.Value * (double)MassOf(kv.Key));
