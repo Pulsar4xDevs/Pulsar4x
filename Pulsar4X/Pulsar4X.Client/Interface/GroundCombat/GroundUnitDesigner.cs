@@ -31,11 +31,11 @@ internal sealed class GroundUnitDesigner
 
     static readonly (GroundPartKind Kind, string Title)[] _soldierParts =
     {
-        (GroundPartKind.Gun, "Weapon"), (GroundPartKind.WornArmour, "Armour and clothing"), (GroundPartKind.Sensor, "Optics"),
+        (GroundPartKind.Gun, "Weapon"), (GroundPartKind.WornArmour, "Armour and clothing"), (GroundPartKind.Equipment, "Equipment"),
     };
     static readonly (GroundPartKind Kind, string Title)[] _vehicleParts =
     {
-        (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Ammunition, "Supplies for others"), (GroundPartKind.Sensor, "Optics"),
+        (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Equipment, "Equipment"),
         (GroundPartKind.Engine, "Engine"), (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo"),
     };
     static readonly string[] _kinds = { "Soldier", "Vehicle or gun" };
@@ -127,20 +127,23 @@ internal sealed class GroundUnitDesigner
 
         foreach (var (part, title) in Soldier ? _soldierParts : _vehicleParts)
         {
-            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier && !c.ComesWithGun).OrderBy(c => c.MassKg).ToList();
-            // Supplies are for units that do not fight.
-            if (choice.Count == 0 || part == GroundPartKind.Ammunition && _parts.Any(p => forces.Components.Any(c => c.Id == p && c.Kind == GroundPartKind.Gun)) && !choice.Any(c => _parts.Contains(c.Id)))
+            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier && !c.ComesWithGun).OrderBy(c => c.SupplyPoints > 0).ThenBy(c => c.Observer).ThenBy(c => c.MassKg).ToList();
+            if (choice.Count == 0)
                 continue;
             // One hull, and one weapon in a soldier's hands: another takes its place. What is worn is worn once.
-            bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Sensor;
+            bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Equipment;
             // Armour by where it is worn: one area first, then what covers several.
             foreach (var area in choice.GroupBy(c => c.WornOn).OrderBy(g => g.Key.Contains(' ')).ThenBy(g => g.Key, StringComparer.Ordinal))
             {
                 Kit.Eyebrow(area.Key.Length > 0 ? "Armour: " + area.Key.ToLowerInvariant() : title + (one ? ": pick one" : ""));
                 foreach (var component in area)
-                    Part(component, choice, one, once);
+                    // One pair of field glasses is enough, but supplies add up.
+                    Part(component, choice, one, once && component.SupplyPoints <= 0);
                 if (part == GroundPartKind.Gun)
                     Kit.Small("Ammunition comes with it, as much as there is room for.");
+                if (part == GroundPartKind.Equipment)
+                    foreach (var stat in _stats.Stats.Where(s => s.Section == "Equipment" && s.Name is "A soldier can carry" or "Room left for"))
+                        Kit.Wrapped($"{stat.Name}: {stat.Value}.", Kit.Muted, Kit.SmallPx);
             }
         }
         if (Soldier)

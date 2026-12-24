@@ -175,7 +175,7 @@ public partial class ArmyTests
         var truck = world.Game.StartingGameData.GroundDesigns["supply-truck"].Components;
         Assert.That(Stats("Supplies", truck.ToArray())["Supply points"], Is.EqualTo("2400"));
         Assert.That(Stats("Weapons", truck.ToArray()), Is.Empty);
-        Assert.That(server.GetGroundForces(session).Components.Where(c => c.Kind == GroundPartKind.Ammunition && !c.ComesWithGun).Select(c => c.Id), Is.EqualTo(new[] { "ammunition-crate" }));
+        Assert.That(server.GetGroundForces(session).Components.Where(c => c.Kind == GroundPartKind.Ammunition && !c.ComesWithGun), Is.Empty, "supplies are equipment");
 
         var heavy = Stats("Spotting", tank);
         var light = Stats("Spotting", tank.Select(p => p == "heavy-tank-hull" ? "light-tank-hull" : p == "tank-gun-105mm" ? "autocannon-30mm" : p).Append("scout-optics").ToArray());

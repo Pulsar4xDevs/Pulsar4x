@@ -76,7 +76,7 @@ public static class GroundSceneBuilder
         {
             if (c.Kind == GroundComponentKind.WornArmour)
                 worn.AddRange(c.Layers);
-            else if (c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition or GroundComponentKind.Sensor))
+            else if (c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition or GroundComponentKind.Sensor or GroundComponentKind.Equipment))
                 throw new ArgumentException($"a person cannot carry {c.Name} ({c.Kind})");
         }
         worn.Add(new GroundLayerBlueprint { Zones = Enum.GetValues<HullZone>().ToList(), Material = body.SkinMaterial, ThicknessMm = body.SkinMm });
@@ -140,7 +140,9 @@ public static class GroundSceneBuilder
                 GroundComponentKind.RunningGear => (GroundPartRole.Mobility, ModuleRole.Structure, BlockContents.Structure),
                 GroundComponentKind.Gun => (c.Secondary ? GroundPartRole.Minor : GroundPartRole.Weapon, ModuleRole.Weapon, BlockContents.Machinery),
                 GroundComponentKind.Ammunition when c.Secondary => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
-                GroundComponentKind.Ammunition => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
+                GroundComponentKind.Equipment when c.SupplyPoints <= 0 => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
+                // Supplies are mostly ammunition, and go off like it.
+                GroundComponentKind.Ammunition or GroundComponentKind.Equipment => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
                 GroundComponentKind.Crew => (GroundPartRole.Crew, ModuleRole.Crew, BlockContents.Crew),
                 GroundComponentKind.Cargo => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
                 GroundComponentKind.Sensor => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),

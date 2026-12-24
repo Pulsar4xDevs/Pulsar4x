@@ -465,7 +465,7 @@ public partial class ArmyTests
         Assert.That(clash.Groups.Select(g => g.Id), Is.EqualTo(end.Select(g => g.Id)));
         Assert.That(clash.Frames[^1].Select(g => (g.XM, g.YM, g.FacingDeg, g.Fit, g.Morale, g.Suppression, g.DugIn, g.Withdrawn)),
             Is.EqualTo(end.Select(g => (g.PositionM.X, g.PositionM.Y, g.FacingDeg, g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count), g.Morale, g.Suppression, g.DugIn, g.Withdrawn))), "E1");
-        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>()));
+        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>().Where(k => k != GroundUnitKind.Artillery)));
         Assert.That(clash.Fire.Sum(f => f.Hits), Is.EqualTo(report.Events.OfType<MemberHit>().Count(h => h.ByGroupId >= 0)));
         Assert.That(clash.Log.SelectMany(l => l.Hits).Count(), Is.EqualTo(report.Events.OfType<MemberHit>().Count()));
     }

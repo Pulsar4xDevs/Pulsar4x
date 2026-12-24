@@ -78,6 +78,7 @@ public static class ClashLog
             foreach (var (e, index) in beat)
             {
                 void Tell(string text, IReadOnlyList<int>? of = null) => lines.Add(new ClashLine(e.Beat, index, (e as GroupEvent)?.GroupId ?? -1, text, of ?? Array.Empty<int>()));
+                List<int> its;
                 switch (e)
                 {
                     case GroupEntered x:
@@ -112,9 +113,14 @@ public static class ClashLog
                         if (x.Exposure == GroundExposure.HullDown)
                             side += ", target behind cover of the ground";
                         // Two guns of a group that fire the same round at the same target have their hits one after the other.
-                        var its = Enumerable.Range(0, x.Hits).Select(_ => hits[(x.GroupId, x.TargetId, x.RoundId)].Dequeue()).ToList();
+                        its = Enumerable.Range(0, x.Hits).Select(_ => hits[(x.GroupId, x.TargetId, x.RoundId)].Dequeue()).ToList();
                         Tell(string.Create(culture, $"{names[x.GroupId]} fires {x.Rounds} x {Round(x.RoundId)} at {names[x.TargetId]}, {x.RangeM:0} m, {side}: ")
                             + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
+                        break;
+                    case GroupShelled x:
+                        its = Enumerable.Range(index + 1, x.Hits).ToList();
+                        Tell(string.Create(culture, $"{names[x.GroupId]} shells {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)} from {x.RangeM:0} m, ")
+                            + (x.ObserverId is { } observer ? $"directed by {names[observer]}: " : "without an observer: ") + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
                         break;
                     case GroupPressed x:
                         var (suppression, level, mood) = minds[x.GroupId];
@@ -148,7 +154,7 @@ public static class ClashLog
                         Tell($"{report.Sides[x.Side].Name} HAS THE OBJECTIVE ({names[x.ByGroupId]}).");
                         break;
                     case StrikeLanded x:
-                        Tell(string.Create(culture, $"{x.Landing.What} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}."));
+                        Tell(string.Create(culture, $"{x.Landing.What} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + names[by] : "")}."));
                         break;
                 }
             }

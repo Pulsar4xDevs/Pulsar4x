@@ -23,25 +23,9 @@ public static class GroundDesigner
     /// </summary>
     internal static GroundDesignBlueprint Draft(GroundDesignSpec spec, ModDataStore data, string id, int factionId)
     {
-        List<string> Ordered(IEnumerable<string> components) => components.OrderBy(c => spec.Species != "" ? 0 : Order(c)).ToList();
-        bool Fits(IEnumerable<string> components)
-        {
-            var parts = Ordered(components).Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>().ToList();
-            if (spec.Species != "" || parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Hull)?.Hull is not { } hull)
-                return true;
-            try
-            {
-                GroundPlacer.Place(hull, parts.Where(p => p.Kind != GroundComponentKind.Hull).ToList());
-                return true;
-            }
-            catch (ArgumentException)
-            {
-                return false;
-            }
-        }
         var components = spec.Components.ToList();
         // One that is too full without any gets it all the same, so that what is said to be wrong is that.
-        bool full = !Fits(components);
+        bool full = !Fits(spec.Species, components, data);
         foreach (var gun in spec.Components.Distinct().Select(c => data.GroundComponents.GetValueOrDefault(c)).Where(c => c?.Kind == GroundComponentKind.Gun).ToList())
         {
             var fires = gun!.AlsoFires.Prepend(gun.Round).ToList();
@@ -51,10 +35,19 @@ public static class GroundDesigner
             var load = gun.StandardLoad.Count > 0 ? gun.StandardLoad.Where(holds.ContainsKey)
                 : holds.Values.OrderBy(c => c.MassKg).ThenBy(c => c.UniqueID, StringComparer.Ordinal).Select(c => c.UniqueID).Take(1);
             foreach (string ammunition in load)
-                if (full || Fits(components.Append(ammunition)))
+                if (full || Fits(spec.Species, components.Append(ammunition), data))
                     components.Add(ammunition);
         }
-        int Order(string component) => !data.GroundComponents.TryGetValue(component, out var c) ? 0 : c.Kind switch
+        return new GroundDesignBlueprint
+        {
+            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId,
+            Components = Ordered(spec.Species, components, data),
+        };
+    }
+
+    /// <summary>A vehicle's parts in the order in which they best find room; a soldier's as they are.</summary>
+    static List<string> Ordered(string species, IEnumerable<string> components, ModDataStore data)
+        => components.OrderBy(id => species != "" || !data.GroundComponents.TryGetValue(id, out var c) ? 0 : c.Kind switch
         {
             GroundComponentKind.Hull => 0,
             GroundComponentKind.Gun => c.Secondary ? 6 : 1,
@@ -63,12 +56,34 @@ public static class GroundDesigner
             GroundComponentKind.RunningGear => 4,
             GroundComponentKind.Ammunition => c.Secondary ? 7 : 5,
             _ => 8,
-        };
-        return new GroundDesignBlueprint
+        }).ToList();
+
+    /// <summary>Whether a vehicle's hull has room for these; there is always room when there is no hull yet.</summary>
+    static bool Fits(string species, IEnumerable<string> components, ModDataStore data)
+    {
+        var parts = Ordered(species, components, data).Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>().ToList();
+        if (species != "" || parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Hull)?.Hull is not { } hull)
+            return true;
+        try
         {
-            UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId,
-            Components = Ordered(components),
-        };
+            GroundPlacer.Place(hull, parts.Where(p => p.Kind != GroundComponentKind.Hull).ToList());
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>An item that is taken along for what it adds: optics, an observer's gear, supplies for others. Also those of data from before they were one kind.</summary>
+    internal static bool IsEquipment(GroundComponentBlueprint c) => c.Kind is GroundComponentKind.Equipment or GroundComponentKind.Sensor || ClashRunner.SuppliesOf(c) > 0;
+
+    /// <summary>Why a soldier cannot carry these items of equipment together, or null.</summary>
+    static string? TooMuch(List<GroundComponentBlueprint> items, GroundRaisingRulesBlueprint? rules)
+    {
+        double kg = items.Sum(i => i.MassKg);
+        return rules is { MostItemsOnPerson: > 0 } && items.Count > rules.MostItemsOnPerson ? $"A soldier carries at most {rules.MostItemsOnPerson} items of equipment, and this one has {items.Count}."
+            : rules is { MostItemKgOnPerson: > 0 } && kg > rules.MostItemKgOnPerson ? $"A soldier carries at most {rules.MostItemKgOnPerson:0.#} kg of equipment, and this one has {kg:0.#} kg." : null;
     }
 
     /// <summary>What a soldier wears or carries; everything else has a size, and a place in a vehicle.</summary>
@@ -87,6 +102,9 @@ public static class GroundDesigner
             return person ? $"A soldier cannot carry {other.Name}." : $"{other.Name} is for a soldier, not for a vehicle.";
         if (person && guns.Count != 1)
             return guns.Count == 0 ? "A soldier needs a weapon." : "A soldier carries one weapon.";
+        var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
+        if (person && TooMuch(parts.Where(IsEquipment).ToList(), raising) is { } tooMuch)
+            return tooMuch;
         if (!person)
         {
             if (parts.Count(p => p.Kind == GroundComponentKind.Hull) != 1)
@@ -95,7 +113,7 @@ public static class GroundDesigner
                 return "It needs a crew.";
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks or wheels.";
-            if (guns.Count == 0 && parts.All(p => p.Kind != GroundComponentKind.Ammunition || p.Rounds > 0))
+            if (guns.Count == 0 && parts.All(p => ClashRunner.SuppliesOf(p) <= 0))
                 return "It needs a gun, or supplies to carry.";
             if (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1)
                 return "It has room for one main gun and one machine gun.";
@@ -114,7 +132,7 @@ public static class GroundDesigner
         {
             return parts.Count == 0 ? "Pick its components." : (e.InnerException?.Message ?? e.Message);
         }
-        if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } rules && (person ? rules.MostPeopleInGroup : rules.MostVehiclesInGroup) is var most && (members < 0 || members > most))
+        if (raising is { } rules && (person ? rules.MostPeopleInGroup : rules.MostVehiclesInGroup) is var most && (members < 0 || members > most))
             return $"A group has 1 to {most} of them.";
         return null;
     }
@@ -206,14 +224,34 @@ public static class GroundDesigner
 
         foreach (var gun in parts.Where(p => p.Kind == GroundComponentKind.Gun).DistinctBy(p => p.UniqueID))
         {
-            Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
+            if (gun.Indirect)
+            {
+                Add("Weapons", gun.Name, $"artillery: {gun.RoundsPerBeat / clash.BeatMinutes:0.#} a minute over hills, at what others have spotted {gun.MinRangeM:0} to {gun.RangeM:0} m away"
+                    + (gun.DirectRangeM > 0 ? $"; straight at an enemy it sees within {gun.DirectRangeM:0} m" : ""));
+                Add("Weapons", "   Accuracy", $"shells land some {gun.ScatterM * clash.IndirectFire.ObservedScatterShare:0} m off with a forward observer, some {gun.ScatterM:0} m off and {1 / clash.IndirectFire.UnobservedFireShare:0.#} times slower without");
+            }
+            else
+                Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
             foreach (string id in gun.AlsoFires.Prepend(gun.Round))
                 if (data.GroundRounds.TryGetValue(id, out var round) && Rounds(parts, id) is var count and > 0)
                     Add("Weapons", "   " + round.Name, $"{count} rounds, {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
         }
 
-        // As a truck's crates count in a battle (ClashRunner.PieceOf).
-        double supplies = parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds == 0).Sum(p => p.MassKg);
+        var items = parts.Where(IsEquipment).ToList();
+        var raising = data.GroundCombatRules[CoreIds.GroundCombatRules].Raising;
+        string carried = items.Count == 0 ? "none" : string.Join(", ", items.GroupBy(i => i.Name).Select(i => i.Count() == 1 ? i.Key : $"{i.Count()} x {i.Key}"));
+        Add("Equipment", "Items", carried + (items.Count == 0 ? "" : $"; {Weight(items.Sum(i => i.MassKg))}"));
+        if (person && raising is { MostItemsOnPerson: > 0 })
+            Add("Equipment", "A soldier can carry", $"{raising.MostItemsOnPerson} items and {raising.MostItemKgOnPerson:0.#} kg; {Math.Max(0, raising.MostItemsOnPerson - items.Count)} and {Math.Max(0, raising.MostItemKgOnPerson - items.Sum(i => i.MassKg)):0.#} kg left");
+        else if (!person && parts.Any(p => p.Kind == GroundComponentKind.Hull))
+        {
+            var room = data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Equipment && !ForSoldiers(c) && Fits("", design.Components.Append(c.UniqueID), data)).Select(c => c.Name).ToList();
+            Add("Equipment", "Room left for", room.Count == 0 ? "nothing more without giving up ammunition" : string.Join(", ", room.Take(room.Count - 1).Append((room.Count > 1 ? "or " : "") + room[^1])));
+        }
+        Add("Equipment", "Forward observer", parts.Any(p => p.Observer)
+            ? $"yes: artillery and ships in orbit hit what it sees with {100 * clash.IndirectFire.ObservedScatterShare:0} % of their usual scatter, and hit that first" : "no");
+
+        double supplies = parts.Sum(ClashRunner.SuppliesOf);
         if (supplies > 0)
         {
             Add("Supplies", "Supply points", $"{supplies:0}");
@@ -283,10 +321,14 @@ public static class GroundDesigner
         {
             GroundComponentKind.Hull => $"armour front {Armour(c.Hull!.Layers, HullZone.Bow)} mm, sides {Armour(c.Hull.Layers, HullZone.Broadside)} mm, rear {Armour(c.Hull.Layers, HullZone.Stern)} mm"
                 + (c.SpottedShare < 1 ? "; hard to spot" : c.SpottedShare > 1 ? "; easy to spot" : ""),
-            GroundComponentKind.Sensor => $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes",
+            _ when IsEquipment(c) => string.Join("; ", new[]
+            {
+                c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
+                ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
+            }.Where(t => t != "")),
             GroundComponentKind.WornArmour => string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
-            GroundComponentKind.Gun => $"to {c.RangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
-            GroundComponentKind.Ammunition => c.Rounds > 0 ? $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}" : $"{c.MassKg:0} supply points for others",
+            GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
+            GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
             GroundComponentKind.Engine => $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km",
             _ => "",
         };

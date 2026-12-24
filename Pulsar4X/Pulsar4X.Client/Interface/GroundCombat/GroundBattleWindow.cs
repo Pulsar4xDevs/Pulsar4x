@@ -289,7 +289,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (!g.LastSeen && (next.XM - g.Frame.XM, next.YM - g.Frame.YM) is var (east, north) && Math.Abs(east) + Math.Abs(north) > 1)
                 ways[g.Index] = Vector2.Normalize(new Vector2((float)east, -(float)north));
         }
-        Strikes(dl, player, At, scale);
+        Strikes(dl, player, battle, places, At, scale);
+        Shelling(dl, player, battle, places, At, scale);
         Tracers(dl, player, battle, places);
 
         int over = -1;
@@ -302,6 +303,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             float alpha = g.Alpha * (g.Frame.Withdrawn ? 0.55f : 1);
             GroundSymbols.DrawFacing(dl, c, g.FacingDeg, g.Frame.DugIn, clash.DugInArcDeg, colour, alpha);
             GroundSymbols.Draw(dl, c, group.Kind, colour, alpha);
+            if (group.Observer)
+                GroundSymbols.DrawObserver(dl, c, colour, alpha);
             GroundSymbols.DrawState(dl, c, g.Frame, group.Members, clash, alpha);
             if (g.Index == _group)
                 dl.AddRect(c - GroundSymbols.Half - new Vector2(4), c + GroundSymbols.Half + new Vector2(4), Kit.U32(Kit.Text), 3, ImDrawFlags.None, 2);
@@ -331,7 +334,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         {
             var group = clash.Groups[over];
             var (_, frame, _, _, _, _, lastSeen) = shown.First(g => g.Index == over);
-            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, over)}"
+            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}{(group.Observer ? ", forward observer" : "")}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, over)}"
                 + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means)));
         }
         else if (hovered && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -447,11 +450,53 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
     }
 
-    static void Strikes(ImDrawListPtr dl, GroundClashPlayer player, Func<double, double, Vector2> at, float scale)
+    /// <summary>A broken line from a forward observer to where the fire falls that it directs, if one's own side knows of it.</summary>
+    static void Directs(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, int observer, Vector2 to)
+    {
+        if (observer < 0 || player.IsEnemy(observer) || !places.TryGetValue(observer, out var from))
+            return;
+        GroundSymbols.DrawTrail(dl, from, to, GroundMotion.Withdrawing, GroundSymbols.Side(player.Clash.Groups[observer].Side, battle.YourSide), 0.8f);
+    }
+
+    /// <summary>
+    /// The shells that artillery lobs in the beat under the playhead: a high arc from the guns, with shells going along it, and a burst where
+    /// each comes down.
+    /// </summary>
+    void Shelling(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, float scale)
+    {
+        if (player.AtEnd)
+            return;
+        double now = ImGui.GetTime();
+        foreach (var fire in player.Clash.Shelling.Where(s => s.Beat == player.Beat))
+        {
+            var bursts = fire.Landed.Select(l => at(l.XM, l.YM)).ToList();
+            for (int i = 0; i < bursts.Count; i++)
+            {
+                // One after the other, as they would come down.
+                float flash = 1 - (float)((now * 0.8 + i * 0.618) % 1);
+                dl.AddCircleFilled(bursts[i], MathF.Max(3, (float)fire.LethalRadiusM * scale), Kit.U32(new Vector4(1, 0.45f, 0.1f, 0.35f + 0.6f * flash)), 16);
+                dl.AddCircle(bursts[i], MathF.Max(6, (float)fire.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.25f + 0.4f * flash)), 20, 1.2f);
+            }
+            var aim = bursts.Aggregate(Vector2.Zero, (sum, b) => sum + b) / bursts.Count;
+            Directs(dl, player, battle, places, fire.Observer, aim);
+            // Of an enemy who fires unseen only the bursts show.
+            if (player.Unseen(fire.From, fire.Beat) || !places.TryGetValue(fire.From, out var from))
+                continue;
+            var colour = GroundSymbols.Side(player.Clash.Groups[fire.From].Side, battle.YourSide);
+            var top = (from + aim) / 2 - new Vector2(0, MathF.Min(140, 0.35f * Vector2.Distance(from, aim)));
+            dl.AddBezierQuadratic(from, top, aim, Kit.U32(Kit.Alpha(colour, _group == fire.From || _group == fire.To ? 0.95f : 0.6f)), 2, 32);
+            Vector2 Along(float t) => (1 - t) * (1 - t) * from + 2 * t * (1 - t) * top + t * t * aim;
+            for (int i = 0; i < 3; i++)
+                dl.AddCircleFilled(Along((float)((now * 0.7 + i / 3.0 + fire.From * 0.37) % 1)), 3, Kit.U32(new Vector4(1, 0.92f, 0.55f, 1)), 10);
+        }
+    }
+
+    static void Strikes(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, float scale)
     {
         foreach (var strike in player.Clash.Strikes.Where(s => s.Beat == player.Beat && !player.AtEnd))
         {
             var c = at(strike.XM, strike.YM);
+            Directs(dl, player, battle, places, strike.Observer, c);
             dl.AddCircleFilled(c, MathF.Max(3, (float)strike.LethalRadiusM * scale), Kit.U32(new Vector4(1, 0.45f, 0.1f, 0.55f)), 24);
             dl.AddCircle(c, MathF.Max(5, (float)strike.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.7f)), 32, 1.5f);
         }
@@ -533,6 +578,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                     ImGui.SameLine();
                     Kit.Small(GroundSymbols.KindName(kind));
                 }
+                var eye = ImGui.GetCursorScreenPos();
+                GroundSymbols.DrawObserver(ImGui.GetWindowDrawList(), eye + new Vector2(20, 9 + GroundSymbols.Half.Y + 6), GroundSymbols.Side(0, 0), 1);
+                ImGui.Dummy(new Vector2(42, 18));
+                ImGui.SameLine();
+                Kit.Small("over a symbol: has a forward observer");
+                Kit.Wrapped("An arc is artillery that lobs its shells, with a burst where each lands. A broken line goes from the forward observer who directs them, or a strike from orbit, to where they fall.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
                     + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
                 foreach (var motion in Enum.GetValues<GroundMotion>().Where(m => m != GroundMotion.None))
@@ -566,7 +617,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 ImGui.Dummy(new Vector2(38, 24));
                 ImGui.SameLine();
                 Kit.Label(group.Name);
-                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
+                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}{(group.Observer ? " with a forward observer" : "")}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
                 var motion = player.Motion(_group);
                 string doing = frame.OnMap ? MotionText(player, _group) : "not on the map";
                 Kit.Wrapped($"At {player.TimeText(Math.Floor(player.At))}: {doing}.", motion == GroundMotion.None ? Kit.Muted : GroundSymbols.MotionColour(motion, Kit.Text), Kit.SmallPx);
@@ -688,7 +739,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             Kit.DrawGlyph(dl, Kit.Glyph.Play, p + new Vector2(36, RowPx / 2), 9, Kit.U32(colour));
             Kit.TextAt(p + new Vector2(46, 2), hit.Text, colour, Kit.SmallPx);
             if (hovered)
-                PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "A strike from orbit, or a hit of a battle begun before shots were kept: it cannot be fired again.");
+                PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "A strike from orbit, the burst of an artillery shell, or a hit of a battle begun before shots were kept: it cannot be fired again.");
             if (clicked && hit.CanReplay)
             {
                 player.Seek(row.Beat);

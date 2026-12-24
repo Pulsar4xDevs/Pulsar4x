@@ -20,6 +20,7 @@ internal static class GroundSymbols
         GroundUnitKind.Infantry => "infantry",
         GroundUnitKind.Armour => "armour",
         GroundUnitKind.AntiTank => "anti-tank",
+        GroundUnitKind.Artillery => "artillery",
         _ => "supply",
     };
 
@@ -43,10 +44,22 @@ internal static class GroundSymbols
                 dl.AddLine(new Vector2(min.X, max.Y), new Vector2(c.X, min.Y), line, 1.5f * scale);
                 dl.AddLine(new Vector2(c.X, min.Y), max, line, 1.5f * scale);
                 break;
+            case GroundUnitKind.Artillery:
+                dl.AddCircleFilled(c, half.Y * 0.42f, line, 16);
+                break;
             case GroundUnitKind.Supply:
                 dl.AddLine(new Vector2(min.X, c.Y + half.Y * 0.4f), new Vector2(max.X, c.Y + half.Y * 0.4f), line, 1.5f * scale);
                 break;
         }
+    }
+
+    /// <summary>The mark of a group that has a forward observer: an eye over its symbol.</summary>
+    public static void DrawObserver(ImDrawListPtr dl, Vector2 c, Vector4 colour, float alpha)
+    {
+        uint line = Kit.U32(Kit.Alpha(colour, alpha));
+        var eye = c - new Vector2(0, Half.Y + 6);
+        dl.AddEllipse(eye, new Vector2(7, 3.5f), line, 0, 16, 1.5f);
+        dl.AddCircleFilled(eye, 1.8f, line, 10);
     }
 
     /// <summary>The way it faces, and in front of it a line for each level it is dug in, across the arc in which that helps.</summary>

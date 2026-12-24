@@ -117,7 +117,7 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
     /// <summary>
     /// The barrels of a vehicle's guns, forward from where each gun was placed, its wheels and tracks where they show, and what a soldier holds: the weapon at the right shoulder and
-    /// the ammunition at the belt. Their sizes are guesses from calibre and weight.
+    /// the ammunition at the belt, and equipment on the chest or the back. Their sizes are guesses from calibre and weight.
     /// </summary>
     static List<ReplayModule3D> GearOf(GroundDesignBlueprint design, GroundTarget target, ModDataStore data)
     {
@@ -166,9 +166,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 }
                 if (part is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
                     continue;
-                // Forty calibres long, and always some way out of the hull.
+                // Forty calibres long, a gun that lobs its shells shorter, and always some way out of the hull.
                 double calibre = round.CalibreMm / 1000, breech = volume.CenterM.X + volume.HalfExtentsM.X;
-                double length = Math.Max(40 * calibre, target.Scene.Hull!.Stations[^1].XM + 15 * calibre - breech);
+                double length = Math.Max((gun.Indirect ? 25 : 40) * calibre, target.Scene.Hull!.Stations[^1].XM + 15 * calibre - breech);
                 Add(slot.SlotId, gun.Name + ", barrel", "Other",Solid(SolidForm.Cylinder, new Vec3d(breech + length / 2, volume.CenterM.Y, volume.CenterM.Z), forward, length, 1.7 * calibre, 1.7 * calibre));
             }
             return gear;
@@ -189,6 +189,16 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
         {
             double size = 0.1 * Math.Cbrt(carried), x = 0.53 * tall;
             Add("ammunition", "Ammunition", "Cargo",Solid(SolidForm.Column, new Vec3d(x, 0, Out(x, s => s.HalfHeightM) + size * 0.25), new Vec3d(1, 0, 0), size, 2 * size, size * 0.5));
+        }
+        // What is light hangs on the chest, the rest is a pack on the back, one over the other.
+        double top = 0.8 * tall;
+        foreach (var (item, i) in parts.Where(GroundDesigner.IsEquipment).Select((item, i) => (item, i)))
+        {
+            double size = 0.13 * Math.Cbrt(item.MassKg), x = item.MassKg < 3 ? 0.7 * tall : top - size;
+            double z = item.MassKg < 3 ? Out(x, s => s.HalfHeightM) + size * 0.25 : -Out(x, s => s.HalfHeightM) - size * 0.4;
+            Add($"equipment.{i}", item.Name, "Cargo", Solid(SolidForm.Column, new Vec3d(x, 0, z), new Vec3d(1, 0, 0), 1.4 * size, 1.2 * size, item.MassKg < 3 ? size * 0.5 : size * 0.8));
+            if (item.MassKg >= 3)
+                top -= 1.45 * size;
         }
         return gear;
     }

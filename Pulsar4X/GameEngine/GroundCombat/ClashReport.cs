@@ -26,6 +26,16 @@ public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, d
 public sealed record GroupFired(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, GroundAspect Aspect, GroundExposure Exposure,
     double ImpactSpeedMs, double Suppression) : GroupEvent(Beat, GroupId);
 
+/// <summary>
+/// One kind of gun of a group lobs its shells at a group that others have spotted. The <see cref="MemberHit"/> events of its shells, on
+/// whomever they fell, are the next <paramref name="Hits"/> events of the report.
+/// </summary>
+/// <param name="ObserverId">The group of forward observers that directed it, or null.</param>
+/// <param name="LandedM">Where each shell came down.</param>
+/// <param name="LethalRadiusM">As for a <see cref="StrikeLanding"/>.</param>
+public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, int? ObserverId, IReadOnlyList<Vec2d> LandedM,
+    double LethalRadiusM, double SuppressionRadiusM) : GroupEvent(Beat, GroupId);
+
 /// <summary>The shot of a duel table that a hit was drawn as. With the table's data it can be fired again (<see cref="DuelTableSampler.Replay"/>).</summary>
 /// <param name="RoundId">What hit: the round that was fired, or, from a shell that burst, its fragment.</param>
 /// <param name="SpeedBand">Index in the rules' speed bands.</param>
@@ -37,7 +47,7 @@ public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure
 /// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; its <paramref name="RoundId"/> is empty.</param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
-    /// <summary>The shot it was, or null for a strike.</summary>
+    /// <summary>The shot it was, or null for a strike or a lobbed shell.</summary>
     public HitShot? Shot { get; init; }
 }
 

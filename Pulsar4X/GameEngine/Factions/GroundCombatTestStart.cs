@@ -37,14 +37,14 @@ public static class GroundCombatTestStart
     /// <summary>From the beginning of that clash until each side's second army reaches the battle.</summary>
     public static readonly TimeSpan UntilRelief = TimeSpan.FromMinutes(20);
 
-    /// <summary>How far west of the battle the ship starts, degrees of longitude: it comes over the horizon soon after the clash has begun.</summary>
-    public const double LeadDeg = 65;
+    /// <summary>How far west of the battle the ship starts, degrees of longitude: it comes over when the relief is in the fight and its forward observers see the enemy.</summary>
+    public const double LeadDeg = 220;
 
     const double CalibreMm = 100, PlantMassKg = 500_000, SlugsKg = 20_000;
 
-    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["field-howitzer-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>

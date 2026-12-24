@@ -35,8 +35,13 @@ namespace Pulsar4X.Blueprints
         Ammunition,
         Crew,
         Cargo,
-        /// <summary>What a unit sees further with (<see cref="GroundComponentBlueprint.SpotsShare"/>).</summary>
+        /// <summary>What a unit sees further with. The name that optics had before <see cref="Equipment"/>; data and saves that use it still work.</summary>
         Sensor,
+        /// <summary>
+        /// An item that any unit can take along for what it adds: optics (<see cref="GroundComponentBlueprint.SpotsShare"/>), gear to direct
+        /// fire (<see cref="GroundComponentBlueprint.Observer"/>), supplies for others (<see cref="GroundComponentBlueprint.SupplyPoints"/>).
+        /// </summary>
+        Equipment,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -150,6 +155,11 @@ namespace Pulsar4X.Blueprints
         public double HitsPerM2 { get; set; }
         /// <summary>By dug-in level, 0 to 3: the share of that which still reaches a group dug in towards the shooter.</summary>
         public List<double> DugInShare { get; set; } = new();
+        /// <summary>
+        /// When a gun lobs it (<see cref="GroundComponentBlueprint.Indirect"/>): what its burst is worth, in kilograms of TNT, by the same
+        /// rules as a strike from orbit (<see cref="BattleStrikeRulesBlueprint"/>). 0: it cannot be fired that way.
+        /// </summary>
+        public double BlastKg { get; set; }
     }
 
     /// <summary>A space inside a hull and what may go in it.</summary>
@@ -230,6 +240,16 @@ namespace Pulsar4X.Blueprints
         public double RoundsPerBeat { get; set; }
         /// <summary>Gun only: nobody opens fire from further away.</summary>
         public double RangeM { get; set; }
+        /// <summary>
+        /// Gun only: it lobs its shells over hills at what others have spotted, from <see cref="MinRangeM"/> to <see cref="RangeM"/>. A group
+        /// of such guns stays in the rear (<see cref="GroundIndirectFireRulesBlueprint"/>).
+        /// </summary>
+        public bool Indirect { get; set; }
+        public double MinRangeM { get; set; }
+        /// <summary>For an indirect gun: how near an enemy it can see must be for it to fire straight at them. 0: it never can.</summary>
+        public double DirectRangeM { get; set; }
+        /// <summary>For an indirect gun: how far its shells land from the target along each axis (one sigma), when no forward observer directs them.</summary>
+        public double ScatterM { get; set; }
         /// <summary>Gun only: spread of its shots in a fight (one sigma, thousandths of a radian), aiming errors included.</summary>
         public double SpreadMrad { get; set; }
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
@@ -239,7 +259,7 @@ namespace Pulsar4X.Blueprints
         /// named: the lightest one that holds a round of its.
         /// </summary>
         public List<string> StandardLoad { get; set; } = new();
-        /// <summary>Ammunition only: how many of its <see cref="Round"/>. A crate of supplies has none and holds a supply point for each kilogram of its mass.</summary>
+        /// <summary>Ammunition only: how many of its <see cref="Round"/>. One that has none is a crate of supplies, with a supply point for each kilogram of its mass.</summary>
         public int Rounds { get; set; }
         /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
         public double FuelKg { get; set; }
@@ -248,6 +268,10 @@ namespace Pulsar4X.Blueprints
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
         public double SpotsShare { get; set; }
+        /// <summary>Its unit is a forward observer: what it sees, guns in the rear and ships in orbit hit far better.</summary>
+        public bool Observer { get; set; }
+        /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
+        public double SupplyPoints { get; set; }
     }
 
     /// <summary>
@@ -449,6 +473,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>What comes down on the battlefield from orbit.</summary>
         public BattleStrikeRulesBlueprint Strike { get; set; } = new();
 
+        /// <summary>Guns that fire over hills, and those who direct them.</summary>
+        public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
     }
@@ -477,6 +504,24 @@ namespace Pulsar4X.Blueprints
         public double SpreadFootprintM { get; set; }
         /// <summary>Spotters do not call for a strike this near their own groups.</summary>
         public double DangerCloseM { get; set; }
+    }
+
+    /// <summary>
+    /// How guns with <see cref="GroundComponentBlueprint.Indirect"/> fight, and what a forward observer is worth to them and to ships in orbit.
+    /// An observer is a group with <see cref="GroundComponentBlueprint.Observer"/> gear that sees the target itself, and is neither pinned nor running.
+    /// </summary>
+    public class GroundIndirectFireRulesBlueprint
+    {
+        /// <summary>What is left of the scatter of shells, and of rounds from orbit, that an observer directs.</summary>
+        public double ObservedScatterShare { get; set; }
+        /// <summary>Share of their rounds that the guns fire at a target that no observer sees: they wait for reports.</summary>
+        public double UnobservedFireShare { get; set; }
+        /// <summary>An attacker's guns stay at least this far from the objective.</summary>
+        public double StandOffM { get; set; }
+        /// <summary>How far behind its front line an army puts its guns.</summary>
+        public double BehindLineM { get; set; }
+        /// <summary>A group of observers goes forward until it sees an enemy this near, and stops there to watch.</summary>
+        public double ObserveFromM { get; set; }
     }
 
     /// <summary>What happens between the clashes of a battle (<see cref="Pulsar4X.GroundCombat.GroundBattle"/>), and on the march to it.</summary>
@@ -567,6 +612,9 @@ namespace Pulsar4X.Blueprints
         public double MostShareOfPeople { get; set; }
         public int MostPeopleInGroup { get; set; }
         public int MostVehiclesInGroup { get; set; }
+        /// <summary>How many items of equipment a soldier can carry, and of what weight together; 0 for any. A vehicle takes what it has room for.</summary>
+        public int MostItemsOnPerson { get; set; }
+        public double MostItemKgOnPerson { get; set; }
     }
 
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>

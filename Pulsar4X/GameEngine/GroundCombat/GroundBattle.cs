@@ -130,7 +130,7 @@ public sealed class GroundBattle
 
     /// <summary>
     /// Puts some of an army's groups in line across its way to the objective: guns and people in front, vehicles 100 m behind them, trucks
-    /// at the back. A defender stands in front of the objective, towards the enemy.
+    /// and artillery at the back. A defender stands in front of the objective, towards the enemy.
     /// </summary>
     void FormUp(BattleArmy army, IReadOnlySet<int> which, ClashRunner runner)
     {
@@ -144,16 +144,19 @@ public sealed class GroundBattle
         }
         var home = new Vec2d(Math.Cos(towardsHome * Math.PI / 180), Math.Sin(towardsHome * Math.PI / 180));
         var aside = new Vec2d(-home.Y, home.X);
-        var line = ObjectiveM + home * (posted ? -rules.PostedM : rules.StartLineM);
+        double ahead = posted ? -rules.PostedM : rules.StartLineM;
+        var line = ObjectiveM + home * ahead;
+        // Nobody stands further back than where the army leaves the map: the way home would lead towards the enemy.
+        double room = (Terrain.Edge(ObjectiveM, towardsHome) - ObjectiveM).Length - Terrain.CellM - ahead;
 
-        int Row(GroupState g) => !Armed(g, runner) ? 2 : g.Members.Any(m => runner.PieceOf(m.DesignId).SpeedMs >= runner.Clash.VehicleSpeedMs) ? 1 : 0;
+        int Row(GroupState g) => !Armed(g, runner) ? 2 : ClashState.IsArtillery(Living(g).Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? 3 : g.Members.Any(m => runner.PieceOf(m.DesignId).SpeedMs >= runner.Clash.VehicleSpeedMs) ? 1 : 0;
         const int most = 9;
         foreach (var row in army.Groups.Where(g => which.Contains(g.Id)).GroupBy(Row))
             foreach (var (g, i) in row.Select((g, i) => (g, i)).ToList())
             {
                 int inRank = Math.Min(most, row.Count() - i / most * most);
-                double behind = row.Key switch { 0 => 0, 1 => 100, _ => 600 } + i / most * 200;
-                var at = line + home * behind + aside * ((i % most - (inRank - 1) / 2.0) * rules.GroupSpacingM * (row.Key == 1 ? 1.8 : 1));
+                double behind = row.Key switch { 0 => 0, 1 => 100, 2 => 600, _ => runner.Clash.IndirectFire.BehindLineM } + i / most * 200;
+                var at = line + home * Math.Min(behind, Math.Max(0, room)) + aside * ((i % most - (inRank - 1) / 2.0) * rules.GroupSpacingM * (row.Key == 1 ? 1.8 : 1));
                 army.Groups[army.Groups.FindIndex(x => x.Id == g.Id)] = g with { PositionM = Terrain.OnMap(at), FacingDeg = towardsHome + 180 };
             }
     }
@@ -243,10 +246,10 @@ public sealed class GroundBattle
         for (int side = 0; side < 2; side++)
             if (Marks[side] is { } last && sides[1 - side].Groups.Count > 0)
                 restingMarks[side] = sides[1 - side].Groups.MinBy(g => ((g.PositionM - last).Length, g.Id))!.PositionM;
-        IEnumerable<StrikeLanding> Landings(int beat, IReadOnlyList<Vec2d?> calledFor)
+        IEnumerable<StrikeLanding> Landings(int beat, IReadOnlyList<FireCall?> calledFor)
         {
             for (int side = 0; side < 2; side++)
-                Marks[side] = calledFor[side] ?? Marks[side];
+                Marks[side] = calledFor[side]?.AtM ?? Marks[side];
             foreach (var strike in strikes)
             {
                 int at = BeatOf(strike.At);
@@ -254,7 +257,7 @@ public sealed class GroundBattle
                     continue;
                 // Before anything was ever seen, spotters call for fire between the objective and where the enemy comes from.
                 var mark = (at < 0 ? restingMarks[strike.Side] : null) ?? Marks[strike.Side] ?? (ObjectiveM + sides[1 - strike.Side].HomeM) * 0.5;
-                yield return Landing(strike, mark, runner.Clash.Strike);
+                yield return Landing(strike, mark, at < 0 ? null : calledFor[strike.Side]?.ObserverId, runner.Clash);
             }
         }
 
@@ -289,7 +292,7 @@ public sealed class GroundBattle
         WindowOpen = false;
         ClashIndex++;
         // A strike that hurts nobody does not keep a battle going.
-        QuietClashes = report.Events.Any(e => e is GroupFired or MemberHit) ? 0 : QuietClashes + 1;
+        QuietClashes = report.Events.Any(e => e is GroupFired or GroupShelled or MemberHit) ? 0 : QuietClashes + 1;
         if (!EndIfOneSideIsLeft(closes) && QuietClashes >= RulesOf(runner).QuietClashesToEnd)
         {
             Over = true;
@@ -301,10 +304,12 @@ public sealed class GroundBattle
         return report;
     }
 
-    static StrikeLanding Landing(StrikeEntry strike, Vec2d mark, BattleStrikeRulesBlueprint rules)
+    /// <param name="observer">The forward observers who correct its fall, or null.</param>
+    static StrikeLanding Landing(StrikeEntry strike, Vec2d mark, int? observer, GroundClashRulesBlueprint rules)
     {
         double size = Math.Cbrt(strike.BlastKg);
-        return new StrikeLanding(strike.Side, mark + strike.ScatterM, strike.Weapon, rules.LethalMPerCubeRootKg * size, rules.SuppressionMPerCubeRootKg * size);
+        return new StrikeLanding(strike.Side, mark + strike.ScatterM * (observer != null ? rules.IndirectFire.ObservedScatterShare : 1), strike.Weapon,
+            rules.Strike.LethalMPerCubeRootKg * size, rules.Strike.SuppressionMPerCubeRootKg * size) { ObserverId = observer };
     }
 
     bool EndIfOneSideIsLeft(DateTime at)
@@ -387,8 +392,11 @@ public sealed class GroundBattle
         // What the trucks hold and what they can fetch, against what is missing and what repairs take: everyone gets the same share.
         var trucks = groups.Where(g => g.Ammo.ContainsKey(ClashRunner.Supplies)).ToList();
         double carried = trucks.Sum(g => g.Ammo[ClashRunner.Supplies]);
-        double load = trucks.SelectMany(Living).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Sum(m => m.Count * runner.PieceOf(m.DesignId).SuppliesKg);
-        double fetched = !army.RouteOpen ? 0 : load * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm);
+        var carriers = trucks.SelectMany(Living).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Count)).ToList();
+        double load = carriers.Sum(m => m.Count * m.Piece.SuppliesKg);
+        // Nobody walks to the depot with a pack.
+        double trucked = carriers.Where(m => m.Piece.SpeedMs >= runner.Clash.VehicleSpeedMs).Sum(m => m.Count * m.Piece.SuppliesKg);
+        double fetched = !army.RouteOpen ? 0 : trucked * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm);
         double KgOf(string what) => what == ClashRunner.Fuel ? 1 : runner.Data.GroundRounds[what].CartridgeKg;
         var full = groups.Select(g => runner.FullAmmo(Living(g).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))).ToList();
         var missing = groups.Zip(full, (g, f) => f.Where(a => a.Key != ClashRunner.Supplies)

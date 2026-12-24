@@ -89,13 +89,21 @@ public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOn
 /// <summary>Something from outside that comes down on the battlefield in a beat.</summary>
 /// <param name="LethalRadiusM">Within this of it, people in the open die.</param>
 /// <param name="SuppressionRadiusM">And within this they keep their heads down.</param>
-public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, double LethalRadiusM = 0, double SuppressionRadiusM = 0);
+public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, double LethalRadiusM = 0, double SuppressionRadiusM = 0)
+{
+    /// <summary>The group of forward observers that directed it, or null.</summary>
+    public int? ObserverId { get; init; }
+}
+
+/// <summary>The point that a side's spotters call for fire on.</summary>
+/// <param name="ObserverId">The group of forward observers that sees it, or null when only others have spotted it.</param>
+public readonly record struct FireCall(Vec2d AtM, int? ObserverId);
 
 /// <summary>
 /// What supports a side from outside, asked once at the start of each beat with the point that each side's spotters call for (null when
 /// they see nothing worth it). A battle fills this from its strike ledger.
 /// </summary>
-public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<Vec2d?> calledFor);
+public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<FireCall?> calledFor);
 
 /// <summary>Everything a clash depends on besides the mod data and the duel tables: the same setup gives the same clash.</summary>
 /// <param name="Sides">Two.</param>

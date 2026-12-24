@@ -32,7 +32,8 @@ public static class ArmyRaising
         var parts = design.Components.Select(id => data.GroundComponents[id]).ToList();
         var goods = new SortedDictionary<string, double>(StringComparer.Ordinal);
         foreach (var part in parts)
-            if (rules != null && rules.GoodsPerKg.TryGetValue(part.Kind, out var perKg))
+            // Supplies are mostly ammunition, whatever they are packed in.
+            if (rules != null && rules.GoodsPerKg.TryGetValue(ClashRunner.SuppliesOf(part) > 0 ? GroundComponentKind.Ammunition : part.Kind, out var perKg))
                 foreach (var (good, share) in perKg)
                     goods[good] = goods.GetValueOrDefault(good) + share * part.MassKg;
         return new ArmyCost(design.Species != "" ? 1 : parts.Count(p => p.Kind == GroundComponentKind.Crew), goods, parts.Where(p => p.Kind != GroundComponentKind.Crew).Sum(p => p.MassKg));

@@ -48,13 +48,21 @@ public enum GroundPartKind
     Crew,
     Cargo,
     Sensor,
+    /// <summary>Optics, an observer's gear and supplies for others: what any unit can take along.</summary>
+    Equipment,
 }
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
 /// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load.</param>
-public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false);
+public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false)
+{
+    /// <summary>For equipment: it makes its unit a forward observer.</summary>
+    public bool Observer { get; init; }
+    /// <summary>For equipment: what it holds for others.</summary>
+    public double SupplyPoints { get; init; }
+}
 
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
 /// <param name="Members">How many of it are in the group that has nothing else; 1 when there is none.</param>
@@ -162,6 +170,8 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     /// <summary>Where each army in it came onto the map, and leaves it when it falls back.</summary>
     public IReadOnlyList<GroundHomeView> Homes { get; init; } = Array.Empty<GroundHomeView>();
+
+    public IReadOnlyList<GroundShellingView> Shelling { get; init; } = Array.Empty<GroundShellingView>();
 }
 
 /// <summary>The place on the map's edge that an army has its rear at.</summary>
@@ -207,12 +217,15 @@ public enum GroundUnitKind
     Armour,
     AntiTank,
     Supply,
+    Artillery,
 }
 
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
 {
     /// <summary>Its army's place in <see cref="GroundClashView.Homes"/>, or -1.</summary>
     public int Home { get; init; } = -1;
+    /// <summary>It has the gear of a forward observer.</summary>
+    public bool Observer { get; init; }
 }
 
 /// <summary>A group at one moment.</summary>
@@ -231,7 +244,16 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>
 public sealed record GroundFireView(int Beat, int From, int To, int Rounds, int Hits);
 
-public sealed record GroundStrikeView(int Beat, double XM, double YM, double LethalRadiusM, double SuppressionRadiusM);
+/// <summary>Shells that artillery lobbed at a group in one beat.</summary>
+/// <param name="Observer">The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
+/// <param name="Landed">Where each came down.</param>
+public sealed record GroundShellingView(int Beat, int From, int To, int Rounds, int Hits, int Observer, IReadOnlyList<(double XM, double YM)> Landed, double LethalRadiusM, double SuppressionRadiusM);
+
+public sealed record GroundStrikeView(int Beat, double XM, double YM, double LethalRadiusM, double SuppressionRadiusM)
+{
+    /// <summary>The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</summary>
+    public int Observer { get; init; } = -1;
+}
 
 /// <param name="Group">The group it is about, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
 /// <param name="Target">The group it was done to, or -1.</param>
@@ -239,7 +261,7 @@ public sealed record GroundLogLine(int Beat, int Group, int Target, string Text,
 
 /// <param name="Event">Names the hit in <see cref="IGameServer.ReplayGroundHit"/>.</param>
 /// <param name="DidHarm">It changed the condition of what it hit.</param>
-/// <param name="CanReplay">False for a strike from orbit, and for a battle that began before battles kept their shots.</param>
+/// <param name="CanReplay">False for a strike from orbit or an artillery shell, and for a battle that began before battles kept their shots.</param>
 public sealed record GroundLogHit(int Event, string Text, bool DidHarm, bool CanReplay);
 
 /// <summary>A hit of a clash's log, fired again at the same target, along the same line and with the same seed.</summary>

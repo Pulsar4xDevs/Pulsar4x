@@ -37,8 +37,13 @@ public sealed class ClashRunner
     /// <param name="TopM2">What it shows to something that comes down from above.</param>
     /// <param name="Visibility">From how far it is spotted, against a person.</param>
     /// <param name="Sight">How far it spots, against plain eyes.</param>
-    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double Visibility, double Sight, double SpeedMs,
-        IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm);
+    /// <param name="Observer">It has the gear of a forward observer.</param>
+    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double Visibility, double Sight, bool Observer, double SpeedMs,
+        IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm)
+    {
+        /// <summary>Its main gun lobs its shells.</summary>
+        public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
+    }
 
     /// <summary>One duel table by view (front, front hull-down, side, rear) and speed band.</summary>
     /// <param name="Worth">What a hit is worth to the shooter: 1 for one that takes the target out, half for one that only hurts or damages it.</param>
@@ -90,7 +95,8 @@ public sealed class ClashRunner
     {
         if (hit.Shot is not { } shot)
         {
-            problem = hit.ByGroupId < 0 ? "A strike from orbit was not a shot at one target." : "This battle began before battles kept their shots.";
+            problem = hit.ByGroupId < 0 ? "A strike from orbit was not a shot at one target."
+                : "It was the burst of an artillery shell, not a shot at one target, or the battle began before battles kept their shots.";
             return null;
         }
         if (_data.GroundRounds.TryGetValue(shot.RoundId, out var round) && _data.GroundDesigns.TryGetValue(hit.DesignId, out var design))
@@ -150,6 +156,9 @@ public sealed class ClashRunner
     /// <summary>How far a unit of these components spots, against plain eyes.</summary>
     internal static double SightOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(p => p.SpotsShare).Append(1).Max();
 
+    /// <summary>The supply points that a component holds for others.</summary>
+    internal static double SuppliesOf(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.Ammunition && c.Rounds == 0 ? c.MassKg : c.SupplyPoints;
+
     internal Piece PieceOf(string designId)
     {
         lock (_pieces)
@@ -167,8 +176,8 @@ public sealed class ClashRunner
 
             var (tall, front, side, top) = SizeOf(target);
             double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), speed, weapons, magazine,
-                ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
+            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
+                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
         }
     }
 

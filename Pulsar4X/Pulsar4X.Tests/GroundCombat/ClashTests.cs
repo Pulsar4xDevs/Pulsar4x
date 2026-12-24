@@ -236,7 +236,7 @@ public class ClashTests
             Sides = new[] { setup.Sides[0] with { EntersAtBeat = new Dictionary<int, int> { [3] = 5 } }, setup.Sides[1] },
             Strikes = (beat, calledFor) =>
             {
-                called.Add(calledFor[0]);
+                called.Add(calledFor[0]?.AtM);
                 return beat == 7 ? new[] { new StrikeLanding(0, new Vec2d(3000, 2000), "A shell") } : Array.Empty<StrikeLanding>();
             },
         };
