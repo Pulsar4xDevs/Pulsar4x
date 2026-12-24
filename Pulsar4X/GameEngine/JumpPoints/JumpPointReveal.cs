@@ -89,6 +89,10 @@ public static class JumpPointReveal
         farSide.IsDiscovered.Add(factionId);
         info.RememberJumpPoint(destination);
         destination.Manager.ShowNeutralEntityToFaction(factionId, destination.Id);
+        // Each end is named after the other's system (an intel buyer may not know the near one: the far end then stays plain).
+        if (jump.OwningEntity != null)
+            JumpPointNames.NameForFaction(game, factionId, jump.OwningEntity);
+        JumpPointNames.NameForFaction(game, factionId, destination);
         game.Events.Publish(
             Event.Create(
                 EventType.JumpPointFound,

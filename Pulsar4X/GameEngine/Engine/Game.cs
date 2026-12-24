@@ -571,6 +571,9 @@ namespace Pulsar4X.Engine
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
 
+            // A save from before jump points were named after their destination: each faction sees the names of those it found.
+            Pulsar4X.JumpPoints.JumpPointNames.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
