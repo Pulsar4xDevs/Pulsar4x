@@ -282,6 +282,12 @@ public class Goal
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public Dictionary<int, List<int>>? FailedAt;
     /// <summary>
+    /// System survey. The hostile contacts that were in the system when the order was given. Only others are unexpected, so
+    /// giving the order again accepts the ones that are there. Null until the order starts.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? KnownContacts;
+    /// <summary>
     /// The ship's captain chose this job (<see cref="GoalsDB.CaptainsInitiative"/>). It is one trip, and any order replaces it.
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]

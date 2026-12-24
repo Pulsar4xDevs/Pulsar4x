@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameEngine.Engine.Orders;
 using GameEngine.People;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -30,7 +31,7 @@ public sealed record CommsSpeaker(
 /// Picks who in the faction says a message, from its real personnel:
 /// <list type="bullet">
 /// <item><description>Administrator: whoever sits a city-hall chair on the colony named, else on the faction's colonies in order (the first is the home colony).</description></item>
-/// <item><description>Captain: the captain of the ship named, else of a fleet flagship, else of any captained ship in the faction's fleets.</description></item>
+/// <item><description>Captain: the captain of the ship named, or the Flag Officer of the fleet named, else of a fleet flagship, else of any captained ship in the faction's fleets.</description></item>
 /// <item><description>ChiefScientist: the faction's first scientist commander.</description></item>
 /// </list>
 /// When the post is empty the message comes from an office of the faction (no portrait), so a message can always be posted.
@@ -82,7 +83,7 @@ public static class CommsSpeakerResolver
 
     static CommsSpeaker? Captain(Entity faction, Entity? about)
     {
-        if (about != null && about.IsValid && about.FactionOwnerID == faction.Id && CaptainOf(faction, about) is { } named)
+        if (about != null && about.IsValid && about.FactionOwnerID == faction.Id && (FlagOfficerOf(faction, about) ?? CaptainOf(faction, about)) is { } named)
             return named;
         return CaptainedShip(faction) is { } ship ? CaptainOf(faction, ship) : null;
     }
@@ -123,6 +124,14 @@ public static class CommsSpeakerResolver
             }
         }
         return null;
+    }
+
+    static CommsSpeaker? FlagOfficerOf(Entity faction, Entity fleet)
+    {
+        if (!fleet.HasDataBlob<FleetDB>() || CommandGate.FlagHolderOf(fleet, out _) is not { } holder
+            || !CommandGate.TryGetFlagOfficer(holder, out var officer, out _))
+            return null;
+        return Person(faction, CommsSpeakerRole.Captain, officer, $"Flag Officer, {fleet.GetName(faction.Id)}") with { PortraitRole = PortraitRoles.Captain };
     }
 
     static CommsSpeaker? CaptainOf(Entity faction, Entity ship)

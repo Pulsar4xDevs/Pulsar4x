@@ -9,14 +9,17 @@ using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
+using Pulsar4X.People;
+using Pulsar4X.Sensors;
 
 namespace Pulsar4X.GeoSurveys;
 
 /// <summary>
 /// The fleet order that surveys a system with a mixed fleet (docs/plans/fleet-survey-escort-doctrine.md). Surveyors get the
 /// bodies and anomalies, warships escort the surveyors that need it most, and the auxiliaries hold at the rally point: the
-/// jump point the fleet came in by, or the body it started from. Planned again on every wake, so it only hands work to
-/// ships that have none.
+/// jump point the fleet came in by, or the body it started from. The Flag Officer's <see cref="OfficerDoctrine"/> decides how
+/// many go out at once, how well escorted, and what an unexpected contact changes. Planned again on every wake, so it only
+/// hands work to ships that have none.
 /// </summary>
 public class FleetSurveySystemPlan : IGoalPlanner
 {
@@ -31,46 +34,90 @@ public class FleetSurveySystemPlan : IGoalPlanner
         if (target.Manager != fleet.Manager)
             return PlanResult.Fail("the fleet is not in the system it was sent to survey");
         // Read once: a flagship lost half way does not call off the surveyors already out.
-        if (goal.Status == GoalStatus.Planning && target.HasDataBlob<StarInfoDB>() && CommandSpan.Effective(fleet) < CommandSpanKind.System)
+        bool starting = goal.Status == GoalStatus.Planning;
+        if (starting && target.HasDataBlob<StarInfoDB>() && CommandSpan.Effective(fleet) < CommandSpanKind.System)
             return PlanResult.Fail(CommandGate.RefuseReach(fleet, false).Text);
 
         var force = SurveyDoctrine.Sort(fleet, goal);
         if (force.Surveyors.Count == 0)
             return PlanResult.Fail("no ship in the fleet can survey", FailCause.Unit);
 
+        var doctrine = OfficerDoctrine.Of(SurveyDoctrine.OfficerOf(fleet));
+        var contacts = SurveyDoctrine.HostileContacts(fleet);
+        goal.KnownContacts ??= contacts.ConvertAll(ship => ship.Id);
+        var unexpected = contacts.FindAll(ship => !goal.KnownContacts.Contains(ship.Id));
+        if (starting && doctrine.Silent)
+            Emcon.Set(fleet, EmconLevel.PassiveOnly);
+        else if (starting && doctrine.Active)
+            Emcon.Set(fleet, EmconLevel.Active);
+
         var rally = RallyPoint(fleet, goal);
+        var recalled = unexpected.Count > 0 && doctrine.Cautious && rally != null
+            ? force.Surveyors.FindAll(ship => SurveyDoctrine.Guns(ship) == 0 && !FleetChildDuty.BusyWithOwnWork(ship, goal))
+            : new List<Entity>();
+        bool hold = unexpected.Count > 0 && doctrine.ByTheBook;
+
+        double factor = SurveyDoctrine.EscortFactor(doctrine);
+        int cover = doctrine.Cautious ? force.Warships.Count(ship => !FleetChildDuty.BusyWithOwnWork(ship, goal)) : 0;
+        // Nobody goes while the officer holds, and with a cautious officer only as many as the warships can escort in full
+        // (always one).
+        bool MaySend(Entity ship, List<Entity> others)
+        {
+            if (hold)
+                return false;
+            int wanted = SurveyDoctrine.WarshipsFor(SurveyDoctrine.EscortDemand(ship) * factor);
+            int used = others.Sum(other => SurveyDoctrine.WarshipsFor(SurveyDoctrine.EscortDemand(other) * factor));
+            return cover == 0 || wanted == 0 || used == 0 || used + wanted <= cover;
+        }
+
         var subGoals = new List<(Entity subordinate, Goal goal)>();
-        var surveying = HandOutBodies(fleet, goal, target, force, atDateTime, subGoals, out int waiting, out int skipped);
+        var surveying = HandOutBodies(fleet, goal, target, force, recalled, doctrine.Bold ? new List<Entity>() : contacts, MaySend,
+            atDateTime, subGoals, out int waiting, out int skipped);
         if (surveying.Count == 0 && waiting == 0)
             return PlanResult.Done(skipped > 0 ? ServeyBodyPlanner.SkippedText(skipped) : "nothing left to survey");
 
-        int escorts = HandOutEscorts(goal, force, surveying, atDateTime, subGoals);
-        HoldAtRally(goal, force.Support, rally, subGoals);
+        var escorts = HandOutEscorts(goal, force, surveying.Concat(recalled).ToList(), factor, atDateTime, subGoals);
+        HoldAtRally(goal, force.Support, rally, false, subGoals);
+        HoldAtRally(goal, recalled, rally, true, subGoals);
 
-        string message = $"{surveying.Count} surveying, {escorts} escorting";
+        string message = $"{surveying.Count} surveying, {escorts.Count} escorting";
         if (rally != null)
-            message += $", {force.Surveyors.Count + force.Warships.Count + force.Support.Count - surveying.Count - escorts} held for {rally.GetName(fleet.FactionOwnerID)}";
+            message += $", {force.Surveyors.Count + force.Warships.Count + force.Support.Count - surveying.Count - escorts.Count} held for {rally.GetName(fleet.FactionOwnerID)}";
+        if (hold)
+            message += ". Holding: unexpected contact";
+        else if (recalled.Count > 0)
+            message += ". Unarmed surveyors called back: unexpected contact";
+
+        if (starting)
+            SurveyNotes.TaskGroups(fleet, goal, surveying, escorts, rally, doctrine, atDateTime);
+        if (unexpected.Count > 0)
+            SurveyNotes.Contact(fleet, goal, unexpected, recalled, escorts, rally, hold, doctrine, atDateTime);
         return PlanResult.Continue(subGoals).WithMessage(message)
             .WithRoute(new PlannedRoute { SourceEntityId = rally?.Id ?? -1 });
     }
 
     /// <summary>
     /// Gives each free surveyor the nearest body or anomaly it can work, closest pair first. Returns every surveyor that is
-    /// out. <paramref name="waiting"/> is the work left that a surveyor can still do, <paramref name="skipped"/> what every
-    /// able ship has failed at.
+    /// out. A body with one of <paramref name="avoid"/> near it waits. <paramref name="waiting"/> is the work left that a
+    /// surveyor can still do, <paramref name="skipped"/> what every able ship has failed at.
     /// </summary>
-    static List<Entity> HandOutBodies(Entity fleet, Goal goal, Entity target, SurveyForce force, DateTime now,
-        List<(Entity subordinate, Goal goal)> subGoals, out int waiting, out int skipped)
+    static List<Entity> HandOutBodies(Entity fleet, Goal goal, Entity target, SurveyForce force, List<Entity> recalled, List<Entity> avoid,
+        Func<Entity, List<Entity>, bool> maySend, DateTime now, List<(Entity subordinate, Goal goal)> subGoals, out int waiting, out int skipped)
     {
         var claimed = new HashSet<int>();
         var surveying = new List<Entity>();
         var free = new List<Entity>();
         foreach (var ship in force.Surveyors)
         {
+            if (recalled.Contains(ship))
+                continue;
             if (FleetChildDuty.WorkingThisGoal(ship, goal))
             {
                 if (!ship.TryGetDataBlob<GoalsDB>(out var goals)) throw new KeyNotFoundException(nameof(GoalsDB));
-                claimed.Add(goals.ActiveGoal!.TargetEntityID);
+                // Still on its way back from a recall: it takes a body when it gets there.
+                if (goals.ActiveGoal!.Type == GoalType.MoveTo)
+                    continue;
+                claimed.Add(goals.ActiveGoal.TargetEntityID);
                 surveying.Add(ship);
             }
             else if (!FleetChildDuty.BusyWithOwnWork(ship, goal))
@@ -98,6 +145,8 @@ public class FleetSurveySystemPlan : IGoalPlanner
                 continue;
             }
             open.Add(body.Id);
+            if (SurveyDoctrine.IsNear(body, avoid, SurveyDoctrine.KeepClear_m))
+                continue;
             if (!body.TryGetDataBlob<PositionDB>(out var there)) throw new KeyNotFoundException(nameof(PositionDB));
             foreach (var ship in able)
             {
@@ -110,8 +159,9 @@ public class FleetSurveySystemPlan : IGoalPlanner
 
         foreach (var (ship, body, type, _) in pairs.OrderBy(p => p.distance).ThenBy(p => p.ship.Id).ThenBy(p => p.body.Id))
         {
-            if (!open.Contains(body.Id) || !free.Remove(ship))
+            if (!open.Contains(body.Id) || !free.Contains(ship) || !maySend(ship, surveying))
                 continue;
+            free.Remove(ship);
             open.Remove(body.Id);
             surveying.Add(ship);
             subGoals.Add((ship, new Goal(type) { ParentGoalId = goal.Id, TargetEntityID = body.Id }));
@@ -156,13 +206,14 @@ public class FleetSurveySystemPlan : IGoalPlanner
 
     /// <summary>
     /// Warships that already guard a surveyor still out keep it. The rest, and those whose ward has no more work, go where
-    /// the demand is highest. Returns how many warships are escorting.
+    /// the demand is highest. Returns every warship that is escorting, with its ward.
     /// </summary>
-    static int HandOutEscorts(Goal goal, SurveyForce force, List<Entity> wards, DateTime now, List<(Entity subordinate, Goal goal)> subGoals)
+    static List<(Entity Warship, Entity Ward)> HandOutEscorts(Goal goal, SurveyForce force, List<Entity> wards, double factor, DateTime now,
+        List<(Entity subordinate, Goal goal)> subGoals)
     {
-        var demand = wards.ToDictionary(ship => ship, SurveyDoctrine.EscortDemand);
+        var demand = wards.ToDictionary(ship => ship, ship => SurveyDoctrine.EscortDemand(ship) * factor);
         var free = new List<Entity>();
-        int escorting = 0;
+        var escorting = new List<(Entity Warship, Entity Ward)>();
         foreach (var warship in force.Warships)
         {
             if (FleetChildDuty.WorkingThisGoal(warship, goal))
@@ -171,7 +222,7 @@ public class FleetSurveySystemPlan : IGoalPlanner
                 if (wards.Find(ship => ship.Id == goals.ActiveGoal!.TargetEntityID) is { } ward)
                 {
                     demand[ward] -= 1;
-                    escorting++;
+                    escorting.Add((warship, ward));
                     continue;
                 }
             }
@@ -182,7 +233,7 @@ public class FleetSurveySystemPlan : IGoalPlanner
 
         foreach (var (warship, ward) in SurveyDoctrine.ShareEscorts(demand, free, (ship, other) => GoalMemory.Avoids(ship, other.Id, now)))
         {
-            escorting++;
+            escorting.Add((warship, ward));
             subGoals.Add((warship, new Goal(GoalType.Defend)
             {
                 ParentGoalId = goal.Id,
@@ -194,19 +245,23 @@ public class FleetSurveySystemPlan : IGoalPlanner
         return escorting;
     }
 
-    /// <summary>Sends each auxiliary to the rally point once. One that is there already is left alone.</summary>
-    static void HoldAtRally(Goal goal, List<Entity> support, Entity? rally, List<(Entity subordinate, Goal goal)> subGoals)
+    /// <summary>
+    /// Sends each ship to the rally point once. One that is there already is left alone, and one at work too unless this is a
+    /// <paramref name="recall"/>.
+    /// </summary>
+    static void HoldAtRally(Goal goal, List<Entity> ships, Entity? rally, bool recall, List<(Entity subordinate, Goal goal)> subGoals)
     {
         if (rally == null)
             return;
-        foreach (var ship in support)
+        foreach (var ship in ships)
         {
-            if (IsAt(ship, rally) || FleetChildDuty.WorkingThisGoal(ship, goal) || FleetChildDuty.BusyWithOwnWork(ship, goal))
+            bool working = FleetChildDuty.WorkingThisGoal(ship, goal);
+            if (working ? !recall : IsAt(ship, rally) || FleetChildDuty.BusyWithOwnWork(ship, goal))
                 continue;
             if (ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.ActiveGoal is { Type: GoalType.MoveTo } sent
                 && sent.ParentGoalId == goal.Id && sent.TargetEntityID == rally.Id)
                 continue;
-            subGoals.Add((ship, new Goal(GoalType.MoveTo) { ParentGoalId = goal.Id, TargetEntityID = rally.Id }));
+            subGoals.Add((ship, new Goal(GoalType.MoveTo) { ParentGoalId = goal.Id, TargetEntityID = rally.Id, Recall = recall }));
         }
     }
 

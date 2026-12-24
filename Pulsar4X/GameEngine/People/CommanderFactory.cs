@@ -29,6 +29,7 @@ namespace Pulsar4X.People
             // One face for life: a hired candidate arrives with the seed they had as a candidate; anyone else draws one now.
             if (commanderDB.PortraitSeed == 0)
                 commanderDB.PortraitSeed = manager.Game.NextPortraitSeed();
+            commanderDB.Doctrine ??= OfficerDoctrine.FromSeed(commanderDB.PortraitSeed);
 
             var blobs = new List<BaseDataBlob>();
             var nameDB = new NameDB(commanderDB.ToString(), factionID, commanderDB.ToString());

@@ -93,12 +93,25 @@ public abstract class FleetSurveyTestBase
         {
             fleet.FlagShipID = ship.Id;
             BridgeTestKit.AttachFlagBridge(ship, FlagReach.System);
+            FlagOfficer().Doctrine = new OfficerDoctrine();
         }
         return ship;
     }
 
     protected CommanderDB FlagOfficer()
         => CommandGate.TryGetFlagOfficer(CommandGate.FlagHolderOf(_fleet, out _)!, out _, out var db) ? db : throw new InvalidOperationException("no Flag Officer");
+
+    /// <summary>A ship of a faction we have no stance to, seen by our sensors, <paramref name="away_m"/> from a place.</summary>
+    protected Entity Contact(Entity near, double away_m = 1e8)
+    {
+        var enemy = FactionFactory.CreateFaction(Game, "raiders-" + Guid.NewGuid().ToString("N"));
+        var ship = Ship("Raider", enemy, 2);
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos) || !near.TryGetDataBlob<PositionDB>(out var there)) throw new InvalidOperationException();
+        pos.SetParent(_star);
+        pos.AbsolutePosition = there.AbsolutePosition + new Vector3(away_m, 0, 0);
+        _sys.GetSensorContacts(_faction.Id).AddContact(new Pulsar4X.Sensors.SensorContact(_faction, ship, _sys.StarSysDateTime));
+        return ship;
+    }
 
     protected Entity Surveyor(string name, int guns = 0)
     {

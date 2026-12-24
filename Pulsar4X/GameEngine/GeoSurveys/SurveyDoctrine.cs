@@ -5,8 +5,10 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
+using Pulsar4X.People;
 using Pulsar4X.Salvage;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
@@ -28,6 +30,48 @@ public static class SurveyDoctrine
 {
     /// <summary>A surveyor whose unmet demand is below this gets no (further) escort.</summary>
     public const double EscortThreshold = 0.5;
+
+    /// <summary>A cautious officer wants this much more escort, a bold one this much less.</summary>
+    public const double CautiousEscort = 1.5;
+    public const double BoldEscort = 0.5;
+
+    /// <summary>A body with a hostile contact this near waits, unless the officer is bold.</summary>
+    public const double KeepClear_m = 1e10;
+
+    /// <summary>The Flag Officer who runs the fleet, else its flagship's captain. Null when there is neither.</summary>
+    public static CommanderDB? OfficerOf(Entity fleet)
+    {
+        if (CommandGate.FlagHolderOf(fleet, out _) is { } holder && CommandGate.TryGetFlagOfficer(holder, out _, out var officer))
+            return officer;
+        return CommanderSkills.TryGetCommander(fleet, out _, out var captain) ? captain : null;
+    }
+
+    /// <summary>How much of a surveyor's <see cref="EscortDemand(Entity)"/> this officer wants met.</summary>
+    public static double EscortFactor(OfficerDoctrine doctrine)
+        => doctrine.Cautious ? CautiousEscort : doctrine.Bold ? BoldEscort : 1;
+
+    /// <summary>How many warships <see cref="ShareEscorts"/> gives this demand when there are enough of them.</summary>
+    public static int WarshipsFor(double demand) => (int)Math.Floor(demand - EscortThreshold) + 1;
+
+    /// <summary>The ships the faction sees in the fleet's system now and holds to be hostile, in id order. No stance is hostile.</summary>
+    public static List<Entity> HostileContacts(Entity fleet)
+    {
+        var manager = fleet.Manager!;
+        var hostile = new List<Entity>();
+        foreach (int id in manager.GetSensorContacts(fleet.FactionOwnerID).GetAllContactIds())
+        {
+            if (manager.TryGetEntityById(id, out var ship) && ship.FactionOwnerID != Game.NeutralFactionId
+                && MissileTargeting.IsHostileShip(manager.Game, fleet.FactionOwnerID, ship) && !Wrecks.IsWreck(ship) && ship.HasDataBlob<PositionDB>())
+                hostile.Add(ship);
+        }
+        return hostile.OrderBy(ship => ship.Id).ToList();
+    }
+
+    public static bool IsNear(Entity place, List<Entity> contacts, double within_m)
+    {
+        if (!place.TryGetDataBlob<PositionDB>(out var there)) throw new KeyNotFoundException(nameof(PositionDB));
+        return contacts.Exists(ship => ship.TryGetDataBlob<PositionDB>(out var here) && here.GetDistanceTo_m(there) <= within_m);
+    }
 
     /// <summary>The ships below <paramref name="fleet"/>, sub-fleets included, that can move, follow it, and are in its system.</summary>
     public static SurveyForce Sort(Entity fleet, Goal goal)

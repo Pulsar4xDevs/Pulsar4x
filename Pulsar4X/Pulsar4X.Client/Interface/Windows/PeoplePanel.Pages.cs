@@ -225,6 +225,17 @@ namespace Pulsar4X.Client
                         Kit.Tip(domain.Line);
                 }
             }
+            if (person.Doctrine.Count > 0)
+            {
+                Kit.Eyebrow("Doctrine");
+                foreach (var axis in person.Doctrine)
+                {
+                    Kit.Label(axis.Axis, Kit.Text);
+                    ImGui.SameLine(0, 8);
+                    Kit.Small(axis.Label, Kit.Accent);
+                    Kit.Tip(axis.Line);
+                }
+            }
             if (person.Skills.Count > 0)
             {
                 Kit.Eyebrow("Skills");
