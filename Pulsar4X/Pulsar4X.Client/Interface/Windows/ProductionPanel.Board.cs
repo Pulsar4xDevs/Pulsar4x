@@ -384,14 +384,19 @@ namespace Pulsar4X.Client
             float avail = ImGui.GetContentRegionAvail().X;
             float width = (avail - 20) / 3;
 
+            string limitTip = industry.LaunchLimit is { } limit && (yards.Count > 0 || industry.Pads.Count > 0) ? LaunchLimitUi.Tip(limit) : "";
+            bool inOrbit = industry.LaunchLimit is { OnSurface: false };
+            string lifts = industry.Pads.Count == 0 ? "" : $"lifts {LaunchLimitUi.Tonnes(industry.Pads.Max(p => p.MaxTonnage))} · ";
             if (Kit.StatTile("fac-yard", "Shipyards", yards.Count == 0 ? "none" : yards.Count == 1 ? Mass(yards[0].SlipSize) + " slip" : $"{yards.Count} yards",
                     hulls > 0 ? $"{hulls} hull(s) waiting to launch" : "no hull waiting", hulls > 0 ? Kit.Warning : Kit.Violet, Kit.Glyph.Rocket, width, clickable: true))
                 Go(Page.Facilities);
+            Kit.Tip(limitTip);
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-pads", "Launch pads", industry.Pads.Count == 0 ? "none" : $"{freePads} of {industry.Pads.Count} free",
-                    industry.Pads.Count == 0 ? "hulls cannot leave the yard" : industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready",
-                    industry.Pads.Count == 0 || industry.Pads.Any(p => p.Reason.Length > 0) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true))
+                    inOrbit ? "hulls go straight into orbit" : industry.Pads.Count == 0 ? "hulls cannot leave the yard" : lifts + (industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready"),
+                    !inOrbit && (industry.Pads.Count == 0 || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true))
                 Go(Page.Facilities);
+            Kit.Tip(limitTip);
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-recycle", "Recycling", recyclable == 0 ? "nothing" : $"{recyclable} to take apart",
                     $"returns {RecycleUi.ReturnFractionText()} of build cost", Kit.Success, Kit.Glyph.Recycle, width, clickable: true))

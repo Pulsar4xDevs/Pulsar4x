@@ -1258,7 +1258,11 @@ public sealed record ColonyPowerFuelRow(string FuelId, string FuelName, double k
     double BurntLastDay_kg = 0, double Stock_kg = 0, double? RunwayDays = null);
 
 /// <summary>The installations on a colony (or components on a ship), grouped by design.</summary>
-public sealed record InstallationsView(IReadOnlyList<InstallationGroup> Installations) : IComponentView;
+public sealed record InstallationsView(IReadOnlyList<InstallationGroup> Installations) : IComponentView
+{
+    /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
+    public LaunchLimitView? LaunchLimit { get; init; }
+}
 
 public sealed record InstallationGroup(
     string DesignId,
@@ -1268,7 +1272,59 @@ public sealed record InstallationGroup(
     int Count,
     int OperationalCount,
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
-    bool CanStore);
+    bool CanStore)
+{
+    /// <summary>The heaviest ship its launch pads lift from this colony, kg. 0 when it has no ship pads.</summary>
+    public double PadLimit_kg { get; init; }
+
+    /// <summary>The heaviest hull its slip holds at this place, kg (infinite with no limit). 0 when it is no shipyard.</summary>
+    public double SlipLimit_kg { get; init; }
+
+    /// <summary>It hangs in orbit, so the body's climb does not limit it.</summary>
+    public bool Orbital { get; init; }
+}
+
+/// <summary>
+/// How heavy a ship a colony or a station can build and launch, by the engine's surface limits. With <see cref="OnSurface"/> false
+/// (a station) there is no surface cap, and only <see cref="OrbitalSlip_kg"/> has a meaning.
+/// </summary>
+public sealed record LaunchLimitView(bool OnSurface)
+{
+    /// <summary>The body the colony stands on. Empty off a surface.</summary>
+    public string BodyName { get; init; } = "";
+
+    /// <summary>The climb from the ground to orbit, m/s: what sets <see cref="Factor"/>.</summary>
+    public double ClimbDv_mps { get; init; }
+
+    /// <summary>The delta-v a Spaceport must be rated for to reach low orbit, m/s.</summary>
+    public double LowOrbitDv_mps { get; init; }
+
+    /// <summary>What a rating for Earth is multiplied by here.</summary>
+    public double Factor { get; init; } = 1;
+
+    /// <summary>The most any ground slip or pad takes on Earth, kg.</summary>
+    public double EarthCap_kg { get; init; }
+
+    /// <summary>The most any ground slip or pad takes here, kg.</summary>
+    public double BodyCap_kg { get; init; }
+
+    public bool HasGroundYard { get; init; }
+
+    /// <summary>The heaviest hull the largest ground slip holds, kg; <see cref="BodyCap_kg"/> with no ground shipyard.</summary>
+    public double Slip_kg { get; init; }
+
+    /// <summary>The largest slip of a shipyard in orbit, kg. 0 with none.</summary>
+    public double OrbitalSlip_kg { get; init; }
+
+    /// <summary>The heaviest ship the best launch pad lifts, kg. 0 with no pad.</summary>
+    public double Pad_kg { get; init; }
+
+    /// <summary>False when the Spaceports here are all rated too low for low orbit, so nothing launches.</summary>
+    public bool ReachesOrbit { get; init; } = true;
+
+    /// <summary>The heaviest ship built and launched from the ground here, kg: the smaller of slip and pad. 0 when a yard, a pad or the reach is missing.</summary>
+    public double Largest_kg => OnSurface && HasGroundYard && ReachesOrbit ? Math.Min(Slip_kg, Pad_kg) : 0;
+}
 
 /// <summary>
 /// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
@@ -2487,6 +2543,9 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
 {
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
+
+    /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
+    public LaunchLimitView? LaunchLimit { get; init; }
 
     /// <summary>ADA-352: the launch fuel this colony's Spaceport burns for cargo and ships. Null when it has no Spaceport on the ground.</summary>
     public SpaceportFuelView? SpaceportFuel { get; init; }
