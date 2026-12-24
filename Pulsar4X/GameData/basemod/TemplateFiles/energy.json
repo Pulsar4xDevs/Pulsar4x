@@ -92,7 +92,7 @@
           }
         ]
       },
-      "ComponentType": "Facility",
+      "ComponentType": "Energy Generator",
       "MountType": "ShipComponent, ShipCargo, Fighter",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
@@ -1031,7 +1031,7 @@
           }
         ]
       },
-      "ComponentType": "Energy Generation",
+      "ComponentType": "Energy Generator",
       "MountType": "ShipComponent, ShipCargo",
       "IndustryTypeID": "component-construction",
       "CargoTypeID": "general-storage",
