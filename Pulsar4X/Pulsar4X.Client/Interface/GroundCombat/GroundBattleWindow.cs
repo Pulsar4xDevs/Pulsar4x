@@ -199,6 +199,13 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             ImGui.SameLine();
             Kit.Small("Coarse results: the damage engine in use has no ground targets.", Kit.Warning);
         }
+        if (GroundForcesSource.Get(client).Sieges.FirstOrDefault(s => s.BodyId == battle.BodyId && s.SideNames.Any(battle.SideNames.Contains)) is { } siege)
+        {
+            Kit.SameLineIfFits(220, 14);
+            if (Kit.Button($"Inside {siege.ColonyName}", Kit.Tone.Secondary, Kit.Glyph.Shield, height: 26, px: Kit.SmallPx))
+                GroundSiegeWindow.GetInstance().Open(siege.ColonyId);
+            Kit.Tip("The assault on the colony, room by room.");
+        }
         if (battle.YourSide != null)
         {
             Kit.SameLineIfFits(250, 14);

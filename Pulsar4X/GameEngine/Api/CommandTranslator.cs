@@ -4023,6 +4023,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Only an army marches.");
             if (army.BattleId >= 0)
                 return CommandResult.Reject("The army is in a battle. Tell it to withdraw first.");
+            if (army.AssaultId >= 0)
+                return CommandResult.Reject("The army is fighting inside a colony. It takes orders again when that is decided, within the hour.");
             if (!TryResolve(march.ColonyId, out var goal) || !goal.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg is not { } latitude
                 || colony.SiteLongitudeDeg is not { } longitude || !commanded.TryGetDataBlob<PositionDB>(out var place) || colony.PlanetEntity != place.Parent)
                 return CommandResult.Reject("An army marches to a colony on the body it stands on.");

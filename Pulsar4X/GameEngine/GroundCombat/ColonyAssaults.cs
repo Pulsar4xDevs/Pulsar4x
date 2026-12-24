@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Colonies;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Events;
+using Pulsar4X.Extensions;
+using Pulsar4X.Interfaces;
+using Pulsar4X.Names;
+using Pulsar4X.People;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// Assaults on colonies. An army with orders to attack that stands at a hostile colony, with no hostile army left in its way, goes in: its
+/// people fight from room to room (<see cref="InteriorClash"/>) for a building that the colony's installations give, against the armies
+/// there and a militia of its people. Whoever holds the building in the end has the colony (<see cref="ColonyCapture"/>). An instance
+/// processor fights a few beats at a time, at the times that the clock would have them fought.
+/// </summary>
+public static class ColonyAssaults
+{
+    static GroundAssaultRulesBlueprint RulesOf(Game game) => game.GroundCombat.Rules.Assault!;
+
+    static bool IsLiving(GroupMembers m) => (m.Condition & GroundCondition.Out) == 0;
+    static int Living(IEnumerable<GroupState> groups) => groups.Sum(g => g.Members.Where(IsLiving).Sum(m => m.Count));
+
+    /// <summary>
+    /// The building that a colony is fought over in: the first of the rules that fits what it has and the air it is in. Data without one that
+    /// fits give the first building there is.
+    /// </summary>
+    public static GroundStructureBlueprint StructureOf(Entity colony)
+    {
+        var game = colony.Manager.Game;
+        var data = game.StartingGameData;
+        var interior = game.GroundCombat.Rules.Interior!;
+        bool breathable = InteriorAtmosphere.Danger(InteriorAtmosphere.Of(colony.Need<ColonyInfoDB>().PlanetEntity, data), interior) < interior.BadAirOutChance;
+        var has = colony.TryGetDataBlob<ComponentInstancesDB>(out var parts) ? parts.AllComponents.Values.Select(c => c.Design.TemplateID).ToHashSet() : new();
+        var choice = RulesOf(game).Structures.FirstOrDefault(c => data.GroundStructures.ContainsKey(c.Structure) && (c.Breathable ?? breathable) == breathable
+            && (c.Installations.Count == 0 || c.Installations.Any(has.Contains)));
+        return choice != null ? data.GroundStructures[choice.Structure] : data.GroundStructures.Values.OrderBy(s => s.UniqueID, StringComparer.Ordinal).First();
+    }
+
+    // ----- who goes in -----
+
+    /// <summary>
+    /// The groups of an army that can fight in a building: people who are neither broken nor running. They have rested since the army came to
+    /// where it is, and have drawn all their ammunition.
+    /// </summary>
+    static List<GroupState> Fit(Game game, ArmyDB army, DateTime at)
+    {
+        var runner = game.GroundCombat.Runner;
+        var battle = runner.Rules.Battle!;
+        double nights = Math.Max(0, (at - army.RouteStarted).TotalDays);
+        var fit = new List<GroupState>();
+        foreach (var g in army.Groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)))
+        {
+            int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
+            double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * nights));
+            var mood = ClashState.MoodOf(GroupMood.Steady, morale, lost, all, runner.Clash);
+            if (mood < GroupMood.Routing)
+                fit.Add(g with
+                {
+                    Morale = morale, Mood = mood, Suppression = 0, DugIn = 0, Withdrawn = false, Action = GroupAction.Hold,
+                    Ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))),
+                });
+        }
+        return fit;
+    }
+
+    static bool IsAt(Entity army, RoutePoint site, DateTime at)
+    {
+        var rules = GroundArmies.RulesOf(army.Manager.Game);
+        double radius = GroundArmies.RadiusM(GroundArmies.BodyOf(army));
+        return LandRoutes.DistanceKm(army.Need<ArmyDB>().PlaceAt(at, rules, radius), site, radius) <= rules.ContactKm;
+    }
+
+    /// <summary>The colony that a free army would now assault, or null.</summary>
+    internal static Entity? Target(Entity entity, DateTime at)
+    {
+        var army = entity.Need<ArmyDB>();
+        var game = entity.Manager.Game;
+        var rules = game.GroundCombat.Rules;
+        if (army.Posture != ArmyPosture.Attack || army.Marching || rules.Assault == null || rules.Interior == null || game.StartingGameData.GroundStructures.Count == 0)
+            return null;
+        var colony = GroundArmies.BodyOf(entity).ColoniesOnBody().Where(c => c.IsValid && GroundArmies.Hostile(game, entity.FactionOwnerID, c.FactionOwnerID)
+            && !(c.TryGetDataBlob<InteriorFightDB>(out var fight) && !fight.Over) && GroundArmies.SiteOf(c) is { } site && IsAt(entity, site, at)).OrderBy(c => c.Id).FirstOrDefault();
+        return colony != null && Fit(game, army, at).Count > 0 ? colony : null;
+    }
+
+    // ----- the fight -----
+
+    /// <summary>
+    /// The army goes in, with every other one of its faction there that has orders to attack. In the building are the armies of the colony's
+    /// faction that are there, those just beaten outside among them, and the militia; those hold the objectives first.
+    /// </summary>
+    internal static void Begin(Entity colony, Entity army, DateTime at)
+    {
+        var game = colony.Manager.Game;
+        var rules = RulesOf(game);
+        var interior = game.GroundCombat.Rules.Interior!;
+        var runner = game.GroundCombat.Runner;
+        var clash = new InteriorClash(runner);
+        var body = GroundArmies.BodyOf(army);
+        var site = GroundArmies.SiteOf(colony)!.Value;
+        int attacker = army.FactionOwnerID, defender = colony.FactionOwnerID;
+        string FactionName(int id) => game.Factions[id].Need<NameDB>().DefaultName;
+
+        var structure = colony.TryGetDataBlob<ColonyRuinsDB>(out var ruins) && game.StartingGameData.GroundStructures.TryGetValue(ruins.StructureId, out var ruined) ? ruined : StructureOf(colony);
+        var outside = InteriorAtmosphere.Of(body, game.StartingGameData);
+        var map = ColonyRuins.MapOf(colony, structure, outside, at);
+        bool badAir = map.Rooms.Select(r => r.Air).Append(outside).Any(air => InteriorAtmosphere.Danger(air, interior) >= interior.BadAirOutChance);
+
+        var parties = new List<AssaultParty>();
+        var groups = new List<InteriorGroup>();
+        var posts = Posts(map);
+        int posted = 0;
+        void GoesIn(int side, int armyId, string name, IEnumerable<GroupState> fit)
+        {
+            int number = parties.Count + 1;
+            parties.Add(new AssaultParty(number, side, armyId, name));
+            foreach (var g in fit)
+            {
+                var group = clash.Group(side, side == 0 ? InteriorMap.Outside : posts[posted++ % posts.Count], g with { Id = number * 1000 + g.Id });
+                groups.Add(group with
+                {
+                    Suited = badAir && (side == 0 ? rules.AttackersHaveSuits : rules.GarrisonHasSuits),
+                    Charges = side == 0 && group.Charges == 0 ? rules.FieldCharge?.Count ?? 0 : group.Charges,
+                });
+            }
+        }
+        void ArmiesGoIn(int side, Func<Entity, ArmyDB, bool> which)
+        {
+            foreach (var (entity, its) in GroundArmies.FreeArmies(body).Where(a => which(a.Entity, a.Army) && IsAt(a.Entity, site, at)).ToList())
+            {
+                its.Groups = its.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
+                var fit = Fit(game, its, at);
+                if (side == 0 && fit.Count == 0)
+                    continue;
+                GoesIn(side, entity.Id, entity.Need<NameDB>().DefaultName, fit);
+                (its.AssaultId, its.NextEvent) = (colony.Id, null);
+                // Whoever was still on the road to it is in it now.
+                (its.Route, its.RouteStarted) = (new() { site }, at);
+            }
+        }
+        ArmiesGoIn(0, (entity, its) => entity.FactionOwnerID == attacker && its.Posture == ArmyPosture.Attack && !its.Marching);
+        ArmiesGoIn(1, (entity, _) => entity.FactionOwnerID == defender);
+        // Nobody takes up arms for those who have only just taken the place.
+        double people = Workforce.PopulationOf(colony);
+        if (people > 0 && !colony.HasDataBlob<ColonyOccupationDB>() && game.StartingGameData.GroundGroups.TryGetValue(rules.MilitiaGroup, out var militia))
+            GoesIn(1, -1, "Militia", Enumerable.Range(1, (int)Math.Clamp(people / rules.PeoplePerMilitiaGroup, rules.LeastMilitiaGroups, rules.MostMilitiaGroups))
+                .Select(i => GroupState.Fresh(i, militia, 1, default, 0, 0, runner)));
+
+        ulong seed = SeedTree.Derive(SeedTree.Root(game.Settings.MasterSeed), "colony-assault", at.Ticks);
+        seed = SeedTree.Derive(SeedTree.Derive(seed, "latitude", BitConverter.DoubleToInt64Bits(site.LatitudeDeg)), "longitude", BitConverter.DoubleToInt64Bits(site.LongitudeDeg));
+        var fight = clash.Start(seed, map, groups);
+        var db = new InteriorFightDB { Fight = fight, StructureId = structure.UniqueID, Started = at, Factions = new[] { attacker, defender }, Parties = parties, Frames = { fight } };
+        colony.SetDataBlob(db);
+        Tell(colony, at, $"{string.Join(" and ", parties.Where(p => p.Side == 0).Select(p => p.Name))} of {FactionName(attacker)} assaults the {structure.Name.ToLowerInvariant()} of "
+            + $"{colony.Need<NameDB>().DefaultName}. {Living(groups.Where(g => g.Side == 1).Select(g => g.State))} people of {FactionName(defender)} defend it.", attacker, defender);
+        Schedule(colony, db, at);
+    }
+
+    /// <summary>The rooms in the order that defenders are posted in: the objectives, then the others, the furthest from the outside first.</summary>
+    static List<int> Posts(InteriorMap map)
+    {
+        var depth = new Dictionary<int, int> { [InteriorMap.Outside] = 0 };
+        var next = new Queue<int>(depth.Keys);
+        while (next.TryDequeue(out int room))
+            foreach (int beyond in map.Around(room).Where(p => p.Kind == PassageKind.Door).Select(p => p.Beyond(room)))
+                if (depth.TryAdd(beyond, depth[room] + 1))
+                    next.Enqueue(beyond);
+        return map.Rooms.OrderByDescending(r => r.Objective).ThenByDescending(r => depth.GetValueOrDefault(r.Id)).ThenBy(r => r.Id).Select(r => r.Id).ToList();
+    }
+
+    static void Schedule(Entity colony, InteriorFightDB db, DateTime at)
+    {
+        var rules = colony.Manager.Game.GroundCombat.Rules;
+        db.NextEvent = at.AddSeconds(Math.Max(1, Math.Ceiling(rules.Assault!.BeatsPerStep * rules.Interior!.BeatSeconds)));
+        colony.Manager.ManagerSubpulses.AddEntityInterupt(db.NextEvent.Value, nameof(ColonyAssaultProcessor), colony);
+    }
+
+    /// <summary>The next beats of an assault.</summary>
+    internal static void Goes(Entity colony, DateTime at)
+    {
+        if (!colony.IsValid || !colony.TryGetDataBlob<InteriorFightDB>(out var db) || db.NextEvent != at || db.Fight is not { } fight)
+            return;
+        var game = colony.Manager.Game;
+        var clash = new InteriorClash(game.GroundCombat.Runner);
+        for (int i = 0; i < Math.Max(1, RulesOf(game).BeatsPerStep) && fight.Outcome == InteriorOutcome.Undecided; i++)
+        {
+            fight = clash.Run(fight, 1);
+            db.Frames.Add(fight with { Events = Array.Empty<ClashEvent>() });
+        }
+        db.Fight = fight;
+        if (db.Over)
+            End(colony, db, fight, at);
+        else
+            Schedule(colony, db, at);
+    }
+
+    /// <summary>
+    /// It is decided. Everybody goes back to their army; those of the beaten side who gave themselves up stay prisoners. A beaten garrison goes
+    /// to the nearest colony of its faction that land leads to, or lays down its arms.
+    /// </summary>
+    static void End(Entity colony, InteriorFightDB db, InteriorFight fight, DateTime at)
+    {
+        db.NextEvent = null;
+        var game = colony.Manager.Game;
+        var runner = game.GroundCombat.Runner;
+        var body = colony.Need<ColonyInfoDB>().PlanetEntity;
+        var site = GroundArmies.SiteOf(colony)!.Value;
+        bool captured = fight.Outcome == InteriorOutcome.Captured;
+        int beaten = captured ? 1 : 0;
+        int Lost(int side) => fight.Groups.Where(g => g.Side == side).Sum(g => g.State.CountWithAny(GroundCondition.Out))
+            - db.Frames[0].Groups.Where(g => g.Side == side).Sum(g => g.State.CountWithAny(GroundCondition.Out));
+        int prisoners = Living(fight.Groups.Where(g => g.Side == beaten && g.Surrendered).Select(g => g.State));
+
+        ColonyRuins.Leave(colony, db.StructureId, fight.Map, at);
+        foreach (var party in db.Parties.Where(p => p.ArmyId < 0))
+            NavalAcademyCourse.TakePeople(colony.Need<ColonyInfoDB>(), fight.Groups.Where(g => g.State.Id / 1000 == party.Number).Sum(g => g.State.CountWithAny(GroundCondition.Out)));
+        if (captured)
+            ColonyCapture.Take(colony, db.Factions[0], at);
+
+        foreach (var party in db.Parties)
+        {
+            if (!colony.Manager.TryGetEntityById(party.ArmyId, out var entity) || !entity.TryGetDataBlob<ArmyDB>(out var army) || army.AssaultId != colony.Id)
+                continue;
+            army.AssaultId = -1;
+            (army.Route, army.RouteStarted) = (new() { site }, at);
+            var went = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000);
+            var wounded = new Dictionary<string, int>();
+            // The hurt are carried off, as in the night after a clash.
+            GroupMembers CarryOff(GroupMembers m)
+            {
+                if (!IsLiving(m) || m.Condition == GroundCondition.NoEffect)
+                    return m;
+                wounded[m.DesignId] = wounded.GetValueOrDefault(m.DesignId) + m.Count;
+                return m with { Condition = m.Condition | GroundCondition.Out };
+            }
+            army.Groups = GroundBattle.TakeHome(army.Groups.Where(g => !(went.TryGetValue(g.Id, out var end) && end.Surrendered && end.Side == beaten))
+                .Select(g => went.TryGetValue(g.Id, out var end) ? end.State with { Id = g.Id, Members = end.State.Members.Select(CarryOff).ToList() } : g).ToList(), wounded, runner);
+            if (army.Groups.Count == 0)
+            {
+                entity.Destroy();
+                continue;
+            }
+            if (party.Side == beaten)
+                army.NoContactBefore = at.AddHours(GroundArmies.RulesOf(game).HoursToBreakAway);
+            if (party.Side == 0)
+            {
+                bool goes = army.Posture == ArmyPosture.Withdraw;
+                // Neither goes on by itself: a garrison stays, and another try needs an order.
+                army.Posture = ArmyPosture.Defend;
+                if (captured && !(colony.Manager.TryGetEntityById(army.HomeColonyId, out var home) && home.FactionOwnerID == entity.FactionOwnerID))
+                    army.HomeColonyId = colony.Id;
+                if (goes && colony.Manager.TryGetEntityById(army.HomeColonyId, out var back) && GroundArmies.SiteOf(back) is { } backSite && GroundArmies.March(entity, backSite, at))
+                    army.Posture = ArmyPosture.Withdraw;
+            }
+            else if (captured && !Retreats(entity, army, site, at))
+            {
+                prisoners += Living(army.Groups);
+                entity.Destroy();
+            }
+        }
+
+        string Name(int side) => game.Factions.TryGetValue(db.Factions[side], out var faction) ? faction.Need<NameDB>().DefaultName : "nobody";
+        Tell(colony, at, (captured ? $"{Name(0)} has taken {colony.Need<NameDB>().DefaultName} from {Name(1)}." : $"{Name(1)} has held {colony.Need<NameDB>().DefaultName} against {Name(0)}.")
+            + $" {Name(0)} lost {Lost(0)} people and {Name(1)} {Lost(1)}" + (prisoners > 0 ? $"; {prisoners} were taken prisoner." : "."), db.Factions[0], db.Factions[1]);
+        foreach (var (army, _) in GroundArmies.FreeArmies(body).ToList())
+            GroundArmies.Plan(army, at);
+    }
+
+    /// <summary>A garrison that has lost its colony sets out for the nearest one that its faction still has on the body. False when no land leads to any.</summary>
+    static bool Retreats(Entity entity, ArmyDB army, RoutePoint from, DateTime at)
+    {
+        var body = GroundArmies.BodyOf(entity);
+        double radius = GroundArmies.RadiusM(body);
+        foreach (var (colony, site) in body.ColoniesOnBody().Where(c => c.FactionOwnerID == entity.FactionOwnerID).Select(c => (Colony: c, Site: GroundArmies.SiteOf(c)))
+                     .Where(c => c.Site != null).OrderBy(c => LandRoutes.DistanceKm(from, c.Site!.Value, radius)).ThenBy(c => c.Colony.Id))
+            if (GroundArmies.March(entity, site!.Value, at))
+            {
+                (army.HomeColonyId, army.Posture) = (colony.Id, ArmyPosture.Withdraw);
+                return true;
+            }
+        return false;
+    }
+
+    internal static void Tell(Entity colony, DateTime at, string what, int factionId, int otherId)
+        => colony.Manager.Game.Events.Publish(Event.Create(EventType.ColonyAssault, at, what, factionId, colony.Manager.ManagerID, colony.Id, new List<int> { factionId, otherId }, otherId));
+}
+
+/// <summary>Fights the next beats of the assault on a colony (<see cref="InteriorFightDB.NextEvent"/>).</summary>
+public class ColonyAssaultProcessor : IInstanceProcessor
+{
+    internal override void ProcessEntity(Entity entity, DateTime atDateTime) => ColonyAssaults.Goes(entity, atDateTime);
+}

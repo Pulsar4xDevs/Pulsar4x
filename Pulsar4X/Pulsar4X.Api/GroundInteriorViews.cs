@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+
+namespace Pulsar4X.Api;
+
+/// <summary>A colony that is or was assaulted, lies in ruins or is occupied, for those who had a part in it.</summary>
+/// <param name="Building">The kind of building that was fought over.</param>
+/// <param name="SideNames">The attackers and the defenders; empty when no fight is known.</param>
+/// <param name="YourSide">0 or 1, or null for one who only looks on.</param>
+/// <param name="Over">False while it is being fought.</param>
+/// <param name="State">How it stands, in words.</param>
+/// <param name="Yours">The colony is one's own now.</param>
+public sealed record GroundSiegeView(int ColonyId, string ColonyName, int BodyId, string BodyName, string Building, IReadOnlyList<string> SideNames, int? YourSide, bool Over,
+    string State, DateTime? Started, bool Yours)
+{
+    /// <summary>What is still broken, in words; empty when nothing is, or when it is not one's own to look at.</summary>
+    public IReadOnlyList<string> Ruins { get; init; } = Array.Empty<string>();
+    public GroundOccupationView? Occupation { get; init; }
+}
+
+/// <summary>A colony that was taken by force, and how well its new owner holds it.</summary>
+/// <param name="Control">0 to 100; unrest is what is missing. At 100 the occupation is over, at 0 the colony goes back to its former owner.</param>
+/// <param name="ChangePerDay">Of control, with the garrison it has now.</param>
+/// <param name="Garrison">Fit people of the owner's armies there, of <paramref name="GarrisonNeeded"/> for a full one.</param>
+/// <param name="OutputShare">What its industry, mines and labs do of the usual, 0 to 1.</param>
+/// <param name="Status">In words.</param>
+public sealed record GroundOccupationView(string FormerOwner, DateTime Since, double Control, double ChangePerDay, int Garrison, int GarrisonNeeded, double OutputShare, string Status);
+
+/// <summary>What the air of a room, or outside, is to somebody without a suit.</summary>
+public enum InteriorAir
+{
+    Good,
+    /// <summary>Too little of it, or too little oxygen in it.</summary>
+    Thin,
+    Vacuum,
+    /// <summary>Gases that hurt whoever breathes them.</summary>
+    Poisonous,
+    /// <summary>A pressure that crushes.</summary>
+    Crushing,
+}
+
+/// <summary>What a door or wall is like.</summary>
+public enum InteriorDoor
+{
+    Open,
+    Closed,
+    Locked,
+    Breached,
+}
+
+/// <summary>The side of a building's room, in metres from its middle.</summary>
+public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, double XM, double YM, bool Objective);
+
+/// <param name="RoomA">A room, or -1 for the outside.</param>
+/// <param name="IsDoor">False for a wall that can be blown in.</param>
+public sealed record InteriorPassageView(int Id, int RoomA, int RoomB, bool IsDoor);
+
+/// <param name="Party">The army it is of, or the colony's militia.</param>
+public sealed record InteriorGroupView(int Id, string Name, string Party, int Side, int Strength);
+
+/// <param name="HeldBy">The side that holds it.</param>
+/// <param name="Smoke">How thick, 0 to 100. So are fire and damage.</param>
+public sealed record InteriorRoomFrame(InteriorAir Air, double PressureKPa, double OxygenKPa, double Smoke, double Fire, double Damage, double LeakM2, int HeldBy);
+
+/// <param name="Strength">Of its hit points, what is left, 0 to 1.</param>
+/// <param name="FlowKPa">When air goes through it: the pressure that drives it, positive from room A to room B.</param>
+public sealed record InteriorPassageFrame(InteriorDoor State, double Strength, double FlowKPa);
+
+/// <param name="Room">The room it is in, or -1 for outside.</param>
+/// <param name="Status">Empty for one that fights; else what became of it.</param>
+public sealed record InteriorGroupFrame(int Room, int Fit, double Suppression, double Morale, string Mood, int Charges, int SetsAt, bool InFight, string Status);
+
+public sealed record InteriorFrame(IReadOnlyList<InteriorRoomFrame> Rooms, IReadOnlyList<InteriorPassageFrame> Passages, IReadOnlyList<InteriorGroupFrame> Groups);
+
+/// <summary>One group shoots at another. Groups are named by their place in <see cref="GroundInteriorView.Groups"/>.</summary>
+public sealed record InteriorShotView(int Beat, int Group, int Target, int Rounds, int Hits);
+
+/// <param name="Passage">The door or wall it was set at, or -1 for one thrown into the room.</param>
+/// <param name="Room">The room that the blast went into, or -1 for outside.</param>
+public sealed record InteriorChargeView(int Beat, int Group, int Passage, int Room, double TntKg, bool Breached);
+
+/// <param name="Group">Whom it is about, or -1; and the room, or -1.</param>
+/// <param name="Important">Charges, rooms taken, air lost and groups that give up.</param>
+public sealed record InteriorLogLine(int Beat, int Group, int Room, string Text, bool Important);
+
+/// <summary>
+/// The fight for a colony's building to look at and play back, while it lasts and afterwards, and the building as it is now.
+/// </summary>
+/// <param name="Frames">The start, and the state after each beat. What happened in beat n is between frames n and n + 1.</param>
+/// <param name="Reason">Empty on success; why there is nothing to see otherwise.</param>
+public sealed record GroundInteriorView(int ColonyId, string ColonyName, string Building, IReadOnlyList<string> SideNames, int? YourSide, DateTime Started, double BeatSeconds, bool Over, string State,
+    InteriorAir OutsideAir, double OutsideKPa, IReadOnlyList<InteriorRoomView> Rooms, IReadOnlyList<InteriorPassageView> Passages, IReadOnlyList<InteriorGroupView> Groups,
+    IReadOnlyList<InteriorFrame> Frames, IReadOnlyList<InteriorShotView> Shots, IReadOnlyList<InteriorChargeView> Charges, IReadOnlyList<InteriorLogLine> Log, string Reason)
+{
+    /// <summary>The building as it is now, repairs and all, with the owner's groups gone back to their armies; null while the fight lasts, and for one who has no part in the colony now.</summary>
+    public InteriorFrame? Now { get; init; }
+
+    public int Beats => Frames.Count - 1;
+
+    public static GroundInteriorView None(int colonyId, string reason) => new(colonyId, "", "", Array.Empty<string>(), null, default, 1, true, "", InteriorAir.Good, 0,
+        Array.Empty<InteriorRoomView>(), Array.Empty<InteriorPassageView>(), Array.Empty<InteriorGroupView>(), Array.Empty<InteriorFrame>(), Array.Empty<InteriorShotView>(),
+        Array.Empty<InteriorChargeView>(), Array.Empty<InteriorLogLine>(), reason);
+}

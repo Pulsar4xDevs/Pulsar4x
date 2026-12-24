@@ -31,6 +31,9 @@ public class ArmyDB : BaseDataBlob
     [JsonProperty] public int BattleId { get; internal set; } = -1;
     [JsonProperty] public int NumberInBattle { get; internal set; }
 
+    /// <summary>The colony it is fighting in (<see cref="InteriorFightDB"/>), or -1. Its groups are meanwhile kept as they went in.</summary>
+    [JsonProperty] public int AssaultId { get; internal set; } = -1;
+
     /// <summary>When it stands ready, while it is still mustering at its colony; until then it neither marches nor fights. Null for an army that is ready.</summary>
     [JsonProperty] public DateTime? ReadyAt { get; internal set; }
 
@@ -58,7 +61,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId,
     };
 }
 

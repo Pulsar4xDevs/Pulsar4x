@@ -1,8 +1,8 @@
 # Ground combat inside ships and buildings
 
-One set of rules for fights from room to room in a dome, a bunker or a ship. Nothing in the game starts such a fight yet: assaults on colonies
-and boarding will. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
-Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`.
+One set of rules for fights from room to room in a dome, a bunker or a ship. [Assaults on colonies](#assaults-on-colonies) use them; boarding of
+ships will, and nothing starts that yet. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
+Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, and for colonies `ArmyTests.Assaults.cs`.
 
 | File | What it has |
 |---|---|
@@ -11,6 +11,9 @@ Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`
 | `InteriorAtmosphere.cs` | Air that goes out or in, smoke and fire |
 | `InteriorFight.cs` | The state of a fight, what is logged, and `InteriorFightDB`, which saves it on the ship or building |
 | `InteriorClash.cs` | The fight, beat by beat |
+| `ColonyAssaults.cs` | Who goes into a colony's building, the fight on the game's clock, and its end |
+| `ColonyRuins.cs` | What a fight leaves broken, and its repair |
+| `ColonyCapture.cs` | A colony that changes hands, and its occupation |
 
 ## The map
 
@@ -67,6 +70,51 @@ rooms nothing is lost. The outside never changes.
 - Whoever has no `sealed-suit` drops in a vacuum (70 % a beat), above 1,000 kPa (50 %) and in air that cannot be breathed (15 %), and does not
   go there. A wounded person's suit has a hole.
 
+## Assaults on colonies
+
+An army with orders to attack that stands within 5 km of a hostile colony goes in, with every other army of its faction there that has such orders.
+A hostile army there is fought [outside](ground-combat-battle.md) first. The numbers are `Assault` and `Occupation` in the `GroundCombatRules`.
+
+- **The building** comes from the colony's installations: the first entry of `Assault.Structures` that fits. A naval academy or admin complex gives a
+  `command-bunker`. Otherwise it is a `habitat-dome` where the air cannot be breathed and a `hab-block` where it can. Outside is the body's own air.
+- **Who defends**: the armies of the colony's faction there, also those just beaten outside, and a militia of one rifle section for each 2,500
+  people, 1 to 6 of them. They hold the objectives first. Nobody takes up arms for an occupier.
+- **Who goes in**: people who are neither broken nor running. Vehicles wait outside. Where the air is bad everybody gets a sealed suit
+  (`GarrisonHasSuits`, `AttackersHaveSuits`), and each attacking group without charges gets two.
+- **The clock.** `ColonyAssaultProcessor` fights two beats at the end of each minute of the game, on booked interrupts. An army in an assault neither
+  marches nor joins a battle, and a new posture counts when it is over.
+- **The end.** The survivors are back in their armies, the hurt are carried off as after a clash, and those who surrendered stay prisoners. The attackers
+  then defend what they took, or, beaten, stay outside for a day; another try needs a new order. A garrison that lost goes to the nearest colony its
+  faction has that land leads to, or lays down its arms.
+
+### Capture
+
+`ColonyCapture.Take` hands over the colony with its installations, stock, people, labs and officers' posts. Its queues of production, building and research,
+its trade rules and its freight orders were the old owner's plans, and are gone.
+
+### Occupation
+
+`ColonyOccupationDB` has control from 0 to 100, beginning at 40; unrest is what is missing. With a garrison of 3 people for every 1,000 (5 to 500), control
+grows by 2 a day; with none it falls by 4, and in between by its share. Industry, mines and labs do between 25 % and all of the usual, by control.
+At 100 the occupation is over. At 0 the people rise and the colony goes back to its former owner. Only fit people of armies at the colony count.
+
+### Ruins
+
+`ColonyRuinsDB` keeps the building as the fight left it: holes, broken doors, leaks, wrecked rooms and the air. The next assault is fought in it. The colony
+repairs 60 hit points, 1 m² of leaks and 5 points of a wrecked room each day, the outside first, and a room that is tight again gets its air back.
+When all is whole the blob is taken off.
+
+### The Colony Assault window
+
+`GroundSiegeWindow`, opened from *Ground Forces* or the playback of the battle outside. It draws `GroundInteriorView`, which `GroundInteriorProjector` makes:
+the rooms where the plan has them, in the colour of their air, doors and walls by state, the groups of both sides, charges, shots, fires and air that rushes out.
+
+- *The fight* follows an assault that goes on, and plays back one that is over, beat by beat, with its log in words. It is kept until the next.
+- *As it is now* shows the ruins and how far the repairs are, beside control and the garrison.
+- Both sides see the whole building. A faction that was not in the fight and does not own the colony sees none of it.
+
+`InteriorLayout` and `InteriorPlayer` need no window. `GroundSiegePreviews`, an explicit test, saves pictures of all of it in the folder for temporary files.
+
 ## How it comes out
 
 Out of 12 assaults on two armoured rifle sections, in good air, on Simple's tables:
@@ -84,5 +132,7 @@ A garrison without suits loses to the vacuum before it loses to the attackers.
 - Only people fight inside. Vehicles are refused.
 - Fire does not spread from room to room, and nobody puts it out.
 - Nobody repairs a door or a wall during the fight.
+- Fights are short when the attackers are many: 70 against a militia of 60 take a dome in 9 to 12 beats.
+- An army must already stand on the body; nothing lands one yet.
 - Toxic gas below 2 kPa does no harm, whichever gas it is.
 - A ship has one deck: its rooms are where its components are on the plan.

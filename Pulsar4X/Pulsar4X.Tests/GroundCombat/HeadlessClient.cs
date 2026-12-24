@@ -81,6 +81,15 @@ sealed class HeadlessClient : IDisposable
         }
     }
 
+    /// <summary>What is on the screen now, as a picture.</summary>
+    public void Save(string path)
+    {
+        var surface = SDL.RenderReadPixels(_renderer, null);
+        Assert.That(surface, Is.Not.EqualTo(IntPtr.Zero), SDL.GetError());
+        Assert.That(SDL.SavePNG(surface, path), Is.True, SDL.GetError());
+        SDL.DestroySurface(surface);
+    }
+
     public void Click(float x, float y)
     {
         var io = ImGui.GetIO();

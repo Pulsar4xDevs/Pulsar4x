@@ -27,7 +27,7 @@ Arrivals and contacts are worked out to the second and booked as interrupts, not
 of another time is out of date and does nothing. Any change of an army books again.
 
 Two hostile armies within 5 km begin a battle, or join the one that is there. The bearing an army comes from decides the edge of the map it
-enters by. Afterwards the victor goes on to where it was marching. A beaten army marches home, and nobody meets it for a day. A battle's
+enters by. Afterwards the victor goes on to where it was marching, and storms a hostile colony that it was sent to attack. A beaten army marches home, and nobody meets it for a day. A battle's
 entity is kept for 30 days for its log.
 
 ### What an army costs
@@ -128,6 +128,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   with the armies' names, and each group shows what it does in the beat: a solid trail with one arrowhead for an advance and two for a
   pursuit, a broken pale one for a withdrawal, a broken amber one for a rout. The inspector and the log give the direction too. A group
   pursues when it advances and the nearest enemy that its side sees is going back (`ClashPlayback.Motions`); it is no order of its own.
+- **Colony Assault.** The [fight inside](ground-combat-interiors.md#the-colony-assault-window) a colony's building.
 - **For the Space Master**, on the SM toolbar: a test enemy (`TestGroundWar`), who founds a camp some 500 km from the player's largest colony
   and sends an army against it, and the Free armies switch, which is also in the Ground Forces panel.
 
@@ -138,6 +139,9 @@ sets it up: on Earth the player's 1st Army has met the Dune Army and fought one 
 both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
 battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers.
 A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
+
+On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first
+seconds after the clock starts. The fight takes 5 to 6 minutes of the game; *Watch it live* is in the Ground Forces panel.
 
 The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
 window to be tested.

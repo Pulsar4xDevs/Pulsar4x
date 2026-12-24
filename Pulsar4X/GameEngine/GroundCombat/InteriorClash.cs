@@ -66,7 +66,7 @@ public sealed class InteriorClash
         public required ClashRunner.Piece[] Pieces;
         public required bool[] Sealed;
         public required GroundCondition[] Conditions;
-        /// <summary>Its best kind of charge.</summary>
+        /// <summary>Its best kind of charge; without a kit, what it made up itself.</summary>
         public required GroundChargeBlueprint? Charge;
         public required SortedDictionary<string, int> Ammo;
         public required Pcg32Random Random;
@@ -126,8 +126,9 @@ public sealed class InteriorClash
                     Start = g, Index = i, Room = g.Room, Charges = g.Charges, QuietBeats = g.QuietBeats, Surrendered = g.Surrendered, Withdrawn = g.State.Withdrawn,
                     Suppression = g.State.Suppression, Morale = g.State.Morale, Mood = g.State.Mood,
                     Pieces = members.Select(m => of._runner.PieceOf(m.DesignId)).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(),
-                    Sealed = members.Select(m => of.PartsOf(m.DesignId).Any(c => c.Sealed)).ToArray(),
-                    Charge = g.State.Members.SelectMany(m => of.PartsOf(m.DesignId)).Select(c => c.Charge).OfType<GroundChargeBlueprint>().MaxBy(DamageOf),
+                    Sealed = members.Select(m => g.Suited || of.PartsOf(m.DesignId).Any(c => c.Sealed)).ToArray(),
+                    Charge = g.State.Members.SelectMany(m => of.PartsOf(m.DesignId)).Select(c => c.Charge).OfType<GroundChargeBlueprint>().MaxBy(DamageOf)
+                        ?? of._runner.Rules.Assault?.FieldCharge,
                     Ammo = new(g.State.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal),
                     Random = new Pcg32Random(SeedTree.Derive(_seed, "group", g.State.Id)),
                 };
@@ -247,6 +248,7 @@ public sealed class InteriorClash
             }
             if (room == InteriorMap.Outside || tntKg <= 0)
                 return;
+            _rooms[room] = _rooms[room] with { Damage = Math.Min(100, _rooms[room].Damage + _rules.WreckedPerTntKgPerM3 * tntKg / _rooms[room].VolumeM3) };
             double reach = _clash.Strike.LethalMPerCubeRootKg * Math.Cbrt(tntKg), floor = _rooms[room].VolumeM3 / _rules.RoomHeightM;
             double chance = Math.Min(1, Math.PI * reach * reach / floor) * (1 - _rooms[room].Cover);
             foreach (var u in _units.Where(e => e.InFight && e.Room == room))
@@ -497,7 +499,8 @@ public sealed class InteriorClash
         {
             var before = _rooms.Select(r => r.Air.PressureKPa).ToArray();
             var after = InteriorAtmosphere.After(_fight.Map with { Rooms = _rooms, Passages = _passages }, _rules.BeatSeconds, _rules);
-            after.Rooms.ToArray().CopyTo(_rooms, 0);
+            for (int i = 0; i < _rooms.Length; i++)
+                _rooms[i] = after.Rooms[i] with { Damage = Math.Min(100, _rooms[i].Damage + _rules.WreckedPerFireMinute * _rooms[i].Fire / 100 * _rules.BeatSeconds / 60) };
             after.Passages.ToArray().CopyTo(_passages, 0);
             foreach (var u in _units)
             {

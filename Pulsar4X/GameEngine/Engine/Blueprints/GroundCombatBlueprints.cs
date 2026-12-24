@@ -744,6 +744,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>The chance that a charge starts a fire there, and how strong a one (0 to 100).</summary>
         public double ChargeFireChance { get; set; }
         public double ChargeFire { get; set; }
+        /// <summary>How much of a room is wrecked (<see cref="Pulsar4X.GroundCombat.InteriorRoom.Damage"/>) by each kilogram of TNT for each cubic metre of it, and by a minute of the strongest fire.</summary>
+        public double WreckedPerTntKgPerM3 { get; set; }
+        public double WreckedPerFireMinute { get; set; }
         /// <summary>Height of a room, which with its volume gives the floor that people are spread over.</summary>
         public double RoomHeightM { get; set; }
 
@@ -806,6 +809,67 @@ namespace Pulsar4X.Blueprints
         public double ShipHullGapM { get; set; }
         /// <summary>The leak where an armour plate has a hole.</summary>
         public double ShipLeakM2 { get; set; }
+    }
+
+    /// <summary>
+    /// Assaults on colonies (<see cref="Pulsar4X.GroundCombat.ColonyAssaults"/>): which building is fought over, who defends it, and how it
+    /// is repaired afterwards.
+    /// </summary>
+    public class GroundAssaultRulesBlueprint
+    {
+        /// <summary>A building that a colony with one of these installations is fought over in.</summary>
+        public class StructureChoiceBlueprint
+        {
+            /// <summary>A <see cref="GroundStructureBlueprint"/>.</summary>
+            public string Structure { get; set; } = "";
+            /// <summary>Component templates. The colony has to have one of them; none for any colony.</summary>
+            public List<string> Installations { get; set; } = new();
+            /// <summary>True for only where people can breathe outside, false for only where they cannot.</summary>
+            public bool? Breathable { get; set; }
+        }
+
+        /// <summary>The first that fits a colony is taken. The last ones should fit any.</summary>
+        public List<StructureChoiceBlueprint> Structures { get; set; } = new();
+
+        /// <summary>The group that a colony's own people make up when it is attacked, one for so many people.</summary>
+        public string MilitiaGroup { get; set; } = "";
+        public double PeoplePerMilitiaGroup { get; set; }
+        public int LeastMilitiaGroups { get; set; }
+        public int MostMilitiaGroups { get; set; }
+
+        /// <summary>Where the air outside or in a room is bad, everybody of that side has a sealed suit on, whatever their design.</summary>
+        public bool GarrisonHasSuits { get; set; }
+        public bool AttackersHaveSuits { get; set; }
+        /// <summary>Charges that attackers without a breaching kit make up from what they have, for each group. Null for none.</summary>
+        public GroundChargeBlueprint? FieldCharge { get; set; }
+
+        /// <summary>Beats that are fought at a time while the game's clock runs.</summary>
+        public int BeatsPerStep { get; set; }
+
+        // ----- repairs, for each day after the fight -----
+        /// <summary>Hit points of doors and walls. The outer ones come first.</summary>
+        public double RepairHitPointsPerDay { get; set; }
+        public double RepairLeakM2PerDay { get; set; }
+        /// <summary>Off the damage of every room.</summary>
+        public double RepairRoomPerDay { get; set; }
+    }
+
+    /// <summary>The time after a colony is taken (<see cref="Pulsar4X.GroundCombat.ColonyOccupations"/>). Control goes from 0 to 100.</summary>
+    public class GroundOccupationRulesBlueprint
+    {
+        /// <summary>Soldiers that a full garrison has for each thousand people of the colony, and the least and the most of them.</summary>
+        public double GarrisonPerThousand { get; set; }
+        public int LeastGarrison { get; set; }
+        public int MostGarrison { get; set; }
+
+        /// <summary>At 100 the colony is settled and the occupation is over; at 0 it goes back to its former owner.</summary>
+        public double StartControl { get; set; }
+        /// <summary>Control won in a day with a full garrison, and lost in a day without any.</summary>
+        public double GainPerDay { get; set; }
+        public double LossPerDay { get; set; }
+
+        /// <summary>What is left of industry, mining and research at no control.</summary>
+        public double OutputWithoutControl { get; set; }
     }
 
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
@@ -886,5 +950,11 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>The numbers of fights inside ships and buildings; without them there are none. Not part of a duel table's key.</summary>
         public GroundInteriorRulesBlueprint? Interior { get; set; }
+
+        /// <summary>Assaults on colonies; without it nobody goes into one. Not part of a duel table's key.</summary>
+        public GroundAssaultRulesBlueprint? Assault { get; set; }
+
+        /// <summary>What happens to a colony that was taken; without it, it is its new owner's at once. Not part of a duel table's key.</summary>
+        public GroundOccupationRulesBlueprint? Occupation { get; set; }
     }
 }

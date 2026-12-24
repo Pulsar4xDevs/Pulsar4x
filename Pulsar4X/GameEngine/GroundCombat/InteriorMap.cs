@@ -35,6 +35,8 @@ public sealed record InteriorRoom(int Id, string Name, double VolumeM3, double C
     public int HeldBy { get; init; } = 1;
     /// <summary>Holes to the outside that air goes through and people do not.</summary>
     public double LeakM2 { get; init; }
+    /// <summary>How much of what is in it is wrecked, 0 to 100. The fight goes on the same; it is what there is to repair afterwards.</summary>
+    public double Damage { get; init; }
     /// <summary>The ship's component slot that it is, or empty for a building's room.</summary>
     public string SlotId { get; init; } = "";
 }

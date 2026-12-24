@@ -491,11 +491,14 @@ public sealed class GroundBattle
     }
 
     /// <summary>What an army takes home from a battle that is over: its groups, with some of its wounded back.</summary>
-    public List<GroupState> TakeHome(BattleArmy army, ClashRunner runner)
+    public List<GroupState> TakeHome(BattleArmy army, ClashRunner runner) => TakeHome(army.Groups, army.Wounded, runner);
+
+    /// <param name="wounded">How many of each design were carried off hurt.</param>
+    internal static List<GroupState> TakeHome(IEnumerable<GroupState> groups, IReadOnlyDictionary<string, int> wounded, ClashRunner runner)
     {
         double share = RulesOf(runner).WoundedReturnShare;
-        var returning = army.Wounded.ToDictionary(w => w.Key, w => (int)Math.Round(w.Value * share));
-        return army.Groups.Select(g => g with
+        var returning = wounded.ToDictionary(w => w.Key, w => (int)Math.Round(w.Value * share));
+        return groups.Select(g => g with
         {
             Withdrawn = false, Action = GroupAction.Hold, Suppression = 0, DugIn = 0, Mood = g.Mood == GroupMood.Broken ? GroupMood.Shaken : g.Mood,
             Members = g.Members.SelectMany(m => Enumerable.Repeat(m, m.Count)).Select(m =>

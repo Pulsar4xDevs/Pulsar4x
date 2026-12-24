@@ -128,6 +128,9 @@ public sealed class InProcessAdapter : IGameClient
     public GroundClashView GetGroundClash(int battleId, int clash)
         => IsConnected ? _server.GetGroundClash(Session, battleId, clash) : GroundClashView.None(battleId, clash, "not connected");
 
+    public GroundInteriorView GetGroundInterior(int colonyId)
+        => IsConnected ? _server.GetGroundInterior(Session, colonyId) : GroundInteriorView.None(colonyId, "not connected");
+
     public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
         => IsConnected ? _server.ReplayGroundHit(Session, battleId, clash, hitEvent) : GroundHitView.None(battleId, clash, hitEvent, "not connected");
 

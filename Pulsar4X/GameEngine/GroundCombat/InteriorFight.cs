@@ -32,6 +32,8 @@ public sealed record InteriorGroup(int Side, int Room, int Charges, GroupState S
     /// <summary>Beats since somebody last shot at it.</summary>
     public int QuietBeats { get; init; }
     public bool Surrendered { get; init; }
+    /// <summary>All of it wear sealed suits, whatever their design says: they were made ready for the air there.</summary>
+    public bool Suited { get; init; }
 
     /// <summary>It has neither left nor surrendered, and somebody of it is left.</summary>
     [JsonIgnore] public bool InFight => !State.Withdrawn && !Surrendered && State.Members.Any(m => (m.Condition & GroundCondition.Out) == 0);
@@ -45,15 +47,72 @@ public sealed record InteriorGroup(int Side, int Room, int Charges, GroupState S
 /// <param name="Coarse">A duel table it used was made by the Simple engine.</param>
 public sealed record InteriorFight(ulong Seed, int Beat, InteriorMap Map, IReadOnlyList<InteriorGroup> Groups, IReadOnlyList<ClashEvent> Events, InteriorOutcome Outcome, bool Coarse);
 
-/// <summary>A fight inside the ship or building that has it.</summary>
+/// <summary>Who took part in an assault: an army, or the people of the colony.</summary>
+/// <param name="Number">Its groups' ids in the fight are this many thousands and their own.</param>
+/// <param name="ArmyId">The army's entity, or -1 for the colony's own people.</param>
+public sealed record AssaultParty(int Number, int Side, int ArmyId, string Name);
+
+/// <summary>
+/// The fight for a colony, which has this (<see cref="ColonyAssaults"/>). It stays there when it is over, to be looked at, until the next one.
+/// </summary>
 public class InteriorFightDB : BaseDataBlob
 {
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public InteriorFight? Fight { get; internal set; }
 
+    /// <summary>The <see cref="Blueprints.GroundStructureBlueprint"/> that is fought over.</summary>
+    [JsonProperty] public string StructureId { get; internal set; } = "";
+    [JsonProperty] public DateTime Started { get; internal set; }
+    /// <summary>The attackers' faction and the defenders'.</summary>
+    [JsonProperty] public int[] Factions { get; internal set; } = { -1, -1 };
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<AssaultParty> Parties { get; internal set; } = new();
+    /// <summary>The fight as it was at the start and after every beat, each without its events, for playing it back.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<InteriorFight> Frames { get; internal set; } = new();
+
+    /// <summary>When the next beats are fought; null when it is over. An interrupt of any other time is out of date.</summary>
+    [JsonProperty] internal DateTime? NextEvent { get; set; }
+
+    [JsonIgnore] public bool Over => Fight == null || Fight.Outcome != InteriorOutcome.Undecided;
+
     public InteriorFightDB() { }
 
     // A fight never changes: the next beat makes a new one.
-    public override object Clone() => new InteriorFightDB { Fight = Fight };
+    public override object Clone() => new InteriorFightDB
+    {
+        Fight = Fight, StructureId = StructureId, Started = Started, Factions = (int[])Factions.Clone(), Parties = new(Parties), Frames = new(Frames), NextEvent = NextEvent,
+    };
+}
+
+/// <summary>What a fight has left of a colony's building, until it is repaired (<see cref="ColonyRuins"/>). The next assault starts from it.</summary>
+public class ColonyRuinsDB : BaseDataBlob
+{
+    [JsonProperty] public string StructureId { get; internal set; } = "";
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public InteriorMap Map { get; internal set; } = null!;
+    [JsonProperty] public DateTime Since { get; internal set; }
+    /// <summary>The time that the air and the fires of <see cref="Map"/> are of.</summary>
+    [JsonProperty] internal DateTime AiredAt { get; set; }
+    /// <summary>When the next day's repairs are done.</summary>
+    [JsonProperty] internal DateTime NextEvent { get; set; }
+
+    public ColonyRuinsDB() { }
+
+    public override object Clone() => new ColonyRuinsDB { StructureId = StructureId, Map = Map, Since = Since, AiredAt = AiredAt, NextEvent = NextEvent };
+}
+
+/// <summary>A colony that was taken by force, until its people have settled down or thrown the new owner out (<see cref="ColonyOccupations"/>).</summary>
+public class ColonyOccupationDB : BaseDataBlob
+{
+    /// <summary>Whom it was taken from.</summary>
+    [JsonProperty] public int FormerOwnerId { get; internal set; } = -1;
+    [JsonProperty] public DateTime Since { get; internal set; }
+    /// <summary>0 to 100. What is missing is unrest.</summary>
+    [JsonProperty] public double Control { get; internal set; }
+    [JsonProperty] internal DateTime NextEvent { get; set; }
+
+    [JsonIgnore] public double Unrest => 100 - Control;
+
+    public ColonyOccupationDB() { }
+
+    public override object Clone() => new ColonyOccupationDB { FormerOwnerId = FormerOwnerId, Since = Since, Control = Control, NextEvent = NextEvent };
 }
 
 /// <summary>Charges that go off inside a ship, in the ship's frame.</summary>

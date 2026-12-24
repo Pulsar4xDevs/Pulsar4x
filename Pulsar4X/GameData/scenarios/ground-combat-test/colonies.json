@@ -43,5 +43,41 @@
         "default-design-grid-battery-50t"
       ]
     }
+  },
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-ground-combat-enemy-dome",
+      "Name": "Dune Front Dome",
+      "LatitudeDeg": 25,
+      "LongitudeDeg": -40,
+      "StartingPopulation": 15000,
+      "StartingCrewPool": 0,
+      "Body": "Luna",
+      "System": "system-sol",
+      "OwnerFaction": "Dune Front",
+      "OwnerAbbreviation": "DUN",
+      "Stance": "Hostile",
+      "StartingFunds": 0,
+      "Installations": [
+        { "Id": "default-design-infrastructure-luna", "Amount": 60 },
+        { "Id": "default-design-warehouse-luna", "Amount": 1 },
+        { "Id": "default-design-fission-plant-15", "Amount": 1 },
+        { "Id": "default-design-grid-battery-50t", "Amount": 1 }
+      ],
+      "Cargo": [
+        { "Id": "structural-steel", "Amount": 15000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "iron", "Amount": 80000 },
+        { "Id": "water", "Amount": 48000000 },
+        { "Id": "food", "Amount": 1080000 },
+        { "Id": "consumer-goods", "Amount": 288 },
+        { "Id": "fissile-fuels", "Amount": 100 }
+      ],
+      "ComponentDesigns": [
+        "default-design-infrastructure-luna",
+        "default-design-warehouse-luna"
+      ]
+    }
   }
 ]

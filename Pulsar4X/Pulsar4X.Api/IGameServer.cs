@@ -70,6 +70,10 @@ public interface IGameServer
     /// The same however often it is asked for, and after a save and load. Does not change any state.</summary>
     GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash);
 
+    /// <summary>The assault on a colony (<see cref="GroundForcesView.Sieges"/>), as far as it is fought, to follow or play back beat by beat, and
+    /// its building as it is now. Does not change any state.</summary>
+    GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId);
+
     /// <summary>Fires a hit of a fought clash (<see cref="GroundLogHit.Event"/>) again: the same shot at the same target with the same seed. Its
     /// 3D replay goes to the hit replay viewer, under <see cref="GroundHitView.ReplaySequence"/>. Changes nothing in the game.</summary>
     GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent);

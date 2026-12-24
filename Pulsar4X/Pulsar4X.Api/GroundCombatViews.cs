@@ -16,6 +16,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 
     /// <summary>What an army can be raised from besides single groups.</summary>
     public IReadOnlyList<GroundFormationView> Formations { get; init; } = Array.Empty<GroundFormationView>();
+    /// <summary>Colonies that are or were assaulted, lie in ruins or are occupied: those still fought over first, then the latest.</summary>
+    public IReadOnlyList<GroundSiegeView> Sieges { get; init; } = Array.Empty<GroundSiegeView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -104,6 +106,8 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
 {
     /// <summary>While it musters: when it is ready.</summary>
     public DateTime? ReadyAt { get; init; }
+    /// <summary>The colony it is fighting in, or -1.</summary>
+    public int AssaultId { get; init; } = -1;
 }
 
 /// <summary>What an army is told to do.</summary>

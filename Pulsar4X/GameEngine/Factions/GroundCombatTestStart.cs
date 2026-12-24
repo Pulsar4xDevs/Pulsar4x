@@ -21,7 +21,8 @@ namespace Pulsar4X.Factions;
 /// The Ground Combat Test start (<c>GameData/scenarios/ground-combat-test</c>, docs/design/ground-combat-battle.md): the Warp Tech Sol start
 /// in the middle of a war with a hostile colony on Earth (the scenario's <see cref="EnemyColonyId"/> blueprint). An army of each has met
 /// the other the day before, so one clash can be played back at once; the next begins <see cref="UntilNextClash"/> after the start, with a
-/// ship of the player's coming up on the battle in low orbit.
+/// ship of the player's coming up on the battle in low orbit. On the Moon a company of the player's goes into a dome of the enemy's as soon
+/// as the clock runs, to be watched from room to room.
 /// </summary>
 public static class GroundCombatTestStart
 {
@@ -31,6 +32,8 @@ public static class GroundCombatTestStart
     public const string ShipDesignId = "ground-test-ship-support";
     public const string ShipName = "Rolling Thunder";
     public const string FleetName = "Battle Support Group";
+    /// <summary>Who storms the enemy's dome on the Moon, which has only its militia.</summary>
+    public const string PlayerCompany = "Moon Company";
     public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve";
 
     public static readonly TimeSpan UntilNextClash = TimeSpan.FromMinutes(10);
@@ -46,6 +49,7 @@ public static class GroundCombatTestStart
     static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["field-howitzer-battery"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerCompany = new() { ["assault-section"] = 4, ["rifle-section"] = 3 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>
     public static bool IsInStore(ModDataStore data) => data.Colonies.ContainsKey(EnemyColonyId);
@@ -87,6 +91,11 @@ public static class GroundCombatTestStart
         // Ships fly in the plane.
         var up = OrbitalStrikeQaStart.WestOf(Vector3.Normalise(new Vector3(over.X, over.Y, 0)), LeadDeg);
         GunShip(game, playerFaction, system, startingBody, up);
+
+        var dome = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Single(c => c.FactionOwnerID == camp.FactionOwnerID && c != camp);
+        var moon = dome.Need<ColonyInfoDB>().PlanetEntity;
+        var gate = GroundArmies.SiteOf(dome)!.Value;
+        GroundArmies.Place(playerFaction.Id, moon, gate, PlayerCompany, _playerCompany, ArmyPosture.Attack);
     }
 
     /// <summary>The gunship's parts with a heavy railgun on a fire control of its own, the power to fire it and a hold full of slugs.</summary>

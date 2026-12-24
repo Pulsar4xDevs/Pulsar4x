@@ -191,6 +191,8 @@ namespace Pulsar4X.Events
         #region Ground combat (appended so saved ordinals stay put)
         /// <summary>Armies met, a clash was fought or a ground battle ended (<see cref="Pulsar4X.GroundCombat.GroundArmies"/>).</summary>
         GroundBattle,
+        /// <summary>A colony is assaulted, held, taken, settled or lost to a revolt (<see cref="Pulsar4X.GroundCombat.ColonyAssaults"/>).</summary>
+        ColonyAssault,
         #endregion
     }
 }

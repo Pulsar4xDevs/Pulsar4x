@@ -37,8 +37,9 @@ public class GroundCombatTestStartTests
 
         var forces = server.GetGroundForces(session);
         var battle = forces.Battles.Single();
+        var company = forces.Armies.Single(a => a.Name == GroundCombatTestStart.PlayerCompany);
         Assert.That((battle.Over, battle.YourSide, battle.Clashes.Count), Is.EqualTo((false, (int?)0, 1)));
-        Assert.That(forces.Armies.Select(a => (a.Name, a.BattleId)), Is.EqualTo(new[] { (GroundCombatTestStart.PlayerArmy, battle.Id), (GroundCombatTestStart.PlayerRelief, -1) }));
+        Assert.That(forces.Armies.Where(a => a != company).Select(a => (a.Name, a.BattleId)), Is.EqualTo(new[] { (GroundCombatTestStart.PlayerArmy, battle.Id), (GroundCombatTestStart.PlayerRelief, -1) }));
         var clash = server.GetGroundClash(session, battle.Id, 0);
         TestContext.Out.WriteLine($"{battle.Name} on {battle.BodyName}: {battle.Clashes[0].Text}");
         foreach (int side in new[] { 0, 1 })
@@ -72,9 +73,22 @@ public class GroundCombatTestStartTests
         using var saved = new MemoryStream();
         Game.Save(game, saved);
 
-        Run(game, GroundCombatTestStart.UntilNextClash + TimeSpan.FromMinutes(1));
+        // The dome on the Moon is stormed at once.
+        Run(game, TimeSpan.FromSeconds(90));
+        var siege = server.GetGroundForces(session).Sieges.Single();
+        Assert.That((siege.Over, siege.YourSide, siege.BodyName), Is.EqualTo((false, (int?)0, "Luna")));
+        var inside = server.GetGroundInterior(session, siege.ColonyId);
+        Assert.That((inside.Reason, inside.OutsideAir, inside.Over), Is.EqualTo(("", InteriorAir.Vacuum, false)));
+        Run(game, GroundCombatTestStart.UntilNextClash - TimeSpan.FromSeconds(30));
+        siege = server.GetGroundForces(session).Sieges.Single();
+        inside = server.GetGroundInterior(session, siege.ColonyId);
+        TestContext.Out.WriteLine($"{siege.Building}: {siege.State} after {inside.Beats} beats, {inside.Charges.Count} charges");
+        Assert.That(inside.Beats, Is.GreaterThan(5), "there is something to watch");
+        Assert.That(inside.Charges, Is.Not.Empty);
         Assert.That(db.Battle.WindowOpen, Is.True, "the second clash is under way");
         Run(game, TimeSpan.FromHours(4));
+        siege = server.GetGroundForces(session).Sieges.Single();
+        Assert.That((siege.Over, siege.Occupation != null), Is.EqualTo((true, true)), "the company has taken the dome");
         Assert.That(server.GetGroundForces(session).Battles.Single().Clashes, Has.Count.EqualTo(2));
         int landed = db.Battle.Reports[1].Events.OfType<StrikeLanded>().Count();
         TestContext.Out.WriteLine($"{landed} rounds of the ship landed in the second clash; {server.GetGroundForces(session).Battles.Single().Clashes[1].Text}");

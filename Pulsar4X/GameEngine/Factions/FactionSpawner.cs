@@ -558,7 +558,7 @@ namespace Pulsar4X.Factions
             IndustrySeat.ClearIfDangling(colony);
         }
 
-        static void Rehome(Entity entity, Entity from, Entity to)
+        internal static void Rehome(Entity entity, Entity from, Entity to)
         {
             if (!from.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
             factionOwnerDB.RemoveEntity(entity);

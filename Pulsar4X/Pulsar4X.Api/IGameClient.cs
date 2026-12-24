@@ -60,6 +60,9 @@ public interface IGameClient
     /// <summary>A fought clash to play back (see <see cref="IGameServer.GetGroundClash"/>).</summary>
     GroundClashView GetGroundClash(int battleId, int clash);
 
+    /// <summary>The assault on a colony, and its building now (see <see cref="IGameServer.GetGroundInterior"/>).</summary>
+    GroundInteriorView GetGroundInterior(int colonyId);
+
     /// <summary>A hit of a clash's log fired again (see <see cref="IGameServer.ReplayGroundHit"/>).</summary>
     GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent);
 

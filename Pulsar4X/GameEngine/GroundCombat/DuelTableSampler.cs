@@ -71,7 +71,7 @@ public sealed class DuelTableSampler
         Options = _context.Options.Where(o => o.Key != DamageService.ThreadsOptionKey).OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
-    /// <summary>All the rules but the clash's, the battle's, those of fights inside buildings and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
+    /// <summary>All the rules but the clash's, the battle's, those of fights inside buildings, assaults and occupations, and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
     JObject TableRules()
     {
         var rules = JObject.FromObject(_rules);
@@ -79,6 +79,8 @@ public sealed class DuelTableSampler
         rules.Remove(nameof(GroundCombatRulesBlueprint.Battle));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Raising));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Interior));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Assault));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Occupation));
         return rules;
     }
 

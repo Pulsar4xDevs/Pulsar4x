@@ -201,6 +201,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Test C5 (a clash of 120 groups in 50 ms) fails on the laptop
+
+2026-12-25, job ground-combat-p2-slice2. `ClashTests.C5` takes about 110 ms in a Debug build, and as long on the commit before that job (754a1c02c). [ground-combat-clash.md](design/ground-combat-clash.md) has 29 ms. Not looked into: a slower state of the machine, or something that came with the artillery.
+
 ### Slugs that skip off the air still strike a colony with all their energy
 
 2026-12-24, job ground-combat-slice3. A slug fired from low orbit at a colony near the horizon comes in at less than about 6°. `AtmosphericEntry` then ends with it climbing out of the air again (`EndAltitudeM` > 0, `AirBurst` false), and `GroundStrike.ThroughTheAir` passes that on as a round that landed: a 45 kg slug at 11.5 km/s, 2.9 GJ, where one at 7° lands with 0.05 MJ. Battles leave such rounds out (`BattleStrikes.Land`). Colony strikes were left alone, because that job was told not to change them.

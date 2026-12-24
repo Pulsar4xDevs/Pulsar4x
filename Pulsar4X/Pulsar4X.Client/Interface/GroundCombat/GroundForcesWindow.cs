@@ -10,8 +10,8 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The Ground Forces function: a faction's battles and armies with their orders, the form that raises an army and says what it costs, the
-/// builder of its groups and formations, and the unit designer. A battle's playback opens in a window of its own.
+/// The Ground Forces function: a faction's battles, assaults on colonies and armies with their orders, the form that raises an army and says what it costs, the
+/// builder of its groups and formations, and the unit designer. A battle's playback and an assault open in windows of their own.
 /// </summary>
 public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 {
@@ -24,7 +24,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     static readonly string[] _views = { "Overview", "Raise", "Formations", "Designer" };
     static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Wrench };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
-    const string PostureTip = "Attack: goes for the enemy, and marches on after a victory.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
+    const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
     static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
 
@@ -169,6 +169,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         foreach (var battle in forces.Battles.OrderBy(b => b.Over).ThenByDescending(b => b.Id))
             Battle(client, forces, battle);
 
+        if (forces.Sieges.Count > 0)
+            Kit.Eyebrow($"Colonies fought over ({forces.Sieges.Count})");
+        foreach (var siege in forces.Sieges)
+            Siege(siege);
+
         Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
         if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
             _view = View.Raise;
@@ -226,6 +231,40 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         ImGui.PopID();
     }
 
+    /// <summary>A colony that is or was assaulted, with its ruins and occupation.</summary>
+    static void Siege(GroundSiegeView siege)
+    {
+        ImGui.PushID(siege.ColonyId);
+        var colour = !siege.Over ? Kit.Danger : siege.Occupation != null ? Kit.Warning : Kit.Faint;
+        Kit.BeginCard("siege" + siege.ColonyId, colour, padding: 12);
+        Kit.Label($"{siege.ColonyName} on {siege.BodyName}", px: Kit.TitlePx);
+        Kit.SameLineIfFits(110, 10);
+        Kit.Pill(!siege.Over ? "Under assault" : siege.Occupation != null ? "Occupied" : siege.Ruins.Count > 0 ? "In ruins" : "Over", colour);
+        if (siege.SideNames.Count > 0)
+        {
+            Kit.Label(siege.SideNames[0] + (siege.YourSide == 0 ? " (you)" : ""), GroundSymbols.Side(0, siege.YourSide), Kit.SmallPx);
+            ImGui.SameLine(0, 6);
+            Kit.Small($"attacked the {siege.Building.ToLowerInvariant()} of");
+            ImGui.SameLine(0, 6);
+            Kit.Label(siege.SideNames[1] + (siege.YourSide == 1 ? " (you)" : ""), GroundSymbols.Side(1, siege.YourSide), Kit.SmallPx);
+            Kit.Wrapped($"{siege.Started:yyyy-MM-dd HH:mm}  {siege.State}.", Kit.Text, Kit.SmallPx);
+        }
+        if (siege.Occupation is { } held)
+            Kit.Wrapped($"Control {held.Control:0}% ({held.ChangePerDay:+0.0;-0.0;0} a day), garrison {held.Garrison} of {held.GarrisonNeeded}. {held.Status}.", held.ChangePerDay < 0 ? Kit.Danger : Kit.Muted, Kit.SmallPx);
+        if (siege.Ruins.Count > 0)
+            Kit.Wrapped($"{siege.Ruins.Count} things in it are still broken.", Kit.Muted, Kit.SmallPx);
+        if (siege.SideNames.Count > 0 && Kit.Button(siege.Over ? "Watch the assault" : "Watch it live", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
+            GroundSiegeWindow.GetInstance().Open(siege.ColonyId);
+        if (siege.Over && (siege.Ruins.Count > 0 || siege.Occupation != null && siege.Yours))
+        {
+            Kit.SameLineIfFits(170);
+            if (Kit.Button("See it as it is now", Kit.Tone.Secondary, Kit.Glyph.Shield, height: 28, px: Kit.SmallPx))
+                GroundSiegeWindow.GetInstance().Open(siege.ColonyId, now: true);
+        }
+        Kit.EndCard();
+        ImGui.PopID();
+    }
+
     /// <summary>The fleets that fire on the enemy from orbit, and one more.</summary>
     void Support(IGameClient client, GroundForcesView forces, GroundBattleView battle)
     {
@@ -256,8 +295,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.BeginCard("army" + army.Id, padding: 12);
         Kit.Label(army.Name, px: Kit.TitlePx);
         Kit.SameLineIfFits(110, 10);
-        Kit.Pill(army.BattleId >= 0 ? "In battle" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
-            army.BattleId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
+        Kit.Pill(army.BattleId >= 0 ? "In battle" : army.AssaultId >= 0 ? "Storming in" : army.ReadyAt != null ? "Mustering" : army.Doing.StartsWith("marches") ? "Marching" : "Ready",
+            army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
         var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
@@ -277,6 +316,12 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             if (Kit.Button("Watch the battle", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
                 GroundBattleWindow.GetInstance().Open(army.BattleId);
         }
+        else if (army.AssaultId >= 0)
+        {
+            Kit.SameLineIfFits(140, 12);
+            if (Kit.Button("Watch the assault", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
+                GroundSiegeWindow.GetInstance().Open(army.AssaultId);
+        }
         else if (forces.Sites.Where(s => s.BodyId == army.BodyId).Select(s => (s.ColonyId, SiteName(s))).ToList() is { Count: > 0 } places)
         {
             Kit.SameLineIfFits(290, 12);
@@ -285,7 +330,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             ImGui.SameLine();
             if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
                 Order(client, new MarchArmyCommand(army.Id, goal));
-            Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight.");
+            Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
         }
         Kit.EndCard();
         ImGui.PopID();

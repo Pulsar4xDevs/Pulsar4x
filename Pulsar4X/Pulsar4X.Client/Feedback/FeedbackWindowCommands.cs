@@ -85,6 +85,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public GroundClashView GetGroundClash(int battleId, int clash)
         => Inner.GetGroundClash(battleId, clash);
 
+    public GroundInteriorView GetGroundInterior(int colonyId)
+        => Inner.GetGroundInterior(colonyId);
+
     public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
         => Inner.ReplayGroundHit(battleId, clash, hitEvent);
 

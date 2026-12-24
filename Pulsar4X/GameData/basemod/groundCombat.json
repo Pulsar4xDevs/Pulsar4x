@@ -221,6 +221,8 @@
         "ChargeOutShare": 0.5,
         "ChargeFireChance": 0.2,
         "ChargeFire": 40,
+        "WreckedPerTntKgPerM3": 2000,
+        "WreckedPerFireMinute": 4,
         "RoomHeightM": 3,
 
         "OxygenKPa": 21,
@@ -258,6 +260,34 @@
         "ShipBulkheadGapM": 1.5,
         "ShipHullGapM": 3,
         "ShipLeakM2": 0.05
+      },
+      "Assault": {
+        "Structures": [
+          { "Structure": "command-bunker", "Installations": [ "naval-academy", "admin-complex" ] },
+          { "Structure": "habitat-dome", "Installations": [ "infrastructure", "infrastructure-site", "hydroponics" ], "Breathable": false },
+          { "Structure": "hab-block", "Breathable": true },
+          { "Structure": "habitat-dome" }
+        ],
+        "MilitiaGroup": "rifle-section",
+        "PeoplePerMilitiaGroup": 2500,
+        "LeastMilitiaGroups": 1,
+        "MostMilitiaGroups": 6,
+        "GarrisonHasSuits": true,
+        "AttackersHaveSuits": true,
+        "FieldCharge": { "Count": 2, "TntKg": 0.5 },
+        "BeatsPerStep": 2,
+        "RepairHitPointsPerDay": 60,
+        "RepairLeakM2PerDay": 1,
+        "RepairRoomPerDay": 5
+      },
+      "Occupation": {
+        "GarrisonPerThousand": 3,
+        "LeastGarrison": 5,
+        "MostGarrison": 500,
+        "StartControl": 40,
+        "GainPerDay": 2,
+        "LossPerDay": 4,
+        "OutputWithoutControl": 0.25
       }
     }
   },

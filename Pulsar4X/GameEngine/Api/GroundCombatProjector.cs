@@ -23,8 +23,9 @@ namespace Pulsar4X.Engine.Api;
 internal sealed class GroundCombatProjector
 {
     readonly Game _game;
+    readonly GroundInteriorProjector _interiors;
 
-    public GroundCombatProjector(Game game) => _game = game;
+    public GroundCombatProjector(Game game, GroundInteriorProjector interiors) => (_game, _interiors) = (game, interiors);
 
     bool SeesAll(int factionId) => factionId == _game.GameMasterFaction.Id;
 
@@ -41,6 +42,7 @@ internal sealed class GroundCombatProjector
         var battles = new List<GroundBattleView>();
         var sites = new List<GroundSiteView>();
         var fleets = new List<GroundFleetView>();
+        var sieges = new List<GroundSiegeView>();
         var raising = _game.GroundCombat.Rules.Raising;
         var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
         var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
@@ -59,22 +61,25 @@ internal sealed class GroundCombatProjector
                     PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising), StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
                 }));
 
+            sieges.AddRange(colonies.Select(c => _interiors.Siege(c.Entity, factionId)).OfType<GroundSiegeView>());
+
             foreach (var entity in mine)
             {
                 if (!entity.TryGetDataBlob<ArmyDB>(out var army) || BodyOf(entity) is not { } body)
                     continue;
                 var battle = army.BattleId >= 0 && system.TryGetEntityById(army.BattleId, out var place) && place.TryGetDataBlob<GroundBattleDB>(out var db) ? (Entity: place, Db: db) : default;
-                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? army.Groups).ToArray();
+                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? InAssault(system, entity.Id, army) ?? army.Groups).ToArray();
                 var at = army.PlaceAt(system.StarSysDateTime, rules, RadiusM(body));
                 var goal = army.Route[^1];
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
                     .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
                 string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
+                    : army.AssaultId >= 0 && system.TryGetEntityById(army.AssaultId, out var inside) ? "fights inside " + inside.GetName(factionId)
                     : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
                     : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(data.GroundGroups[g.Key].Name, g.Count())).ToList(),
-                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))) { ReadyAt = army.ReadyAt });
+                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))) { ReadyAt = army.ReadyAt, AssaultId = army.AssaultId });
             }
 
             foreach (var entity in system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(b => b.IsValid).OrderBy(b => b.Id).ToList())
@@ -113,8 +118,18 @@ internal sealed class GroundCombatProjector
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),
-            GoodNames = goodNames,
+            GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(),
         };
+    }
+
+    /// <summary>The groups of an army that fights inside a colony, as they are now; null for any other.</summary>
+    static List<GroupState>? InAssault(StarSystem system, int armyId, ArmyDB army)
+    {
+        if (army.AssaultId < 0 || !system.TryGetEntityById(army.AssaultId, out var colony) || !colony.TryGetDataBlob<InteriorFightDB>(out var db) || db.Fight is not { } fight
+            || db.Parties.FirstOrDefault(p => p.ArmyId == armyId) is not { } party)
+            return null;
+        var inside = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000, g => g.State);
+        return army.Groups.Select(g => inside.GetValueOrDefault(g.Id, g)).ToList();
     }
 
     static IEnumerable<Entity> Fleets(Entity holder) => holder.TryGetDataBlob<FleetDB>(out var tree)

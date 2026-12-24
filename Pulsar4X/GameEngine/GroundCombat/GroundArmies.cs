@@ -19,20 +19,20 @@ namespace Pulsar4X.GroundCombat;
 
 /// <summary>
 /// Armies in the game: raising them, sending them over land, and their battles. Nothing is polled. Whenever an army's plans change, the
-/// exact second is worked out in which it arrives or comes upon a hostile army or a battle, and an instance processor is queued for it; a
+/// exact second is worked out in which it arrives or comes upon a hostile army, a battle or a colony to assault, and an instance processor is queued for it; a
 /// battle queues the opening and closing of each of its windows the same way. So a long jump and many short ones do the same things.
 /// </summary>
 public static class GroundArmies
 {
-    static GroundBattleRulesBlueprint RulesOf(Game game) => game.GroundCombat.Rules.Battle
+    internal static GroundBattleRulesBlueprint RulesOf(Game game) => game.GroundCombat.Rules.Battle
         ?? throw new InvalidOperationException($"the ground combat rules have no {nameof(GroundCombatRulesBlueprint.Battle)}, so there are no armies");
-    static Entity BodyOf(Entity entity) => entity.Need<PositionDB>().Parent!;
-    static double RadiusM(Entity body) => body.Need<MassVolumeDB>().RadiusInM;
+    internal static Entity BodyOf(Entity entity) => entity.Need<PositionDB>().Parent!;
+    internal static double RadiusM(Entity body) => body.Need<MassVolumeDB>().RadiusInM;
 
-    /// <summary>Those that are ready and in no battle, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
-    static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
+    /// <summary>Those that are ready and in no battle or assault, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
+    internal static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
-            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.ReadyAt == null && a.Item2.Groups.Count > 0);
+            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.AssaultId < 0 && a.Item2.ReadyAt == null && a.Item2.Groups.Count > 0);
     static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
             .Select(e => (e, e.Need<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
@@ -50,7 +50,7 @@ public static class GroundArmies
         return null;
     }
 
-    static RoutePoint? SiteOf(Entity colony)
+    internal static RoutePoint? SiteOf(Entity colony)
         => colony.TryGetDataBlob<ColonyInfoDB>(out var info) && info.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon ? new RoutePoint(lat, lon) : null;
 
     // ----- orders -----
@@ -61,37 +61,40 @@ public static class GroundArmies
     /// </summary>
     /// <param name="muster">How long until it is ready; none for at once.</param>
     public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default)
+        => Place(colony.FactionOwnerID, colony.Need<ColonyInfoDB>().PlanetEntity,
+            SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there"), name, groups, posture, colony.Id, muster);
+
+    /// <summary>A new army at any place on a body. One without a home colony of its faction there has no supplies but its own.</summary>
+    internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, int homeColonyId = -1, TimeSpan muster = default)
     {
-        var game = colony.Manager.Game;
-        var body = colony.Need<ColonyInfoDB>().PlanetEntity;
-        var at = colony.Manager.ManagerSubpulses.NextSafeInterruptTime;
+        var game = body.Manager.Game;
+        var at = body.Manager.ManagerSubpulses.NextSafeInterruptTime;
         var runner = game.GroundCombat.Runner;
-        var site = SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there");
-        var army = new ArmyDB { HomeColonyId = colony.Id, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = muster > TimeSpan.Zero ? at + muster : null };
+        var army = new ArmyDB { HomeColonyId = homeColonyId, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = muster > TimeSpan.Zero ? at + muster : null };
         foreach (var (group, count) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
             for (int i = 0; i < count; i++)
                 army.Groups.Add(GroupState.Fresh(army.Groups.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, runner));
-        var entity = Entity.Create(colony.FactionOwnerID);
+        var entity = Entity.Create(factionId);
         body.Manager.AddEntity(entity, new List<BaseDataBlob>
         {
-            new NameDB(name, colony.FactionOwnerID, name), army, new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * RadiusM(body), body),
+            new NameDB(name, factionId, name), army, new PositionDB(ColonySites.UpAt(body, site.LatitudeDeg, site.LongitudeDeg, at) * RadiusM(body), body),
         });
         Plan(entity, at);
         return entity;
     }
 
     /// <summary>
-    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle, or when no land
+    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle or an assault, or when no land
     /// leads there.
     /// </summary>
     public static bool March(Entity entity, RoutePoint to) => March(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
 
-    static bool March(Entity entity, RoutePoint to, DateTime at)
+    internal static bool March(Entity entity, RoutePoint to, DateTime at)
     {
         var army = entity.Need<ArmyDB>();
         var game = entity.Manager.Game;
         var body = BodyOf(entity);
-        if (army.BattleId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules) is not { } route)
+        if (army.BattleId >= 0 || army.AssaultId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules) is not { } route)
             return false;
         if (army.ReadyAt != null)
         {
@@ -104,7 +107,10 @@ public static class GroundArmies
         return true;
     }
 
-    /// <summary>What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed.</summary>
+    /// <summary>
+    /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
+    /// that is over.
+    /// </summary>
     public static void SetPosture(Entity entity, ArmyPosture posture)
     {
         var army = entity.Need<ArmyDB>();
@@ -176,13 +182,13 @@ public static class GroundArmies
     }
 
     /// <summary>Queues the next thing that happens to an army.</summary>
-    static void Plan(Entity entity, DateTime at)
+    internal static void Plan(Entity entity, DateTime at)
     {
         var army = entity.Need<ArmyDB>();
         army.NextEvent = null;
-        if (army.BattleId >= 0)
+        if (army.BattleId >= 0 || army.AssaultId >= 0)
             return;
-        var next = army.ReadyAt ?? Meetings(entity, at).Select(m => (DateTime?)m.At).Min();
+        var next = army.ReadyAt ?? (ColonyAssaults.Target(entity, at) != null ? at : Meetings(entity, at).Select(m => (DateTime?)m.At).Min());
         if (army.Marching && army.ArrivesAt(RulesOf(entity.Manager.Game), RadiusM(BodyOf(entity))) is var arrives && !(next < arrives))
             next = arrives;
         if (next is not { } then)
@@ -192,7 +198,7 @@ public static class GroundArmies
         entity.Manager.ManagerSubpulses.AddEntityInterupt(army.NextEvent.Value, nameof(GroundArmyProcessor), entity);
     }
 
-    /// <summary>The time has come that was planned for an army: it meets somebody, or it is there.</summary>
+    /// <summary>The time has come that was planned for an army: it meets somebody, it is there, or it goes into a hostile colony.</summary>
     internal static void Happens(Entity entity, DateTime at)
     {
         if (!entity.IsValid || !entity.TryGetDataBlob<ArmyDB>(out var army) || army.NextEvent != at)
@@ -217,6 +223,12 @@ public static class GroundArmies
                 Enter(entity, met, SideOf(entity.Manager.Game, battle, entity.FactionOwnerID)!.Value, at);
             else
                 Contact(entity, met, at);
+            return;
+        }
+        if (ColonyAssaults.Target(entity, at) is { } colony)
+        {
+            army.NextEvent = null;
+            ColonyAssaults.Begin(colony, entity, at);
             return;
         }
         if (army.Marching && army.ArrivesAt(rules, RadiusM(body)) <= at)
@@ -252,8 +264,9 @@ public static class GroundArmies
         var rules = RulesOf(game);
         var body = BodyOf(a);
         double radius = RadiusM(body);
-        // The one that came is the first side.
-        var (first, second) = a.Need<ArmyDB>().Marching || !b.Need<ArmyDB>().Marching ? (a, b) : (b, a);
+        // The one that came is the first side. When both did, or neither, it is the one raised last: whose event of this second runs first is chance.
+        bool aCame = a.Need<ArmyDB>().Marching, bCame = b.Need<ArmyDB>().Marching;
+        var (first, second) = (aCame == bCame ? a.Id > b.Id : aCame) ? (a, b) : (b, a);
         var there = second.Need<ArmyDB>();
         var site = there.PlaceAt(at, rules, radius);
         if (there.Marching || !first.Need<ArmyDB>().Marching)

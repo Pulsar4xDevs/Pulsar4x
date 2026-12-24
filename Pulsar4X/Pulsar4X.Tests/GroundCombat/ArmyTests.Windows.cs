@@ -2,12 +2,69 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Client;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
 public partial class ArmyTests
 {
+    /// <summary>The cutaway of a building that is fought over: live, played back, and as it is afterwards.</summary>
+    [Test]
+    public void TheSiegeWindow_FollowsAnAssault_PlaysItBack_AndShowsTheRuins()
+    {
+        var world = new World(_start);
+        var (colony, army) = OnTheMoon(world, Company);
+        world.Run(TimeSpan.FromSeconds(63));
+        Assert.That(Fight(colony).Over, Is.False);
+        using var screen = new HeadlessClient(world.Game, army.FactionOwnerID);
+        var forces = GroundForcesWindow.GetInstance();
+        forces.Open("");
+        screen.Frame(3);
+        forces.SetActive(false);
+
+        var window = GroundSiegeWindow.GetInstance();
+        InteriorPlayer Player() => (InteriorPlayer)typeof(GroundSiegeWindow).GetField("_player", HeadlessClient.Any)!.GetValue(window)!;
+        window.Open(colony.Id);
+        screen.Frame(3);
+        int fought = Player().View.Beats;
+        Assert.That((Player().Follows, Player().AtEnd, fought), Is.EqualTo((true, true, Fight(colony).Fight!.Beat)));
+        var view = Player().View;
+        var layout = new InteriorLayout(view, default, new System.Numerics.Vector2(800, 600));
+        Assert.That(layout.Rooms.All(r => r.Centre.X - r.Half.X >= 0 && r.Centre.X + r.Half.X <= 800 && r.Centre.Y - r.Half.Y >= 0 && r.Centre.Y + r.Half.Y <= 600), Is.True, "all of it is in the picture");
+        foreach (var frame in view.Frames)
+            foreach (var (at, group) in layout.Places(frame).Zip(frame.Groups))
+                Assert.That(group.Room < 0 ? layout.Rooms.All(r => !r.Contains(at)) : layout.Rooms[group.Room].Contains(at), Is.True, "everybody is drawn where they are");
+
+        // It goes on as the clock does.
+        world.Run(TimeSpan.FromSeconds(60));
+        typeof(GroundSiegeWindow).GetField("_asked", HeadlessClient.Any)!.SetValue(window, 0L);
+        screen.Frame(3);
+        Assert.That(Player().View.Beats, Is.GreaterThan(fought));
+        Assert.That(Player().At, Is.GreaterThan(fought), "the new beats are played");
+
+        world.Run(TimeSpan.FromHours(1), 4);
+        window.Open(colony.Id);
+        Assert.That(Player().At, Is.Zero, "a fight that is over is shown from its beginning");
+        Player().Play();
+        screen.Frame(90);
+        Assert.That(Player().At, Is.GreaterThan(1));
+        foreach (var charge in Player().View.Charges)
+        {
+            Player().Seek(charge.Beat + 0.3);
+            screen.Frame();
+        }
+        Player().Seek(Player().View.Beats);
+        screen.Frame();
+        window.Open(colony.Id, now: true);
+        screen.Frame(3);
+        Assert.That(Player().View.Now!.Passages.Any(p => p.State == InteriorDoor.Breached), Is.True);
+        window.SetActive(false);
+        forces.Open("");
+        screen.Frame(3);
+        forces.SetActive(false);
+    }
+
     /// <summary>Both windows drawn without a display over a battle that was fought.</summary>
     [Test]
     public void TheWindows_DrawABattle_AndAHitClickedInTheLog_IsFiredAgain()

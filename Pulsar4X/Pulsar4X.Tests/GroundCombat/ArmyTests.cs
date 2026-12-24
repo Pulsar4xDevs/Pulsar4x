@@ -96,7 +96,7 @@ public partial class ArmyTests
             for (int i = 0; i < steps; i++)
             {
                 Game.TimePulse.TimeStep(Game.TimePulse.GameGlobalDateTime + time / steps);
-                Assert.That(Game.TimePulse.LastFault, Is.Null, "the clock runs without a fault");
+                Assert.That(Game.TimePulse.LastFault, Is.Null, Game.TimePulse.LastFault?.ExceptionText ?? "");
             }
         }
 
