@@ -76,7 +76,7 @@ public static class GroundSceneBuilder
         {
             if (c.Kind == GroundComponentKind.WornArmour)
                 worn.AddRange(c.Layers);
-            else if (c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition))
+            else if (c.Kind is not (GroundComponentKind.Gun or GroundComponentKind.Ammunition or GroundComponentKind.Sensor))
                 throw new ArgumentException($"a person cannot carry {c.Name} ({c.Kind})");
         }
         worn.Add(new GroundLayerBlueprint { Zones = Enum.GetValues<HullZone>().ToList(), Material = body.SkinMaterial, ThicknessMm = body.SkinMm });
@@ -143,6 +143,7 @@ public static class GroundSceneBuilder
                 GroundComponentKind.Ammunition => (GroundPartRole.Ammunition, ModuleRole.Magazine, BlockContents.Explosive),
                 GroundComponentKind.Crew => (GroundPartRole.Crew, ModuleRole.Crew, BlockContents.Crew),
                 GroundComponentKind.Cargo => (GroundPartRole.Minor, ModuleRole.Cargo, BlockContents.Cargo),
+                GroundComponentKind.Sensor => (GroundPartRole.Minor, ModuleRole.Sensor, BlockContents.Machinery),
                 _ => throw new ArgumentException($"a vehicle cannot carry {c.Name} ({c.Kind})"),
             };
             return new Part(p.SlotId, c.UniqueID, c.Name, role, module, contents, c.Material, c.MassKg, c.HitPoints, SolidForm.Column, p.CentreM, Vec(c.SizeM));

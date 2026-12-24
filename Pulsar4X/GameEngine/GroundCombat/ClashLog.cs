@@ -39,7 +39,7 @@ public static class ClashLog
         {
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} kg supplies" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
         }
         return text.ToString();
     }
@@ -133,7 +133,7 @@ public static class ClashLog
                         minds[x.GroupId] = (x.Suppression, now, x.Mood);
                         break;
                     case GroupResupplied x:
-                        Tell($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {names[x.FromGroupId]}.");
+                        Tell($"{names[x.GroupId]} gets {x.Rounds} x {Round(x.RoundId)} from {(x.FromGroupId == x.GroupId ? "its own supplies" : names[x.FromGroupId])}.");
                         break;
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");

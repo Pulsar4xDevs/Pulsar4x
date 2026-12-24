@@ -35,6 +35,8 @@ namespace Pulsar4X.Blueprints
         Ammunition,
         Crew,
         Cargo,
+        /// <summary>What a unit sees further with (<see cref="GroundComponentBlueprint.SpotsShare"/>).</summary>
+        Sensor,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -232,11 +234,20 @@ namespace Pulsar4X.Blueprints
         public double SpreadMrad { get; set; }
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
-        /// <summary>Ammunition only: how many of its <see cref="Round"/>. A crate of supplies has none and counts by its mass.</summary>
+        /// <summary>
+        /// Gun only: the ammunition components that the unit designer puts with it, the first needed most, as many of them as find room. None
+        /// named: the lightest one that holds a round of its.
+        /// </summary>
+        public List<string> StandardLoad { get; set; } = new();
+        /// <summary>Ammunition only: how many of its <see cref="Round"/>. A crate of supplies has none and holds a supply point for each kilogram of its mass.</summary>
         public int Rounds { get; set; }
         /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
         public double FuelKg { get; set; }
         public double FuelKgPerKm { get; set; }
+        /// <summary>From how far its unit is spotted, on top of its size: less than 1 for a low, quiet chassis. That of every component counts.</summary>
+        public double SpottedShare { get; set; } = 1;
+        /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
+        public double SpotsShare { get; set; }
     }
 
     /// <summary>
@@ -254,7 +265,25 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
     }
 
-    /// <summary>A group, the piece that moves in a clash: a section, a squad, a gun with its crew.</summary>
+    /// <summary>
+    /// A company, a battalion or whatever its maker calls it: groups, and other formations with all that is in them. None may hold itself,
+    /// directly or through others. It is what a player raises an army from; a battle knows only the groups.
+    /// </summary>
+    public class GroundFormationBlueprint : Blueprint
+    {
+        public string Name { get; set; } = "";
+        /// <summary>How many of each ground group.</summary>
+        public Dictionary<string, int> Groups { get; set; } = new();
+        /// <summary>How many of each ground formation.</summary>
+        public Dictionary<string, int> Formations { get; set; } = new();
+        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>.</summary>
+        public int? OwnerFactionId { get; set; }
+    }
+
+    /// <summary>
+    /// A group, the piece that moves in a clash: a section, a squad, a gun with its crew, or a mix. It keeps together, so it moves as fast
+    /// as its slowest member, and is seen from as far as the one that shows most.
+    /// </summary>
     public class GroundGroupBlueprint : Blueprint
     {
         public string Name { get; set; } = "";
@@ -364,9 +393,14 @@ namespace Pulsar4X.Blueprints
         public List<double> DugInSuppression { get; set; } = new();
 
         // ----- being seen and hit -----
-        /// <summary>From how far a moving person in the open is always spotted within a few beats: the chance falls evenly to none there.</summary>
+        /// <summary>From how far plain eyes always spot a moving person in the open within a few beats: the chance falls evenly to none there.</summary>
         public double SpotRangeM { get; set; }
-        public double VehicleSpotShare { get; set; }
+        /// <summary>
+        /// The size of that person, the mean of what they show from in front and from the side. What shows more is seen from further: the
+        /// range grows with the size to this power. A third is a tank from two and a half times as far.
+        /// </summary>
+        public double SpotAreaM2 { get; set; }
+        public double SpotAreaPower { get; set; }
         public double StillSpotShare { get; set; }
         /// <summary>For a group that fired in the beat before.</summary>
         public double FiringSpotShare { get; set; }

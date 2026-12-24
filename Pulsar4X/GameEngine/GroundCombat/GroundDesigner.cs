@@ -10,18 +10,50 @@ using Pulsar4X.Modding;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// The unit designer: a list of ground components made into a design of a faction's own, with the group of so many of it that an army is
-/// raised from. Both go into the game's own copy of the mod data, which is saved with the game. A design is never changed again, because
-/// battles in progress and old reports name it: a better one is a new one.
+/// The unit designer: a list of ground components made into a design of a faction's own, for the groups that armies are raised from
+/// (<see cref="GroundFormations"/>). It goes into the game's own copy of the mod data, which is saved with the game. A design is never
+/// changed again, because battles in progress and old reports name it: a better one is a new one.
 /// </summary>
 public static class GroundDesigner
 {
     /// <summary>
     /// The design a player has put together. A vehicle's parts are put in the order in which they best find room, whatever order they were
-    /// picked in; what a person wears stays in its order, the first outermost.
+    /// picked in; what a person wears stays in its order, the first outermost. A gun that nothing was picked for gets its standard load of
+    /// ammunition, as much as finds room.
     /// </summary>
     internal static GroundDesignBlueprint Draft(GroundDesignSpec spec, ModDataStore data, string id, int factionId)
     {
+        List<string> Ordered(IEnumerable<string> components) => components.OrderBy(c => spec.Species != "" ? 0 : Order(c)).ToList();
+        bool Fits(IEnumerable<string> components)
+        {
+            var parts = Ordered(components).Select(c => data.GroundComponents.GetValueOrDefault(c)).OfType<GroundComponentBlueprint>().ToList();
+            if (spec.Species != "" || parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Hull)?.Hull is not { } hull)
+                return true;
+            try
+            {
+                GroundPlacer.Place(hull, parts.Where(p => p.Kind != GroundComponentKind.Hull).ToList());
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+        var components = spec.Components.ToList();
+        // One that is too full without any gets it all the same, so that what is said to be wrong is that.
+        bool full = !Fits(components);
+        foreach (var gun in spec.Components.Distinct().Select(c => data.GroundComponents.GetValueOrDefault(c)).Where(c => c?.Kind == GroundComponentKind.Gun).ToList())
+        {
+            var fires = gun!.AlsoFires.Prepend(gun.Round).ToList();
+            var holds = data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Ammunition && c.Rounds > 0 && fires.Contains(c.Round)).ToDictionary(c => c.UniqueID);
+            if (components.Any(holds.ContainsKey))
+                continue;
+            var load = gun.StandardLoad.Count > 0 ? gun.StandardLoad.Where(holds.ContainsKey)
+                : holds.Values.OrderBy(c => c.MassKg).ThenBy(c => c.UniqueID, StringComparer.Ordinal).Select(c => c.UniqueID).Take(1);
+            foreach (string ammunition in load)
+                if (full || Fits(components.Append(ammunition)))
+                    components.Add(ammunition);
+        }
         int Order(string component) => !data.GroundComponents.TryGetValue(component, out var c) ? 0 : c.Kind switch
         {
             GroundComponentKind.Hull => 0,
@@ -35,7 +67,7 @@ public static class GroundDesigner
         return new GroundDesignBlueprint
         {
             UniqueID = id, Name = spec.Name.Trim(), Species = spec.Species, OwnerFactionId = factionId,
-            Components = spec.Components.OrderBy(c => spec.Species != "" ? 0 : Order(c)).ToList(),
+            Components = Ordered(components),
         };
     }
 
@@ -43,6 +75,7 @@ public static class GroundDesigner
     internal static bool ForSoldiers(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.WornArmour || c.Kind != GroundComponentKind.Hull && c.SizeM.All(m => m == 0);
 
     /// <summary>What is wrong with a design, or null when it can be raised and fight.</summary>
+    /// <param name="members">Of a group of it; 0 for none.</param>
     internal static string? Problem(GroundDesignBlueprint design, int members, ModDataStore data)
     {
         if (design.Components.FirstOrDefault(c => !data.GroundComponents.ContainsKey(c)) is { } unknown)
@@ -72,7 +105,7 @@ public static class GroundDesigner
         if (rounds.FirstOrDefault(r => !fires.Contains(r.Round)).Part is { } useless)
             return $"No gun of it fires what is in the {useless.Name}.";
         if (guns.FirstOrDefault(g => !rounds.Any(r => r.Round == g.Round || g.AlsoFires.Contains(r.Round))) is { } empty)
-            return $"It has no ammunition for the {empty.Name}.";
+            return $"It has no room for the ammunition of the {empty.Name}.";
         try
         {
             GroundSceneBuilder.Build(design, data);
@@ -81,13 +114,13 @@ public static class GroundDesigner
         {
             return parts.Count == 0 ? "Pick its components." : (e.InnerException?.Message ?? e.Message);
         }
-        if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } rules && (person ? rules.MostPeopleInGroup : rules.MostVehiclesInGroup) is var most && (members < 1 || members > most))
+        if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } rules && (person ? rules.MostPeopleInGroup : rules.MostVehiclesInGroup) is var most && (members < 0 || members > most))
             return $"A group has 1 to {most} of them.";
         return null;
     }
 
-    /// <summary>Saves a design and its group for a faction. Null, with what is wrong, when it cannot be.</summary>
-    internal static GroundGroupBlueprint? Save(Game game, int factionId, GroundDesignSpec spec, out string problem)
+    /// <summary>Saves a design for a faction, and a group of it when it names its members. The id of both; null, with what is wrong, when it cannot be.</summary>
+    internal static string? Save(Game game, int factionId, GroundDesignSpec spec, out string problem)
     {
         var data = game.StartingGameData;
         int n = 1;
@@ -101,11 +134,11 @@ public static class GroundDesigner
                 : Problem(design, spec.Members, data) ?? "";
         if (problem != "")
             return null;
-        var group = new GroundGroupBlueprint { UniqueID = id, Name = design.Name, Members = { [id] = spec.Members }, OwnerFactionId = factionId };
         // New dictionaries, since a clash may be reading the old ones.
         data.GroundDesigns = new(data.GroundDesigns) { [id] = design };
-        data.GroundGroups = new(data.GroundGroups) { [id] = group };
-        return group;
+        if (spec.Members > 0)
+            data.GroundGroups = new(data.GroundGroups) { [id] = new GroundGroupBlueprint { UniqueID = id, Name = design.Name, Members = { [id] = spec.Members }, OwnerFactionId = factionId } };
+        return id;
     }
 
     /// <summary>What the player is told about a design: its weight, armour, guns and price, and, when asked for, how it does against another.</summary>
@@ -134,6 +167,24 @@ public static class GroundDesigner
         else
             Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
 
+        GroundTarget? shape = null;
+        try
+        {
+            shape = GroundSceneBuilder.Build(design, data);
+        }
+        catch (ArgumentException)
+        {
+            // Not finished: how it looks is not known yet.
+        }
+        if (shape != null)
+        {
+            double seen = ClashRunner.VisibilityOf(shape, parts, clash), sight = ClashRunner.SightOf(parts);
+            string From(double share) => $"{Math.Round(clash.SpotRangeM * share / 50) * 50:0} m";
+            Add("Spotting", "Visibility", $"{100 * seen:0} % of a soldier's");
+            Add("Spotting", "How easy to spot", $"moving in the open from {From(seen)}, standing still from {From(seen * clash.StillSpotShare)}, once it has fired from {From(seen * clash.FiringSpotShare)}");
+            Add("Spotting", "Spotting range", $"{From(sight)} to a moving soldier" + (sight > 1 ? $", {100 * sight:0} % of plain eyes" : ", with plain eyes"));
+        }
+
         var layers = parts.SelectMany(p => p.Kind == GroundComponentKind.Hull ? p.Hull!.Layers : p.Kind == GroundComponentKind.WornArmour ? p.Layers : new()).ToList();
         string Over(Func<GroundLayerBlueprint, bool> covers) => layers.Any(covers) ? string.Join(" + ", layers.Where(covers).Select(l => $"{l.ThicknessMm:0.#} mm {MaterialName(l.Material)}")) : "none";
         if (person && GroundSceneBuilder.BodyPlanOf(design.Species, data) is { Areas.Count: > 0 } body)
@@ -159,6 +210,14 @@ public static class GroundDesigner
             foreach (string id in gun.AlsoFires.Prepend(gun.Round))
                 if (data.GroundRounds.TryGetValue(id, out var round) && Rounds(parts, id) is var count and > 0)
                     Add("Weapons", "   " + round.Name, $"{count} rounds, {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
+        }
+
+        // As a truck's crates count in a battle (ClashRunner.PieceOf).
+        double supplies = parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds == 0).Sum(p => p.MassKg);
+        if (supplies > 0)
+        {
+            Add("Supplies", "Supply points", $"{supplies:0}");
+            Add("Supplies", "What they do", "refill the magazines and tanks of others: a round takes one point for each kilogram it weighs, and so does fuel");
         }
 
         var cost = ArmyRaising.CostOf(new GroundDesignBlueprint { Species = design.Species, Components = parts.Select(p => p.UniqueID).ToList() }, data);
@@ -222,10 +281,12 @@ public static class GroundDesigner
         string Armour(IEnumerable<GroundLayerBlueprint> layers, HullZone zone) => string.Join(" + ", layers.Where(l => l.Zones.Contains(zone)).Select(l => $"{l.ThicknessMm:0.#}"));
         return c.Kind switch
         {
-            GroundComponentKind.Hull => $"armour front {Armour(c.Hull!.Layers, HullZone.Bow)} mm, sides {Armour(c.Hull.Layers, HullZone.Broadside)} mm, rear {Armour(c.Hull.Layers, HullZone.Stern)} mm",
+            GroundComponentKind.Hull => $"armour front {Armour(c.Hull!.Layers, HullZone.Bow)} mm, sides {Armour(c.Hull.Layers, HullZone.Broadside)} mm, rear {Armour(c.Hull.Layers, HullZone.Stern)} mm"
+                + (c.SpottedShare < 1 ? "; hard to spot" : c.SpottedShare > 1 ? "; easy to spot" : ""),
+            GroundComponentKind.Sensor => $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes",
             GroundComponentKind.WornArmour => string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
             GroundComponentKind.Gun => $"to {c.RangeM:0} m; fires " + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
-            GroundComponentKind.Ammunition => c.Rounds > 0 ? $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}" : "supplies for others",
+            GroundComponentKind.Ammunition => c.Rounds > 0 ? $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}" : $"{c.MassKg:0} supply points for others",
             GroundComponentKind.Engine => $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km",
             _ => "",
         };

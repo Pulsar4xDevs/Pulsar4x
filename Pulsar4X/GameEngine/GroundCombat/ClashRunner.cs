@@ -16,7 +16,7 @@ namespace Pulsar4X.GroundCombat;
 /// </summary>
 public sealed class ClashRunner
 {
-    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in kilograms.</summary>
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in supply points: a point is a kilogram of ammunition, fuel or spare parts.</summary>
     public const string Supplies = "supplies";
 
     /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel in its vehicles, in kilograms. Without any they stand still.</summary>
@@ -35,7 +35,9 @@ public sealed class ClashRunner
     /// <param name="Magazine">Rounds one of it carries when full, by round id.</param>
     /// <param name="SuppliesKg">What it carries for others.</param>
     /// <param name="TopM2">What it shows to something that comes down from above.</param>
-    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double SpeedMs,
+    /// <param name="Visibility">From how far it is spotted, against a person.</param>
+    /// <param name="Sight">How far it spots, against plain eyes.</param>
+    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double Visibility, double Sight, double SpeedMs,
         IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm);
 
     /// <summary>One duel table by view (front, front hull-down, side, rear) and speed band.</summary>
@@ -138,6 +140,16 @@ public sealed class ClashRunner
             : (2 * stations.Max(s => s.HalfHeightM), across, Along(s => s.HalfHeightM), Along(s => s.HalfWidthM));
     }
 
+    /// <summary>From how far a unit is spotted, against a person: by its size, and by what its components say.</summary>
+    internal static double VisibilityOf(GroundTarget target, IEnumerable<GroundComponentBlueprint> parts, GroundClashRulesBlueprint rules)
+    {
+        var (_, front, side, _) = SizeOf(target);
+        return parts.Aggregate(Math.Pow((front + side) / 2 / rules.SpotAreaM2, rules.SpotAreaPower), (share, part) => share * part.SpottedShare);
+    }
+
+    /// <summary>How far a unit of these components spots, against plain eyes.</summary>
+    internal static double SightOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(p => p.SpotsShare).Append(1).Max();
+
     internal Piece PieceOf(string designId)
     {
         lock (_pieces)
@@ -155,7 +167,7 @@ public sealed class ClashRunner
 
             var (tall, front, side, top) = SizeOf(target);
             double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, speed, weapons, magazine,
+            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), speed, weapons, magazine,
                 ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
         }
     }

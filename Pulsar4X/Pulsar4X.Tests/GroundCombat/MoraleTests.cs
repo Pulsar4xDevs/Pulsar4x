@@ -30,6 +30,8 @@ public class MoraleTests
         // Without losses or suppression only the direction of the fire is left.
         var field = new ClashTestField(coarse: true);
         field.Rules.Beats = 1;
+        // Everyone is seen, and shot at, at once.
+        field.Rules.SpotRangeM = 1e6;
         field.Rules.MoralePerLoss = field.Rules.MoraleShock = 0;
         field.Rules.MoralePerPinnedBeat = field.Rules.MoralePerSuppressedBeat = 0;
         double Lost(bool fromBehind)

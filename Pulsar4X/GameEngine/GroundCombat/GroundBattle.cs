@@ -479,7 +479,7 @@ public sealed class GroundBattle
         Notes.Add(new BattleNote(WindowOpens, FormattableString.Invariant($"{army.Name} of {SideNames[army.Side]}, {(army.RouteOpen ? "supply route open" : "SUPPLY ROUTE CUT")}: ")
             + FormattableString.Invariant($"{groups.Count(g => g.Mood != GroupMood.Broken && Armed(g, runner))} of {army.Brought} fighting groups fit, ")
             + FormattableString.Invariant($"ammunition {100 * Has(IsAmmo) / Math.Max(1, Could(IsAmmo)):0} %, fuel {100 * Has(IsFuel) / Math.Max(1, Could(IsFuel)):0} %, ")
-            + FormattableString.Invariant($"{kept * load:0} kg on the trucks, {fetched:0} kg came up; {wounded} wounded taken away, {repaired} repairs.")));
+            + FormattableString.Invariant($"{kept * load:0} supply points on the trucks, {fetched:0} came up; {wounded} wounded taken away, {repaired} repairs.")));
     }
 
     /// <summary>What an army takes home from a battle that is over: its groups, with some of its wounded back.</summary>

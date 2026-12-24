@@ -81,7 +81,8 @@
         "DugInSuppression": [ 1, 0.8, 0.6, 0.45 ],
 
         "SpotRangeM": 1200,
-        "VehicleSpotShare": 2.5,
+        "SpotAreaM2": 0.55,
+        "SpotAreaPower": 0.34,
         "StillSpotShare": 0.5,
         "FiringSpotShare": 2.5,
         "MovingPersonExposure": 0.6,
@@ -178,7 +179,8 @@
           "Gun": { "precision-assembly": 0.4, "iron": 0.6 },
           "WornArmour": { "light-structure": 1 },
           "Ammunition": { "precision-assembly": 0.05, "iron": 0.95 },
-          "Cargo": { "iron": 1 }
+          "Cargo": { "iron": 1 },
+          "Sensor": { "precision-assembly": 1 }
         },
         "BaseDays": 2,
         "KitTonnesPerDay": 100,
@@ -435,6 +437,7 @@
       "Kind": "Gun",
       "MassKg": 3.6,
       "Round": "round-rifle",
+      "StandardLoad": [ "rifle-magazines" ],
       "RoundsPerBeat": 15,
       "RangeM": 800,
       "SpreadMrad": 15,
@@ -546,6 +549,7 @@
       "Kind": "Gun",
       "MassKg": 9,
       "Round": "round-machine-gun",
+      "StandardLoad": [ "light-machine-gun-belts" ],
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 18,
@@ -589,10 +593,10 @@
           { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 20 }
         ],
         "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "driver", "Accepts": [ "Crew", "Sensor" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
           { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
-          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.05, 0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
-          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.05, -0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
+          { "Id": "turret-left", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.05, 0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
+          { "Id": "turret-right", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.05, -0.61, 0.6], "SizeM": [2.3, 0.58, 0.8] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.1, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -608,6 +612,7 @@
       "Name": "Light tank hull and turret",
       "Kind": "Hull",
       "MassKg": 13000,
+      "SpottedShare": 0.75,
       "Hull": {
         "Blocks": [
           { "Name": "hull", "Levels": [
@@ -627,10 +632,10 @@
           { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 12 }
         ],
         "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "driver", "Accepts": [ "Crew", "Sensor" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
           { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.35, 0, 0.72], "SizeM": [1.8, 0.62, 0.45] },
-          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.05, 0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
-          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.05, -0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
+          { "Id": "turret-left", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.05, 0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
+          { "Id": "turret-right", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.05, -0.59, 0.6], "SizeM": [2.3, 0.54, 0.8] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-1.95, 0, -0.05], "SizeM": [1.6, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -646,6 +651,7 @@
       "Name": "Heavy tank hull and turret",
       "Kind": "Hull",
       "MassKg": 38000,
+      "SpottedShare": 1.1,
       "Hull": {
         "Blocks": [
           { "Name": "hull", "Levels": [
@@ -665,10 +671,10 @@
           { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 30 }
         ],
         "Bays": [
-          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "driver", "Accepts": [ "Crew", "Sensor" ], "CentreM": [2.1, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
           { "Id": "gun-mount", "Accepts": [ "Gun" ], "CentreM": [0.5, 0, 0.8], "SizeM": [1.9, 0.62, 0.5] },
-          { "Id": "turret-left", "Accepts": [ "Crew" ], "CentreM": [0.1, 0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
-          { "Id": "turret-right", "Accepts": [ "Crew" ], "CentreM": [0.1, -0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
+          { "Id": "turret-left", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.1, 0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
+          { "Id": "turret-right", "Accepts": [ "Crew", "Sensor" ], "CentreM": [0.1, -0.65, 0.62], "SizeM": [2.6, 0.66, 0.84] },
           { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.2, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
           { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
           { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
@@ -689,6 +695,7 @@
       "Material": "steel",
       "Round": "round-30mm-ap",
       "AlsoFires": [ "round-30mm-he" ],
+      "StandardLoad": [ "shell-box-30mm-ap", "shell-box-30mm-he" ],
       "RoundsPerBeat": 40,
       "RangeM": 1800,
       "SpreadMrad": 3,
@@ -707,6 +714,7 @@
       "Material": "steel",
       "Round": "round-105mm-sabot",
       "AlsoFires": [ "round-105mm-he" ],
+      "StandardLoad": [ "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot" ],
       "RoundsPerBeat": 4,
       "RangeM": 2500,
       "SpreadMrad": 2,
@@ -806,6 +814,7 @@
       "SizeM": [1.5, 0.4, 0.4],
       "Material": "steel",
       "Round": "round-75mm-ap",
+      "StandardLoad": [ "shell-box-75mm", "shell-box-75mm" ],
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
@@ -824,6 +833,7 @@
       "Material": "steel",
       "Round": "round-75mm-sabot",
       "AlsoFires": [ "round-75mm-he", "round-75mm-frag", "round-75mm-ap" ],
+      "StandardLoad": [ "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-sabot", "shell-rack-75mm-frag" ],
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
@@ -842,6 +852,7 @@
       "Material": "steel",
       "Secondary": true,
       "Round": "round-machine-gun",
+      "StandardLoad": [ "machine-gun-belts" ],
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 15,
@@ -948,10 +959,47 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "field-glasses",
+      "Name": "Field glasses",
+      "Kind": "Sensor",
+      "MassKg": 1,
+      "SpotsShare": 1.3
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "commander-periscope",
+      "Name": "Commander's periscope",
+      "Kind": "Sensor",
+      "MassKg": 30,
+      "HitPoints": 5,
+      "SizeM": [0.2, 0.2, 0.25],
+      "Material": "steel",
+      "SpotsShare": 1.25
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "scout-optics",
+      "Name": "Scout optics",
+      "Kind": "Sensor",
+      "MassKg": 120,
+      "HitPoints": 5,
+      "SizeM": [0.2, 0.2, 0.25],
+      "Material": "steel",
+      "SpotsShare": 1.7
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "gun-carriage",
       "Name": "Gun carriage and shield",
       "Kind": "Hull",
       "MassKg": 500,
+      "SpottedShare": 0.8,
       "Hull": {
         "Blocks": [
           { "Name": "shield", "Levels": [
@@ -971,7 +1019,7 @@
           { "Id": "mount", "Accepts": [ "Gun" ], "CentreM": [0.65, 0, 0.15], "SizeM": [1.5, 0.4, 0.4] },
           { "Id": "left-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, 0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
           { "Id": "right-wheel", "Accepts": [ "RunningGear" ], "CentreM": [0.6, -0.7, -0.15], "SizeM": [0.7, 0.2, 0.6] },
-          { "Id": "behind-the-shield", "Accepts": [ "Crew" ], "CentreM": [-0.75, 0, 0], "SizeM": [1.2, 1.3, 0.9] },
+          { "Id": "behind-the-shield", "Accepts": [ "Crew", "Sensor" ], "CentreM": [-0.75, 0, 0], "SizeM": [1.2, 1.3, 0.9] },
           { "Id": "ready-shells", "Accepts": [ "Ammunition" ], "CentreM": [0.6, 0, -0.45], "SizeM": [0.8, 0.9, 0.4] }
         ]
       }
@@ -1023,7 +1071,7 @@
         ],
         "Bays": [
           { "Id": "bonnet", "Accepts": [ "Engine" ], "CentreM": [2.8, 0, -0.15], "SizeM": [1.1, 1.0, 0.8] },
-          { "Id": "cab", "Accepts": [ "Crew" ], "CentreM": [1.75, 0, 0.15], "SizeM": [0.8, 1.6, 0.9] },
+          { "Id": "cab", "Accepts": [ "Crew", "Sensor" ], "CentreM": [1.75, 0, 0.15], "SizeM": [0.8, 1.6, 0.9] },
           { "Id": "bed", "Accepts": [ "Ammunition", "Cargo" ], "CentreM": [-1.2, 0, 0.1], "SizeM": [4.4, 1.8, 1.6] },
           { "Id": "front-axle", "Accepts": [ "RunningGear" ], "CentreM": [1.7, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] },
           { "Id": "rear-axle", "Accepts": [ "RunningGear" ], "CentreM": [-2.4, 0, -0.95], "SizeM": [0.9, 1.4, 0.4] }
@@ -1061,7 +1109,7 @@
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "ammunition-crate",
-      "Name": "Ammunition crate",
+      "Name": "Supply crate",
       "Kind": "Ammunition",
       "MassKg": 400,
       "HitPoints": 20,
@@ -1090,11 +1138,42 @@
   {
     "Type": "GroundDesign",
     "Payload": {
+      "UniqueID": "machine-gunner",
+      "Name": "Machine gunner",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "light-machine-gun", "light-machine-gun-belts", "field-glasses" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
       "UniqueID": "tank",
       "Name": "Tank",
       "Components": [
         "tank-hull", "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
         "shell-rack-75mm-sabot", "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "light-scout-tank",
+      "Name": "Light scout tank",
+      "Components": [
+        "light-tank-hull", "autocannon-30mm", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
+        "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "heavy-tank",
+      "Name": "Heavy tank",
+      "Components": [
+        "heavy-tank-hull", "tank-gun-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
+        "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot", "coaxial-machine-gun", "machine-gun-belts"
       ]
     }
   },
@@ -1157,6 +1236,47 @@
       "UniqueID": "supply-column",
       "Name": "supply column",
       "Members": { "supply-truck": 4 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "heavy-tank-group",
+      "Name": "heavy tank group",
+      "Members": { "light-scout-tank": 1, "heavy-tank": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "supported-rifle-section",
+      "Name": "supported rifle section",
+      "Members": { "rifle-soldier-armoured": 8, "machine-gunner": 2 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "rifle-company",
+      "Name": "Rifle company",
+      "Groups": { "rifle-section": 3, "supported-rifle-section": 1, "anti-tank-gun-team": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "tank-company",
+      "Name": "Tank company",
+      "Groups": { "tank-squad": 3, "heavy-tank-group": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "mixed-battalion",
+      "Name": "Mixed battalion",
+      "Groups": { "supply-column": 2 },
+      "Formations": { "rifle-company": 2, "tank-company": 1 }
     }
   }
 ]

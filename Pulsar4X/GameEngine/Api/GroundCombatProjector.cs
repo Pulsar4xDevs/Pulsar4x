@@ -94,20 +94,24 @@ internal sealed class GroundCombatProjector
 
         // Those of the game data first, then the faction's own in the order they were made.
         bool Has(int? owner) => owner == null || owner == factionId || SeesAll(factionId);
-        var groupDesigns = data.GroundGroups.Values.Where(g => Has(g.OwnerFactionId)).OrderBy(g => g.OwnerFactionId ?? -1).ThenBy(g => g.OwnerFactionId == null ? 0 : g.UniqueID.Length).ThenBy(g => g.UniqueID, StringComparer.Ordinal).ToList();
+        List<T> InOrder<T>(IEnumerable<T> all, Func<T, int?> owner) where T : Blueprints.Blueprint
+            => all.Where(x => Has(owner(x))).OrderBy(x => owner(x) ?? -1).ThenBy(x => owner(x) == null ? 0 : x.UniqueID.Length).ThenBy(x => x.UniqueID, StringComparer.Ordinal).ToList();
+        var groupDesigns = InOrder(data.GroundGroups.Values, g => g.OwnerFactionId);
         return new GroundForcesView(armies, battles, sites, groupDesigns.Select(g =>
         {
             var cost = ArmyRaising.CostOf(g, data);
-            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods);
+            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods) { Units = new Dictionary<string, int>(g.Members) };
         }).ToList(), fleets, "")
         {
+            Formations = InOrder(data.GroundFormations.Values, f => f.OwnerFactionId).Select(f => new GroundFormationView(f.UniqueID, f.Name, f.OwnerFactionId != null, new Dictionary<string, int>(f.Groups),
+                new Dictionary<string, int>(f.Formations), GroundFormations.Expand(new Dictionary<string, int> { [f.UniqueID] = 1 }, data, out _) ?? new())).ToList(),
             Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
-                : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup),
-            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c), GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data))).ToList(),
+                : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup)
+                    { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
+            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c), GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0)).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
-            // A design with a group of nothing else can be copied in the designer.
-            Designs = groupDesigns.Where(g => g.Members.Count == 1).Select(g => (Design: data.GroundDesigns[g.Members.Keys.First()], Count: g.Members.Values.First()))
-                .Select(d => new GroundDesignView(d.Design.UniqueID, d.Design.Name, d.Design.Species, d.Design.Components.ToList(), d.Count, d.Design.OwnerFactionId != null)).ToList(),
+            Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
+                groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),
             GoodNames = goodNames,
         };
     }
@@ -166,7 +170,7 @@ internal sealed class GroundCombatProjector
         var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
         bool Person(string design) => data.GroundDesigns[design].Species != "";
         string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
-        string Ammo(string what) => what == ClashRunner.Supplies ? "kg of supplies" : what == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[what].Name;
+        string Ammo(string what) => what == ClashRunner.Supplies ? "supply points" : what == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[what].Name;
         var motions = ClashPlayback.Motions(frames);
         // Those who were in it, each with the edge it came over.
         var armies = battle.Armies.Where(a => places.Keys.Any(id => id / 1000 == a.Number)).ToList();

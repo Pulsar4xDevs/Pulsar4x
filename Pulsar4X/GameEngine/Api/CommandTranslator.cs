@@ -186,6 +186,9 @@ namespace Pulsar4X.Engine.Api
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
                 [typeof(RaiseArmyCommand)] = TranslateRaiseArmy,
                 [typeof(SaveGroundDesignCommand)] = TranslateSaveGroundDesign,
+                [typeof(SaveGroundGroupCommand)] = TranslateSaveGroundDesign,
+                [typeof(SaveGroundFormationCommand)] = TranslateSaveGroundDesign,
+                [typeof(DeleteGroundFormationCommand)] = TranslateSaveGroundDesign,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
@@ -3967,19 +3970,26 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("An army is raised at a colony that has a place on its body.");
             if (string.IsNullOrWhiteSpace(raise.Name))
                 return CommandResult.Reject("The army needs a name.");
-            var groups = raise.Groups.Where(g => g.Value != 0).ToDictionary(g => g.Key, g => g.Value);
-            if (groups.Values.Any(count => count < 0)
-                || groups.Keys.Any(id => !_game.StartingGameData.GroundGroups.TryGetValue(id, out var group) || (group.OwnerFactionId ?? faction.Id) != faction.Id))
+            var data = _game.StartingGameData;
+            if (raise.Groups.Values.Concat(raise.Formations.Values).Any(count => count < 0)
+                || raise.Formations.Keys.Any(id => !data.GroundFormations.TryGetValue(id, out var formation) || (formation.OwnerFactionId ?? faction.Id) != faction.Id))
+                return CommandResult.Reject("The army has a group or formation that is not in the game data.");
+            if (GroundFormations.Expand(raise.Formations, data, out string problem) is not { } all)
+                return CommandResult.Reject(problem);
+            foreach (var (group, count) in raise.Groups)
+                all[group] = all.GetValueOrDefault(group) + count;
+            var groups = all.Where(g => g.Value != 0).ToDictionary(g => g.Key, g => (int)Math.Min(1_000_000, g.Value));
+            if (groups.Keys.Any(id => !data.GroundGroups.TryGetValue(id, out var group) || (group.OwnerFactionId ?? faction.Id) != faction.Id))
                 return CommandResult.Reject("The army has a group that is not in the game data.");
             if (groups.Count == 0)
                 return CommandResult.Reject("The army needs at least one group.");
             int most = rules.Clash!.MostGroupsPerSide;
             if (groups.Values.Any(count => count > most) || groups.Values.Sum() > most)
-                return CommandResult.Reject($"An army has at most {most} groups.");
+                return CommandResult.Reject($"An army has at most {most} groups, and this one would have {groups.Values.Sum(count => (long)count):N0}.");
             TimeSpan muster = default;
             if (rules.Raising is { } raising && !_game.Settings.FreeArmies && faction != _game.GameMasterFaction)
             {
-                var cost = ArmyRaising.CostOf(groups, _game.StartingGameData);
+                var cost = ArmyRaising.CostOf(groups, data);
                 if (ArmyRaising.Refusal(commanded, cost, raising) is { } refusal)
                     return CommandResult.Reject(refusal);
                 ArmyRaising.Pay(commanded, cost);
@@ -3989,12 +3999,21 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        /// <summary>Unit designs, and the groups and formations made of them.</summary>
         private CommandResult TranslateSaveGroundDesign(Entity faction, Entity commanded, GameCommand command)
         {
             if (commanded.Id != faction.Id)
-                return CommandResult.Reject("A unit design is saved for one's own faction.");
-            return GroundDesigner.Save(_game, faction.Id, ((SaveGroundDesignCommand)command).Design, out string problem) is { } group
-                ? CommandResult.Ok(group.UniqueID) : CommandResult.Reject(problem);
+                return CommandResult.Reject("Unit designs, groups and formations are one's own faction's.");
+            if (command is DeleteGroundFormationCommand delete)
+                return GroundFormations.Delete(_game, faction.Id, delete.Id) is { } needed ? CommandResult.Reject(needed) : CommandResult.Ok(delete.Id);
+            string problem;
+            string? id = command switch
+            {
+                SaveGroundGroupCommand save => GroundFormations.Save(_game, faction.Id, save.Group, out problem),
+                SaveGroundFormationCommand save => GroundFormations.Save(_game, faction.Id, save.Formation, out problem),
+                _ => GroundDesigner.Save(_game, faction.Id, ((SaveGroundDesignCommand)command).Design, out problem),
+            };
+            return id != null ? CommandResult.Ok(id) : CommandResult.Reject(problem);
         }
 
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)

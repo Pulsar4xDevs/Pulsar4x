@@ -14,6 +14,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public static GroundForcesView None(string reason) => new(Array.Empty<GroundArmyView>(), Array.Empty<GroundBattleView>(), Array.Empty<GroundSiteView>(),
         Array.Empty<GroundGroupDesignView>(), Array.Empty<GroundFleetView>(), reason);
 
+    /// <summary>What an army can be raised from besides single groups.</summary>
+    public IReadOnlyList<GroundFormationView> Formations { get; init; } = Array.Empty<GroundFormationView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -28,6 +30,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 /// <param name="MostPeopleInGroup">Of a design that is a person; <paramref name="MostVehiclesInGroup"/> of any other.</param>
 public sealed record GroundRaisingView(bool Free, double BaseDays, double KitTonnesPerDay, double MostShareOfPeople, int MostPeopleInGroup, int MostVehiclesInGroup)
 {
+    public int MostGroupsInArmy { get; init; } = 60;
+
     /// <summary>Until an army with this much kit is ready.</summary>
     public double Days(double kitKg) => Free ? 0 : BaseDays + kitKg / 1000 / KitTonnesPerDay;
 }
@@ -43,24 +47,36 @@ public enum GroundPartKind
     Ammunition,
     Crew,
     Cargo,
+    Sensor,
 }
 
 /// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
 /// <param name="Text">What it does, in a line.</param>
 /// <param name="WornOn">For worn armour, the areas of the body it covers, in words ("Head", "Torso and limbs"); empty for the rest.</param>
-public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "");
+/// <param name="ComesWithGun">Rounds for a gun: a design that names none gets its guns' standard load.</param>
+public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text, string WornOn = "", bool ComesWithGun = false);
 
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
-/// <param name="Members">How many of it are in its group.</param>
+/// <param name="Members">How many of it are in the group that has nothing else; 1 when there is none.</param>
 /// <param name="Yours">Designed by this faction, not part of the game data.</param>
 public sealed record GroundDesignView(string Id, string Name, string Species, IReadOnlyList<string> Components, int Members, bool Yours);
 
 /// <summary>A design as a player has put it together.</summary>
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
 /// <param name="Components">Component ids, one entry each time one is taken. What a soldier wears, outermost first.</param>
-/// <param name="Members">How many make a group.</param>
+/// <param name="Members">How many make a group that is saved with it; 0 for the design alone.</param>
 /// <param name="TestAgainst">For its stats: a design to shoot at and be shot at by. Empty for none.</param>
 public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList<string> Components, int Members, string TestAgainst = "");
+
+/// <summary>A group as a player has put it together.</summary>
+/// <param name="Id">The faction's own group that it changes; empty for a new one.</param>
+/// <param name="Members">How many of each design, by its id.</param>
+public sealed record GroundGroupSpec(string Id, string Name, IReadOnlyDictionary<string, int> Members);
+
+/// <summary>A formation as a player has put it together.</summary>
+/// <param name="Id">The faction's own formation that it changes; empty for a new one.</param>
+/// <param name="Groups">How many of each group, by its id, and <paramref name="Formations"/> of each other formation.</param>
+public sealed record GroundFormationSpec(string Id, string Name, IReadOnlyDictionary<string, int> Groups, IReadOnlyDictionary<string, int> Formations);
 
 public sealed record GroundStatView(string Section, string Name, string Value);
 
@@ -109,9 +125,19 @@ public sealed record GroundSiteView(int ColonyId, string Name, int BodyId, strin
     public IReadOnlyDictionary<string, double> StockKg { get; init; } = new Dictionary<string, double>();
 }
 
-/// <param name="Yours">Of a design of this faction's own.</param>
+/// <param name="Yours">Made by this faction, not part of the game data.</param>
 /// <param name="GoodsKg">What a group costs, by cargo id, besides its <paramref name="People"/>. <paramref name="KitKg"/> is the weight of all but the people.</param>
-public sealed record GroundGroupDesignView(string Id, string Name, int Members, bool Yours, int People, double KitKg, IReadOnlyDictionary<string, double> GoodsKg);
+public sealed record GroundGroupDesignView(string Id, string Name, int Members, bool Yours, int People, double KitKg, IReadOnlyDictionary<string, double> GoodsKg)
+{
+    /// <summary>How many of each design are in it, by design id.</summary>
+    public IReadOnlyDictionary<string, int> Units { get; init; } = new Dictionary<string, int>();
+}
+
+/// <summary>A company, battalion or the like.</summary>
+/// <param name="Groups">How many of each group, by its id, it has itself, and <paramref name="Formations"/> of each other formation.</param>
+/// <param name="AllGroups">How many of each group there are in it and in all that is in it. Empty when the game data have one that holds itself.</param>
+public sealed record GroundFormationView(string Id, string Name, bool Yours, IReadOnlyDictionary<string, int> Groups, IReadOnlyDictionary<string, int> Formations,
+    IReadOnlyDictionary<string, long> AllGroups);
 
 /// <param name="SupportsBattleId">The battle a ship of it has orders to support, or -1.</param>
 /// <param name="CanSupport">A ship of it has a gun and a fire control.</param>
@@ -194,7 +220,7 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
 /// <param name="Mood">Steady, shaken, routing or broken.</param>
 /// <param name="DugIn">0 to 3; the part after the point is work on the next level.</param>
 /// <param name="Members">By design and condition.</param>
-/// <param name="Ammo">Rounds by name, supplies and fuel in kilograms.</param>
+/// <param name="Ammo">Rounds by name, supply points, and fuel in kilograms.</param>
 public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bool OnMap, bool Spotted, bool Withdrawn, int Fit, double Suppression, double Morale, double DugIn,
     string Mood, string Action, IReadOnlyList<GroundCountView> Members, IReadOnlyList<GroundCountView> Ammo)
 {

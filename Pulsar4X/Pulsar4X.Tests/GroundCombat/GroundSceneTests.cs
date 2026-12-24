@@ -114,6 +114,23 @@ public class GroundSceneTests
         }
     }
 
+    /// <summary>What shows more is spotted from further, a low chassis from nearer, and optics see further.</summary>
+    [Test]
+    public void SizeAndChassis_MakeAUnitEasyToSpot_AndOpticsMakeItSpotFurther()
+    {
+        var runner = new ClashRunner(_data, new DuelTables(), null!);
+        ClashRunner.Piece Of(string design) => runner.PieceOf(design);
+        TestContext.Out.WriteLine(string.Join("\n", _data.GroundDesigns.Keys.Select(d => $"{d}: seen {Of(d).Visibility:0.00}, sees {Of(d).Sight:0.00}, {Of(d).FrontM2:0.0} and {Of(d).SideM2:0.0} m2")));
+        Assert.That(Of("rifle-soldier").Visibility, Is.EqualTo(1).Within(0.05));
+        Assert.That(Of("tank").Visibility, Is.EqualTo(2.5).Within(0.25));
+        Assert.That(new[] { "rifle-soldier", "anti-tank-gun", "light-scout-tank", "tank", "heavy-tank" }.Select(d => Of(d).Visibility), Is.Ordered.Ascending);
+        Assert.That((Of("tank").Sight, Of("light-scout-tank").Sight), Is.EqualTo((1.0, 1.7)));
+        // As the light tank's chassis would be without its data's word for it.
+        double low = Of("light-scout-tank").Visibility;
+        _data.GroundComponents["light-tank-hull"].SpottedShare = 1;
+        Assert.That(new ClashRunner(_data, new DuelTables(), null!).PieceOf("light-scout-tank").Visibility, Is.EqualTo(low / 0.75).Within(1e-9));
+    }
+
     /// <summary>Nothing of a turret's floor or of the deck under it is left between turret and hull.</summary>
     [Test]
     public void WhereOneBlockStandsOnAnother_ThereIsNoPlateBetweenThem()

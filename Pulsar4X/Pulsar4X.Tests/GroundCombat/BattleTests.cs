@@ -38,9 +38,9 @@ public class BattleTests
 
     static int Stock(GroundBattle battle, ClashTestField field, int day)
     {
-        // The log's own words: "..., 7863 kg on the trucks, ...".
-        string note = battle.Notes.Where(n => n.Text.StartsWith("Red army") && n.Text.Contains(" kg on the trucks")).ElementAt(day).Text;
-        string before = note[..note.IndexOf(" kg on the trucks", StringComparison.Ordinal)];
+        // The log's own words: "..., 7863 supply points on the trucks, ...".
+        string note = battle.Notes.Where(n => n.Text.StartsWith("Red army") && n.Text.Contains(" supply points on the trucks")).ElementAt(day).Text;
+        string before = note[..note.IndexOf(" supply points on the trucks", StringComparison.Ordinal)];
         return int.Parse(before[(before.LastIndexOf(' ') + 1)..]);
     }
 
@@ -215,6 +215,9 @@ public class BattleTests
     public void AStrike_LandsInItsBeat_WhereTheSpottersCalledForIt()
     {
         var field = new ClashTestField();
+        // Red sees Blue from the start, and calls however near its own are: else there may be no mark by then.
+        field.Rules.SpotRangeM = 1e6;
+        field.Rules.Strike.DangerCloseM = 0;
         var battle = field.Battle(6);
         battle.StrikeLedger.AddRange(new[] { Slug(battle, 121, 8, new Vec2d(20, -10)), Slug(battle, 300, 8) });
         battle.OpenWindow(field.Runner);

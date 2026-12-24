@@ -125,10 +125,27 @@ public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -
 /// the colony.
 /// </summary>
 /// <param name="Groups">How many of each group design, by its id (<see cref="GroundGroupDesignView.Id"/>).</param>
-public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Collections.Generic.IReadOnlyDictionary<string, int> Groups, GroundPosture Posture) : GameCommand(TargetEntityId);
+public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Collections.Generic.IReadOnlyDictionary<string, int> Groups, GroundPosture Posture) : GameCommand(TargetEntityId)
+{
+    /// <summary>And how many of each formation, by its id (<see cref="GroundFormationView.Id"/>), with all that is in it.</summary>
+    public System.Collections.Generic.IReadOnlyDictionary<string, int> Formations { get; init; } = new System.Collections.Generic.Dictionary<string, int>();
+}
 
-/// <summary>Save a design of a soldier or vehicle, and a group of so many of it that armies can be raised from. Targets the faction. The command id of the result is the group's (<see cref="GroundGroupDesignView.Id"/>).</summary>
+/// <summary>
+/// Save a design of a soldier or vehicle, and, when it names a number of members, a group of so many of it. Targets the faction. The command
+/// id of the result is that of the design (<see cref="GroundDesignView.Id"/>), and of the group (<see cref="GroundGroupDesignView.Id"/>).
+/// </summary>
 public sealed record SaveGroundDesignCommand(int TargetEntityId, GroundDesignSpec Design) : GameCommand(TargetEntityId);
+
+/// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
+public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
+
+/// <summary>Save a formation of groups and other formations, new or changed; none may hold itself. Targets the faction. The command id of the result is the formation's.</summary>
+public sealed record SaveGroundFormationCommand(int TargetEntityId, GroundFormationSpec Formation) : GameCommand(TargetEntityId);
+
+/// <summary>Forget a group or a formation of the faction's own that nothing uses. Targets the faction.</summary>
+/// <param name="Id">Of a <see cref="GroundGroupDesignView"/> or a <see cref="GroundFormationView"/>.</param>
+public sealed record DeleteGroundFormationCommand(int TargetEntityId, string Id) : GameCommand(TargetEntityId);
 
 /// <summary>Send an army over land to a colony on its body, one's own or another's. Targets the army.</summary>
 public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);

@@ -31,12 +31,12 @@ internal sealed class GroundUnitDesigner
 
     static readonly (GroundPartKind Kind, string Title)[] _soldierParts =
     {
-        (GroundPartKind.Gun, "Weapon"), (GroundPartKind.Ammunition, "Ammunition"), (GroundPartKind.WornArmour, "Armour and clothing"),
+        (GroundPartKind.Gun, "Weapon"), (GroundPartKind.WornArmour, "Armour and clothing"), (GroundPartKind.Sensor, "Optics"),
     };
     static readonly (GroundPartKind Kind, string Title)[] _vehicleParts =
     {
-        (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Ammunition, "Ammunition"), (GroundPartKind.Engine, "Engine"),
-        (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo"),
+        (GroundPartKind.Hull, "Chassis and armour"), (GroundPartKind.Gun, "Guns"), (GroundPartKind.Ammunition, "Supplies for others"), (GroundPartKind.Sensor, "Optics"),
+        (GroundPartKind.Engine, "Engine"), (GroundPartKind.RunningGear, "Tracks and wheels"), (GroundPartKind.Crew, "Crew"), (GroundPartKind.Cargo, "Cargo"),
     };
     static readonly string[] _kinds = { "Soldier", "Vehicle or gun" };
 
@@ -44,7 +44,6 @@ internal sealed class GroundUnitDesigner
     string? _species;
     string _name = "";
     List<string> _parts = new();
-    int _members = 1;
 
     /// <summary>What the stats are of, and the stats.</summary>
     GroundDesignSpec? _shown;
@@ -52,13 +51,13 @@ internal sealed class GroundUnitDesigner
 
     string _against = "";
     (GroundDesignSpec Spec, Task<GroundDesignStats> Result)? _test;
-    /// <summary>The design saved last, for the button that raises it.</summary>
+    /// <summary>The design saved last, for the button that puts it in a group.</summary>
     string _saved = "";
 
     bool Soldier => _species != "";
 
-    /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="raise"/> opens the raise form with a group in it.</summary>
-    public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="group"/> begins a group with a design in it.</summary>
+    public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
     {
         if (forces.Components.Count == 0 || forces.Designs.Count == 0)
         {
@@ -66,9 +65,9 @@ internal sealed class GroundUnitDesigner
             return;
         }
         if (_species == null)
-            StartFrom(forces.Designs[0]);
+            StartFrom(forces.Designs[0], forces);
         // A new name, the same numbers.
-        var spec = new GroundDesignSpec("", _species!, _parts, _members);
+        var spec = new GroundDesignSpec("", _species!, _parts, 0);
         if (_shown == null || !Same(_shown, spec))
         {
             _shown = spec with { Components = _parts.ToList() };
@@ -85,18 +84,18 @@ internal sealed class GroundUnitDesigner
         if (beside)
             ImGui.SameLine(0, 12);
         if (ImGui.BeginChild("##designer-result", Vector2.Zero))
-            Result(client, forces, order, raise);
+            Result(client, forces, order, group);
         ImGui.EndChild();
         ImGui.PopStyleColor();
     }
 
-    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Members == b.Members && a.Components.SequenceEqual(b.Components);
+    static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components);
 
-    void StartFrom(GroundDesignView design)
+    /// <summary>All but the rounds: those come with the guns.</summary>
+    void StartFrom(GroundDesignView design, GroundForcesView forces)
     {
         _species = design.Species;
-        _parts = design.Components.ToList();
-        _members = design.Members;
+        _parts = design.Components.Where(c => !forces.Components.Any(k => k.Id == c && k.ComesWithGun)).ToList();
         _name = "";
         _saved = "";
     }
@@ -107,14 +106,14 @@ internal sealed class GroundUnitDesigner
     {
         int kind = Soldier ? 0 : 1;
         if (Kit.Segmented("designer-kind", ref kind, _kinds, new[] { Kit.Glyph.Person, Kit.Glyph.Army }) && forces.Designs.FirstOrDefault(d => d.Species != "" == (kind == 0)) is { } first)
-            StartFrom(first);
+            StartFrom(first, forces);
         Kit.SameLineIfFits(220, 12);
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-from", "Start from a design..."))
         {
             foreach (var design in forces.Designs.Where(d => d.Species != "" == Soldier))
                 if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))
-                    StartFrom(design);
+                    StartFrom(design, forces);
             ImGui.EndCombo();
         }
         Kit.Tip("Puts a copy of a design on the table, to change. The design itself stays as it is.");
@@ -128,17 +127,20 @@ internal sealed class GroundUnitDesigner
 
         foreach (var (part, title) in Soldier ? _soldierParts : _vehicleParts)
         {
-            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier).OrderBy(c => c.MassKg).ToList();
-            if (choice.Count == 0)
+            var choice = forces.Components.Where(c => c.Kind == part && c.ForSoldiers == Soldier && !c.ComesWithGun).OrderBy(c => c.MassKg).ToList();
+            // Supplies are for units that do not fight.
+            if (choice.Count == 0 || part == GroundPartKind.Ammunition && _parts.Any(p => forces.Components.Any(c => c.Id == p && c.Kind == GroundPartKind.Gun)) && !choice.Any(c => _parts.Contains(c.Id)))
                 continue;
             // One hull, and one weapon in a soldier's hands: another takes its place. What is worn is worn once.
-            bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun;
+            bool one = part == GroundPartKind.Hull || Soldier && part == GroundPartKind.Gun, once = one || part is GroundPartKind.WornArmour or GroundPartKind.Gun or GroundPartKind.Sensor;
             // Armour by where it is worn: one area first, then what covers several.
             foreach (var area in choice.GroupBy(c => c.WornOn).OrderBy(g => g.Key.Contains(' ')).ThenBy(g => g.Key, StringComparer.Ordinal))
             {
                 Kit.Eyebrow(area.Key.Length > 0 ? "Armour: " + area.Key.ToLowerInvariant() : title + (one ? ": pick one" : ""));
                 foreach (var component in area)
                     Part(component, choice, one, once);
+                if (part == GroundPartKind.Gun)
+                    Kit.Small("Ammunition comes with it, as much as there is room for.");
             }
         }
         if (Soldier)
@@ -197,7 +199,7 @@ internal sealed class GroundUnitDesigner
 
     // ----- what they make -----
 
-    void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> group)
     {
         if (forces.Designs.All(d => d.Id != _against))
             _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
@@ -208,32 +210,28 @@ internal sealed class GroundUnitDesigner
         Kit.BeginCard("designer-save", padding: 12);
         ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
         ImGui.InputTextWithHint("##designer-name", "Name of the new design", ref _name, 60);
-        Kit.Stepper("designer-members", ref _members, 1, Math.Max(1, Soldier ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup));
-        ImGui.SameLine();
-        ImGui.AlignTextToFramePadding();
-        Kit.Small(Soldier ? "soldiers in a group" : "vehicles in a group");
         if (_stats.Problem.Length > 0)
             Kit.Wrapped(_stats.Problem, Kit.Danger);
         else
         {
-            string goods = string.Join(", ", _stats.Goods.Where(g => g.Value > 0).Select(g => $"{GroundForcesWindow.Weight(g.Value * _members)} {forces.GoodNames.GetValueOrDefault(g.Key, g.Key)}"));
-            Kit.Wrapped($"A group of {_members} takes {_stats.People * _members} people{(goods.Length > 0 ? " and " + goods : "")}.", Kit.Muted, Kit.SmallPx);
+            string goods = string.Join(", ", _stats.Goods.Where(g => g.Value > 0).Select(g => $"{GroundForcesWindow.Weight(g.Value)} {forces.GoodNames.GetValueOrDefault(g.Key, g.Key)}"));
+            Kit.Wrapped($"One of it takes {(_stats.People == 1 ? "one person" : $"{_stats.People} people")}{(goods.Length > 0 ? " and " + goods : "")}.", Kit.Muted, Kit.SmallPx);
         }
         bool ready = _stats.Problem.Length == 0 && _name.Trim().Length > 0;
         if (Kit.Button("Save the design", Kit.Tone.Primary, Kit.Glyph.Check, enabled: ready && _saved.Length == 0))
         {
-            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, new GroundDesignSpec(_name, _species!, _parts.ToList(), _members)));
+            var saving = client.SubmitCommandAsync(new SaveGroundDesignCommand(client.Session.FactionId, new GroundDesignSpec(_name, _species!, _parts.ToList(), 0)));
             order(saving);
             saving.ContinueWith(s => _saved = s.Result.Accepted ? s.Result.CommandId ?? "" : "", TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
         }
-        Kit.Tip(ready ? "A saved design is kept with the game, and can be raised as a group of an army. It is never changed again: a better one is a new design." : "It needs a name, and nothing wrong with it.");
+        Kit.Tip(ready ? "A saved design is kept with the game, and can be put in the groups that armies are made of. It is never changed again: a better one is a new design." : "It needs a name, and nothing wrong with it.");
         if (_stats.Problem.Length == 0 && _name.Trim().Length == 0)
             Kit.Small("Give it a name to save it.", Kit.Warning);
         if (_saved.Length > 0)
         {
             ImGui.SameLine();
-            if (Kit.Button("Raise an army with it", Kit.Tone.Secondary, Kit.Glyph.Army))
-                raise(_saved);
+            if (Kit.Button("Put it in a group", Kit.Tone.Secondary, Kit.Glyph.Army))
+                group(_saved);
             Kit.Small("Saved.", Kit.Success);
         }
         Kit.EndCard();
@@ -286,8 +284,9 @@ internal sealed class GroundUnitDesigner
         {
             if (!Same(test.Spec, spec) || test.Spec.TestAgainst != _against)
                 Kit.Small("The design or the target has changed since. Fire again.", Kit.Warning);
-            foreach (var section in test.Result.Result.Stats.Skip(_stats.Stats.Count).GroupBy(s => s.Section))
-                Section(section.Key, section);
+            else
+                foreach (var section in test.Result.Result.Stats.Skip(_stats.Stats.Count).GroupBy(s => s.Section))
+                    Section(section.Key, section);
         }
     }
 }

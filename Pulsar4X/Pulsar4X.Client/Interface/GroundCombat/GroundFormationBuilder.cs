@@ -1,0 +1,273 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client;
+
+/// <summary>
+/// The group and formation builder in the Ground Forces panel. On the left what there is: groups of unit designs, and formations of groups
+/// and other formations. On the right the one that is being made or changed, with what there is to put in it.
+/// </summary>
+internal sealed class GroundFormationBuilder
+{
+    /// <summary>What is on the table is a formation; otherwise a group.</summary>
+    bool _formation;
+    /// <summary>The faction's own that is being changed; empty for a new one.</summary>
+    string _id = "";
+    string _name = "";
+    /// <summary>Of a group its unit designs, of a formation its groups, by id; and a formation's other formations.</summary>
+    Dictionary<string, int> _parts = new(), _formations = new();
+    bool _changed, _started;
+    /// <summary>What the last save or delete came to, set on whichever thread it ends.</summary>
+    volatile string? _savedId;
+    volatile bool _deleted;
+
+    public void NewGroup(string design)
+    {
+        Start(false, "", "", new() { [design] = 1 }, new());
+        _changed = true;
+    }
+
+    void Start(bool formation, string id, string name, Dictionary<string, int> parts, Dictionary<string, int> formations)
+        => (_formation, _id, _name, _parts, _formations, _changed, _started) = (formation, id, name, parts, formations, false, true);
+
+    /// <summary>Puts one on the table: one's own to change, another's as the beginning of a new one.</summary>
+    void Open(GroundGroupDesignView group) => Start(false, group.Yours ? group.Id : "", group.Yours ? group.Name : "", new(group.Units), new());
+    void Open(GroundFormationView formation) => Start(true, formation.Yours ? formation.Id : "", formation.Yours ? formation.Name : "", new(formation.Groups), new(formation.Formations));
+
+    /// <summary>Draws it. <paramref name="order"/> sends a command, and <paramref name="raise"/> opens the raise form with a group or formation in it.</summary>
+    public void Draw(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    {
+        if (!_started && forces.Formations.Count > 0)
+            Open(forces.Formations[0]);
+        if (_savedId is { } saved)
+            (_id, _changed, _savedId) = (saved, false, null);
+        if (_deleted)
+        {
+            _deleted = false;
+            Start(_formation, "", "", new(), new());
+        }
+        var room = ImGui.GetContentRegionAvail();
+        bool beside = room.X >= 820;
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+        if (ImGui.BeginChild("##formations-list", new Vector2(beside ? MathF.Floor(room.X * 0.36f) : room.X, beside ? 0 : room.Y * 0.35f)))
+            List(forces);
+        ImGui.EndChild();
+        if (beside)
+            ImGui.SameLine(0, 12);
+        if (ImGui.BeginChild("##formations-table", Vector2.Zero))
+            Table(client, forces, order, raise);
+        ImGui.EndChild();
+        ImGui.PopStyleColor();
+    }
+
+    // ----- what there is -----
+
+    void List(GroundForcesView forces)
+    {
+        Kit.Eyebrow("Formations");
+        if (Kit.Button("New formation", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
+            Start(true, "", "", new(), new());
+        Kit.Tip("A company, a battalion, an army: groups and other formations under one name.");
+        foreach (var formation in forces.Formations)
+            if (Row("formation-" + formation.Id, formation.Name, formation.Yours, Contents(forces, formation.Groups, formation.Formations), _formation && _id == formation.Id))
+                Open(formation);
+        Kit.Eyebrow("Groups");
+        if (Kit.Button("New group", Kit.Tone.Secondary, Kit.Glyph.Plus, height: 28, px: Kit.SmallPx))
+            Start(false, "", "", new(), new());
+        Kit.Tip("Soldiers and vehicles that stay together on the battlefield, of one design or several.");
+        foreach (var group in forces.GroupDesigns)
+            if (Row("group-" + group.Id, group.Name, group.Yours, Contents(forces, group), !_formation && _id == group.Id))
+                Open(group);
+        ImGui.Dummy(new Vector2(0, 6));
+    }
+
+    static bool Row(string id, string name, bool yours, string text, bool selected)
+    {
+        var size = new Vector2(ImGui.GetContentRegionAvail().X - 4, 44);
+        bool clicked = Kit.BeginTile(id, size, out var min, out _, selected: selected);
+        Kit.Tip((yours ? "Yours. Click to change it." : "Of the game data. Click to make one of your own from it.") + "\n" + text);
+        string mark = yours ? "yours" : "";
+        Kit.TextFit(min + new Vector2(14, 5), name, size.X - 80, Kit.Text);
+        Kit.TextAt(min + new Vector2(size.X - 12 - Kit.Measure(mark, Kit.SmallPx).X, 7), mark, Kit.Accent, Kit.SmallPx);
+        Kit.TextFit(min + new Vector2(14, 24), text, size.X - 28, Kit.Muted, Kit.SmallPx);
+        Kit.EndTile(min, size);
+        return clicked;
+    }
+
+    internal static string Contents(GroundForcesView forces, GroundGroupDesignView group)
+        => string.Join(", ", group.Units.Select(u => $"{u.Value} x {forces.Designs.FirstOrDefault(d => d.Id == u.Key)?.Name ?? u.Key}"));
+
+    internal static string Contents(GroundForcesView forces, IReadOnlyDictionary<string, int> groups, IReadOnlyDictionary<string, int> formations)
+        => string.Join(", ", formations.Select(f => $"{f.Value} x {forces.Formations.FirstOrDefault(x => x.Id == f.Key)?.Name ?? f.Key}")
+            .Concat(groups.Select(g => $"{g.Value} x {forces.GroupDesigns.FirstOrDefault(x => x.Id == g.Key)?.Name ?? g.Key}")));
+
+    // ----- the one on the table -----
+
+    void Table(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
+    {
+        string what = _formation ? "formation" : "group";
+        Kit.Eyebrow(_id.Length > 0 ? $"Change your {what}" : $"A new {what}");
+        Kit.BeginCard("formation-save", padding: 12);
+        ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
+        if (ImGui.InputTextWithHint("##formation-name", $"Name of the {what}", ref _name, 60))
+            _changed = true;
+
+        // All its groups, with those of the formations in it.
+        var all = new Dictionary<string, long>();
+        if (_formation)
+            foreach (var (id, count) in _parts.Select(p => (p.Key, (long)p.Value)).Concat(_formations.SelectMany(f => Of(forces, f.Key).Select(g => (g.Key, g.Value * f.Value)))))
+                all[id] = all.GetValueOrDefault(id) + count;
+        var groups = all.Select(g => (Group: forces.GroupDesigns.FirstOrDefault(x => x.Id == g.Key), Count: g.Value)).Where(g => g.Group != null).ToList();
+        long number = groups.Sum(g => g.Count);
+        string problem;
+        if (_formation)
+        {
+            int most = forces.Raising.MostGroupsInArmy;
+            problem = number == 0 ? "Put a group or a formation in it." : "";
+            Kit.Wrapped($"{number:N0} groups, {groups.Sum(g => g.Count * g.Group!.People):N0} people, {GroundForcesWindow.Weight(groups.Sum(g => g.Count * g.Group!.KitKg))} of arms and vehicles.", Kit.Muted, Kit.SmallPx);
+            if (number > most)
+                Kit.Wrapped($"One army has at most {most} groups, so it takes several to raise all of this.", Kit.Warning, Kit.SmallPx);
+        }
+        else
+        {
+            int people = _parts.Where(p => Soldier(forces, p.Key)).Sum(p => p.Value), vehicles = _parts.Values.Sum() - people;
+            problem = people + vehicles == 0 ? "Put a unit in it."
+                : people > forces.Raising.MostPeopleInGroup ? $"A group has at most {forces.Raising.MostPeopleInGroup} soldiers."
+                : vehicles > forces.Raising.MostVehiclesInGroup ? $"A group has at most {forces.Raising.MostVehiclesInGroup} vehicles and guns." : "";
+            Kit.Wrapped($"{people} of {forces.Raising.MostPeopleInGroup} soldiers, {vehicles} of {forces.Raising.MostVehiclesInGroup} vehicles and guns. It stays together: it moves as fast as its slowest, sees as far as the best of them, and is seen as easily as the largest.", Kit.Muted, Kit.SmallPx);
+        }
+        if (problem.Length == 0 && _name.Trim().Length == 0)
+            problem = "Give it a name to save it.";
+        if (problem.Length > 0)
+            Kit.Wrapped(problem, Kit.Warning, Kit.SmallPx);
+
+        if (Kit.Button(_id.Length > 0 ? "Save the changes" : $"Save the {what}", Kit.Tone.Primary, Kit.Glyph.Check, enabled: problem.Length == 0 && (_changed || _id.Length == 0)))
+            Watch(client, Save(client, _id), order, id => _savedId = id);
+        if (_id.Length > 0)
+        {
+            Kit.SameLineIfFits(120);
+            if (Kit.Button("Copy", Kit.Tone.Secondary, height: 0))
+                (_id, _name, _changed) = ("", "", true);
+            Kit.Tip("A new one with the same contents, under another name.");
+            Kit.SameLineIfFits(120);
+            if (Kit.Button("Delete", Kit.Tone.Ghost))
+                Watch(client, new DeleteGroundFormationCommand(client.Session.FactionId, _id), order, _ => _deleted = true);
+            Kit.SameLineIfFits(190);
+            if (Kit.Button("Raise an army with it", Kit.Tone.Secondary, Kit.Glyph.Army, enabled: !_changed))
+                raise(_id);
+            Kit.Small(_changed ? "Not saved yet." : "Saved. Armies that stand already stay as they are.", _changed ? Kit.Warning : Kit.Success);
+        }
+        Kit.EndCard();
+
+        if (_formation)
+        {
+            if (_parts.Count + _formations.Count > 0)
+            {
+                Kit.Eyebrow("What is in it");
+                Kit.BeginCard("formation-tree", padding: 12);
+                Tree(forces, _parts, _formations, 0);
+                Kit.EndCard();
+            }
+            Kit.Eyebrow("Formations in it");
+            foreach (var formation in forces.Formations)
+            {
+                bool holds = _id.Length > 0 && Holds(forces, formation.Id, _id);
+                Part("formation", formation.Id, formation.Name, holds ? formation.Id == _id ? "This is the one on the table." : $"It holds {_name}, so it cannot be in it."
+                    : Contents(forces, formation.Groups, formation.Formations), _formations, 60, !holds);
+            }
+            Kit.Eyebrow("Groups in it");
+            foreach (var group in forces.GroupDesigns)
+                Part("group", group.Id, group.Name, Contents(forces, group), _parts, 60, true);
+        }
+        else
+            foreach (bool soldiers in new[] { true, false })
+            {
+                Kit.Eyebrow(soldiers ? "Soldiers in it" : "Vehicles and guns in it");
+                foreach (var design in forces.Designs.Where(d => d.Species != "" == soldiers))
+                    Part("unit", design.Id, design.Name + (design.Yours ? " (yours)" : ""), "", _parts, soldiers ? forces.Raising.MostPeopleInGroup : forces.Raising.MostVehiclesInGroup, true);
+            }
+        ImGui.Dummy(new Vector2(0, 6));
+    }
+
+    GameCommand Save(IGameClient client, string id) => _formation
+        ? new SaveGroundFormationCommand(client.Session.FactionId, new GroundFormationSpec(id, _name, new Dictionary<string, int>(_parts), new Dictionary<string, int>(_formations)))
+        : new SaveGroundGroupCommand(client.Session.FactionId, new GroundGroupSpec(id, _name, new Dictionary<string, int>(_parts)));
+
+    static void Watch(IGameClient client, GameCommand command, Action<Task<CommandResult>> order, Action<string> done)
+    {
+        var sent = client.SubmitCommandAsync(command);
+        order(sent);
+        sent.ContinueWith(s =>
+        {
+            if (!s.Result.Accepted)
+                return;
+            GroundForcesSource.Refresh();
+            done(s.Result.CommandId ?? "");
+        }, TaskContinuationOptions.OnlyOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously);
+    }
+
+    static bool Soldier(GroundForcesView forces, string design) => forces.Designs.FirstOrDefault(d => d.Id == design) is { Species.Length: > 0 };
+
+    static IReadOnlyDictionary<string, long> Of(GroundForcesView forces, string formation)
+        => forces.Formations.FirstOrDefault(f => f.Id == formation)?.AllGroups ?? new Dictionary<string, long>();
+
+    /// <summary>Whether a formation is another or holds it, directly or through others. The engine keeps those of a faction free of circles.</summary>
+    static bool Holds(GroundForcesView forces, string formation, string other)
+        => formation == other || forces.Formations.FirstOrDefault(f => f.Id == formation) is { AllGroups.Count: > 0 } its && its.Formations.Keys.Any(f => Holds(forces, f, other));
+
+    /// <summary>One thing there is to put in: how many of it, its name and what it is.</summary>
+    void Part(string kind, string id, string name, string text, Dictionary<string, int> into, int most, bool enabled)
+    {
+        int count = into.GetValueOrDefault(id);
+        ImGui.BeginDisabled(!enabled);
+        if (Kit.Stepper($"{kind}-{id}", ref count, 0, most))
+        {
+            into[id] = count;
+            if (count == 0)
+                into.Remove(id);
+            _changed = true;
+        }
+        ImGui.EndDisabled();
+        ImGui.SameLine(0, 12);
+        ImGui.BeginGroup();
+        if (text.Length == 0)
+            ImGui.AlignTextToFramePadding();
+        Kit.Label(name, count > 0 ? Kit.Text : Kit.Muted);
+        if (text.Length > 0)
+            Kit.Small(text, Kit.Faint);
+        ImGui.EndGroup();
+    }
+
+    /// <summary>A formation as an outline, down to its groups.</summary>
+    static void Tree(GroundForcesView forces, IReadOnlyDictionary<string, int> groups, IReadOnlyDictionary<string, int> formations, int depth)
+    {
+        void Line(string text, Vector4 colour, string more = "")
+        {
+            ImGui.Dummy(new Vector2(18 * depth, 1));
+            ImGui.SameLine(0, 0);
+            Kit.Small(text, colour);
+            if (more.Length > 0)
+            {
+                ImGui.SameLine(0, 8);
+                Kit.Small(more, Kit.Faint);
+            }
+        }
+        foreach (var (id, count) in formations)
+            if (forces.Formations.FirstOrDefault(f => f.Id == id) is { } formation)
+            {
+                Line($"{count} x {formation.Name}", Kit.Text);
+                // One that holds itself, which only game data can have, has nothing counted.
+                if (formation.AllGroups.Count > 0)
+                    Tree(forces, formation.Groups, formation.Formations, depth + 1);
+            }
+        foreach (var (id, count) in groups)
+            if (forces.GroupDesigns.FirstOrDefault(g => g.Id == id) is { } group)
+                Line($"{count} x {group.Name}", Kit.Muted, Contents(forces, group));
+    }
+}

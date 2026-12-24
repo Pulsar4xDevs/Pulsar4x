@@ -41,6 +41,7 @@ namespace Pulsar4X.Modding
             GroundDesign,
             GroundGroup,
             GroundCombatRules,
+            GroundFormation,
         }
         public enum OperationType { Default, Remove }
         public enum CollectionOperationType { Add, Remove, Overwrite }
@@ -165,6 +166,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.GroundGroup:
                     instruction.Data = jObject["Payload"].ToObject<GroundGroupBlueprint>();
+                    break;
+                case ModInstruction.DataType.GroundFormation:
+                    instruction.Data = jObject["Payload"].ToObject<GroundFormationBlueprint>();
                     break;
                 case ModInstruction.DataType.GroundCombatRules:
                     instruction.Data = jObject["Payload"].ToObject<GroundCombatRulesBlueprint>();

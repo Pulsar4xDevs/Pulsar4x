@@ -10,8 +10,8 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The Ground Forces function: a faction's battles and armies with their orders, the form that raises an army and says what it costs, and
-/// the unit designer. A battle's playback opens in a window of its own.
+/// The Ground Forces function: a faction's battles and armies with their orders, the form that raises an army and says what it costs, the
+/// builder of its groups and formations, and the unit designer. A battle's playback opens in a window of its own.
 /// </summary>
 public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 {
@@ -19,10 +19,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The Space Master's tool that makes armies free, registered by the host.</summary>
     internal const string FreeArmiesTool = "ground-free-armies";
 
-    internal enum View { Overview, Raise, Designer }
+    internal enum View { Overview, Raise, Formations, Designer }
 
-    static readonly string[] _views = { "Overview", "Raise an army", "Unit designer" };
-    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Wrench };
+    static readonly string[] _views = { "Overview", "Raise", "Formations", "Designer" };
+    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Wrench };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, and marches on after a victory.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
@@ -30,7 +30,9 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 
     readonly CommandRefusalNotice _refusal = new();
     readonly GroundUnitDesigner _designer = new();
-    readonly Dictionary<string, int> _groups = new();
+    readonly GroundFormationBuilder _builder = new();
+    /// <summary>What the army of the form has, of groups and of formations.</summary>
+    readonly Dictionary<string, int> _groups = new(), _formations = new();
     View _view;
     string _notice = "", _name = "";
     int _home = -1, _goal = -1, _posture;
@@ -60,8 +62,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         SetActive();
     }
 
-    /// <summary>The designer needs the room of the whole map area.</summary>
-    internal bool DesignerShown => IsActive && _view == View.Designer;
+    /// <summary>The designer and the builder need the room of the whole map area.</summary>
+    internal bool DesignerShown => IsActive && _view is View.Designer or View.Formations;
 
     internal override void Display()
     {
@@ -116,7 +118,21 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             _designer.Draw(client, forces, Watch, design =>
             {
-                _groups[design] = Math.Max(1, _groups.GetValueOrDefault(design));
+                _builder.NewGroup(design);
+                _view = View.Formations;
+            });
+            return;
+        }
+        if (_view == View.Formations)
+        {
+            _builder.Draw(client, forces, Watch, id =>
+            {
+                // An army of this, and nothing else.
+                bool formation = forces.Formations.Any(f => f.Id == id);
+                _formations.Clear();
+                foreach (var group in forces.GroupDesigns)
+                    _groups[group.Id] = 0;
+                (formation ? _formations : _groups)[id] = 1;
                 _view = View.Raise;
             });
             return;
@@ -304,25 +320,23 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Tip(PostureTip);
         Kit.EndCard();
 
-        Kit.Eyebrow("Its groups");
+        int most = forces.Raising.MostGroupsInArmy;
+        Kit.Eyebrow("Its formations");
+        foreach (var formation in forces.Formations)
+            Choose(_formations, formation.Id, formation.Name + (formation.Yours ? " (yours)" : ""), GroundFormationBuilder.Contents(forces, formation.Groups, formation.Formations), most);
+        Kit.Eyebrow("Its other groups");
         foreach (var design in forces.GroupDesigns)
-        {
-            int count = _groups.GetValueOrDefault(design.Id);
-            Kit.Stepper("raise-" + design.Id, ref count, 0, 60);
-            _groups[design.Id] = count;
-            ImGui.SameLine(0, 12);
-            ImGui.BeginGroup();
-            Kit.Label(design.Name + (design.Yours ? " (your design)" : ""), count > 0 ? Kit.Text : Kit.Muted);
-            Kit.Small($"{design.People} people, {Weight(design.KitKg)} of arms and vehicles", Kit.Faint);
-            ImGui.EndGroup();
-        }
-        if (Kit.Button("Design a new unit", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
-            _view = View.Designer;
+            Choose(_groups, design.Id, design.Name + (design.Yours ? " (yours)" : ""), $"{design.People} people, {Weight(design.KitKg)} of arms and vehicles", most);
+        if (Kit.Button("Make a group or formation", Kit.Tone.Ghost, Kit.Glyph.Wrench, height: 28, px: Kit.SmallPx))
+            _view = View.Formations;
 
         Kit.Eyebrow("What it takes");
         Kit.BeginCard("raise-cost", padding: 12);
-        var chosen = forces.GroupDesigns.Where(d => _groups.GetValueOrDefault(d.Id) > 0).ToList();
-        int people = chosen.Sum(d => _groups[d.Id] * d.People), size = chosen.Sum(d => _groups[d.Id]);
+        // Every group in it, with those of its formations. One that was deleted since is not in it.
+        var counts = forces.GroupDesigns.ToDictionary(d => d.Id, d => _groups.GetValueOrDefault(d.Id) + forces.Formations.Sum(f => _formations.GetValueOrDefault(f.Id) * f.AllGroups.GetValueOrDefault(d.Id)));
+        var chosen = forces.GroupDesigns.Where(d => counts[d.Id] > 0).ToList();
+        long people = chosen.Sum(d => counts[d.Id] * d.People), size = chosen.Sum(d => counts[d.Id]);
+        Kit.Small($"{size:N0} of at most {most} groups", size > most ? Kit.Danger : Kit.Muted);
         bool enough = true;
         if (forces.Raising.Free)
             Kit.Wrapped($"Nothing, and it is ready at once: armies are free now. {people:N0} people serve in it.", Kit.Success, Kit.SmallPx);
@@ -330,14 +344,30 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         {
             enough = Price("People", people, home.PeopleToSpare, n => $"{n:N0}", $"A colony spares at most {forces.Raising.MostShareOfPeople:P0} of its people for one army, and only those without work.");
             foreach (var (good, name) in forces.GoodNames)
-                if (chosen.Sum(d => _groups[d.Id] * d.GoodsKg.GetValueOrDefault(good)) is var kg and > 0)
+                if (chosen.Sum(d => counts[d.Id] * d.GoodsKg.GetValueOrDefault(good)) is var kg and > 0)
                     enough &= Price(name, kg, home.StockKg.GetValueOrDefault(good), Weight, $"From the stock of {home.Name}.");
-            Kit.Small($"Ready after {forces.Raising.Days(chosen.Sum(d => _groups[d.Id] * d.KitKg)):0.0} days");
+            Kit.Small($"Ready after {forces.Raising.Days(chosen.Sum(d => counts[d.Id] * d.KitKg)):0.0} days");
         }
-        if (Kit.Button("Raise the army", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: enough && size > 0))
-            Watch(RaiseAndSend(client, new RaiseArmyCommand(_home, _name, chosen.ToDictionary(d => d.Id, d => _groups[d.Id]), (GroundPosture)_posture), _goal));
-        Kit.Tip(size == 0 ? "It needs at least one group." : enough ? "" : $"{home.Name} does not have enough of what is red.");
+        if (Kit.Button("Raise the army", Kit.Tone.Primary, Kit.Glyph.Plus, enabled: enough && size > 0 && size <= most))
+            Watch(RaiseAndSend(client, new RaiseArmyCommand(_home, _name, chosen.Where(d => _groups.GetValueOrDefault(d.Id) > 0).ToDictionary(d => d.Id, d => _groups[d.Id]), (GroundPosture)_posture)
+            {
+                Formations = forces.Formations.Where(f => _formations.GetValueOrDefault(f.Id) > 0).ToDictionary(f => f.Id, f => _formations[f.Id]),
+            }, _goal));
+        Kit.Tip(size == 0 ? "It needs at least one group." : size > most ? $"An army has at most {most} groups." : enough ? "" : $"{home.Name} does not have enough of what is red.");
         Kit.EndCard();
+    }
+
+    /// <summary>One group or formation there is, and how many of it the army has.</summary>
+    static void Choose(Dictionary<string, int> counts, string id, string name, string text, int most)
+    {
+        int count = counts.GetValueOrDefault(id);
+        Kit.Stepper("raise-" + id, ref count, 0, most);
+        counts[id] = count;
+        ImGui.SameLine(0, 12);
+        ImGui.BeginGroup();
+        Kit.Label(name, count > 0 ? Kit.Text : Kit.Muted);
+        Kit.Wrapped(text, Kit.Faint, Kit.SmallPx);
+        ImGui.EndGroup();
     }
 
     /// <summary>A line of the price: how much of what there is it takes. False when there is not enough.</summary>
