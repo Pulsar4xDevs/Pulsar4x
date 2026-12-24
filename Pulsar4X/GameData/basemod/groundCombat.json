@@ -169,6 +169,22 @@
         "HoursToDigIn": 12,
         "HoursToBreakAway": 24,
         "DaysLogIsKept": 30
+      },
+      "Raising": {
+        "GoodsPerKg": {
+          "Hull": { "structural-steel": 0.15, "iron": 0.85 },
+          "RunningGear": { "structural-steel": 0.15, "iron": 0.85 },
+          "Engine": { "precision-assembly": 0.4, "iron": 0.6 },
+          "Gun": { "precision-assembly": 0.4, "iron": 0.6 },
+          "WornArmour": { "light-structure": 1 },
+          "Ammunition": { "precision-assembly": 0.05, "iron": 0.95 },
+          "Cargo": { "iron": 1 }
+        },
+        "BaseDays": 2,
+        "KitTonnesPerDay": 100,
+        "MostShareOfPeople": 0.1,
+        "MostPeopleInGroup": 12,
+        "MostVehiclesInGroup": 4
       }
     }
   },
@@ -299,6 +315,63 @@
     }
   },
   {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-30mm-ap",
+      "Name": "30 mm armour-piercing shot",
+      "CalibreMm": 30,
+      "MassKg": 0.4,
+      "CartridgeKg": 0.8,
+      "MuzzleSpeedMs": 1050,
+      "DragCoefficient": 0.3,
+      "Material": "hard-steel",
+      "SuppressionShare": 0.8
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-30mm-he",
+      "Name": "30 mm high-explosive shell",
+      "CalibreMm": 30,
+      "MassKg": 0.36,
+      "CartridgeKg": 0.8,
+      "MuzzleSpeedMs": 950,
+      "DragCoefficient": 0.3,
+      "Material": "steel",
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.0006, "DugInShare": [ 1, 0.6, 0.4, 0.25 ] }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-105mm-sabot",
+      "Name": "105 mm sabot shot",
+      "CalibreMm": 60,
+      "MassKg": 5.8,
+      "CartridgeKg": 18,
+      "MuzzleSpeedMs": 1300,
+      "DragCoefficient": 0.3,
+      "Material": "tungsten",
+      "SuppressionShare": 0.4
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-105mm-he",
+      "Name": "105 mm high-explosive shell",
+      "CalibreMm": 105,
+      "MassKg": 15,
+      "CartridgeKg": 21,
+      "MuzzleSpeedMs": 600,
+      "DragCoefficient": 0.3,
+      "Material": "steel",
+      "SuppressionShare": 1.2,
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.014, "DugInShare": [ 1, 0.8, 0.6, 0.5 ] }
+    }
+  },
+  {
     "Type": "GroundComponent",
     "Payload": {
       "UniqueID": "uniform",
@@ -367,7 +440,46 @@
       "Name": "Rifle magazines",
       "Kind": "Ammunition",
       "MassKg": 4,
+      "Round": "round-rifle",
       "Rounds": 210
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-plates",
+      "Name": "Heavy rifle plates",
+      "Kind": "WornArmour",
+      "MassKg": 15,
+      "Layers": [
+        { "Zones": [ "Dorsal", "Ventral" ], "Material": "hard-steel", "ThicknessMm": 18, "GapMm": 2 },
+        { "Zones": [ "Broadside" ], "Material": "hard-steel", "ThicknessMm": 8, "GapMm": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-machine-gun",
+      "Name": "Light machine gun",
+      "Kind": "Gun",
+      "MassKg": 9,
+      "Round": "round-machine-gun",
+      "RoundsPerBeat": 40,
+      "RangeM": 900,
+      "SpreadMrad": 18,
+      "SuppressionPerRound": 0.22
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-machine-gun-belts",
+      "Name": "Light machine-gun belts",
+      "Kind": "Ammunition",
+      "MassKg": 12,
+      "Round": "round-machine-gun",
+      "Rounds": 400
     }
   },
   {
@@ -399,6 +511,160 @@
           { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.4, 1.8, 1.1] }
         ]
       }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-tank-hull",
+      "Name": "Light tank hull and turret",
+      "Kind": "Hull",
+      "MassKg": 13000,
+      "Hull": {
+        "Stations": [
+          { "XM": -3.0, "HalfWidthM": 1.6, "HalfHeightM": 0.9 },
+          { "XM": -2.6, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
+          { "XM": 2.5, "HalfWidthM": 1.6, "HalfHeightM": 1.1 },
+          { "XM": 3.1, "HalfWidthM": 1.55, "HalfHeightM": 0.45 }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 40 },
+          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 25 },
+          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 20 },
+          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 12 }
+        ],
+        "Bays": [
+          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.95, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.4, 1.7, 0.8] },
+          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-1.95, 0, -0.05], "SizeM": [1.6, 1.7, 0.95] },
+          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.19, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.4, 1.8, 1.1] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "heavy-tank-hull",
+      "Name": "Heavy tank hull and turret",
+      "Kind": "Hull",
+      "MassKg": 38000,
+      "Hull": {
+        "Stations": [
+          { "XM": -3.6, "HalfWidthM": 1.7, "HalfHeightM": 0.95 },
+          { "XM": -3.0, "HalfWidthM": 1.7, "HalfHeightM": 1.15 },
+          { "XM": 2.8, "HalfWidthM": 1.7, "HalfHeightM": 1.15 },
+          { "XM": 3.6, "HalfWidthM": 1.65, "HalfHeightM": 0.5 }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 180 },
+          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 80 },
+          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 60 },
+          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 30 }
+        ],
+        "Bays": [
+          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [2.1, 0, -0.2], "SizeM": [0.9, 1.2, 0.9] },
+          { "Id": "turret", "Accepts": [ "Gun", "Crew" ], "CentreM": [0.1, 0, 0.6], "SizeM": [2.6, 1.8, 0.85] },
+          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [-2.2, 0, -0.05], "SizeM": [1.7, 1.7, 0.95] },
+          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [0, 1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [0, -1.25, -0.33], "SizeM": [5.0, 0.38, 0.66] },
+          { "Id": "floor", "Accepts": [ "Ammunition", "Crew", "Cargo" ], "CentreM": [0.1, 0, -0.4], "SizeM": [2.6, 1.9, 1.1] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "autocannon-30mm",
+      "Name": "30 mm autocannon",
+      "Kind": "Gun",
+      "MassKg": 300,
+      "HitPoints": 25,
+      "SizeM": [1.3, 0.25, 0.25],
+      "Material": "steel",
+      "Round": "round-30mm-ap",
+      "AlsoFires": [ "round-30mm-he" ],
+      "RoundsPerBeat": 40,
+      "RangeM": 1800,
+      "SpreadMrad": 3,
+      "SuppressionPerRound": 0.6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "tank-gun-105mm",
+      "Name": "105 mm tank gun",
+      "Kind": "Gun",
+      "MassKg": 2400,
+      "HitPoints": 70,
+      "SizeM": [1.7, 0.45, 0.45],
+      "Material": "steel",
+      "Round": "round-105mm-sabot",
+      "AlsoFires": [ "round-105mm-he" ],
+      "RoundsPerBeat": 4,
+      "RangeM": 2500,
+      "SpreadMrad": 2,
+      "SuppressionPerRound": 6
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-box-30mm-ap",
+      "Name": "30 mm armour-piercing belts",
+      "Kind": "Ammunition",
+      "MassKg": 135,
+      "HitPoints": 25,
+      "SizeM": [0.8, 0.45, 0.45],
+      "Material": "steel",
+      "Round": "round-30mm-ap",
+      "Rounds": 150
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-box-30mm-he",
+      "Name": "30 mm high-explosive belts",
+      "Kind": "Ammunition",
+      "MassKg": 135,
+      "HitPoints": 25,
+      "SizeM": [0.8, 0.45, 0.45],
+      "Material": "steel",
+      "Round": "round-30mm-he",
+      "Rounds": 150
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-105mm-sabot",
+      "Name": "105 mm sabot rack",
+      "Kind": "Ammunition",
+      "MassKg": 200,
+      "HitPoints": 35,
+      "SizeM": [1.0, 0.6, 0.5],
+      "Material": "steel",
+      "Round": "round-105mm-sabot",
+      "Rounds": 10
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-rack-105mm-he",
+      "Name": "105 mm high-explosive rack",
+      "Kind": "Ammunition",
+      "MassKg": 230,
+      "HitPoints": 35,
+      "SizeM": [1.0, 0.6, 0.5],
+      "Material": "steel",
+      "Round": "round-105mm-he",
+      "Rounds": 10
     }
   },
   {
@@ -547,6 +813,7 @@
       "HitPoints": 30,
       "SizeM": [0.8, 0.55, 0.5],
       "Material": "steel",
+      "Round": "round-75mm-ap",
       "Rounds": 15
     }
   },
@@ -560,6 +827,7 @@
       "HitPoints": 20,
       "SizeM": [0.75, 0.4, 0.3],
       "Material": "steel",
+      "Round": "round-75mm-ap",
       "Rounds": 6
     }
   },

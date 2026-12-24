@@ -29,10 +29,10 @@ public static class GroundArmies
     static Entity BodyOf(Entity entity) => entity.Need<PositionDB>().Parent!;
     static double RadiusM(Entity body) => body.Need<MassVolumeDB>().RadiusInM;
 
-    /// <summary>In the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
+    /// <summary>Those that are ready and in no battle, in the order of their ids, so that nothing hangs on how the manager keeps them.</summary>
     static IEnumerable<(Entity Entity, ArmyDB Army)> FreeArmies(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
-            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.Groups.Count > 0);
+            .Select(e => (e, e.Need<ArmyDB>())).Where(a => a.Item2.BattleId < 0 && a.Item2.ReadyAt == null && a.Item2.Groups.Count > 0);
     static IEnumerable<(Entity Entity, GroundBattleDB Db)> Battles(Entity body)
         => body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(e => e.IsValid && BodyOf(e) == body).OrderBy(e => e.Id)
             .Select(e => (e, e.Need<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
@@ -55,15 +55,19 @@ public static class GroundArmies
 
     // ----- orders -----
 
-    /// <summary>A new army at full strength, of so many of each group design, standing at its home colony.</summary>
-    public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture)
+    /// <summary>
+    /// A new army at full strength, of so many of each group design, at its home colony. It takes nothing from the colony: what an army costs
+    /// is <see cref="ArmyRaising"/>'s.
+    /// </summary>
+    /// <param name="muster">How long until it is ready; none for at once.</param>
+    public static Entity Raise(Entity colony, string name, IReadOnlyDictionary<string, int> groups, ArmyPosture posture, TimeSpan muster = default)
     {
         var game = colony.Manager.Game;
         var body = colony.Need<ColonyInfoDB>().PlanetEntity;
         var at = colony.Manager.ManagerSubpulses.NextSafeInterruptTime;
         var runner = game.GroundCombat.Runner;
         var site = SiteOf(colony) ?? throw new InvalidOperationException("the colony has no place on its body, so no army can stand there");
-        var army = new ArmyDB { HomeColonyId = colony.Id, Posture = posture, Route = { site }, RouteStarted = at };
+        var army = new ArmyDB { HomeColonyId = colony.Id, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = muster > TimeSpan.Zero ? at + muster : null };
         foreach (var (group, count) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
             for (int i = 0; i < count; i++)
                 army.Groups.Add(GroupState.Fresh(army.Groups.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, runner));
@@ -76,7 +80,10 @@ public static class GroundArmies
         return entity;
     }
 
-    /// <summary>Sends an army to a place on its body, from where it is now. False when it is in a battle, or when no land leads there.</summary>
+    /// <summary>
+    /// Sends an army to a place on its body, from where it is now, or as soon as it is ready. False when it is in a battle, or when no land
+    /// leads there.
+    /// </summary>
     public static bool March(Entity entity, RoutePoint to) => March(entity, to, entity.Manager.ManagerSubpulses.NextSafeInterruptTime);
 
     static bool March(Entity entity, RoutePoint to, DateTime at)
@@ -86,6 +93,11 @@ public static class GroundArmies
         var body = BodyOf(entity);
         if (army.BattleId >= 0 || LandRoutes.Find(BodySurfaces.SurfaceFor(body), army.PlaceAt(at, RulesOf(game), RadiusM(body)), to, game.GroundCombat.Rules) is not { } route)
             return false;
+        if (army.ReadyAt != null)
+        {
+            army.GoesOnTo = to;
+            return true;
+        }
         army.Route = route;
         army.RouteStarted = at;
         Plan(entity, at);
@@ -170,7 +182,7 @@ public static class GroundArmies
         army.NextEvent = null;
         if (army.BattleId >= 0)
             return;
-        var next = Meetings(entity, at).Select(m => (DateTime?)m.At).Min();
+        var next = army.ReadyAt ?? Meetings(entity, at).Select(m => (DateTime?)m.At).Min();
         if (army.Marching && army.ArrivesAt(RulesOf(entity.Manager.Game), RadiusM(BodyOf(entity))) is var arrives && !(next < arrives))
             next = arrives;
         if (next is not { } then)
@@ -187,6 +199,16 @@ public static class GroundArmies
             return;
         var rules = RulesOf(entity.Manager.Game);
         var body = BodyOf(entity);
+        if (army.ReadyAt != null)
+        {
+            army.ReadyAt = null;
+            army.RouteStarted = at;
+            var goal = army.GoesOnTo;
+            army.GoesOnTo = null;
+            if (goal is not { } to || !March(entity, to, at))
+                Plan(entity, at);
+            return;
+        }
         // Whoever it met may have turned away since: then it goes on, with a new plan.
         if (Meetings(entity, at).Where(m => m.At <= at).Select(m => m.What).FirstOrDefault() is { } met)
         {

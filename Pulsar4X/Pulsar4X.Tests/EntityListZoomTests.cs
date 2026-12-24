@@ -211,6 +211,7 @@ public class EntityListZoomTests
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public GroundForcesView GetGroundForces() => throw new NotSupportedException();
+        public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => throw new NotSupportedException();
         public GroundClashView GetGroundClash(int battleId, int clash) => throw new NotSupportedException();
         public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;

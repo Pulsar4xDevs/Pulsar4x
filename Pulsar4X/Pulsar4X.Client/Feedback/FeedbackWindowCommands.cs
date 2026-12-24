@@ -79,6 +79,9 @@ public sealed class FeedbackWindowCommands : IGameClient
     public GroundForcesView GetGroundForces()
         => Inner.GetGroundForces();
 
+    public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
+        => Inner.PreviewGroundDesign(design);
+
     public GroundClashView GetGroundClash(int battleId, int clash)
         => Inner.GetGroundClash(battleId, clash);
 

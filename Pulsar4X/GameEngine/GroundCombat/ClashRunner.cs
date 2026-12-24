@@ -59,6 +59,7 @@ public sealed class ClashRunner
     }
 
     internal ModDataStore Data => _data;
+    internal DuelTableSampler Sampler => _sampler;
     internal GroundCombatRulesBlueprint Rules { get; }
     internal GroundClashRulesBlueprint Clash { get; }
 

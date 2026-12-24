@@ -120,9 +120,15 @@ public sealed record PassengersCommand(int TargetEntityId, int SourceId = -1, in
 /// </summary>
 public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
 
-/// <summary>Raise an army at full strength, standing at a colony. Targets the colony.</summary>
+/// <summary>
+/// Raise an army at full strength at a colony, which pays for it (<see cref="GroundRaisingView"/>); it is ready when it has mustered. Targets
+/// the colony.
+/// </summary>
 /// <param name="Groups">How many of each group design, by its id (<see cref="GroundGroupDesignView.Id"/>).</param>
 public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Collections.Generic.IReadOnlyDictionary<string, int> Groups, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>Save a design of a soldier or vehicle, and a group of so many of it that armies can be raised from. Targets the faction. The command id of the result is the group's (<see cref="GroundGroupDesignView.Id"/>).</summary>
+public sealed record SaveGroundDesignCommand(int TargetEntityId, GroundDesignSpec Design) : GameCommand(TargetEntityId);
 
 /// <summary>Send an army over land to a colony on its body, one's own or another's. Targets the army.</summary>
 public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);

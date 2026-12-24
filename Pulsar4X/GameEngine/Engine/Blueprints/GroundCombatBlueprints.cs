@@ -197,6 +197,8 @@ namespace Pulsar4X.Blueprints
         public string Species { get; set; } = "";
         /// <summary>Ground component ids. A soldier's worn armour goes on in this order, the first outermost.</summary>
         public List<string> Components { get; set; } = new();
+        /// <summary>The faction that designed it in the game (<see cref="Pulsar4X.GroundCombat.GroundDesigner"/>); null for one of the mod data, which all can raise.</summary>
+        public int? OwnerFactionId { get; set; }
     }
 
     /// <summary>A group, the piece that moves in a clash: a section, a squad, a gun with its crew.</summary>
@@ -205,6 +207,8 @@ namespace Pulsar4X.Blueprints
         public string Name { get; set; } = "";
         /// <summary>How many of each ground design.</summary>
         public Dictionary<string, int> Members { get; set; } = new();
+        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>.</summary>
+        public int? OwnerFactionId { get; set; }
     }
 
     /// <summary>The numbers of a clash (<see cref="Pulsar4X.GroundCombat.ClashRunner"/>). Changing one does not make new duel tables.</summary>
@@ -464,6 +468,20 @@ namespace Pulsar4X.Blueprints
         public double DaysLogIsKept { get; set; }
     }
 
+    /// <summary>What it takes to raise an army at a colony, and the size of the groups a player can design.</summary>
+    public class GroundRaisingRulesBlueprint
+    {
+        /// <summary>By the kind of component, the kilograms of each cargo good that one kilogram of it takes. A kind that is not here costs nothing.</summary>
+        public Dictionary<GroundComponentKind, Dictionary<string, double>> GoodsPerKg { get; set; } = new();
+        /// <summary>Days until even the lightest army is ready, and how many tonnes of arms and vehicles more can be made ready in a day.</summary>
+        public double BaseDays { get; set; }
+        public double KitTonnesPerDay { get; set; }
+        /// <summary>One army takes no more than this share of a colony's people, and only those without work.</summary>
+        public double MostShareOfPeople { get; set; }
+        public int MostPeopleInGroup { get; set; }
+        public int MostVehiclesInGroup { get; set; }
+    }
+
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
     public class BattleTerrainRulesBlueprint
     {
@@ -536,5 +554,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>The numbers of the days between clashes. Not part of a duel table's key.</summary>
         public GroundBattleRulesBlueprint? Battle { get; set; }
+
+        /// <summary>What an army costs; without it armies are free, and ready at once. Not part of a duel table's key.</summary>
+        public GroundRaisingRulesBlueprint? Raising { get; set; }
     }
 }

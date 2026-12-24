@@ -31,7 +31,10 @@ public class ArmyDB : BaseDataBlob
     [JsonProperty] public int BattleId { get; internal set; } = -1;
     [JsonProperty] public int NumberInBattle { get; internal set; }
 
-    /// <summary>Where it was going when it came to the battle.</summary>
+    /// <summary>When it stands ready, while it is still mustering at its colony; until then it neither marches nor fights. Null for an army that is ready.</summary>
+    [JsonProperty] public DateTime? ReadyAt { get; internal set; }
+
+    /// <summary>Where it was going when it came to the battle, or will go when it is ready.</summary>
     [JsonProperty] public RoutePoint? GoesOnTo { get; internal set; }
 
     /// <summary>It has got away from a battle, and meets nobody before this.</summary>
@@ -55,7 +58,7 @@ public class ArmyDB : BaseDataBlob
     {
         HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
-        NoContactBefore = NoContactBefore, NextEvent = NextEvent,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt,
     };
 }
 

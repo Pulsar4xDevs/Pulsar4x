@@ -531,6 +531,8 @@ namespace Pulsar4X.Engine.Api
 
         public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
 
+        public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
+
         public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
 
         public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent) => _ground.Hit(session.FactionId, battleId, clash, hitEvent);

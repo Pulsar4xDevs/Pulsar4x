@@ -54,6 +54,9 @@ public interface IGameClient
     /// <summary>This faction's armies and ground battles (see <see cref="IGameServer.GetGroundForces"/>).</summary>
     GroundForcesView GetGroundForces();
 
+    /// <summary>What a ground unit put together like this would be (see <see cref="IGameServer.PreviewGroundDesign"/>).</summary>
+    GroundDesignStats PreviewGroundDesign(GroundDesignSpec design);
+
     /// <summary>A fought clash to play back (see <see cref="IGameServer.GetGroundClash"/>).</summary>
     GroundClashView GetGroundClash(int battleId, int clash);
 

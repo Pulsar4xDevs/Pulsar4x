@@ -41,6 +41,9 @@ internal sealed class GroundCombatProjector
         var battles = new List<GroundBattleView>();
         var sites = new List<GroundSiteView>();
         var fleets = new List<GroundFleetView>();
+        var raising = _game.GroundCombat.Rules.Raising;
+        var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
+        var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
         foreach (var system in _game.Systems.ToArray())
         {
             // Who stands on a body knows its colonies, seen by a sensor or not.
@@ -50,7 +53,11 @@ internal sealed class GroundCombatProjector
             var mine = system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && (SeesAll(factionId) || a.FactionOwnerID == factionId)).OrderBy(a => a.Id).ToList();
             var bodies = colonies.Where(c => c.Entity.FactionOwnerID == factionId).Select(c => c.Info!.PlanetEntity).Concat(mine.Select(BodyOf)).ToHashSet();
             sites.AddRange(colonies.Where(c => bodies.Contains(c.Info!.PlanetEntity))
-                .Select(c => new GroundSiteView(c.Entity.Id, c.Entity.GetName(factionId), c.Info!.PlanetEntity.Id, c.Info.PlanetEntity.GetName(factionId), c.Entity.FactionOwnerID == factionId)));
+                .Select(c => new GroundSiteView(c.Entity.Id, c.Entity.GetName(factionId), c.Info!.PlanetEntity.Id, c.Info.PlanetEntity.GetName(factionId), c.Entity.FactionOwnerID == factionId))
+                .Select(s => !s.Yours || raising == null || !system.TryGetEntityById(s.ColonyId, out var colony) ? s : s with
+                {
+                    PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising), StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
+                }));
 
             foreach (var entity in mine)
             {
@@ -63,10 +70,11 @@ internal sealed class GroundCombatProjector
                 string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
                     .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
                 string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
+                    : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
                     : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
                     groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(data.GroundGroups[g.Key].Name, g.Count())).ToList(),
-                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))));
+                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))) { ReadyAt = army.ReadyAt });
             }
 
             foreach (var entity in system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(b => b.IsValid).OrderBy(b => b.Id).ToList())
@@ -84,8 +92,24 @@ internal sealed class GroundCombatProjector
                 fleets.Add(new GroundFleetView(fleet.Id, fleet.GetName(factionId), ships[0].Manager?.ManagerID ?? "", supports, ships.Any(BattleStrikes.CanSupport)));
             }
 
-        return new GroundForcesView(armies, battles, sites, data.GroundGroups.Values.OrderBy(g => g.UniqueID, StringComparer.Ordinal)
-            .Select(g => new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum())).ToList(), fleets, "");
+        // Those of the game data first, then the faction's own in the order they were made.
+        bool Has(int? owner) => owner == null || owner == factionId || SeesAll(factionId);
+        var groupDesigns = data.GroundGroups.Values.Where(g => Has(g.OwnerFactionId)).OrderBy(g => g.OwnerFactionId ?? -1).ThenBy(g => g.OwnerFactionId == null ? 0 : g.UniqueID.Length).ThenBy(g => g.UniqueID, StringComparer.Ordinal).ToList();
+        return new GroundForcesView(armies, battles, sites, groupDesigns.Select(g =>
+        {
+            var cost = ArmyRaising.CostOf(g, data);
+            return new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum(), g.OwnerFactionId != null, cost.People, cost.KitKg, cost.Goods);
+        }).ToList(), fleets, "")
+        {
+            Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
+                : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup),
+            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c), GroundDesigner.Describe(c, data))).ToList(),
+            Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
+            // A design with a group of nothing else can be copied in the designer.
+            Designs = groupDesigns.Where(g => g.Members.Count == 1).Select(g => (Design: data.GroundDesigns[g.Members.Keys.First()], Count: g.Members.Values.First()))
+                .Select(d => new GroundDesignView(d.Design.UniqueID, d.Design.Name, d.Design.Species, d.Design.Components.ToList(), d.Count, d.Design.OwnerFactionId != null)).ToList(),
+            GoodNames = goodNames,
+        };
     }
 
     static IEnumerable<Entity> Fleets(Entity holder) => holder.TryGetDataBlob<FleetDB>(out var tree)

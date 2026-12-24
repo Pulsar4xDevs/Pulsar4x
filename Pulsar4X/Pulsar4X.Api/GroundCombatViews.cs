@@ -13,6 +13,61 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 {
     public static GroundForcesView None(string reason) => new(Array.Empty<GroundArmyView>(), Array.Empty<GroundBattleView>(), Array.Empty<GroundSiteView>(),
         Array.Empty<GroundGroupDesignView>(), Array.Empty<GroundFleetView>(), reason);
+
+    public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
+    /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
+    public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
+    public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
+    public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
+    /// <summary>The names of the goods that armies cost, by cargo id.</summary>
+    public IReadOnlyDictionary<string, string> GoodNames { get; init; } = new Dictionary<string, string>();
+}
+
+/// <summary>What raising an army takes besides the goods and people of its groups.</summary>
+/// <param name="Free">Nothing at all, and it is ready at once: the Space Master's switch, or game data without a price.</param>
+/// <param name="MostPeopleInGroup">Of a design that is a person; <paramref name="MostVehiclesInGroup"/> of any other.</param>
+public sealed record GroundRaisingView(bool Free, double BaseDays, double KitTonnesPerDay, double MostShareOfPeople, int MostPeopleInGroup, int MostVehiclesInGroup)
+{
+    /// <summary>Until an army with this much kit is ready.</summary>
+    public double Days(double kitKg) => Free ? 0 : BaseDays + kitKg / 1000 / KitTonnesPerDay;
+}
+
+/// <summary>What a ground component is. As the game data have it.</summary>
+public enum GroundPartKind
+{
+    Hull,
+    WornArmour,
+    Engine,
+    RunningGear,
+    Gun,
+    Ammunition,
+    Crew,
+    Cargo,
+}
+
+/// <param name="ForSoldiers">A soldier wears or carries it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <param name="Text">What it does, in a line.</param>
+public sealed record GroundComponentView(string Id, string Name, GroundPartKind Kind, double MassKg, bool ForSoldiers, string Text);
+
+/// <param name="Species">A soldier's; empty for a vehicle.</param>
+/// <param name="Members">How many of it are in its group.</param>
+/// <param name="Yours">Designed by this faction, not part of the game data.</param>
+public sealed record GroundDesignView(string Id, string Name, string Species, IReadOnlyList<string> Components, int Members, bool Yours);
+
+/// <summary>A design as a player has put it together.</summary>
+/// <param name="Species">A soldier's; empty for a vehicle.</param>
+/// <param name="Components">Component ids, one entry each time one is taken. What a soldier wears, outermost first.</param>
+/// <param name="Members">How many make a group.</param>
+/// <param name="TestAgainst">For its stats: a design to shoot at and be shot at by. Empty for none.</param>
+public sealed record GroundDesignSpec(string Name, string Species, IReadOnlyList<string> Components, int Members, string TestAgainst = "");
+
+public sealed record GroundStatView(string Section, string Name, string Value);
+
+/// <summary>What a design would be like. The price is that of one of it.</summary>
+/// <param name="Problem">Empty when it can be built.</param>
+public sealed record GroundDesignStats(string Problem, IReadOnlyList<GroundStatView> Stats, int People, double KitKg, IReadOnlyDictionary<string, double> Goods)
+{
+    public static GroundDesignStats None(string problem) => new(problem, Array.Empty<GroundStatView>(), 0, 0, new Dictionary<string, double>());
 }
 
 /// <param name="BattleId">The battle it is in, or -1.</param>
@@ -20,7 +75,11 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 /// <param name="Groups">Its groups by design.</param>
 /// <param name="Fit">People and vehicles that are not out, of <paramref name="Strength"/>.</param>
 public sealed record GroundArmyView(int Id, string Name, int BodyId, string BodyName, double LatitudeDeg, double LongitudeDeg, int BattleId, GroundPosture Posture, string Doing,
-    IReadOnlyList<GroundCountView> Groups, int Fit, int Strength);
+    IReadOnlyList<GroundCountView> Groups, int Fit, int Strength)
+{
+    /// <summary>While it musters: when it is ready.</summary>
+    public DateTime? ReadyAt { get; init; }
+}
 
 /// <summary>What an army is told to do.</summary>
 public enum GroundPosture
@@ -42,9 +101,16 @@ public sealed record GroundBattleView(int Id, string Name, string SystemId, int 
 public sealed record GroundClashSummary(int Index, DateTime Opened, string Text);
 
 /// <summary>A colony with a place on its body: an army can be raised at one's own, and sent to any on the same body.</summary>
-public sealed record GroundSiteView(int ColonyId, string Name, int BodyId, string BodyName, bool Yours);
+public sealed record GroundSiteView(int ColonyId, string Name, int BodyId, string BodyName, bool Yours)
+{
+    /// <summary>For one's own: the people it can spare for one army, and the kilograms it has of each good that armies cost.</summary>
+    public int PeopleToSpare { get; init; }
+    public IReadOnlyDictionary<string, double> StockKg { get; init; } = new Dictionary<string, double>();
+}
 
-public sealed record GroundGroupDesignView(string Id, string Name, int Members);
+/// <param name="Yours">Of a design of this faction's own.</param>
+/// <param name="GoodsKg">What a group costs, by cargo id, besides its <paramref name="People"/>. <paramref name="KitKg"/> is the weight of all but the people.</param>
+public sealed record GroundGroupDesignView(string Id, string Name, int Members, bool Yours, int People, double KitKg, IReadOnlyDictionary<string, double> GoodsKg);
 
 /// <param name="SupportsBattleId">The battle a ship of it has orders to support, or -1.</param>
 /// <param name="CanSupport">A ship of it has a gun and a fire control.</param>

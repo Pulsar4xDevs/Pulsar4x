@@ -40,6 +40,23 @@ first outermost. A soldier's weapon and ammunition are not in the scene: an arm 
 
 The five first pieces are `rifle-soldier`, `rifle-soldier-armoured`, `tank`, `anti-tank-gun` and `supply-truck`.
 
+## Designing a unit
+
+The player makes designs of his own from the same components (`GroundDesigner`; the *Unit designer* in the Ground Forces panel). A design is
+saved with a group of so many of it, and that group can be raised in an army.
+
+- Both go into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
+  them from other factions.
+- A saved design never changes and cannot be deleted, because battles and old reports name it.
+- The parts of a vehicle are placed gun first, then crew, engine, tracks and ammunition, whatever order they were picked in. A soldier's
+  armour goes on in the order picked, the last one outermost.
+- `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
+  at most; every gun has ammunition. A soldier has one weapon. A component without a size is one for soldiers.
+- The stats come from the data. The test fire reads the duel tables, and makes them when they are new.
+
+Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are three tank
+hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, a vest and two sets of plates.
+
 ## Scenes
 
 - **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
@@ -67,12 +84,14 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
   weak splinters that do little to vehicles). Any other engine, or one that
   fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
-- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's), the engine with its
+- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
 - **Speed of making one.** About 35 ms for a tank on DamageSim3D, one thread.
 
 ## Known limits
 
+- A soldier's trunk and legs share a zone, so armour cannot cover the one without the other.
+- What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.

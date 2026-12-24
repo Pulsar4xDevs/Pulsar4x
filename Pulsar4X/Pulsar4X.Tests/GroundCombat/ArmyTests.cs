@@ -409,6 +409,8 @@ public partial class ArmyTests
     public void ThroughTheApi_AnArmyIsRaised_Sent_AndFights_AndE1_ItsClashIsPlayedBack()
     {
         var world = new World(_start);
+        // Ready at once: what armies cost is tested by itself.
+        world.Game.Settings.FreeArmies = true;
         var (red, redSession) = Client(world, "Red home");
         using var server = red;
         var blueSession = server.Connect(new ConnectRequest { PlayerName = "Other", FactionId = world.Colony("Blue home").FactionOwnerID }).Session!;

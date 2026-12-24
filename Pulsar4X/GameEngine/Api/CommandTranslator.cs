@@ -185,6 +185,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(MoveConstructionJobToIndexCommand)] = TranslateMoveConstructionJobToIndex,
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
                 [typeof(RaiseArmyCommand)] = TranslateRaiseArmy,
+                [typeof(SaveGroundDesignCommand)] = TranslateSaveGroundDesign,
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
@@ -3967,15 +3968,33 @@ namespace Pulsar4X.Engine.Api
             if (string.IsNullOrWhiteSpace(raise.Name))
                 return CommandResult.Reject("The army needs a name.");
             var groups = raise.Groups.Where(g => g.Value != 0).ToDictionary(g => g.Key, g => g.Value);
-            if (groups.Values.Any(count => count < 0) || groups.Keys.Any(id => !_game.StartingGameData.GroundGroups.ContainsKey(id)))
+            if (groups.Values.Any(count => count < 0)
+                || groups.Keys.Any(id => !_game.StartingGameData.GroundGroups.TryGetValue(id, out var group) || (group.OwnerFactionId ?? faction.Id) != faction.Id))
                 return CommandResult.Reject("The army has a group that is not in the game data.");
             if (groups.Count == 0)
                 return CommandResult.Reject("The army needs at least one group.");
             int most = rules.Clash!.MostGroupsPerSide;
             if (groups.Values.Any(count => count > most) || groups.Values.Sum() > most)
                 return CommandResult.Reject($"An army has at most {most} groups.");
-            var army = GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture);
+            TimeSpan muster = default;
+            if (rules.Raising is { } raising && !_game.Settings.FreeArmies && faction != _game.GameMasterFaction)
+            {
+                var cost = ArmyRaising.CostOf(groups, _game.StartingGameData);
+                if (ArmyRaising.Refusal(commanded, cost, raising) is { } refusal)
+                    return CommandResult.Reject(refusal);
+                ArmyRaising.Pay(commanded, cost);
+                muster = cost.MusterTime(raising);
+            }
+            var army = GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture, muster);
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        private CommandResult TranslateSaveGroundDesign(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("A unit design is saved for one's own faction.");
+            return GroundDesigner.Save(_game, faction.Id, ((SaveGroundDesignCommand)command).Design, out string problem) is { } group
+                ? CommandResult.Ok(group.UniqueID) : CommandResult.Reject(problem);
         }
 
         private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)

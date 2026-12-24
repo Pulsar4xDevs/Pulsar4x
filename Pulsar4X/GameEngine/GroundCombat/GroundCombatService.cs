@@ -41,6 +41,10 @@ public sealed class GroundCombatService
         }
     }
 
+    /// <summary>The duel table of a round against a design that need not be in the data, for the unit designer. It takes a moment when it is new.</summary>
+    internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target)
+        => _tables.Get(round, target, _game.StartingGameData, Runner.Sampler);
+
     /// <summary>A battle that was saved goes on with the tables it had.</summary>
     internal void Restore(GroundBattle battle)
     {

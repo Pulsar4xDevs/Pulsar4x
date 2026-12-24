@@ -61,6 +61,11 @@ public interface IGameServer
     /// <summary>This faction's armies, the ground battles it has a side in, and what it can raise and send where. Does not change any state.</summary>
     GroundForcesView GetGroundForces(PlayerSession session);
 
+    /// <summary>What a soldier or vehicle put together like this would be: what is wrong with it, its armour, guns and price, and, with
+    /// <see cref="GroundDesignSpec.TestAgainst"/>, how it does against another design. That takes up to some seconds the first time: call it off
+    /// the frame then. Does not change any state; <see cref="SaveGroundDesignCommand"/> saves it.</summary>
+    GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design);
+
     /// <summary>A clash of a ground battle that has been fought, by its place in <see cref="GroundBattleView.Clashes"/>, to play back beat by beat.
     /// The same however often it is asked for, and after a save and load. Does not change any state.</summary>
     GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash);
