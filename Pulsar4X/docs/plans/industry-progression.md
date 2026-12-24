@@ -293,6 +293,5 @@ Defaults we took:
 
 Left for later:
 - No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
-- A free-standing station with its own stores stays with stations.md.
 - NPCs do not plan the Advanced Recycler: they queue no residue work for it.
 - The refit panel's "Queue the missing parts" button still picks the plain fastest line.
