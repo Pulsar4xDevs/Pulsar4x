@@ -16,8 +16,10 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 
     /// <summary>What an army can be raised from besides single groups.</summary>
     public IReadOnlyList<GroundFormationView> Formations { get; init; } = Array.Empty<GroundFormationView>();
-    /// <summary>Colonies that are or were assaulted, lie in ruins or are occupied: those still fought over first, then the latest.</summary>
+    /// <summary>Colonies that are or were assaulted, lie in ruins or are occupied, and ships that are or were boarded: those still fought over first, then the latest.</summary>
     public IReadOnlyList<GroundSiegeView> Sieges { get; init; } = Array.Empty<GroundSiegeView>();
+    /// <summary>The faction's ships with troops aboard, and those whose troops are away in another ship.</summary>
+    public IReadOnlyList<GroundTroopShipView> TroopShips { get; init; } = Array.Empty<GroundTroopShipView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -26,6 +28,15 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     /// <summary>The names of the goods that armies cost, by cargo id.</summary>
     public IReadOnlyDictionary<string, string> GoodNames { get; init; } = new Dictionary<string, string>();
 }
+
+/// <summary>A ship whose ground troops can be sent to board another.</summary>
+/// <param name="Doing">What the troops do, in words.</param>
+/// <param name="BoardsId">The ship they are in or on their way to, or -1.</param>
+/// <param name="Targets">Hostile ships in sight, the nearest first.</param>
+public sealed record GroundTroopShipView(int ShipId, string Name, IReadOnlyList<GroundCountView> Groups, int Fit, int Strength, string Doing, int BoardsId, IReadOnlyList<GroundBoardingTargetView> Targets);
+
+/// <param name="Refusal">Why it cannot be boarded now; empty when it can.</param>
+public sealed record GroundBoardingTargetView(int ShipId, string Name, double DistanceKm, string Refusal);
 
 /// <summary>What raising an army takes besides the goods and people of its groups.</summary>
 /// <param name="Free">Nothing at all, and it is ready at once: the Space Master's switch, or game data without a price.</param>

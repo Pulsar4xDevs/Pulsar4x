@@ -11,6 +11,7 @@ using Pulsar4X.GroundCombat;
 using Pulsar4X.Modding;
 using Pulsar4X.Movement;
 using Pulsar4X.Orbital;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 using Pulsar4X.Weapons;
@@ -22,7 +23,8 @@ namespace Pulsar4X.Factions;
 /// in the middle of a war with a hostile colony on Earth (the scenario's <see cref="EnemyColonyId"/> blueprint). An army of each has met
 /// the other the day before, so one clash can be played back at once; the next begins <see cref="UntilNextClash"/> after the start, with a
 /// ship of the player's coming up on the battle in low orbit. On the Moon a company of the player's goes into a dome of the enemy's as soon
-/// as the clock runs, to be watched from room to room.
+/// as the clock runs, to be watched from room to room. The ship in orbit has troops aboard, and a ship of the enemy's flies near it, to be
+/// boarded (<see cref="ShipBoarding"/>).
 /// </summary>
 public static class GroundCombatTestStart
 {
@@ -32,6 +34,9 @@ public static class GroundCombatTestStart
     public const string ShipDesignId = "ground-test-ship-support";
     public const string ShipName = "Rolling Thunder";
     public const string FleetName = "Battle Support Group";
+    public const string EnemyShipName = "Sand Viper", EnemyFleetName = "Dune Patrol";
+    /// <summary>How far ahead of the player's ship the enemy's is, degrees of the orbit they share: some tens of km.</summary>
+    public const double EnemyShipLeadDeg = 0.4;
     /// <summary>Who storms the enemy's dome on the Moon, which has only its militia.</summary>
     public const string PlayerCompany = "Moon Company";
     public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve";
@@ -50,6 +55,8 @@ public static class GroundCombatTestStart
     static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerCompany = new() { ["assault-section"] = 4, ["rifle-section"] = 3 };
+    static readonly Dictionary<string, int> _playerBoarders = new() { ["assault-section"] = 5, ["rifle-section"] = 1 };
+    static readonly Dictionary<string, int> _enemyMarines = new() { ["rifle-section"] = 5 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>
     public static bool IsInStore(ModDataStore data) => data.Colonies.ContainsKey(EnemyColonyId);
@@ -90,16 +97,25 @@ public static class GroundCombatTestStart
         var over = battle.Need<PositionDB>().RelativePosition;
         // Ships fly in the plane.
         var up = OrbitalStrikeQaStart.WestOf(Vector3.Normalise(new Vector3(over.X, over.Y, 0)), LeadDeg);
-        GunShip(game, playerFaction, system, startingBody, up);
+        var ship = GunShip(game, playerFaction, system, startingBody, up);
 
         var dome = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Single(c => c.FactionOwnerID == camp.FactionOwnerID && c != camp);
         var moon = dome.Need<ColonyInfoDB>().PlanetEntity;
         var gate = GroundArmies.SiteOf(dome)!.Value;
         GroundArmies.Place(playerFaction.Id, moon, gate, PlayerCompany, _playerCompany, ArmyPosture.Attack);
+
+        // A gunship of the same class, with marines of the enemy's, that the player's troops can board. The enemy has to know what it flies on.
+        var enemy = game.Factions[camp.FactionOwnerID];
+        ColonyCapture.HandOverGoods(startingBody, playerFaction, enemy);
+        var quarry = OrbitalStrikeQaStart.Launch(game, system, enemy, playerFaction.Need<FactionInfoDB>().ShipDesigns["default-ship-design-gunship"], startingBody,
+            OrbitalStrikeQaStart.WestOf(up, -EnemyShipLeadDeg), EnemyShipName, EnemyFleetName);
+        ShipBoarding.Embark(ship, _playerBoarders);
+        ShipBoarding.Embark(quarry, _enemyMarines);
+        system.GetSensorContacts(playerFaction.Id).AddContact(new SensorContact(playerFaction, quarry, system.StarSysDateTime));
     }
 
     /// <summary>The gunship's parts with a heavy railgun on a fire control of its own, the power to fire it and a hold full of slugs.</summary>
-    static void GunShip(Game game, Entity playerFaction, StarSystem system, Entity body, Vector3 up)
+    static Entity GunShip(Game game, Entity playerFaction, StarSystem system, Entity body, Vector3 up)
     {
         var info = playerFaction.Need<FactionInfoDB>();
         var railgun = OrbitalStrikeQaStart.Design(playerFaction, "railgun", "ground-test-design-railgun", "Heavy Railgun", d => d.ComponentDesignProperties["Calibre"].SetValueFromInput(CalibreMm));
@@ -118,5 +134,6 @@ public static class GroundCombatTestStart
         var components = ship.Need<ComponentInstancesDB>().AllComponents.Values.ToList();
         components.First(c => c.HasAblity<FireControlAbilityState>()).GetAbilityState<FireControlAbilityState>()
             .SetChildren(new ComponentTreeHeirarchyAbilityState[] { components.Single(c => c.Design == railgun).GetAbilityState<WeaponState>() });
+        return ship;
     }
 }

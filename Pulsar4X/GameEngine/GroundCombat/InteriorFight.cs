@@ -47,20 +47,22 @@ public sealed record InteriorGroup(int Side, int Room, int Charges, GroupState S
 /// <param name="Coarse">A duel table it used was made by the Simple engine.</param>
 public sealed record InteriorFight(ulong Seed, int Beat, InteriorMap Map, IReadOnlyList<InteriorGroup> Groups, IReadOnlyList<ClashEvent> Events, InteriorOutcome Outcome, bool Coarse);
 
-/// <summary>Who took part in an assault: an army, or the people of the colony.</summary>
+/// <summary>Who took part in an assault: an army or a ship's troops, or the people of the colony or the crew.</summary>
 /// <param name="Number">Its groups' ids in the fight are this many thousands and their own.</param>
-/// <param name="ArmyId">The army's entity, or -1 for the colony's own people.</param>
+/// <param name="ArmyId">The entity of the army, or of the ship that the troops are from; -1 for the people of the place itself.</param>
 public sealed record AssaultParty(int Number, int Side, int ArmyId, string Name);
 
 /// <summary>
-/// The fight for a colony, which has this (<see cref="ColonyAssaults"/>). It stays there when it is over, to be looked at, until the next one.
+/// The fight for a colony (<see cref="ColonyAssaults"/>) or a ship (<see cref="ShipBoarding"/>), which has this. It stays there when it is
+/// over, to be looked at, until the next one.
 /// </summary>
 public class InteriorFightDB : BaseDataBlob
 {
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public InteriorFight? Fight { get; internal set; }
 
-    /// <summary>The <see cref="Blueprints.GroundStructureBlueprint"/> that is fought over.</summary>
+    /// <summary>The <see cref="Blueprints.GroundStructureBlueprint"/> that is fought over; empty for a ship.</summary>
     [JsonProperty] public string StructureId { get; internal set; } = "";
+    [JsonIgnore] public bool IsShip => StructureId == "";
     [JsonProperty] public DateTime Started { get; internal set; }
     /// <summary>The attackers' faction and the defenders'.</summary>
     [JsonProperty] public int[] Factions { get; internal set; } = { -1, -1 };
@@ -71,7 +73,17 @@ public class InteriorFightDB : BaseDataBlob
     /// <summary>When the next beats are fought; null when it is over. An interrupt of any other time is out of date.</summary>
     [JsonProperty] internal DateTime? NextEvent { get; set; }
 
+    /// <summary>For a ship: the health of its rooms' components and of its holed plates that <see cref="Fight"/> knows of (<see cref="InteriorMaps.HealthOf"/>).</summary>
+    [JsonProperty] internal Dictionary<string, float> KnownHealth { get; set; } = new();
+
     [JsonIgnore] public bool Over => Fight == null || Fight.Outcome != InteriorOutcome.Undecided;
+
+    /// <summary>A ship that goes to another system takes the fight along, but not what the old one had booked for it.</summary>
+    internal override void OnSetToEntity()
+    {
+        if (IsShip && NextEvent is { } next)
+            NextEvent = ShipBoarding.Book(OwningEntity!, next);
+    }
 
     public InteriorFightDB() { }
 
@@ -79,6 +91,7 @@ public class InteriorFightDB : BaseDataBlob
     public override object Clone() => new InteriorFightDB
     {
         Fight = Fight, StructureId = StructureId, Started = Started, Factions = (int[])Factions.Clone(), Parties = new(Parties), Frames = new(Frames), NextEvent = NextEvent,
+        KnownHealth = new(KnownHealth),
     };
 }
 
@@ -145,6 +158,12 @@ public sealed record ChargesWentOff(int Beat, int GroupId, int PassageId, int Ro
 public sealed record MemberStricken(int Beat, int GroupId, int RoomId, string DesignId, bool ByFire, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId);
 
 public sealed record GroupSurrendered(int Beat, int GroupId, int RoomId) : GroupEvent(Beat, GroupId);
+
+/// <summary>Something from outside, or a fire, has destroyed the component that is a room of a ship, and everybody in it.</summary>
+public sealed record RoomDestroyed(int Beat, int RoomId, int Lost) : ClashEvent(Beat);
+
+/// <summary>Hits from outside have opened a room of a ship to space.</summary>
+public sealed record RoomHoled(int Beat, int RoomId) : ClashEvent(Beat);
 
 /// <summary>A side has a room to itself that the other side held.</summary>
 public sealed record RoomTaken(int Beat, int GroupId, int Side, int RoomId) : GroupEvent(Beat, GroupId);

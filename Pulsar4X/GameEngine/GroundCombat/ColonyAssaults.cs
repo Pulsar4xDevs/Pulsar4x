@@ -24,7 +24,7 @@ public static class ColonyAssaults
     static GroundAssaultRulesBlueprint RulesOf(Game game) => game.GroundCombat.Rules.Assault!;
 
     static bool IsLiving(GroupMembers m) => (m.Condition & GroundCondition.Out) == 0;
-    static int Living(IEnumerable<GroupState> groups) => groups.Sum(g => g.Members.Where(IsLiving).Sum(m => m.Count));
+    internal static int Living(IEnumerable<GroupState> groups) => groups.Sum(g => g.Members.Where(IsLiving).Sum(m => m.Count));
 
     /// <summary>
     /// The building that a colony is fought over in: the first of the rules that fits what it has and the air it is in. Data without one that
@@ -45,16 +45,16 @@ public static class ColonyAssaults
     // ----- who goes in -----
 
     /// <summary>
-    /// The groups of an army that can fight in a building: people who are neither broken nor running. They have rested since the army came to
-    /// where it is, and have drawn all their ammunition.
+    /// The groups that can fight in a building or ship: people who are neither broken nor running. They have rested since they came to where
+    /// they are, and have drawn all their ammunition.
     /// </summary>
-    static List<GroupState> Fit(Game game, ArmyDB army, DateTime at)
+    internal static List<GroupState> Fit(Game game, IEnumerable<GroupState> groups, DateTime since, DateTime at)
     {
         var runner = game.GroundCombat.Runner;
         var battle = runner.Rules.Battle!;
-        double nights = Math.Max(0, (at - army.RouteStarted).TotalDays);
+        double nights = Math.Max(0, (at - since).TotalDays);
         var fit = new List<GroupState>();
-        foreach (var g in army.Groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)))
+        foreach (var g in groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)))
         {
             int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
             double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * nights));
@@ -86,7 +86,7 @@ public static class ColonyAssaults
             return null;
         var colony = GroundArmies.BodyOf(entity).ColoniesOnBody().Where(c => c.IsValid && GroundArmies.Hostile(game, entity.FactionOwnerID, c.FactionOwnerID)
             && !(c.TryGetDataBlob<InteriorFightDB>(out var fight) && !fight.Over) && GroundArmies.SiteOf(c) is { } site && IsAt(entity, site, at)).OrderBy(c => c.Id).FirstOrDefault();
-        return colony != null && Fit(game, army, at).Count > 0 ? colony : null;
+        return colony != null && Fit(game, army.Groups, army.RouteStarted, at).Count > 0 ? colony : null;
     }
 
     // ----- the fight -----
@@ -135,7 +135,7 @@ public static class ColonyAssaults
             foreach (var (entity, its) in GroundArmies.FreeArmies(body).Where(a => which(a.Entity, a.Army) && IsAt(a.Entity, site, at)).ToList())
             {
                 its.Groups = its.Groups.Select((g, i) => g with { Id = i + 1 }).ToList();
-                var fit = Fit(game, its, at);
+                var fit = Fit(game, its.Groups, its.RouteStarted, at);
                 if (side == 0 && fit.Count == 0)
                     continue;
                 GoesIn(side, entity.Id, entity.Need<NameDB>().DefaultName, fit);
@@ -163,7 +163,7 @@ public static class ColonyAssaults
     }
 
     /// <summary>The rooms in the order that defenders are posted in: the objectives, then the others, the furthest from the outside first.</summary>
-    static List<int> Posts(InteriorMap map)
+    internal static List<int> Posts(InteriorMap map)
     {
         var depth = new Dictionary<int, int> { [InteriorMap.Outside] = 0 };
         var next = new Queue<int>(depth.Keys);
@@ -200,6 +200,21 @@ public static class ColonyAssaults
             Schedule(colony, db, at);
     }
 
+    /// <summary>The hurt of a group are carried off, as in the night after a clash.</summary>
+    /// <param name="wounded">Counts them, by design.</param>
+    internal static GroupState CarryOff(GroupState group, Dictionary<string, int> wounded)
+    {
+        var members = new List<GroupMembers>();
+        foreach (var m in group.Members)
+        {
+            bool hurt = IsLiving(m) && m.Condition != GroundCondition.NoEffect;
+            if (hurt)
+                wounded[m.DesignId] = wounded.GetValueOrDefault(m.DesignId) + m.Count;
+            members.Add(hurt ? m with { Condition = m.Condition | GroundCondition.Out } : m);
+        }
+        return group with { Members = members };
+    }
+
     /// <summary>
     /// It is decided. Everybody goes back to their army; those of the beaten side who gave themselves up stay prisoners. A beaten garrison goes
     /// to the nearest colony of its faction that land leads to, or lays down its arms.
@@ -231,16 +246,8 @@ public static class ColonyAssaults
             (army.Route, army.RouteStarted) = (new() { site }, at);
             var went = fight.Groups.Where(g => g.State.Id / 1000 == party.Number).ToDictionary(g => g.State.Id % 1000);
             var wounded = new Dictionary<string, int>();
-            // The hurt are carried off, as in the night after a clash.
-            GroupMembers CarryOff(GroupMembers m)
-            {
-                if (!IsLiving(m) || m.Condition == GroundCondition.NoEffect)
-                    return m;
-                wounded[m.DesignId] = wounded.GetValueOrDefault(m.DesignId) + m.Count;
-                return m with { Condition = m.Condition | GroundCondition.Out };
-            }
             army.Groups = GroundBattle.TakeHome(army.Groups.Where(g => !(went.TryGetValue(g.Id, out var end) && end.Surrendered && end.Side == beaten))
-                .Select(g => went.TryGetValue(g.Id, out var end) ? end.State with { Id = g.Id, Members = end.State.Members.Select(CarryOff).ToList() } : g).ToList(), wounded, runner);
+                .Select(g => went.TryGetValue(g.Id, out var end) ? CarryOff(end.State with { Id = g.Id }, wounded) : g).ToList(), wounded, runner);
             if (army.Groups.Count == 0)
             {
                 entity.Destroy();

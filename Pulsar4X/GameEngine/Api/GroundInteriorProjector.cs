@@ -6,11 +6,13 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Extensions;
 using Pulsar4X.GroundCombat;
+using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Engine.Api;
 
-/// <summary>Assaults on colonies as the client sees them, with their ruins and occupations. It copies what it reads, and changes nothing.</summary>
+/// <summary>Assaults on colonies as the client sees them, with their ruins and occupations, and the boarding of ships. It copies what it reads, and changes nothing.</summary>
 internal sealed class GroundInteriorProjector
 {
     readonly Game _game;
@@ -33,9 +35,22 @@ internal sealed class GroundInteriorProjector
         _ => $"Being fought, for {TimeSpan.FromSeconds(db.Fight!.Beat * _game.GroundCombat.Rules.Interior!.BeatSeconds):m\\:ss} minutes now",
     };
 
-    /// <summary>A colony's assault, ruins and occupation, or null when it has none that this faction knows of.</summary>
+    /// <summary>The boarding of a ship, or null when this faction knows of none.</summary>
+    GroundSiegeView? Boarding(Entity ship, ShipInfoDB info, int factionId)
+    {
+        bool yours = ship.FactionOwnerID == factionId;
+        if (!ship.TryGetDataBlob<InteriorFightDB>(out var db) || db.Fight == null || !(yours || SeesAll(factionId) || SideOf(db, factionId) != null))
+            return null;
+        var near = ship.TryGetDataBlob<PositionDB>(out var position) ? position.Parent : null;
+        return new GroundSiegeView(ship.Id, ship.GetName(factionId), near?.Id ?? -1, near?.GetName(factionId) ?? "", info.Design.Name, db.Factions.Select(FactionName).ToArray(), SideOf(db, factionId), db.Over,
+            StateOf(db), db.Started, yours) { IsShip = true };
+    }
+
+    /// <summary>A colony's assault, ruins and occupation, or a ship's boarding; null when it has none that this faction knows of.</summary>
     public GroundSiegeView? Siege(Entity colony, int factionId)
     {
+        if (colony.TryGetDataBlob<ShipInfoDB>(out var ship))
+            return Boarding(colony, ship, factionId);
         if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info))
             return null;
         bool yours = colony.FactionOwnerID == factionId, sees = yours || SeesAll(factionId);
@@ -109,14 +124,14 @@ internal sealed class GroundInteriorProjector
     public GroundInteriorView Interior(int factionId, int colonyId)
     {
         if (!_game.GlobalManager.TryGetGlobalEntityById(colonyId, out var colony) || Siege(colony, factionId) is not { } siege)
-            return GroundInteriorView.None(colonyId, "No fight in this colony is known.");
+            return GroundInteriorView.None(colonyId, "No fight in there is known.");
         bool sees = siege.Yours || SeesAll(factionId);
         var db = siege.SideNames.Count > 0 && colony.TryGetDataBlob<InteriorFightDB>(out var fought) ? fought : null;
         var ruins = sees && colony.TryGetDataBlob<ColonyRuinsDB>(out var left) ? left : null;
         if ((db?.Fight?.Map ?? ruins?.Map) is not { } map)
             return GroundInteriorView.None(colonyId, "Its building is whole, and no fight in it is known.");
-        // Whole again when no ruins are left: as the plan has it.
-        var now = db is { Over: false } || !sees ? null : ruins?.Map ?? (_game.StartingGameData.GroundStructures.TryGetValue(db!.StructureId, out var plan) ? InteriorMaps.Of(plan, map.OutsideAir, _game.GroundCombat.Rules.Interior!) : null);
+        // Whole again when no ruins are left: as the plan has it. What a ship is like now its own windows show.
+        var now = db is { Over: false } || !sees || siege.IsShip ? null : ruins?.Map ?? (_game.StartingGameData.GroundStructures.TryGetValue(db!.StructureId, out var plan) ? InteriorMaps.Of(plan, map.OutsideAir, _game.GroundCombat.Rules.Interior!) : null);
         // Who has the colony has all of it.
         int holder = db != null && colony.FactionOwnerID == db.Factions[0] ? 0 : 1;
         now = now == null ? null : now with { Rooms = now.Rooms.Select(r => r with { HeldBy = holder }).ToList() };
@@ -131,7 +146,7 @@ internal sealed class GroundInteriorProjector
             fight?.Events.OfType<ChargesWentOff>().Select(c => new InteriorChargeView(c.Beat, places[c.GroupId], c.PassageId, c.RoomId, c.TntKg, c.Breached)).ToList() ?? new(),
             fight == null ? new List<InteriorLogLine>() : Log(db!, groups, places), "")
         {
-            Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()),
+            Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip,
         };
     }
 
@@ -171,7 +186,7 @@ internal sealed class GroundInteriorProjector
                         Tell(off.GroupId, off.RoomId, $"{off.TntKg:0.#} kg of charges {(off.Breached ? "blow in" : "do not break")} {PassageName(map, map.Passages[off.PassageId])}.", true);
                         break;
                     case GroupEnteredRoom went:
-                        Tell(went.GroupId, went.RoomId, went.RoomId < 0 ? $"{Name(went.GroupId)} gets out of the building." : $"{Name(went.GroupId)} goes into {RoomName(map, went.RoomId)}.");
+                        Tell(went.GroupId, went.RoomId, went.RoomId < 0 ? $"{Name(went.GroupId)} gets out of the {(db.IsShip ? "ship" : "building")}." : $"{Name(went.GroupId)} goes into {RoomName(map, went.RoomId)}.");
                         break;
                     case GroupFired { Hits: > 0 } shot:
                         Tell(shot.GroupId, -1, $"{Name(shot.GroupId)} fires on {Name(shot.TargetId)}: {shot.Rounds} rounds, {shot.Hits} hit.");
@@ -184,6 +199,12 @@ internal sealed class GroundInteriorProjector
                         break;
                     case RoomTaken taken:
                         Tell(taken.GroupId, taken.RoomId, $"{Side(taken.Side)} have {(taken.Side == 0 ? "taken" : "taken back")} {RoomName(map, taken.RoomId)}{(map.Rooms[taken.RoomId].Objective ? ", which they fight for" : "")}.", true);
+                        break;
+                    case RoomDestroyed gone:
+                        Tell(-1, gone.RoomId, $"{Capital(RoomName(map, gone.RoomId))} is destroyed{(gone.Lost > 0 ? $" with {gone.Lost} people in it" : "")}.", true);
+                        break;
+                    case RoomHoled holed:
+                        Tell(-1, holed.RoomId, $"The hull is holed at {RoomName(map, holed.RoomId)}.", true);
                         break;
                 }
             static bool Falls(GroundCondition before, GroundCondition after) => (after & ~before & GroundCondition.Out) != 0;

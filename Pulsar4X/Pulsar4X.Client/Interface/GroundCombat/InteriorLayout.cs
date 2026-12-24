@@ -31,13 +31,15 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
 internal readonly record struct PassageShape(Vector2 At, Vector2 Way, Vector2 From, Vector2 To);
 
 /// <summary>
-/// Where the rooms, doors and groups of a building go in a picture. The rooms stand as in the building's plan, north up, and are as large
-/// as their floors, but none so small that nobody fits into it.
+/// Where the rooms, doors and groups of a building or ship go in a picture. The rooms of a building stand as in its plan, north up, and are
+/// as large as their floors, but none so small that nobody fits into it. Those of a ship stand in their order (<see cref="Decks"/>).
 /// </summary>
 internal sealed class InteriorLayout
 {
     public static readonly Vector2 Token = new(36, 20);
-    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34;
+    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34, DeckGapPx = 18;
+    /// <summary>The least that a room of a ship should be: a name, and a group under it.</summary>
+    static readonly Vector2 DeckPx = new(92, 72);
 
     public RoomShape[] Rooms { get; }
     public PassageShape[] Passages { get; }
@@ -47,27 +49,7 @@ internal sealed class InteriorLayout
     public InteriorLayout(GroundInteriorView view, Vector2 origin, Vector2 size)
     {
         (_view, _origin, _size) = (view, origin, size);
-        var middles = view.Rooms.Select(r => new Vector2((float)r.XM, -(float)r.YM)).ToArray();
-        var sides = view.Rooms.Select(r => MathF.Sqrt((float)r.VolumeM3 / RoomHeightM)).ToArray();
-        // The largest is a dome when it is so high that others stand under its roof.
-        int largest = Enumerable.Range(0, sides.Length).MaxBy(i => sides[i]);
-        float dome = MathF.Cbrt((float)view.Rooms[largest].VolumeM3 * 3 / (2 * MathF.PI));
-        bool round = middles.Where((m, i) => i != largest && Vector2.Distance(m, middles[largest]) < dome).Any();
-        // Drawn wider than it is, for the people between the other rooms.
-        dome *= 1.35f;
-        Vector2 Half(int i, float least) => round && i == largest ? new(dome) : new(MathF.Max(sides[i], least) / 2);
-        (Vector2 Min, Vector2 Max) Bounds(float least) => (middles.Select((m, i) => m - Half(i, least)).Aggregate(Vector2.Min), middles.Select((m, i) => m + Half(i, least)).Aggregate(Vector2.Max));
-        var (min, max) = Bounds(0);
-        float least = 0.17f * MathF.Max(max.X - min.X, max.Y - min.Y);
-        // Rooms side by side keep their walls apart.
-        for (int a = 0; a < middles.Length; a++)
-            for (int b = a + 1; b < middles.Length; b++)
-                if (!(round && (a == largest || b == largest)))
-                    least = MathF.Min(least, 0.92f * MathF.Max(MathF.Abs(middles[a].X - middles[b].X), MathF.Abs(middles[a].Y - middles[b].Y)));
-        (min, max) = Bounds(least);
-        float scale = MathF.Max(0.1f, MathF.Min((size.X - OutsideMargin - Margin) / (max.X - min.X), (size.Y - 2 * Margin) / (max.Y - min.Y)));
-        var corner = origin + new Vector2(OutsideMargin + (size.X - OutsideMargin - Margin - (max.X - min.X) * scale) / 2, (size.Y - (max.Y - min.Y) * scale) / 2);
-        Rooms = middles.Select((m, i) => new RoomShape(corner + (m - min) * scale, Half(i, least) * scale, round && i == largest)).ToArray();
+        Rooms = view.IsShip ? Decks() : Floors();
 
         var passages = new PassageShape[view.Passages.Count];
         foreach (var p in view.Passages.Where(p => p.RoomA >= 0 && p.RoomB >= 0))
@@ -95,6 +77,100 @@ internal sealed class InteriorLayout
             placed.Add(edge);
         }
         Passages = passages;
+    }
+
+    /// <summary>
+    /// The rooms of a ship, its bow to the right. Its components lie too close to one another to be drawn to scale with people in them, so
+    /// they stand in columns from the stern to the bow, in each from port to starboard, as large as the picture has room for. None overlap.
+    /// </summary>
+    RoomShape[] Decks()
+    {
+        var space = _size - new Vector2(OutsideMargin + Margin, 2 * Margin);
+        int count = _view.Rooms.Count, rows = Math.Max(1, (int)(space.Y / DeckPx.Y));
+        int columns = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(count * space.X * DeckPx.Y / (space.Y * DeckPx.X))), (count + rows - 1) / rows, count);
+        var fromStern = _view.Rooms.OrderBy(r => r.XM).ThenBy(r => r.Id).ToList();
+        double largest = fromStern.Max(r => r.VolumeM3);
+        var decks = Enumerable.Range(0, columns).Select(c => fromStern.Skip(count * c / columns).Take(count * (c + 1) / columns - count * c / columns).OrderByDescending(r => r.YM).ThenBy(r => r.Id).ToList()).ToList();
+
+        RoomShape[] Shapes()
+        {
+            var shapes = new RoomShape[count];
+            for (int c = 0; c < columns; c++)
+            {
+                var cell = new Vector2(space.X / columns, space.Y / decks[c].Count);
+                for (int i = 0; i < decks[c].Count; i++)
+                {
+                    // Smaller rooms a little smaller, but with room for a name and a group.
+                    float share = 0.75f + 0.25f * MathF.Sqrt((float)(decks[c][i].VolumeM3 / largest));
+                    var half = Vector2.Min(Vector2.Max(cell * share, DeckPx), new Vector2(230, 170)) / 2;
+                    half = Vector2.Min(half, cell / 2 - new Vector2(DeckGapPx / 2));
+                    shapes[decks[c][i].Id] = new RoomShape(_origin + new Vector2(OutsideMargin, Margin) + cell * new Vector2(c + 0.5f, i + 0.5f), half, false);
+                }
+            }
+            return shapes;
+        }
+
+        // Rooms of a column change places while that keeps more of the doors, and then of the walls, from being drawn across other rooms.
+        var best = Shapes();
+        int crossed = Crossed(best);
+        for (bool better = true; better && crossed > 0;)
+        {
+            better = false;
+            foreach (var deck in decks)
+                for (int a = 0; a < deck.Count; a++)
+                    for (int b = a + 1; b < deck.Count; b++)
+                    {
+                        (deck[a], deck[b]) = (deck[b], deck[a]);
+                        var other = Shapes();
+                        if (Crossed(other) is var now && now < crossed)
+                            (best, crossed, better) = (other, now, true);
+                        else
+                            (deck[a], deck[b]) = (deck[b], deck[a]);
+                    }
+        }
+        return best;
+    }
+
+    public bool IsOf(GroundInteriorView view, Vector2 origin, Vector2 size) => (view, origin, size) == (_view, _origin, _size);
+
+    /// <summary>How many rooms the ways between others lead across; a door counts as many walls.</summary>
+    int Crossed(RoomShape[] shapes)
+    {
+        int crossed = 0;
+        foreach (var p in _view.Passages.Where(p => p.RoomA >= 0 && p.RoomB >= 0))
+        {
+            Vector2 from = shapes[p.RoomA].Centre, to = shapes[p.RoomB].Centre;
+            for (int r = 0; r < shapes.Length; r++)
+                if (r != p.RoomA && r != p.RoomB && Enumerable.Range(1, 15).Any(i => shapes[r].Contains(Vector2.Lerp(from, to, i / 16f))))
+                    crossed += p.IsDoor ? 10 : 1;
+        }
+        return crossed;
+    }
+
+    RoomShape[] Floors()
+    {
+        var (view, origin, size) = (_view, _origin, _size);
+        var middles = view.Rooms.Select(r => new Vector2((float)r.XM, -(float)r.YM)).ToArray();
+        var sides = view.Rooms.Select(r => MathF.Sqrt((float)r.VolumeM3 / RoomHeightM)).ToArray();
+        // The largest is a dome when it is so high that others stand under its roof.
+        int largest = Enumerable.Range(0, sides.Length).MaxBy(i => sides[i]);
+        float dome = MathF.Cbrt((float)view.Rooms[largest].VolumeM3 * 3 / (2 * MathF.PI));
+        bool round = middles.Where((m, i) => i != largest && Vector2.Distance(m, middles[largest]) < dome).Any();
+        // Drawn wider than it is, for the people between the other rooms.
+        dome *= 1.35f;
+        Vector2 Half(int i, float least) => round && i == largest ? new(dome) : new(MathF.Max(sides[i], least) / 2);
+        (Vector2 Min, Vector2 Max) Bounds(float least) => (middles.Select((m, i) => m - Half(i, least)).Aggregate(Vector2.Min), middles.Select((m, i) => m + Half(i, least)).Aggregate(Vector2.Max));
+        var (min, max) = Bounds(0);
+        float least = 0.17f * MathF.Max(max.X - min.X, max.Y - min.Y);
+        // Rooms side by side keep their walls apart.
+        for (int a = 0; a < middles.Length; a++)
+            for (int b = a + 1; b < middles.Length; b++)
+                if (!(round && (a == largest || b == largest)))
+                    least = MathF.Min(least, 0.92f * MathF.Max(MathF.Abs(middles[a].X - middles[b].X), MathF.Abs(middles[a].Y - middles[b].Y)));
+        (min, max) = Bounds(least);
+        float scale = MathF.Max(0.1f, MathF.Min((size.X - OutsideMargin - Margin) / (max.X - min.X), (size.Y - 2 * Margin) / (max.Y - min.Y)));
+        var corner = origin + new Vector2(OutsideMargin + (size.X - OutsideMargin - Margin - (max.X - min.X) * scale) / 2, (size.Y - (max.Y - min.Y) * scale) / 2);
+        return middles.Select((m, i) => new RoomShape(corner + (m - min) * scale, Half(i, least) * scale, round && i == largest)).ToArray();
     }
 
     /// <summary>

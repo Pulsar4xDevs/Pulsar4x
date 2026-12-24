@@ -3,7 +3,7 @@
   "ScenarioName": "Ground Combat Test",
   "Version": "0.1",
   "Namespace": "Pulsar4x.Scenario.GroundCombatTest",
-  "Description": "Ground battles to look at and play with at once. The Warp Tech Sol start, plus a war on Earth: your 1st Army (infantry, tanks, anti-tank guns and trucks) has met an army of the Dune Front. The first clash is fought already, so it can be played back straight away. The second begins ten minutes after the start, and a ship of yours with a heavy railgun is in low orbit, ready to support it. On the Moon your Moon Company stands before a dome of the Dune Front and storms it as soon as the clock runs: watch the fight from room to room, and hold what you take. Open Ground Forces on the function bar.",
+  "Description": "Ground battles to look at and play with at once. The Warp Tech Sol start, plus a war on Earth: your 1st Army (infantry, tanks, anti-tank guns and trucks) has met an army of the Dune Front. The first clash is fought already, so it can be played back straight away. The second begins ten minutes after the start, and a ship of yours with a heavy railgun is in low orbit, ready to support it. On the Moon your Moon Company stands before a dome of the Dune Front and storms it as soon as the clock runs: watch the fight from room to room, and hold what you take. Your ship in orbit, Rolling Thunder, has troops aboard, and the Dune Front's Sand Viper flies near it: order Board Ship under Troops aboard ships, and fight for its bridge. Open Ground Forces on the function bar.",
   "DefaultEnabled": false,
   "RequiredMods": [
     "Pulsar4x"

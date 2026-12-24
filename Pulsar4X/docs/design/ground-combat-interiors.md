@@ -1,8 +1,9 @@
 # Ground combat inside ships and buildings
 
-One set of rules for fights from room to room in a dome, a bunker or a ship. [Assaults on colonies](#assaults-on-colonies) use them; boarding of
-ships will, and nothing starts that yet. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
-Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, and for colonies `ArmyTests.Assaults.cs`.
+One set of rules for fights from room to room in a dome, a bunker or a ship. [Assaults on colonies](#assaults-on-colonies) and
+[boarding of ships](#boarding-ships) use them. Code: `GameEngine/GroundCombat/Interior*.cs`. Numbers: `GroundCombatRules.Interior` in `GameData/basemod/groundCombat.json`.
+Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`, for colonies `ArmyTests.Assaults.cs`, and for boarding
+`ShipBoardingTests.cs` and `ShipBoardingWindowTests.cs`.
 
 | File | What it has |
 |---|---|
@@ -14,6 +15,9 @@ Tests: `Pulsar4X.Tests/GroundCombat/InteriorTests.cs` and `InteriorShipTests.cs`
 | `ColonyAssaults.cs` | Who goes into a colony's building, the fight on the game's clock, and its end |
 | `ColonyRuins.cs` | What a fight leaves broken, and its repair |
 | `ColonyCapture.cs` | A colony that changes hands, and its occupation |
+| `ShipBoarding.cs` | Troops aboard ships, their way to another ship, the fight in it on the game's clock, and its end |
+| `BoardShipOrder.cs` | The order *Board Ship*, with why it was refused |
+| `ShipCapture.cs` | A ship that changes hands |
 
 ## The map
 
@@ -115,6 +119,31 @@ the rooms where the plan has them, in the colour of their air, doors and walls b
 
 `InteriorLayout` and `InteriorPlayer` need no window. `GroundSiegePreviews`, an explicit test, saves pictures of all of it in the folder for temporary files.
 
+## Boarding ships
+
+Ground troops can be aboard a ship (`ShipTroopsDB`). They defend it, and the order *Board Ship* (`BoardShipCommand`) sends all that are fit across to a
+hostile ship. The numbers are `Boarding` in the `GroundCombatRules`.
+
+- **Who can be boarded**: a hostile ship in sight, within 1,000 km and 200 m/s of delta-v, when neither ship is in warp or fought over, and the
+  target has a room to fight in. A living creature cannot. The refusal says which of these it is.
+- **The way across** takes 6 minutes. If the target cannot be boarded any more by then, the party turns back.
+- **Who defends**: the troops aboard, and 30 % of the crew in rifle sections, 6 at most. They hold the bridge first. Everybody has a sealed suit.
+- **The clock.** `ShipBoardingProcessor` fights two beats at the end of each minute of the game, on booked interrupts.
+- **It is the live ship, never a copy.** Before each step the ship's damage is brought up to date (`DamageService.BringUpToDate`) and the rooms with it
+  (`InteriorMaps.Refreshed`): a plate that was shot through lets the air out, a damaged component has weaker doors and burns if a fire did it, and a
+  component that is gone takes everybody in it along. The other way round, charges go off in the ship itself (`InteriorMaps.BlastsOn`), and what a fire
+  wrecks of a room in a beat its component loses in health (`InteriorRoom.Burnt`). All of it stays when the fight is over.
+- **The boarders win** when they hold the bridge. The ship is theirs, in a fleet of its own and named "Prize ...", with its damage and its holds
+  (`ShipCapture.Take`). Its orders, goals, targets and support of battles are gone, and its old fleet has a new flagship. Its captain, crew and
+  troops are prisoners. The boarders stay aboard, and their ship gives a prize crew: as many as claim a wreck, at most half of its own.
+- **The defenders win** when no boarder is left who fights. Those who can go back to their ship; those who surrendered, and all when it is gone, are prisoners.
+- **The ship is destroyed**, by whatever: the fight ends at once (`ShipBoarding.ShipLost`). Boarders who were still outside get back; the others are lost.
+
+*Troops aboard ships* in the Ground Forces panel gives the order. The window of the colony assaults shows the fight, live or played back, as *Ship
+Boarding*. A ship's components lie too close to one another to draw them to scale with people in them, so `InteriorLayout.Decks` puts the rooms in
+columns from the stern (left) to the bow, all apart, and in the order that has the fewest doors drawn across other rooms.
+`ShipBoardingWindowTests.Draw`, an explicit test, saves pictures.
+
 ## How it comes out
 
 Out of 12 assaults on two armoured rifle sections, in good air, on Simple's tables:
@@ -136,3 +165,6 @@ A garrison without suits loses to the vacuum before it loses to the attackers.
 - An army must already stand on the body; nothing lands one yet.
 - Toxic gas below 2 kPa does no harm, whichever gas it is.
 - A ship has one deck: its rooms are where its components are on the plan.
+- Troops get aboard a ship only by capturing it or in the Ground Combat Test start: nothing embarks an army yet. They use no life support.
+- A crew is small, so without troops aboard a ship is lost to a few sections. One ship can board another at a time.
+- The defenders stay at their posts, so boarders who break in next to the bridge meet few of them.

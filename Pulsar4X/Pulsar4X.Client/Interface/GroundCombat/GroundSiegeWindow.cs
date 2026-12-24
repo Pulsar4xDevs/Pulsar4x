@@ -10,7 +10,8 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// An assault on a colony, seen into its building from above: the rooms and what the air in them is, doors and walls, both sides' groups,
-/// charges, shots and air that rushes out. It follows a fight that goes on, and plays one back; and it shows the building as it is now, with
+/// charges, shots and air that rushes out; or the same of a ship that is boarded, its bow to the right. It follows a fight that goes on, and
+/// plays one back; and it shows the building as it is now, with
 /// the occupation. It draws <see cref="GroundInteriorView"/>; nothing here can change the game.
 /// </summary>
 public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
@@ -22,7 +23,9 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
 
     IGameClient? _client;
     int _colonyId = -1;
+    bool _ship;
     InteriorPlayer? _player;
+    InteriorLayout? _layout;
     string _problem = "";
     long _asked;
     int _speed = 1, _show;
@@ -36,12 +39,14 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         return _uiState.AddUniqueWindow(new GroundSiegeWindow());
     }
 
-    /// <summary>Shows a colony's assault, or what it left.</summary>
+    /// <summary>Shows a colony's assault, or what it left, or the boarding of a ship.</summary>
     /// <param name="now">The building as it is now, not the fight.</param>
     internal void Open(int colonyId, bool now = false)
     {
         SetActive();
         _client = _uiState.GameClient;
+        // The list may be from before this fight began.
+        GroundForcesSource.Refresh();
         (_colonyId, _player, _show, _beatInView) = (colonyId, null, now ? 1 : 0, -1);
         if (_client != null)
             Load(_client);
@@ -53,6 +58,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         _asked = Environment.TickCount64;
         var view = client.GetGroundInterior(_colonyId);
         _problem = view.Reason;
+        _ship = view.IsShip;
         if (view.Reason.Length > 0)
             _player = null;
         else if (_player != null && _player.View.Started == view.Started && view.Beats >= _player.View.Beats)
@@ -72,7 +78,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         ImGui.SetNextWindowSize(opens, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowPos(work.WorkPos + new Vector2(work.WorkSize.X - opens.X - 20, 50), ImGuiCond.FirstUseEver);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
-        using var w = Window.Scope("Colony Assault", ref IsActive, _flags);
+        using var w = Window.Scope(_ship ? "Ship Boarding" : "Colony Assault", ref IsActive, _flags);
         ImGui.PopStyleColor();
         if (!w.Visible)
             return;
@@ -90,7 +96,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         {
             if (sieges.Count == 0)
             {
-                Kit.Empty("no-sieges", Kit.Glyph.Shield, "No colony was assaulted", "An army with orders to attack that reaches a hostile colony goes in.");
+                Kit.Empty("no-sieges", Kit.Glyph.Shield, "Nothing was assaulted", "An army with orders to attack that reaches a hostile colony goes in. Troops aboard a ship board another.");
                 return;
             }
             siege = sieges[0];
@@ -137,18 +143,20 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
     /// <summary>The building as it is now, while that is shown; null while the fight is.</summary>
     InteriorFrame? Now => _player?.View is { } view && (_show == 1 || view.Frames.Count == 0) ? view.Now : null;
 
+    internal static string Place(GroundSiegeView siege) => siege.BodyName.Length == 0 ? " in deep space" : (siege.IsShip ? " at " : " on ") + siege.BodyName;
+
     void Header(IReadOnlyList<GroundSiegeView> sieges, GroundSiegeView siege)
     {
         ImGui.SetNextItemWidth(230);
         if (ImGui.BeginCombo("##siege-colony", siege.ColonyName))
         {
             foreach (var other in sieges)
-                if (ImGui.Selectable($"{other.ColonyName} on {other.BodyName}##{other.ColonyId}", other.ColonyId == siege.ColonyId) && other.ColonyId != siege.ColonyId)
+                if (ImGui.Selectable($"{other.ColonyName}{Place(other)}##{other.ColonyId}", other.ColonyId == siege.ColonyId) && other.ColonyId != siege.ColonyId)
                     Open(other.ColonyId);
             ImGui.EndCombo();
         }
         ImGui.SameLine();
-        Kit.Small($"{siege.Building} on {siege.BodyName}", Kit.Text);
+        Kit.Small(siege.Building + Place(siege), Kit.Text);
         for (int side = 0; side < siege.SideNames.Count; side++)
         {
             ImGui.SameLine();
@@ -215,7 +223,9 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         if (view.OutsideAir == InteriorAir.Vacuum)
             for (int i = 0; i < 90; i++)
                 dl.AddCircleFilled(origin + new Vector2(i * 97 % size.X, i * i * 53 % size.Y), i % 7 == 0 ? 1.4f : 0.8f, Kit.U32(new Vector4(1, 1, 1, 0.12f + 0.03f * (i % 5))));
-        var layout = new InteriorLayout(view, origin, size);
+        if (_layout == null || !_layout.IsOf(view, origin, size))
+            _layout = new InteriorLayout(view, origin, size);
+        var layout = _layout;
 
         // The largest first: others may stand in it.
         foreach (var room in view.Rooms.OrderByDescending(r => layout.Rooms[r.Id].Half.X))

@@ -3,16 +3,19 @@ using System.Collections.Generic;
 
 namespace Pulsar4X.Api;
 
-/// <summary>A colony that is or was assaulted, lies in ruins or is occupied, for those who had a part in it.</summary>
-/// <param name="Building">The kind of building that was fought over.</param>
+/// <summary>A colony that is or was assaulted, lies in ruins or is occupied, or a ship that is or was boarded (<see cref="IsShip"/>), for those who had a part in it.</summary>
+/// <param name="ColonyId">Of the colony or ship.</param>
+/// <param name="BodyId">Where it is: -1 for a ship in deep space.</param>
+/// <param name="Building">The kind of building that was fought over; the class of a ship.</param>
 /// <param name="SideNames">The attackers and the defenders; empty when no fight is known.</param>
 /// <param name="YourSide">0 or 1, or null for one who only looks on.</param>
 /// <param name="Over">False while it is being fought.</param>
 /// <param name="State">How it stands, in words.</param>
-/// <param name="Yours">The colony is one's own now.</param>
+/// <param name="Yours">It is one's own now.</param>
 public sealed record GroundSiegeView(int ColonyId, string ColonyName, int BodyId, string BodyName, string Building, IReadOnlyList<string> SideNames, int? YourSide, bool Over,
     string State, DateTime? Started, bool Yours)
 {
+    public bool IsShip { get; init; }
     /// <summary>What is still broken, in words; empty when nothing is, or when it is not one's own to look at.</summary>
     public IReadOnlyList<string> Ruins { get; init; } = Array.Empty<string>();
     public GroundOccupationView? Occupation { get; init; }
@@ -48,7 +51,7 @@ public enum InteriorDoor
     Breached,
 }
 
-/// <summary>The side of a building's room, in metres from its middle.</summary>
+/// <summary>A room of a building, in metres from its middle; or one of a ship, whose bow is at +X and whose port side is at +Y.</summary>
 public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, double XM, double YM, bool Objective);
 
 /// <param name="RoomA">A room, or -1 for the outside.</param>
@@ -84,7 +87,7 @@ public sealed record InteriorChargeView(int Beat, int Group, int Passage, int Ro
 public sealed record InteriorLogLine(int Beat, int Group, int Room, string Text, bool Important);
 
 /// <summary>
-/// The fight for a colony's building to look at and play back, while it lasts and afterwards, and the building as it is now.
+/// The fight for a colony's building, or for a ship (<see cref="IsShip"/>), to look at and play back, while it lasts and afterwards, and the building as it is now.
 /// </summary>
 /// <param name="Frames">The start, and the state after each beat. What happened in beat n is between frames n and n + 1.</param>
 /// <param name="Reason">Empty on success; why there is nothing to see otherwise.</param>
@@ -92,7 +95,8 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
     InteriorAir OutsideAir, double OutsideKPa, IReadOnlyList<InteriorRoomView> Rooms, IReadOnlyList<InteriorPassageView> Passages, IReadOnlyList<InteriorGroupView> Groups,
     IReadOnlyList<InteriorFrame> Frames, IReadOnlyList<InteriorShotView> Shots, IReadOnlyList<InteriorChargeView> Charges, IReadOnlyList<InteriorLogLine> Log, string Reason)
 {
-    /// <summary>The building as it is now, repairs and all, with the owner's groups gone back to their armies; null while the fight lasts, and for one who has no part in the colony now.</summary>
+    public bool IsShip { get; init; }
+    /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, and for one who has no part in the colony now.</summary>
     public InteriorFrame? Now { get; init; }
 
     public int Beats => Frames.Count - 1;

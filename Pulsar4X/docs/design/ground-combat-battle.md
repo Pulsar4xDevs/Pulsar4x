@@ -99,7 +99,7 @@ burst of an artillery shell, when its battle began before shots were kept, or wh
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
 `ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
-`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
+`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
 `SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
 the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
 
@@ -108,7 +108,7 @@ the enemy never saw; the window leaves that out. The colonies of a body are know
 Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
 
 - **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has four views:
-  - *Overview*: battles and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
+  - *Overview*: battles, colonies and ships fought over, troops aboard ships, and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
     that has been fought opens in the playback window.
   - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations).
@@ -128,7 +128,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   with the armies' names, and each group shows what it does in the beat: a solid trail with one arrowhead for an advance and two for a
   pursuit, a broken pale one for a withdrawal, a broken amber one for a rout. The inspector and the log give the direction too. A group
   pursues when it advances and the nearest enemy that its side sees is going back (`ClashPlayback.Motions`); it is no order of its own.
-- **Colony Assault.** The [fight inside](ground-combat-interiors.md#the-colony-assault-window) a colony's building.
+- **Colony Assault**, or **Ship Boarding**. The [fight inside](ground-combat-interiors.md#the-colony-assault-window) a colony's building or a ship.
 - **For the Space Master**, on the SM toolbar: a test enemy (`TestGroundWar`), who founds a camp some 500 km from the player's largest colony
   and sends an army against it, and the Free armies switch, which is also in the Ground Forces panel.
 
@@ -142,6 +142,10 @@ A ship told to support the battle comes over about 50 minutes into the clash, wh
 
 On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first
 seconds after the clock starts. The fight takes 5 to 6 minutes of the game; *Watch it live* is in the Ground Forces panel.
+
+The ship that supports the battle, Rolling Thunder, has five assault sections and a rifle section aboard. The Dune Front's Sand Viper, a gunship with five
+rifle sections, flies some 50 km ahead of it. *Board Ship*, under *Troops aboard ships* in the panel, [sends them across](ground-combat-interiors.md#boarding-ships):
+six minutes, and about three more until it is decided.
 
 The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
 window to be tested.

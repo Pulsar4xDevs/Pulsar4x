@@ -192,6 +192,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(MarchArmyCommand)] = TranslateMarchArmy,
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
+                [typeof(BoardShipCommand)] = TranslateBoardShip,
             };
         }
 
@@ -4056,6 +4057,10 @@ namespace Pulsar4X.Engine.Api
             return SupportBattleOrder.CreateCommand(_game, faction.Id, commanded.Id, battleId) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("No ship in this system has both a gun that throws slugs or shells and a fire control for it.");
         }
+
+        private CommandResult TranslateBoardShip(Entity faction, Entity commanded, GameCommand command)
+            => BoardShipOrder.Give(_game, faction.Id, commanded, ((BoardShipCommand)command).ShipId) is { } refusal ? CommandResult.Reject(refusal)
+                : CommandResult.Ok(Guid.NewGuid().ToString("N"));
 
         private const string QueueChanged = "The build queue changed; nothing was moved or removed. Try again.";
 

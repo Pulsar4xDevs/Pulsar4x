@@ -178,6 +178,9 @@ namespace Pulsar4X.Ships
             var game = shipToDestroy.Manager.Game;
             var faction = game.Factions[shipToDestroy.FactionOwnerID];
 
+            // A fight aboard ends with it
+            Pulsar4X.GroundCombat.ShipBoarding.ShipLost(shipToDestroy);
+
             // Remove the ship from its fleet
             if(faction.TryGetDataBlob<FleetDB>(out var fleetDB))
             {

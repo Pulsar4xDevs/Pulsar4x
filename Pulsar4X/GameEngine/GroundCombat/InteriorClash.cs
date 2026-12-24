@@ -500,7 +500,10 @@ public sealed class InteriorClash
             var before = _rooms.Select(r => r.Air.PressureKPa).ToArray();
             var after = InteriorAtmosphere.After(_fight.Map with { Rooms = _rooms, Passages = _passages }, _rules.BeatSeconds, _rules);
             for (int i = 0; i < _rooms.Length; i++)
-                _rooms[i] = after.Rooms[i] with { Damage = Math.Min(100, _rooms[i].Damage + _rules.WreckedPerFireMinute * _rooms[i].Fire / 100 * _rules.BeatSeconds / 60) };
+            {
+                double burnt = _rules.WreckedPerFireMinute * _rooms[i].Fire / 100 * _rules.BeatSeconds / 60;
+                _rooms[i] = after.Rooms[i] with { Damage = Math.Min(100, _rooms[i].Damage + burnt), Burnt = _rooms[i].Burnt + burnt };
+            }
             after.Passages.ToArray().CopyTo(_passages, 0);
             foreach (var u in _units)
             {

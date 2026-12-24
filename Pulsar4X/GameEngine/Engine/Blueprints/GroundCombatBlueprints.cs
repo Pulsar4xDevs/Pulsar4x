@@ -872,6 +872,29 @@ namespace Pulsar4X.Blueprints
         public double OutputWithoutControl { get; set; }
     }
 
+    /// <summary>Boarding of ships (<see cref="Pulsar4X.GroundCombat.ShipBoarding"/>): how a party gets across, and who meets it.</summary>
+    public class GroundBoardingRulesBlueprint
+    {
+        /// <summary>A target further away than this, or on an orbit that takes more delta-v to reach, is out of range.</summary>
+        public double MostRangeKm { get; set; }
+        public double MostDeltaVMs { get; set; }
+        /// <summary>How long the boarding craft take to cross.</summary>
+        public double TransitMinutes { get; set; }
+
+        /// <summary>The group that a ship's crew make up when it is boarded: this share of them, in at most so many groups. The last may be a small one.</summary>
+        public string MilitiaGroup { get; set; } = "";
+        public double CrewMilitiaShare { get; set; }
+        public int MostMilitiaGroups { get; set; }
+
+        /// <summary>Everybody of these has a sealed suit on, whatever their design.</summary>
+        public bool BoardersHaveSuits { get; set; }
+        public bool TroopsHaveSuits { get; set; }
+        public bool CrewHasSuits { get; set; }
+
+        /// <summary>Beats that are fought at a time while the game's clock runs.</summary>
+        public int BeatsPerStep { get; set; }
+    }
+
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
     public class BattleTerrainRulesBlueprint
     {
@@ -956,5 +979,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>What happens to a colony that was taken; without it, it is its new owner's at once. Not part of a duel table's key.</summary>
         public GroundOccupationRulesBlueprint? Occupation { get; set; }
+
+        /// <summary>Boarding of ships; without it nobody boards one. Not part of a duel table's key.</summary>
+        public GroundBoardingRulesBlueprint? Boarding { get; set; }
     }
 }

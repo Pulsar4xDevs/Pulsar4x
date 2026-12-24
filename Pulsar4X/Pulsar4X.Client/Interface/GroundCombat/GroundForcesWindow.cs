@@ -39,7 +39,7 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>An army was raised by the form's last order. Set on whichever thread the order ends.</summary>
     volatile bool _raised;
     /// <summary>The fleet picked for each battle, and the place picked for each army.</summary>
-    readonly Dictionary<int, int> _fleets = new(), _goals = new();
+    readonly Dictionary<int, int> _fleets = new(), _goals = new(), _targets = new();
 
     internal static GroundForcesWindow GetInstance()
     {
@@ -170,9 +170,14 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Battle(client, forces, battle);
 
         if (forces.Sieges.Count > 0)
-            Kit.Eyebrow($"Colonies fought over ({forces.Sieges.Count})");
+            Kit.Eyebrow($"Colonies and ships fought over ({forces.Sieges.Count})");
         foreach (var siege in forces.Sieges)
             Siege(siege);
+
+        if (forces.TroopShips.Count > 0)
+            Kit.Eyebrow($"Troops aboard ships ({forces.TroopShips.Count})");
+        foreach (var ship in forces.TroopShips)
+            TroopShip(client, ship);
 
         Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
         if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
@@ -231,20 +236,20 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         ImGui.PopID();
     }
 
-    /// <summary>A colony that is or was assaulted, with its ruins and occupation.</summary>
+    /// <summary>A colony that is or was assaulted, with its ruins and occupation, or a ship that is or was boarded.</summary>
     static void Siege(GroundSiegeView siege)
     {
         ImGui.PushID(siege.ColonyId);
         var colour = !siege.Over ? Kit.Danger : siege.Occupation != null ? Kit.Warning : Kit.Faint;
         Kit.BeginCard("siege" + siege.ColonyId, colour, padding: 12);
-        Kit.Label($"{siege.ColonyName} on {siege.BodyName}", px: Kit.TitlePx);
+        Kit.Label(siege.ColonyName + GroundSiegeWindow.Place(siege), px: Kit.TitlePx);
         Kit.SameLineIfFits(110, 10);
-        Kit.Pill(!siege.Over ? "Under assault" : siege.Occupation != null ? "Occupied" : siege.Ruins.Count > 0 ? "In ruins" : "Over", colour);
+        Kit.Pill(!siege.Over ? siege.IsShip ? "Boarded" : "Under assault" : siege.Occupation != null ? "Occupied" : siege.Ruins.Count > 0 ? "In ruins" : "Over", colour);
         if (siege.SideNames.Count > 0)
         {
             Kit.Label(siege.SideNames[0] + (siege.YourSide == 0 ? " (you)" : ""), GroundSymbols.Side(0, siege.YourSide), Kit.SmallPx);
             ImGui.SameLine(0, 6);
-            Kit.Small($"attacked the {siege.Building.ToLowerInvariant()} of");
+            Kit.Small(siege.IsShip ? $"boarded the {siege.Building} of" : $"attacked the {siege.Building.ToLowerInvariant()} of");
             ImGui.SameLine(0, 6);
             Kit.Label(siege.SideNames[1] + (siege.YourSide == 1 ? " (you)" : ""), GroundSymbols.Side(1, siege.YourSide), Kit.SmallPx);
             Kit.Wrapped($"{siege.Started:yyyy-MM-dd HH:mm}  {siege.State}.", Kit.Text, Kit.SmallPx);
@@ -253,13 +258,39 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             Kit.Wrapped($"Control {held.Control:0}% ({held.ChangePerDay:+0.0;-0.0;0} a day), garrison {held.Garrison} of {held.GarrisonNeeded}. {held.Status}.", held.ChangePerDay < 0 ? Kit.Danger : Kit.Muted, Kit.SmallPx);
         if (siege.Ruins.Count > 0)
             Kit.Wrapped($"{siege.Ruins.Count} things in it are still broken.", Kit.Muted, Kit.SmallPx);
-        if (siege.SideNames.Count > 0 && Kit.Button(siege.Over ? "Watch the assault" : "Watch it live", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
+        if (siege.SideNames.Count > 0 && Kit.Button(siege.Over ? siege.IsShip ? "Watch the boarding" : "Watch the assault" : "Watch it live", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx))
             GroundSiegeWindow.GetInstance().Open(siege.ColonyId);
         if (siege.Over && (siege.Ruins.Count > 0 || siege.Occupation != null && siege.Yours))
         {
             Kit.SameLineIfFits(170);
             if (Kit.Button("See it as it is now", Kit.Tone.Secondary, Kit.Glyph.Shield, height: 28, px: Kit.SmallPx))
                 GroundSiegeWindow.GetInstance().Open(siege.ColonyId, now: true);
+        }
+        Kit.EndCard();
+        ImGui.PopID();
+    }
+
+    /// <summary>A ship with troops, and whom they can board.</summary>
+    void TroopShip(IGameClient client, GroundTroopShipView ship)
+    {
+        ImGui.PushID(ship.ShipId);
+        Kit.BeginCard("troops" + ship.ShipId, ship.BoardsId >= 0 ? Kit.Danger : Kit.Faint, padding: 12);
+        Kit.Label(ship.Name, px: Kit.TitlePx);
+        Kit.Wrapped($"{ship.Fit} of {ship.Strength} people fit, {ship.Doing}.", Kit.Text, Kit.SmallPx);
+        Kit.Wrapped(string.Join(", ", ship.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        if (ship.BoardsId < 0 && ship.Targets.Count == 0)
+            Kit.Wrapped("No hostile ship is in sight.", Kit.Faint, Kit.SmallPx);
+        else if (ship.BoardsId < 0)
+        {
+            int picked = Pick("##target", ship.Targets.Select(t => (t.ShipId, $"{t.Name}, {t.DistanceKm:N0} km")).ToList(), _targets.GetValueOrDefault(ship.ShipId, -1), 260);
+            _targets[ship.ShipId] = picked;
+            string refusal = ship.Targets.First(t => t.ShipId == picked).Refusal;
+            Kit.SameLineIfFits(120);
+            if (Kit.Button("Board Ship", Kit.Tone.Primary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx, enabled: refusal.Length == 0))
+                Order(client, new BoardShipCommand(ship.ShipId, picked));
+            Kit.Tip("All fit troops go across and fight from room to room. Whoever holds the bridge in the end has the ship.");
+            if (refusal.Length > 0)
+                Kit.Wrapped(refusal, Kit.Warning, Kit.SmallPx);
         }
         Kit.EndCard();
         ImGui.PopID();

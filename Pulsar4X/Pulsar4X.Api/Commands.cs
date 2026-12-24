@@ -156,6 +156,9 @@ public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Pos
 /// <summary>"Support Ground Battle": the guns of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
 public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId);
 
+/// <summary>"Board Ship": the troops of a ship go across to a hostile one that is near and fight for it. Targets the ship they are on.</summary>
+public sealed record BoardShipCommand(int TargetEntityId, int ShipId) : GameCommand(TargetEntityId);
+
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 

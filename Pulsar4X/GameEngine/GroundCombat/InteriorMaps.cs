@@ -125,6 +125,71 @@ public static class InteriorMaps
         return new InteriorBlastDamage(applied.Result.Breaches, before, applied.ShipDestroyed);
     };
 
+    /// <summary>The live health of the components that are a ship's rooms, 0 for one that is gone, and of the armour plates with a hole.</summary>
+    internal static Dictionary<string, float> HealthOf(Entity ship, InteriorMap map)
+    {
+        var parts = ship.Need<ComponentInstancesDB>().BySlot;
+        var health = map.Rooms.ToDictionary(r => r.SlotId, r => parts.TryGetValue(r.SlotId, out var part) ? part.HealthPercent : 0);
+        foreach (var (plate, left) in ShipArmor.DamagedPlates(ship))
+            if (left <= 0 && ShipArmor.IsArmorSlot(plate))
+                health[plate] = left;
+        return health;
+    }
+
+    /// <summary>
+    /// A fight in a ship, with what has happened to the live ship since the last beat: new holes let the air out, a component that is gone
+    /// takes everybody in it along, and one that is damaged has weaker doors, and burns when a fire in the ship did it.
+    /// </summary>
+    /// <param name="known">The health that the fight knows of (<see cref="HealthOf"/>).</param>
+    internal static InteriorFight Refreshed(InteriorFight fight, Entity ship, IReadOnlyDictionary<string, float> known)
+    {
+        var rules = ship.Manager!.Game.GroundCombat.Rules.Interior!;
+        var health = HealthOf(ship, fight.Map);
+        var rooms = fight.Map.Rooms.ToArray();
+        var passages = fight.Map.Passages.ToArray();
+        var groups = fight.Groups.ToArray();
+        var events = fight.Events.ToList();
+
+        var holed = health.Keys.Where(slot => ShipArmor.IsArmorSlot(slot) && !known.ContainsKey(slot)).ToHashSet();
+        if (holed.Count > 0)
+            foreach (var plate in ShipSceneBuilder.Build(ship).Slices[0].Blocks.Where(b => holed.Contains(b.SlotId)))
+            {
+                var room = rooms.MinBy(r => (new Vec2d(r.CentreM.X, r.CentreM.Y) - plate.BoundsM.Center).Length)!;
+                if (room.LeakM2 <= 0)
+                    events.Add(new RoomHoled(fight.Beat, room.Id));
+                rooms[room.Id] = room with { LeakM2 = room.LeakM2 + rules.ShipLeakM2 };
+            }
+
+        bool burning = ship.TryGetDataBlob<ShipDamageStateDB>(out var state) && state.ChangesOverTime;
+        foreach (var room in rooms.ToList())
+        {
+            float now = health[room.SlotId], before = known.GetValueOrDefault(room.SlotId, 1);
+            if (now >= before)
+                continue;
+            rooms[room.Id] = room with { Damage = Math.Max(room.Damage, 100 * (1 - now)), Fire = burning && now > 0 ? Math.Max(room.Fire, rules.ChargeFire) : room.Fire };
+            foreach (var p in passages.Where(p => (p.RoomA == room.Id || p.RoomB == room.Id) && p.State != PassageState.Breached).ToList())
+            {
+                if (now <= 0 && p.Kind == PassageKind.Door)
+                    passages[p.Id] = p with { State = PassageState.Breached, HitPoints = 0 };
+                // The hull is as strong as before.
+                else if (!p.LeadsOutside)
+                    passages[p.Id] = p with { HitPoints = Math.Min(p.HitPoints, Math.Max(1, now * (p.Kind == PassageKind.Door ? rules.ShipDoorHitPoints : rules.ShipBulkheadHitPoints))) };
+            }
+            if (now > 0)
+                continue;
+            int lost = 0;
+            for (int i = 0; i < groups.Length; i++)
+                if (groups[i].Room == room.Id && !groups[i].State.Withdrawn)
+                {
+                    var group = groups[i].State;
+                    lost += ColonyAssaults.Living(new[] { group });
+                    groups[i] = groups[i] with { State = group with { Members = group.Members.Select(m => m with { Condition = m.Condition | GroundCondition.Out }).ToList() } };
+                }
+            events.Add(new RoomDestroyed(fight.Beat, room.Id, lost));
+        }
+        return fight with { Map = fight.Map with { Rooms = rooms, Passages = passages }, Groups = groups, Events = events };
+    }
+
     static InteriorMap Checked(InteriorMap map, string of) => map.Problem() is { } problem ? throw new ArgumentException($"nobody can fight in '{of}': {problem}") : map;
 
     /// <summary>The empty space between two rectangles; 0 when they touch.</summary>

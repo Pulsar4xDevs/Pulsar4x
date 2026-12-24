@@ -32,12 +32,7 @@ public static class ColonyCapture
         Entity from = game.Factions[fromId], to = game.Factions[toId];
         FactionInfoDB fromInfo = from.Need<FactionInfoDB>(), toInfo = to.Need<FactionInfoDB>();
 
-        // What its mines dig and its stores hold must be goods that the new owner can name. How to make them it does not learn: that is in IndustryDesigns.
-        var goods = fromInfo.Data.CargoGoods;
-        foreach (var good in goods.GetAll().Values.Where(g => goods.IsMineral(g.ID) || goods.IsMaterial(g.ID)).ToList())
-            if (toInfo.Data.LockedCargoGoods.Contains(good.UniqueID))
-                toInfo.Data.Unlock(good.UniqueID);
-
+        HandOverGoods(colony, from, to);
         LeavePosts(colony, fromInfo);
         fromInfo.Colonies.Remove(colony);
         if (!toInfo.Colonies.Contains(colony))
@@ -63,13 +58,6 @@ public static class ColonyCapture
         SpeciesCargo.Register(toInfo.Data, toInfo.Species);
 
         ClearOrders(colony);
-        foreach (var shipment in ShipmentBook.At(colony))
-        {
-            if (shipment.BuyerFactionId == fromId)
-                shipment.BuyerFactionId = toId;
-            if (shipment.SellerFactionId == fromId)
-                shipment.SellerFactionId = toId;
-        }
         // The new owner's people are at home there now.
         if (colony.TryGetDataBlob<ColonyWorkforceDB>(out var workforce))
             workforce.Commuters.Remove(toId);
@@ -83,6 +71,24 @@ public static class ColonyCapture
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(colony);
 
         ColonyOccupations.Begin(colony, formerId, at);
+    }
+
+    /// <summary>What a colony or ship holds is its new owner's, the old one's part in shipments there too.</summary>
+    internal static void HandOverGoods(Entity place, Entity from, Entity to)
+    {
+        // What its mines dig and its stores hold must be goods that the new owner can name. How to make them it does not learn: that is in IndustryDesigns.
+        var goods = from.Need<FactionInfoDB>().Data.CargoGoods;
+        var toData = to.Need<FactionInfoDB>().Data;
+        foreach (var good in goods.GetAll().Values.Where(g => goods.IsMineral(g.ID) || goods.IsMaterial(g.ID)).ToList())
+            if (toData.LockedCargoGoods.Contains(good.UniqueID))
+                toData.Unlock(good.UniqueID);
+        foreach (var shipment in ShipmentBook.At(place))
+        {
+            if (shipment.BuyerFactionId == from.Id)
+                shipment.BuyerFactionId = to.Id;
+            if (shipment.SellerFactionId == from.Id)
+                shipment.SellerFactionId = to.Id;
+        }
     }
 
     static List<Entity> Labs(Entity colony, int factionId) => colony.Manager.GetAllEntitiesWithDataBlob<ResearcherDB>()

@@ -288,6 +288,18 @@
         "GainPerDay": 2,
         "LossPerDay": 4,
         "OutputWithoutControl": 0.25
+      },
+      "Boarding": {
+        "MostRangeKm": 1000,
+        "MostDeltaVMs": 200,
+        "TransitMinutes": 6,
+        "MilitiaGroup": "rifle-section",
+        "CrewMilitiaShare": 0.3,
+        "MostMilitiaGroups": 6,
+        "BoardersHaveSuits": true,
+        "TroopsHaveSuits": true,
+        "CrewHasSuits": true,
+        "BeatsPerStep": 2
       }
     }
   },

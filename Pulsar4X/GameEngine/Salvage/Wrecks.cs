@@ -103,7 +103,8 @@ public static class Wrecks
             return "all its power supply was destroyed";
         if (before.Bridge && !now.Bridge)
             return "its last bridge was destroyed";
-        if (before.Bridge && ship.TryGetDataBlob<ShipCrewDB>(out var crew) && crew.Aboard <= 0)
+        // Troops keep a ship going, those that have boarded it too.
+        if (before.Bridge && ship.TryGetDataBlob<ShipCrewDB>(out var crew) && crew.Aboard <= 0 && Pulsar4X.GroundCombat.ShipBoarding.TroopsAboard(ship) == 0)
             return "all its crew are dead";
         return null;
     }

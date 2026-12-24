@@ -43,6 +43,7 @@ internal sealed class GroundCombatProjector
         var sites = new List<GroundSiteView>();
         var fleets = new List<GroundFleetView>();
         var sieges = new List<GroundSiegeView>();
+        var troopShips = new List<GroundTroopShipView>();
         var raising = _game.GroundCombat.Rules.Raising;
         var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
         var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
@@ -61,7 +62,11 @@ internal sealed class GroundCombatProjector
                     PeopleToSpare = ArmyRaising.PeopleToSpare(colony, raising), StockKg = goodNames.Keys.ToDictionary(g => g, g => ArmyRaising.StockKg(colony, g)),
                 }));
 
-            sieges.AddRange(colonies.Select(c => _interiors.Siege(c.Entity, factionId)).OfType<GroundSiegeView>());
+            var foughtOver = system.GetAllEntitiesWithDataBlob<InteriorFightDB>().Where(s => s.IsValid && s.HasDataBlob<ShipInfoDB>()).OrderBy(s => s.Id).ToList();
+            sieges.AddRange(colonies.Select(c => c.Entity).Concat(foughtOver).Select(p => _interiors.Siege(p, factionId)).OfType<GroundSiegeView>());
+            foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipTroopsDB>().Where(s => s.IsValid && (SeesAll(factionId) || s.FactionOwnerID == factionId)).OrderBy(s => s.Id).ToList())
+                if (TroopShip(ship, foughtOver, factionId) is { } troopShip)
+                    troopShips.Add(troopShip);
 
             foreach (var entity in mine)
             {
@@ -118,8 +123,37 @@ internal sealed class GroundCombatProjector
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),
-            GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(),
+            GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips,
         };
+    }
+
+    const int MostBoardingTargets = 12;
+
+    /// <summary>A ship's troops and whom they could board; null for a ship that has none any more.</summary>
+    /// <param name="foughtOver">The ships of the system that were or are boarded.</param>
+    GroundTroopShipView? TroopShip(Entity ship, IReadOnlyList<Entity> foughtOver, int factionId)
+    {
+        if (!ship.TryGetDataBlob<ShipTroopsDB>(out var troops))
+            return null;
+        // Those who are in another ship are not in the list of those aboard.
+        var away = foughtOver.FirstOrDefault(s => ShipBoarding.IsFoughtOver(s) && s.Need<InteriorFightDB>().Parties.Any(p => p.ArmyId == ship.Id));
+        var party = away?.Need<InteriorFightDB>().Parties.First(p => p.ArmyId == ship.Id);
+        var groups = troops.Groups.ToList();
+        if (party != null)
+            groups.AddRange(away!.Need<InteriorFightDB>().Fight!.Groups.Where(g => g.State.Id / 1000 == party.Number).Select(g => g.State));
+        if (groups.Count == 0)
+            return null;
+        Entity? goal = null;
+        if (troops.NextEvent != null)
+            ship.Manager.TryGetEntityById(troops.TargetId, out goal);
+        string doing = troops.NextEvent is { } there ? $"on their way to board {(goal is { IsValid: true } ? goal.GetName(factionId) : "a ship that is gone")}, there at {there:yyyy-MM-dd HH:mm}"
+            : party == null ? "aboard" : party.Side == 0 ? "fighting inside " + away!.GetName(factionId) : "defending the ship";
+        var targets = ship.Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.IsValid && s != ship && s.HasDataBlob<PositionDB>() && GroundArmies.Hostile(_game, ship.FactionOwnerID, s.FactionOwnerID)
+                && ship.Manager.IsEntityVisibleToFaction(s, ship.FactionOwnerID))
+            .Select(s => (Ship: s, Km: ShipBoarding.DistanceKm(ship, s))).OrderBy(s => s.Km).ThenBy(s => s.Ship.Id).Take(MostBoardingTargets)
+            .Select(s => new GroundBoardingTargetView(s.Ship.Id, s.Ship.GetName(factionId), s.Km, ShipBoarding.Refusal(ship, s.Ship) ?? "")).ToList();
+        return new GroundTroopShipView(ship.Id, ship.GetName(factionId), groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList(),
+            groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)), doing, troops.NextEvent != null ? troops.TargetId : away?.Id ?? -1, targets);
     }
 
     /// <summary>The groups of an army that fights inside a colony, as they are now; null for any other.</summary>

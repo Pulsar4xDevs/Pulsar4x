@@ -193,6 +193,8 @@ namespace Pulsar4X.Events
         GroundBattle,
         /// <summary>A colony is assaulted, held, taken, settled or lost to a revolt (<see cref="Pulsar4X.GroundCombat.ColonyAssaults"/>).</summary>
         ColonyAssault,
+        /// <summary>A boarding party sets out, or a ship is boarded, held, taken or lost with everybody aboard (<see cref="Pulsar4X.GroundCombat.ShipBoarding"/>).</summary>
+        ShipBoarding,
         #endregion
     }
 }
