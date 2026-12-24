@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 
 namespace Pulsar4X.Factions.Ai
@@ -121,7 +122,9 @@ namespace Pulsar4X.Factions.Ai
             Log = db.Log.Select(d => d.Copy()).ToList();
         }
 
-        public FactionAiProfile Profile => FactionAiSettings.Profile(Kind);
+        /// <summary>The settings all factions of its kind share: not saved, or a load would add to the shared lists.</summary>
+        [JsonIgnore]
+        public FactionAiProfile Profile =>FactionAiSettings.Profile(Kind);
 
         internal void Record(FactionAiDecision decision)
         {
