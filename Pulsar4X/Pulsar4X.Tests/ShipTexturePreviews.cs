@@ -348,7 +348,7 @@ public class ShipTexturePreviews
         SDL.SetRenderClipRect(r, IntPtr.Zero);
     }
 
-    static void Label(IntPtr r, float x, float y, string text, float scale)
+    internal static void Label(IntPtr r, float x, float y, string text, float scale)
     {
         SDL.SetRenderScale(r, scale, scale);
         SDL.SetRenderDrawColor(r, 200, 206, 214, 255);
@@ -356,7 +356,7 @@ public class ShipTexturePreviews
         SDL.SetRenderScale(r, 1, 1);
     }
 
-    static void Sheet(string folder, string name, int width, int height, Action<IntPtr> draw)
+    internal static void Sheet(string folder, string name, int width, int height, Action<IntPtr> draw)
     {
         IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, surface = IntPtr.Zero;
         SDL.SetHint("SDL_VIDEO_DRIVER", "offscreen,dummy");
