@@ -38,7 +38,8 @@ public static class GroundArmies
             .Select(e => (e, e.GetDataBlob<GroundBattleDB>())).Where(b => !b.Item2.Battle.Over);
 
     internal static bool Hostile(Game game, int factionId, int otherId)
-        => game.Factions.TryGetValue(factionId, out var faction) && FactionSituation.IsHostile(game, faction.GetDataBlob<FactionInfoDB>(), otherId);
+        // A faction has no stance towards itself, and a missing one counts as hostile.
+        => factionId != otherId && game.Factions.TryGetValue(factionId, out var faction) && FactionSituation.IsHostile(game, faction.GetDataBlob<FactionInfoDB>(), otherId);
 
     /// <summary>The side a faction is on in a battle, or null when it has no part in it.</summary>
     internal static int? SideOf(Game game, GroundBattleDB battle, int factionId)
