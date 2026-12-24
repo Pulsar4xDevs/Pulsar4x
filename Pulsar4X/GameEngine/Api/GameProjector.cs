@@ -4371,19 +4371,24 @@ namespace Pulsar4X.Engine.Api
             }
 
             Entity? flagship = null;
-            if (flagshipId >= 0 && fleet.Manager != null)
-                fleet.Manager.TryGetEntityById(flagshipId, out flagship);
+            if (flagshipId >= 0 && fleet.Manager != null
+                && fleet.Manager.TryGetGlobalEntityById(flagshipId, out var foundFlagship)
+                && foundFlagship.IsValid)
+            {
+                flagship = foundFlagship;
+            }
 
-            // The fleet entity lives in its flagship's manager, so this is the fleet's current system.
+            // The fleet entity lives in its current system (may briefly differ from flagship mid-jump).
             var system = fleet.Manager as StarSystem;
+            var flagshipSystem = flagship?.Manager as StarSystem;
 
             // Resolve what the flagship is orbiting to the nearest ancestor this faction can see
             // (skipping hidden entities such as un-surveyed anomalies).
             (int Id, string Name)? orbiting = null;
-            if (flagship != null && system != null
+            if (flagship != null && flagshipSystem != null
                 && flagship.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var pos))
             {
-                var visible = VisibleIds(system, factionId, visibleCache);
+                var visible = VisibleIds(flagshipSystem, factionId, visibleCache);
                 var parent = pos.Parent;
                 while (parent != null)
                 {
