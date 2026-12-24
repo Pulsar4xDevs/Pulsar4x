@@ -41,7 +41,7 @@ namespace Pulsar4X.JumpPoints
             var x_km = Distance.AuToKm(X);
             var y_km = Distance.AuToKm(Y);
 
-            NameDB jpNameDB = new NameDB("Jump Point");
+            NameDB jpNameDB = new NameDB(JumpPointNames.PlainName);
             PositionDB jpPositionDB = new PositionDB(x_km * 1000, y_km * 1000, 0, gravityRoot);
             jpPositionDB.MoveType = PositionDB.MoveTypes.None;
             JumpPointDB jpTransitableDB = new JumpPointDB
@@ -66,7 +66,7 @@ namespace Pulsar4X.JumpPoints
             return jumpPoint;
         }
 
-        /// <summary>Links two jump points both ways.</summary>
+        /// <summary>Links two jump points both ways, and names each for the factions that already found it and know the other's system.</summary>
         internal static void LinkJumpPoints(Entity JP1, Entity JP2)
         {
             if (!JP1.TryGetDataBlob<JumpPointDB>(out var jp1TransitableDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
@@ -74,6 +74,9 @@ namespace Pulsar4X.JumpPoints
 
             jp1TransitableDB.DestinationId = JP2.Id;
             jp2TransitableDB.DestinationId = JP1.Id;
+
+            JumpPointNames.NameForFinders(JP1.Manager.Game, JP1);
+            JumpPointNames.NameForFinders(JP2.Manager.Game, JP2);
         }
     }
 }
