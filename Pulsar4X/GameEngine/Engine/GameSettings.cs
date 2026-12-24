@@ -36,6 +36,8 @@ namespace Pulsar4X.Engine
             { EventType.JumpExited, true },
             { EventType.OrdersCompleted, false },
             { EventType.LifeSupportFailing, true },
+            { EventType.ContactGained, true },
+            { EventType.BeingPainted, true },
         };
 
         public string CurrentTheme { get; set; } = "default-theme";
