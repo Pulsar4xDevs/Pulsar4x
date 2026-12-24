@@ -186,6 +186,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### Slugs that skip off the air still strike a colony with all their energy
+
+2026-12-24, job ground-combat-slice3. A slug fired from low orbit at a colony near the horizon comes in at less than about 6°. `AtmosphericEntry` then ends with it climbing out of the air again (`EndAltitudeM` > 0, `AirBurst` false), and `GroundStrike.ThroughTheAir` passes that on as a round that landed: a 45 kg slug at 11.5 km/s, 2.9 GJ, where one at 7° lands with 0.05 MJ. Battles leave such rounds out (`BattleStrikes.Land`). Colony strikes were left alone, because that job was told not to change them.
+
+### One ship in support hardly matters in a ground battle
+
+2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Needs Jon: accept it, or change what strikes are for.
+
 ### A doom asteroid has no owner faction, so the projector calls it Hostile
 
 2026-12-23, job ui-tooltips-moveto-pods-1223. `AsteroidFactory.CreateDoomAsteroid` and `DoomSplit` make the rock and its pieces with `Entity.Create()` after the system's bodies were set to `Game.NeutralFactionId`, so their owner is 0 and `GameProjector.RelationOf` reports them Hostile to the player. Move To left them out (`Relation != Hostile`); we now let doom bodies into FleetWindow's order candidates on the client (`MoveToDoomAsteroidTests`). Other client code that treats Hostile as an enemy (map colours, contact lists) may still show the rock as one. Setting the owner to `NeutralFactionId` in the engine is the likely fix; it is outside the client and touches GameEngine/DoomAsteroid, so we left it.

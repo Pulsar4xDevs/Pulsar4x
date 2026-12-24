@@ -113,7 +113,7 @@ Take the first unfinished item unless told otherwise. Delete an item when it is 
 | [Market and stance](design/market-and-stance.md) | Stance, market book, settlement. Partly superseded by `FactionGrants` (2026-10-15). |
 | [Industry overview](design/industry-overview.md) | What the industry code does today, and the processor work still open. |
 | [Determinism](design/determinism.md) | Seeded randomness rules, the RNG audit, and the known limits (save/load stream position, threaded runs). |
-| [Ground combat: tables](design/ground-combat-tables.md) and [one clash](design/ground-combat-clash.md) | What a hit does to a soldier or vehicle, and 4 hours of battle in 48 beats. Not wired into the running game yet (slices 3 and 4). |
+| [Ground combat: tables](design/ground-combat-tables.md), [one clash](design/ground-combat-clash.md) and [battles, armies and strikes from orbit](design/ground-combat-battle.md) | What a hit does to a soldier or vehicle, 4 hours of battle in 48 beats, and battles of many days between armies that march over land, with ships in support. Runs in the game, but has no player orders or windows yet (slice 4). |
 | [Balance](design/balance.md) | Costs, time and propulsion philosophy. Do not retune until asked. |
 | [API layer](design/api-layer.md) | `Pulsar4X.Api` design. Phases 1–6 built; phase 7 is open (section 4). |
 | [UI inventory](design/ui-inventory.md) | Every client window, its entry points, controls and click depth from the map (2026-12-17). Input for the UI redesign. |

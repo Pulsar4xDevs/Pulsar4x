@@ -1,7 +1,7 @@
 # Ground combat: one clash
 
-A clash is one window of a ground battle: 48 beats of 5 minutes, so 4 hours. This is slice 2 of ground combat. `ClashRunner.Run` fights
-one and gives a report. Nothing in the running game starts one yet: the clock, armies, saves and windows come with slices 3 and 4.
+A clash is one window of a ground battle: 48 beats of 5 minutes, so 4 hours. `ClashRunner.Run` fights one and gives a report. What goes on
+round it, from day to day and in the running game, is in [battles, armies and strikes from orbit](ground-combat-battle.md).
 
 Code: `GameEngine/GroundCombat/`. Numbers: `Clash` in the `GroundCombatRules` of `GameData/basemod/groundCombat.json`, and the gun values
 on the components there. What a hit does comes from the [duel tables](ground-combat-tables.md). Tests: `Pulsar4X.Tests/GroundCombat/`.
@@ -24,7 +24,8 @@ does not alter a battle under way.
 ## A beat
 
 1. **Arrivals and strikes.** Groups enter in their beat. `ClashSetup.Strikes` is asked for landings, and told where each side's spotters
-   call for one. Landings go in the report and do nothing yet (slice 3).
+   call for one. A landing suppresses who is near, kills people and stops vehicles close by, friend and enemy alike. Digging in helps, and
+   after the first one those in the open spread out.
 2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
    nearest a flank march turn on it, unless they are suppressed.
 3. **Spotting.** By range, cover, movement and firing, along a line of sight over the terrain.
@@ -116,6 +117,6 @@ These are first values, set by trying them out. What was learnt on the way:
 - With Simple's coarse tables flanking brings nothing (50 % against 51 %): they hardly tell a tank's front from its side.
 - Sections have only rifles, and anti-tank guns only solid shot. No mortars yet.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
-- Fuel is not counted.
+- Fuel is counted by the day, not by the distance driven.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.
 - The shape of the flank march (how far past the objective, how far apart) is in the code of `ClashState.Plan`, not in the data.
