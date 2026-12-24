@@ -61,7 +61,8 @@ The numbers are on the gun and in `Clash.IndirectFire`.
   has not moved in the beat.
 - **Each shell comes down by itself**, `ScatterM` (100 m) off in each direction by a normal spread, and does what a strike from orbit with
   its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D.
-- **It is never called down near friends.** No target is nearer than `Strike.DangerCloseM` (200 m) plus the scatter to a group of its own side.
+- **It is never called down near friends.** No target is nearer than `Strike.DangerCloseM` (200 m) plus the scatter to a group of its own side,
+  and neither is the point the shells are aimed at.
 - **Overrun, it fires straight** at an enemy that it sees within `DirectRangeM` (1000 m), like any other gun and by the duel tables.
 
 A **forward observer** is a group with a member still in the fight whose equipment has `Observer`. It directs fire at an enemy as long as it sees that enemy
@@ -72,23 +73,42 @@ itself and is not pinned, running or gone. What it directs:
 | Who is shelled | enemies an observer sees go first | any that is spotted |
 | Artillery scatter | 35 % (`ObservedScatterShare`) | 100 % |
 | Artillery rate of fire | full | half (`UnobservedFireShare`) |
-| Strikes from orbit | 35 % of the scatter, aimed where the enemy is now | the usual scatter, aimed where it was a beat ago |
+| Time in which a moving enemy gets away | half (`ObservedLeadLagShare`): the observer leads it | all of it |
+| Strikes from orbit | 35 % of the scatter, aimed half a beat behind the enemy | the usual scatter, aimed where it was a beat ago |
 
 A group that is mostly observers never marches round a flank. In an attack it goes forward only until it sees an enemy within `ObserveFromM`
 (900 m), and on to the high ground of the objective when it sees none.
 
-What it is worth, in 200 even battles with these groups added:
+### Moving targets
 
-| Extra groups | Red wins | Shellings directed | Blue's losses to artillery |
-|---|---|---|---|
-| none | 48.0 % | | |
-| Red 1 battery | 57.5 % | 0 % | 12.0 % |
-| Red 1 battery, 1 observer team | 77.5 % | 34 % | 27.6 % |
-| Red 2 batteries | 64.5 % | 0 % | 23.6 % |
-| Red 2 batteries, 2 teams | 96.5 % | 57 % | 31.6 % |
-| Red 2 teams | 67.5 % | | |
-| Red 1 tank squad | 73.0 % | | |
-| both 2 batteries, 2 teams | 46.5 % | 63 % | 46.1 % |
+Fire comes down where the target was when it was called for. For artillery that is `FireDirectionDelayS` (90 s) and the flight of the shell, its
+distance over the gun's `FlightSpeedMs` (250 m/s): 102 s at 3 km. For a strike from orbit it is one beat. So the aim point lies behind the
+target, on the straight line of its last beat and never before the start of it. A target that stood still is hit where it is.
+
+| Target on open lowland, at 3 km | Artillery, with an observer | Without | Strike from orbit, with an observer | Without |
+|---|---|---|---|---|
+| Infantry, 0.8 m/s | 41 m behind | 82 m | 120 m | 240 m |
+| Vehicles, 1.6 m/s | 82 m behind | 163 m | 240 m | 480 m |
+
+Rough ground, climbs and suppression slow a group down, and shorten that.
+
+### What it is worth
+
+In 200 even battles with these groups added:
+
+| Extra groups | Red wins | If shells took no time | Shellings directed | Blue's losses to artillery |
+|---|---|---|---|---|
+| none | 48.0 % | 48.0 % | | |
+| Red 1 battery | 53.5 % | 57.5 % | 0 % | 10.3 % |
+| Red 1 battery, 1 observer team | 75.5 % | 77.5 % | 33 % | 25.4 % |
+| Red 2 batteries | 66.0 % | 64.5 % | 0 % | 21.1 % |
+| Red 2 batteries, 2 teams | 94.5 % | 96.5 % | 57 % | 31.5 % |
+| Red 2 teams | 67.5 % | 67.5 % | | |
+| Red 1 tank squad | 73.0 % | 73.0 % | | |
+| both 2 batteries, 2 teams | 52.0 % | 46.5 % | 63 % | 42.3 % |
+
+With 200 battles a difference of a few points is chance. The time to target changes little because most shells fall on those who stand still: with 2
+batteries and 2 teams, 22 % of the directed rounds and 28 % of the others go to a target that moved in the beat.
 
 ## Mixed groups
 

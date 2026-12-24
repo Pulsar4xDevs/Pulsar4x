@@ -48,6 +48,8 @@ internal sealed class ClashState
         public double FootprintM;
 
         public Vec2d At, Facing;
+        /// <summary>The way it went in the last movement step.</summary>
+        public Vec2d MovedBy;
         public double Suppression, Morale, DugIn;
         public GroupMood Mood;
         /// <summary>Beats since somebody last shot at it.</summary>
@@ -367,7 +369,7 @@ internal sealed class ClashState
             g.FootprintM = _shelled[g.Side] && g.DugInLevel == 0 ? rules.SpreadFootprintM : rules.FootprintM;
         if (_setup.Strikes == null)
             return;
-        // What a forward observer still sees is called for where it is now; other reports are a beat old.
+        // Reports are a beat old. A forward observer who still sees the target leads it, and makes up for part of that.
         for (int side = 0; side < 2; side++)
             _calledFor[side] = Call(side, onlyObserved: true) ?? (_calledFor[side] is { } last ? last with { ObserverId = null } : null);
         int number = 0;
@@ -385,10 +387,19 @@ internal sealed class ClashState
     }
 
     /// <summary>The enemy that a side wants strikes on: the largest that a forward observer sees, or else the largest that is spotted, and none near its own groups.</summary>
+    /// <param name="onlyObserved">For what comes down in this beat: only what an observer sees and leads. Otherwise for the next beat, where the target is now.</param>
     FireCall? Call(int side, bool onlyObserved)
-        => _groups.Where(g => g.Side != side && g.InFight && g.Spotted && !DangerClose(side, g.At, 0)).Select(g => (Group: g, Observer: ObserverOf(side, g)))
-            .Where(t => !onlyObserved || t.Observer != null).OrderByDescending(t => t.Observer != null).ThenByDescending(t => t.Group.Alive.Count)
-            .Select(t => (FireCall?)new FireCall(t.Group.At, t.Observer?.Start.Id)).FirstOrDefault();
+        => _groups.Where(g => g.Side != side && g.InFight && g.Spotted).Select(g => (Group: g, Observer: ObserverOf(side, g), AimM: onlyObserved ? AimPoint(g, _beatS, observed: true) : g.At))
+            .Where(t => (!onlyObserved || t.Observer != null) && !DangerClose(side, t.Group.At, 0) && !DangerClose(side, t.AimM, 0))
+            .OrderByDescending(t => t.Observer != null).ThenByDescending(t => t.Group.Alive.Count)
+            .Select(t => (FireCall?)new FireCall(t.AimM, t.Observer?.Start.Id)).FirstOrDefault();
+
+    /// <summary>
+    /// Where fire comes down that takes <paramref name="lagS"/> seconds from the report to the target: as far behind a group as it went in that
+    /// time, at its pace of the last beat, and no further than it went in that beat. An observer leads it, and makes up for part of the time.
+    /// </summary>
+    Vec2d AimPoint(Group g, double lagS, bool observed)
+        => g.At - g.MovedBy * Math.Clamp(lagS * (observed ? _rules.IndirectFire.ObservedLeadLagShare : 1) / _beatS, 0, 1);
 
     /// <summary>Whether a point is too near a side's own groups to call for fire on it.</summary>
     /// <param name="scatterM">Of the fire that is called for, on top of the distance that is always kept.</param>
@@ -671,6 +682,7 @@ internal sealed class ClashState
     /// </summary>
     void Move()
     {
+        var before = _groups.Select(g => g.At).ToArray();
         for (int i = 0; i < _groups.Length; i++)
         {
             var g = InTurn(i);
@@ -693,6 +705,8 @@ internal sealed class ClashState
             for (int i = 0; i < _groups.Length; i++)
                 Step(InTurn(i));
         }
+        foreach (var g in _groups)
+            g.MovedBy = g.At - before[g.Index];
     }
 
     /// <summary>It cannot move: nobody in it can, or it is out of fuel.</summary>
@@ -870,7 +884,8 @@ internal sealed class ClashState
 
     /// <summary>
     /// One kind of gun of a group lobs its shells at an enemy whom others have spotted, seen by itself or not: one that a forward observer
-    /// sees when there is any, and the larger the likelier. Without an observer the shells fall far apart, and fewer are fired.
+    /// sees when there is any, and the larger the likelier. Without an observer the shells fall far apart, and fewer are fired. A target that
+    /// moves gets away from where they are aimed (<see cref="AimPoint"/>).
     /// </summary>
     void Shell(Group g, ClashRunner.Weapon weapon, int most)
     {
@@ -878,7 +893,7 @@ internal sealed class ClashState
         if (g.Moved || weapon.Shells.FirstOrDefault(s => s.Round.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is not { Round: var round })
             return;
         var gun = weapon.Gun;
-        var targets = new List<(Group Group, Group? Observer, double ScatterM)>();
+        var targets = new List<(Group Group, Group? Observer, double ScatterM, Vec2d AimM)>();
         foreach (var e in _groups)
         {
             double distance = (e.At - g.At).Length;
@@ -886,22 +901,25 @@ internal sealed class ClashState
                 continue;
             var observer = ObserverOf(g.Side, e);
             double scatter = gun.ScatterM * (observer != null ? _rules.IndirectFire.ObservedScatterShare : 1);
-            if (!DangerClose(g.Side, e.At, scatter))
-                targets.Add((e, observer, scatter));
+            double flightS = gun.FlightSpeedMs > 0 ? distance / gun.FlightSpeedMs : 0;
+            var aim = AimPoint(e, _rules.IndirectFire.FireDirectionDelayS + flightS, observer != null);
+            // Friends are near neither where the shells are aimed nor where the target has got to.
+            if (!DangerClose(g.Side, aim, scatter) && !DangerClose(g.Side, e.At, scatter))
+                targets.Add((e, observer, scatter, aim));
         }
         if (targets.Any(t => t.Observer != null))
             targets.RemoveAll(t => t.Observer == null);
         if (targets.Count == 0)
             return;
         double pick = g.Random.NextDouble() * targets.Sum(t => t.Group.Alive.Count);
-        var (target, by, scatterM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
+        var (target, by, scatterM, aimM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
 
         int rounds = Math.Min(by != null ? most : (int)(most * _rules.IndirectFire.UnobservedFireShare + g.Random.NextDouble()), g.Ammo[round.UniqueID]);
         if (rounds <= 0)
             return;
         var landed = new Vec2d[rounds];
         for (int i = 0; i < rounds; i++)
-            landed[i] = target.At + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
+            landed[i] = aimM + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
         double size = Math.Cbrt(round.Burst!.BlastKg);
         g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by?.Start.Id, landed,
             _rules.Strike.LethalMPerCubeRootKg * size, _rules.Strike.SuppressionMPerCubeRootKg * size), gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));

@@ -95,7 +95,7 @@ public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, 
     public int? ObserverId { get; init; }
 }
 
-/// <summary>The point that a side's spotters call for fire on.</summary>
+/// <summary>The point that a side's spotters call for fire on. A target that moves has gone on from there, less far when an observer leads it.</summary>
 /// <param name="ObserverId">The group of forward observers that sees it, or null when only others have spotted it.</param>
 public readonly record struct FireCall(Vec2d AtM, int? ObserverId);
 

@@ -121,6 +121,8 @@
 
         "IndirectFire": {
           "ObservedScatterShare": 0.35,
+          "FireDirectionDelayS": 90,
+          "ObservedLeadLagShare": 0.5,
           "UnobservedFireShare": 0.5,
           "StandOffM": 1500,
           "BehindLineM": 800,
@@ -1083,6 +1085,7 @@
       "RangeM": 8000,
       "DirectRangeM": 1000,
       "ScatterM": 100,
+      "FlightSpeedMs": 250,
       "SpreadMrad": 3,
       "SuppressionPerRound": 7
     }

@@ -230,6 +230,131 @@ public class ArtilleryTests
         Assert.That(with.Out, Is.GreaterThan(2 * without.Out));
     }
 
+    /// <summary>
+    /// An enemy section that crosses the front of the observers, or stands in the middle of that way. Fire kills but does not suppress, and
+    /// nobody digs in, so that only the movement differs.
+    /// </summary>
+    static ClashReport Crossing(ClashTestField field, int seed, bool moving, StrikeSource? strikes = null)
+    {
+        (field.Rules.DigBeatsPerLevel, field.Rules.SuppressionScale, field.Rules.ContactM) = (1e9, 0, 0);
+        var setup = Setup(field, seed, Hill(field, seed), Group(field, Battery, "field-howitzer-battery", BatteryAt, armed: strikes == null),
+            Group(field, Team, "forward-observer-team", TeamAt), Group(field, Enemy, "rifle-section", new Vec2d(3200, moving ? 800 : 2000)));
+        return field.Runner.Run(setup with
+        {
+            ObjectiveM = new Vec2d(3200, 3200), Strikes = strikes, Sides = new[] { setup.Sides[0], setup.Sides[1] with { Plan = moving ? ClashPlan.Frontal : ClashPlan.Hold } },
+        });
+    }
+
+    static Vec2d PlaceOf(int id, IEnumerable<PlaybackGroup> frame) => frame.Single(g => g.State.Id == id).State.PositionM;
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void Shells_FallBehindATargetThatMoves_HalfAsFarWithAnObserver_AndHitItLess(bool directed)
+    {
+        (double BehindM, double ExpectedM, double HitsPerRound) Measure(bool moving, bool lag)
+        {
+            var field = directed ? new ClashTestField(coarse: true) : WithoutObservers();
+            var gun = field.Data.GroundComponents["howitzer-105mm"];
+            var rules = field.Rules.IndirectFire;
+            if (!lag)
+                (rules.FireDirectionDelayS, gun.FlightSpeedMs) = (0, 0);
+            double behind = 0, expected = 0;
+            int rounds = 0, hits = 0;
+            for (int seed = 1; seed <= 400; seed++)
+            {
+                var report = Crossing(field, seed, moving);
+                var frames = ClashPlayback.Frames(report, field.Rules.Beats);
+                foreach (var s in Shelling(report))
+                {
+                    Assert.That(s.ObserverId, Is.EqualTo(directed ? Team : (int?)null));
+                    Vec2d from = PlaceOf(Enemy, frames[s.Beat]), to = PlaceOf(Enemy, frames[s.Beat + 1]);
+                    double way = (to - from).Length;
+                    if (way > 0 == moving)
+                    {
+                        rounds += s.Rounds;
+                        hits += s.Hits;
+                        double lagS = lag ? rules.FireDirectionDelayS + s.RangeM / gun.FlightSpeedMs : 0;
+                        expected += s.Rounds * way * lagS / (field.Rules.BeatMinutes * 60) * (directed ? 0.5 : 1);
+                        behind += s.LandedM.Sum(l => (to.Y - l.Y) * (moving ? Math.Sign(to.Y - from.Y) : 1));
+                    }
+                    // With losses it is a smaller target, or runs.
+                    if (s.Hits > 0)
+                        break;
+                }
+            }
+            Assert.That(rounds, Is.GreaterThan(500));
+            return (behind / rounds, expected / rounds, (double)hits / rounds);
+        }
+        var still = Measure(moving: false, lag: true);
+        var crossing = Measure(moving: true, lag: true);
+        var crossingWithoutLag = Measure(moving: true, lag: false);
+        TestContext.Out.WriteLine(FormattableString.Invariant($"m behind, m expected, hits a round: still {still}, moving {crossing}, moving if shells took no time {crossingWithoutLag}"));
+        Assert.That(still, Is.EqualTo(Measure(moving: false, lag: false)), "one that stands still is hit as if shells took no time");
+        double off = directed ? 4 : 12;
+        Assert.That(still.BehindM, Is.EqualTo(0).Within(off));
+        Assert.That(crossing.ExpectedM, directed ? Is.InRange(25, 45) : Is.InRange(50, 90));
+        Assert.That(crossing.BehindM, Is.EqualTo(crossing.ExpectedM).Within(off));
+        Assert.That(crossing.HitsPerRound, Is.LessThan(0.9 * still.HitsPerRound).And.LessThan(0.9 * crossingWithoutLag.HitsPerRound));
+    }
+
+    [Test]
+    public void StrikesFromOrbit_FallABeatBehindATargetThatMoves_AndHalfABeatWithAnObserver()
+    {
+        // Without scatter, and large enough to reach some of those who have gone half a beat's way.
+        double Hits(bool directed, bool moving)
+        {
+            var field = directed ? new ClashTestField(coarse: true) : WithoutObservers();
+            const int at = 8;
+            int count = 0, hits = 0;
+            for (int seed = 1; seed <= 40; seed++)
+            {
+                var report = Crossing(field, seed, moving, (beat, calledFor) => beat == at && calledFor[0] is { } call
+                    ? new[] { new StrikeLanding(0, call.AtM, "slug", 120, 120) { ObserverId = call.ObserverId } } : Array.Empty<StrikeLanding>());
+                if (report.Events.OfType<StrikeLanded>().SingleOrDefault() is not { Landing: var landing })
+                    continue;
+                var frames = ClashPlayback.Frames(report, field.Rules.Beats);
+                Vec2d from = PlaceOf(Enemy, frames[at - 1]), to = PlaceOf(Enemy, frames[at]);
+                Assert.That(landing.ObserverId, Is.EqualTo(directed ? Team : (int?)null));
+                Assert.That((to - from).Length, moving ? Is.GreaterThan(200) : Is.Zero);
+                Assert.That((landing.AtM - (directed ? (from + to) * 0.5 : from)).Length, Is.LessThan(1e-6));
+                hits += report.Events.OfType<MemberHit>().Count();
+                count++;
+            }
+            Assert.That(count, Is.GreaterThan(15));
+            return (double)hits / count;
+        }
+        double movingDirected = Hits(true, true), moving = Hits(false, true);
+        TestContext.Out.WriteLine(FormattableString.Invariant($"of 10 people who move {movingDirected:0.0} hit with an observer, {moving:0.0} without"));
+        Assert.That((Hits(true, false), Hits(false, false)), Is.EqualTo((10.0, 10.0)), "those who stand still get all of it");
+        Assert.That(movingDirected, Is.InRange(2, 8));
+        Assert.That(moving, Is.LessThan(1));
+    }
+
+    [Test]
+    public void ShellsAreNotAimedNearFriends_WhomTheTargetHasJustLeft()
+    {
+        var field = new ClashTestField(coarse: true);
+        // Aimed at where it was at the start of the beat.
+        (field.Rules.IndirectFire.FireDirectionDelayS, field.Rules.IndirectFire.ObservedLeadLagShare, field.Rules.ContactM) = (field.Rules.BeatMinutes * 60, 1, 0);
+        double keep = field.Rules.Strike.DangerCloseM + field.Data.GroundComponents["howitzer-105mm"].ScatterM * field.Rules.IndirectFire.ObservedScatterShare;
+        int shellings = 0;
+        for (int seed = 1; seed <= 20; seed++)
+        {
+            var setup = Setup(field, seed, Hill(field, seed), Group(field, Battery, "field-howitzer-battery", BatteryAt, armed: true), Group(field, Team, "forward-observer-team", TeamAt),
+                Group(field, 3, "rifle-section", new Vec2d(3200, 1300)), Group(field, Enemy, "rifle-section", new Vec2d(3200, 1500)));
+            var report = field.Runner.Run(setup with { ObjectiveM = new Vec2d(3200, 3200), Sides = new[] { setup.Sides[0], setup.Sides[1] with { Plan = ClashPlan.Frontal } } });
+            var frames = ClashPlayback.Frames(report, field.Rules.Beats);
+            foreach (var s in Shelling(report))
+            {
+                shellings++;
+                foreach (int beat in new[] { s.Beat, s.Beat + 1 })
+                    foreach (var own in frames[s.Beat + 1].Where(g => g.Side == 0 && g.OnMap))
+                        Assert.That((own.State.PositionM - PlaceOf(Enemy, frames[beat])).Length, Is.GreaterThanOrEqualTo(keep));
+            }
+        }
+        Assert.That(shellings, Is.GreaterThan(20));
+    }
+
     [Test]
     public void WhatAnObserverSees_IsShelledAndStruckFirst_AndOnlyWhileTheObserverCanSeeIt()
     {
@@ -333,8 +458,9 @@ public class ArtilleryTests
                 foreach (var strike in strikes.Where(s => s.Landing.ObserverId != null))
                 {
                     directed++;
-                    // Where an enemy is now, and as far from there as the scatter that is left.
-                    Assert.That(frames[strike.Beat].Where(g => g.Side == 1 && g.OnMap && !g.State.Withdrawn).Select(g => (g.State.PositionM - strike.Landing.AtM).Length),
+                    // Behind an enemy by half its way in the last beat, and as far from there as the scatter that is left.
+                    var before = frames[Math.Max(0, strike.Beat - 1)].ToDictionary(g => g.State.Id, g => g.State.PositionM);
+                    Assert.That(frames[strike.Beat].Where(g => g.Side == 1 && g.OnMap && !g.State.Withdrawn).Select(g => ((g.State.PositionM + before[g.State.Id]) * 0.5 - strike.Landing.AtM).Length),
                         Has.Some.EqualTo(120 * field.Rules.IndirectFire.ObservedScatterShare).Within(1e-3));
                     Assert.That(frames[strike.Beat].Single(g => g.State.Id == strike.Landing.ObserverId).State.GroupDesignId, Is.EqualTo("forward-observer-team"));
                 }

@@ -67,7 +67,8 @@ The clash is fought when its window closes, after the rounds have landed. So a l
 and direction, and how far from its mark. The clash looks up what the spotters called for in that beat and adds the scatter. With nothing
 spotted, the last mark stands. Landings outside a window hit resting groups at the start of the next clash. Nobody calls for fire within
 200 m of their own troops. A [forward observer](ground-combat-clash.md#artillery-and-forward-observers) who sees an enemy gets the strikes
-first, with 35 % of their scatter.
+first, with 35 % of their scatter. An enemy [on the move](ground-combat-clash.md#moving-targets) leaves the mark behind: by its way of a whole
+beat, or of half a beat with an observer.
 
 Flight and air are those of strikes on colonies (`GroundStrike`), whose constants are untouched. A tenth of a slug's energy counts as blast:
 lethal to 3 m and suppressing to 15 m, per cube root of a kilogram of TNT. A round that comes in so flat that it leaves the air again does

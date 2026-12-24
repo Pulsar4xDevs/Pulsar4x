@@ -250,6 +250,11 @@ namespace Pulsar4X.Blueprints
         public double DirectRangeM { get; set; }
         /// <summary>For an indirect gun: how far its shells land from the target along each axis (one sigma), when no forward observer directs them.</summary>
         public double ScatterM { get; set; }
+        /// <summary>
+        /// For an indirect gun: how fast its shells cover the distance to the target, on average and over the ground. A target that moves gets
+        /// away from where they were aimed while they fly. 0: they take no time.
+        /// </summary>
+        public double FlightSpeedMs { get; set; }
         /// <summary>Gun only: spread of its shots in a fight (one sigma, thousandths of a radian), aiming errors included.</summary>
         public double SpreadMrad { get; set; }
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
@@ -514,6 +519,13 @@ namespace Pulsar4X.Blueprints
     {
         /// <summary>What is left of the scatter of shells, and of rounds from orbit, that an observer directs.</summary>
         public double ObservedScatterShare { get; set; }
+        /// <summary>
+        /// Seconds from the report of a target until the guns fire. With the flight of the shells it is the time in which a target that moves
+        /// gets away from where they are aimed. For a strike from orbit that time is one beat.
+        /// </summary>
+        public double FireDirectionDelayS { get; set; }
+        /// <summary>What is left of that time, for shells and for strikes from orbit, when an observer leads the target. 0: they are aimed at where it is.</summary>
+        public double ObservedLeadLagShare { get; set; }
         /// <summary>Share of their rounds that the guns fire at a target that no observer sees: they wait for reports.</summary>
         public double UnobservedFireShare { get; set; }
         /// <summary>An attacker's guns stay at least this far from the objective.</summary>

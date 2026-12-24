@@ -229,6 +229,8 @@ public static class GroundDesigner
                 Add("Weapons", gun.Name, $"artillery: {gun.RoundsPerBeat / clash.BeatMinutes:0.#} a minute over hills, at what others have spotted {gun.MinRangeM:0} to {gun.RangeM:0} m away"
                     + (gun.DirectRangeM > 0 ? $"; straight at an enemy it sees within {gun.DirectRangeM:0} m" : ""));
                 Add("Weapons", "   Accuracy", $"shells land some {gun.ScatterM * clash.IndirectFire.ObservedScatterShare:0} m off with a forward observer, some {gun.ScatterM:0} m off and {1 / clash.IndirectFire.UnobservedFireShare:0.#} times slower without");
+                double lagS = clash.IndirectFire.FireDirectionDelayS + (gun.FlightSpeedMs > 0 ? 3000 / gun.FlightSpeedMs : 0);
+                Add("Weapons", "   Moving targets", $"at 3000 m shells land where the target was {lagS * clash.IndirectFire.ObservedLeadLagShare:0} s before with a forward observer, {lagS:0} s without");
             }
             else
                 Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
