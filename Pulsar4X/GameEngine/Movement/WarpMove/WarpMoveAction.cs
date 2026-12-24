@@ -322,6 +322,11 @@ namespace Pulsar4X.Movement
 
                 _warpingDB = new WarpMovingDB(_entityCommanding, _targetEntity, EndpointRelitivePosition, EndpointTargetOrbit);
 
+                // The blob reads the system clock, which lags the sub-step an agent wakes in. The exit was planned from the
+                // heading at this instant, and in low orbit an older one drops the ship in on a path through the body.
+                if (_entityCommanding.TryGetDataBlob<OrbitDB>(out var leaving))
+                    _warpingDB.SavedNewtonionVector = leaving.InstantaneousOrbitalVelocityVector_m(atDateTime);
+
                 //if we're already in a warp moving state,
                 //then we should carry over the SavedNewtonionVector.
                 //this will happen in the case of serveying grav anomalies.

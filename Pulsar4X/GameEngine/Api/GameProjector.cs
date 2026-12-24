@@ -4211,6 +4211,7 @@ namespace Pulsar4X.Engine.Api
                 Bonuses = bonuses,
                 Skills = skills,
                 Domains = domains,
+                Doctrine = Pulsar4X.People.OfficerDoctrine.Of(commanderDB).Describe(),
                 Rank = commanderDB.Rank,
                 RankName = rankName,
                 RankedOn = commanderDB.RankedOn,

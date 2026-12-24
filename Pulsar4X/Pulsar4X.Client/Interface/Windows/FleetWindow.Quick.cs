@@ -64,6 +64,13 @@ namespace Pulsar4X.Client
                 }
                 else if (VerbButton("Survey", Kit.Glyph.Scan, goalRefusal, "Choose a body or a place to survey; the ship goes there and surveys it."))
                     OpenTargets(QuickVerb.Survey);
+                if (selectedFleet != null && orderShip == null)
+                {
+                    ImGui.SameLine(0, 6);
+                    if (VerbButton("Survey system", Kit.Glyph.Galaxy, goalRefusal, "Survey every planet, moon and anomaly here. The Flag Officer assigns the surveyors, "
+                            + "their escorts and who holds at the jump point. Needs a Flag Bridge with System reach."))
+                        SubmitFleetCommand(new SurveySystemCommand(selectedFleet.Id));
+                }
             }
             ImGui.SameLine(0, 6);
             if (helm)

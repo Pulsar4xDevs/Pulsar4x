@@ -49,6 +49,16 @@ namespace Pulsar4X.People
         [JsonProperty]
         public int SpeciesId { get; internal set; } = -1;
 
+        /// <summary>
+        /// Caution, sensors and initiative. Set once when the person is created (<see cref="CommanderFactory.Create"/>), or on load
+        /// for a save from before it existed. Read it with <see cref="OfficerDoctrine.Of"/>.
+        /// </summary>
+        [JsonProperty]
+        public OfficerDoctrine? Doctrine { get; internal set; }
+
+        /// <summary>The fights this person has been in, the ships they lost and the enemies they beat (<see cref="CombatIntel"/>).</summary>
+        [JsonProperty]
+        public MemoryBook CombatMemory { get; internal set; } = new();
 
         public CommanderDB() { }
 
@@ -74,6 +84,8 @@ namespace Pulsar4X.People
             RankedOn = commanderDB.RankedOn;
             PortraitSeed = commanderDB.PortraitSeed;
             SpeciesId = commanderDB.SpeciesId;
+            Doctrine = commanderDB.Doctrine?.Clone();
+            CombatMemory = commanderDB.CombatMemory.Clone();
         }
 
         public override object Clone()

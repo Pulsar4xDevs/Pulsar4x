@@ -298,6 +298,18 @@ public class Goal
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public Dictionary<int, List<int>>? FailedAt;
     /// <summary>
+    /// System survey. The hostile contacts that were in the system when the order was given. Only others are unexpected, so
+    /// giving the order again accepts the ones that are there. Null until the order starts.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? KnownContacts;
+    /// <summary>System survey. The bodies a warship has looked over and found clear, so an exposed surveyor may go there.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? Swept;
+    /// <summary>Scout. The bodies to pass after <see cref="TargetEntityID"/>, in order. Shrinks as they become the target.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? SweepRoute;
+    /// <summary>
     /// The ship's captain chose this job (<see cref="GoalsDB.CaptainsInitiative"/>). It is one trip, and any order replaces it.
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
@@ -305,6 +317,12 @@ public class Goal
     /// <summary>Why the unit chose this job itself. Null for a goal it was given.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public GoalChoice? Choice;
+    /// <summary>
+    /// A fleet's hand-down that replaces the share of the same order the ship holds now (an escort sent to another ship, a
+    /// surveyor called back). The old share stops at once, except a warp that is already up.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool Recall;
     /// <summary>The player cancelled this order. The agent does not plan it again.</summary>
     public bool PlayerCancelled;
     /// <summary>The entity that handed this goal down. -1 when the player gave it.</summary>

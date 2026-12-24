@@ -588,6 +588,12 @@ public sealed record MoveToBodyCommand(
 /// <summary>Warp to the body and geo-survey it.</summary>
 public sealed record GeoSurveyCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Survey every planet, moon and anomaly of the fleet's system. The Flag Officer shares out the bodies, the escorts and who
+/// holds at the jump point. A body named here narrows it to what the fleet's command reach takes in around it.
+/// </summary>
+public sealed record SurveySystemCommand(int TargetEntityId, int BodyId = -1) : GameCommand(TargetEntityId);
+
 /// <summary>Mine surveyed asteroids in the current system and haul the ore home. No body is named.</summary>
 public sealed record MineAsteroidsCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 

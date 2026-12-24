@@ -543,7 +543,7 @@ public static class CommandGate
             => OrderKind.ShipGoal,
         Pulsar4X.Api.FleetTradeCommand or Pulsar4X.Api.FleetFreighterCommand or Pulsar4X.Api.FleetHaulContractCommand
             or Pulsar4X.Api.FleetMoveGoodsCommand or Pulsar4X.Api.FleetBootstrapCommand or Pulsar4X.Api.FleetHubAndSpokeCommand
-            or Pulsar4X.Api.FleetPassengersCommand
+            or Pulsar4X.Api.FleetPassengersCommand or Pulsar4X.Api.SurveySystemCommand
             => OrderKind.FleetGoal,
         Pulsar4X.Api.SetFireControlWeaponsCommand or Pulsar4X.Api.SetFireControlTargetCommand or Pulsar4X.Api.AssignOrdnanceCommand
             or Pulsar4X.Api.SetFireModeCommand or Pulsar4X.Api.SetPointDefenceSettingsCommand

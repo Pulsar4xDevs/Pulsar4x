@@ -3146,6 +3146,9 @@ public sealed record CommanderSkillSnapshot(string Name, string Line);
 /// </summary>
 public sealed record CommanderDomainSnapshot(string Name, int Points, int Cap, float Quality, string Line);
 
+/// <summary>One doctrine axis of a person in words: "Caution", "Cautious", and what that means for the player.</summary>
+public sealed record CommanderDoctrineSnapshot(string Axis, string Label, string Line);
+
 /// <summary>A faction commander (scientist, officer, …) for the personnel roster and assignment UIs.</summary>
 public sealed record CommanderSnapshot(
     int Id,
@@ -3163,6 +3166,9 @@ public sealed record CommanderSnapshot(
 
     /// <summary>Command, Nav, and Survey. Present even when every value is 0.</summary>
     public IReadOnlyList<CommanderDomainSnapshot> Domains { get; init; } = Array.Empty<CommanderDomainSnapshot>();
+
+    /// <summary>Caution, sensors and initiative: how this person runs a fleet.</summary>
+    public IReadOnlyList<CommanderDoctrineSnapshot> Doctrine { get; init; } = Array.Empty<CommanderDoctrineSnapshot>();
 
     /// <summary>Numeric rank within the commander's career track.</summary>
     public int Rank { get; init; }
