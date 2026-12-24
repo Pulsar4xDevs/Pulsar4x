@@ -207,6 +207,58 @@ public class SpaceportFuelTests
         Assert.That(lunaBurn, Is.GreaterThan(10 * earthBurn));
     }
 
+    // The Spaceport's look: a runway unless picked (what a save from before loads with), kept by a copy, only its owner's to pick, and
+    // nothing to the cargo it moves or the fuel that takes.
+    [Test]
+    public void TheSpaceportsStyle_IsPickedByItsOwner_AndIsOnlyLooks()
+    {
+        var (earth, ship) = ColonyAndShip("Earth", 1e6);
+        Assert.That(earth.TryGetDataBlob<ColonyInfoDB>(out var info), Is.True);
+        Assert.That(earth.TryGetDataBlob<CargoStorageDB>(out var store), Is.True);
+        Assert.That(info!.SpaceportStyle, Is.EqualTo(SpaceportStyle.Runway));
+        double FuelFor()
+        {
+            store!.AddCargoByUnit(Iron, 1000);
+            double before = FuelKg(earth, SpaceportFuel.FuelIdOf(earth)!);
+            Transfer(earth, ship, 1000, 600);
+            return before - FuelKg(earth, SpaceportFuel.FuelIdOf(earth)!);
+        }
+        double runway = FuelFor();
+        var leg = SurfaceLaunch.LegOf(earth, ship);
+
+        var translator = new CommandTranslator(_game);
+        var other = FactionFactory.CreateBasicFaction(_game, "Other", "OTH", 0);
+        Assert.That(translator.Translate(other, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.False, "not theirs");
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, (SpaceportStyle)9)).Accepted, Is.False);
+        Assert.That(info!.SpaceportStyle, Is.EqualTo(SpaceportStyle.Runway));
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.True);
+        Assert.That(info.SpaceportStyle, Is.EqualTo(SpaceportStyle.CatchTower));
+        Assert.That(((ColonyInfoDB)info.Clone()).SpaceportStyle, Is.EqualTo(SpaceportStyle.CatchTower));
+
+        Assert.That(runway, Is.GreaterThan(0));
+        Assert.That(FuelFor(), Is.EqualTo(runway).Within(1e-6 * runway), "the same fuel");
+        Assert.That(SurfaceLaunch.LegOf(earth, ship), Is.EqualTo(leg), "the same leg");
+    }
+
+    // A save from before there were styles has no word of one; one from after keeps it.
+    [Test]
+    public void TheSpaceportsStyle_IsSaved_AndMissingFromAnOldSaveIsARunway()
+    {
+        var (earth, _) = ColonyAndShip("Earth", 0);
+        Assert.That(new CommandTranslator(_game).Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.True);
+        string json = Game.Save(_game);
+        Assert.That(StyleIn(json), Is.EqualTo(SpaceportStyle.CatchTower));
+        string old = System.Text.RegularExpressions.Regex.Replace(json, "\"SpaceportStyle\":\\s*[^,}]+,?", "");
+        Assert.That(old, Does.Not.Contain("\"SpaceportStyle\""));
+        Assert.That(StyleIn(old), Is.EqualTo(SpaceportStyle.Runway));
+
+        SpaceportStyle StyleIn(string save)
+        {
+            var system = Game.Load(save).Systems.Single(s => s.ID == "system-sol");
+            return system.GetAllDataBlobsOfType<ColonyInfoDB>().Single().SpaceportStyle;
+        }
+    }
+
     [Test]
     public void TheProductionTabsCommand_PicksTheFuel_ForCargoAndPads()
     {

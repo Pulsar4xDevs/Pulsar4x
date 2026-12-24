@@ -190,6 +190,9 @@ public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLe
 /// </summary>
 public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
 
+/// <summary>How the colony's Spaceport and its shuttles look on the map (<see cref="SpaceportStyle"/>): looks only, no effect on the game.</summary>
+public sealed record SetSpaceportStyleCommand(int TargetEntityId, SpaceportStyle Style) : GameCommand(TargetEntityId);
+
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
 
