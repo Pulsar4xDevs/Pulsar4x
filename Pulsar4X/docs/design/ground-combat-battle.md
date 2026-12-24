@@ -75,12 +75,12 @@ not land.
 ### One ship does little
 
 Acceptance test D4 wanted one ship with 100 mm slugs to cause less than 20 % of the enemy's losses, and to move an even battle by 5 to 20
-points. The first holds (0.7 %). The second does not: 50.0 % against 49.5 %. The reasons, measured in game at 637 km with 80 MW of plant:
+points. The first holds (0.5 %). The second does not: 49.5 % against 48.5 %. The reasons, measured in game at 637 km with 80 MW of plant:
 
 - The ship flies at 7.5 km/s and the gun fires at 5 km/s, so no round comes straight down. The best came in at 47° with 4.8 kg of blast,
   not the 8 kg of the plan's example.
 - Of about 32 rounds a day, 26 come down, and 5 of those with more than half a kilogram of blast. The air stops those that come in flat.
-- Even if every round had 8 kg of blast and a spread of 58 m, strikes would cause 8 % of the losses and not change who wins. They fall on
+- Even if every round had 8 kg of blast and a spread of 58 m, strikes would cause 7 % of the losses and not change who wins. They fall on
   infantry, and a battle is decided by tanks and morale.
 
 The numbers were left as the plan has them.
@@ -108,7 +108,8 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   - *Overview*: battles and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
     that has been fought opens in the playback window.
   - *Raise an army*: its groups (60 at most), where it goes, and what it costs against what the colony has.
-  - *Unit designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit). It takes the whole map area, as the ship designer does.
+  - *Unit designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
+    It takes the whole map area, as the ship designer does.
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
@@ -144,10 +145,10 @@ Seeds 1 to 200, the same forces as for one clash:
 
 | Test | Target | Result |
 |---|---|---|
-| D1 length | an even battle lasts 3 to 6 clashes in the median | 4 |
-| D2 supply cut on day 1 | wins at least 15 points less | 27.0 % against 49.5 % |
-| D3 a second army on day 2 | from its own edge, in its beat, at least 10 points more | north edge, beat 12, 96.0 % against 49.5 % |
-| D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.7 %; 0.5 points, **not met** |
+| D1 length | an even battle lasts 3 to 6 clashes in the median | 3 |
+| D2 supply cut on day 1 | wins at least 15 points less | 30.0 % against 48.5 % |
+| D3 a second army on day 2 | from its own edge, in its beat, at least 10 points more | north edge, beat 12, 95.0 % against 48.5 % |
+| D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.5 %; 1 point, **not met** |
 | D5 saving | the same reports | the same |
 | D6 one ten-day step or ten of a day | the same | the same |
 | E1 playback to the end | the positions and member counts saved | the same |

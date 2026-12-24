@@ -27,6 +27,7 @@ public sealed record DuelRow(GroundAspect Aspect, GroundExposure Exposure, int S
     public string Results { get; init; } = "";
 
     internal static char ResultOf(GroundCondition effect) => (char)('0' + (int)effect);
+    internal static GroundCondition EffectOf(char result) => (GroundCondition)(result - '0');
 
     /// <summary>Share of the shots, 0..1, that left any of <paramref name="flags"/>.</summary>
     public double ShareWithAny(GroundCondition flags)

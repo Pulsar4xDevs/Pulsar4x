@@ -84,12 +84,7 @@ public sealed class DuelTableSampler
     public DuelTable Build(GroundRoundBlueprint round, GroundTarget target, CancellationToken cancel = default)
     {
         string key = KeyOf(round, target);
-        string? note = null;
-        if (_info.Has(DamageCaps.GroundTargets) && !_info.Has(DamageCaps.ArmorStretches) && target.Scene.Geometry3D!.Plates.Any(p => p.FromXM != null))
-        {
-            note = $"{_info.DisplayName} does not take armour on one area of the body";
-        }
-        else if (_info.Has(DamageCaps.GroundTargets))
+        if (Takes(target, out string? note))
         {
             var engine = _registry.Create(_engineId, _context);
             // The registry gives Simple for an engine that cannot start.
@@ -98,15 +93,35 @@ public sealed class DuelTableSampler
                 return new DuelTable(key, round.UniqueID, target.DesignId, _info.Id, _info.Version, false, null, rows);
             note = $"{_info.DisplayName} could not make this table: {note ?? "it did not start"}";
         }
-        else if (_info.Id != SimpleDamageEngine.EngineId)
-        {
-            note = $"{_info.DisplayName} does not take ground targets";
-        }
 
         var simple = SimpleFor(target);
         var coarse = Rows(simple, target.SimpleScene, round, target, key, out string? failure, cancel)
             ?? throw new InvalidOperationException($"no table of {round.UniqueID} against {target.DesignId}: {failure}");
         return new DuelTable(key, round.UniqueID, target.DesignId, simple.Info.Id, simple.Info.Version, true, note, coarse);
+    }
+
+    /// <summary>Whether the selected engine takes the target's 3D scene, and if not why, unless it is the Simple engine, which never does.</summary>
+    bool Takes(GroundTarget target, out string? note)
+    {
+        note = !_info.Has(DamageCaps.GroundTargets) ? _info.Id == SimpleDamageEngine.EngineId ? null : $"{_info.DisplayName} does not take ground targets"
+            : !_info.Has(DamageCaps.ArmorStretches) && target.Scene.Geometry3D!.Plates.Any(p => p.FromXM != null) ? $"{_info.DisplayName} does not take armour on one area of the body"
+            : null;
+        return note == null && _info.Has(DamageCaps.GroundTargets);
+    }
+
+    /// <summary>
+    /// The 3D model that the selected engine makes of the target's scene and shoots at, as it shows it in a replay; here nothing is fired. Null
+    /// when it does not take the scene, or shows no model.
+    /// </summary>
+    public ReplayModel3D? ModelOf(GroundTarget target)
+    {
+        if (!Takes(target, out _))
+            return null;
+        var engine = _registry.Create(_engineId, _context);
+        if (engine.Info.Id != _info.Id)
+            return null;
+        using var prepared = engine.PrepareScene(target.Scene, null);
+        return engine.Resolve(prepared, new DamageBatch("look", 0, Array.Empty<DamageEvent>(), DateTime.UnixEpoch), new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full))).Replay?.Model;
     }
 
     SimpleDamageEngine SimpleFor(GroundTarget target)

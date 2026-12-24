@@ -173,20 +173,28 @@ public static class GroundDesigner
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
         string MaterialName(string id) => id.Replace('-', ' ');
 
-        static int Rounds(List<GroundComponentBlueprint> parts, string round)
-            => parts.Where(p => p.Kind == GroundComponentKind.Ammunition && (p.Round != "" ? p.Round : parts.FirstOrDefault(g => g.Kind == GroundComponentKind.Gun)?.Round) == round).Sum(p => p.Rounds);
-
         // Fresh hits at the muzzle: the same tables the clashes draw from.
         void TestFire(GroundDesignBlueprint shooter, GroundDesignBlueprint target, string section)
         {
-            var carried = shooter.Components.Select(c => data.GroundComponents[c]).ToList();
-            foreach (string id in carried.Where(p => p.Kind == GroundComponentKind.Gun).SelectMany(g => g.AlsoFires.Prepend(g.Round)).Distinct().Where(r => Rounds(carried, r) > 0))
+            foreach (var round in RoundsOf(shooter, data))
             {
-                var table = game.GroundCombat.TestTable(data.GroundRounds[id], target);
+                var table = game.GroundCombat.TestTable(round, target);
                 string Share(GroundAspect aspect) => $"{table.Row(aspect, GroundExposure.Open, 1, game.GroundCombat.Rules).ShareWithAny(GroundCondition.Out):P0}";
-                Add(section, data.GroundRounds[id].Name, $"out of the fight: front {Share(GroundAspect.Front)}, side {Share(GroundAspect.Side)}, rear {Share(GroundAspect.Rear)}");
+                Add(section, round.Name, $"out of the fight: front {Share(GroundAspect.Front)}, side {Share(GroundAspect.Side)}, rear {Share(GroundAspect.Rear)}");
             }
         }
+    }
+
+    /// <summary>How many of a round the parts of a design hold.</summary>
+    static int Rounds(List<GroundComponentBlueprint> parts, string round)
+        => parts.Where(p => p.Kind == GroundComponentKind.Ammunition && (p.Round != "" ? p.Round : parts.FirstOrDefault(g => g.Kind == GroundComponentKind.Gun)?.Round) == round).Sum(p => p.Rounds);
+
+    /// <summary>The rounds that a design's guns fire and that it carries.</summary>
+    internal static List<GroundRoundBlueprint> RoundsOf(GroundDesignBlueprint design, ModDataStore data)
+    {
+        var parts = design.Components.Where(data.GroundComponents.ContainsKey).Select(c => data.GroundComponents[c]).ToList();
+        return parts.Where(p => p.Kind == GroundComponentKind.Gun).SelectMany(g => g.AlsoFires.Prepend(g.Round)).Distinct()
+            .Where(r => Rounds(parts, r) > 0 && data.GroundRounds.ContainsKey(r)).Select(r => data.GroundRounds[r]).ToList();
     }
 
     /// <summary>A side of a person.</summary>

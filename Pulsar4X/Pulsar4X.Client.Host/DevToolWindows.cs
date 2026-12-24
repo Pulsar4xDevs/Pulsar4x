@@ -58,6 +58,8 @@ public static class DevToolWindows
         ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
         // And so does a hit of a ground battle's log, in 3D.
         GroundBattleWindow.OpenHit3D = DamageReplayWindow.OpenIn3D;
+        // The ground unit designer shows what the damage engine shoots at.
+        GroundUnitDesigner.DrawPreview = new GroundDesignViewer().Draw;
 
         state.RegisterDevTool(new DevToolRegistration(
             "component-shape-editor", "Show Component Shape Editor",

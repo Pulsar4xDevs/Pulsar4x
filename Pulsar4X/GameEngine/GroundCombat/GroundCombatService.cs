@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -44,6 +45,33 @@ public sealed class GroundCombatService
     /// <summary>The duel table of a round against a design that need not be in the data, for the unit designer. It takes a moment when it is new.</summary>
     internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target)
         => _tables.Get(round, target, _game.StartingGameData, Runner.Sampler);
+
+    /// <summary>The design that a player is putting together, as the unit designer tests it: its parts in the order they are placed.</summary>
+    public GroundDesignBlueprint Draft(GroundDesignSpec spec) => GroundDesigner.Draft(spec, _game.StartingGameData, "draft", 0);
+
+    /// <summary>A design as something to look at. Null, with the reason, when there is nothing to show yet. It takes a few milliseconds.</summary>
+    public GroundDesignPreview? Preview(GroundDesignBlueprint design, out string problem) => GroundDesignPreview.Of(design, _game.StartingGameData, Runner.Sampler, out problem);
+
+    /// <summary>The rounds that a design's guns fire and that it carries.</summary>
+    public List<GroundRoundBlueprint> RoundsOf(GroundDesignBlueprint design)
+        => GroundDesigner.RoundsOf(design, _game.StartingGameData);
+
+    /// <summary>
+    /// Fires one shot of the unit designer's test fire again, at a fresh target in the open and at muzzle speed: shot
+    /// <paramref name="number"/> of those that its shares are counted from. Null, with the reason, when it cannot be fired. It takes a moment
+    /// when the round has not been fired at the design before.
+    /// </summary>
+    public GroundTestShot? TestShot(GroundRoundBlueprint round, GroundDesignBlueprint design, GroundAspect aspect, int number, out string problem)
+    {
+        if (Preview(design, out problem) is not { } preview || problem != "")
+            return null;
+        var table = TestTable(round, design);
+        var row = table.Row(aspect, GroundExposure.Open, 1, Rules);
+        var results = row.Results.Select(DuelRow.EffectOf).ToList();
+        number = Math.Clamp(number, 0, results.Count - 1);
+        var shot = Runner.Sampler.Replay(table, round, preview.Target, new HitShot(round.UniqueID, aspect, GroundExposure.Open, row.SpeedBand, number, results[number]), out problem);
+        return shot == null ? null : new GroundTestShot(preview, shot, number, results, ClashLog.Words(shot.Effect, preview.Target.IsPerson), table.Coarse);
+    }
 
     /// <summary>A battle that was saved goes on with the tables it had.</summary>
     internal void Restore(GroundBattle battle)

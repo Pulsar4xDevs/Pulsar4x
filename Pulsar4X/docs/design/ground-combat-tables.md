@@ -72,6 +72,25 @@ One hit of a rifle from ahead, share of the hits, each over the uniform:
 | Limb plates | 16 % | 1 % | 53 % |
 | Rifle plates (whole front and back) | 4 % | 0 % | 7 % |
 
+### The 3D view
+
+The designer shows the design in 3D as the player puts it together (`GroundDesignViewer`, in the client's executable, which hooks into
+`GroundUnitDesigner.DrawPreview`; the drawing is the Hit Replay's `XRayRenderer`).
+
+- **It is what the damage engine shoots at.** `GroundDesignPreview` builds the scene as for the duel tables and lets the engine resolve an
+  empty batch of hits on it (`DuelTableSampler.ModelOf`). The replay of that batch holds the engine's own model. A test checks that a shot of the test
+  fire goes into the same model. An engine that fights on a flat plan has none: then only the shape is shown, and it says so.
+- **Pulsar still places the parts.** There is nothing to move by hand. A design with something wrong with it shows what does go in.
+- **Looks.** Outside, cut open (lengthways or across, always facing the viewer; cut armour shows its true thickness and material), or see-through.
+  The colour of the armour is its thickness in mm of steel, all layers together; or the thickness a shot from the camera's side meets,
+  which shows what a slope is worth; or the area it belongs to. The scale is always 0 to 25 mm for people and 0 to 200 mm for vehicles.
+  Under the pointer it lists the layers.
+- **Weapons** (`GroundDesignPreview.Gear`) are for the looks only: barrels, and what a soldier holds. Their sizes are guesses, and nothing hits them.
+- **One shot in the picture** fires a shot of the test fire's own table again (`GroundCombatService.TestShot`), slowed down to three
+  seconds, with what it did in words. The first shot of a new round takes up to a quarter of a second, off the frame; a new part some milliseconds.
+
+A unit of another shape, such as a walker, needs a body or hull and its parts in the scene. The view draws whatever model the engine makes of it.
+
 ## Scenes
 
 - **People** lie along X: feet at 0, head at +X, chest up. The front is +Z, so chest armour is the Dorsal zone, back armour Ventral and
@@ -108,6 +127,9 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 ## Known limits
 
+- Which zone a slanted side belongs to depends on its tilt alone (DamageSim3D: roof or belly when its normal is more than 0.7 up or
+  down). The heavy tank's slanted corners are just past that, at 0.702, and so have the thin armour of its roof and belly, not the 80 mm of
+  its sides. The other tanks' are just short of it, at 0.696.
 - What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.

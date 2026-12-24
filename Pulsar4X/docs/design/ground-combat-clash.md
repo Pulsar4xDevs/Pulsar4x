@@ -97,11 +97,11 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 
 | Test | Target | Result |
 |---|---|---|
-| C1 flanking | objective taken at least 1.5 times as often as from in front | 61.5 % against 3.0 % |
-| C2 pinning | without suppression that advantage at least halves | 2.5 % against 0 % |
+| C1 flanking | objective taken at least 1.5 times as often as from in front | 62.5 % against 2.0 % |
+| C2 pinning | without suppression that advantage at least halves | 2.0 % against 0 % |
 | C3 losses | under 15 % out in the median even fight | 13.3 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms | 24 ms |
+| C5 time | 120 groups in under 50 ms | 27 ms |
 
 These are first values, set by trying them out. What was learnt on the way:
 

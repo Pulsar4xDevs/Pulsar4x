@@ -15,6 +15,12 @@ namespace Pulsar4X.Client;
 /// </summary>
 internal sealed class GroundUnitDesigner
 {
+    /// <summary>
+    /// Draws the design in 3D: the design, the other one of the test fire, and whether it can be shot at. Set by the executable that has the
+    /// damage engine; null: no picture.
+    /// </summary>
+    internal static Action<GroundDesignSpec, string, bool>? DrawPreview;
+
     static readonly (GroundPartKind Kind, string Title)[] _soldierParts =
     {
         (GroundPartKind.Gun, "Weapon"), (GroundPartKind.Ammunition, "Ammunition"), (GroundPartKind.WornArmour, "Armour and clothing"),
@@ -185,6 +191,10 @@ internal sealed class GroundUnitDesigner
 
     void Result(IGameClient client, GroundForcesView forces, Action<Task<CommandResult>> order, Action<string> raise)
     {
+        if (forces.Designs.All(d => d.Id != _against))
+            _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
+        DrawPreview?.Invoke(_shown!, _against, _stats.Problem.Length == 0);
+        ImGui.Dummy(new Vector2(0, 2));
         Kit.BeginCard("designer-save", padding: 12);
         ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
         ImGui.InputTextWithHint("##designer-name", "Name of the new design", ref _name, 60);
@@ -239,8 +249,6 @@ internal sealed class GroundUnitDesigner
     void TestFire(IGameClient client, GroundForcesView forces)
     {
         Kit.Eyebrow("Test fire");
-        if (forces.Designs.All(d => d.Id != _against))
-            _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
         ImGui.SetNextItemWidth(220);
         if (ImGui.BeginCombo("##designer-against", forces.Designs.First(d => d.Id == _against).Name))
         {

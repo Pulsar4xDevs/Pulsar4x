@@ -30,10 +30,22 @@ namespace Pulsar4X.Client
         Matrix4x4 _viewProj;
         Vector2 _vpMin, _vpSize;
 
-        public Vector3 Eye => Target + Distance * new Vector3(MathF.Cos(Pitch) * MathF.Cos(Yaw), MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch));
-        public Vector3 Forward => Vector3.Normalize(Target - Eye);
-        public Vector3 Right => Vector3.Normalize(Vector3.Cross(Forward, Vector3.UnitZ));
-        public Vector3 Up => Vector3.Cross(Right, Forward);
+        /// <summary>
+        /// For a model that lies on its back along X, as a person does in a damage scene: its X is up in the picture and its Z ahead.
+        /// <see cref="Target"/> and <see cref="Eye"/> stay in the model's frame.
+        /// </summary>
+        public bool Standing;
+        /// <summary>The nearest that <see cref="Zoom"/> goes, metres.</summary>
+        public float NearestM = 2f;
+
+        /// <summary>From the model's frame to that of the picture, and back.</summary>
+        Vector3 Upright(Vector3 v) => Standing ? new Vector3(v.Z, v.Y, v.X) : v;
+
+        Vector3 ToEye => new(MathF.Cos(Pitch) * MathF.Cos(Yaw), MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch));
+        public Vector3 Eye => Target + Distance * Upright(ToEye);
+        // The picture's own directions, with up at Z.
+        Vector3 Right => Vector3.Normalize(Vector3.Cross(-ToEye, Vector3.UnitZ));
+        Vector3 Up => Vector3.Cross(Right, -ToEye);
 
         public void SetView(float yawDeg, float pitchDeg)
         {
@@ -50,16 +62,16 @@ namespace Pulsar4X.Client
         public void Pan(float dx, float dy)
         {
             float k = Distance * 0.0015f;
-            Target += (-Right * dx + Up * dy) * k;
+            Target += Upright((-Right * dx + Up * dy) * k);
         }
 
-        public void Zoom(float wheel) => Distance = Math.Clamp(Distance * MathF.Pow(0.88f, wheel), 2f, 50000f);
+        public void Zoom(float wheel) => Distance = Math.Clamp(Distance * MathF.Pow(0.88f, wheel), NearestM, 50000f);
 
         public void Update(Vector2 viewportMin, Vector2 viewportSize)
         {
             _vpMin = viewportMin;
             _vpSize = new Vector2(MathF.Max(viewportSize.X, 1), MathF.Max(viewportSize.Y, 1));
-            var view = Matrix4x4.CreateLookAt(Eye, Target, MathF.Abs(MathF.Sin(Pitch)) > 0.999f ? Vector3.UnitX : Vector3.UnitZ);
+            var view = Matrix4x4.CreateLookAt(Upright(Eye), Upright(Target),MathF.Abs(MathF.Sin(Pitch)) > 0.999f ? Vector3.UnitX : Vector3.UnitZ);
             // A colony site is kilometres across: the far plane follows the camera out.
             var proj = Matrix4x4.CreatePerspectiveFieldOfView(FovDeg * MathF.PI / 180f, _vpSize.X / _vpSize.Y, MathF.Max(0.1f, Distance * 1e-4f), MathF.Max(5000f, Distance * 6f));
             _viewProj = view * proj;
@@ -68,7 +80,7 @@ namespace Pulsar4X.Client
         /// <summary>World → screen. Returns false when the point is behind the camera. Depth grows with distance.</summary>
         public bool Project(Vector3 p, out Vector2 screen, out float depth)
         {
-            var c = Vector4.Transform(new Vector4(p, 1f), _viewProj);
+            var c = Vector4.Transform(new Vector4(Upright(p), 1f), _viewProj);
             depth = c.W;
             if (c.W < 0.1f)
             {
@@ -113,6 +125,15 @@ namespace Pulsar4X.Client
         /// <summary>Shuttle job: cargo shuttles to draw with the model (<see cref="Pulsar4X.Client.Rendering.CargoShuttle"/>), in its
         /// frame; null: none.</summary>
         public Pulsar4X.Api.Mesh3D? Shuttles;
+        /// <summary>A plate's colour by its place in the model's list, instead of <see cref="HullColour"/>'s; null: none.</summary>
+        public Func<int, Vector3>? PlateColour;
+        /// <summary>
+        /// A cutaway: the hull on the far side of this plane, where its normal points, is not drawn, and each plate that it cuts shows its
+        /// true thickness there (<see cref="SectionColour"/>). The modules stay whole. Null: nothing cut.
+        /// </summary>
+        public Plane? Cut;
+        /// <summary>The colour of a cut plate's section, by its place in the model's list; null: white.</summary>
+        public Func<int, Vector3>? SectionColour;
     }
 
     /// <summary>
@@ -468,16 +489,24 @@ namespace Pulsar4X.Client
             stage = System.Diagnostics.Stopwatch.GetTimestamp();
 
             // ---- hull plates ----
-            foreach (var p in model.Plates)
+            for (int i = 0; i < model.Plates.Count; i++)
             {
+                var p = model.Plates[i];
                 if (p.Bulkhead && !opt.ShowBulkheads)
                     continue;
                 Vector3 a3 = V(model.Vertices[p.A]), b3 = V(model.Vertices[p.B]), c3 = V(model.Vertices[p.C]);
+                var normal = V(p.Normal);
+                if (opt.Cut is { } cut)
+                {
+                    AddCutPlate(cam, cut, a3, b3, c3, normal, (float)p.ThicknessMm / 1000, (float)model.LengthM,
+                        opt.PlateColour?.Invoke(i) ?? ZoneColour(p.Zone), opt.SectionColour?.Invoke(i) ?? Vector3.One);
+                    continue;
+                }
                 if (!cam.Project(a3, out var a, out float da) || !cam.Project(b3, out var b, out float db) || !cam.Project(c3, out var c, out float dc))
                     continue;
-                var normal = V(p.Normal);
                 bool front = Vector3.Dot(normal, eye - (a3 + b3 + c3) / 3f) > 0f;
                 Vector3 col = p.Bulkhead ? new Vector3(0.75f, 0.75f, 0.8f)
+                    : opt.PlateColour != null ? opt.PlateColour(i)
                     : opt.HullColour switch
                     {
                         XRayHullColour.Thickness => ThicknessColour((float)p.RhaMm),
@@ -529,7 +558,13 @@ namespace Pulsar4X.Client
             {
                 uint wc = Rgba(0.75f, 0.85f, 1f, 0.35f);
                 foreach (var (a3, b3) in _featureEdges)
-                    Edge(cam, a3, b3, wc, 1f);
+                {
+                    float fa = opt.Cut is { } cut ? Plane.DotCoordinate(cut, a3) : -1, fb = opt.Cut is { } same ? Plane.DotCoordinate(same, b3) : -1;
+                    if (fa > 0 && fb > 0)
+                        continue;
+                    var at = fa * fb < 0 ? Vector3.Lerp(a3, b3, fa / (fa - fb)) : a3;
+                    Edge(cam, fa > 0 ? at : a3, fb > 0 ? at : b3, wc, 1f);
+                }
             }
             SortEdgesFarToNear();
             FrameStages.Add("xray.lines", stage);
@@ -584,6 +619,45 @@ namespace Pulsar4X.Client
                 }
             }
             FrameStages.Add("xray.replay", stage);
+        }
+
+        /// <summary>
+        /// A plate in a cutaway: the part of it behind <paramref name="cut"/>, solid whichever side of it shows, and where the plane goes
+        /// through it a strip as wide as the plate is thick there, which is more where it is met at a slant. A strip is never narrower
+        /// than a six-hundredth of the model, or thin sheet would not show at all.
+        /// </summary>
+        void AddCutPlate(XRayCamera cam, Plane cut, Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float thicknessM, float lengthM, Vector3 colour, Vector3 section)
+        {
+            Span<Vector3> corners = [a, b, c];
+            Span<Vector3> kept = stackalloc Vector3[4], cross = stackalloc Vector3[2];
+            int keep = 0, crossings = 0;
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 from = corners[i], to = corners[(i + 1) % 3];
+                float f = Plane.DotCoordinate(cut, from), t = Plane.DotCoordinate(cut, to);
+                if (f <= 0)
+                    kept[keep++] = from;
+                if (f <= 0 != t <= 0)
+                    kept[keep++] = cross[crossings++] = Vector3.Lerp(from, to, f / (f - t));
+            }
+            float shade = 0.55f + 0.45f * MathF.Abs(Vector3.Dot(normal, Light));
+            uint col = Rgba(colour.X * shade, colour.Y * shade, colour.Z * shade, 1f);
+            for (int i = 2; i < keep; i++)
+                AddTri(cam, kept[0], kept[i - 1], kept[i], col);
+            var inPlane = normal - cut.Normal * Vector3.Dot(normal, cut.Normal);
+            float share = inPlane.Length();
+            if (crossings < 2 || share < 0.05f)
+                return;
+            var inward = -inPlane / share * MathF.Max(thicknessM / share, lengthM / 600f);
+            uint strip = Rgba(section.X, section.Y, section.Z, 1f);
+            AddTri(cam, cross[0], cross[1], cross[1] + inward, strip);
+            AddTri(cam, cross[0], cross[1] + inward, cross[0] + inward, strip);
+        }
+
+        void AddTri(XRayCamera cam, Vector3 a3, Vector3 b3, Vector3 c3, uint col)
+        {
+            if (cam.Project(a3, out var a, out float da) && cam.Project(b3, out var b, out float db) && cam.Project(c3, out var c, out float dc))
+                _tris.Add(new DrawTri(a, b, c, (da + db + dc) / 3f, col, da, db, dc));
         }
 
         /// <summary>One chunk's output (triangles and model lines) and its scratch projection of a mesh's corners.</summary>
@@ -900,8 +974,16 @@ namespace Pulsar4X.Client
             return ~bits;
         }
 
+        /// <summary>A line, as far as it is in front of the camera: a shot often comes from behind it.</summary>
         void Line(XRayCamera cam, Vector3 a, Vector3 b, uint col, float w)
         {
+            const float near = 0.11f;
+            cam.Project(a, out _, out float da);
+            cam.Project(b, out _, out float db);
+            if (da < near && db >= near)
+                a = Vector3.Lerp(a, b, (near - da) / (db - da) * 1.0001f);
+            else if (db < near && da >= near)
+                b = Vector3.Lerp(b, a, (near - db) / (da - db) * 1.0001f);
             if (cam.Project(a, out var sa, out _) && cam.Project(b, out var sb, out _))
                 _prims.Add(new DrawPrim(PrimKind.Line, sa, sb, w, col));
         }
