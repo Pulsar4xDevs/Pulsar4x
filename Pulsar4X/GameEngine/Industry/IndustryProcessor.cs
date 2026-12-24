@@ -23,6 +23,9 @@ namespace Pulsar4X.Industry
 
         public void ProcessEntity(Entity entity, int deltaSeconds)
         {
+            // A station whose hold was shot away has nothing to work from.
+            if (!entity.HasDataBlob<Pulsar4X.Storage.CargoStorageDB>())
+                return;
             // The industry head first queues production toward the colony's warehouse minimums.
             Pulsar4X.Logistics.StockRules.QueueTowardMin(entity);
             // And recycles components above the warehouse IndustryMax.
@@ -30,6 +33,7 @@ namespace Pulsar4X.Industry
             // And sifts regolith above its warehouse IndustryMax (regolith answer 10).
             Sifting.QueueAboveIndustryMax(entity);
             IndustryTools.ConstructStuff(entity);
+            Pulsar4X.Ships.Stations.ReleaseHulls(entity);
         }
 
         public int ProcessManager(EntityManager manager, int deltaSeconds)

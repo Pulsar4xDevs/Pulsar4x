@@ -193,19 +193,20 @@ namespace Pulsar4X.Industry
                 * Pulsar4X.Colonies.Workforce.Share(industryEntity, Pulsar4X.Colonies.StaffTier.Industry)
                 // Multi-faction phase 7a: × 0.9 below satisfaction 20, × 1.05 above 80.
                 * Pulsar4X.Colonies.ColonyNeeds.OutputFactor(industryEntity);
+            // A station's lines are run by its own crew (1 on a colony, whose staff are counted above).
+            double crewEfficiency = Pulsar4X.Ships.ShipCrew.WorkRate(industryEntity);
             // What the lines draw now; if a job finishes or stalls today, demand is refreshed at the end.
             string drawBefore = Pulsar4X.Energy.ColonyPowerProcessor.ProductionDrawKey(industryDB);
             int queuedBefore = industryEntity.TryGetDataBlob<LocalConstructionDB>(out var siteQueue) ? siteQueue.BuildQueue.Count : 0;
             // Ship-refit points are one pool a day for the colony's shipyard lines, spent in line and job order.
             long refitPool = siteQueue == null ? 0
-                : (long)Math.Floor(siteQueue.RefitPointsPerDay * infraEfficiency * powerEfficiency
-                    * Pulsar4X.Ships.ShipCrew.WorkRate(industryEntity) + 1e-9);
+                : (long)Math.Floor(siteQueue.RefitPointsPerDay * infraEfficiency * powerEfficiency * crewEfficiency + 1e-9);
 
             foreach (var (prodLineID, prodLine) in industryDB.ProductionLines.ToArray())
             {
                 var industryPointsRemaining = new Dictionary<string, int>();
                 foreach (var rate in prodLine.IndustryTypeRates)
-                    industryPointsRemaining[rate.Key] = (int)(rate.Value * infraEfficiency * powerEfficiency);
+                    industryPointsRemaining[rate.Key] = (int)(rate.Value * infraEfficiency * powerEfficiency * crewEfficiency);
 
                 // Build energy: each point spends its job's kWh per point. A line draws at most its
                 // facility's nameplate for the day (scaled by the power share), so a recipe hungrier

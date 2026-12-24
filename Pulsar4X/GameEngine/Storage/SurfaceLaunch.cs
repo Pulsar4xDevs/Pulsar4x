@@ -37,9 +37,9 @@ public static class SurfaceLaunch
     /// </summary>
     public readonly record struct Leg(double Dv_mps, double DeorbitDv_mps, Entity? Surface, Entity? Body, bool Atmosphere, bool NeedsSpaceport);
 
-    /// <summary>The body a colony stands on, or null when <paramref name="entity"/> is not a colony.</summary>
+    /// <summary>The body a colony stands on, or null when <paramref name="entity"/> is not a colony. A station is a ship: never a surface.</summary>
     public static Entity? SurfaceBodyOf(Entity entity)
-        => entity.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity is { IsValid: true } body ? body : null;
+        => !Pulsar4X.Ships.Stations.IsStation(entity) && entity.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity is { IsValid: true } body ? body : null;
 
     /// <summary>
     /// Ground to a circular orbit at the body's radius, m/s: its circular speed there plus a tenth for gravity losses, plus

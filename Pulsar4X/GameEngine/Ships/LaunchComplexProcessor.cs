@@ -66,6 +66,8 @@ namespace Pulsar4X.Ships
         {
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
+            if (Stations.IsStation(colony))
+                return ""; // released into its orbit (Stations.ReleaseHulls)
             if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
                 return NoFreePad;
             if (!ReachesOrbit(colony))

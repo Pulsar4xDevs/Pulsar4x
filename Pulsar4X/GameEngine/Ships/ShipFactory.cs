@@ -136,6 +136,14 @@ namespace Pulsar4X.Ships
                     ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(shipDesign.Components, row, n) });
             }
 
+            // A station's lines are its work, not spare power: they run on the batteries before the batteries charge.
+            if (shipDesign.Station && ship.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var stationPower))
+                stationPower.PriorityOrder = new List<Pulsar4X.Energy.ShipPowerPriority>
+                {
+                    Pulsar4X.Energy.ShipPowerPriority.MustRun, Pulsar4X.Energy.ShipPowerPriority.BatteryDischarge,
+                    Pulsar4X.Energy.ShipPowerPriority.Loads, Pulsar4X.Energy.ShipPowerPriority.BatteryCharge,
+                };
+
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
             {
                 NewtonionMovementProcessor.UpdateNewtonThrustAbilityDB(ship);

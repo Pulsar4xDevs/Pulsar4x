@@ -1468,6 +1468,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Reassignment target is not a fleet.");
             if (toFleet.FactionOwnerID != faction.Id)
                 return CommandResult.Reject("Reassignment target is not one of your fleets.");
+            if (Pulsar4X.Ships.Stations.IsStation(commanded))
+                return CommandResult.Reject(Pulsar4X.Ships.Stations.CannotMove + " It cannot follow a fleet.");
             if (!faction.TryGetDataBlob<FleetDB>(out var root))
                 return CommandResult.Reject("Faction has no fleet root.");
 
@@ -3174,6 +3176,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject($"Component design {entry.ComponentDesignId} not found.");
                 if (entry.Count < 0)
                     return CommandResult.Reject("Component counts cannot be negative.");
+                if (entry.Count > 0 && Pulsar4X.Ships.Stations.MountRefusal(componentDesign, save.Station) is { } mountRefusal)
+                    return CommandResult.Reject(mountRefusal);
                 components.Add((componentDesign, entry.Count));
             }
 
@@ -3264,7 +3268,7 @@ namespace Pulsar4X.Engine.Api
                     // been built is kept as it is and the edit becomes a new design, which starts at version 0.
                     // An obsolete-only change, or no change, stays in place.
                     if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(stored, save.Name, components,
-                            armor, save.ArmorThickness, save.Tanker))
+                            armor, save.ArmorThickness, save.Tanker, save.Station))
                     {
                         string copyName = Pulsar4X.Ships.ShipDesignEdit.CopyName(factionInfo.ShipDesigns.Values, stored, save.Name);
                         design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness));
@@ -3285,6 +3289,7 @@ namespace Pulsar4X.Engine.Api
 
                 design.IsObsolete = save.IsObsolete;
                 design.Tanker = save.Tanker;
+                design.Station = save.Station;
                 if (save.LayoutStyleId != null)
                     design.LayoutStyleId = save.LayoutStyleId;
                 if (overrides != null)
@@ -3334,6 +3339,7 @@ namespace Pulsar4X.Engine.Api
 
         // Mirrors the designer UI's validity rule: a producible ship needs mass and energy generation + storage.
         // Engines are not required: a design with none is a satellite or station. A warp drive is not required.
+        // A station with industry also needs a bridge and a hold (Stations.Problems).
         private static bool IsShipDesignValid(Pulsar4X.Ships.ShipDesign design)
         {
             bool hasEnergyGen = false, hasEnergyStore = false;
@@ -3344,6 +3350,8 @@ namespace Pulsar4X.Engine.Api
                 hasEnergyStore |= componentDesign.HasAttribute<Pulsar4X.Energy.EnergyStoreAtb>();
             }
 
+            if (design.Station && Pulsar4X.Ships.Stations.Problems(design.Components).Count > 0)
+                return false;
             return design.MassPerUnit > 0 && hasEnergyStore
                 && (hasEnergyGen || Pulsar4X.Ships.ShipDesign.GetSolarCollectionArea(design.Components) > 0);
         }

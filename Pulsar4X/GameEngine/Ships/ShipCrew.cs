@@ -123,10 +123,11 @@ namespace Pulsar4X.Ships
 
         public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
 
-        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules.</summary>
+        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules, a station's production lines.</summary>
         public static bool IsWorkPart(ComponentDesign d)
             => d.HasAttribute<GeoSurveyAtb>() || d.HasAttribute<GravSurveyAtb>() || d.HasAttribute<AsteroidMinerAtb>()
-               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>();
+               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>()
+               || d.HasAttribute<IndustryAtb>();
 
         public static CrewSplit Split(IEnumerable<(ComponentDesign design, int count)> components)
         {
@@ -491,7 +492,7 @@ namespace Pulsar4X.Ships
         /// When the colony is short it launches under-crewed and an event says so. Returns crew boarded
         /// (a seated captain is aboard too but is not drawn from the colony).
         /// </summary>
-        public static int BoardAtLaunch(Entity ship, Entity colony, DateTime at)
+        public static int BoardAtLaunch(Entity ship, Entity? colony, DateTime at)
         {
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
             {
@@ -501,16 +502,16 @@ namespace Pulsar4X.Ships
             SyncCaptain(ship);
             var split = SplitOf(ship);
             int captain = CaptainAboard(db);
-            int boarded = Draw(colony, split.Capacity);
+            int boarded = colony == null ? 0 : Draw(colony, split.Capacity);
             db.Aboard = boarded + captain;
-            if (boarded < split.Required && colony.Manager != null)
+            if (boarded < split.Required && (colony ?? ship).Manager is { } manager)
             {
-                colony.Manager.Game.Events.Publish(Event.Create(
+                manager.Game.Events.Publish(Event.Create(
                     EventType.ShipUnderCrewed,
                     at,
                     LaunchShortText(ship.GetName(ship.FactionOwnerID), boarded, split.Required),
                     ship.FactionOwnerID,
-                    ship.Manager?.ManagerID ?? colony.Manager.ManagerID,
+                    ship.Manager?.ManagerID ?? manager.ManagerID,
                     ship.Id));
             }
             return boarded;
