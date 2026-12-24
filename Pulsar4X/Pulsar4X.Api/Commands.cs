@@ -44,6 +44,13 @@ public sealed record SetFactionGrantCommand(int TargetEntityId, int OtherFaction
 public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, bool Halt)
     : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Set whether a new contact with <see cref="Trait"/> (one flag) also pauses the clock, when <c>ContactGained</c> does.
+/// A contact with both traits pauses only when both are on. Targets the faction entity.
+/// </summary>
+public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Trait, bool Pause)
+    : GameCommand(TargetEntityId);
+
 /// <summary>Mark one officer comms message read. Targets the faction entity.</summary>
 public sealed record MarkCommsReadCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
 

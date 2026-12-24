@@ -29,6 +29,21 @@ public enum FactionStance
 }
 
 /// <summary>
+/// What a faction already knew about a new sensor contact when it was logged. A contact with none of these (a new ship of a
+/// hostile, neutral or unmet faction, or of nobody) pauses the clock whenever new contacts do. Each trait is a reason not to,
+/// unless the player asks for it (<see cref="SetContactPauseCommand"/>).
+/// </summary>
+[Flags]
+public enum ContactTraits
+{
+    None = 0,
+    /// <summary>The faction has detected this same entity before, in any system.</summary>
+    Known = 1,
+    /// <summary>The faction's stance toward the owner is Friendly or Allied.</summary>
+    Friendly = 2,
+}
+
+/// <summary>
 /// What one faction has granted another. Stored on the granter, keyed by the receiver.
 /// A missing entry means nothing is granted. The two directions may differ.
 /// </summary>
@@ -152,6 +167,9 @@ public sealed record FactionSnapshot(
     IReadOnlyDictionary<string, bool> EventHaltSettings = null!,
     PauseReasonSnapshot? PauseReason = null)
 {
+    /// <summary>The contacts that pause the clock besides new unknown and hostile ones, when new contacts pause it at all.</summary>
+    public ContactTraits ContactPauses { get; init; }
+
     // ---- Crew pay (crew plan phase 5). Money in credits (cr). ----
 
     /// <summary>
