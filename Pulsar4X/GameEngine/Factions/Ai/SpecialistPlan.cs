@@ -95,8 +95,9 @@ namespace Pulsar4X.Factions.Ai
         }
 
         /// <summary>
-        /// Work for the idle zero-G lines of the faction's stations, from what each has in its hold: a recipe that needs zero-G before
-        /// one that only gains from it, and the one the line does fastest first. A colony's lines work to its Make targets instead.
+        /// Work for the idle zero-G lines of the faction's stations, from what each has in its hold and what its surface link can bring up
+        /// (half the stock of the colony below): a recipe that needs zero-G before one that only gains from it, and the one the line does fastest
+        /// first. A colony's lines work to its Make targets instead.
         /// </summary>
         internal static IEnumerable<(Entity Station, string LineId, ProcessedMaterial Recipe, int Batches)> StationWork(FactionAiContext ctx)
         {
@@ -108,6 +109,8 @@ namespace Pulsar4X.Factions.Ai
                     continue;
                 // What the lines given work this pass will use.
                 var taken = new Dictionary<string, long>(StringComparer.Ordinal);
+                var linked = station.TryGetDataBlob<SurfaceLinkDB>(out var link) && link.Enabled && SurfaceLink.ColonyOf(station) is { } colony
+                    && SurfaceLink.LiftBlocker(station, colony) == null ? colony : null;
                 foreach (var (lineId, line) in industry.ProductionLines.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 {
                     if (!Sectors.IsZeroGLine(line) || line.Jobs.Count > 0)
@@ -128,10 +131,13 @@ namespace Pulsar4X.Factions.Ai
                 int Batches(IndustryAbilityDB.ProductionLine line, ProcessedMaterial recipe)
                 {
                     double held = recipe.ResourceCosts.Where(c => c.Value > 0)
-                        .Min(c => Math.Floor((FactionAiTools.Stock(ctx.Info, station, c.Key) - taken.GetValueOrDefault(c.Key)) / (double)c.Value));
+                        .Min(c => Math.Floor((FactionAiTools.Stock(ctx.Info, station, c.Key) + LinkedStock(c.Key) - taken.GetValueOrDefault(c.Key)) / (double)c.Value));
                     double run = Math.Max(1, Math.Floor(StationRunDays * ColonyAutomation.Rate(line, recipe) / recipe.IndustryPointCosts));
                     return (int)Math.Clamp(Math.Min(held, run), 0, ushort.MaxValue);
                 }
+
+                // Half of what the colony below has: the rest is left for its own lines.
+                long LinkedStock(string id) => linked != null ? FactionAiTools.Stock(ctx.Info, linked, id) / 2 : 0;
             }
         }
 

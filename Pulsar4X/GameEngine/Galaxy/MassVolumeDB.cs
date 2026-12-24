@@ -168,6 +168,17 @@ namespace Pulsar4X.Galaxy
             UpdateMassTotal(cargoStorageDB);
         }
 
+        /// <summary>A new dry mass and volume, as <see cref="NewFromMassAndVolume"/> makes them, with the cargo aboard on top.</summary>
+        internal void SetDry(double mass, double volume_m3)
+        {
+            var dry = NewFromMassAndVolume(mass, volume_m3);
+            MassDry = dry.MassDry;
+            Volume_m3 = dry.Volume_m3;
+            DensityDry_gcm = dry.DensityDry_gcm;
+            RadiusInM = dry.RadiusInM;
+            UpdateMassTotal();
+        }
+
         /// <summary>
         /// Total mass of an entity with no cargo store, whose propellant is held on its thrust ability (a launched
         /// missile), as the propellant burns. Density is dry and is not changed.

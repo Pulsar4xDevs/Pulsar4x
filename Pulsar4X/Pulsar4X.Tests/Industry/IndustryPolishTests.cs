@@ -338,6 +338,20 @@ public class IndustryPolishTests
         line.Jobs.Clear();
         Set(station, "rare-earth-elements", 0);
         Assert.That(SpecialistPlan.StationWork(ctx).Single().Recipe.UniqueID, Is.EqualTo("control-unit"), "then what gains from orbit");
+
+        // Stations, slice 3: what its surface link can bring up counts too, half of the colony's stock.
+        Set(station, "silicon", 0);
+        Set(station, "power-harness", 0);
+        Set(station, "copper", 0);
+        Set(station, "aluminium", 0);
+        Set(colony, "silicon", 5000);
+        Set(colony, "rare-earth-elements", 30);
+        Set(colony, SpaceportFuel.FuelIdOf(colony), 0);
+        Assert.That(SpecialistPlan.StationWork(ctx), Is.Empty, "nothing goes up without launch fuel");
+        Set(colony, SpaceportFuel.FuelIdOf(colony), 5_000_000);
+        Assert.That(SpecialistPlan.StationWork(ctx).Single().Recipe.UniqueID, Is.EqualTo("zero-g-crystal"));
+        station.Blob<SurfaceLinkDB>().Enabled = false;
+        Assert.That(SpecialistPlan.StationWork(ctx), Is.Empty);
     }
 
     [Test]

@@ -19,7 +19,7 @@ namespace Pulsar4X.Industry;
 
 /// <summary>
 /// Spends an entity's installation points on the head of its construction queue.
-/// A colony mounts on itself. A ship mounts on the colony named by the job.
+/// A colony mounts on itself, and so does a station (<see cref="Stations.Extend"/>). A ship mounts on the colony named by the job.
 /// Cargo and resources come from the actor. The colony does not need a warehouse or its own rate.
 /// </summary>
 public class LocalConstructionProcessor : IHotloopProcessor
@@ -560,6 +560,11 @@ public class LocalConstructionProcessor : IHotloopProcessor
         if (job.UpgradeLineId != null && !FacilityUpgrade.TryFindFacility(entity, job.UpgradeLineId, out _))
             return false;
 
+        if (Stations.IsStation(target))
+            return job.Instance != null
+                ? TryAdvanceMount(entity, storage, job, ref pointsLeft)
+                : TryAdvanceAssemble(entity, target, storage, job, ref pointsLeft);
+
         // A queued site-only mount cannot advance. The factory already spent the
         // recipe and the build points, so this follow-up is the mount cost.
         if (job.Instance != null && LocalConstructionJob.IsSiteOnly(job.Design))
@@ -583,7 +588,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         }
 
         if (job.Instance != null)
-            return TryAdvanceMount(storage, job, ref pointsLeft);
+            return LocalConstructionJob.IsCrate(job.Design) && TryAdvanceMount(entity, storage, job, ref pointsLeft);
 
         if (LocalConstructionJob.IsSiteOnly(job.Design))
             return TryAdvanceAssemble(entity, target, storage, job, ref pointsLeft);
@@ -591,12 +596,13 @@ public class LocalConstructionProcessor : IHotloopProcessor
         return false;
     }
 
-    static bool TryAdvanceMount(CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvanceMount(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
-        var instance = job.Instance!;
-        if (!LocalConstructionJob.IsCrate(instance.Design))
+        if (storage.GetUnitsStored(job.Instance!, false) < 1)
             return false;
-        if (storage.GetUnitsStored(instance, false) < 1)
+        // Only a station's mount has inputs: the structure that carries the part.
+        FactionInfoDB? factionInfo = null;
+        if (job.ResourcesRemaining.Count > 0 && (!TryGetFaction(entity, out factionInfo) || !ResourcesOnHand(storage, factionInfo, job)))
             return false;
 
         long needed = job.PointCost - job.PointsAccumulated;
@@ -605,6 +611,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
 
         long spend = Math.Min(pointsLeft, needed);
         if (spend <= 0)
+            return false;
+        if (factionInfo != null && !ConsumeShare(storage, factionInfo, job, spend, needed, spend == needed))
             return false;
 
         job.PointsAccumulated += spend;
@@ -714,11 +722,23 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return FacilityUpgrade.TrySwap(target, storage, factionInfo, job);
         }
 
+        bool station = Stations.IsStation(target);
         if (job.Instance != null)
         {
             if (storage.RemoveCargoByUnit(job.Instance, 1) < 1)
                 return false;
-            target.AddComponent(job.Instance);
+            if (station)
+                Stations.Extend(target, job.Instance);
+            else
+                target.AddComponent(job.Instance);
+            return true;
+        }
+
+        if (station)
+        {
+            if (!ResourcesSettled(job))
+                return false;
+            Stations.Extend(target, new ComponentInstance(job.Design));
             return true;
         }
 

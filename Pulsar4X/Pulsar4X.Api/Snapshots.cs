@@ -1484,6 +1484,9 @@ public sealed record ShipView(
     /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
     public string DesignId { get; init; } = "";
 
+    /// <summary>A station: no engines, it keeps the orbit it was released into.</summary>
+    public bool IsStation { get; init; }
+
     /// <summary>
     /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
     /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
@@ -3079,6 +3082,18 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     /// <summary>True when the actor is a ship. Colony Management does not list colonies for a colony.</summary>
     public bool IsShip { get; init; }
 
+    /// <summary>
+    /// True for a station, which is a ship that also builds onto itself: <see cref="OwnParts"/> and <see cref="OwnDesigns"/>, queued
+    /// with no colony. <see cref="Crates"/> and <see cref="SiteDesigns"/> stay what it can build at a colony.
+    /// </summary>
+    public bool IsStation { get; init; }
+
+    /// <summary>Parts in a station's hold that it can mount on itself.</summary>
+    public IReadOnlyList<ConstructionCrateView> OwnParts { get; init; } = Array.Empty<ConstructionCrateView>();
+
+    /// <summary>Parts a station can make and mount on itself from materials in its hold.</summary>
+    public IReadOnlyList<ConstructionSiteView> OwnDesigns { get; init; } = Array.Empty<ConstructionSiteView>();
+
     public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
 
     /// <summary>
@@ -3089,12 +3104,60 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
 
     /// <summary>
     /// Construction bay seeding 1219: for a colony, the points its offices spend a day after Industry staffing and power, and why that
-    /// is less than <see cref="PointsPerDay"/> (null when it is not).
+    /// is less than <see cref="PointsPerDay"/> (null when it is not). For a station, the points its crew spends.
     /// </summary>
     public long EffectivePointsPerDay { get; init; }
 
     public string? RateNote { get; init; }
 }
+
+/// <summary>
+/// A station's surface link: cargo it trades by itself with its owner's colony on the body below, on that colony's launch fuel. Set
+/// <see cref="Enabled"/> with <see cref="SetSurfaceLinkCommand"/>, and what it keeps or sends down with <see cref="SetStockRuleCommand"/>.
+/// </summary>
+public sealed record SurfaceLinkView(bool Enabled) : IComponentView
+{
+    /// <summary>The colony it is linked to. Null when its owner has none on the body below: the fields under this are then empty.</summary>
+    public int? ColonyId { get; init; }
+
+    public string ColonyName { get; init; } = "";
+
+    /// <summary>Lifting and landing rates now, kg/s.</summary>
+    public double UpRate_kgs { get; init; }
+
+    public double DownRate_kgs { get; init; }
+
+    /// <summary>The colony's launch fuel, and how much of it launches may use, kg.</summary>
+    public string FuelName { get; init; } = "";
+
+    public double FuelAvailable_kg { get; init; }
+
+    /// <summary>Launch fuel burned per kg lifted and per kg landed.</summary>
+    public double UpFuelPerKg { get; init; }
+
+    public double DownFuelPerKg { get; init; }
+
+    /// <summary>Why nothing can go up, or come down ("No Spaceport. …", "No launch fuel. …"). Null when it can.</summary>
+    public string? UpBlocker { get; init; }
+
+    public string? DownBlocker { get; init; }
+
+    public SurfaceLinkDayView Today { get; init; } = new(0, 0, 0);
+
+    public SurfaceLinkDayView Yesterday { get; init; } = new(0, 0, 0);
+
+    public IReadOnlyList<SurfaceLinkGoodView> Goods { get; init; } = Array.Empty<SurfaceLinkGoodView>();
+}
+
+/// <summary>What a surface link moved in one day and the launch fuel it burned, kg.</summary>
+public sealed record SurfaceLinkDayView(double Lifted_kg, double Landed_kg, double Fuel_kg);
+
+/// <summary>
+/// One good on a surface link, units: aboard, wanted aboard (its jobs' inputs and <paramref name="Keep"/>), and at the colony.
+/// <paramref name="Keep"/> and <paramref name="SendAbove"/> are the station's stock rule (Min and Max). With no SendAbove, only what
+/// its own lines made (<paramref name="IsProduct"/>) goes down.
+/// </summary>
+public sealed record SurfaceLinkGoodView(string CargoId, string Name, long Held, long Wanted, long AtColony, long? Keep, long? SendAbove, bool IsProduct);
 
 /// <summary>A crate the industry head can have made for the installation queue; <paramref name="OnTheWay"/> counts those already being made for it, <paramref name="Refusal"/> says why it cannot be installed here.</summary>
 public sealed record ConstructionOrderView(string DesignId, string Name, long MountCost, int OnTheWay, string? Refusal);
