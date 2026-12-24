@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Events;
+using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Messaging;
 using Pulsar4X.Sensors;
@@ -89,7 +91,9 @@ namespace Pulsar4X.Engine.Sensors
         /// <summary>
         /// Logs a new contact to the faction (<see cref="EventType.ContactGained"/>): one entry when the contact is
         /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection. Its own
-        /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged.
+        /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged. The entry
+        /// says whether the contact was known already or is a friend's, which decides if it pauses the clock
+        /// (<see cref="FactionEventLog.ContactPauses"/>).
         /// </summary>
         void LogGained(SensorContact contact)
         {
@@ -98,10 +102,21 @@ namespace Pulsar4X.Engine.Sensors
             if (entity == null || manager?.Game == null || entity.FactionOwnerID == FactionId || entity.HasDataBlob<VisibleByDefaultDB>())
                 return;
             DateTime at = contact.SensorInfo?.LastDetection ?? manager.StarSysDateTime;
-            if (_lostLastSeen.Remove(entity.Id, out var lastSeen) && at - lastSeen < ReacquireLogGap)
+            bool lostHere = _lostLastSeen.Remove(entity.Id, out var lastSeen);
+            if (lostHere && at - lastSeen < ReacquireLogGap)
                 return;
+            var traits = ContactTraits.None;
+            // The faction's own memory forgets a lost missile (MissileContacts), so the contacts lost here count too.
+            if (contact.SeenBefore || lostHere)
+                traits |= ContactTraits.Known;
+            if (manager.Game.Factions.TryGetValue(FactionId, out var faction)
+                && faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                && info.Stances.TryGetValue(entity.FactionOwnerID, out var stance)
+                && stance is FactionStance.Friendly or FactionStance.Allied)
+                traits |= ContactTraits.Friendly;
             string text = $"New contact: {KindOf(entity)} {contact.Name}.";
-            manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id));
+            manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id,
+                contactTraits: traits));
         }
 
         /// <summary>Keeps when a lost contact was last seen; entries older than <see cref="ReacquireLogGap"/> are dropped once there are many.</summary>

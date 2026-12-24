@@ -52,6 +52,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionStanceCommand)] = TranslateSetFactionStance,
                 [typeof(SetFactionGrantCommand)] = TranslateSetFactionGrant,
                 [typeof(SetEventHaltCommand)] = TranslateSetEventHalt,
+                [typeof(SetContactPauseCommand)] = TranslateSetContactPause,
                 [typeof(MarkCommsReadCommand)] = TranslateComms,
                 [typeof(DismissCommsCommand)] = TranslateComms,
                 [typeof(StartTutorialCommand)] = TranslateComms,
@@ -343,6 +344,20 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Faction has no event log.");
 
             info.EventLog.SetHaltsOn(eventType, set.Halt);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetContactPause(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetContactPauseCommand)command;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Contact pause is set on the faction itself.");
+            if (set.Trait is not (ContactTraits.Known or ContactTraits.Friendly))
+                return CommandResult.Reject("A contact pause command changes one trait.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info) || info.EventLog is not FactionEventLog log)
+                return CommandResult.Reject("Faction has no event log.");
+
+            log.SetContactPause(set.Trait, set.Pause);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

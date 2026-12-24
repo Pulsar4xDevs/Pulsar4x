@@ -28,6 +28,10 @@ namespace Pulsar4X.Sensors
 
         public string Name = "UnNamed";
 
+        /// <summary>The faction already had a contact on this entity, in any system, when this one was made. Not saved: read when the contact is logged.</summary>
+        [Newtonsoft.Json.JsonIgnore]
+        internal bool SeenBefore { get; }
+
         [JsonConstructor]
         public SensorContact() { }
 
@@ -43,7 +47,10 @@ namespace Pulsar4X.Sensors
             // A re-acquired entity: this contact replaces the faction's old one, and the old one stops listening,
             // so each entity has one contact and one EntityRemoved subscription per faction.
             if (factionInfoDB.SensorContacts.TryGetValue(actualEntity.Id, out var old) && old != null && old != this)
+            {
                 old.Unsubscribe();
+                SeenBefore = true;
+            }
             factionInfoDB.SensorContacts[actualEntity.Id] = this;
             if (!actualEntity.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
             Name = nameDB.GetName(factionEntity);

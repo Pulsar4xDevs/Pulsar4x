@@ -589,7 +589,7 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetFactionStanceCommand)
                     PushStances(session.FactionId);
 
-                if (command is SetEventHaltCommand)
+                if (command is SetEventHaltCommand or SetContactPauseCommand)
                     PushFaction(session.FactionId);
 
                 // A captain answers an order at once, paused or not.

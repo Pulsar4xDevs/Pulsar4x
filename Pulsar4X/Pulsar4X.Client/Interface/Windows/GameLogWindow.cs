@@ -183,10 +183,12 @@ namespace Pulsar4X.Client
         {
             if (_highlight == null || e.StarDate != _highlight.StarDate)
                 return false;
+            // A contact the player's contact options let pass did not pause the game.
+            if ((e.ContactTraits & ~ContactPauses) != 0)
+                return false;
             if (e.EventType == _highlight.EventType || e.EventType == "OrdersHalt")
                 return true;
-            var settings = _uiState.GameClient?.Galaxy.Faction?.EventHaltSettings;
-            return settings != null && settings.TryGetValue(e.EventType, out var on) && on;
+            return PausesOn(e.EventType);
         }
 
         /// <summary>Test hook: the Needs you topic on or off.</summary>
@@ -197,6 +199,8 @@ namespace Pulsar4X.Client
             var settings = _uiState.GameClient?.Galaxy.Faction?.EventHaltSettings;
             return settings != null && settings.TryGetValue(type, out var on) && on;
         }
+
+        ContactTraits ContactPauses => _uiState.GameClient?.Galaxy.Faction?.ContactPauses ?? ContactTraits.None;
 
         static readonly HashSet<string> Pausable = new(PauseOptions().Select(o => o.Type));
 
@@ -388,12 +392,30 @@ namespace Pulsar4X.Client
                         bool halt = PausesOn(type);
                         if (ImGui.Checkbox($"{label}###halt-{type}", ref halt))
                             SetPause(type, halt);
+                        if (type == "ContactGained")
+                        {
+                            Kit.Tip("A contact never seen before that is not a friend's: hostile, neutral or unowned.");
+                            ImGui.BeginDisabled(!PausesOn(type));
+                            ImGui.Indent(24);
+                            ContactPauseOption(ContactTraits.Friendly, "Also friendly and allied contacts", "Contacts of factions you are Friendly or Allied with.");
+                            ContactPauseOption(ContactTraits.Known, "Also known contacts seen again", "Contacts you have detected before that come back into sensor range.\nA friend's ship seen again pauses only with both options on.");
+                            ImGui.Unindent(24);
+                            ImGui.EndDisabled();
+                        }
                     }
                 }
                 ImGui.EndPopup();
             }
             ImGui.PopStyleVar(2);
             ImGui.PopStyleColor();
+        }
+
+        void ContactPauseOption(ContactTraits trait, string label, string tip)
+        {
+            bool pause = ContactPauses.HasFlag(trait);
+            if (ImGui.Checkbox($"{label}###halt-contact-{trait}", ref pause))
+                _uiState.GameClient?.SubmitCommandAsync(new SetContactPauseCommand(_uiState.FactionId, trait, pause));
+            Kit.Tip(tip);
         }
 
         void SetPause(string type, bool halt)

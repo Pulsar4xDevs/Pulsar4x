@@ -134,6 +134,8 @@ public class MissileContactTests
         var all = gained.Where(e => e.FactionId == player && e.EntityId == missile.Id).ToList();
         Assert.That(all, Has.Count.EqualTo(2), "regained after the gap: a new entry");
         Assert.That(all[1].StarDate, Is.EqualTo(later));
+        Assert.That(all.Select(e => e.ContactTraits), Is.EqualTo(new[] { Pulsar4X.Api.ContactTraits.None, Pulsar4X.Api.ContactTraits.Known }),
+            "the second entry is a known contact, though the faction keeps no memory of a lost missile");
         Assert.That(gained.Any(e => e.FactionId == _enemy.Id && e.EntityId == missile.Id), Is.False, "a side does not log its own missile");
     }
 }

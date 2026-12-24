@@ -75,10 +75,12 @@ namespace Pulsar4X.Engine.Api
                     Math.Max(1, tx.Count)));
             }
             var halts = new Dictionary<string, bool>();
+            var contactPauses = ContactTraits.None;
             if (info.EventLog is FactionEventLog eventLog)
             {
                 foreach (var kv in eventLog.HaltSettings)
                     halts[kv.Key.ToString()] = kv.Value;
+                contactPauses = eventLog.ContactPauses;
             }
             decimal funds = info.Money.GetCurrentFunds();
             var (payrollCrew, labCosts) = FactionRunningCosts(factionId);
@@ -105,6 +107,7 @@ namespace Pulsar4X.Engine.Api
             return new FactionSnapshot(name, info.Abbreviation, funds, transactions, halts,
                 ProjectPauseReason(factionId))
             {
+                ContactPauses = contactPauses,
                 CrewOnPayroll = payrollCrew,
                 CrewWagePerDay = wage,
                 PayrollPerDay = payroll,
@@ -355,7 +358,7 @@ namespace Pulsar4X.Engine.Api
                 factionName = faction.GetName(factionId);
 
             return new LogEvent(e.StarDate, e.EventType.ToString(), e.Message,
-                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId);
+                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId, e.ContactTraits);
         }
 
         // ----- entity views: add a view by adding one entry here (+ a To*View helper if it needs logic) -----
