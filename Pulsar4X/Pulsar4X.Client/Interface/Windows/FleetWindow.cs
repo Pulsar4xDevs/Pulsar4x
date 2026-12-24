@@ -143,8 +143,9 @@ namespace Pulsar4X.Client
         // pushes replace the whole tree, so cached FleetSnapshot references go stale).
         private FleetSnapshot? selectedFleet = null;
         private ShipSnapshot? orderShip = null;
-        // The ship whose captain chair the assign modal is editing. A fleet commander is the flagship's captain.
+        // The ship whose captain chair the assign modal is editing.
         private int? captainChooserShipId = null;
+        // The ship or station whose Flag Officer seat the assign modal is editing.
         private int? flagChooserHolderId = null;
         // The last refused submit from this window (cause and fix from the engine's CommandGate), for the unit it targeted.
         private readonly CommandRefusalNotice submitNotice = new();
@@ -1355,45 +1356,58 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        private string FleetCommanderLabel()
-        {
-            if(selectedFleet == null || selectedFleet.FlagshipName == null)
-                return "-";
-            return string.IsNullOrEmpty(selectedFleet.CommanderName) ? "None" : selectedFleet.CommanderName;
-        }
+        private const string FlagOfficerTip = "The Flag Officer runs fleet goals. Any navy rank may sit; below rank 6 the reach stops at Well, below rank 8 at System.";
 
-        private void DisplayFleetCommanderRow()
+        /// <summary>The fleet's Flag Officer seat, right-aligned from <paramref name="top"/>. Ship captains are seated on their own ships.</summary>
+        private void DisplayFlagOfficerSeat(IClientGalaxy galaxy, CommandView command, float top)
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.Text("Fleet commander");
-            ImGui.PopStyleColor();
-            ImGui.NextColumn();
-            DisplayFleetCommanderValue();
-            ImGui.NextColumn();
-            ImGui.Separator();
-        }
-
-        private void DisplayFleetCommanderValue()
-        {
-            if (selectedFleet?.FlagshipId is not int flagshipId)
+            // The command view has no portrait or rank title, so those come from the roster.
+            var officer = command.FlagOfficerId is int officerId ? galaxy.Commanders.FirstOrDefault(c => c.Id == officerId) : null;
+            bool empty = command.FlagOfficerId == null;
+            string label = "Flag Officer";
+            string text;
+            string tip;
+            if (command.FlagHolderId == null)
             {
-                ImGui.Text("-");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("A fleet commander is the flagship's captain. This fleet has no flagship.");
-                return;
+                text = "No Flag Bridge";
+                tip = "This fleet has no seat for a Flag Officer. Fit a Flag Bridge / CIC on its flagship or on its headquarters ship or station.";
+            }
+            else
+            {
+                string name = command.FlagOfficerName ?? "Unknown";
+                text = empty ? "Seat a Flag Officer" : string.IsNullOrEmpty(officer?.RankName) ? name : officer.RankName + " " + name;
+                tip = FlagOfficerTip;
+                if (!empty)
+                    tip = name + " (rank " + (officer?.Rank ?? command.FlagOfficerRank) + ") sits on " + (command.FlagHolderName ?? "#" + command.FlagHolderId) + ".\n" + tip;
+                if (!command.FlagWorking)
+                {
+                    label = "Flag Officer · bridge disabled";
+                    tip = "The Flag Bridge is disabled: its Flag Officer cannot run the fleet until it works again.\n" + tip;
+                }
             }
 
-            string name = selectedFleet.FlagshipName ?? "the flagship";
-            var flagship = FindShip(new[] { selectedFleet }, flagshipId);
-            DisplayCaptainButton(flagshipId, FleetCommanderLabel(),
-                "Seats a navy officer on " + name + ". That captain commands this fleet.", flagship, selectedFleet);
+            ImGui.SameLine();
+            Kit.RightAlign(MathF.Max(SeatWidth(text), 44 + 10 + Kit.Measure(label, Kit.SmallPx).X));
+            ImGui.SetCursorPosY(top);
+            var portrait = officer != null ? PortraitIdentity.Of(officer) : default;
+            if (!portrait.IsEmpty)
+                PortraitRenderer.For(_uiState).Draw(portrait, 44f);
+            else
+                Kit.Avatar(command.FlagOfficerName ?? "", command.FlagHolderId == null ? Kit.Faint : Kit.Warning, 44, empty);
+            ImGui.SameLine(0, 10);
+            ImGui.BeginGroup();
+            Kit.Small(label, command.FlagHolderId != null && !command.FlagWorking ? Kit.Warning : Kit.Faint);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 2);
+            if (Kit.Button(text + "###flag-seat", empty && command.FlagWorking ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person,
+                    height: 26, enabled: command.FlagHolderId != null, px: Kit.SmallPx + 1))
+                flagChooserHolderId = command.FlagHolderId;
+            Kit.Tip(tip);
+            ImGui.EndGroup();
         }
 
-        private void DisplayCaptainButton(int shipId, string label, string tooltip, ShipSnapshot? ship = null, FleetSnapshot? fleet = null)
+        private void DisplayCaptainButton(int shipId, string label, string tooltip, ShipSnapshot ship)
         {
-            var portrait = ship != null ? PortraitIdentity.Commander(ship)
-                : fleet != null ? PortraitIdentity.Commander(fleet)
-                : default;
+            var portrait = PortraitIdentity.Commander(ship);
             bool empty = label is "None" or "-";
             if (portrait.IsEmpty || empty)
                 Kit.Avatar("", Kit.Warning, 44, empty: true);
@@ -1401,9 +1415,9 @@ namespace Pulsar4X.Client
                 PortraitRenderer.For(_uiState).Draw(portrait, 44f);
             ImGui.SameLine(0, 10);
             ImGui.BeginGroup();
-            Kit.Small(fleet != null ? "Fleet commander" : "Captain", Kit.Faint);
+            Kit.Small("Captain", Kit.Faint);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 2);
-            string? refusal = ship == null ? null : CrewRules.AssignCaptainRefusal(ship);
+            string? refusal = CrewRules.AssignCaptainRefusal(ship);
             string text = empty ? "Seat a captain" : label;
             if (Kit.Button(text + "###captain-" + shipId, empty ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person,
                     height: 26, enabled: refusal == null, px: Kit.SmallPx + 1))
@@ -4170,7 +4184,7 @@ namespace Pulsar4X.Client
             if (ImGui.SmallButton(officer + "###flag-officer-" + holderId))
                 flagChooserHolderId = holderId;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The Flag Officer runs fleet goals. Any navy rank may sit; below rank 6 the reach stops at Well, below rank 8 at System.");
+                ImGui.SetTooltip(FlagOfficerTip);
             bool autofill = command.AutofillCaptains;
             if (ImGui.Checkbox("Flag Officer fills captains###flag-autofill-" + holderId, ref autofill))
                 SubmitFleetCommand(new SetFlagAutofillCommand(holderId, autofill));

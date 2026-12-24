@@ -80,7 +80,7 @@ namespace Pulsar4X.Client
 
         // ---- The selection's hero -----------------------------------------------------------------------------------
 
-        /// <summary>The ship or fleet: glyph, name, what and where, what it is doing now in words, and its captain on the right.</summary>
+        /// <summary>The ship or fleet: glyph, name, what and where, what it is doing now in words, and its captain or Flag Officer on the right.</summary>
         private void SubjectHero(IClientGalaxy galaxy)
         {
             if (!Kit.BeginCard("fleet-hero", null, padding: 14))
@@ -136,13 +136,7 @@ namespace Pulsar4X.Client
                     + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
                 NowLine(f.Goal, f.Orders, false);
                 ImGui.EndGroup();
-                if (f.FlagshipId != null)
-                {
-                    ImGui.SameLine();
-                    Kit.RightAlign(CaptainWidth(FleetCommanderLabel()));
-                    ImGui.SetCursorPosY(start);
-                    DisplayFleetCommanderValue();
-                }
+                DisplayFlagOfficerSeat(galaxy, f.Command, start);
             }
             QuickOrders(galaxy);
             Kit.EndCard();
@@ -151,9 +145,11 @@ namespace Pulsar4X.Client
         /// <summary>The width <see cref="DisplayCaptainButton"/> takes: the portrait, the gap and the button.</summary>
         static float CaptainWidth(string label)
         {
-            string text = label is "None" or "-" ? "Seat a captain" : label;
-            return 44 + 10 + Kit.Measure(text, Kit.SmallPx + 1).X + (Kit.SmallPx + 1) + 34;
+            return SeatWidth(label is "None" or "-" ? "Seat a captain" : label);
         }
+
+        /// <summary>The width of a 44 px portrait, the gap and a seat button reading <paramref name="text"/>.</summary>
+        static float SeatWidth(string text) => 44 + 10 + Kit.Measure(text, Kit.SmallPx + 1).X + (Kit.SmallPx + 1) + 34;
 
         static FleetSnapshot? OwningFleet(IEnumerable<FleetSnapshot> fleets, int shipId)
         {
