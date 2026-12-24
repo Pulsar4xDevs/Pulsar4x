@@ -82,12 +82,17 @@ namespace Pulsar4X.Client
 
         public void Draw(IntPtr rendererPtr, Camera camera)
         {
+            const double maxCoord = 1e6;
             for (int i = 0; i < _drawPoints.Length - 1; i++)
             {
-                int x0 = Convert.ToInt32(_drawPoints[i].X);
-                int y0 = Convert.ToInt32(_drawPoints[i].Y);
-                int x1 = Convert.ToInt32(_drawPoints[i+1].X);
-                int y1 = Convert.ToInt32(_drawPoints[i+1].Y);
+                var p0 = _drawPoints[i];
+                var p1 = _drawPoints[i + 1];
+                if (!double.IsFinite(p0.X) || !double.IsFinite(p0.Y) || !double.IsFinite(p1.X) || !double.IsFinite(p1.Y))
+                    continue;
+                float x0 = (float)Math.Clamp(p0.X, -maxCoord, maxCoord);
+                float y0 = (float)Math.Clamp(p0.Y, -maxCoord, maxCoord);
+                float x1 = (float)Math.Clamp(p1.X, -maxCoord, maxCoord);
+                float y1 = (float)Math.Clamp(p1.Y, -maxCoord, maxCoord);
                 SDL.RenderLine(rendererPtr, x0, y0, x1, y1);
             }
 
