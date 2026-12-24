@@ -53,6 +53,11 @@ namespace Pulsar4X.Client
         // The top-down ShipLayout editor: the view in the middle of the window, its rules and check in the right-hand tabs.
         private readonly ShipLayoutEditor _layoutEditor = new();
 
+        // The 3D Preview in the plan's place: the ship as the map draws it, textured and painted, over the livery editor.
+        private bool _showLivery;
+        private readonly ShipLiveryPreview _liveryPreview = new();
+        private readonly ShipLiveryPanel _liveryPanel = new();
+
         // ADA-339: the part the Inspect tab shows: the last one clicked in the parts list, the design list or on the plan.
         private ComponentDesign? _inspectDesign;
         private string? _inspectSlotSeen;
@@ -410,11 +415,14 @@ namespace Pulsar4X.Client
         /// The bar over the designer: the design's name, its state in words (can't fly and why, layout issues, unsaved changes),
         /// and Copy and Save, so saving and what is wrong are in view whichever tab is open.
         /// </summary>
+        const string PreviewLabel = "  3D Preview  ";
+
         void DesignBar()
         {
             const float nameW = 420;
             float saveW = Kit.Measure(ShipDesignSaveUi.CopyLabel, Kit.BodyPx).X + Kit.BodyPx + 32;
             float copyW = Kit.Measure("Copy", Kit.BodyPx).X + 26;
+            float previewW = Kit.Measure(PreviewLabel, Kit.BodyPx).X + 26;
             float h = Kit.BodyPx + 14;
             float top = ImGui.GetCursorPosY();
 
@@ -437,7 +445,7 @@ namespace Pulsar4X.Client
                 : _dirty || _editingNewDesign ? ("Unsaved changes", Kit.Muted, "Save to keep them. Ships already built keep their design.")
                 : ("Saved, ready to build", Kit.Muted, "Build it at a shipyard under Production.");
             ImGui.SameLine(0, 14);
-            float stateW = MathF.Max(40, ImGui.GetContentRegionAvail().X - saveW - copyW - 24);
+            float stateW = MathF.Max(40, ImGui.GetContentRegionAvail().X - saveW - copyW - previewW - 32);
             var p = ImGui.GetCursorScreenPos();
             ImGui.Dummy(new Vector2(stateW, h));
             Kit.Tip(tip);
@@ -446,6 +454,10 @@ namespace Pulsar4X.Client
             Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) * 0.5f), state, stateW - 16, colour);
 
             ImGui.SameLine(0, 10);
+            if (Kit.Button((_showLivery ? "Back to plan" : PreviewLabel) + "###ship-3d-preview", Kit.Tone.Secondary, null, previewW, h))
+                _showLivery = !_showLivery;
+            Kit.Tip(_showLivery ? "Back to the layout plan." : "See the ship as the map draws it, and paint it: this class's livery, or your whole faction's.");
+            ImGui.SameLine(0, 8);
             bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
             if (Kit.Button("Copy##copy-ship-design", Kit.Tone.Secondary, null, copyW, h, enabled: canCopy))
                 CopySelectedDesign();
@@ -596,6 +608,11 @@ namespace Pulsar4X.Client
             if (_workingDesign == null)
                 return;
             var data = ShipDesignLayout.DataFor(_factionInfoDB);
+            if (_showLivery)
+            {
+                PreviewWithLivery(data);
+                return;
+            }
             if (_layoutEditor.DisplayToolbar(_workingDesign, data, _factionInfoDB, compact: true))
                 _dirty = true;
             if (_workingDesign.Layout == null)
@@ -616,6 +633,21 @@ namespace Pulsar4X.Client
                 else
                     ImGui.TextDisabled("Click a part on the plan to move, turn or pin it.");
             }
+            ImGui.EndChild();
+        }
+
+        /// <summary>The 3D Preview: the painted ship, and under it the livery editor.</summary>
+        void PreviewWithLivery(ModDataStore? data)
+        {
+            int factionId = _uiState.GameClient?.Session.FactionId ?? 0;
+            var avail = ImGui.GetContentRegionAvail();
+            float editorHeight = ImGui.GetFrameHeightWithSpacing() * 5 + ImGui.GetStyle().WindowPadding.Y * 2;
+            var viewSize = new Vector2(avail.X, Math.Max(80f, avail.Y - editorHeight - ImGui.GetStyle().ItemSpacing.Y));
+            _liveryPreview.Display(_workingDesign, data, _liveryPanel.Shown(_workingDesign, _factionInfoDB, factionId), viewSize);
+            // No recalculation: paint changes no stat.
+            if (ImGui.BeginChild("designer-livery", new Vector2(avail.X, 0), ImGuiChildFlags.Borders)
+                && _liveryPanel.Display(_workingDesign, _factionInfoDB, factionId, (command, onResult) => SubmitCommand(command, onResult)))
+                _dirty = true;
             ImGui.EndChild();
         }
 
@@ -717,7 +749,9 @@ namespace Pulsar4X.Client
                         layoutRules,
                         _workingDesign?.SupportMaterialId,
                         sideMounted,
-                        spineMounted),
+                        spineMounted,
+                        // Always sent: one with nothing chosen clears the class's own livery.
+                        _workingDesign?.Livery ?? new ShipLiverySpec()),
                         result =>
                         {
                             if (!result.Accepted)
@@ -907,6 +941,7 @@ namespace Pulsar4X.Client
                 LayoutStyleOverrides = source?.LayoutStyleOverrides,
                 HullDiameterM = source?.HullDiameterM,
                 SupportMaterialId = source?.SupportMaterialId,
+                Livery = source?.Livery,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
             _autoName.KeepName();
@@ -985,6 +1020,13 @@ namespace Pulsar4X.Client
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+                if (!(_armorThickness > 0))
+                {
+                    ImGui.SameLine();
+                    ImGui.TextDisabled("bare truss");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("No armour, so no hull: the parts stand open on a truss, and the livery goes on the fuel tanks and cargo bays.\nNothing stops a hit before it reaches them.");
+                }
 
                 ImGui.TableNextColumn();
                 ImGui.Text("Mass");

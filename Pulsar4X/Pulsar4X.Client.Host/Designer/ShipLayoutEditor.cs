@@ -618,8 +618,9 @@ namespace Pulsar4X.Client
                 return;
             }
             _view3D.ClearanceZones = _showBayZones ? _bayZones : Array.Empty<ClearanceZone>();
+            string hull = design.IsUnarmoured ? "no armour: bare truss" : FormattableString.Invariant($"hull diameter {_model3D.HeightM:0.#} m");
             _view3D.Display("ship-design", _model3D, size,
-                FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, hull diameter {_model3D.HeightM:0.#} m, {_model3D.Modules.Count} parts"),
+                FormattableString.Invariant($"{design.Name}: {_model3D.LengthM:0.#} x {_model3D.BeamM:0.#} m, {hull}, {_model3D.Modules.Count} parts"),
                 otherDesign);
         }
 

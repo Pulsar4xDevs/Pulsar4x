@@ -399,6 +399,7 @@ namespace Pulsar4X.Engine.Api
             // Non-owners see a ship's class but not its internals (health, armor, crew).
             (e, f) => e.TryGetDataBlob<ShipInfoDB>(out var sh)
                 ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(ContactKnowsClass(e, f) ? sh.Design?.Name ?? "" : ""), sh))
+                    with { Livery = LiveryOf(sh, e, f) }
                 : null,
             (e, f) => e.FactionOwnerID != f ? ToContactView(e, f) : null,
             (e, f) => e.FactionOwnerID == f ? ToEmconView(e, f) : null,
@@ -1750,6 +1751,17 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>Adds the design's hull outline and its length and width to a ship view.</summary>
+        /// <summary>What the ship's owner chose of its livery; null for a contact whose owner the viewer has not identified.</summary>
+        private static ShipLiverySpec? LiveryOf(ShipInfoDB ship, Entity e, int factionId)
+        {
+            if (e.FactionOwnerID != factionId && ContactOf(e, factionId) is { } contact && contact.SensorInfo.IdLevel < Pulsar4X.Sensors.ContactIdLevel.Identified)
+                return null;
+            FactionInfoDB? owner = null;
+            if (e.Manager != null && e.Manager.Game.Factions.TryGetValue(e.FactionOwnerID, out var faction))
+                faction.TryGetDataBlob(out owner);
+            return ShipLiverySpec.Resolve(ship.Design?.Livery, owner?.ShipLivery);
+        }
+
         private static ShipView WithHull(ShipView view, ShipInfoDB shipInfo)
         {
             var flat = HullOutlineOf(shipInfo);

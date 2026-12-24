@@ -85,6 +85,11 @@ namespace Pulsar4X.Ships
         /// </summary>
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;
+
+        /// <summary>No armour at all (ADA-410): the ship is drawn with no hull, its parts bare on a truss. Only the look follows from it.</summary>
+        [JsonIgnore]
+        public bool IsUnarmoured => Armor.type == null || !(Armor.thickness > 0);
+
         public Dictionary<string, long> ResourceCosts { get; internal set; } = new Dictionary<string, long>();
         public Dictionary<string, long> MineralCosts = new Dictionary<string, long>();
         public Dictionary<string, long> MaterialCosts = new Dictionary<string, long>();
@@ -239,6 +244,12 @@ namespace Pulsar4X.Ships
         /// from before overrides) overrides nothing. See <see cref="ShipDesignLayout.StyleFor(ShipDesign)"/>.
         /// </summary>
         public LayoutStyle? LayoutStyleOverrides { get; set; }
+
+        /// <summary>
+        /// The class's own livery, part by part over the faction's (<see cref="FactionInfoDB.ShipLivery"/>). Null, as in saves from
+        /// before it: the faction's.
+        /// </summary>
+        public ShipLiverySpec? Livery { get; set; }
 
         /// <summary>
         /// The faction whose house styles <see cref="LayoutStyleId"/> may name. Not saved: set when the design is made or
@@ -651,6 +662,7 @@ namespace Pulsar4X.Ships
                 LayoutStyleOverrides = LayoutStyleOverrides,
                 HullDiameterM = HullDiameterM,
                 SupportMaterialId = SupportMaterialId,
+                Livery = Livery,
             };
 
             return newDesign;

@@ -1750,7 +1750,7 @@ public static class ShipSceneBuilder
     static void AddWarpRings(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, HullBody3D hull,
         IReadOnlyDictionary<string, ComponentDesign> parts)
     {
-        var placed = new List<(double X, double TubeRadius)>();
+        var placed = new List<(double X, double HalfBreadth)>();
         double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => HullSection.Reach(hull, st)) : hull.DiameterM / 2;
         double shrink = Math.Cbrt(1 - WarpRingShare);
         foreach (var (slotId, component) in parts.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -1806,13 +1806,15 @@ public static class ShipSceneBuilder
             double r = Math.Cbrt(3 * ringVolume / (4 * Math.PI * beads));
             // A ring moved aft of another sits exactly its spacing away; rounding could make that "touching" again and loop for ever
             // (four drives on the Ob'enn Dropship did), so a ring only moves when it is clearly too close.
+            // Clear as drawn (WarpRingModel), so the rings of a ship with several drives do not run into each other.
+            double breadth = WarpRingModel.HalfBreadth(radius, r);
             for (int k = 0; k < placed.Count; k++)
-                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].TubeRadius + r) - 1e-9)
+                if (Math.Abs(placed[k].X - x) < 1.2 * (placed[k].HalfBreadth + breadth) - 1e-9)
                 {
-                    x = placed[k].X - 1.2 * (placed[k].TubeRadius + r);
+                    x = placed[k].X - 1.2 * (placed[k].HalfBreadth + breadth);
                     k = -1;
                 }
-            placed.Add((x, r));
+            placed.Add((x, breadth));
 
             var heaviest = blocks.OrderByDescending(b => b.MassKg).First();
             // The spokes: from the ring's tube in to WarpSpokeDepth of the hull's half-width (half-height, up and down) at the ring.

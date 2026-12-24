@@ -618,6 +618,12 @@ namespace Pulsar4X.Engine.Api
                     or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
                     PushProducerRefresh(session.FactionId);
 
+                // Ships already flying wear a new livery at once, paused or not.
+                if (command is SetFactionLiveryCommand)
+                    PushShips(session.FactionId, null);
+                else if (command is SaveShipDesignCommand { Livery: not null, DesignId: { Length: > 0 } designId })
+                    PushShips(session.FactionId, designId);
+
                 // A new component design also registers a research project for itself.
                 // The obsolete flags and the ship designs are part of the design list.
                 if (command is CreateComponentDesignCommand or SetComponentDesignObsoleteCommand
@@ -737,6 +743,16 @@ namespace Pulsar4X.Engine.Api
             foreach (var sub in SnapshotSubscriptions())
                 if (sub.FactionId == factionId)
                     sub.Send(evt);
+        }
+
+        /// <summary>Pushes a fresh snapshot of every ship the faction owns, or of those of one design.</summary>
+        private void PushShips(int factionId, string? designId)
+        {
+            foreach (var system in _game.Systems)
+                foreach (var ship in system.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipInfoDB>())
+                    if (ship.FactionOwnerID == factionId && ship.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var info)
+                        && (designId == null || info.Design?.UniqueID == designId))
+                        PushEntityRefresh(ship, factionId);
         }
 
         private void PushEntityRefresh(Entity commanded, int factionId)

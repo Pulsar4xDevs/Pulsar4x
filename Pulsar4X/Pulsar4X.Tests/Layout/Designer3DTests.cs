@@ -432,10 +432,10 @@ public class Designer3DTests
 
     /// <summary>
     /// designer-fixes item 5: a warp ring has four spokes (port, top, starboard, bottom) from the ring in through the armour, and the
-    /// designers' 3D views draw its loop of beads as one solid torus.
+    /// designers' 3D views draw its loop of beads as one heavy machined band on four pylons (ship visuals 1224).
     /// </summary>
     [Test]
-    public void AWarpRing_HasSpokesThroughTheArmour_AndIsDrawnAsATorus()
+    public void AWarpRing_HasSpokesThroughTheArmour_AndIsDrawnAsAHeavyBandOnPylons()
     {
         var scene = ShipSceneBuilder.BuildForDesign(Stock("Cargo Courier"), _store)!;
         var drive = scene.Modules!.Single(m => m.Role == ModuleRole.WarpDrive);
@@ -459,21 +459,45 @@ public class Designer3DTests
         var model = DesignModel3D.From(scene);
         var drawn = model.Modules.Single(m => m.SlotId == drive.SlotId).Solids!;
         var torus = drawn.Single(x => x.Solid.Form == SolidForm.Torus).Solid;
-        Assert.That(torus.WidthM / 2 - torus.LengthM / 2, Is.EqualTo(radius).Within(1e-6), "the torus runs through the beads' centres");
+        double thick = torus.Section!.Max(p => p.X), broad = torus.LengthM / 2;
+        Assert.That(torus.WidthM / 2 - thick, Is.EqualTo(radius).Within(1e-6), "the band runs through the beads' centres");
+        Assert.That(thick / radius, Is.GreaterThanOrEqualTo(0.06), "heavy for its size");
+        Assert.That(broad, Is.GreaterThan(thick));
+        Assert.That(radius - thick, Is.GreaterThan(Math.Max(station.HalfWidthM, station.HalfHeightM)), "clear of the hull");
+        // Each pylon: fins as thick as the band or so, unbroken from inside the hull to over the ring, and braced fore and aft.
+        foreach (var (y, z) in ShipSceneBuilder.WarpSpokes)
+        {
+            var fins = drawn.Where(x => x.Solid.Form == SolidForm.Column && Math.Abs(x.Solid.AxisM.Y - y) < 1e-9 && Math.Abs(x.Solid.AxisM.Z - z) < 1e-9
+                                        && Math.Abs(x.Solid.CenterM.X - bead.CenterM.X) < 1e-9).Select(x => x.Solid).ToList();
+            double Out(ZoneSolid3D s) => s.CenterM.Y * y + s.CenterM.Z * z;
+            Assert.That(fins, Has.Count.EqualTo(3), $"pylon toward {y}, {z}: fin, root and saddle");
+            Assert.That(fins.Min(s => Out(s) - s.LengthM / 2), Is.LessThan(y != 0 ? station.HalfWidthM : station.HalfHeightM), "rooted in the hull");
+            Assert.That(fins.Max(s => Out(s) + s.LengthM / 2), Is.GreaterThan(radius + thick), "over the ring");
+            Assert.That(fins.Min(s => Math.Min(s.WidthM, s.HeightM)), Is.GreaterThan(0.8 * thick));
+            Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Cylinder && Math.Abs(x.Solid.AxisM.X) > 1e-3 && Math.Abs(x.Solid.AxisM.X) < 0.999 && Out(x.Solid) > 1e-6), Is.EqualTo(2), "braces");
+        }
         Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Sphere), Is.EqualTo(solids.Count(v => v.ZoneId != "warp-ring" && v.Solid!.Form == SolidForm.Sphere)),
             "no bead drawn");
         var tris = new System.Collections.Generic.List<SolidMeshes.SolidTri>();
         SolidMeshes.Tessellate(drawn.Single(x => x.Solid.Form == SolidForm.Torus), 0, tris, new());
-        Assert.That(tris, Has.Count.EqualTo(2 * SolidMeshes.TorusSegments * SolidMeshes.TorusTubeSegments));
-        // Every face looks out of the tube: away from the nearest point of the tube's middle circle.
-        bool Outward(SolidMeshes.SolidTri t)
+        Assert.That(tris, Has.Count.EqualTo(2 * SolidMeshes.TorusSegments * torus.Section!.Count));
+        // Closed and facing out: its triangles, wound by their normals, hold the volume of the section swept round the ring.
+        double held = tris.Sum(t =>
         {
-            var p = (t.A + t.B + t.C) / 3;
-            var radial = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0, p.Y, p.Z));
-            var middle = new System.Numerics.Vector3((float)torus.CenterM.X, 0, 0) + radial * (float)radius;
-            return System.Numerics.Vector3.Dot(t.Normal, p - middle) > 0;
+            double six = System.Numerics.Vector3.Dot(t.A, System.Numerics.Vector3.Cross(t.B, t.C));
+            return (System.Numerics.Vector3.Dot(System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A), t.Normal) < 0 ? -six : six) / 6;
+        });
+        double area = 0, moment = 0;
+        for (int k = 0; k < torus.Section!.Count; k++)
+        {
+            var p = torus.Section[k];
+            var q = torus.Section[(k + 1) % torus.Section.Count];
+            double cross = p.X * q.Y - q.X * p.Y;
+            area += cross / 2;
+            moment += cross * (p.X + q.X) / 6;
         }
-        Assert.That(tris.All(Outward), Is.True, "the torus's faces look out");
+        Assert.That(area, Is.GreaterThan(0), "counter-clockwise");
+        Assert.That(held, Is.EqualTo(2 * Math.PI * (radius * area + moment)).Within(1).Percent);
     }
 
     /// <summary>
@@ -534,6 +558,123 @@ public class Designer3DTests
         }
         finally
         {
+            if (context != IntPtr.Zero)
+                ImGuiNET.ImGui.DestroyContext(context);
+            if (renderer != IntPtr.Zero)
+                SDL3.SDL.DestroyRenderer(renderer);
+            if (window != IntPtr.Zero)
+                SDL3.SDL.DestroyWindow(window);
+            SDL3.SDL.Quit();
+        }
+    }
+
+    /// <summary>
+    /// Ship visuals 1224: the livery editor under the designer's 3D Preview, headless as above: ticking a colour gives the class a
+    /// livery of its own (shown in the preview's livery at once); under "Whole faction" the class is left alone and saving sends the command.
+    /// </summary>
+    [Test, NonParallelizable]
+    public void TheLiveryEditor_PaintsTheClass_OrSavesTheFaction()
+    {
+        var design = Copy("Cargo Courier");
+        design.GetOrCreateLayout(_store);
+        var panel = new ShipLiveryPanel();
+        var preview = new ShipLiveryPreview();
+        var mainRenderer = typeof(SDL3Window).GetProperty(nameof(SDL3Window.MainRenderer))!;
+        int faction = _faction.Id;
+        var before = panel.Shown(design, _info, faction);
+        Assert.That(before, Is.EqualTo(Pulsar4X.Client.Rendering.ShipLivery.Of(faction)));
+        SDL3.SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
+        SDL3.SDL.SetHint("SDL_RENDER_DRIVER", "software");
+        Assume.That(SDL3.SDL.Init(SDL3.SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL3.SDL.GetError());
+        IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, context = IntPtr.Zero;
+        try
+        {
+            Assert.That(SDL3.SDL.CreateWindowAndRenderer("livery", 800, 600, 0, out window, out renderer), Is.True, SDL3.SDL.GetError());
+            context = ImGuiNET.ImGui.CreateContext();
+            ImGuiNET.ImGui.SetCurrentContext(context);
+            var io = ImGuiNET.ImGui.GetIO();
+            io.DisplaySize = new System.Numerics.Vector2(800, 600);
+            io.DeltaTime = 1f / 60;
+            var imgui = new ImGuiSDL3Renderer(renderer);
+            Pulsar4X.Api.GameCommand? sent = null;
+            bool dirty = false;
+            const float top = 420;
+            void Frame()
+            {
+                imgui.NewFrame();
+                ImGuiNET.ImGui.NewFrame();
+                ImGuiNET.ImGui.SetNextWindowPos(System.Numerics.Vector2.Zero);
+                ImGuiNET.ImGui.SetNextWindowSize(io.DisplaySize);
+                ImGuiNET.ImGui.Begin("livery", ImGuiNET.ImGuiWindowFlags.NoDecoration);
+                preview.Display(design, _store, panel.Shown(design, _info, faction), new System.Numerics.Vector2(780, 400));
+                ImGuiNET.ImGui.SetCursorPosY(top);
+                dirty |= panel.Display(design, _info, faction, (command, onResult) => sent = command);
+                ImGuiNET.ImGui.End();
+                ImGuiNET.ImGui.Render();
+                imgui.RenderDrawData(ImGuiNET.ImGui.GetDrawData());
+            }
+            void Click(float x, float y)
+            {
+                io.AddMousePosEvent(x, y);
+                Frame();
+                io.AddMouseButtonEvent(0, true);
+                Frame();
+                io.AddMouseButtonEvent(0, false);
+                Frame();
+            }
+            Frame();
+            Frame();
+            Assert.That((design.Livery, dirty), Is.EqualTo(((Pulsar4X.Api.ShipLiverySpec?)null, false)), "drawing it chooses nothing");
+
+            // Along the first row of parts until its tick box is met.
+            float row = top + 1.5f * ImGuiNET.ImGui.GetFrameHeightWithSpacing(), tick = 0;
+            for (float x = 60; x < 400 && design.Livery == null; x += 10)
+                Click(tick = x, row);
+            Assert.That(dirty, Is.True);
+            Assert.That(design.Livery?.Primary, Is.Not.Null, "the hull has a colour of its own");
+            Assert.That(panel.Shown(design, _info, faction).Primary, Is.EqualTo(ShipMapModels.HullColourOf(design.Armor.type)), "starting from the armour's");
+            Click(tick, row);
+            Assert.That(design.Livery, Is.Null, "unticked: the faction's again");
+
+            // The other radio button, then the same tick box and Save.
+            dirty = false;
+            float radio = top + 0.5f * ImGuiNET.ImGui.GetFrameHeight();
+            Click(ImGuiNET.ImGui.CalcTextSize("This class").X + 3 * ImGuiNET.ImGui.GetFrameHeight(), radio);
+            Click(tick, row);
+            Assert.That((design.Livery, dirty), Is.EqualTo(((Pulsar4X.Api.ShipLiverySpec?)null, false)), "the class is left alone");
+            Assert.That(panel.Shown(design, _info, faction).Primary, Is.Not.Null, "the preview shows the draft");
+            Assert.That(_info.ShipLivery, Is.Null, "which is not saved yet");
+            for (float y = row; y < 600 && sent == null; y += 10)
+                for (float x = 170; x < 330 && sent == null; x += 40)
+                    if (panel.Shown(design, _info, faction).Primary != null)
+                        Click(x, y);
+            Assert.That(sent, Is.TypeOf<Pulsar4X.Api.SetFactionLiveryCommand>());
+
+            // The picture itself, painted with the main window's renderer: red once the class is red.
+            mainRenderer.SetValue(null, renderer);
+            Pulsar4X.Client.Rendering.ShipTextureAtlas.Shared.Pixels(0);
+            int RedPixels()
+            {
+                Frame();
+                var surface = SDL3.SDL.RenderReadPixels(renderer, new SDL3.SDL.Rect { X = 10, Y = 40, W = 760, H = 360 });
+                Assert.That(surface, Is.Not.EqualTo(IntPtr.Zero), SDL3.SDL.GetError());
+                int red = 0;
+                for (int y = 0; y < 360; y += 2)
+                    for (int x = 0; x < 760; x += 2)
+                        if (SDL3.SDL.ReadSurfacePixel(surface, x, y, out byte r, out byte g, out byte b, out _) && r > 40 && r > 3 * g && r > 3 * b)
+                            red++;
+                SDL3.SDL.DestroySurface(surface);
+                return red;
+            }
+            int plain = RedPixels();
+            design.Livery = new Pulsar4X.Api.ShipLiverySpec { Primary = "#C01010" };
+            Assert.That(RedPixels(), Is.GreaterThan(plain + 500), "the preview is painted again in the class's colour");
+        }
+        finally
+        {
+            mainRenderer.SetValue(null, IntPtr.Zero);
+            Pulsar4X.Client.Rendering.ShipTextureAtlas.Shared.Release();
+            preview.Dispose();
             if (context != IntPtr.Zero)
                 ImGuiNET.ImGui.DestroyContext(context);
             if (renderer != IntPtr.Zero)

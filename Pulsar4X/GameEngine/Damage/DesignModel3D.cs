@@ -9,7 +9,8 @@ namespace Pulsar4X.Damage
     /// <summary>
     /// A design's damage scene (<see cref="Pulsar4X.Damage.ShipSceneBuilder.BuildForDesign"/>) as the X-ray renderer's 3D model, for
     /// the view-only 3D views of the designers: the hull lofted through the scene's hull stations (<see cref="ShipScene.Hull"/>,
-    /// an ellipse at each station, half-width by half-height), and each component as its zones' solids.
+    /// an ellipse at each station, half-width by half-height), and each component as its zones' solids. A ship with no armour has no
+    /// hull there: its parts stand bare on a truss (<see cref="SpineTruss"/>).
     /// </summary>
     public static class DesignModel3D
     {
@@ -18,6 +19,9 @@ namespace Pulsar4X.Damage
 
         /// <summary>The zone id of a warp ring's beads in a ship's scene (ShipSceneBuilder.AddWarpRings).</summary>
         const string WarpRingZone = "warp-ring";
+
+        /// <summary>The zone id of its spokes.</summary>
+        const string WarpSpokeZone = "warp-spoke";
 
         /// <summary>A replay holding only the model: nothing is hit, every module at full health.</summary>
         public static DamageReplay ReplayOf(ReplayModel3D model) =>
@@ -30,21 +34,25 @@ namespace Pulsar4X.Damage
             var plates = new List<ReplayPlate3D>();
             double thicknessM = scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0;
             string armourKey = scene.Geometry3D?.Plates.FirstOrDefault()?.MaterialKey ?? "";
-            if (scene.Hull is { Stations.Count: >= 2 } hull)
+            // With no armour there is no hull to draw, nor to mount a part on: the parts stand bare on the ship's truss (ADA-410).
+            bool unarmoured = scene.Geometry3D is { Plates.Count: 0 };
+            var drawn = unarmoured ? null : scene.Hull;
+            if (drawn is { Stations.Count: >= 2 } hull)
                 Loft(hull, segments, thicknessM, armourKey, vertices, plates);
 
-            var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>());
+            var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>(), drawn);
             if (scene.Hull is { Stations.Count: >= 2 } body && scene.Modules != null)
             {
                 var mounts = scene.Modules.ToDictionary(m => m.SlotId, m => m.Mount, StringComparer.Ordinal);
                 for (int i = 0; i < modules.Count; i++)
                 {
-                    if (ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
+                    // Bare, the spine truss is the bracing between them.
+                    if (!unarmoured && ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
                     {
                         modules[i] = modules[i] with { Solids = struts.Concat(Truss(struts)).ToList() };
                         continue;
                     }
-                    if (mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
+                    if (unarmoured || mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
                         continue;
                     var plate = MountPlate(body, modules[i].Min, modules[i].Max, armourKey);
                     if (plate == null)
@@ -58,6 +66,9 @@ namespace Pulsar4X.Damage
                         Solids = (m.Solids ?? Array.Empty<ReplaySolid3D>()).Append(plate).ToList(),
                     };
                 }
+                if (unarmoured && SpineTruss.Of(modules, slot => mounts.GetValueOrDefault(slot) == ModuleMount.Internal,
+                        modules.Find(m => ShipSupports.IsSupportSlot(m.SlotId))?.Solids?[0].MaterialKey) is { } truss)
+                    modules.Add(truss);
             }
 
             double length = scene.Hull?.LengthM ?? 0, beam = scene.Hull?.BeamM ?? 0, height = scene.Hull?.DiameterM ?? 0;
@@ -82,7 +93,7 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>Each slot's solids as one module of the model, named and coloured by its <see cref="SceneModule"/>.</summary>
-        static List<ReplayModule3D> Modules(IReadOnlyList<ModuleVolume3D> volumes, IReadOnlyList<SceneModule> sceneModules)
+        static List<ReplayModule3D> Modules(IReadOnlyList<ModuleVolume3D> volumes, IReadOnlyList<SceneModule> sceneModules, HullBody3D? hull = null)
         {
             var names = sceneModules.ToDictionary(m => m.SlotId, StringComparer.Ordinal);
             var modules = new List<ReplayModule3D>();
@@ -92,6 +103,7 @@ namespace Pulsar4X.Damage
                 var max = new Vec3d(double.MinValue, double.MinValue, double.MinValue);
                 var solids = new List<ReplaySolid3D>();
                 var ringBeads = new List<ModuleVolume3D>();
+                var ringSpokes = new List<ModuleVolume3D>();
                 foreach (var block in group)
                 {
                     var c = block.CenterM;
@@ -100,19 +112,16 @@ namespace Pulsar4X.Damage
                     max = new Vec3d(Math.Max(max.X, c.X + h.X), Math.Max(max.Y, c.Y + h.Y), Math.Max(max.Z, c.Z + h.Z));
                     if (block.ZoneId == WarpRingZone)
                         ringBeads.Add(block);
+                    else if (block.ZoneId == WarpSpokeZone)
+                        ringSpokes.Add(block);
                     else if (block.Solid != null)
                         solids.Add(new ReplaySolid3D(block.Solid, block.SpanFrom, block.SpanTo, block.MaterialKey,
                             block.Contents is BlockContents.Fuel or BlockContents.Cargo or BlockContents.Coolant or BlockContents.Empty));
                 }
-                // A warp drive's ring: the scene gives the engine a loop of beads (it has no torus); drawn as the torus they stand for.
+                // A warp drive's ring: the scene gives the engine a loop of beads (it has no torus) and thin spokes; drawn as the
+                // heavy ring and pylons they stand for.
                 foreach (var ring in ringBeads.GroupBy(b => Math.Round(b.CenterM.X, 3)))
-                {
-                    var bead = ring.First();
-                    double tube = bead.HalfExtentsM.X, radius = Math.Sqrt(bead.CenterM.Y * bead.CenterM.Y + bead.CenterM.Z * bead.CenterM.Z);
-                    var torus = new ZoneSolid3D(SolidForm.Torus, new Vec3d(bead.CenterM.X, 0, 0), new Vec3d(1, 0, 0), 2 * tube,
-                        2 * (radius + tube), 2 * (radius + tube), ring.Sum(b => b.Solid?.VolumeM3 ?? 0));
-                    solids.Add(new ReplaySolid3D(torus, 0, 1, bead.MaterialKey, false));
-                }
+                    solids.AddRange(WarpRingModel.Solids(ring.ToList(), ringSpokes.Where(sp => Math.Abs(sp.CenterM.X - ring.First().CenterM.X) < 1e-3), hull));
                 names.TryGetValue(group.Key, out var module);
                 modules.Add(new ReplayModule3D(group.Key, module?.Name ?? group.Key, CategoryOf(module?.Role ?? ModuleRole.Other), min, max, 1)
                 {

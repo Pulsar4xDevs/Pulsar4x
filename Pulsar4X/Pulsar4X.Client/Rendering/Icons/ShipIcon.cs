@@ -164,7 +164,7 @@ namespace Pulsar4X.Client
         /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
         /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
-        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it), and
+        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source and holds while that gives none; null snaps to it), and
         /// the 3D model's faction livery (<paramref name="livery"/>) and damage marks (<paramref name="damage"/>).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,

@@ -337,6 +337,13 @@ namespace Pulsar4X.Client.Rendering
         Func<double?> HeadingSource(EntitySnapshot entity)
             => () => _state.GameClient?.Galaxy.Time is { } time ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time)) : null;
 
+        /// <summary>A ship's: its burn's or warp's heading, null while it coasts (<paramref name="attitude"/> then holds the nose where
+        /// it is). A ship not yet drawn starts along its velocity.</summary>
+        Func<double?> ShipHeadingSource(EntitySnapshot entity, ShipAttitude attitude)
+            => () => _state.GameClient?.Galaxy.Time is not { } time ? null
+                : attitude.Heading == null ? MapHeading.Of(entity, MapDisplayClock.Shared.Now(time))
+                : MapHeading.CommandedOf(entity, MapDisplayClock.Shared.Now(time));
+
         void AddIconable(EntitySnapshot entity)
         {
             if (_systemId == null || !SystemMapIcons.CanIcon(entity))
@@ -418,7 +425,8 @@ namespace Pulsar4X.Client.Rendering
                 int shipId = entity.Id;
                 var shuttles = entity.GetView<CargoShuttleView>();
                 var dropPods = entity.GetView<DropPodExitView>();
-                AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), HeadingSource(entity),
+                var attitude = _attitudes.GetOrAdd(shipId, _ => new ShipAttitude());
+                AddEntityIcon(entity, new ShipIcon(position, outline, TrueScaleOutline.Tint(entity.Relation), ShipHeadingSource(entity, attitude),
                     shipView.ExternalParts, shipView.ArmorBreaches,
                     outline == null ? null : () => ShipModelCache.Shared.TryGet(_state.GameClient, shipId, outline), _light,
                     entity.GetView<NewtonMoveView>() is { Burning: true } burn ? burn.ThrottleFraction
@@ -427,11 +435,11 @@ namespace Pulsar4X.Client.Rendering
                     () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null,
                     shuttles != null && shuttles.PartnerPositionId == shuttles.PartnerId ? PartnerDock(shuttles.PartnerId) : null,
                     dropPods, dropPods?.Streams.Select(d => (IPosition)new SnapshotPosition(_state, _systemId, d.PlanetId)).ToList(),
-                    _attitudes.GetOrAdd(shipId, _ => new ShipAttitude()),
+                    attitude,
                     entity.GetView<NewtonMoveView>()?.Propellant ?? entity.GetView<NewtonSimpleMoveView>()?.Propellant,
                     shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId, shipId) : null,
                     // A foreign ship wears no colours until the sensors know whose it is.
-                    entity.GetView<ContactView>() is { Level: < ContactIdLevelView.Identified } ? null : ShipLivery.Of(entity.FactionId),
+                    entity.GetView<ContactView>() is { Level: < ContactIdLevelView.Identified } ? null : ShipLivery.Of(entity.FactionId, shipView.Livery),
                     new ShipDamage(shipId, shipView.ArmorBreaches, shipView.AverageComponentHealth)));
             }
 
