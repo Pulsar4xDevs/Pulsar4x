@@ -38,7 +38,7 @@ namespace Pulsar4X.Energy
 
         /// <summary>
         /// Sets the ship's <see cref="EnergyGenAbilityDB.AuxDemand"/> to the draw of its installed power consumers,
-        /// leaving out idle lasers. Does nothing on a colony or an entity without parts or power.
+        /// leaving out idle lasers; a station's production line draws a fifth of its load while it has no job. Does nothing on a colony or an entity without parts or power.
         /// </summary>
         /// <param name="removing">A part being uninstalled, left out of the sum.</param>
         public static void RefreshAuxDemand(Entity ship, ComponentInstance? removing = null)
@@ -47,6 +47,7 @@ namespace Pulsar4X.Energy
                 return;
             if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var genDB) || !ship.TryGetDataBlob<ComponentInstancesDB>(out var parts))
                 return;
+            ship.TryGetDataBlob<Industry.IndustryAbilityDB>(out var industry);
             double sum = 0;
             foreach (var part in parts.AllComponents.Values)
             {
@@ -56,7 +57,9 @@ namespace Pulsar4X.Energy
                     continue;
                 if (IsPoweredLaser(part.Design) && !IsEngaged(ship, part))
                     continue;
-                sum += draw.Draw_kW;
+                sum += industry != null && industry.ProductionLines.ContainsKey(part.UniqueID)
+                    ? ColonyPowerProcessor.ProductionDraw_kW(industry, part, draw.Draw_kW, 1)
+                    : draw.Draw_kW;
             }
             genDB.AuxDemand = sum < 1e-12 ? 0 : sum;
         }

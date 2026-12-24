@@ -894,7 +894,7 @@
           "Name": "Ship Launch Mass",
           "Better": "Higher",
           "Units": "kg",
-          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit: a finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. The Spaceport must reach low orbit to launch it. Every pad launches ships as well as cargo.'",
+          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit from Earth, 220 t at most; more where the climb is easier (1.7 times from Mars, 3.7 from Luna, 100 from Ceres). A finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. The Spaceport must reach low orbit to launch it. Every pad launches ships as well as cargo.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Vehicle Payload') * 2000"
         },

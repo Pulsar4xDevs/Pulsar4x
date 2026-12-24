@@ -41,13 +41,17 @@ namespace Pulsar4X.Industry
                 return false;
             if (IsShipyardLine(line) && design is not ShipDesign)
                 return false;
-            return true;
+            return Sectors.TakesZeroG(line, Sectors.ZeroGOf(design));
         }
 
         public static string RejectionReason(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         {
             if (IsShipyardLine(line) && design is not ShipDesign)
                 return "Shipyards build only ships.";
+            if (Sectors.ZeroGOf(design) == Sectors.ZeroGRequired)
+                return "Only a zero-G line in orbit makes that.";
+            if (Sectors.IsZeroGLine(line))
+                return "A zero-G line runs only recipes that gain from weightlessness.";
             return "This line cannot build that design.";
         }
 
@@ -189,19 +193,20 @@ namespace Pulsar4X.Industry
                 * Pulsar4X.Colonies.Workforce.Share(industryEntity, Pulsar4X.Colonies.StaffTier.Industry)
                 // Multi-faction phase 7a: × 0.9 below satisfaction 20, × 1.05 above 80.
                 * Pulsar4X.Colonies.ColonyNeeds.OutputFactor(industryEntity);
+            // A station's lines are run by its own crew (1 on a colony, whose staff are counted above).
+            double crewEfficiency = Pulsar4X.Ships.ShipCrew.WorkRate(industryEntity);
             // What the lines draw now; if a job finishes or stalls today, demand is refreshed at the end.
             string drawBefore = Pulsar4X.Energy.ColonyPowerProcessor.ProductionDrawKey(industryDB);
             int queuedBefore = industryEntity.TryGetDataBlob<LocalConstructionDB>(out var siteQueue) ? siteQueue.BuildQueue.Count : 0;
             // Ship-refit points are one pool a day for the colony's shipyard lines, spent in line and job order.
             long refitPool = siteQueue == null ? 0
-                : (long)Math.Floor(siteQueue.RefitPointsPerDay * infraEfficiency * powerEfficiency
-                    * Pulsar4X.Ships.ShipCrew.WorkRate(industryEntity) + 1e-9);
+                : (long)Math.Floor(siteQueue.RefitPointsPerDay * infraEfficiency * powerEfficiency * crewEfficiency + 1e-9);
 
             foreach (var (prodLineID, prodLine) in industryDB.ProductionLines.ToArray())
             {
                 var industryPointsRemaining = new Dictionary<string, int>();
                 foreach (var rate in prodLine.IndustryTypeRates)
-                    industryPointsRemaining[rate.Key] = (int)(rate.Value * infraEfficiency * powerEfficiency);
+                    industryPointsRemaining[rate.Key] = (int)(rate.Value * infraEfficiency * powerEfficiency * crewEfficiency);
 
                 // Build energy: each point spends its job's kWh per point. A line draws at most its
                 // facility's nameplate for the day (scaled by the power share), so a recipe hungrier
@@ -852,20 +857,26 @@ namespace Pulsar4X.Industry
             return "head";
         }
 
-        /// <summary>The colony line that builds this industry type fastest, or null when none takes it. Shipyards take only ships.</summary>
-        internal static string? FastestLineId(IndustryAbilityDB industrydb, string typID)
+        /// <summary>
+        /// The colony line that builds this industry type fastest, or null when none takes it. Shipyards take only ships, and
+        /// <paramref name="zeroG"/> (<see cref="Sectors.ZeroGOf"/>) says which of the ground and zero-G lines do.
+        /// </summary>
+        internal static string? FastestLineId(IndustryAbilityDB industrydb, string typID, string? zeroG = null)
         {
             if (string.IsNullOrEmpty(typID))
                 return null;
-            (string lineID, int rate) bestLine = (String.Empty, 0);
+            (string lineID, double rate) bestLine = (String.Empty, 0);
             foreach (var line in industrydb.ProductionLines)
             {
-                if (!line.Value.IndustryTypeRates.TryGetValue(typID, out int rate))
-                    rate = -1;
+                double rate = line.Value.IndustryTypeRates.GetValueOrDefault(typID, -1);
                 // A shipyard may still list component-construction from an older design.
                 // Missing parts belong on a factory, not in a slip.
                 if (IsShipyardLine(line.Value) && typID != ShipAssemblyIndustryType)
                     rate = -1;
+                if (!Sectors.TakesZeroG(line.Value, zeroG))
+                    rate = -1;
+                else if (zeroG == Sectors.ZeroGBonus && Sectors.IsZeroGLine(line.Value))
+                    rate *= Sectors.ZeroGPoints;
                 if (rate > bestLine.rate)
                     bestLine = (line.Key, rate);
             }
@@ -912,8 +923,8 @@ namespace Pulsar4X.Industry
             return fastest > 0 && RemainingIndustryPoints(job) > fastest;
         }
 
-        /// <summary>Eligible factory lines for this industry type. Shipyards take only ships.</summary>
-        internal static List<(string LineId, int Rate)> EligibleLines(IndustryAbilityDB industrydb, string typID)
+        /// <summary>Eligible factory lines for this industry type and zero-G tag. Shipyards take only ships.</summary>
+        internal static List<(string LineId, int Rate)> EligibleLines(IndustryAbilityDB industrydb, string typID, string? zeroG = null)
         {
             var lines = new List<(string LineId, int Rate)>();
             foreach (var line in industrydb.ProductionLines)
@@ -921,6 +932,8 @@ namespace Pulsar4X.Industry
                 if (!line.Value.IndustryTypeRates.TryGetValue(typID, out int rate) || rate <= 0)
                     continue;
                 if (IsShipyardLine(line.Value) && typID != ShipAssemblyIndustryType)
+                    continue;
+                if (!Sectors.TakesZeroG(line.Value, zeroG))
                     continue;
                 lines.Add((line.Key, rate));
             }
@@ -953,7 +966,7 @@ namespace Pulsar4X.Industry
                 return false;
             if (!CommanderTechniques.KnowsFactorySplit(colony))
                 return false;
-            var eligible = EligibleLines(industrydb, job.TypeID);
+            var eligible = EligibleLines(industrydb, job.TypeID, job.ZeroG);
             if (eligible.Count < 2 || !IsLargeJob(job, eligible))
                 return false;
             int leftover = job.NumberOrdered - job.NumberCompleted;

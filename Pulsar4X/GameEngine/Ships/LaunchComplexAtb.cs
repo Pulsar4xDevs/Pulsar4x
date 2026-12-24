@@ -121,7 +121,7 @@ namespace Pulsar4X.Ships
         public string AtbDescription()
         {
             string pads = PadCount == 1 ? "1 pad" : PadCount + " pads";
-            return $"{pads} launching ships up to {MaxTonnage:N0} kg into orbit, burning {LaunchFuel}";
+            return $"{pads} launching ships up to {Math.Min(MaxTonnage, SurfaceLimits.EarthCap_kg):N0} kg into orbit from Earth (more where the climb is easier), burning {LaunchFuel}";
         }
     }
 }

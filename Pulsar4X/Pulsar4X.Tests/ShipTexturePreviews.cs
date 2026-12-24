@@ -6,8 +6,10 @@ using System.Runtime.InteropServices;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
@@ -266,6 +268,59 @@ public class ShipTexturePreviews
         }
         Sheet(folder, "unarmoured-designer-preview.png", 900, 520, r => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), ships[0].Bare,
             ShipLivery.Of(3, new ShipLiverySpec("#2B2F38", "#F2B01E", "#ECEEF0", LiveryPattern.Chevrons, 4, "WXYZ")), ShipMapModels.HullColourOf(ships[0].Design), 0.32, Tilt, 1, default, 900, 520, true));
+    }
+
+    /// <summary>Stations (docs/plans/stations.md): the first core, one with a drydock, and a bigger yard, as the designer's 3D Preview draws them.</summary>
+    [Test, Explicit]
+    public void WriteStationSheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var info = created.Faction.Blob<FactionInfoDB>();
+        ComponentDesign Part(string templateId, params (string Key, double Value)[] properties)
+        {
+            info.Data.Unlock(templateId);
+            return ComponentDesignFromJson.Create(created.Faction, info.Data, new Blueprints.ComponentDesignBlueprint
+            {
+                UniqueID = "station-sheet-" + templateId, Name = templateId, TemplateId = templateId,
+                Properties = properties.Select(p => new Blueprints.ComponentDesignBlueprint.Property { Key = p.Key, Value = new Newtonsoft.Json.Linq.JValue(p.Value) }).ToList(),
+            });
+        }
+        var quarters = Part("crew-quarters", ("Berths", 100));
+        var module = Part("zero-g-module", ("Size", 1000));
+        var dock = Part("orbital-drydock", ("Slip Size", 340_000), ("Crew Size", 250));
+        var core = new List<(ComponentDesign, int)>
+        {
+            (Part("ship-command", ("Flag Deck", 0), ("Console Space", 8)), 1), (quarters, 2), (Part("steam-turbine-reactor", ("Mass", 72_000)), 1),
+            (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1),
+            (Part("cargo-Shuttlebay", ("Shuttle Count", 4), ("Shuttle Class", 2)), 1), (module, 1),
+        };
+        var stations = new (string Name, List<(ComponentDesign, int)> Parts)[]
+        {
+            ("first core", core),
+            ("core with a drydock", core.Append((quarters, 3)).Append((dock, 1)).ToList()),
+            ("yard", core.Append((quarters, 10)).Append((module, 4)).Append((dock, 3)).ToList()),
+        };
+        ShipTextureAtlas.Shared.Pixels(0);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size, ShipTextureAtlas.Height);
+        var armour = data.Armor["stainless-steel-armor"];
+        Sheet(folder, "stations.png", 1800, 1500, r =>
+        {
+            for (int i = 0; i < stations.Length; i++)
+            {
+                var design = new ShipDesign(info, stations[i].Name, stations[i].Parts, (armour, 1), station: true);
+                design.GetOrCreateLayout(data);
+                var model = ShipMapModels.Of(design, data)!;
+                Ship(r, model, stations[i].Name, 900 * (i % 2), 750 * (i / 2), 900, 750, 3 + i);
+                TestContext.Out.WriteLine($"{model.Coarse.TriangleCount} / {model.Fine.TriangleCount} triangles");
+            }
+            var shown = new ShipDesign(info, "preview", stations[1].Parts, (armour, 1), station: true);
+            shown.GetOrCreateLayout(data);
+            Clip(r, 900, 750, 900, 520, () => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), ShipMapModels.Of(shown, data)!, ShipLivery.Of(3),
+                ShipMapModels.HullColourOf(shown), 0.32, Tilt, 1, new System.Numerics.Vector2(900, 750), 900, 520, true));
+        });
     }
 
     // A few damaged plates along the outline, worse with more of them.

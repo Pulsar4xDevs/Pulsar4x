@@ -43,7 +43,7 @@ public static class ShipDesignFromJson
                 shipDesignBlueprint.Armor.Id));
         }
 
-        var design = new ShipDesign(factionInfoDB, shipDesignBlueprint.Name, shipComponents, (armor, shipDesignBlueprint.Armor.Thickness), shipDesignBlueprint.UniqueID)
+        var design = new ShipDesign(factionInfoDB, shipDesignBlueprint.Name, shipComponents, (armor, shipDesignBlueprint.Armor.Thickness), shipDesignBlueprint.UniqueID, shipDesignBlueprint.Station)
         {
             DamageProfileDB = new EntityDamageProfileDB(shipComponents, (armor, shipDesignBlueprint.Armor.Thickness)),
             Tanker = shipDesignBlueprint.Tanker,

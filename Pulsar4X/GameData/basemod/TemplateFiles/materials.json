@@ -350,7 +350,8 @@
       "IndustryTypeID": "manufacturing",
       "WealthCost": 0,
       "OutputAmount": 20,
-      "Sector": "bio"
+      "Sector": "bio",
+      "ZeroG": "bonus"
     }
   },
   {
@@ -653,6 +654,7 @@
       "EnergyCost": 300,
       "IndustryTypeID": "refining",
       "Sector": "smelting",
+      "ZeroG": "bonus",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
@@ -771,6 +773,7 @@
       "EnergyCost": 500,
       "IndustryTypeID": "manufacturing",
       "Sector": "electronics",
+      "ZeroG": "bonus",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
@@ -859,6 +862,7 @@
       "EnergyCost": 600,
       "IndustryTypeID": "manufacturing",
       "Sector": "precision",
+      "ZeroG": "bonus",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
@@ -947,7 +951,9 @@
       },
       "IndustryPointCosts": 200,
       "EnergyCost": 2000,
-      "IndustryTypeID": "zero-g",
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "ZeroG": "required",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
@@ -968,7 +974,9 @@
       },
       "IndustryPointCosts": 400,
       "EnergyCost": 4000,
-      "IndustryTypeID": "zero-g",
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "ZeroG": "required",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045

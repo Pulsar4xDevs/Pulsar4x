@@ -66,6 +66,8 @@ namespace Pulsar4X.Ships
         {
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
+            if (Stations.IsStation(colony))
+                return ""; // released into its orbit (Stations.ReleaseHulls)
             if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
                 return NoFreePad;
             if (!ReachesOrbit(colony))
@@ -77,7 +79,7 @@ namespace Pulsar4X.Ships
             LaunchPad? firstFree = null;
             foreach (var pad in launch.Pads.Values)
             {
-                if (mass > pad.MaxTonnage)
+                if (mass > SurfaceLimits.Pad_kg(colony, pad))
                     continue;
                 anyFits = true;
                 if (pad.ShipDesignId != null)
@@ -144,7 +146,7 @@ namespace Pulsar4X.Ships
                         continue;
 
                     var shipDesign = (ShipDesign)designInfo;
-                    if (shipDesign.MassPerUnit > pad.MaxTonnage)
+                    if (shipDesign.MassPerUnit > SurfaceLimits.Pad_kg(colonyEntity, pad))
                         continue;
 
                     pad.ShipDesignId = entry.DesignId;
@@ -297,7 +299,7 @@ namespace Pulsar4X.Ships
                 {
                     if (launched.Contains(hull))
                         continue;
-                    if (hull.Mass > pad.MaxTonnage)
+                    if (hull.Mass > SurfaceLimits.Pad_kg(colony, pad))
                         continue;
 
                     if (TryLaunchHull(colony, hull, pad))

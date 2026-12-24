@@ -41,7 +41,7 @@ public class RunIndustryPlan : IGoalPlanner
                     continue;
                 if (string.IsNullOrEmpty(material.IndustryTypeID))
                     continue;
-                if (!line.IndustryTypeRates.ContainsKey(material.IndustryTypeID))
+                if (!IndustryTools.LineAccepts(line, material))
                     continue;
                 if (material.OutputAmount < 1 || material.VolumePerUnit <= 0)
                     continue;

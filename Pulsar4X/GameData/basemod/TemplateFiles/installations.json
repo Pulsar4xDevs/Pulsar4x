@@ -1781,9 +1781,9 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg). A slip on the ground stops at 250 t: a heavier hull cannot stand under its own weight and lift off. An Orbital Drydock goes further.'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg) on Earth. A slip on the ground of Earth stops at 220 t: a heavier hull cannot stand under its own weight and lift off. The easier the climb to orbit, the heavier the hull the same slip takes: 1.7 times on Mars, 3.7 times on Luna, 100 times on Ceres. An Orbital Drydock is not limited by the ground.'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 250000)",
+          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 220000)",
           "MinFormula": "1000",
           "StepFormula": "1000",
           "PropertyFormula": "85000"
@@ -8756,7 +8756,7 @@
       "UniqueID": "zero-g-module",
       "Name": "Zero-G Module",
       "Formulas": {
-        "Description": "An orbital workshop over the colony: makes the Zero-G Alloy and Zero-G Crystal that no factory on the ground can. Lifted by the Spaceport the colony must have; it uses the colony's stores, power and crew.",
+        "Description": "An orbital workshop over the colony: makes the Zero-G Alloy and Zero-G Crystal that no factory on the ground can, and Light Structure, Control Units, Precision Assemblies and Medical Supplies a quarter faster than a ground line of its points, with half the process scrap. Lifted by the Spaceport the colony must have; it uses the colony's stores, power and crew.",
         "Mass": "PropertyValue('Size') * 1",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -8928,7 +8928,7 @@
         },
         {
           "Name": "Zero-G Points",
-          "DescriptionFormula": "'Daily points for zero-g recipes'",
+          "DescriptionFormula": "'Daily points for refining, and as many for manufacturing: only recipes that need or gain from zero-g'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
@@ -8936,7 +8936,8 @@
           "Name": "Construction Points",
           "GuiHint": "None",
           "DataDict": {
-            "zero-g": "PropertyValue('Zero-G Points')"
+            "refining": "PropertyValue('Zero-G Points')",
+            "manufacturing": "PropertyValue('Zero-G Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
@@ -9100,7 +9101,7 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground, with no 250 t cap'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground of Earth, with no 220 t cap'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "(TechData('tech-shipyard-slip-max-size') + 80000) * 4",
           "MinFormula": "1000",

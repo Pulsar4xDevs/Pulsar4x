@@ -349,11 +349,11 @@ public class IndustryProgressionV3Tests
         ANewRecipe_NeverMakesMassFromNothing(id);
         var earth = PlayerOn("Earth");
         var industry = earth.Blob<IndustryAbilityDB>();
-        Assert.That(IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID), Is.Null, "no line on the ground");
+        Assert.That(IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID, Recipe(id).ZeroG), Is.Null, "no line on the ground");
         earth.AddComponent(Design("default-design-zero-g-module"));
-        var line = industry.ProductionLines[IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID)!];
+        var line = industry.ProductionLines[IndustryTools.FastestLineId(industry, Recipe(id).IndustryTypeID, Recipe(id).ZeroG)!];
         Assert.That(line.Orbital);
-        Assert.That(line.IndustryTypeRates["zero-g"], Is.EqualTo(100));
+        Assert.That(line.IndustryTypeRates[Recipe(id).IndustryTypeID], Is.EqualTo(100));
     }
 
     [Test]
@@ -372,7 +372,7 @@ public class IndustryProgressionV3Tests
     }
 
     [Test]
-    public void AGroundSlipStopsAt250Tonnes_AndADrydockGoesPastIt()
+    public void AGroundSlipStopsAt220Tonnes_AndADrydockGoesPastIt()
     {
         _changed = true;
         var info = _player.Blob<FactionInfoDB>();
@@ -386,7 +386,7 @@ public class IndustryProgressionV3Tests
             slip.SetMax();
             return slip.MaxValue;
         }
-        Assert.That(Slip("shipyard"), Is.EqualTo(250_000));
+        Assert.That(Slip("shipyard"), Is.EqualTo(220_000));
         Assert.That(Slip("orbital-drydock"), Is.GreaterThan(1_000_000));
     }
 
@@ -438,7 +438,7 @@ public class IndustryProgressionV3Tests
         foreach (var id in new[]
         {
             "precision-works", "hydroponics", "bio-lab", "construction-yard", "munitions-plant", "zero-g-module", "orbital-drydock",
-            "fertiliser", "fertiliser-leaching", "explosives", "zero-g", "zero-g-alloy", "zero-g-crystal", "zero-g-armor", "lab-instruments",
+            "fertiliser", "fertiliser-leaching", "explosives", "zero-g-alloy", "zero-g-crystal", "zero-g-armor", "lab-instruments",
         })
         {
             Assert.That(unlocks, Does.Contain(id));

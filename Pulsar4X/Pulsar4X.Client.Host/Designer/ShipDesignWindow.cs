@@ -34,6 +34,8 @@ namespace Pulsar4X.Client
         private ShipDesign _workingDesign = null!;
         private bool SelectedDesignObsolete;
         private bool SelectedDesignTanker;
+        // Station mode (docs/plans/stations.md): the design is a station, so the parts on offer and the statistics are a station's.
+        private bool SelectedDesignStation;
 
         private List<ComponentDesign> AvailableShipComponents = new();
         private List<ComponentDesign> AllShipComponents = new();
@@ -72,6 +74,9 @@ namespace Pulsar4X.Client
         // The structural supports' material (an index into the armour list) and their mass (ShipSupports).
         private int _supportIndex = 0;
         private double _supportMass = 0;
+        // A station's own structure, and the draw of its orbital facilities with every line at work, kW.
+        private double _structureMass = 0;
+        private double _industryPower = 0;
 
 
 
@@ -195,7 +200,8 @@ namespace Pulsar4X.Client
         void RefreshComponentDesigns()
         {
             AllShipComponents = _factionInfoDB.ComponentDesigns.Values.ToList();
-            AllShipComponents.Sort((a, b) => a.Name.CompareTo(b.Name));
+            // The orbital facilities first: only a station is offered them (Offers).
+            AllShipComponents.Sort((a, b) => (b.HasAttribute<Pulsar4X.Industry.OrbitalAtb>(), a.Name).CompareTo((a.HasAttribute<Pulsar4X.Industry.OrbitalAtb>(), b.Name)));
 
             var templatesByGroup = AllShipComponents.GroupBy(t => t.ComponentType);
             var groupNames = templatesByGroup.Select(g => g.Key).ToList();
@@ -271,6 +277,10 @@ namespace Pulsar4X.Client
             ShipDesignUi.RemoveEmptyRows(SelectedComponents);
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
+            // The plan is a hull's: a station opens in 3D.
+            if (SelectedDesignStation != _workingDesign.Station)
+                _showLivery = _workingDesign.Station;
+            SelectedDesignStation = _workingDesign.Station;
             _armor = _workingDesign.Armor.type;
             _armorIndex = _armorSelection.IndexOf(_armor);
             _armorThickness = _workingDesign.Armor.thickness;
@@ -402,9 +412,11 @@ namespace Pulsar4X.Client
 
             UpdateShipStats();
             DesignBar();
-            var statSections = ShipDesignUi.StatSections(_hasNewtonianEngine, _hasFuelStorage, _hasWarpDrive,
+            // A station goes nowhere, so nothing is said of how it would.
+            bool ship = !SelectedDesignStation;
+            var statSections = ShipDesignUi.StatSections(ship && _hasNewtonianEngine, _hasFuelStorage, ship && _hasWarpDrive,
                 ShipDesignUi.HasPowerStats(_egen, _estor, _fullLifeSupport.Draw_kW, _auxPower, _solarArea), _cargoByType.Count,
-                _jumpRows.Count > 0);
+                ship && _jumpRows.Count > 0, SelectedDesignStation);
 
             DisplayViewFirst(statSections);
 
@@ -436,14 +448,18 @@ namespace Pulsar4X.Client
             Kit.Tip("The design's name. Aa and Auto name it by your naming rules.");
 
             // The state, in words, with its colour.
-            var reasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, _hasNewtonianEngine);
+            var reasons = InvalidReasons();
             int issues = _layoutEditor.CheckCount;
             var (state, colour, tip) = reasons.Count > 0
-                ? ($"Can't fly: {reasons[0].TrimEnd('.')}", Kit.Danger, "No ship can be built from it until it can fly:\n" + string.Join("\n", reasons))
+                ? SelectedDesignStation
+                    ? ($"Not ready: {reasons[0].TrimEnd('.')}", Kit.Danger, "No station can be built from it yet:\n" + string.Join("\n", reasons))
+                    : ($"Can't fly: {reasons[0].TrimEnd('.')}", Kit.Danger, "No ship can be built from it until it can fly:\n" + string.Join("\n", reasons))
                 : _saveError != null ? ($"Not saved: {_saveError}", Kit.Danger, _saveError)
                 : issues > 0 ? (issues == 1 ? "1 layout issue: see Check" : $"{issues} layout issues: see Check", Kit.Warning, "The Check tab lists them, each with a fix.")
                 : _dirty || _editingNewDesign ? ("Unsaved changes", Kit.Muted, "Save to keep them. Ships already built keep their design.")
-                : ("Saved, ready to build", Kit.Muted, "Build it at a shipyard under Production.");
+                : ("Saved, ready to build", Kit.Muted, SelectedDesignStation
+                    ? "Build it under Production: at an Orbital Drydock, which releases it straight into orbit, or at a ground yard when the slip and the pad take its mass."
+                    : "Build it at a shipyard under Production.");
             ImGui.SameLine(0, 14);
             float stateW = MathF.Max(40, ImGui.GetContentRegionAvail().X - saveW - copyW - previewW - 32);
             var p = ImGui.GetCursorScreenPos();
@@ -494,6 +510,11 @@ namespace Pulsar4X.Client
         void LeftTabs()
         {
             FollowPlanSelection();
+            int mode = SelectedDesignStation ? 1 : 0;
+            if (Kit.Segmented("designer-mode", ref mode, new[] { "Ship", "Station" }))
+                SetStation(mode == 1);
+            DesignerUiHooks.Item("designer-mode");
+            ImGui.Spacing();
             if (!ImGui.BeginTabBar("##designer-left-tabs"))
                 return;
             bool parts = ImGui.BeginTabItem("Parts##tab-parts");
@@ -523,13 +544,33 @@ namespace Pulsar4X.Client
             ImGui.EndTabBar();
         }
 
+        /// <summary>Makes the open design a station or a ship. Its parts stay; one that has no place in the other is named as a problem.</summary>
+        void SetStation(bool station)
+        {
+            SelectedDesignStation = station;
+            SelectedDesignTanker &= !station;
+            _workingDesign.Station = station;
+            _showLivery = station;
+            MarkEdited();
+        }
+
+        /// <summary>
+        /// Whether the parts list offers <paramref name="part"/>. A station is offered the orbital facilities and every ship part but
+        /// the ones that move a ship.
+        /// </summary>
+        bool Offers(ComponentDesign part)
+            => SelectedDesignStation
+                ? !Stations.IsPropulsion(part) && Stations.MountRefusal(part, true) == null
+                    && (part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent) || part.HasAttribute<Pulsar4X.Industry.OrbitalAtb>())
+                : part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent);
+
         /// <summary>
         /// ADA-339: every stat of one part. It shows the part last clicked in the parts list or the design's list, or selected on the
         /// plan; the combo picks any part on offer.
         /// </summary>
         void DisplayInspector()
         {
-            var parts = AllShipComponents.Where(c => c.ComponentMountType.HasFlag(ComponentMountType.ShipComponent)).ToList();
+            var parts = AllShipComponents.Where(Offers).ToList();
             ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
             if (ImGui.BeginCombo("##inspect-part", _inspectDesign?.Name ?? "Pick a part"))
             {
@@ -689,7 +730,7 @@ namespace Pulsar4X.Client
             bool savesAsCopy = !_editingNewDesign && _armor != null
                 && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
-                    _armor, _armorThickness, SelectedDesignTanker);
+                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation);
             bool clicked = Kit.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design", Kit.Tone.Primary, Kit.Glyph.Check,
                 enabled: Utils.StringFromBytes(SelectedDesignName).IsNotNullOrEmpty());
             TutorialHighlight.Item("shipdesign-save");
@@ -751,7 +792,8 @@ namespace Pulsar4X.Client
                         sideMounted,
                         spineMounted,
                         // Always sent: one with nothing chosen clears the class's own livery.
-                        _workingDesign?.Livery ?? new ShipLiverySpec()),
+                        _workingDesign?.Livery ?? new ShipLiverySpec(),
+                        SelectedDesignStation),
                         result =>
                         {
                             if (!result.Accepted)
@@ -907,6 +949,8 @@ namespace Pulsar4X.Client
             _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             SelectedDesignObsolete = false;
             SelectedDesignTanker = false;
+            _showLivery &= !SelectedDesignStation;
+            SelectedDesignStation = false;
             SelectedExistingDesignID = String.Empty;
             _editingNewDesign = true;
             // The generated name stands until the parts give the naming rule something to name.
@@ -931,7 +975,7 @@ namespace Pulsar4X.Client
             // Fresh lists so edits to the draft never touch the source design.
             SelectedComponents = new List<(ComponentDesign design, int count)>(SelectedComponents);
             var source = _workingDesign;
-            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness))
+            _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor!, _armorThickness), station: SelectedDesignStation)
             {
                 Tanker = SelectedDesignTanker,
                 IsValid = false,
@@ -1227,7 +1271,9 @@ namespace Pulsar4X.Client
             if(_sortedComponentNames == null)
                 throw new NullReferenceException();
 
-            DisplayHelpers.Header("Available Components");
+            DisplayHelpers.Header("Available Components", SelectedDesignStation
+                ? "Parts for a station: orbital facilities first. Engines and jump drives are left out, as a station does not move."
+                : "");
 
             var availableSize = ImGui.GetContentRegionAvail();
             ImGui.SetNextItemWidth(availableSize.X);
@@ -1262,7 +1308,7 @@ namespace Pulsar4X.Client
 
                 for (int i = 0; i < AvailableShipComponents.Count; i++)
                 {
-                    if(!AvailableShipComponents[i].ComponentMountType.HasFlag(ComponentMountType.ShipComponent))
+                    if (!Offers(AvailableShipComponents[i]))
                         continue;
 
                     var design = AvailableShipComponents[i];
@@ -1358,6 +1404,7 @@ namespace Pulsar4X.Client
                     case StatSection.Jump: DisplayJumpStats(); break;
                     case StatSection.Power: DisplayPowerStats(); break;
                     case StatSection.Cargo: DisplayCargoStats(); break;
+                    case StatSection.Station: DisplayStationStats(); break;
                 }
             }
             ImGui.EndTable();
@@ -1373,6 +1420,33 @@ namespace Pulsar4X.Client
             ImGui.Text(Stringify.Mass(_massDry));
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Dry. Wet: " + Stringify.Mass(_massWet) + "\nVolume: " + Stringify.Volume(_volume));
+        }
+
+        void DisplayStationStats()
+        {
+            StatSectionHeader("Station");
+            void Row(string label, string value, string tip)
+            {
+                ImGui.TableNextColumn();
+                ImGui.Text(label);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(tip);
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(value);
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip(tip);
+            }
+            var fitted = SelectedComponents.Where(c => c.count > 0).ToList();
+            var slips = fitted.Where(c => Stations.SlipKg(c.design) > 0).ToList();
+            int zeroG = fitted.Where(c => c.design.HasAttribute<Pulsar4X.Industry.OrbitalAtb>() && Stations.SlipKg(c.design) == 0).Sum(c => c.count);
+            int bays = fitted.Where(c => c.design.HasAttribute<CargoTransferAtb>()).Sum(c => c.count);
+            Row("Structure", Stringify.Mass(_structureMass), "Trusses, joints and the docking spine, in the mass above: "
+                + Stringify.Mass(Stations.BaseStructure_kg) + $" and {Stations.StructureShare:P0} of the mass of the parts.");
+            Row("Industry load", Stringify.Power(_industryPower), "What its orbital facilities draw with every line at work, in the draw under Power. An idle line draws a fifth.");
+            Row("Drydock slip", slips.Count == 0 ? "none" : Stringify.Mass(slips.Max(c => Stations.SlipKg(c.design))) + (slips.Sum(c => c.count) > 1 ? $" x{slips.Sum(c => c.count)}" : ""),
+                "The heaviest hull it can build. Finished hulls go straight into its orbit: no launch pad and no launch fuel.");
+            Row("Zero-G lines", zeroG == 0 ? "none" : zeroG.ToString(Styles.IntFormat), "Lines for work that needs free fall, or gains from it.");
+            Row("Transfer bays", bays == 0 ? "none" : bays.ToString(Styles.IntFormat), "Shuttlebays that trade cargo with the colony below and with ships. With none, the other side does the handling.");
         }
 
         void DisplayCrewStats()
@@ -1640,9 +1714,9 @@ namespace Pulsar4X.Client
             if (Kit.Toggle("##IsObsolete", "Obsolete", ref SelectedDesignObsolete))
                 _dirty = true;
             Kit.Tip("Hidden from build lists. Ships already built keep flying.");
-            if (Kit.Toggle("##Tanker", "Tanker", ref SelectedDesignTanker))
+            if (!SelectedDesignStation && Kit.Toggle("##Tanker", "Tanker", ref SelectedDesignTanker))
                 _dirty = true;
-            if (ImGui.IsItemHovered())
+            if (!SelectedDesignStation && ImGui.IsItemHovered())
             {
                 string hint = "Fleet role: park at a survey parent, do not take survey jobs.";
                 double hullVol = _workingDesign?.VolumePerUnit ?? 0;
@@ -1651,8 +1725,8 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip(hint);
             }
 
-            var invalidReasons = GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, _hasNewtonianEngine);
-            if (!_hasNewtonianEngine && _massDry > 0)
+            var invalidReasons = InvalidReasons();
+            if (!SelectedDesignStation && !_hasNewtonianEngine && _massDry > 0)
             {
                 ImGui.NewLine();
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
@@ -1836,6 +1910,8 @@ namespace Pulsar4X.Client
                 ? ShipSupports.Of(_workingDesign, _workingDesign.Layout, _factionInfoDB.Data, ShipDesignLayout.DataFor(_factionInfoDB)).Sum(st => st.MassKg)
                 : 0;
             mass += (long)Math.Round(_supportMass);
+            _structureMass = SelectedDesignStation ? Stations.StructureKg(SelectedComponents) : 0;
+            mass += (long)Math.Round(_structureMass);
 
             _volume = volume;
             _massDry = mass;
@@ -1887,11 +1963,12 @@ namespace Pulsar4X.Client
                 Pulsar4X.Colonies.SpeciesCargo.VolumePerPerson, _lifeSupportPerCrew * _lifeSupportFactor);
             // The warp check counts life support at the same per-crew rate and closed-loop tech factor as the row
             // above, and warns when a Newtonian engine has no tank for its fuel.
-            _warpWarnings = WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew,
-                _factionInfoDB.Data.CargoGoods);
+            _warpWarnings = SelectedDesignStation ? new List<string>()
+                : WarpMath.DesignWarpWarnings(SelectedComponents, _lifeSupportFactor, _lifeSupportPerCrew, _factionInfoDB.Data.CargoGoods);
             RefreshSolarAt1AU(force: true);
 
             _auxPower = 0;
+            _industryPower = 0;
             _auxPowerLines = new List<string>();
             foreach (var c in SelectedComponents)
             {
@@ -1901,6 +1978,8 @@ namespace Pulsar4X.Client
                     continue;
                 double draw = consumer.Draw_kW * c.count;
                 _auxPower += draw;
+                if (c.design.HasAttribute<Pulsar4X.Industry.IndustryAtb>())
+                    _industryPower += draw;
                 _auxPowerLines.Add($"{c.design.Name} x{c.count}: {Stringify.Power(draw)}");
             }
 
@@ -2072,6 +2151,17 @@ namespace Pulsar4X.Client
 
         /// <summary>The neutral line shown for a design with no engine components: a satellite or station, not an error.</summary>
         public const string NoEnginesInfo = "No engines: stationary (satellite or station).";
+
+        /// <summary>Why the open design is not valid, as the server would find it: the parts that have no place in it, then what it lacks.</summary>
+        List<string> InvalidReasons()
+        {
+            var reasons = SelectedComponents.Where(c => c.count > 0)
+                .Select(c => Stations.MountRefusal(c.design, SelectedDesignStation)).OfType<string>().ToList();
+            reasons.AddRange(GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, !SelectedDesignStation && _hasNewtonianEngine));
+            if (SelectedDesignStation)
+                reasons.AddRange(Stations.Problems(SelectedComponents));
+            return reasons;
+        }
 
         // The invalid banner and its explanations share the same predicates. Keep strict > 0:
         // !(value > 0) also explains NaN (for example 0 / 0 thrust-to-mass on an empty design).

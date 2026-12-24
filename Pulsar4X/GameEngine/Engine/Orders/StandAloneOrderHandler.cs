@@ -16,6 +16,8 @@ namespace GameEngine.Engine.Orders
 
         public bool HandleOrder(EntityAction entityAction)
         {
+            if (Pulsar4X.Ships.Stations.IsMovement(entityAction) && Pulsar4X.Ships.Stations.IsStation(entityAction.EntityCommanding))
+                return false;
             if (entityAction.IsValidCommand(Game))
             {
                 // The line is the action as queued. Finishing it does not write again.

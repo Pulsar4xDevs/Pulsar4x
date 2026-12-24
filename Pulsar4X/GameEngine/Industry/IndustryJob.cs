@@ -41,6 +41,10 @@ namespace Pulsar4X.Industry
         /// <summary>Build energy of the whole order, kWh (items ordered x energy per item).</summary>
         public double EnergyOrdered => EnergyPerPoint * ProductionPointsCost * NumberOrdered;
 
+        /// <summary>The recipe's zero-G tag (<see cref="Sectors.ZeroGOf"/>), copied at queue time: which lines take the job.</summary>
+        [JsonProperty]
+        public string? ZeroG { get; internal set; }
+
         static double PerPoint(IConstructableDesign design)
             => design.IndustryPointCosts > 0 && double.IsFinite(design.EnergyCost)
                 ? Math.Max(0, design.EnergyCost) / design.IndustryPointCosts
@@ -56,6 +60,7 @@ namespace Pulsar4X.Industry
             ItemGuid = itemID;
             var design = factionInfo.IndustryDesigns[itemID];
             TypeID = design.IndustryTypeID;
+            ZeroG = Sectors.ZeroGOf(design);
             Name = design.Name;
             if(design.ResourceCosts != null)
             {
@@ -77,6 +82,7 @@ namespace Pulsar4X.Industry
         {
             ItemGuid = design.UniqueID;
             TypeID = design.IndustryTypeID;
+            ZeroG = Sectors.ZeroGOf(design);
             Name = design.Name;
             ResourcesRequiredRemaining = new Dictionary<string, long>(design.ResourceCosts);
             ResourcesCosts = design.ResourceCosts;
@@ -156,6 +162,7 @@ namespace Pulsar4X.Industry
             var copy = new IndustryJob
             {
                 TypeID = TypeID,
+                ZeroG = ZeroG,
                 Status = IndustryJobStatus.Queued,
                 EnergyPerPoint = EnergyPerPoint,
                 FuelPerPoint = FuelPerPoint,

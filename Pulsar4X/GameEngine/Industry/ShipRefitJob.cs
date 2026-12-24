@@ -152,7 +152,7 @@ public class ShipRefitJob
             || !ship.HasDataBlob<ShipInfoDB>()
             || !LocalConstructionProcessor.InTransferRange(yard, ship))
             return OutOfRange;
-        if (ShipMass(ship) > line.MaxVolume)
+        if (SurfaceLimits.OverSlip(yard, line, ShipMass(ship)))
             return OverSlip;
         if (TryFind(ship, out _, out _))
             return InRefit;

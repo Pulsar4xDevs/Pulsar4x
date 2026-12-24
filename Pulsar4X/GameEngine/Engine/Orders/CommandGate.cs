@@ -567,6 +567,9 @@ public static class CommandGate
         if (IsCreature(unit))
             return GateResult.Refuse(CreatureCause, CreatureFix);
 
+        if (Stations.IsStation(unit))
+            return GateResult.Refuse(Stations.CannotMove, "Ships come to it; its own shuttles move cargo in their reach.");
+
         var level = LevelOf(unit);
         switch (kind)
         {

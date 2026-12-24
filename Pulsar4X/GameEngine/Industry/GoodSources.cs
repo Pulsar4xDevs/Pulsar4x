@@ -92,7 +92,7 @@ public static class GoodSources
             if (!own && !gives.ContainsKey(goodId) && !anyCrust)
                 continue;
 
-            var (facilities, closed, tech) = Facilities(info, t => Runs(t, design.IndustryTypeID));
+            var (facilities, closed, tech) = Facilities(info, t => Runs(t, design));
             var source = new GoodSourceView(own ? GoodSourceKind.Recipe : GoodSourceKind.ByProduct, design.Name)
             {
                 Facilities = facilities,
@@ -115,7 +115,7 @@ public static class GoodSources
             || ColonyAutomation.LineFor(industry, new IndustryJob(design)) is not { } lineId)
             return source;
         var line = industry.ProductionLines[lineId];
-        if (design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume)
+        if (design is ShipDesign ship && SurfaceLimits.OverSlip(place, line, ship.MassPerUnit))
             return source with { Where = $"Over the slip of {line.Name}." };
         double points = ColonyAutomation.Rate(line, design);
         return source with
@@ -368,10 +368,16 @@ public static class GoodSources
             => string.Join(", ", templates.Select(t => t.Name).Distinct().OrderBy(n => n, StringComparer.CurrentCulture));
     }
 
-    /// <summary>True when the template's production line runs the industry type. A shipyard builds only ships.</summary>
-    static bool Runs(ComponentTemplateBlueprint template, string industryTypeId)
-        => Attribute(template, typeof(IndustryAtb))?.DataDict is { } rates && rates.ContainsKey(industryTypeId)
-            && (industryTypeId == IndustryTools.ShipAssemblyIndustryType || !rates.ContainsKey(IndustryTools.ShipAssemblyIndustryType));
+    /// <summary>True when the template's production line runs the design. A shipyard builds only ships, a zero-G line only zero-G recipes.</summary>
+    static bool Runs(ComponentTemplateBlueprint template, IConstructableDesign design)
+    {
+        if (Attribute(template, typeof(IndustryAtb))?.DataDict is not { } rates || !rates.ContainsKey(design.IndustryTypeID))
+            return false;
+        if (rates.ContainsKey(IndustryTools.ShipAssemblyIndustryType))
+            return design.IndustryTypeID == IndustryTools.ShipAssemblyIndustryType;
+        string? zeroG = Sectors.ZeroGOf(design);
+        return Attribute(template, typeof(OrbitalAtb)) != null ? zeroG != null : zeroG != Sectors.ZeroGRequired;
+    }
 
     static ComponentTemplatePropertyBlueprint? Attribute(ComponentTemplateBlueprint template, Type attribute)
         => template.Properties?.FirstOrDefault(p => p.AttributeType == attribute.FullName);
