@@ -1,0 +1,104 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client;
+
+/// <summary>The map symbols of ground groups, after the NATO ones: a frame in the side's colour with a mark for the kind of group.</summary>
+internal static class GroundSymbols
+{
+    public static readonly Vector2 Half = new(15, 10);
+
+    /// <summary>One's own side is blue and the other red; for one who only looks on, the first side is blue.</summary>
+    public static Vector4 Side(int side, int? yours) => side == (yours ?? 0) ? new Vector4(0.45f, 0.72f, 1f, 1f) : new Vector4(1f, 0.45f, 0.42f, 1f);
+
+    public static string KindName(GroundUnitKind kind) => kind switch
+    {
+        GroundUnitKind.Infantry => "infantry",
+        GroundUnitKind.Armour => "armour",
+        GroundUnitKind.AntiTank => "anti-tank",
+        _ => "supply",
+    };
+
+    public static void Draw(ImDrawListPtr dl, Vector2 c, GroundUnitKind kind, Vector4 colour, float alpha, float scale = 1)
+    {
+        var half = Half * scale;
+        Vector2 min = c - half, max = c + half;
+        uint line = Kit.U32(Kit.Alpha(colour, alpha));
+        dl.AddRectFilled(min, max, Kit.U32(new Vector4(colour.X * 0.22f, colour.Y * 0.22f, colour.Z * 0.22f, 0.85f * alpha)));
+        dl.AddRect(min, max, line, 0, ImDrawFlags.None, 1.8f * scale);
+        switch (kind)
+        {
+            case GroundUnitKind.Infantry:
+                dl.AddLine(min, max, line, 1.5f * scale);
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.5f * scale);
+                break;
+            case GroundUnitKind.Armour:
+                dl.AddEllipse(c, half * new Vector2(0.62f, 0.5f), line, 0, 24, 1.8f * scale);
+                break;
+            case GroundUnitKind.AntiTank:
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(c.X, min.Y), line, 1.5f * scale);
+                dl.AddLine(new Vector2(c.X, min.Y), max, line, 1.5f * scale);
+                break;
+            case GroundUnitKind.Supply:
+                dl.AddLine(new Vector2(min.X, c.Y + half.Y * 0.4f), new Vector2(max.X, c.Y + half.Y * 0.4f), line, 1.5f * scale);
+                break;
+        }
+    }
+
+    /// <summary>The way it faces, and in front of it a line for each level it is dug in, across the arc in which that helps.</summary>
+    public static void DrawFacing(ImDrawListPtr dl, Vector2 c, double facingDeg, double dugIn, double arcDeg, Vector4 colour, float alpha)
+    {
+        // North is up the screen, where Y goes down.
+        float angle = (float)(-facingDeg * Math.PI / 180);
+        Vector2 ahead = new(MathF.Cos(angle), MathF.Sin(angle)), across = new(-ahead.Y, ahead.X);
+        dl.AddTriangleFilled(c + ahead * 26, c + ahead * 19 + across * 4, c + ahead * 19 - across * 4, Kit.U32(Kit.Alpha(colour, alpha)));
+        float half = (float)(arcDeg / 2 * Math.PI / 180);
+        for (int level = 1; level <= (int)(dugIn + 1e-6); level++)
+        {
+            dl.PathArcTo(c, 26 + level * 4, angle - half, angle + half, 16);
+            dl.PathStroke(Kit.U32(Kit.Alpha(new Vector4(0.95f, 0.80f, 0.45f, 1), alpha)), ImDrawFlags.None, 2);
+        }
+    }
+
+    /// <summary>The letters beside a symbol that tell of trouble.</summary>
+    public static List<(string Letter, string Means, Vector4 Colour)> Badges(GroundGroupFrame g, GroundClashView clash)
+    {
+        var badges = new List<(string, string, Vector4)>();
+        if (g.Withdrawn)
+            badges.Add(("W", "has given up the fight", Kit.Text));
+        if (g.Suppression >= clash.PinnedAt)
+            badges.Add(("P", "pinned", Kit.Danger));
+        else if (g.Suppression >= clash.SuppressedAt)
+            badges.Add(("S", "suppressed", Kit.Warning));
+        if (g.Mood is "routing" or "broken")
+            badges.Add(("R", g.Mood, Kit.Danger));
+        else if (g.Mood == "shaken")
+            badges.Add(("M", "morale shaken", Kit.Warning));
+        return badges;
+    }
+
+    /// <summary>The badges in a row from the symbol's upper right corner, and its strength and morale as bars below.</summary>
+    public static void DrawState(ImDrawListPtr dl, Vector2 c, GroundGroupFrame g, int members, GroundClashView clash, float alpha)
+    {
+        var at = c + new Vector2(Half.X + 2, -Half.Y - 4);
+        foreach (var (letter, _, colour) in Badges(g, clash))
+        {
+            dl.AddRectFilled(at, at + new Vector2(12, 13), Kit.U32(Kit.Alpha(colour, alpha)), 3);
+            dl.AddText(Styles.MediumFont, 11, at + new Vector2(2.5f, 0.5f), Kit.U32(Kit.Alpha(Kit.Canvas, alpha)), letter);
+            at.X += 13;
+        }
+        var bar = c + new Vector2(-Half.X, Half.Y + 3);
+        void Bar(double share, Vector4 colour)
+        {
+            dl.AddRectFilled(bar, bar + new Vector2(2 * Half.X, 2.5f), Kit.U32(new Vector4(0, 0, 0, 0.6f * alpha)));
+            dl.AddRectFilled(bar, bar + new Vector2(2 * Half.X * (float)Math.Clamp(share, 0, 1), 2.5f), Kit.U32(Kit.Alpha(colour, alpha)));
+            bar.Y += 3.5f;
+        }
+        Bar((double)g.Fit / Math.Max(1, members), Kit.Success);
+        Bar(g.Morale / 100, Kit.Accent);
+    }
+}

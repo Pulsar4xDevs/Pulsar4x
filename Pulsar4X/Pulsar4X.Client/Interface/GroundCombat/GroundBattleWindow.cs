@@ -1,0 +1,588 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
+using SDL3;
+
+namespace Pulsar4X.Client;
+
+/// <summary>
+/// The playback of a ground battle's clashes: the map from above with every group on it, the time controls, the log and the group picked, and
+/// a hit of the log fired again in 3D. It draws <see cref="GroundClashView"/>; nothing here can change the game.
+/// </summary>
+public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
+{
+    /// <summary>Opens the 3D hit viewer on a record: its target id, time and sequence. Set by the host, which has the viewer.</summary>
+    internal static Action<int, DateTime, long>? OpenHit3D;
+
+    const float SideWidth = 400, RowPx = 20, HitPanelHeight = 150;
+    static readonly double[] _speeds = { 0.5, 1, 2, 4, 8 };
+    static readonly string[] _speedNames = { "1/2x", "1x", "2x", "4x", "8x" };
+
+    IGameClient? _client;
+    int _battleId = -1;
+    GroundClashPlayer? _player;
+    string _problem = "";
+    int _speed = 1;
+    /// <summary>The group picked, by its place in the clash, or -1.</summary>
+    int _group = -1;
+    GroundHitView? _hit;
+
+    IntPtr _ground;
+    float _zoom = 1;
+    /// <summary>What is in the middle of the map's picture, as shares of the ground's length and width.</summary>
+    Vector2 _middle = new(0.5f);
+
+    bool _onlyGroup, _onlyHits;
+    List<GroundLogRow> _rows = new();
+    (GroundClashPlayer?, int, bool) _rowsOf;
+    int _beatInView = -1;
+
+    internal static GroundBattleWindow GetInstance()
+    {
+        if (_uiState.TryGetUniqueWindow<GroundBattleWindow>(out var window))
+            return window;
+        return _uiState.AddUniqueWindow(new GroundBattleWindow());
+    }
+
+    /// <summary>Shows a battle, at one of its clashes or at the last.</summary>
+    internal void Open(int battleId, int clash = -1)
+    {
+        SetActive();
+        _battleId = battleId;
+        Drop();
+        if (_uiState.GameClient is not { } client)
+            return;
+        _client = client;
+        if (clash < 0)
+            clash = (GroundForcesSource.Get(client).Battles.FirstOrDefault(b => b.Id == battleId)?.Clashes.Count ?? 0) - 1;
+        if (clash < 0)
+            _problem = "No clash of this battle has been fought to its end yet.";
+        else
+            Load(client, clash);
+    }
+
+    void Load(IGameClient client, int clash)
+    {
+        Drop();
+        var view = client.GetGroundClash(_battleId, clash);
+        _problem = view.Reason;
+        if (view.Reason.Length > 0 || view.Frames.Count == 0)
+            return;
+        _player = new GroundClashPlayer(view) { BeatsPerSecond = _speeds[_speed] };
+        _middle = new Vector2(0.5f);
+        _zoom = 1;
+        _beatInView = -1;
+    }
+
+    void Drop()
+    {
+        _player = null;
+        _hit = null;
+        _group = -1;
+        _problem = "";
+        if (_ground != IntPtr.Zero)
+            Textures.DeleteTexture(_ground);
+        _ground = IntPtr.Zero;
+    }
+
+    internal override void Display()
+    {
+        if (_client != _uiState.GameClient)
+        {
+            // Another game: its battles are not these.
+            Drop();
+            _battleId = -1;
+            _client = _uiState.GameClient;
+        }
+        if (!IsActive || _client is not { } client)
+            return;
+        ImGui.SetNextWindowSize(Vector2.Min(new Vector2(1240, 780), ImGui.GetMainViewport().WorkSize - new Vector2(40, 60)), ImGuiCond.FirstUseEver);
+        using var w = Window.Scope("Ground Battle Playback", ref IsActive, _flags);
+        if (!w.Visible)
+            return;
+
+        var battles = GroundForcesSource.Get(client).Battles;
+        if (battles.FirstOrDefault(b => b.Id == _battleId) is not { } battle)
+        {
+            if (battles.Count == 0)
+            {
+                Kit.Empty("no-battles", Kit.Glyph.Flag, "No ground battles", "A battle begins when hostile armies meet on a planet.");
+                return;
+            }
+            Open(battles[^1].Id);
+            battle = battles[^1];
+        }
+        Header(client, battles, battle);
+        if (_player is not { } player)
+        {
+            Kit.Wrapped(_problem.Length > 0 ? _problem : "No clash of this battle has been fought to its end yet.", Kit.Muted);
+            // The first may end while one waits.
+            if (_problem.Length > 0 && battle.Clashes.Count > 0)
+                Load(client, battle.Clashes.Count - 1);
+            return;
+        }
+        player.Advance(ImGui.GetIO().DeltaTime);
+
+        var size = ImGui.GetContentRegionAvail();
+        float left = MathF.Max(300, size.X - SideWidth - 8);
+        if (ImGui.BeginChild("##ground-left", new Vector2(left, 0)))
+        {
+            var area = ImGui.GetContentRegionAvail();
+            Map(player, battle, new Vector2(area.X, MathF.Max(120, area.Y - 92 - (_hit != null ? HitPanelHeight : 0))));
+            Controls(player);
+            if (_hit != null)
+                Hit(_hit);
+        }
+        ImGui.EndChild();
+        ImGui.SameLine();
+        if (ImGui.BeginChild("##ground-right"))
+        {
+            Inspector(player, battle, ImGui.GetContentRegionAvail().Y * 0.45f);
+            Log(client, player);
+        }
+        ImGui.EndChild();
+    }
+
+    void Header(IGameClient client, IReadOnlyList<GroundBattleView> battles, GroundBattleView battle)
+    {
+        ImGui.SetNextItemWidth(300);
+        if (ImGui.BeginCombo("##ground-battle", battle.Name))
+        {
+            foreach (var other in battles)
+                if (ImGui.Selectable($"{other.Name}##{other.Id}", other.Id == battle.Id) && other.Id != battle.Id)
+                    Open(other.Id);
+            ImGui.EndCombo();
+        }
+        // A battle of many days has a clash for each.
+        foreach (var clash in battle.Clashes)
+        {
+            Kit.SameLineIfFits(110);
+            if (Kit.Chip($"Clash {clash.Index + 1}, {clash.Opened:dd MMM}", _player?.Clash.Clash == clash.Index) && _player?.Clash.Clash != clash.Index)
+                Load(client, clash.Index);
+            Kit.Tip($"{clash.Opened:yyyy-MM-dd HH:mm}\n{clash.Text}");
+        }
+        for (int side = 0; side < battle.SideNames.Count; side++)
+        {
+            if (side > 0)
+                ImGui.SameLine();
+            Kit.Pill(battle.SideNames[side] + (side == battle.YourSide ? " (you)" : ""), GroundSymbols.Side(side, battle.YourSide));
+        }
+        ImGui.SameLine();
+        Kit.Small(battle.State);
+        if (_player?.Clash.Coarse == true)
+        {
+            ImGui.SameLine();
+            Kit.Small("Coarse results: the damage engine in use has no ground targets.", Kit.Warning);
+        }
+    }
+
+    // ----- the map -----
+
+    void Map(GroundClashPlayer player, GroundBattleView battle, Vector2 size)
+    {
+        var clash = player.Clash;
+        var map = clash.Map;
+        var origin = ImGui.GetCursorScreenPos();
+        var dl = ImGui.GetWindowDrawList();
+        ImGui.InvisibleButton("##ground-map", size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
+        bool hovered = ImGui.IsItemHovered();
+        var io = ImGui.GetIO();
+
+        float fit = MathF.Min(size.X / (float)map.LengthM, size.Y / (float)map.WidthM);
+        var metres = new Vector2((float)map.LengthM, (float)map.WidthM);
+        Vector2 Middle() => new(_middle.X * metres.X, _middle.Y * metres.Y);
+        if (hovered && io.MouseWheel != 0)
+        {
+            // What is under the mouse stays under it.
+            Vector2 off = (io.MousePos - origin - size / 2) * new Vector2(1, -1), under = Middle() + off / (fit * _zoom);
+            _zoom = Math.Clamp(_zoom * MathF.Pow(1.2f, io.MouseWheel), 1, 12);
+            _middle = (under - off / (fit * _zoom)) / metres;
+        }
+        if (ImGui.IsItemActive() && (ImGui.IsMouseDragging(ImGuiMouseButton.Left) || ImGui.IsMouseDragging(ImGuiMouseButton.Right)))
+            _middle -= io.MouseDelta * new Vector2(1, -1) / (fit * _zoom) / metres;
+        float scale = fit * _zoom;
+        var seen = Vector2.Min(size / scale / metres / 2, new Vector2(0.5f));
+        _middle = Vector2.Clamp(_middle, seen, Vector2.One - seen);
+        var middle = Middle();
+        Vector2 At(double x, double y) => origin + size / 2 + new Vector2((float)x - middle.X, middle.Y - (float)y) * scale;
+
+        dl.AddRectFilled(origin, origin + size, Kit.U32(Kit.Canvas));
+        dl.PushClipRect(origin, origin + size, true);
+        if (_ground == IntPtr.Zero)
+            _ground = GroundTexture(map);
+        if (_ground != IntPtr.Zero)
+            dl.AddImage(_ground.ToTextureRef(), At(0, map.WidthM), At(map.LengthM, 0));
+        for (int cell = 0; cell < map.Craters.Length; cell++)
+        {
+            if (map.Craters[cell] == 0 && map.Wrecks[cell] == 0)
+                continue;
+            var c = At((cell % map.Columns + 0.5) * map.CellM, (cell / map.Columns + 0.5) * map.CellM);
+            float r = MathF.Max(2, (float)map.CellM * scale * 0.2f);
+            if (map.Craters[cell] > 0)
+                dl.AddCircle(c, r, Kit.U32(new Vector4(0.08f, 0.07f, 0.06f, 0.8f)), 10, 1.5f);
+            if (map.Wrecks[cell] > 0)
+                Kit.DrawGlyph(dl, Kit.Glyph.Cross, c, 2 * r + 2, Kit.U32(new Vector4(0.05f, 0.05f, 0.05f, 0.9f)));
+        }
+
+        var objective = At(clash.ObjectiveXM, clash.ObjectiveYM);
+        dl.AddCircle(objective, (float)clash.ObjectiveRadiusM * scale, Kit.U32(Kit.Alpha(Kit.Warning, 0.9f)), 48, 2);
+        Kit.DrawGlyph(dl, Kit.Glyph.Flag, objective, 20, Kit.U32(Kit.Warning));
+
+        var shown = player.Shown();
+        // Groups that stand close together get their symbols side by side, each with a line to where it really is.
+        var symbols = shown.Select(g => At(g.XM, g.YM)).ToArray();
+        GroundClashPlayer.Spread(symbols, 2 * GroundSymbols.Half + new Vector2(6, 14));
+        var places = new Dictionary<int, Vector2>();
+        for (int i = 0; i < shown.Count; i++)
+        {
+            places[shown[i].Index] = symbols[i];
+            var really = At(shown[i].XM, shown[i].YM);
+            if (Vector2.Distance(really, symbols[i]) > 6)
+            {
+                uint line = Kit.U32(Kit.Alpha(GroundSymbols.Side(clash.Groups[shown[i].Index].Side, battle.YourSide), 0.7f * shown[i].Alpha));
+                dl.AddLine(really, symbols[i], line, 1);
+                dl.AddCircleFilled(really, 3, line);
+            }
+        }
+        Strikes(dl, player, At, scale);
+        Tracers(dl, player, battle, places);
+
+        int over = -1;
+        float nearest = 18;
+        foreach (var g in shown)
+        {
+            var group = clash.Groups[g.Index];
+            var c = places[g.Index];
+            var colour = GroundSymbols.Side(group.Side, battle.YourSide);
+            float alpha = g.Alpha * (g.Frame.Withdrawn ? 0.55f : 1);
+            GroundSymbols.DrawFacing(dl, c, g.FacingDeg, g.Frame.DugIn, clash.DugInArcDeg, colour, alpha);
+            GroundSymbols.Draw(dl, c, group.Kind, colour, alpha);
+            GroundSymbols.DrawState(dl, c, g.Frame, group.Members, clash, alpha);
+            if (g.Index == _group)
+                dl.AddRect(c - GroundSymbols.Half - new Vector2(4), c + GroundSymbols.Half + new Vector2(4), Kit.U32(Kit.Text), 3, ImDrawFlags.None, 2);
+            if (hovered && Vector2.Distance(io.MousePos, c) < nearest)
+                (over, nearest) = (g.Index, Vector2.Distance(io.MousePos, c));
+        }
+        ScaleBar(dl, origin + new Vector2(12, size.Y - 14), scale);
+        Kit.TextAt(origin + new Vector2(10, 8), player.Clock, Kit.Text, 20);
+        dl.PopClipRect();
+        dl.AddRect(origin, origin + size, Kit.U32(Kit.Line));
+
+        if (over >= 0)
+        {
+            var (group, frame) = (clash.Groups[over], player.State(over));
+            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)})\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{frame.Action}"
+                + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means)));
+        }
+        else if (hovered && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
+        {
+            var at = (io.MousePos - origin - size / 2) * new Vector2(1, -1) / scale + middle;
+            int column = (int)Math.Floor(at.X / map.CellM), row = (int)Math.Floor(at.Y / map.CellM);
+            if (column >= 0 && column < map.Columns && row >= 0 && row < map.Rows)
+            {
+                int cell = row * map.Columns + column;
+                PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{map.Ground[cell]}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
+                    + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : ""));
+            }
+        }
+        // A click, not the end of a drag.
+        if (hovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Length() < 4)
+            _group = over;
+    }
+
+    static IntPtr GroundTexture(GroundMapView map)
+    {
+        var texture = IntPtr.Zero;
+        var pixels = GCHandle.Alloc(GroundMapRaster.Pixels(map), GCHandleType.Pinned);
+        try
+        {
+            int width = map.Columns * GroundMapRaster.Scale;
+            Textures.CreateTexture(_uiState.ViewPort.Renderer, ref texture, width, map.Rows * GroundMapRaster.Scale, 32, width * 4, pixels.AddrOfPinnedObject());
+        }
+        finally
+        {
+            pixels.Free();
+        }
+        return texture;
+    }
+
+    /// <summary>The fire of the beat under the playhead: a line for each target, brighter where it hits, with rounds going along it.</summary>
+    void Tracers(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places)
+    {
+        double now = ImGui.GetTime();
+        if (player.AtEnd)
+            return;
+        foreach (var fire in player.Clash.Fire)
+        {
+            if (fire.Beat != player.Beat || !places.TryGetValue(fire.From, out var from) || !places.TryGetValue(fire.To, out var to) || Vector2.Distance(from, to) < 1)
+                continue;
+            var colour = GroundSymbols.Side(player.Clash.Groups[fire.From].Side, battle.YourSide);
+            bool picked = _group == fire.From || _group == fire.To;
+            dl.AddLine(from, to, Kit.U32(Kit.Alpha(colour, picked ? 0.7f : fire.Hits > 0 ? 0.4f : 0.18f)), picked ? 2 : 1);
+            var along = Vector2.Normalize(to - from);
+            float length = Vector2.Distance(from, to);
+            // Three rounds on the way at any time, those of each pair out of step with the others'.
+            for (int i = 0; i < 3; i++)
+            {
+                float at = (float)((now * 1.5 + i / 3.0 + fire.From * 0.37) % 1) * length;
+                dl.AddLine(from + along * at, from + along * MathF.Min(length, at + 9), Kit.U32(new Vector4(1, 0.92f, 0.55f, 0.95f)), 2);
+            }
+            if (fire.Hits > 0)
+                dl.AddCircle(to, 14 + (float)(now * 3 % 1) * 6, Kit.U32(new Vector4(1, 0.6f, 0.2f, 0.8f)), 20, 2);
+        }
+    }
+
+    static void Strikes(ImDrawListPtr dl, GroundClashPlayer player, Func<double, double, Vector2> at, float scale)
+    {
+        foreach (var strike in player.Clash.Strikes.Where(s => s.Beat == player.Beat && !player.AtEnd))
+        {
+            var c = at(strike.XM, strike.YM);
+            dl.AddCircleFilled(c, MathF.Max(3, (float)strike.LethalRadiusM * scale), Kit.U32(new Vector4(1, 0.45f, 0.1f, 0.55f)), 24);
+            dl.AddCircle(c, MathF.Max(5, (float)strike.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.7f)), 32, 1.5f);
+        }
+    }
+
+    static void ScaleBar(ImDrawListPtr dl, Vector2 at, float scale)
+    {
+        int metres = new[] { 100, 200, 500, 1000 }.LastOrDefault(m => m * scale < 180, 100);
+        var end = at + new Vector2(metres * scale, 0);
+        dl.AddLine(at, end, Kit.U32(Kit.Text), 2);
+        dl.AddLine(at - new Vector2(0, 4), at + new Vector2(0, 4), Kit.U32(Kit.Text), 2);
+        dl.AddLine(end - new Vector2(0, 4), end + new Vector2(0, 4), Kit.U32(Kit.Text), 2);
+        Kit.TextAt(at + new Vector2(4, -20), $"{metres} m", Kit.Text, Kit.SmallPx);
+    }
+
+    // ----- time -----
+
+    void Controls(GroundClashPlayer player)
+    {
+        var clash = player.Clash;
+        // The hits of each beat over the scrubber, to see where the fighting is.
+        var strip = ImGui.GetCursorScreenPos() + new Vector2(8, 3);
+        float width = ImGui.GetContentRegionAvail().X - 16;
+        var dl = ImGui.GetWindowDrawList();
+        var hits = new int[Math.Max(1, clash.Beats)];
+        foreach (var line in clash.Log)
+            hits[line.Beat] += line.Hits.Count;
+        float most = Math.Max(1, hits.Max()), wide = width / hits.Length;
+        for (int beat = 0; beat < hits.Length; beat++)
+            dl.AddRectFilled(strip + new Vector2(beat * wide, 14 - 14 * hits[beat] / most), strip + new Vector2((beat + 1) * wide - 1, 14), Kit.U32(Kit.Alpha(Kit.Danger, beat == player.Beat ? 1 : 0.5f)));
+        ImGui.Dummy(new Vector2(width, 18));
+
+        float at = (float)player.At;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.SliderFloat("##ground-time", ref at, 0, Math.Max(1, clash.Beats), $"{player.Clock} of {player.TimeText(clash.Beats)}", ImGuiSliderFlags.NoInput))
+            // It stops at whole beats, where what it shows is what was saved.
+            player.Seek(Math.Round(at));
+
+        if (Kit.IconButton("##ground-back", Kit.Glyph.ChevronLeft, "Back a beat", size: 30, enabled: player.At > 0))
+            player.Step(-1);
+        ImGui.SameLine();
+        if (Kit.Button((player.Playing ? "Pause" : "Play") + "##ground-play", Kit.Tone.Primary, player.Playing ? Kit.Glyph.Pause : Kit.Glyph.Play, 92, 30))
+        {
+            if (player.Playing)
+                player.Pause();
+            else
+                player.Play();
+        }
+        ImGui.SameLine();
+        if (Kit.IconButton("##ground-on", Kit.Glyph.ChevronRight, "On a beat", size: 30, enabled: !player.AtEnd))
+            player.Step(1);
+        ImGui.SameLine(0, 14);
+        if (Kit.Segmented("ground-speed", ref _speed, _speedNames))
+            player.BeatsPerSecond = _speeds[_speed];
+        Kit.Tip($"At 1x a beat of {clash.BeatMinutes:0} minutes takes a second.");
+        ImGui.SameLine(0, 14);
+        ImGui.AlignTextToFramePadding();
+        Kit.Small(player.AtEnd ? "The end" : player.At == 0 ? "The start" : $"Beat {player.Beat + 1} of {clash.Beats}");
+        Kit.SameLineIfFits(320, 14);
+        Kit.Small("Wheel: zoom. Drag: move. Click a symbol: inspect.", Kit.Faint);
+    }
+
+    // ----- the group -----
+
+    void Inspector(GroundClashPlayer player, GroundBattleView battle, float height)
+    {
+        if (ImGui.BeginChild("##ground-group", new Vector2(0, height), ImGuiChildFlags.Borders))
+        {
+            var clash = player.Clash;
+            if (_group < 0)
+            {
+                Kit.Label("The symbols");
+                foreach (var kind in Enum.GetValues<GroundUnitKind>())
+                {
+                    var p = ImGui.GetCursorScreenPos();
+                    GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(20, 11), kind, GroundSymbols.Side(0, 0), 1, 0.9f);
+                    ImGui.Dummy(new Vector2(42, 22));
+                    ImGui.SameLine();
+                    Kit.Small(GroundSymbols.KindName(kind));
+                }
+                Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
+                    + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
+            }
+            else
+            {
+                var group = clash.Groups[_group];
+                var frame = player.State(_group);
+                var p = ImGui.GetCursorScreenPos();
+                GroundSymbols.Draw(ImGui.GetWindowDrawList(), p + new Vector2(18, 12), group.Kind, GroundSymbols.Side(group.Side, battle.YourSide), 1);
+                ImGui.Dummy(new Vector2(38, 24));
+                ImGui.SameLine();
+                Kit.Label(group.Name);
+                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}. At {player.TimeText(Math.Floor(player.At))} it {(frame.OnMap ? frame.Action : "is not on the map")}.");
+                Measure("Strength", (double)frame.Fit / Math.Max(1, group.Members), $"{frame.Fit} of {group.Members} fit", Kit.Success);
+                Measure("Morale", frame.Morale / 100, $"{frame.Morale:0}, {frame.Mood}", Kit.Accent);
+                Measure("Suppression", frame.Suppression / 100, $"{frame.Suppression:0}" + (frame.Suppression >= clash.PinnedAt ? ", pinned" : frame.Suppression >= clash.SuppressedAt ? ", suppressed" : ""), Kit.Warning);
+                Measure("Dug in", frame.DugIn / 3, $"level {Math.Floor(frame.DugIn + 1e-6):0} of 3", new Vector4(0.95f, 0.80f, 0.45f, 1));
+                if (frame.Withdrawn)
+                    Kit.Small("It has given up the fight.", Kit.Warning);
+                Kit.Small(frame.Spotted ? "The enemy knows where it is." : "The enemy does not see it.");
+                Kit.Eyebrow("Members");
+                foreach (var m in frame.Members)
+                    Kit.Small($"{m.Count} x {m.Name}", m.Name.EndsWith(", fit") ? Kit.Text : Kit.Warning);
+                Kit.Eyebrow("Ammunition and supplies");
+                foreach (var a in frame.Ammo)
+                    Kit.Small(a.Name.StartsWith("kg ") ? $"{a.Count} {a.Name}" : $"{a.Count} x {a.Name}", a.Count == 0 ? Kit.Danger : Kit.Text);
+            }
+        }
+        ImGui.EndChild();
+    }
+
+    static void Measure(string name, double share, string text, Vector4 colour)
+    {
+        Kit.Small(name);
+        ImGui.SameLine(100);
+        var p = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
+        Kit.DrawBar(ImGui.GetWindowDrawList(), p, new Vector2(110, 6), (float)Math.Clamp(share, 0, 1), colour);
+        ImGui.Dummy(new Vector2(110, 6));
+        ImGui.SameLine();
+        Kit.Small(text, Kit.Text);
+    }
+
+    // ----- the log -----
+
+    void Log(IGameClient client, GroundClashPlayer player)
+    {
+        var clash = player.Clash;
+        ImGui.Dummy(new Vector2(0, 2));
+        if (Kit.Chip("Only hits", _onlyHits))
+            _onlyHits = !_onlyHits;
+        ImGui.SameLine();
+        if (Kit.Chip("Only the group picked", _onlyGroup))
+            _onlyGroup = !_onlyGroup;
+        int about = _onlyGroup ? _group : -1;
+        if (_rowsOf != (player, about, _onlyHits))
+        {
+            _rows = player.Rows(about, _onlyHits);
+            _rowsOf = (player, about, _onlyHits);
+            _beatInView = -1;
+        }
+
+        if (ImGui.BeginChild("##ground-log", Vector2.Zero, ImGuiChildFlags.Borders))
+        {
+            // The log follows the playhead, and can be scrolled while that rests.
+            if (_beatInView != player.Beat)
+            {
+                _beatInView = player.Beat;
+                int row = _rows.FindIndex(r => r.Beat >= player.Beat);
+                if (row >= 0)
+                    ImGui.SetScrollY(Math.Max(0, row * RowPx - ImGui.GetWindowHeight() * 0.2f));
+            }
+            if (_rows.Count == 0)
+                Kit.Small("Nothing in the log is about it.");
+            // All rows are as high as one another, so only those in view need be drawn.
+            var top = ImGui.GetCursorScreenPos();
+            float width = ImGui.GetContentRegionAvail().X;
+            int first = Math.Max(0, (int)(ImGui.GetScrollY() / RowPx) - 1), last = Math.Min(_rows.Count, first + (int)(ImGui.GetWindowHeight() / RowPx) + 3);
+            for (int i = first; i < last; i++)
+            {
+                ImGui.SetCursorScreenPos(top + new Vector2(0, i * RowPx));
+                Row(client, player, _rows[i], i, width);
+            }
+            ImGui.SetCursorScreenPos(top);
+            ImGui.Dummy(new Vector2(width, _rows.Count * RowPx));
+        }
+        ImGui.EndChild();
+    }
+
+    void Row(IGameClient client, GroundClashPlayer player, GroundLogRow row, int number, float width)
+    {
+        var p = ImGui.GetCursorScreenPos();
+        var dl = ImGui.GetWindowDrawList();
+        bool clicked = ImGui.InvisibleButton($"##row{number}", new Vector2(width, RowPx));
+        bool hovered = ImGui.IsItemHovered();
+        if (hovered || row.Line < 0 && row.Beat == player.Beat)
+            dl.AddRectFilled(p, p + new Vector2(width, RowPx), Kit.U32(hovered ? Kit.SurfaceHover : Kit.Alpha(Kit.Accent, 0.25f)), 3);
+        dl.PushClipRect(p, p + new Vector2(width, RowPx), true);
+        if (row.Line < 0)
+        {
+            Kit.TextAt(p + new Vector2(4, 2), $"{player.TimeText(row.Beat)}  beat {row.Beat + 1}", row.Beat == player.Beat ? Kit.Accent : Kit.Muted, Kit.SmallPx);
+            if (clicked)
+                player.Seek(row.Beat);
+        }
+        else if (row.Hit < 0)
+        {
+            var line = player.Clash.Log[row.Line];
+            Kit.TextAt(p + new Vector2(14, 2), line.Text, line.Group >= 0 && line.Group == _group ? Kit.Text : Kit.Muted, Kit.SmallPx);
+            if (hovered)
+                PlainText.Tooltip(line.Text);
+            if (clicked)
+            {
+                player.Seek(row.Beat);
+                if (line.Group >= 0)
+                    _group = line.Group;
+            }
+        }
+        else
+        {
+            var hit = player.Clash.Log[row.Line].Hits[row.Hit];
+            var colour = !hit.CanReplay ? Kit.Faint : _hit?.Event == hit.Event ? Kit.Text : hit.DidHarm ? Kit.Warning : Kit.Muted;
+            Kit.DrawGlyph(dl, Kit.Glyph.Play, p + new Vector2(36, RowPx / 2), 9, Kit.U32(colour));
+            Kit.TextAt(p + new Vector2(46, 2), hit.Text, colour, Kit.SmallPx);
+            if (hovered)
+                PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "A strike from orbit, or a hit of a battle begun before shots were kept: it cannot be fired again.");
+            if (clicked && hit.CanReplay)
+            {
+                player.Seek(row.Beat);
+                _hit = client.ReplayGroundHit(player.Clash.BattleId, player.Clash.Clash, hit.Event);
+                if (_hit.Reason.Length == 0)
+                    OpenHit3D?.Invoke(_hit.ReplayTargetId, _hit.At, _hit.ReplaySequence);
+            }
+        }
+        dl.PopClipRect();
+    }
+
+    // ----- a hit -----
+
+    void Hit(GroundHitView hit)
+    {
+        if (ImGui.BeginChild("##ground-hit", Vector2.Zero, ImGuiChildFlags.Borders))
+        {
+            if (hit.Reason.Length > 0)
+                Kit.Wrapped("This hit cannot be fired again: " + hit.Reason, Kit.Warning);
+            else
+            {
+                Kit.Pill(hit.Matches ? "Same result as in the log" : "NOT the result in the log", hit.Matches ? Kit.Success : Kit.Danger, glyph: hit.Matches ? Kit.Glyph.Check : Kit.Glyph.Warning);
+                ImGui.SameLine();
+                if (OpenHit3D != null && Kit.Button("See it in 3D##ground-hit-3d", Kit.Tone.Secondary, Kit.Glyph.Layers, height: 24, px: Kit.SmallPx))
+                    OpenHit3D(hit.ReplayTargetId, hit.At, hit.ReplaySequence);
+                ImGui.SameLine();
+                Kit.Label($"{hit.Round} on {hit.Target}: {hit.Again}");
+                Kit.Wrapped($"{hit.Shooter} ({hit.Weapon}) at {hit.TargetGroup}, {hit.RangeM:0} m, {hit.From}. "
+                    + $"It meets the target {Math.Abs(hit.BearingDeg):0} degrees {(hit.BearingDeg >= 0 ? "left" : "right")} of its front and {hit.ElevationDeg:0} degrees above the level, "
+                    + $"at {hit.FiredSpeedMs:0} m/s in the shot and {hit.ImpactSpeedMs:0} m/s in the clash. Seed {hit.Seed}, engine {hit.Engine}.", Kit.Muted, Kit.SmallPx);
+                Kit.Small($"The shot on an undamaged target, in the log: {hit.Logged}. Fired again: {hit.Again}. This target before the hit: {hit.Before}. After it: {hit.After}.", Kit.Text);
+                if (hit.Parts.Count > 0)
+                    Kit.Wrapped("Damaged: " + string.Join(", ", hit.Parts.Select(p => p.Destroyed ? $"{p.Name} destroyed" : $"{p.Name} {p.HealthLeft:P0} left")) + ".", Kit.Muted, Kit.SmallPx);
+            }
+            if (Kit.Button("Close##ground-hit-close", Kit.Tone.Ghost, height: 22, px: Kit.SmallPx))
+                _hit = null;
+        }
+        ImGui.EndChild();
+    }
+}

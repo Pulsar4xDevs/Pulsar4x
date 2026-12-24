@@ -107,8 +107,9 @@ public sealed record GroundStrikeView(int Beat, double XM, double YM, double Let
 public sealed record GroundLogLine(int Beat, int Group, int Target, string Text, IReadOnlyList<GroundLogHit> Hits);
 
 /// <param name="Event">Names the hit in <see cref="IGameServer.ReplayGroundHit"/>.</param>
+/// <param name="DidHarm">It changed the condition of what it hit.</param>
 /// <param name="CanReplay">False for a strike from orbit, and for a battle that began before battles kept their shots.</param>
-public sealed record GroundLogHit(int Event, string Text, bool CanReplay);
+public sealed record GroundLogHit(int Event, string Text, bool DidHarm, bool CanReplay);
 
 /// <summary>A hit of a clash's log, fired again at the same target, along the same line and with the same seed.</summary>
 /// <param name="Weapon">The gun, and the design in the group that has it.</param>

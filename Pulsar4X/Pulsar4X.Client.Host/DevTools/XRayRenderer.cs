@@ -85,7 +85,7 @@ namespace Pulsar4X.Client
         {
             var (min, max) = XRayRenderer.Bounds(model);
             Target = (min + max) * 0.5f;
-            Distance = MathF.Max(MathF.Max((float)model.LengthM, (max - min).Length()) * 1.35f, 5f);
+            Distance = MathF.Max(MathF.Max((float)model.LengthM, (max - min).Length()) * 1.35f, 2.5f);
             SetView(135f, 25f);
         }
     }

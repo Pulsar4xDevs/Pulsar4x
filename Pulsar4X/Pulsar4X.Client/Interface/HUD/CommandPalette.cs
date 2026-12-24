@@ -115,6 +115,8 @@ namespace Pulsar4X.Client
             all.Add(new Entry("System Viewer", "Map tool", () => SystemWindow.GetInstance().SetActive(true)));
             all.Add(new Entry("Galaxy Browser", "Map tool", () => GalaxyWindow.GetInstance().SetActive(true)));
             all.Add(new Entry("Factions", "Map tool", () => FactionStanceWindow.GetInstance().SetActive(true)));
+            all.Add(new Entry("Armies and ground battles", "Window", () => GroundForcesWindow.GetInstance().SetActive(true)));
+            all.Add(new Entry("Ground battle playback", "Window", () => GroundBattleWindow.GetInstance().SetActive(true)));
             all.Add(new Entry("Measure distance", "Map tool", () => DistanceRuler.GetInstance().SetActive(true)));
             foreach (var tool in _uiState.DevTools)
                 if (tool.Placement == DevToolPlacement.Toolbar)

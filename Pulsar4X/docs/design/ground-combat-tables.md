@@ -1,7 +1,7 @@
 # Ground combat tables
 
 How Pulsar4X finds out what one hit does to a soldier or vehicle. This is the base of ground combat (slice 1). The
-[clash](ground-combat-clash.md) draws from it; no window uses it yet. Code: `GameEngine/GroundCombat/`. Data: `GameData/basemod/groundCombat.json` and the materials in
+[clash](ground-combat-clash.md) draws from it. Code: `GameEngine/GroundCombat/`. Data: `GameData/basemod/groundCombat.json` and the materials in
 `particleMaterials.json`. Tests: `Pulsar4X.Tests/GroundCombat/`.
 
 ## From design to table
@@ -60,7 +60,7 @@ disables it with 7 % of hits from ahead, and with none when every shot is square
 The flat Simple engine gets the bearings only.
 
 Part damage becomes flags in `GroundConditions` only: WeaponOut, MobilityOut, CrewHurt, Out, Catastrophic. A row counts the shots for each
-set of flags.
+set of flags, and keeps what each shot did. So a hit in a battle's log can be [fired again](ground-combat-battle.md#playback).
 
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
   every world.
@@ -75,5 +75,4 @@ set of flags.
 ## Known limits
 
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
-- Not built yet: the disk cache, the shot kept for a replay, roof hits (the rules hold a roof multiplier for Simple that nothing reads),
-  and starting the sampling on a background thread.
+- Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.

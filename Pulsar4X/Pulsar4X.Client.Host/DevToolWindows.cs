@@ -56,6 +56,8 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
         // A hit line in a ship's log opens the viewer on that hit.
         ShipLogDisplay.OpenHitReplay = DamageReplayWindow.OpenAt;
+        // And so does a hit of a ground battle's log, in 3D.
+        GroundBattleWindow.OpenHit3D = DamageReplayWindow.OpenIn3D;
 
         state.RegisterDevTool(new DevToolRegistration(
             "component-shape-editor", "Show Component Shape Editor",
@@ -157,6 +159,12 @@ public static class DevToolWindows
             "sm-window", "Space Master: entities and unlocks",
             () => SMWindow.GetInstance().ToggleActive(),
             () => SMWindow.GetInstance().GetActive(),
+            DevToolPlacement.SMToolbar));
+
+        state.RegisterDevTool(new DevToolRegistration(
+            "ground-war", "Send a test army against your colony (Armies and Ground Battles)",
+            () => GroundForcesWindow.GetInstance().Open(GameLifecycle.Instance is { Game: { } game, PlayerFaction: { } player } ? TestGroundWar.Start(game, player) : "No game is running."),
+            () => false,
             DevToolPlacement.SMToolbar));
 
         state.RegisterDevTool(new DevToolRegistration(

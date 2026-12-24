@@ -36,7 +36,7 @@ namespace Pulsar4X.Tests.GroundCombat;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public class ArmyTests
+public partial class ArmyTests
 {
     /// <summary>In the middle of Africa.</summary>
     static readonly RoutePoint RedSite = new(2, 18), BlueSite = new(2, 24), NorthSite = new(8.5, 21);
@@ -488,6 +488,22 @@ public class ArmyTests
         Assert.That(forces.Fleets.Single(f => f.Id == fleet.Id), Has.Property("SupportsBattleId").EqualTo(battle.Id).And.Property("CanSupport").True);
         Assert.That(server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, -1)).Accepted, Is.True);
         Assert.That(server.GetGroundForces(session).Battles.Single().Supporters, Is.Empty);
+    }
+
+    [Test]
+    public void TheSpaceMastersTestEnemy_MarchesOnTheColony_AndMeetsTheArmyThere()
+    {
+        var world = new World(_start);
+        var player = world.Faction("Red home");
+        Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
+        Assert.That(Pulsar4X.Client.Host.TestGroundWar.Start(world.Game, player), Does.Contain("Red home"));
+        Assert.That(world.Colony("Test enemy camp"), Is.Not.Null, "one camp for both armies");
+        world.Raise("Red home", "Red guard", ArmyPosture.Defend);
+        world.Run(TimeSpan.FromDays(4));
+        var battle = world.Battles.Single();
+        Assert.That(battle.SideNames, Is.EquivalentTo(new[] { player.GetDataBlob<NameDB>().DefaultName, "Test enemy" }), "armies of one faction do not fight each other");
+        Assert.That(battle.Armies.Count(a => a.Name.StartsWith("Test enemy")), Is.EqualTo(2));
+        Assert.That(battle.Reports, Is.Not.Empty);
     }
 
     /// <summary>Fires hits of the first battle's first clash again: every tenth, and all that put somebody out.</summary>

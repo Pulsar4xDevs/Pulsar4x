@@ -1,11 +1,11 @@
 # Ground combat: battles, armies and strikes from orbit
 
-A battle is a [clash](ground-combat-clash.md) of 4 hours each day, with the night between, until one side has the field. This is slice 3 of
-ground combat. Armies march over land between colonies, meet and fight in the running game. There are no player orders or windows for them
-yet (slice 4): code calls `GroundArmies.Raise` and `GroundArmies.March`.
+A battle is a [clash](ground-combat-clash.md) of 4 hours each day, with the night between, until one side has the field. Armies march over
+land between colonies, meet and fight in the running game. The player commands them, and sees each clash played back, in two
+[windows](#the-windows).
 
 Code: `GameEngine/GroundCombat/`. Numbers: `Battle` and `Clash.Strike` in the `GroundCombatRules` of `GameData/basemod/groundCombat.json`.
-Tests: `BattleTests` (no game round them) and `ArmyTests` (in a game).
+Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTests` and `GroundWindowModelTests`.
 
 ## The pieces
 
@@ -71,6 +71,36 @@ points. The first holds (0.7 %). The second does not: 50.0 % against 49.5 %. The
 
 The numbers were left as the plan has them.
 
+## Playback
+
+`ClashPlayback.Frames` tells a clash again from its report alone: the groups at the start, with each beat's events applied to them. Nothing is
+rolled or fought again. Its last frame is the state the battle saved (test E1).
+
+Each hit in a report keeps which shot of the duel table it was (`HitShot`). `ClashRunner.Replay` fires that shot again, with its own seed,
+line and speed, at an undamaged target, and gives the result the log has (test E2). The shot flies at the speed of its band in the table,
+which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it came from orbit, when
+its battle began before shots were kept, or when the mod data have changed since. The window then says which.
+
+The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
+`ReplayGroundHit`. The orders are `RaiseArmyCommand`, `MarchArmyCommand`, `SetArmyPostureCommand` and `SupportGroundBattleCommand`.
+Playback shows both sides in full, also what the enemy never saw. The colonies of a body are known to everyone who stands on it.
+
+## The windows
+
+Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
+
+- **Armies and Ground Battles**, the crossed rectangle among the map tools at the top, or Ctrl+K. It lists battles and armies. An army can be
+  raised (for now at no cost and at once, 60 groups at most), sent to a colony on its body and given a posture. A fleet can be told to
+  support a battle. Each clash that has been fought opens in the other window.
+- **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
+  beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
+  A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
+- **A test enemy.** In SM mode a button on the SM toolbar (`TestGroundWar`) founds an enemy camp some 500 km from the player's largest colony
+  and sends an army against it.
+
+The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
+window to be tested.
+
 ## Saving
 
 Everything is saved, also in an open window, with a ship firing, rounds in flight and strikes waiting. The battle is packed text inside the
@@ -89,9 +119,12 @@ Seeds 1 to 200, the same forces as for one clash:
 | D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.7 %; 0.5 points, **not met** |
 | D5 saving | the same reports | the same |
 | D6 one ten-day step or ten of a day | the same | the same |
+| E1 playback to the end | the positions and member counts saved | the same |
+| E2 a logged hit fired again | the logged result, also after saving and loading | the same |
 
 ## Not done
 
+- What an army costs to raise, in people, goods and time.
 - Fuel used on the march, and refilling or reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
 - Beams, missiles, smoke and the limit on aimed shots.

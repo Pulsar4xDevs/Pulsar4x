@@ -148,7 +148,7 @@ public static class Kit
 
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Army }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -403,6 +403,12 @@ public static class Kit
                 dl.PathFillConcave(col);
                 dl.AddCircleFilled(c + new Vector2(0, h * 0.78f), t * 1.1f, col);
                 dl.AddCircleFilled(c + new Vector2(0, -h * 0.7f), t * 0.7f, col);
+                break;
+            case Glyph.Army:
+                // The map symbol of infantry.
+                dl.AddRect(c - new Vector2(h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, h * 0.6f), col, 0, ImDrawFlags.None, t);
+                dl.AddLine(c - new Vector2(h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, h * 0.6f), col, t);
+                dl.AddLine(c + new Vector2(-h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, -h * 0.6f), col, t);
                 break;
             case Glyph.Timeline:
                 dl.AddRectFilled(c + new Vector2(-h * 0.8f, -h * 0.7f), c + new Vector2(h * 0.2f, -h * 0.3f), col, 1.5f);

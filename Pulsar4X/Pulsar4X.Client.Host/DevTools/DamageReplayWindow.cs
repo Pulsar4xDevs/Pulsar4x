@@ -144,6 +144,13 @@ namespace Pulsar4X.Client
             window.SetActive();
         }
 
+        /// <summary><see cref="OpenAt"/>, with the 3D X-ray in front.</summary>
+        internal static void OpenIn3D(int targetId, DateTime at, long sequence)
+        {
+            OpenAt(targetId, at, sequence);
+            GetInstance()._autotestTab = "3D X-ray";
+        }
+
         internal override void Display()
         {
             if (!IsActive)

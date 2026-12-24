@@ -79,6 +79,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     public Entity? Faction
         => _game != null && _game.Factions.TryGetValue(_state.FactionId, out var faction) ? faction : null;
 
+    /// <summary>The player's own faction, also while the session is the Space Master's; dev tooling only.</summary>
+    public Entity? PlayerFaction => _playerFaction;
+
     /// <summary>The engine star system the UI is looking at; dev tooling only.</summary>
     public StarSystem? SelectedSystem
         => _game?.Systems.FirstOrDefault(s => s.ID.Equals(_state.SelectedStarSystemId));

@@ -152,7 +152,7 @@ internal sealed class GroundCombatProjector
         GroundLogHit Hit(int index)
         {
             var hit = (MemberHit)events[index];
-            return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.Shot is { Shot: >= 0 });
+            return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.After != hit.Before, hit.Shot is { Shot: >= 0 });
         }
         var ground = battle.Terrain;
         return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
