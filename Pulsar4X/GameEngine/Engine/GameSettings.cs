@@ -39,6 +39,9 @@ namespace Pulsar4X.Engine
 
         public string CurrentTheme { get; set; } = "default-theme";
 
+        /// <summary>A Space Master's switch for trying things out: armies cost nothing and stand ready at once, whoever raises them.</summary>
+        public bool FreeArmies { get; set; }
+
         #endregion
 
         #region Game Processing Settings

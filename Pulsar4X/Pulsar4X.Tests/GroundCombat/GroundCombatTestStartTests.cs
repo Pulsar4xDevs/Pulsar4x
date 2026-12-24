@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using Pulsar4X.Factions;
+using Pulsar4X.GroundCombat;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+/// <summary>The Ground Combat Test scenario: everything there is to see can be seen at once, or minutes later.</summary>
+[TestFixture]
+[NonParallelizable]
+public class GroundCombatTestStartTests
+{
+    const string Scenario = "Pulsar4x.Scenario.GroundCombatTest";
+
+    static void Run(Game game, TimeSpan time)
+    {
+        game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime + time);
+        Assert.That(game.TimePulse.LastFault, Is.Null, "the clock runs without a fault");
+    }
+
+    [TestCase(NewGameRequests.DefaultMasterSeed)]
+    [TestCase(7)]
+    public void AClashIsThereToPlayBack_TheNextBeginsInMinutes_AndTheShipFiresInIt(int seed)
+    {
+        var created = GameSetup.NewFromScenario("Data", Scenario, seed);
+        var game = created.Game;
+        game.Settings.EnforceSingleThread = true;
+        using var server = new EngineGameServer(game);
+        var session = server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = created.Faction.Id }).Session!;
+        var start = game.TimePulse.GameGlobalDateTime;
+
+        var forces = server.GetGroundForces(session);
+        var battle = forces.Battles.Single();
+        Assert.That((battle.Over, battle.YourSide, battle.Clashes.Count), Is.EqualTo((false, (int?)0, 1)));
+        Assert.That(forces.Armies.Select(a => (a.Name, a.BattleId)), Is.EqualTo(new[] { (GroundCombatTestStart.PlayerArmy, battle.Id), (GroundCombatTestStart.PlayerRelief, -1) }));
+        var clash = server.GetGroundClash(session, battle.Id, 0);
+        TestContext.Out.WriteLine($"{battle.Name} on {battle.BodyName}: {battle.Clashes[0].Text}");
+        foreach (int side in new[] { 0, 1 })
+            Assert.That(clash.Groups.Where(g => g.Side == side).Select(g => g.Kind), Is.SupersetOf(new[] { GroundUnitKind.Infantry, GroundUnitKind.Armour }), "infantry and tanks on both sides");
+        var hits = clash.Log.SelectMany(l => l.Hits).Where(h => h.CanReplay).ToList();
+        Assert.That(hits, Has.Count.GreaterThan(10));
+        var hit = server.ReplayGroundHit(session, battle.Id, 0, hits[0].Event);
+        Assert.That((hit.Reason, hit.Matches), Is.EqualTo(("", true)));
+
+        var fleet = forces.Fleets.Single(f => f.Name == GroundCombatTestStart.FleetName);
+        Assert.That((fleet.CanSupport, fleet.SystemId), Is.EqualTo((true, battle.SystemId)));
+        var order = server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, battle.Id));
+        Assert.That(order.Accepted, Is.True, order.RejectionReason);
+
+        var manager = created.Faction.Manager!.Game.Systems.Single(s => s.GetAllEntitiesWithDataBlob<GroundBattleDB>().Any());
+        var db = manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Single().Blob<GroundBattleDB>();
+        Assert.That((db.Battle.WindowOpen, db.Battle.WindowOpens), Is.EqualTo((false, start + GroundCombatTestStart.UntilNextClash)));
+        // It is the same after a save.
+        using var saved = new MemoryStream();
+        Game.Save(game, saved);
+
+        Run(game, GroundCombatTestStart.UntilNextClash + TimeSpan.FromMinutes(1));
+        Assert.That(db.Battle.WindowOpen, Is.True, "the second clash is under way");
+        Run(game, TimeSpan.FromHours(4));
+        Assert.That(server.GetGroundForces(session).Battles.Single().Clashes, Has.Count.EqualTo(2));
+        int landed = db.Battle.Reports[1].Events.OfType<StrikeLanded>().Count();
+        TestContext.Out.WriteLine($"{landed} rounds of the ship landed in the second clash; {server.GetGroundForces(session).Battles.Single().Clashes[1].Text}");
+        Assert.That(landed, Is.GreaterThan(0));
+        Assert.That(db.Battle.Armies.Select(a => a.Name), Is.SupersetOf(new[] { GroundCombatTestStart.PlayerRelief, GroundCombatTestStart.EnemyRelief }), "the second armies have come");
+        Assert.That(db.Battle.Reports[1].Events.OfType<GroupFired>().Count(), Is.GreaterThan(20), "and there is a fight to see");
+
+        var loaded = Game.Load(new MemoryStream(saved.ToArray()));
+        loaded.Settings.EnforceSingleThread = true;
+        Run(loaded, TimeSpan.FromHours(4) + GroundCombatTestStart.UntilNextClash + TimeSpan.FromMinutes(1));
+        var again = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<GroundBattleDB>()).Single().Blob<GroundBattleDB>().Battle;
+        Assert.That(again.Reports[1].Events.OfType<StrikeLanded>().Count(), Is.EqualTo(landed));
+    }
+}

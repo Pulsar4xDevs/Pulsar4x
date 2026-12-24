@@ -176,7 +176,7 @@ public static class GroundArmies
         if (next is not { } then)
             return;
         // Not in the second that is under way: the queue has passed it.
-        army.NextEvent = Later(then, at.AddSeconds(1));
+        army.NextEvent = Later(then, Later(at, entity.Manager.StarSysDateTime).AddSeconds(1));
         entity.Manager.ManagerSubpulses.AddEntityInterupt(army.NextEvent.Value, nameof(GroundArmyProcessor), entity);
     }
 
@@ -209,8 +209,22 @@ public static class GroundArmies
 
     // ----- battles -----
 
+    /// <summary>
+    /// Has two armies meet at a time that is past already, for a start in the middle of a war. What would have happened since then happens
+    /// now, in its order.
+    /// </summary>
+    internal static Entity HaveMet(Entity a, Entity b, DateTime at)
+    {
+        var manager = a.Manager;
+        var battle = Contact(a, b, at);
+        while (battle.IsValid && battle.Need<GroundBattleDB>().NextEvent is { } then && then <= manager.StarSysDateTime)
+            Goes(battle, then);
+        RefreshPositions(manager, manager.StarSysDateTime);
+        return battle;
+    }
+
     /// <summary>Two hostile armies meet: a battle begins where one of them stood, or half-way between two that marched.</summary>
-    static void Contact(Entity a, Entity b, DateTime at)
+    static Entity Contact(Entity a, Entity b, DateTime at)
     {
         var game = a.Manager.Game;
         var rules = RulesOf(game);
@@ -249,6 +263,7 @@ public static class GroundArmies
         Goes(battle, at);
         foreach (var (other, _) in FreeArmies(body).ToList())
             Plan(other, at);
+        return battle;
     }
 
     /// <summary>An army comes to a battle, from the way it marched.</summary>
@@ -339,7 +354,9 @@ public static class GroundArmies
         if (battle.Over)
             Tell(entity, at, battle.Notes[^1].Text);
         db.NextEvent = battle.Over ? at.AddDays(rules.DaysLogIsKept) : battle.WindowOpen ? battle.WindowCloses(service.Runner) : battle.WindowOpens;
-        entity.Manager.ManagerSubpulses.AddEntityInterupt(db.NextEvent.Value, nameof(GroundBattleProcessor), entity);
+        // Past only in HaveMet, which goes on by itself.
+        if (db.NextEvent > entity.Manager.StarSysDateTime)
+            entity.Manager.ManagerSubpulses.AddEntityInterupt(db.NextEvent.Value, nameof(GroundBattleProcessor), entity);
     }
 
     /// <summary>The entity of an army that is still in a battle.</summary>

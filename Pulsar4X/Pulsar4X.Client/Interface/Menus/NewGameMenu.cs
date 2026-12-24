@@ -553,7 +553,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     /// Creates a new game with default settings, bypassing the wizard, under the loading screen. <paramref name="onShown"/>
     /// runs once the game is up; <paramref name="onFailed"/> gets a player-facing line when it cannot start.
     /// </summary>
-    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null)
+    /// <param name="scenarioId">The scenario to start, or null for the default one.</param>
+    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null, string? scenarioId = null)
     {
         var lifecycle = _uiState.Lifecycle;
         if (lifecycle == null)
@@ -565,8 +566,8 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
         int seed = _uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
         var galaxy = screen?._galaxy.Clone();
         int? galaxySize = screen != null && screen._galaxySize > 0 ? screen._galaxySize : null;
-        LoadingScreen.Start("Quickstart", $"Default start  ·  seed {seed}",
-            () => lifecycle.PrepareQuickstart(seed, galaxy, galaxySize),
+        LoadingScreen.Start("Quickstart", $"{(scenarioId == null ? "Default start" : "Test start")}  ·  seed {seed}",
+            () => lifecycle.PrepareQuickstart(seed, galaxy, galaxySize, scenarioId),
             onShown, onFailed, "Quickstart: could not create the game.");
     }
 }

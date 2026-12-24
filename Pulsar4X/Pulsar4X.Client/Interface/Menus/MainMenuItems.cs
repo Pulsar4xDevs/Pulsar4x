@@ -88,7 +88,7 @@ namespace Pulsar4X.Client
 
             // The column of choices, left, centred top to bottom.
             float x = origin.X + MathF.Max(64, size.X * 0.09f);
-            float columnHeight = 560;
+            float columnHeight = 620;
             float y = origin.Y + MathF.Max(48, (size.Y - columnHeight) * 0.5f);
 
             Wordmark(dl, new Vector2(x, y), 72f);
@@ -117,6 +117,13 @@ namespace Pulsar4X.Client
             y += RowHeight + 6;
             if (Row("menu-quickstart", new Vector2(x, y), Kit.Glyph.Rocket, "Quickstart", "Start a game now with the default settings"))
                 Quickstart();
+            y += RowHeight + 6;
+            if (Row("menu-ground-test", new Vector2(x, y), Kit.Glyph.Army, "Ground combat test", "Start in the middle of a ground battle on Earth, with a ship to support it"))
+                NewGameMenu.QuickstartGame(onShown: () =>
+                {
+                    IsActive = false;
+                    GroundForcesWindow.GetInstance().Open("");
+                }, onFailed: error => _quickstartError = error, scenarioId: "Pulsar4x.Scenario.GroundCombatTest");
             y += RowHeight + 6;
             if (Row("menu-load", new Vector2(x, y), Kit.Glyph.Box, "Load game", _latest == null ? "No saves yet" : "Pick any save", enabled: _latest != null))
             {

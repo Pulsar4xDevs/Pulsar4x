@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
+using Pulsar4X.Galaxy;
+using Pulsar4X.GroundCombat;
+using Pulsar4X.Modding;
+using Pulsar4X.Movement;
+using Pulsar4X.Orbital;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
+
+namespace Pulsar4X.Factions;
+
+/// <summary>
+/// The Ground Combat Test start (<c>GameData/scenarios/ground-combat-test</c>, docs/design/ground-combat-battle.md): the Warp Tech Sol start
+/// in the middle of a war with a hostile colony on Earth (the scenario's <see cref="EnemyColonyId"/> blueprint). An army of each has met
+/// the other the day before, so one clash can be played back at once; the next begins <see cref="UntilNextClash"/> after the start, with a
+/// ship of the player's coming up on the battle in low orbit.
+/// </summary>
+public static class GroundCombatTestStart
+{
+    /// <summary>The scenario's hostile colony blueprint. Its presence in the mod store is what makes a start this one.</summary>
+    public const string EnemyColonyId = "colony-ground-combat-enemy";
+
+    public const string ShipDesignId = "ground-test-ship-support";
+    public const string ShipName = "Rolling Thunder";
+    public const string FleetName = "Battle Support Group";
+    public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve";
+
+    public static readonly TimeSpan UntilNextClash = TimeSpan.FromMinutes(10);
+    /// <summary>From the beginning of that clash until each side's second army reaches the battle.</summary>
+    public static readonly TimeSpan UntilRelief = TimeSpan.FromMinutes(20);
+
+    /// <summary>How far west of the battle the ship starts, degrees of longitude: it comes over the horizon soon after the clash has begun.</summary>
+    public const double LeadDeg = 65;
+
+    const double CalibreMm = 100, PlantMassKg = 500_000, SlugsKg = 20_000;
+
+    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
+
+    /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>
+    public static bool IsInStore(ModDataStore data) => data.Colonies.ContainsKey(EnemyColonyId);
+
+    /// <summary>Raises both armies, has them meet and fight their first clash, and puts the ship in orbit. The colonies are placed already.</summary>
+    public static void Apply(Game game, ModDataStore data, Entity playerFaction, StarSystem system, Entity startingBody)
+    {
+        string enemyName = data.Colonies[EnemyColonyId].OwnerFaction!;
+        var colonies = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.Need<ColonyInfoDB>().PlanetEntity == startingBody).ToList();
+        var home = colonies.First(c => c.FactionOwnerID == playerFaction.Id);
+        var camp = colonies.First(c => game.Factions.TryGetValue(c.FactionOwnerID, out var owner) && owner.GetDefaultName() == enemyName);
+        // For trying things out: the Space Master's switch, which can be put back in the window.
+        game.Settings.FreeArmies = true;
+
+        var ours = GroundArmies.Raise(home, PlayerArmy, _playerGroups, ArmyPosture.Attack);
+        var theirs = GroundArmies.Raise(camp, EnemyArmy, _enemyGroups, ArmyPosture.Defend);
+        var rules = game.GroundCombat.Rules;
+        double radius = startingBody.Need<MassVolumeDB>().RadiusInM;
+        var road = LandRoutes.Find(BodySurfaces.SurfaceFor(startingBody), ours.Need<ArmyDB>().Route[0], theirs.Need<ArmyDB>().Route[0], rules)
+            ?? throw new InvalidOperationException("Ground Combat Test: no land joins the two colonies.");
+        // The enemy has dug in half-way, and the player's army has marched up to it.
+        double km = LandRoutes.LengthKm(road, radius) / 2;
+        var met = system.StarSysDateTime + UntilNextClash - TimeSpan.FromHours(rules.Battle!.HoursBetweenClashes);
+        ArmyDB marched = ours.Need<ArmyDB>(), stood = theirs.Need<ArmyDB>();
+        marched.Route = road;
+        marched.RouteStarted = met.AddDays(-(km - rules.Battle.ContactKm) / rules.Battle.MarchKmPerDay);
+        stood.Route = new() { LandRoutes.At(road, km, radius) };
+        stood.RouteStarted = met.AddHours(-rules.Battle.HoursToDigIn);
+        // Fresh troops of both sides come up the road in the next clash.
+        foreach (var (from, name, groups, posture, way) in new[] { (home, PlayerRelief, _playerRelief, ArmyPosture.Attack, road), (camp, EnemyRelief, _enemyRelief, ArmyPosture.Defend, Enumerable.Reverse(road).ToList()) })
+        {
+            var relief = GroundArmies.Raise(from, name, groups, posture).Need<ArmyDB>();
+            relief.Route = way;
+            relief.RouteStarted = system.StarSysDateTime + UntilNextClash + UntilRelief - TimeSpan.FromDays((km - rules.Battle.ContactKm) / rules.Battle.MarchKmPerDay);
+        }
+        var battle = GroundArmies.HaveMet(ours, theirs, met);
+
+        var over = battle.Need<PositionDB>().RelativePosition;
+        // Ships fly in the plane.
+        var up = OrbitalStrikeQaStart.WestOf(Vector3.Normalise(new Vector3(over.X, over.Y, 0)), LeadDeg);
+        GunShip(game, playerFaction, system, startingBody, up);
+    }
+
+    /// <summary>The gunship's parts with a heavy railgun on a fire control of its own, the power to fire it and a hold full of slugs.</summary>
+    static void GunShip(Game game, Entity playerFaction, StarSystem system, Entity body, Vector3 up)
+    {
+        var info = playerFaction.Need<FactionInfoDB>();
+        var railgun = OrbitalStrikeQaStart.Design(playerFaction, "railgun", "ground-test-design-railgun", "Heavy Railgun", d => d.ComponentDesignProperties["Calibre"].SetValueFromInput(CalibreMm));
+        var plant = OrbitalStrikeQaStart.Design(playerFaction, "steam-turbine-reactor", "ground-test-design-plant", "Railgun Power Plant", d => d.ComponentDesignProperties["Mass"].SetValueFromInput(PlantMassKg));
+        var gunship = info.ShipDesigns["default-ship-design-gunship"];
+        var fireControl = gunship.Components.Single(c => c.design.HasAttribute<BeamFireControlAtbDB>()).design;
+        var parts = gunship.Components.ToList();
+        parts.Add((railgun, 1));
+        parts.Add((fireControl, 1));
+        parts.Add((plant, 4));
+        parts.Add((info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
+        var design = new ShipDesign(info, "Battle Support Ship", parts, gunship.Armor, ShipDesignId);
+
+        var ship = OrbitalStrikeQaStart.Launch(game, system, playerFaction, design, body, up, ShipName, FleetName);
+        CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], SlugsKg);
+        var components = ship.Need<ComponentInstancesDB>().AllComponents.Values.ToList();
+        components.First(c => c.HasAblity<FireControlAbilityState>()).GetAbilityState<FireControlAbilityState>()
+            .SetChildren(new ComponentTreeHeirarchyAbilityState[] { components.Single(c => c.Design == railgun).GetAbilityState<WeaponState>() });
+    }
+}

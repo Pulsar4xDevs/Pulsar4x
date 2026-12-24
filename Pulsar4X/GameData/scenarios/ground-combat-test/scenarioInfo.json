@@ -1,0 +1,21 @@
+{
+  "Author": "Pulsar4x Devs",
+  "ScenarioName": "Ground Combat Test",
+  "Version": "0.1",
+  "Namespace": "Pulsar4x.Scenario.GroundCombatTest",
+  "Description": "Ground battles to look at and play with at once. The Warp Tech Sol start, plus a war on Earth: your 1st Army (infantry, tanks, anti-tank guns and trucks) has met an army of the Dune Front. The first clash is fought already, so it can be played back straight away. The second begins ten minutes after the start, and a ship of yours with a heavy railgun is in low orbit, ready to support it. Open Ground Forces on the function bar.",
+  "DefaultEnabled": false,
+  "RequiredMods": [
+    "Pulsar4x"
+  ],
+  "RequiredScenarios": [
+    "Pulsar4x.Scenario.WarpTechStart"
+  ],
+  "DataFiles": [
+    "colonies.json"
+  ],
+  "DefaultStart": {
+    "ThrumbroodJumps": 0,
+    "EleStart": false
+  }
+}

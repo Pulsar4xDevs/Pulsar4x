@@ -254,14 +254,17 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
         => Activate(PrepareQuickstart(masterSeed, galaxy, galaxySize));
 
-    public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
+    public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null, string? scenarioId = null)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
             .ToList();
         var enabledNamespaces = new HashSet<string>(defaultEnabled.Select(m => m.Mod.Namespace));
-        var scenario = GetAvailableScenarios()
-            .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
+        var scenarios = GetAvailableScenarios();
+        if (scenarioId != null && scenarios.All(s => s.Id != scenarioId))
+            throw new InvalidOperationException($"Quickstart: there is no scenario '{scenarioId}'.");
+        var scenario = scenarios
+            .Where(s => scenarioId != null ? s.Id == scenarioId : s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
         return PrepareQuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);

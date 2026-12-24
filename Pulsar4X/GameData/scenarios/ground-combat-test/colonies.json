@@ -1,0 +1,47 @@
+[
+  {
+    "Type": "Colony",
+    "Payload": {
+      "UniqueID": "colony-ground-combat-enemy",
+      "Name": "Dune Front Camp",
+      "LatitudeDeg": 15,
+      "LongitudeDeg": 5,
+      "StartingPopulation": 20000,
+      "StartingCrewPool": 0,
+      "Body": "Earth",
+      "System": "system-sol",
+      "OwnerFaction": "Dune Front",
+      "OwnerAbbreviation": "DUN",
+      "Stance": "Hostile",
+      "StartingFunds": 1000000,
+      "Installations": [
+        { "Id": "default-design-water-works-site", "Amount": 10 },
+        { "Id": "default-design-farm-site", "Amount": 6 },
+        { "Id": "default-design-waste-water-treatment-town", "Amount": 3 },
+        { "Id": "default-design-infrastructure", "Amount": 20 },
+        { "Id": "default-design-warehouse", "Amount": 1 },
+        { "Id": "default-design-fission-plant-15", "Amount": 1 },
+        { "Id": "default-design-grid-battery-50t", "Amount": 1 }
+      ],
+      "Cargo": [
+        { "Id": "precision-assembly", "Amount": 40000 },
+        { "Id": "structural-steel", "Amount": 100000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "iron", "Amount": 500000 },
+        { "Id": "water", "Amount": 6000000 },
+        { "Id": "food", "Amount": 900000 },
+        { "Id": "consumer-goods", "Amount": 500 },
+        { "Id": "fissile-fuels", "Amount": 100 }
+      ],
+      "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-farm-site",
+        "default-design-waste-water-treatment-town",
+        "default-design-infrastructure",
+        "default-design-warehouse",
+        "default-design-fission-plant-15",
+        "default-design-grid-battery-50t"
+      ]
+    }
+  }
+]

@@ -98,30 +98,8 @@ public static class OrbitalStrikeQaStart
         var design = new ShipDesign(info, "QA Strike Frigate", parts, gunship.Armor, ShipDesignId);
 
         // Over the colony's site, LeadDeg of longitude short of it, in a circular orbit heading east, so the site is ahead.
-        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
-        double radius = massVolumeDB.RadiusInM;
-        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
-        double bodyMass = bodyMassVolumeDB.MassDry;
         if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
-        var site = Vector3.Normalise(positionDB.RelativePosition);
-        double turn = -LeadDeg * Math.PI / 180;
-        var up = new Vector3(site.X * Math.Cos(turn) - site.Y * Math.Sin(turn), site.X * Math.Sin(turn) + site.Y * Math.Cos(turn), site.Z);
-        var east = Vector3.Cross(new Vector3(0, 0, 1), up);
-        east = east.Length() > 1e-6 ? Vector3.Normalise(east) : new Vector3(0, 1, 0);
-        var position = up * (radius + AltitudeM);
-        var velocity = east * Math.Sqrt(GeneralMath.StandardGravitationalParameter(bodyMass + design.MassPerUnit) / position.Length());
-        var orbit = OrbitDB.FromVector(body, design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
-        var ship = ShipFactory.CreateShip(design, playerFaction, orbit, body, ShipName);
-        var fleet = FleetFactory.Create(system, playerFaction.Id, FleetName);
-        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
-        fleetDB.SetParent(playerFaction);
-        fleetDB.AddChild(ship);
-        fleetDB.FlagShipID = ship.Id;
-
-        var captainDB = CommanderFactory.CreateShipCaptain(game);
-        var captain = CommanderFactory.Create(system, playerFaction.Id, captainDB);
-        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
-        shipInfoDB.CommanderID = captain.Id;
+        var ship = Launch(game, system, playerFaction, design, body, WestOf(Vector3.Normalise(positionDB.RelativePosition), LeadDeg), ShipName, FleetName);
 
         CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], AmmoMassKg);
         CargoTransferProcessor.AddStartingCount(ship, missile, Missiles);
@@ -162,7 +140,38 @@ public static class OrbitalStrikeQaStart
         throw new InvalidOperationException($"Orbital Strike QA: the colony {TargetColonyId} was not placed.");
     }
 
-    static ComponentDesign Design(Entity faction, string templateId, string id, string name, Action<ComponentDesigner>? set = null)
+    /// <summary>A direction from a body's centre turned so many degrees of longitude to the west.</summary>
+    internal static Vector3 WestOf(Vector3 up, double degrees)
+    {
+        double turn = -degrees * Math.PI / 180;
+        return new Vector3(up.X * Math.Cos(turn) - up.Y * Math.Sin(turn), up.X * Math.Sin(turn) + up.Y * Math.Cos(turn), up.Z);
+    }
+
+    /// <summary>A new ship with a captain, alone in a new fleet, in a round orbit at <see cref="AltitudeM"/>, over the place that is <paramref name="up"/> from the body's centre and heading east.</summary>
+    internal static Entity Launch(Game game, StarSystem system, Entity faction, ShipDesign design, Entity body, Vector3 up, string shipName, string fleetName)
+    {
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double bodyMass = massVolumeDB.MassDry;
+        var east = Vector3.Cross(new Vector3(0, 0, 1), up);
+        east = east.Length() > 1e-6 ? Vector3.Normalise(east) : new Vector3(0, 1, 0);
+        var position = up * (massVolumeDB.RadiusInM + AltitudeM);
+        var velocity = east * Math.Sqrt(GeneralMath.StandardGravitationalParameter(bodyMass + design.MassPerUnit) / position.Length());
+        var orbit = OrbitDB.FromVector(body, design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
+        var ship = ShipFactory.CreateShip(design, faction, orbit, body, shipName);
+        var fleet = FleetFactory.Create(system, faction.Id, fleetName);
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+        fleetDB.SetParent(faction);
+        fleetDB.AddChild(ship);
+        fleetDB.FlagShipID = ship.Id;
+
+        var captain = CommanderFactory.Create(system, faction.Id, CommanderFactory.CreateShipCaptain(game));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = captain.Id;
+        return ship;
+    }
+
+    /// <summary>A design made from a template for the faction, whatever it has researched.</summary>
+    internal static ComponentDesign Design(Entity faction, string templateId, string id, string name, Action<ComponentDesigner>? set = null)
     {
         if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = factionInfoDB.Data;
