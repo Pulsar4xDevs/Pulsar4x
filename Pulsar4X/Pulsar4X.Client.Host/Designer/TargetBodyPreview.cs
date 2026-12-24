@@ -260,7 +260,8 @@ namespace Pulsar4X.Client
         {
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
-            double climb = SurfaceLaunch.LaunchDv_mps(body);
+            // A Spaceport is judged at the default low orbit, the Hohmann out to it included.
+            double climb = groundInstallation ? SpaceportFuel.LowOrbitDv_mps(body).Up_mps : SurfaceLaunch.LaunchDv_mps(body);
             bool air = SurfaceLaunch.HasAtmosphere(body);
             bool needsPort = SurfaceLaunch.NeedsSpaceport(body);
             double range = transfer.TransferRange_ms;
@@ -270,10 +271,12 @@ namespace Pulsar4X.Client
 
             rows.Add(new PreviewRow("Ground to low orbit", Mps(climb) + ", " + Air(body),
                 "Delta-v from " + name + "'s surface to a low orbit: its circular speed plus a tenth for gravity losses,\n"
-                + "plus 700 m/s x the square root of the surface pressure in atm.\n"
+                + "plus 700 m/s x the square root of the surface pressure in atm"
+                + (groundInstallation ? ", and the Hohmann transfer out to low orbit.\n" : ".\n")
                 + "A ship in a higher orbit adds the Hohmann transfer between the two orbits."));
 
-            bool reaches = climb <= range;
+            double rate = transfer.Bay.RateAt(climb);
+            bool reaches = rate > 0;
             if (groundInstallation)
             {
                 rows.Add(new PreviewRow("Reaches orbit", (reaches ? "yes, " : "no, ") + rangeText,
@@ -298,9 +301,16 @@ namespace Pulsar4X.Client
                     Verdict(lifts)));
             }
 
-            double rate = reaches ? transfer.TransferRate_kgs : 0;
             rows.Add(new PreviewRow("Transfer rate", reaches ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
-                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."));
+                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."
+                + (transfer.RatedDv_ms > 0
+                    ? "\nIts rated " + transfer.TransferRate_kgs.ToString("0.###", Inv) + " kg/s is at " + Mps(transfer.RatedDv_ms)
+                      + ": a nearer orbit takes less fuel, so each launch carries more\n(up to "
+                      + (transfer.MaxPayloadKg / 1000).ToString("0", Inv) + " t, all a launch vehicle holds); a further one less."
+                    : "")));
+            if (transfer.RatedDv_ms > 0)
+                rows.Add(new PreviewRow("Max range (1 kg)", Mps(range),
+                    "The delta-v from the ground at which a launch carries only 1 kg; nothing goes further. The same on every world."));
 
             // Cargo drop pods 1219: where the shuttles cannot land, cargo packed in drop pods still goes down from low orbit.
             if (!groundInstallation)

@@ -63,7 +63,7 @@ public class SpaceportFuelTests
 
         var ground = new CargoStorageDB("general-storage", 1e6);
         ground.TypeStores.Add("fuel-storage", new TypeStore(1e7));
-        ground.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        ground.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         var colony = Entity.Create();
         _sol.AddEntity(colony, new BaseDataBlob[]
         {
@@ -76,7 +76,7 @@ public class SpaceportFuelTests
                 CargoTransferProcessor.AddRemoveCargoMass(colony, Fuel(id), fuelKg);
 
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (0.001, 1.0) });
+        hold.SetTransferBays(new List<TransferBay> { new(0.001, 1.0) });
         var ship = Entity.Create();
         _sol.AddEntity(ship, new BaseDataBlob[]
         {

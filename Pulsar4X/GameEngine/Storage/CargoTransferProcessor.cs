@@ -602,7 +602,7 @@ namespace Pulsar4X.Storage
 
         /// <summary>
         /// The two ends' combined transfer rate (kg/s, before crew) at a delta-v of <paramref name="dvDifference_mps"/>: each end adds
-        /// its bays whose own range covers it (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
+        /// what its bays give there (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
         /// works it. Inside both ends' range that is both ends' rate; where only the longer-range end reaches, that end's rate (shuttlebay
         /// rework 1219: it was the larger of the two rates); beyond both, 0.
         /// </summary>

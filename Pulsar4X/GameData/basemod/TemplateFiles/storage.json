@@ -695,7 +695,7 @@
       "UniqueID": "spaceport",
       "Name": "Spaceport",
       "Formulas": {
-        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. The same pads put the colony's finished shipyard hulls into orbit, one ship a pad at a time, burning the design's Launch Fuel. Launch Pads sets the rate and the size; Launch Vehicle sets the payload and the reach. It stores half its size. Assembled in place. It cannot be freighted.",
+        "Description": "A site-built launch site: the ground-based shuttlebay. Its launch pads fly heavy ground-launched rockets (boosters and upper stages) between the colony and ships in orbit, with far more delta-v than a ship shuttle, so it lifts cargo off Earth and other worlds with an atmosphere, where only a Spaceport can send cargo up to orbit. The same pads put the colony's finished shipyard hulls into orbit, one ship a pad at a time, burning the design's Launch Fuel. Launch Pads sets the rate and the size; Rated Delta-v sets how far the pads fly at that rate, and the size of each pad. Nearer orbits get more cargo a launch, further ones less. It stores half its size. Assembled in place. It cannot be freighted.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "PropertyValue('Size')",
         "HTK": "0.5",
@@ -815,6 +815,7 @@
       "MountType": "PlanetInstallation",
       "CargoTypeID": "None",
       "IndustryTypeID": "installation-construction",
+      "RetiredPropertyNames": [ "Launch Vehicle" ],
       "Properties": [
         {
           "Name": "Power Draw",
@@ -842,43 +843,58 @@
           "PropertyFormula": "4"
         },
         {
-          "Name": "Launch Vehicle",
-          "DescriptionFormula": "'Which rockets fly from the pads. Super-heavy lifter: 100 t a launch, 10500 m/s (to low orbit round Earth), 30000 m3 a pad. Heavy lifter: 50 t, 14000 m/s (any orbit round Earth), 22500 m3 a pad. High-energy (hydrolox upper stage): 20 t, 18000 m/s, 15000 m3 a pad.'",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName": "Pulsar4X.Storage.LaunchVehicle",
-          "MaxFormula": "3",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "2"
+          "Name": "Rated Delta-v",
+          "Units": "m/s",
+          "DescriptionFormula": "'Delta-v from the ground at which each launch carries 50 t, the climb to orbit included (about 9600 m/s to low orbit round Earth, 4600 round Mars, 1900 off Luna). A nearer orbit takes less fuel, so a launch carries more, up to 100 t; a further one less, down to 1 kg at the end of its range. A higher figure needs bigger rockets and bigger pads. Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption raise the most it can be, and shrink the pads.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "Floor(18000 * PropertyValue('Engine Factor'))",
+          "MinFormula": "1000",
+          "StepFormula": "100",
+          "PropertyFormula": "14000"
+        },
+        {
+          "Name": "Engine Factor",
+          "GuiHint": "None",
+          "PropertyFormula": "(3615 + TechData('tech-conventional-engine-exhaust-velocity')) / 3615.0 / TechData('tech-conventional-engine-fuel-consumption')"
+        },
+        {
+          "Name": "Vehicle Exhaust Velocity",
+          "Units": "m/s",
+          "GuiHint": "None",
+          "PropertyFormula": "3615 * PropertyValue('Engine Factor')"
         },
         {
           "Name": "Vehicle Payload",
           "Units": "t",
-          "DescriptionFormula": "'Cargo one launch carries.'",
+          "DescriptionFormula": "'Cargo one launch carries to the rated delta-v.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 100.0, if(PropertyValue('Launch Vehicle') < 2.5, 50.0, 20.0))"
+          "PropertyFormula": "50.0"
         },
         {
-          "Name": "Vehicle Range",
+          "Name": "Vehicle Max Payload",
+          "Units": "t",
+          "DescriptionFormula": "'The most cargo one launch vehicle holds, however short the hop.'",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 10500, if(PropertyValue('Launch Vehicle') < 2.5, 14000, 18000))"
+          "PropertyFormula": "100.0"
         },
         {
-          "Name": "Vehicle Exhaust Velocity",
+          "Name": "Vehicle Dry Mass",
+          "Units": "t",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 2.5, 3615, 4462)"
+          "PropertyFormula": "25.0"
         },
         {
           "Name": "Pad Volume",
           "Units": "m^3",
           "GuiHint": "None",
-          "PropertyFormula": "if(PropertyValue('Launch Vehicle') < 1.5, 30000, if(PropertyValue('Launch Vehicle') < 2.5, 22500, 15000))"
+          "PropertyFormula": "22500 * Pow(PropertyValue('Rated Delta-v') / (14000 * PropertyValue('Engine Factor')), 1.5)"
         },
         {
           "Name": "Ship Launch Mass",
           "Better": "Higher",
           "Units": "kg",
-          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit: a finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. Super-heavy lifter 200 t, heavy lifter 100 t, high-energy 40 t. Every pad launches ships as well as cargo.'",
+          "DescriptionFormula": "'Heaviest ship a pad can put into low orbit: a finished shipyard hull rides the launch vehicle as its upper stage, twice the vehicle payload. The Spaceport must reach low orbit to launch it. Every pad launches ships as well as cargo.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Vehicle Payload') * 2000"
         },
@@ -908,22 +924,14 @@
           "Name": "Transfer Rate",
           "Better": "Higher",
           "Units": "kg/s",
-          "DescriptionFormula": "'Cargo the pads move a second: a payload from each pad every turnaround, an hour at first. Construction Automation (faster handling) shortens the turnaround.'",
+          "DescriptionFormula": "'Cargo the pads move a second at the rated delta-v: a payload from each pad every turnaround, an hour at first. Construction Automation (faster handling) shortens the turnaround.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Launch Pads') * PropertyValue('Vehicle Payload') * 1000 / (3600 * (0.5 + 0.5 * TechData('tech-construction-automation')))"
         },
         {
-          "Name": "Transfer Range",
-          "Better": "Higher",
-          "Units": "m/s",
-          "DescriptionFormula": "'Delta-v from the ground to a ship in orbit the launch vehicles can make, the climb to orbit included (about 9400 m/s to low orbit round Earth, 4600 round Mars, 1900 off Luna). Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption raise it.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Vehicle Range') * (PropertyValue('Vehicle Exhaust Velocity') + TechData('tech-conventional-engine-exhaust-velocity')) / PropertyValue('Vehicle Exhaust Velocity') / TechData('tech-conventional-engine-fuel-consumption')"
-        },
-        {
           "Name": "DBArgsXfer",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Transfer Range'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Transfer Rate'), PropertyValue('Rated Delta-v'), PropertyValue('Vehicle Exhaust Velocity'), PropertyValue('Vehicle Payload') * 1000, PropertyValue('Vehicle Max Payload') * 1000, PropertyValue('Vehicle Dry Mass') * 1000)",
           "AttributeType": "Pulsar4X.Storage.CargoTransferAtb"
         },
         {

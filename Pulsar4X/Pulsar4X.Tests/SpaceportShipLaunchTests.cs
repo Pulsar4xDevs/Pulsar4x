@@ -28,7 +28,7 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// Launch Pad merged into Spaceport (1219): the standalone Launch Complex is gone. A site-built Spaceport's launch pads
 /// launch the colony's finished shipyard hulls (and its launch queue) as well as flying cargo: one ship pad per Launch
-/// Pad, each lifting up to twice the launch vehicle's payload (heavy lifter: 100 t, what the old Launch Complex took),
+/// Pad, each lifting up to twice a launch's rated payload (100 t, what the old Launch Complex took),
 /// burning the design's Launch Fuel. The Prefab Spaceport stays cargo-only.
 /// </summary>
 [TestFixture]
@@ -93,19 +93,19 @@ public class SpaceportShipLaunchTests
 
     // ---- the Spaceport design ----
 
-    [TestCase(1, 200_000)]
-    [TestCase(2, 100_000)]
-    [TestCase(3, 40_000)]
-    public void SiteSpaceport_LaunchesShips_TwiceTheVehiclePayload_OnePadPerLaunchPad(int vehicle, double tonnage)
+    [TestCase(10_000)]
+    [TestCase(14_000)]
+    [TestCase(18_000)]
+    public void SiteSpaceport_LaunchesShips_TwiceTheVehiclePayload_OnePadPerLaunchPad(int ratedDv)
     {
-        var port = Design("spaceport", ("Launch Pads", 4), ("Launch Vehicle", vehicle));
+        var port = Design("spaceport", ("Launch Pads", 4), ("Rated Delta-v", ratedDv));
         Assert.That(port.TryGetAttribute<LaunchComplexAtb>(out var launch), Is.True, "a site-built Spaceport launches ships");
-        Assert.That(launch!.MaxTonnage, Is.EqualTo(tonnage));
+        Assert.That(launch!.MaxTonnage, Is.EqualTo(100_000));
         Assert.That(launch.PadCount, Is.EqualTo(4));
         Assert.That(launch.LaunchFuel, Is.EqualTo("rp-1"), "the template's default launch fuel");
         Assert.That(port.TryGetAttribute<CargoTransferAtb>(out _), Is.True, "and still moves cargo");
 
-        var six = Design("spaceport", ("Launch Pads", 6), ("Launch Vehicle", vehicle)).GetAttribute<LaunchComplexAtb>();
+        var six = Design("spaceport", ("Launch Pads", 6), ("Rated Delta-v", ratedDv)).GetAttribute<LaunchComplexAtb>();
         Assert.That(six.PadCount, Is.EqualTo(6), "ship pads scale with the Spaceport's Launch Pads");
         Assert.That(launch.AtbDescription(), Does.Contain("4 pads").And.Contain("rp-1"));
     }
@@ -142,10 +142,10 @@ public class SpaceportShipLaunchTests
     [Test]
     public void InstallingAndRemovingASpaceport_AddsAndTakesAwayItsPads()
     {
-        var port = new ComponentInstance(Design("spaceport", ("Launch Pads", 2), ("Launch Vehicle", 1)));
+        var port = new ComponentInstance(Design("spaceport", ("Launch Pads", 2), ("Rated Delta-v", 10_000)));
         _earth.AddComponent(port);
         Assert.That(Launch.Pads, Has.Count.EqualTo(6));
-        Assert.That(Launch.Pads.Where(kv => kv.Key.StartsWith(port.UniqueID)).Select(kv => kv.Value.MaxTonnage), Is.EqualTo(new long[] { 200_000, 200_000 }));
+        Assert.That(Launch.Pads.Where(kv => kv.Key.StartsWith(port.UniqueID)).Select(kv => kv.Value.MaxTonnage), Is.EqualTo(new long[] { 100_000, 100_000 }));
 
         _earth.RemoveComponent(port);
         Assert.That(Launch.Pads, Has.Count.EqualTo(4));
@@ -173,6 +173,24 @@ public class SpaceportShipLaunchTests
         Assert.That(ShipsNamed("Too Heavy"), Is.Empty);
         Assert.That(Yard.Hulls.Select(h => h.Name), Is.EqualTo(new[] { "Too Heavy" }), "over the pads' 100 t, it waits on the yard");
         Assert.That(Rp1Kg(), Is.EqualTo(rp1 - cost).Within(Rp1.MassPerUnit + 1), "the launch burned RP-1");
+    }
+
+    /// <summary>A Spaceport rated for a light world is cheap, but its rockets do not reach low orbit from Earth: no ship goes up on it.</summary>
+    [Test]
+    public void Spaceport_RatedTooLowForTheClimb_HoldsItsShips()
+    {
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        foreach (var port in instances.ComponentsByDesign["default-design-spaceport"].ToList())
+            _earth.RemoveComponent(port);
+        _earth.AddComponent(new ComponentInstance(Design("spaceport", ("Launch Pads", 1), ("Rated Delta-v", 2000))));
+        var freighter = _info.ShipDesigns["default-ship-design-freighter"];
+        Yard.Hulls.Clear();
+        Yard.Hulls.Add(new IndustryAbilityDB.YardHull { DesignId = freighter.UniqueID, Name = "Too Far", Mass = freighter.MassPerUnit });
+
+        Assert.That(LaunchComplexProcessor.HoldReason(_earth, freighter.MassPerUnit), Is.EqualTo(LaunchComplexProcessor.OutOfReach));
+        new LaunchComplexProcessor().ProcessEntity(_earth, 0);
+        Assert.That(ShipsNamed("Too Far"), Is.Empty);
+        Assert.That(Yard.Hulls, Has.Count.EqualTo(1));
     }
 
     // ---- the Prefab Spaceport ----

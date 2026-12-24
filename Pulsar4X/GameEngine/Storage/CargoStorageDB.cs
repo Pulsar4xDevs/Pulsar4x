@@ -38,7 +38,7 @@ namespace Pulsar4X.Storage
         double _transferRange = DefaultTransferRangeDv_mps;
 
         /// <summary>
-        /// kg per second: the sum of the working shuttlebays' rates (<see cref="TransferBays"/>), whatever their range. Setting it
+        /// kg per second: the sum of the working bays' rated rates (<see cref="TransferBays"/>), whatever their range. Setting it
         /// by hand (tests, crates, wrecks) drops the per-bay list, so the store then moves this rate out to <see cref="TransferRangeDv_mps"/>.
         /// </summary>
         [JsonIgnore]
@@ -60,14 +60,14 @@ namespace Pulsar4X.Storage
         }
 
         /// <summary>
-        /// Each working shuttlebay's (rate kg/s, range m/s), or null when the rate and range were set by hand (or there is no working
+        /// Each working bay (rate, range and any delta-v curve), or null when the rate and range were set by hand (or there is no working
         /// bay): then the store is one bay of <see cref="TransferRate"/> out to <see cref="TransferRangeDv_mps"/>.
         /// </summary>
         [JsonProperty]
-        public List<(double RateKgS, double RangeDv_mps)>? TransferBays { get; private set; }
+        public List<TransferBay>? TransferBays { get; private set; }
 
         /// <summary>Sets the rate and range from the working bays (sum of rates, longest range), keeping the list.</summary>
-        internal void SetTransferBays(List<(double RateKgS, double RangeDv_mps)> bays)
+        internal void SetTransferBays(List<TransferBay> bays)
         {
             if (bays.Count == 0)
             {
@@ -77,10 +77,10 @@ namespace Pulsar4X.Storage
                 return;
             }
             double rate = 0, range = 0;
-            foreach (var (r, d) in bays)
+            foreach (var bay in bays)
             {
-                rate += r;
-                range = System.Math.Max(range, d);
+                rate += bay.RateKgS;
+                range = System.Math.Max(range, bay.RangeDv_mps);
             }
             _transferRate = rate;
             _transferRange = range;
@@ -88,20 +88,17 @@ namespace Pulsar4X.Storage
         }
 
         /// <summary>
-        /// This store's own transfer rate (kg/s, before crew) at a delta-v of <paramref name="dv_mps"/>: the sum of the working bays
-        /// whose own range covers it (a bay of shorter range sits that transfer out); 0 when none does.
+        /// This store's own transfer rate (kg/s, before crew) at a delta-v of <paramref name="dv_mps"/>: the sum of what each
+        /// working bay gives there (<see cref="TransferBay.RateAt"/>: a Spaceport by the rocket equation, others flat; a bay of shorter
+        /// range sits that transfer out); 0 when none reaches.
         /// </summary>
         public double RateAt(double dv_mps)
         {
-            // An unknown delta-v (no usable orbit) blocks nothing, as the old range check (dv > range) let it through.
-            if (double.IsNaN(dv_mps))
-                dv_mps = 0;
             if (TransferBays == null)
-                return dv_mps <= _transferRange ? _transferRate : 0;
+                return new TransferBay(_transferRate, _transferRange).RateAt(dv_mps);
             double rate = 0;
-            foreach (var (r, d) in TransferBays)
-                if (dv_mps <= d)
-                    rate += r;
+            foreach (var bay in TransferBays)
+                rate += bay.RateAt(dv_mps);
             return rate;
         }
 
@@ -125,7 +122,7 @@ namespace Pulsar4X.Storage
             TotalStoredMass = db.TotalStoredMass;
             _transferRange = db._transferRange;
             _transferRate = db._transferRate;
-            TransferBays = db.TransferBays == null ? null : new List<(double, double)>(db.TransferBays);
+            TransferBays = db.TransferBays == null ? null : new List<TransferBay>(db.TransferBays);
             foreach (var (id, mix) in db.BlendMaps)
                 BlendMaps[id] = new Dictionary<string, double>(mix);
         }

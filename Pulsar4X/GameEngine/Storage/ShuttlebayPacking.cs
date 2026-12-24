@@ -21,17 +21,6 @@ public enum ShuttleClass
     LongRange = 3,
 }
 
-/// <summary>The launch vehicles of the site-built Spaceport's Launch Vehicle dropdown.</summary>
-public enum LaunchVehicle
-{
-    [Description("Super-heavy lifter")]
-    SuperHeavy = 1,
-    [Description("Heavy lifter")]
-    Heavy = 2,
-    [Description("High-energy (upper stage)")]
-    HighEnergy = 3,
-}
-
 /// <summary>
 /// Shuttlebay rework 1219: how a shuttlebay's shuttles pack, strictly from its own Shuttle Count and Shuttle Class (never from the hull
 /// it is in). Shuttles lie across the ship, nose inboard and tail to their door: rows across the beam (1 under 4 shuttles, else 2 back

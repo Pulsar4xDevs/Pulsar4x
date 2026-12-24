@@ -110,7 +110,7 @@ public static class SurfaceLaunch
 
     /// <summary>
     /// One end's own rate (kg/s, before crew) for cargo going from <paramref name="from"/> to <paramref name="to"/> across
-    /// <paramref name="leg"/>: the bays of <paramref name="end"/> whose range covers it, by the rules in the class summary.
+    /// <paramref name="leg"/>: what the bays of <paramref name="end"/> give at its delta-v (<see cref="CargoStorageDB.RateAt"/>), by the rules in the class summary.
     /// </summary>
     public static double EndRate(Entity end, CargoStorageDB store, Entity from, Entity to, Leg leg)
     {
