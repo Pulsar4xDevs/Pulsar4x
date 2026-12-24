@@ -71,7 +71,7 @@ static class GoalCancel
         {
             goal.Status = GoalStatus.Active;
             goal.Message = "finishing";
-            AgentProcessor.ScheduleAgent(agentHost, at + CommanderSkills.RecheckInterval(unit));
+            AgentProcessor.ScheduleRecheck(agentHost, unit, at);
             return;
         }
 

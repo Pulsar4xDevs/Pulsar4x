@@ -16,25 +16,28 @@ public static class GoalWeighting
     const float RefuelBase = 0.2f;
 
     /// <summary>
-    /// Full Orient pass into <see cref="GoalsDB.EffectiveGoals"/>.
+    /// Full Orient pass into <see cref="GoalsDB.EffectiveGoals"/>. Everything the weights depend on is read first
+    /// (<see cref="WeightInputs"/>), and they are kept while none of it has changed.
     /// </summary>
     public static void Recalculate(GoalsDB goalsDB, Entity unit, AgentDB? agentDB)
     {
-        AgentProcessor.PruneImpossibleGoals(goalsDB, unit);
+        var inputs = WeightInputs.Read(goalsDB, unit, agentDB);
+        if (goalsDB.WeighedFrom == inputs)
+            return;
+        goalsDB.WeighedFrom = inputs;
 
+        AgentProcessor.ApplyCapabilities(goalsDB, inputs.Capabilities);
         // Refuel is always "possible" if we have a fuel system and storage; mark capability.
-        if (FuelSituation.TryGetFuelMass(unit, out _, out _, out _))
-            goalsDB.CapabilityModifiers.Remove(GoalType.RefuelAt);
-        else
+        if (!inputs.HasFuelSystem)
             goalsDB.CapabilityModifiers[GoalType.RefuelAt] = -1f;
 
         goalsDB.EffectiveGoals.Clear();
         foreach (var (type, weight) in GoalsDB.BaseWeights)
-            WriteEffective(goalsDB, unit, type, weight, agentDB);
-        WriteEffective(goalsDB, unit, GoalType.RefuelAt, RefuelBase, agentDB);
+            WriteEffective(goalsDB, inputs, type, weight, agentDB);
+        WriteEffective(goalsDB, inputs, GoalType.RefuelAt, RefuelBase, agentDB);
     }
 
-    static void WriteEffective(GoalsDB goalsDB, Entity unit, GoalType type, float baseWeight, AgentDB? agentDB)
+    static void WriteEffective(GoalsDB goalsDB, WeightInputs inputs, GoalType type, float baseWeight, AgentDB? agentDB)
     {
         if (goalsDB.CapabilityModifiers.TryGetValue(type, out var cap) && cap < 0)
         {
@@ -42,24 +45,24 @@ public static class GoalWeighting
             return;
         }
 
-        float weight = baseWeight * RoleMultiplier(unit, type);
+        float weight = baseWeight * RoleMultiplier(inputs, type);
         if (agentDB != null)
             weight *= PersonalityMultiplier(agentDB, type);
         if (goalsDB.OrdersModifiers.TryGetValue(type, out var orders))
             weight *= orders;
 
-        var choice = new GoalChoice { Base = weight, Urgency = Urgency(unit, type) };
+        var choice = new GoalChoice { Base = weight, Urgency = Urgency(inputs, type) };
         goalsDB.EffectiveGoals[type] = new Goal(type) { Weight = (float)choice.Score, Choice = choice };
     }
 
     /// <summary>MakeProfit and HelpOwn are drives: they push Trade, Freighter and Passengers.</summary>
-    static float RoleMultiplier(Entity unit, GoalType type) => type switch
+    static float RoleMultiplier(WeightInputs inputs, GoalType type) => type switch
     {
         GoalType.Trade => GoalsDB.BaseWeights[GoalType.MakeProfit],
         GoalType.Freighter => GoalsDB.BaseWeights[GoalType.HelpOwn],
         // Fares are profit too. A liner (berths and no other hold) can do nothing else, so it takes the full push; a cargo ship
         // with a few berths keeps hauling and trading first.
-        GoalType.Passengers => GoalsDB.BaseWeights[GoalType.MakeProfit] * (PassengerPlan.CarriesFreight(unit) ? 0.5f : 1f),
+        GoalType.Passengers => GoalsDB.BaseWeights[GoalType.MakeProfit] * (inputs.CarriesFreight ? 0.5f : 1f),
         _ => 1f,
     };
 
@@ -78,12 +81,12 @@ public static class GoalWeighting
     };
 
     /// <summary>How badly the unit needs this job now. Drive DontRunOutOfFuel is the need to RefuelAt, not a separate plan.</summary>
-    static double Urgency(Entity unit, GoalType type)
-        => type == GoalType.RefuelAt ? FuelSituation.RefuelContextMultiplier(FuelSituation.Observe(unit)) : 1;
+    static double Urgency(WeightInputs inputs, GoalType type)
+        => type == GoalType.RefuelAt ? inputs.RefuelUrgency : 1;
 
     /// <summary>
     /// Autonomous Decide: highest-weight *task* with weight &gt; 0, or null if nothing worth doing.
-    /// Its <see cref="Goal.Choice"/> names the runner-up.
+    /// A copy, whose <see cref="Goal.Choice"/> names the runner-up.
     /// Does not override an existing non-terminal GivenGoal — caller policy decides interrupts.
     /// </summary>
     public static Goal? PickAutonomousTask(GoalsDB goalsDB)
@@ -103,11 +106,43 @@ public static class GoalWeighting
                 second = g;
         }
 
-        if (best?.Choice != null && second != null)
+        if (best == null)
+            return null;
+
+        var pick = new Goal(best.Type) { Weight = best.Weight, Choice = best.Choice?.Copy() };
+        if (pick.Choice != null && second != null)
         {
-            best.Choice.RunnerUp = second.Name;
-            best.Choice.RunnerUpScore = second.Weight;
+            pick.Choice.RunnerUp = second.Name;
+            pick.Choice.RunnerUpScore = second.Weight;
         }
-        return best;
+        return pick;
+    }
+}
+
+/// <summary>
+/// Everything a unit's weights are worked out from. Comparing it finds a refit, a lost or damaged component, a new
+/// fleet member, a burned tank or a changed order by itself, so no code that changes those has to say so. Reading it
+/// allocates next to nothing; building the weights makes a goal and a choice for each type.
+/// </summary>
+internal readonly record struct WeightInputs(
+    ulong Capabilities, bool CarriesFreight, bool HasFuelSystem, float RefuelUrgency,
+    (float Caution, float Curiosity, float Greed, float Aggression)? Personality, int Orders)
+{
+    public static WeightInputs Read(GoalsDB goalsDB, Entity unit, AgentDB? agent)
+    {
+        bool fuelled = FuelSituation.TryGetFuelMass(unit, out var fuel, out double stored, out double capacity);
+        var orders = new HashCode();
+        foreach (var (type, strength) in goalsDB.OrdersModifiers)
+        {
+            orders.Add(type);
+            orders.Add(strength);
+        }
+        return new WeightInputs(
+            AgentProcessor.CapabilitiesOf(unit),
+            PassengerPlan.CarriesFreight(unit),
+            fuelled,
+            FuelSituation.RefuelContextMultiplier(fuelled ? new FuelSnapshot(fuel, stored, capacity, null, null) : default),
+            agent == null ? null : (agent.Caution, agent.Curiosity, agent.Greed, agent.Aggression),
+            orders.ToHashCode());
     }
 }

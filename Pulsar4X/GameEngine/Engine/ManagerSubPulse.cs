@@ -287,20 +287,14 @@ namespace Pulsar4X.Engine
 
         /// <summary>
         /// Drop queued <see cref="AgentProcessor"/> rows for one entity.
-        /// Warp arrivals and action-queue interrupts on that entity stay.
-        /// High index first: <see cref="TimeQueue{T}.RemoveAt"/> shifts the tail.
+        /// Warp arrivals and action-queue interrupts on that entity stay. Runs on every reschedule, so it works in place.
         /// </summary>
         internal void RemoveAgentInterrupts(Entity entity)
         {
             lock (_lock)
             {
-                var queued = _instanceProcessorsQueue.ToList();
-                for (int i = queued.Count - 1; i >= 0; i--)
-                {
-                    var item = queued[i].Item;
-                    if (item.Item1 == nameof(AgentProcessor) && item.Item2 == entity)
-                        _instanceProcessorsQueue.RemoveAt(i);
-                }
+                _instanceProcessorsQueue.RemoveAll(queued =>
+                    queued.Item.Item1 == nameof(AgentProcessor) && queued.Item.Item2 == entity);
             }
         }
 
