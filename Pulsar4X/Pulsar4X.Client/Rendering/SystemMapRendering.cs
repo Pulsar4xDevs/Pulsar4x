@@ -307,7 +307,9 @@ namespace Pulsar4X.Client.Rendering
                 var colony = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(colonyId);
                 if (ColonyPin.Site(colony) is not { } site || site.BodyId != bodyId)
                     return null;
-                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony!.GetView<ColonyLayoutView>());
+                var style = colony!.GetView<ColonyView>()?.SpaceportStyle ?? default;
+                var layout = colony.GetView<ColonyLayoutView>();
+                var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, layout, style);
                 // How the ship goes round the body now, from its orbit a second either side.
                 var orbit = _state.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(shipId)?.ResolveOrbit();
                 var velocity = Orbital.Vector3.Zero;
@@ -316,11 +318,18 @@ namespace Pulsar4X.Client.Rendering
                     var now = MapDisplayClock.Shared.Now(time);
                     velocity = (orbit.RelativePositionM(now.AddSeconds(1)) - orbit.RelativePositionM(now.AddSeconds(-1))) * 0.5;
                 }
-                return FerryGround.Of(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg), pad) with
+                var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
+                var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style };
+                // Its colony's runway, where the patch lays it.
+                if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
+                    ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
+                if (velocity != Orbital.Vector3.Zero && _entityIcons.TryGetValue(shipId, out var ship))
                 {
-                    GravityMps2 = body.GravityMps2,
-                    ShipVelocityMps = new Orbital.Vector3(velocity.X, velocity.Y, 0),
-                };
+                    // Over the ground, which turns under it.
+                    var from = ship.WorldPosition_m - body.WorldPosition_m;
+                    velocity = new Orbital.Vector3(velocity.X, velocity.Y, 0) - Orbital.Vector3.Cross(body.TurnRadPerS, new Orbital.Vector3(from.X, from.Y, 0));
+                }
+                return ground with { ShipVelocityMps = velocity };
             };
         }
 
@@ -624,9 +633,10 @@ namespace Pulsar4X.Client.Rendering
                 // Playtest 1223: a ship whose shuttle the camera follows does not draw its shuttles' far ends in to the screen's edge.
                 if (item is ShipIcon ship)
                     ship.ShuttlesFollowed = _state.TrafficFollow.FollowsShuttlesOf(id);
-                // Past the render distance (as last frame's camera had it) a star is not left out: it goes in the sky.
+                // Past the render distance (as last frame's camera had it) a star is not left out: it goes in the sky, as it always
+                // does over a followed shuttle or pod.
                 if (item is StarIcon star)
-                    star.InSky = _culled.Contains(id);
+                    star.InSky = _culled.Contains(id) || _camera.HasFocus && _camera.ViewBlend >= 1;
                 item.OnFrameUpdate(matrix, _camera);
             }
 
@@ -764,6 +774,9 @@ namespace Pulsar4X.Client.Rendering
                     _camera.SteerOverGround(dtSeconds);
                 _orbitSteered = _camera.UserOrbit;
             }
+            else if (!returning)
+                // The view is the player's, but the ground under what they watch moves on.
+                _camera.KeepOverGround();
             if (follow.Step(dtSeconds, FollowCameraNow(), _traffic.Vehicles, AnchorAt) is not { } command)
                 return;
             if (command.Zoom is { } zoom)
