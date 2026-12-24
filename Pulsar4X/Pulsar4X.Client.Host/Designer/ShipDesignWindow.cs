@@ -1952,7 +1952,7 @@ namespace Pulsar4X.Client
                         _dirty = true;
                 }
             }
-            _nameRule.Draw(rules, null, null, Array.Empty<string>(), AutoName,
+            _nameRule.Draw(rules, null, null, Array.Empty<string>(), AutoName, null,
                 _uiState.GameClient?.Session.FactionId ?? 0, _uiState.GameClient != null ? SubmitCommand : null, Resume);
             ImGui.SameLine();
             bool auto = _autoName.Auto;

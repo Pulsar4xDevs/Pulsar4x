@@ -32,8 +32,8 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// The component designer's "Preview at" world: which bodies it lists, which it starts on, and the statistics rows for a part on
-    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). Purely
-    /// a design-time preview; nothing here touches the design. No ImGui, so it can be tested without a GUI.
+    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). A
+    /// design-time preview: of the design, only an auto name whose rule has {Body} or {Star} follows it. No ImGui, so it can be tested without a GUI.
     /// </summary>
     public static class TargetBodyPreview
     {
@@ -51,6 +51,23 @@ namespace Pulsar4X.Client
         /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer, drop pods or a sensor (its star).</summary>
         public static bool IsBodyDependent(ComponentDesigner designer)
             => designer.ComponentDesignProperties.Values.Any(p => p.IsEnabled && p.AttributeType != null && BodyDependent.Contains(p.AttributeType));
+
+        /// <summary>True when the design is previewed under a star the player can pick (the Light dropdown): a sensor or solar panels.</summary>
+        public static bool IsLightDependent(ComponentDesigner designer)
+            => Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } || Live<EnergySolarGenerationAtb>(designer) != null;
+
+        /// <summary>
+        /// The {Body} and {Star} of the design's name: the "Preview at" body, and the star it is previewed under (the
+        /// <paramref name="light"/> preset picked, else the body's own). Both empty for a template that does not show the picker, and
+        /// a preset is ignored for one that does not show the Light dropdown, so a pick made for another template never gets into a name.
+        /// </summary>
+        public static (string Body, string Star) NamePlaces(ComponentDesigner designer, Entity? body, int factionId, PreviewStar? light)
+        {
+            if (body is not { IsValid: true } || !IsBodyDependent(designer))
+                return ("", "");
+            string star = light != null && IsLightDependent(designer) ? light.Name : StarOf(body)?.GetName(factionId) ?? "";
+            return (body.GetName(factionId), star);
+        }
 
         /// <summary>The designer's current attribute of type <typeparamref name="T"/>, built when a fresh template has not built it yet; else null.</summary>
         public static T? Live<T>(ComponentDesigner designer) where T : class, IComponentDesignAttribute

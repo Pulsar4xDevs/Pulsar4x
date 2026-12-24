@@ -74,13 +74,14 @@ namespace Pulsar4X.Client
         // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
         // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
         private readonly Dictionary<string, string> _keptOptionValues = new();
-        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview
-        // only, never part of the design; kept across templates. Null until the first body-dependent template picks the default.
+        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview,
+        // never part of the design except in an auto name whose rule has {Body} or {Star}; kept across templates. Null until the first body-dependent template picks the default.
         private Entity? _previewBody;
         private bool _previewAllBodies;
         private List<PreviewRow> _previewRows = new();
         /// <summary>The light a sensor or solar design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
         private int _lightPreset;
+        private PreviewStar? PresetStar => _lightPreset > 0 ? SensorDesignPreview.Presets[_lightPreset - 1] : null;
         /// <summary>Range, m, the sensor triangle view puts its reference targets at.</summary>
         private double _sensorPlotRange_m = 1e8;
         /// <summary>The preview row under the mouse last frame, whose triangle is lit, and the triangle under the mouse, whose row is.</summary>
@@ -273,14 +274,15 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The Name field, the naming rule button and the Auto button. While auto-naming, the name follows the faction's rule
-        /// for this template as the sliders move; typing a name pauses that, Auto resumes it.
+        /// for this template as the sliders move (and as the "Preview at" world changes, for a rule with {Body} or {Star}); typing a name pauses that, Auto resumes it.
         /// </summary>
         private void DisplayNameField(GlobalUIState uiState, FactionInfoDB designInfo)
         {
             if (_componentDesigner == null || Template == null)
                 return;
             var rules = designInfo.NamingRules;
-            var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner);
+            var places = TargetBodyPreview.NamePlaces(_componentDesigner, _previewBody, GameLifecycle.Instance?.Faction?.Id ?? -1, PresetStar);
+            var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner) with { Body = places.Body, Star = places.Star };
             var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
             string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
 
@@ -301,7 +303,7 @@ namespace Pulsar4X.Client
                         onResult(task.Result);
                 }, System.Threading.Tasks.TaskContinuationOptions.ExecuteSynchronously)
                 : null;
-            _nameRule.Draw(rules, Template.UniqueID, Template.Name, Pulsar4X.Naming.AutoNaming.NamedAttributeTokens(facts), AutoName,
+            _nameRule.Draw(rules, Template.UniqueID, Template.Name, Pulsar4X.Naming.AutoNaming.NamedAttributeTokens(facts), AutoName, places,
                 uiState.GameClient?.Session.FactionId ?? 0, submit, _autoName.Resume);
             ImGui.SameLine();
             bool auto = _autoName.Auto;
@@ -737,7 +739,8 @@ namespace Pulsar4X.Client
             bool noColonies = !designInfo.Colonies.Any(c => c is { IsValid: true });
 
             const string previewTip = "Pick a world to see how this part would do there: solar output, whether shuttles and\n"
-                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design.";
+                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design\n"
+                                      + "(but a naming rule with {Body} or {Star} names the part by it).";
             ImGui.AlignTextToFramePadding();
             ImGui.Text("Preview at:");
             if (ImGui.IsItemHovered())
@@ -797,7 +800,7 @@ namespace Pulsar4X.Client
                 (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue,
                 (object?)receiver, _lightPreset);
-            PreviewStar? presetStar = _lightPreset > 0 ? SensorDesignPreview.Presets[_lightPreset - 1] : null;
+            PreviewStar? presetStar = PresetStar;
             if (key != _previewKey)
             {
                 _previewKey = key;

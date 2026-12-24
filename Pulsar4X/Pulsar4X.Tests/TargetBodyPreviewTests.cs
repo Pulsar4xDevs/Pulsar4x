@@ -7,6 +7,7 @@ using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Modding;
@@ -122,6 +123,31 @@ public class TargetBodyPreviewTests
     [TestCase("naval-academy", false)]
     public void IsBodyDependent_OnlyForSolarTransferAndDropPods(string templateId, bool expected)
         => Assert.That(TargetBodyPreview.IsBodyDependent(Designer(templateId)), Is.EqualTo(expected));
+
+    // ---- {Body} and {Star} in the naming rule ----
+
+    [Test]
+    public void NamePlaces_AreThePickedBodyAndItsStar_OrTheLightPreset()
+    {
+        string sun = TargetBodyPreview.StarOf(Body("Luna"))!.GetName(_factionId);
+        var preset = SensorDesignPreview.Presets[1];
+        var solar = Designer("solarArray");
+        Assert.That(sun, Is.Not.Empty);
+        Assert.That(TargetBodyPreview.NamePlaces(solar, Body("Luna"), _factionId, null), Is.EqualTo(("Luna", sun)), "a moon's star is its planet's");
+        Assert.That(TargetBodyPreview.NamePlaces(solar, Body("Mars"), _factionId, preset), Is.EqualTo(("Mars", preset.Name)));
+        Assert.That(TargetBodyPreview.NamePlaces(solar, null, _factionId, preset), Is.EqualTo(("", "")), "nothing to preview at");
+    }
+
+    [Test]
+    public void NamePlaces_IgnorePicksTheTemplateDoesNotShow()
+    {
+        string sun = TargetBodyPreview.StarOf(Body("Mars"))!.GetName(_factionId);
+        var preset = SensorDesignPreview.Presets[1];
+        Assert.That(TargetBodyPreview.NamePlaces(Designer("spaceport"), Body("Mars"), _factionId, preset), Is.EqualTo(("Mars", sun)),
+            "a spaceport has no Light dropdown: the body's own star");
+        Assert.That(TargetBodyPreview.NamePlaces(Designer("naval-academy"), Body("Mars"), _factionId, preset), Is.EqualTo(("", "")),
+            "no Preview at dropdown");
+    }
 
     // ---- solar ----
 

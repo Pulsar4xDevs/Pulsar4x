@@ -71,6 +71,27 @@ public class AutoNamingTests
     }
 
     [Test]
+    public void BodyAndStar_AreFilledFromTheFacts_AndDropOutWhenThereIsNone()
+    {
+        var atLuna = Cargo with { Body = "Luna", Star = "Sol" };
+        Assert.That(Name("{Template} {Body} ({star}) {Roman}", atLuna), Is.EqualTo("General Cargo Hold Luna (Sol) I"));
+        Assert.That(Name("{Template} {Body} {Roman}", atLuna, "General Cargo Hold Luna I", "General Cargo Hold Mars IV"),
+            Is.EqualTo("General Cargo Hold Luna II"), "each world is numbered on its own");
+        Assert.That(Name("{Template} - {Body} ({Star}) {Roman}", Cargo), Is.EqualTo("General Cargo Hold - I"), "no picker: both drop out");
+        Assert.That(Name(NamingRules.DefaultComponentRule, atLuna), Is.EqualTo(Name(NamingRules.DefaultComponentRule, Cargo)),
+            "a rule without them does not change");
+        Assert.That(AutoNaming.ComponentTokens, Does.Contain("Body").And.Contain("Star"), "offered as chips");
+        Assert.That(AutoNaming.ShipTokens, Does.Not.Contain("Body").And.Not.Contain("Star"), "the ship designer has no picker");
+    }
+
+    [Test]
+    public void PlaceLine_ShowsWhatAPlaceTokenStandsFor()
+    {
+        Assert.That(AutoNameField.PlaceLine("Body", "Luna"), Is.EqualTo("{Body} = Luna"));
+        Assert.That(AutoNameField.PlaceLine("Star", ""), Is.EqualTo("{Star} = (none: the token drops out)"));
+    }
+
+    [Test]
     public void Attr1Attr2_AreTheFirstSliders_ElseMassThenVolume()
     {
         Assert.That(Name("{Attr1}|{Attr2}", Cargo), Is.EqualTo("500 m³|100 kW"), "the dropdown before them is not a slider");
