@@ -355,6 +355,8 @@ namespace Pulsar4X.Industry
                             batchJob.Status = IndustryJobStatus.Completed;
                             designInfo.OnConstructionComplete(industryEntity, stockpile, prodLineID, batchJob, designInfo);
                             ProductionOutput.Record(industryDB, industryEntity.StarSysDateTime, designInfo);
+                            if (industryEntity.TryGetDataBlob<Pulsar4X.Ships.SurfaceLinkDB>(out var link))
+                                link.Products.Add(designInfo.UniqueID);
 
                             // The batch is done: a one-shot met its count, or a repeat job reset NumberCompleted to 0.
                             if (batchJob.NumberCompleted == batchJob.NumberOrdered
