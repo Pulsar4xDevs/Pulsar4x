@@ -265,7 +265,9 @@ public sealed class GroundBattle
             army.Groups[army.Groups.FindIndex(g => g.Id == end.Id)] = end;
         }
         MarkTheGround(report, runner);
-        Tables = runner.TablesAgainst(Armies.SelectMany(a => a.Groups).SelectMany(g => g.Members).Select(m => m.DesignId).ToHashSet());
+        // With those it had already: after a load the runner knows only what has been used since.
+        Tables = runner.TablesAgainst(Armies.SelectMany(a => a.Groups).SelectMany(g => g.Members).Select(m => m.DesignId).ToHashSet())
+            .Concat(Tables).DistinctBy(t => t.Key).OrderBy(t => t.Key, StringComparer.Ordinal).ToList();
         for (int side = 0; side < 2; side++)
             if (report.Sides[side].ObjectiveBeat != null && report.Sides[side].WithdrewBeat == null)
                 Holder = side;

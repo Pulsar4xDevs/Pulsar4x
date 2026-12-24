@@ -164,7 +164,11 @@
 
         "MarchKmPerDay": 300,
         "RouteGridDeg": 1,
-        "ContactKm": 5
+        "ContactKm": 5,
+        "SupplyCutKm": 20,
+        "HoursToDigIn": 12,
+        "HoursToBreakAway": 24,
+        "DaysLogIsKept": 30
       }
     }
   },

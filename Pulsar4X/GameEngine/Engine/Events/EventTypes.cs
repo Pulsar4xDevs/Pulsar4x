@@ -187,5 +187,10 @@ namespace Pulsar4X.Events
         /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
         PirateSighted,
         #endregion
+
+        #region Ground combat (appended so saved ordinals stay put)
+        /// <summary>Armies met, a clash was fought or a ground battle ended (<see cref="Pulsar4X.GroundCombat.GroundArmies"/>).</summary>
+        GroundBattle,
+        #endregion
     }
 }

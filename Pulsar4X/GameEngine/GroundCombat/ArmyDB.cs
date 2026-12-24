@@ -1,0 +1,78 @@
+using System;
+using System.Collections.Generic;
+using Newtonsoft.Json;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Datablobs;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// An army on a body's surface (its <see cref="Pulsar4X.Movement.PositionDB"/> parent). It stores the route it is on and when it set out;
+/// where it is follows from the clock (<see cref="PlaceAt"/>). <see cref="GroundArmies"/> moves it from one event to the next.
+/// </summary>
+public class ArmyDB : BaseDataBlob
+{
+    /// <summary>The colony it draws its supplies from, or -1.</summary>
+    [JsonProperty] public int HomeColonyId { get; internal set; } = -1;
+
+    /// <summary>Its groups; none while they are in a battle (<see cref="BattleArmy.Groups"/>).</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<GroupState> Groups { get; internal set; } = new();
+
+    [JsonProperty] public ArmyPosture Posture { get; internal set; } = ArmyPosture.Defend;
+
+    /// <summary>The points it marches through, from where it set out at <see cref="RouteStarted"/>; a single one is where it has stood since then.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint> Route { get; internal set; } = new();
+    [JsonProperty] public DateTime RouteStarted { get; internal set; }
+
+    /// <summary>The road from its home to the battle it is in, or null when there is none.</summary>
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint>? SupplyRoute { get; internal set; }
+
+    /// <summary>The entity of the battle it is in, or -1, and its number there (<see cref="BattleArmy.Number"/>).</summary>
+    [JsonProperty] public int BattleId { get; internal set; } = -1;
+    [JsonProperty] public int NumberInBattle { get; internal set; }
+
+    /// <summary>Where it was going when it came to the battle.</summary>
+    [JsonProperty] public RoutePoint? GoesOnTo { get; internal set; }
+
+    /// <summary>It has got away from a battle, and meets nobody before this.</summary>
+    [JsonProperty] public DateTime NoContactBefore { get; internal set; }
+
+    /// <summary>When something next happens to it. An interrupt of any other time is out of date.</summary>
+    [JsonProperty] internal DateTime? NextEvent { get; set; }
+
+    [JsonIgnore] public bool Marching => Route.Count > 1;
+
+    public RoutePoint PlaceAt(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
+        => LandRoutes.At(Route, Math.Max(0, (at - RouteStarted).TotalDays) * rules.MarchKmPerDay, radiusM);
+
+    /// <summary>The whole second in which it reaches the end of its route.</summary>
+    internal DateTime ArrivesAt(GroundBattleRulesBlueprint rules, double radiusM)
+        => RouteStarted.AddSeconds(Math.Ceiling(LandRoutes.LengthKm(Route, radiusM) / rules.MarchKmPerDay * 86400));
+
+    public ArmyDB() { }
+
+    public override object Clone() => new ArmyDB
+    {
+        HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted,
+        SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
+        NoContactBefore = NoContactBefore, NextEvent = NextEvent,
+    };
+}
+
+/// <summary>A ground battle at a place on a body's surface. It belongs to nobody, and stays for a while after it is over, for its log.</summary>
+public class GroundBattleDB : BaseDataBlob
+{
+    [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public GroundBattle Battle { get; internal set; } = new();
+    [JsonProperty] public RoutePoint Site { get; internal set; }
+    /// <summary>The faction that each side's first army was of.</summary>
+    [JsonProperty] public int[] Factions { get; internal set; } = { -1, -1 };
+    /// <summary>When its window next opens or closes, or, when it is over, when it is forgotten.</summary>
+    [JsonProperty] internal DateTime? NextEvent { get; set; }
+
+    public GroundBattleDB() { }
+
+    public override object Clone() => new GroundBattleDB
+    {
+        Battle = GroundBattleJson.Copy(Battle), Site = Site, Factions = (int[])Factions.Clone(), NextEvent = NextEvent,
+    };
+}

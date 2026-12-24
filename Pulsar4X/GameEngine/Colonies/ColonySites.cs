@@ -93,6 +93,7 @@ namespace Pulsar4X.Colonies
                     moved++;
                 }
             }
+            GroundCombat.GroundArmies.RefreshPositions(manager, at);
             return moved;
         }
 

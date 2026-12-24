@@ -81,6 +81,11 @@ namespace Pulsar4X.Engine
         public Pulsar4X.Damage.DamageService Damage => System.Threading.LazyInitializer.EnsureInitialized(ref _damage, () => new Pulsar4X.Damage.DamageService(this));
         Pulsar4X.Damage.DamageService? _damage;
 
+        /// <summary>Fights the clashes of its ground battles. Not saved; made on first use.</summary>
+        [JsonIgnore]
+        public Pulsar4X.GroundCombat.GroundCombatService GroundCombat => System.Threading.LazyInitializer.EnsureInitialized(ref _groundCombat, () => new Pulsar4X.GroundCombat.GroundCombatService(this));
+        Pulsar4X.GroundCombat.GroundCombatService? _groundCombat;
+
         [JsonProperty]
         public Player SpaceMaster { get; internal set; } = new Player("Space Master", "");
 

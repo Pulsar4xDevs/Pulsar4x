@@ -67,7 +67,7 @@ public sealed class DuelTableSampler
         Roles = target.Roles.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value}"),
         Rules = TableRules(),
         Engine = $"{_info.Id} {_info.Version}",
-        Options = _context.Options.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
+        Options = _context.Options.Where(o => o.Key != DamageService.ThreadsOptionKey).OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
     /// <summary>All the rules but the clash's and the battle's, which change no table. A rule added later is in the key without a change here.</summary>

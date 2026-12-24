@@ -454,6 +454,14 @@ namespace Pulsar4X.Blueprints
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>
         public double ContactKm { get; set; }
+        /// <summary>A hostile army this near the road from an army's home to its battle cuts its supplies.</summary>
+        public double SupplyCutKm { get; set; }
+        /// <summary>An army that has stood this long with orders to defend is dug in as after a night.</summary>
+        public double HoursToDigIn { get; set; }
+        /// <summary>An army that has left a battle meets nobody for this long.</summary>
+        public double HoursToBreakAway { get; set; }
+        /// <summary>A battle that is over is kept this long for its log.</summary>
+        public double DaysLogIsKept { get; set; }
     }
 
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
