@@ -87,7 +87,7 @@ public sealed class ClashRunner
     public ClashReport Run(ClashSetup setup) => new ClashState(this, setup).Run();
 
     /// <summary>
-    /// Fires a hit of a clash again (<see cref="DuelTableSampler.Replay"/>). Null, with the reason, for a strike, and when the data or the
+    /// Fires a hit of a clash again (<see cref="DuelTableSampler.Replay"/>). Null, with the reason, for a blast, and when the data or the
     /// engine are no longer those of the clash.
     /// </summary>
     /// <param name="tables">Those of its battle.</param>
@@ -95,7 +95,7 @@ public sealed class ClashRunner
     {
         if (hit.Shot is not { } shot)
         {
-            problem = hit.ByGroupId < 0 ? "A strike from orbit was not a shot at one target."
+            problem = hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
                 : "It was the burst of an artillery shell, not a shot at one target, or the battle began before battles kept their shots.";
             return null;
         }
@@ -179,6 +179,13 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
         }
+    }
+
+    /// <summary>What a missile from orbit hits a roof with, or null when the rules name nothing.</summary>
+    internal Shell? TopAttackShell()
+    {
+        lock (_pieces)
+            return Clash.Strike.TopAttackRound == "" ? null : ShellOf(Clash.Strike.TopAttackRound, CoreIds.GroundCombatRules);
     }
 
     /// <summary>Called with <see cref="_pieces"/> locked.</summary>

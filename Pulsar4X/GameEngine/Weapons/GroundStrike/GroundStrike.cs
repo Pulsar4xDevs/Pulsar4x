@@ -92,7 +92,7 @@ public static class GroundStrike
 
     /// <summary>
     /// A battle has no installations and no people of its own: what comes down on it waits in its ledger for the clash
-    /// (<see cref="Pulsar4X.GroundCombat.BattleStrikes"/>), and only guns fire at it so far, no beams or missiles.
+    /// (<see cref="Pulsar4X.GroundCombat.BattleStrikes"/>), and only guns and missiles fire at it, no beams.
     /// </summary>
     public static bool IsBattle(Entity? entity) => entity != null && entity.HasDataBlob<Pulsar4X.GroundCombat.GroundBattleDB>();
 

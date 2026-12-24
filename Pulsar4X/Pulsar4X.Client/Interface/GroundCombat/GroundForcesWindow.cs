@@ -38,8 +38,13 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     int _home = -1, _goal = -1, _posture;
     /// <summary>An army was raised by the form's last order. Set on whichever thread the order ends.</summary>
     volatile bool _raised;
+    /// <summary>By battle, what the missiles of a fleet that is to support it are aimed at.</summary>
+    readonly Dictionary<int, AttackProfile> _aims = new();
     /// <summary>The fleet picked for each battle, and the place picked for each army.</summary>
     readonly Dictionary<int, int> _fleets = new(), _goals = new(), _targets = new();
+    /// <summary>By ship, the place picked for its troops to go down to, and the latitude and longitude typed in for any other. By army, the ship picked for it.</summary>
+    readonly Dictionary<int, int> _landings = new(), _carriers = new();
+    readonly Dictionary<int, Vector2> _typed = new();
 
     internal static GroundForcesWindow GetInstance()
     {
@@ -179,6 +184,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         foreach (var ship in forces.TroopShips)
             TroopShip(client, ship);
 
+        if (forces.Flights.Count > 0)
+            Kit.Eyebrow($"Between ship and ground ({forces.Flights.Count})");
+        foreach (var flight in forces.Flights)
+            Flight(flight);
+
         Kit.Eyebrow(forces.Armies.Count == 0 ? "Armies" : $"Armies ({forces.Armies.Count})");
         if (forces.Armies.Count == 0 && Kit.Empty("ground-no-armies", Kit.Glyph.Army, "No armies yet", "A colony raises one from its people and its stock.", "Raise an army"))
             _view = View.Raise;
@@ -270,7 +280,60 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         ImGui.PopID();
     }
 
-    /// <summary>A ship with troops, and whom they can board.</summary>
+    /// <summary>Troops on their way up or down.</summary>
+    static void Flight(GroundFlightView flight)
+    {
+        Kit.BeginCard("flight" + flight.Id, Kit.Warning, padding: 12);
+        Kit.Label(flight.Name, px: Kit.TitlePx);
+        Kit.SameLineIfFits(110, 10);
+        Kit.Pill("Under way", Kit.Warning);
+        Kit.Wrapped($"{flight.Strength} strong, it {flight.Doing}, there at {flight.Arrives:yyyy-MM-dd HH:mm}.", Kit.Text, Kit.SmallPx);
+        Kit.Wrapped(string.Join(", ", flight.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        Kit.EndCard();
+    }
+
+    /// <summary>Where a ship's troops can go down, and how: whole in landers, or fast in pods.</summary>
+    void Down(IGameClient client, GroundTroopShipView ship)
+    {
+        if (ship.BodyId < 0)
+        {
+            Kit.Wrapped("No landing: " + ship.NoLanding, Kit.Faint, Kit.SmallPx);
+            return;
+        }
+        var places = ship.Landings.Select((l, i) => (i, l.Name)).Append((ship.Landings.Count, "open ground, by latitude and longitude")).ToList();
+        int picked = Pick("##landing", places, _landings.GetValueOrDefault(ship.ShipId, -1), 260);
+        _landings[ship.ShipId] = picked;
+        bool open = picked == ship.Landings.Count;
+        var (latitude, longitude) = (0.0, 0.0);
+        string land = "", drop = "";
+        if (open)
+        {
+            var typed = _typed.GetValueOrDefault(ship.ShipId, ship.Landings.Count == 0 ? default : new Vector2((float)ship.Landings[0].LatitudeDeg, (float)ship.Landings[0].LongitudeDeg));
+            ImGui.SetNextItemWidth(260);
+            if (ImGui.InputFloat2("latitude, longitude", ref typed, "%.2f"))
+                _typed[ship.ShipId] = typed;
+            (latitude, longitude) = (typed.X, typed.Y);
+        }
+        else
+        {
+            var place = ship.Landings[picked];
+            (latitude, longitude, land, drop) = (place.LatitudeDeg, place.LongitudeDeg, place.LandRefusal, place.DropRefusal);
+            Kit.SameLineIfFits(250);
+        }
+        if (Kit.Button("Land", Kit.Tone.Secondary, Kit.Glyph.Flag, height: 28, px: Kit.SmallPx, enabled: land.Length == 0))
+            Order(client, new LandTroopsCommand(ship.ShipId, latitude, longitude));
+        Kit.Tip($"Landers bring all troops down to {ship.BodyName} whole, where no enemy is near. They stand there as an army and dig in.{(land.Length > 0 ? "\n" + land : "")}");
+        Kit.SameLineIfFits(130);
+        if (Kit.Button("Drop Pods", Kit.Tone.Danger, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx, enabled: drop.Length == 0))
+            Order(client, new DropPodAssaultCommand(ship.ShipId, latitude, longitude));
+        Kit.Tip($"All troops drop in pods: there in minutes, scattered, and not all alive. They attack whoever is there, and storm a hostile colony.{(open ? "" : FormattableString.Invariant($"\nAbout {ship.Landings[picked].DropLoss:P0} of them would be lost on the way down."))}{(drop.Length > 0 ? "\n" + drop : "")}");
+        if (land.Length > 0 && drop.Length == 0)
+            Kit.Wrapped(land, Kit.Faint, Kit.SmallPx);
+        else if (drop.Length > 0)
+            Kit.Wrapped(drop, Kit.Warning, Kit.SmallPx);
+    }
+
+    /// <summary>A ship with troops, whom they can board and where they can land.</summary>
     void TroopShip(IGameClient client, GroundTroopShipView ship)
     {
         ImGui.PushID(ship.ShipId);
@@ -278,6 +341,10 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         Kit.Label(ship.Name, px: Kit.TitlePx);
         Kit.Wrapped($"{ship.Fit} of {ship.Strength} people fit, {ship.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", ship.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        if (ship.RoomKg > 0)
+            Kit.Small($"{Weight(ship.TakenKg)} of {Weight(ship.RoomKg)} of berths taken");
+        if (ship.BoardsId < 0 && ship.Groups.Count > 0)
+            Down(client, ship);
         if (ship.BoardsId < 0 && ship.Targets.Count == 0)
             Kit.Wrapped("No hostile ship is in sight.", Kit.Faint, Kit.SmallPx);
         else if (ship.BoardsId < 0)
@@ -305,19 +372,33 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             ImGui.SameLine();
             if (Kit.Button($"Stop##{fleet.Id}", Kit.Tone.Ghost, height: 22, px: Kit.SmallPx))
                 Order(client, new SupportGroundBattleCommand(fleet.Id, -1));
+            if (fleet.HasMissiles && Aim(fleet.Id, fleet.Profile) is var aim && aim != fleet.Profile)
+                Order(client, new SupportGroundBattleCommand(fleet.Id, battle.Id) { Profile = aim });
         }
         var able = forces.Fleets.Where(f => f.CanSupport && f.SystemId == battle.SystemId && f.SupportsBattleId != battle.Id).ToList();
         if (able.Count > 0)
         {
             int picked = Pick("##fleet", able.Select(f => (f.Id, f.Name)).ToList(), _fleets.GetValueOrDefault(battle.Id, -1), 200);
             _fleets[battle.Id] = picked;
+            var profile = _aims.GetValueOrDefault(battle.Id);
+            if (able.Any(f => f.Id == picked && f.HasMissiles))
+                _aims[battle.Id] = profile = Aim(battle.Id, profile);
             Kit.SameLineIfFits(190);
             if (Kit.Button("Support Ground Battle", Kit.Tone.Secondary, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx))
-                Order(client, new SupportGroundBattleCommand(picked, battle.Id));
-            Kit.Tip("The fleet's guns fire on the enemy in this battle whenever they pass over it during a clash.");
+                Order(client, new SupportGroundBattleCommand(picked, battle.Id) { Profile = profile });
+            Kit.Tip("The fleet's guns and ground attack missiles fire on the enemy in this battle whenever they pass over it during a clash.");
         }
         else if (battle.Supporters.Count == 0)
-            Kit.Wrapped("No fleet of yours in this system has a gun and a fire control to support it with.", Kit.Faint, Kit.SmallPx);
+            Kit.Wrapped("No fleet of yours in this system has a gun or a ground attack missile, and a fire control, to support it with.", Kit.Faint, Kit.SmallPx);
+    }
+
+    /// <summary>What a fleet's missiles are to be aimed at, on the line of what was drawn last.</summary>
+    static AttackProfile Aim(int id, AttackProfile now)
+    {
+        Kit.SameLineIfFits(170);
+        var picked = (AttackProfile)Pick($"##aim{id}", new[] { ((int)AttackProfile.Direct, "Missiles: direct"), ((int)AttackProfile.TopAttack, "Missiles: top attack"), ((int)AttackProfile.BunkerBuster, "Missiles: bunker buster") }, (int)now, 170);
+        Kit.Tip("What the fleet's missiles are aimed at. Its guns are not changed by it.\nDirect: the whole blast, for people in the open.\nTop attack: a seeker brings it down on the roof of a vehicle, where the armour is thin; the blast is small.\nBunker buster: it goes into the ground first, so trenches and bunkers help much less, and wrecks them; the blast is smaller.");
+        return picked;
     }
 
     void Army(IGameClient client, GroundForcesView forces, GroundArmyView army)
@@ -362,6 +443,18 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             if (Kit.Button("March", Kit.Tone.Secondary, Kit.Glyph.ChevronRight, height: 28, px: Kit.SmallPx))
                 Order(client, new MarchArmyCommand(army.Id, goal));
             Kit.Tip("It goes there by land. If it meets an enemy army on the way, they fight. Told to attack, it storms a hostile colony when it is there.");
+        }
+        if (army.BattleId < 0 && army.AssaultId < 0 && army.Ships.Count > 0)
+        {
+            int ship = Pick("##carrier", army.Ships.Select(s => (s.ShipId, s.Name)).ToList(), _carriers.GetValueOrDefault(army.Id, -1), 180);
+            _carriers[army.Id] = ship;
+            string refusal = army.Ships.First(s => s.ShipId == ship).Refusal;
+            ImGui.SameLine();
+            if (Kit.Button("Embark", Kit.Tone.Secondary, Kit.Glyph.Rocket, height: 28, px: Kit.SmallPx, enabled: refusal.Length == 0))
+                Order(client, new EmbarkArmyCommand(ship, army.Id));
+            Kit.Tip($"It goes aboard the ship in orbit, with all it has: {Weight(army.BerthKg)} of berths.{(refusal.Length > 0 ? "\n" + refusal : "")}");
+            if (refusal.Length > 0)
+                Kit.Wrapped(refusal, Kit.Faint, Kit.SmallPx);
         }
         Kit.EndCard();
         ImGui.PopID();

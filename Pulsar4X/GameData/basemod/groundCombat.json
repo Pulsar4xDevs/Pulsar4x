@@ -116,9 +116,35 @@
           "VehicleRadiusShare": 0.3,
           "FootprintM": 30,
           "SpreadFootprintM": 60,
-          "DangerCloseM": 200
+          "DangerCloseM": 200,
+          "TopAttackRound": "round-top-attack",
+          "SeekerRadiusM": 300,
+          "SeekerHitChance": 0.7,
+          "TopAttackBlastShare": 0.3,
+          "BunkerBusterBlastShare": 0.5,
+          "BunkerBusterLevels": 2,
+          "BunkerBusterCollapses": 1
         },
 
+        "Smoke": {
+          "BeamShare": [
+            { "Smoke": 0, "Share": 1 },
+            { "Smoke": 20, "Share": 0.72 },
+            { "Smoke": 40, "Share": 0.45 },
+            { "Smoke": 60, "Share": 0.22 },
+            { "Smoke": 80, "Share": 0.08 },
+            { "Smoke": 100, "Share": 0.02 }
+          ],
+          "DepthM": 200,
+          "KeptPerBeat": 0.7,
+          "LeastAirKgM3": 0.01,
+          "PerCubeRootKg": 12,
+          "RadiusMPerCubeRootKg": 10,
+          "ShellRadiusM": 75,
+          "EnoughSmoke": 60,
+          "WreckPerBeat": 25,
+          "WreckBeats": 12
+        },
         "IndirectFire": {
           "ObservedScatterShare": 0.35,
           "FireDirectionDelayS": 90,
@@ -300,6 +326,26 @@
         "TroopsHaveSuits": true,
         "CrewHasSuits": true,
         "BeatsPerStep": 2
+      },
+      "Planetfall": {
+        "MostAltitudeKm": 40000,
+        "BerthKgPerShipTonne": 100,
+        "LeastBerthKg": 20000,
+        "BerthKgPerPerson": 250,
+        "EmbarkMinutes": 45,
+        "LanderMinutes": 40,
+        "PodMinutes": 8,
+        "LanderClearKm": 15,
+        "LanderScatterKm": 0.2,
+        "PodScatterKm": 2.5,
+        "PodLossChance": 0.02,
+        "PodHurtChance": 0.04,
+        "PodAirLossChance": 0.02,
+        "AntiAirLossPerGroup": 0.004,
+        "AntiAirKm": 15,
+        "AntiAirGroupsOfColony": 5,
+        "MostAntiAirLossChance": 0.3,
+        "PodMoraleCost": 10
       }
     }
   },
@@ -506,6 +552,58 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.014, "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": 2.2 }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-laser-pulse",
+      "Name": "laser pulse",
+      "CalibreMm": 20,
+      "CartridgeKg": 0.03,
+      "SuppressionShare": 0.8,
+      "Beam": { "EnergyJ": 100000, "DurationS": 0.01, "WavelengthNm": 1060, "SpotRadiusM": 0.005, "ExtinctionPerKm": 0.1 }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-guided-missile",
+      "Name": "guided missile",
+      "CalibreMm": 100,
+      "MassKg": 1.8,
+      "CartridgeKg": 10,
+      "MuzzleSpeedMs": 2200,
+      "DragCoefficient": 0,
+      "Material": "copper",
+      "Burst": { "Fragment": "shell-fragment", "HitsPerM2": 0.006, "DugInShare": [1, 0.6, 0.4, 0.25] }
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-top-attack",
+      "Name": "top-attack warhead",
+      "CalibreMm": 150,
+      "MassKg": 4,
+      "CartridgeKg": 40,
+      "MuzzleSpeedMs": 2200,
+      "DragCoefficient": 0,
+      "Material": "copper"
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-105mm-smoke",
+      "Name": "105 mm smoke shell",
+      "CalibreMm": 105,
+      "MassKg": 15,
+      "CartridgeKg": 20,
+      "MuzzleSpeedMs": 470,
+      "DragCoefficient": 0.3,
+      "Material": "steel",
+      "Smoke": 40
     }
   },
   {
@@ -1202,6 +1300,7 @@
       "Material": "steel",
       "Round": "round-105mm-howitzer",
       "StandardLoad": [ "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer" ],
+      "AlsoFires": [ "round-105mm-smoke" ],
       "RoundsPerBeat": 6,
       "Indirect": true,
       "MinRangeM": 600,
@@ -1388,6 +1487,73 @@
     }
   },
   {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "laser-rifle",
+      "Name": "Laser rifle",
+      "Kind": "Gun",
+      "MassKg": 5,
+      "Round": "round-laser-pulse",
+      "StandardLoad": [ "laser-power-pack" ],
+      "RoundsPerBeat": 12,
+      "RangeM": 1000,
+      "SpreadMrad": 10,
+      "SuppressionPerRound": 0.18
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "laser-power-pack",
+      "Name": "Laser power pack",
+      "Kind": "Ammunition",
+      "MassKg": 6,
+      "Round": "round-laser-pulse",
+      "Rounds": 200
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "guided-missile-launcher",
+      "Name": "Guided missile launcher",
+      "Kind": "Gun",
+      "MassKg": 10,
+      "Round": "round-guided-missile",
+      "StandardLoad": [ "guided-missiles" ],
+      "RoundsPerBeat": 1,
+      "RangeM": 2500,
+      "SpreadMrad": 0.4,
+      "SuppressionPerRound": 5,
+      "Profiles": [ "TopAttack", "Direct", "BunkerBuster" ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "guided-missiles",
+      "Name": "Guided missiles",
+      "Kind": "Ammunition",
+      "MassKg": 30,
+      "Round": "round-guided-missile",
+      "Rounds": 3
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "shell-box-105mm-smoke",
+      "Name": "105 mm smoke shells",
+      "Kind": "Ammunition",
+      "MassKg": 175,
+      "HitPoints": 25,
+      "SizeM": [0.75, 0.42, 0.38],
+      "Material": "steel",
+      "Round": "round-105mm-smoke",
+      "Rounds": 8
+    }
+  },
+  {
     "Type": "GroundDesign",
     "Payload": {
       "UniqueID": "rifle-soldier",
@@ -1509,6 +1675,32 @@
     }
   },
   {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "laser-trooper",
+      "Name": "Laser trooper",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "laser-rifle", "laser-power-pack" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "missile-gunner",
+      "Name": "Missile gunner",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "guided-missile-launcher", "guided-missiles" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "field-howitzer-smoke",
+      "Name": "Field howitzer with smoke shells",
+      "Components": [ "howitzer-carriage", "howitzer-105mm", "crewman", "crewman", "crewman", "crewman", "gun-wheel", "gun-wheel", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-howitzer", "shell-box-105mm-smoke", "shell-box-105mm-smoke" ]
+    }
+  },
+  {
     "Type": "GroundGroup",
     "Payload": {
       "UniqueID": "rifle-section",
@@ -1594,6 +1786,30 @@
       "UniqueID": "assault-section",
       "Name": "assault section",
       "Members": { "assault-trooper": 10 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "laser-section",
+      "Name": "laser section",
+      "Members": { "laser-trooper": 10 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "guided-missile-team",
+      "Name": "guided missile team",
+      "Members": { "missile-gunner": 3, "rifle-soldier-armoured": 3 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "smoke-howitzer-battery",
+      "Name": "howitzer battery with smoke shells",
+      "Members": { "field-howitzer-smoke": 3, "supply-truck": 1 }
     }
   },
   {

@@ -39,7 +39,7 @@ public class GroundCombatTestStartTests
         var battle = forces.Battles.Single();
         var company = forces.Armies.Single(a => a.Name == GroundCombatTestStart.PlayerCompany);
         Assert.That((battle.Over, battle.YourSide, battle.Clashes.Count), Is.EqualTo((false, (int?)0, 1)));
-        Assert.That(forces.Armies.Where(a => a != company).Select(a => (a.Name, a.BattleId)), Is.EqualTo(new[] { (GroundCombatTestStart.PlayerArmy, battle.Id), (GroundCombatTestStart.PlayerRelief, -1) }));
+        Assert.That(forces.Armies.Where(a => a != company).Select(a => (a.Name, a.BattleId)), Is.EqualTo(new[] { (GroundCombatTestStart.PlayerArmy, battle.Id), (GroundCombatTestStart.PlayerRelief, -1), (GroundCombatTestStart.PlayerGuard, -1) }));
         var clash = server.GetGroundClash(session, battle.Id, 0);
         TestContext.Out.WriteLine($"{battle.Name} on {battle.BodyName}: {battle.Clashes[0].Text}");
         foreach (int side in new[] { 0, 1 })

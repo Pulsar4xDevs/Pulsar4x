@@ -112,6 +112,10 @@ public static class ClashLog
                         string side = x.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" };
                         if (x.Exposure == GroundExposure.HullDown)
                             side += ", target behind cover of the ground";
+                        if (x.Profile == Api.AttackProfile.BunkerBuster)
+                            side += ", into what they have dug";
+                        if (x.BeamShare is { } share)
+                            side += string.Create(culture, $", {100 * share:0} % of the light gets there");
                         // Two guns of a group that fire the same round at the same target have their hits one after the other.
                         its = Enumerable.Range(0, x.Hits).Select(_ => hits[(x.GroupId, x.TargetId, x.RoundId)].Dequeue()).ToList();
                         Tell(string.Create(culture, $"{names[x.GroupId]} fires {x.Rounds} x {Round(x.RoundId)} at {names[x.TargetId]}, {x.RangeM:0} m, {side}: ")
@@ -119,6 +123,11 @@ public static class ClashLog
                         break;
                     case GroupShelled x:
                         its = Enumerable.Range(index + 1, x.Hits).ToList();
+                        if (data.GroundRounds[x.RoundId].Smoke > 0)
+                        {
+                            Tell(string.Create(culture, $"{names[x.GroupId]} lays smoke on the lasers of {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}."));
+                            break;
+                        }
                         Tell(string.Create(culture, $"{names[x.GroupId]} shells {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)} from {x.RangeM:0} m, ")
                             + (x.ObserverId is { } observer ? $"directed by {names[observer]}: " : "without an observer: ") + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
                         break;
@@ -154,15 +163,19 @@ public static class ClashLog
                         Tell($"{report.Sides[x.Side].Name} HAS THE OBJECTIVE ({names[x.ByGroupId]}).");
                         break;
                     case StrikeLanded x:
-                        Tell(string.Create(culture, $"{x.Landing.What} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + names[by] : "")}."));
+                        Tell(string.Create(culture, $"{x.Landing.What}{Aimed(x.Landing.Profile)} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + names[by] : "")}."));
                         break;
                 }
             }
-            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0 }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
+            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0, Shot: not null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
+                lines.Add(new ClashLine(beat.Key, struck.First(), struck.Key, $"Missiles come down from above on the roofs of {names[struck.Key]}: {Results(struck)}.", struck.ToList()));
+            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0, Shot: null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
                 lines.Add(new ClashLine(beat.Key, struck.First(), struck.Key, $"Strikes hit {names[struck.Key]}: {Results(struck)}.", struck.ToList()));
         }
         return lines;
     }
+
+    static string Aimed(Api.AttackProfile profile) => profile switch { Api.AttackProfile.TopAttack => " (top attack)", Api.AttackProfile.BunkerBuster => " (bunker buster)", _ => "" };
 
     static string Results(IEnumerable<MemberHit> hits, ModDataStore data)
         => string.Join(", ", hits.GroupBy(h => Words(h.After & ~h.Before, data.GroundDesigns[h.DesignId].Species != "")).Select(h => $"{h.Count()} {h.Key}"));

@@ -25,6 +25,8 @@ public class ShipTroopsDB : BaseDataBlob
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<GroupState> Groups { get; internal set; } = new();
     /// <summary>When they came aboard, or back from a fight.</summary>
     [JsonProperty] public DateTime Since { get; internal set; }
+    /// <summary>The name of the army that came aboard first, which it has again when it lands; empty for troops that never were one.</summary>
+    [JsonProperty] public string ArmyName { get; internal set; } = "";
 
     /// <summary>The ship that a boarding party from here is on its way to, or -1.</summary>
     [JsonProperty] public int TargetId { get; internal set; } = -1;
@@ -39,7 +41,7 @@ public class ShipTroopsDB : BaseDataBlob
 
     public ShipTroopsDB() { }
 
-    public override object Clone() => new ShipTroopsDB { Groups = new(Groups), Since = Since, TargetId = TargetId, NextEvent = NextEvent };
+    public override object Clone() => new ShipTroopsDB { Groups = new(Groups), Since = Since, ArmyName = ArmyName, TargetId = TargetId, NextEvent = NextEvent };
 }
 
 /// <summary>
@@ -64,7 +66,7 @@ public static class ShipBoarding
         troops.Since = ship.StarSysDateTime;
     }
 
-    static ShipTroopsDB TroopsOf(Entity ship)
+    internal static ShipTroopsDB TroopsOf(Entity ship)
     {
         if (!ship.TryGetDataBlob<ShipTroopsDB>(out var troops))
             ship.SetDataBlob(troops = new ShipTroopsDB());

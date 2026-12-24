@@ -44,29 +44,24 @@ public static class ColonyAssaults
 
     // ----- who goes in -----
 
-    /// <summary>
-    /// The groups that can fight in a building or ship: people who are neither broken nor running. They have rested since they came to where
-    /// they are, and have drawn all their ammunition.
-    /// </summary>
+    /// <summary>A group as it is after some time in quiet at a place, or aboard a ship: rested, with all its ammunition drawn.</summary>
+    internal static GroupState Rested(GroupState g, DateTime since, DateTime at, ClashRunner runner)
+    {
+        var battle = runner.Rules.Battle!;
+        int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
+        double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * Math.Max(0, (at - since).TotalDays)));
+        return g with
+        {
+            Morale = morale, Mood = ClashState.MoodOf(GroupMood.Steady, morale, lost, all, runner.Clash), Suppression = 0, DugIn = 0, Withdrawn = false, Action = GroupAction.Hold,
+            Ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))),
+        };
+    }
+
+    /// <summary>The groups that can fight in a building or ship: people who are neither broken nor running, as they are now.</summary>
     internal static List<GroupState> Fit(Game game, IEnumerable<GroupState> groups, DateTime since, DateTime at)
     {
         var runner = game.GroundCombat.Runner;
-        var battle = runner.Rules.Battle!;
-        double nights = Math.Max(0, (at - since).TotalDays);
-        var fit = new List<GroupState>();
-        foreach (var g in groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)))
-        {
-            int all = g.Members.Sum(m => m.Count), lost = g.CountWithAny(GroundCondition.Out);
-            double morale = Math.Max(g.Morale, Math.Min(100 - battle.MoraleCapPerLoss * lost / all, g.Morale + battle.MoralePerNight * nights));
-            var mood = ClashState.MoodOf(GroupMood.Steady, morale, lost, all, runner.Clash);
-            if (mood < GroupMood.Routing)
-                fit.Add(g with
-                {
-                    Morale = morale, Mood = mood, Suppression = 0, DugIn = 0, Withdrawn = false, Action = GroupAction.Hold,
-                    Ammo = runner.FullAmmo(g.Members.Where(IsLiving).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count))),
-                });
-        }
-        return fit;
+        return groups.Where(g => g.Members.All(m => runner.PieceOf(m.DesignId).IsPerson)).Select(g => Rested(g, since, at, runner)).Where(g => g.Mood < GroupMood.Routing).ToList();
     }
 
     static bool IsAt(Entity army, RoutePoint site, DateTime at)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -54,6 +55,24 @@ public static class BattleStrikes
                 towards * (inPlane * slant) + across * outOfPlane, blastKg));
     }
 
+    /// <summary>A salvo of missiles comes down at a battle: each of them is a strike of its own.</summary>
+    /// <param name="events">What all of them together bring to the ground (<see cref="DamageMissileImpactSink.GroundEvents"/>).</param>
+    /// <param name="sigmaM">How far from their mark they land, one standard deviation along each axis of the ground.</param>
+    internal static void LandMissiles(Entity battleEntity, int factionId, string weapon, IReadOnlyList<DamageEvent> events, int missiles, double sigmaM, AttackProfile profile, GroundApproach approach, DateTime at)
+    {
+        var db = battleEntity.Need<GroundBattleDB>();
+        var game = battleEntity.Manager.Game;
+        if (events.Count == 0 || db.Battle.Over || GroundArmies.SideOf(game, db, factionId) is not { } side)
+            return;
+        // The warhead is blast; of what only strikes the ground, as much as of a slug.
+        double slugs = game.GroundCombat.Rules.Clash!.Strike.SlugBlastShare;
+        double energy = events.Sum(e => e.IncomingEnergyJ + ((e as KineticHit)?.InternalBurst?.EnergyJ ?? 0)) / missiles;
+        double blast = events.Sum(e => e is KineticHit k ? k.IncomingEnergyJ * slugs + (k.InternalBurst?.EnergyJ ?? 0) : e.IncomingEnergyJ) / missiles;
+        foreach (var (east, north) in KineticBallistics.RollRounds(new Pcg32Random(SeedTree.Derive(db.Battle.Seed, "salvo", db.SalvosLanded++)), missiles, sigmaM))
+            db.Battle.StrikeLedger.Add(new StrikeEntry(at, side, weapon, energy, approach.MissileFall?.Fall.EndSpeedMs ?? approach.MissileSpeedMs, approach.AngleDeg, approach.FromBearingDeg,
+                new Vec2d(east, north), blast / GroundStrike.TntJPerKg) { Profile = profile });
+    }
+
     static IEnumerable<FireControlAbilityState> FireControls(Entity ship, Entity battle)
         => ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) && parts.TryGetStates<FireControlAbilityState>(out List<FireControlAbilityState> all)
             // One that is busy with another target stays with it.
@@ -61,20 +80,28 @@ public static class BattleStrikes
 
     static bool IsGun(WeaponState weapon) => weapon.ComponentInstance.Design.HasAttribute<KineticWeaponAtb>();
 
-    /// <summary>Whether a ship has a gun, and a fire control to aim it.</summary>
+    /// <summary>A launcher loaded with a missile that can strike the ground.</summary>
+    static bool IsMissile(WeaponState weapon) => weapon.AssignedOrdnance is { } missile && GroundAttackGuidance.CanAttackGround(missile);
+
+    static bool CanStrike(WeaponState weapon) => IsGun(weapon) || IsMissile(weapon);
+
+    internal static bool HasMissiles(Entity ship)
+        => ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) && parts.TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Any(IsMissile);
+
+    /// <summary>Whether a ship has a gun or a missile for it, and a fire control to aim it.</summary>
     internal static bool CanSupport(Entity ship)
         => ship.HasDataBlob<ShipInfoDB>() && ship.TryGetDataBlob<ComponentInstancesDB>(out var parts) && parts.TryGetStates<FireControlAbilityState>(out List<FireControlAbilityState> aim) && aim.Count > 0
-            && parts.TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Any(IsGun);
+            && parts.TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Any(CanStrike);
 
     static void Open(Entity ship, Entity battle)
     {
         var controls = FireControls(ship, battle).ToList();
         if (controls.Count == 0)
             return;
-        // Guns that no fire control has go to the first.
-        if (ship.Need<ComponentInstancesDB>().TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Where(w => w.ParentState == null && IsGun(w)).ToList() is { Count: > 0 } free)
+        // Weapons that no fire control has go to the first.
+        if (ship.Need<ComponentInstancesDB>().TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Where(w => w.ParentState == null && CanStrike(w)).ToList() is { Count: > 0 } free)
             controls[0].SetChildren(controls[0].ChildrenStates.Concat(free).ToArray());
-        foreach (var control in controls.Where(c => c.ChildrenStates.OfType<WeaponState>().Any(IsGun)))
+        foreach (var control in controls.Where(c => c.ChildrenStates.OfType<WeaponState>().Any(CanStrike)))
         {
             control.SetTarget(battle);
             SetOpenFireControlOrder.OpenFire(ship, control);
@@ -154,7 +181,7 @@ public static class BattleStrikes
     }
 
     /// <summary>Sets a ship to support a battle from now on, or, with none, to leave the one it supports alone.</summary>
-    internal static void Support(Entity ship, Entity? battle)
+    internal static void Support(Entity ship, Entity? battle, AttackProfile profile = AttackProfile.Direct)
     {
         if (ship.TryGetDataBlob<BattleSupportDB>(out var before))
         {
@@ -163,22 +190,24 @@ public static class BattleStrikes
         }
         if (battle == null)
             return;
-        var support = new BattleSupportDB { BattleId = battle.Id };
+        var support = new BattleSupportDB { BattleId = battle.Id, Profile = profile };
         ship.SetDataBlob(support);
         Plan(ship, support, ship.Manager.ManagerSubpulses.NextSafeInterruptTime.AddSeconds(1));
     }
 }
 
-/// <summary>A ship with orders to support a ground battle: it fires its guns there whenever it passes over in a window.</summary>
+/// <summary>A ship with orders to support a ground battle: it fires its guns and missiles there whenever it passes over in a window.</summary>
 public class BattleSupportDB : BaseDataBlob
 {
     [JsonProperty] public int BattleId { get; internal set; } = -1;
+    /// <summary>What its missiles are aimed at.</summary>
+    [JsonProperty] public AttackProfile Profile { get; internal set; }
     /// <summary>When it next opens fire or looks whether it still can. An interrupt of any other time is out of date.</summary>
     [JsonProperty] internal DateTime? NextLook { get; set; }
 
     public BattleSupportDB() { }
 
-    public override object Clone() => new BattleSupportDB { BattleId = BattleId, NextLook = NextLook };
+    public override object Clone() => new BattleSupportDB { BattleId = BattleId, Profile = Profile, NextLook = NextLook };
 }
 
 public class BattleSupportProcessor : IInstanceProcessor
@@ -202,11 +231,12 @@ public class SupportBattleOrder : EntityAction
     internal override Entity EntityCommanding => _entityCommanding;
 
     [JsonProperty] public int BattleId { get; set; } = -1;
+    [JsonProperty] public AttackProfile Profile { get; set; }
 
-    public static bool CreateCommand(Game game, int factionId, int fleetOrShipId, int battleId)
+    public static bool CreateCommand(Game game, int factionId, int fleetOrShipId, int battleId, AttackProfile profile = AttackProfile.Direct)
         => game.OrderHandler.HandleOrder(new SupportBattleOrder
         {
-            RequestingFactionGuid = factionId, EntityCommandingGuid = fleetOrShipId, CreatedDate = game.TimePulse.GameGlobalDateTime, BattleId = battleId, UseActionLanes = false,
+            RequestingFactionGuid = factionId, EntityCommandingGuid = fleetOrShipId, CreatedDate = game.TimePulse.GameGlobalDateTime, BattleId = battleId, Profile = profile, UseActionLanes = false,
         });
 
     /// <summary>The ships of a fleet and of the fleets in it.</summary>
@@ -218,7 +248,7 @@ public class SupportBattleOrder : EntityAction
         if (IsRunning)
             return;
         foreach (var ship in Ships(_entityCommanding).Where(s => s.IsValid && (_battle == null || s.Manager == _battle.Manager && BattleStrikes.CanSupport(s))).ToList())
-            BattleStrikes.Support(ship, _battle);
+            BattleStrikes.Support(ship, _battle, Profile);
         Succeed();
     }
 

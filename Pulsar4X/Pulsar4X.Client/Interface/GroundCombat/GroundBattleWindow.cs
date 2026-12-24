@@ -262,6 +262,12 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.DrawGlyph(dl, Kit.Glyph.Cross, c, 2 * r + 2, Kit.U32(new Vector4(0.05f, 0.05f, 0.05f, 0.9f)));
         }
 
+        // Each cell a little larger than it is, so that they run into one another.
+        var smoke = clash.Smoke.FirstOrDefault(s => s.Beat == Math.Min(player.Beat, clash.Beats - 1));
+        for (int i = 0; i < smoke?.Cells.Count; i++)
+            dl.AddCircleFilled(At((smoke.Cells[i] % map.Columns + 0.5) * map.CellM, (smoke.Cells[i] / map.Columns + 0.5) * map.CellM), MathF.Max(2, (float)map.CellM * scale * 0.75f),
+                Kit.U32(new Vector4(0.80f, 0.80f, 0.82f, 0.12f + 0.6f * smoke.Levels[i] / 100)), 12);
+
         HomeEdges(dl, clash, battle, At, scale);
         var objective = At(clash.ObjectiveXM, clash.ObjectiveYM);
         dl.AddCircle(objective, (float)clash.ObjectiveRadiusM * scale, Kit.U32(Kit.Alpha(Kit.Warning, 0.9f)), 48, 2);
@@ -334,6 +340,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
         ScaleBar(dl, origin + new Vector2(12, size.Y - 14), scale);
         Kit.TextAt(origin + new Vector2(10, 8), player.Clock, Kit.Text, 20);
+        if (smoke != null)
+            Kit.TextAt(origin + new Vector2(10, 32), $"Smoke on the field, up to {smoke.Levels.Max()} %", Kit.Text, Kit.SmallPx);
         dl.PopClipRect();
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line));
 
@@ -352,7 +360,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             {
                 int cell = row * map.Columns + column;
                 PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{map.Ground[cell]}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
-                    + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : ""));
+                    + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : "")
+                    + (smoke != null && smoke.Cells.ToList().IndexOf(cell) is >= 0 and var there ? $"\nsmoke {smoke.Levels[there]} %: lasers lose power in it" : ""));
             }
         }
         // A click, not the end of a drag.
@@ -448,6 +457,21 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             dl.AddLine(from, to, Kit.U32(Kit.Alpha(colour, picked ? 0.7f : fire.Hits > 0 ? 0.4f : 0.18f)), picked ? 2 : 1);
             var along = Vector2.Normalize(to - from);
             float length = Vector2.Distance(from, to);
+            if (fire.BeamShare is { } share)
+            {
+                // A beam all the way, that fades to what is left of it.
+                float flash = 0.75f + 0.25f * MathF.Sin((float)now * 14 + fire.From);
+                for (int i = 0; i < 10; i++)
+                    dl.AddLine(Vector2.Lerp(from, to, i / 10f), Vector2.Lerp(from, to, (i + 1) / 10f), Kit.U32(new Vector4(1, 0.15f, 0.2f, flash * (1 + ((float)share - 1) * (i + 1) / 10))), 2.5f);
+                continue;
+            }
+            if (fire.FromAbove)
+            {
+                var top = (from + to) / 2 - new Vector2(0, MathF.Min(110, 0.3f * length) + 26);
+                dl.AddBezierQuadratic(from, top, to, Kit.U32(new Vector4(1, 0.92f, 0.55f, 0.9f)), 1.5f, 24);
+                FromAbove(dl, to);
+                continue;
+            }
             // Three rounds on the way at any time, those of each pair out of step with the others'.
             for (int i = 0; i < 3; i++)
             {
@@ -498,6 +522,15 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         }
     }
 
+    /// <summary>An arrow down onto the roof of what is hit.</summary>
+    static void FromAbove(ImDrawListPtr dl, Vector2 at)
+    {
+        uint colour = Kit.U32(new Vector4(1, 0.55f, 0.95f, 1));
+        var tip = at - new Vector2(0, GroundSymbols.Half.Y + 3);
+        dl.AddLine(tip - new Vector2(0, 26), tip - new Vector2(0, 8), colour, 3);
+        dl.AddTriangleFilled(tip, tip - new Vector2(7, 10), tip - new Vector2(-7, 10), colour);
+    }
+
     static void Strikes(ImDrawListPtr dl, GroundClashPlayer player, GroundBattleView battle, Dictionary<int, Vector2> places, Func<double, double, Vector2> at, float scale)
     {
         foreach (var strike in player.Clash.Strikes.Where(s => s.Beat == player.Beat && !player.AtEnd))
@@ -506,6 +539,10 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             Directs(dl, player, battle, places, strike.Observer, c);
             dl.AddCircleFilled(c, MathF.Max(3, (float)strike.LethalRadiusM * scale), Kit.U32(new Vector4(1, 0.45f, 0.1f, 0.55f)), 24);
             dl.AddCircle(c, MathF.Max(5, (float)strike.SuppressionRadiusM * scale), Kit.U32(new Vector4(1, 0.75f, 0.3f, 0.7f)), 32, 1.5f);
+            if (strike.Profile == AttackProfile.Direct)
+                continue;
+            FromAbove(dl, c);
+            Kit.TextAt(c + new Vector2(10, -GroundSymbols.Half.Y - 26), strike.Profile == AttackProfile.TopAttack ? "top attack" : "bunker buster", Kit.Text, Kit.SmallPx);
         }
     }
 
@@ -591,6 +628,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 ImGui.SameLine();
                 Kit.Small("over a symbol: has a forward observer");
                 Kit.Wrapped("An arc is artillery that lobs its shells, with a burst where each lands. A broken line goes from the forward observer who directs them, or a strike from orbit, to where they fall.", Kit.Muted, Kit.SmallPx);
+                Kit.Wrapped("An arrow from above is a missile that comes down on the roof. A red line is a laser, fainter the less of it gets through. Grey clouds are smoke, from shells, blasts and burning vehicles.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
                     + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
                 foreach (var motion in Enum.GetValues<GroundMotion>().Where(m => m != GroundMotion.None))
@@ -746,7 +784,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             Kit.DrawGlyph(dl, Kit.Glyph.Play, p + new Vector2(36, RowPx / 2), 9, Kit.U32(colour));
             Kit.TextAt(p + new Vector2(46, 2), hit.Text, colour, Kit.SmallPx);
             if (hovered)
-                PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "A strike from orbit, the burst of an artillery shell, or a hit of a battle begun before shots were kept: it cannot be fired again.");
+                PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "The blast of a strike from orbit, the burst of an artillery shell, or a hit of a battle begun before shots were kept: it cannot be fired again.");
             if (clicked && hit.CanReplay)
             {
                 player.Seek(row.Beat);
@@ -775,9 +813,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                     OpenHit3D(hit.ReplayTargetId, hit.At, hit.ReplaySequence);
                 ImGui.SameLine();
                 Kit.Label($"{hit.Round} on {hit.Target}: {hit.Again}");
-                Kit.Wrapped($"{(_hitByUnseen ? "An unseen enemy" : $"{hit.Shooter} ({hit.Weapon})")} at {hit.TargetGroup}, {hit.RangeM:0} m, {hit.From}. "
+                Kit.Wrapped($"{(_hitByUnseen ? "An unseen enemy" : $"{hit.Shooter} ({hit.Weapon})")} at {hit.TargetGroup}, {(hit.FromOrbit ? "from orbit" : $"{hit.RangeM:0} m")}, {hit.From}. "
                     + $"It meets the target {Math.Abs(hit.BearingDeg):0} degrees {(hit.BearingDeg >= 0 ? "left" : "right")} of its front and {hit.ElevationDeg:0} degrees above the level, "
-                    + $"at {hit.FiredSpeedMs:0} m/s in the shot and {hit.ImpactSpeedMs:0} m/s in the clash. Seed {hit.Seed}, engine {hit.Engine}.", Kit.Muted, Kit.SmallPx);
+                    + (hit.BeamJ > 0 ? $"with {hit.BeamJ / 1000:0.#} kJ of light. " : $"at {hit.FiredSpeedMs:0} m/s in the shot and {hit.ImpactSpeedMs:0} m/s in the clash. ") + $"Seed {hit.Seed}, engine {hit.Engine}.", Kit.Muted, Kit.SmallPx);
                 Kit.Small($"The shot on an undamaged target, in the log: {hit.Logged}. Fired again: {hit.Again}. This target before the hit: {hit.Before}. After it: {hit.After}.", Kit.Text);
                 if (hit.Parts.Count > 0)
                     Kit.Wrapped("Damaged: " + string.Join(", ", hit.Parts.Select(p => p.Destroyed ? $"{p.Name} destroyed" : $"{p.Name} {p.HealthLeft:P0} left")) + ".", Kit.Muted, Kit.SmallPx);

@@ -724,8 +724,7 @@ public static class GroundAttackGuidance
     /// </summary>
     public static LaunchPlan? PlanFor(Entity launcher, Entity colony, OrdnanceDesign design, double kickMs, DateTime? strikeAt = null)
     {
-        // Missiles have no aim point on a battlefield yet.
-        if (!CanAttackGround(design) || !GroundStrike.IsGroundTarget(colony) || GroundStrike.IsBattle(colony))
+        if (!CanAttackGround(design) || !GroundStrike.IsGroundTarget(colony))
             return null;
         GroundStrike.TryGetGeometry(launcher, colony, out var geometry, out var block);
         if (block is GroundStrike.StrikeBlock.NotInOrbit or GroundStrike.StrikeBlock.TooHigh)

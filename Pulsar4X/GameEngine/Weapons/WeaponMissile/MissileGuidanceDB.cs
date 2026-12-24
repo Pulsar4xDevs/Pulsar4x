@@ -103,6 +103,8 @@ namespace Pulsar4X.Weapons
         [JsonProperty] public Vector3 PlannedBurn { get; internal set; }
         /// <summary>The installation (slot id) its fire control aimed at on the colony; null for the whole colony.</summary>
         [JsonProperty] public string? AimSlotId { get; internal set; }
+        /// <summary>At a ground battle, what it is aimed at: the order that its ship had when it was launched.</summary>
+        [JsonProperty] public Pulsar4X.Api.AttackProfile BattleProfile { get; internal set; }
         /// <summary>Its retro burn above the air has started.</summary>
         [JsonProperty] public bool Braking { get; internal set; }
         /// <summary>How far from the colony its path came down at the last check, m (where it strikes: the spread of its hits).</summary>
@@ -167,6 +169,7 @@ namespace Pulsar4X.Weapons
             BurnAt = db.BurnAt;
             PlannedBurn = db.PlannedBurn;
             AimSlotId = db.AimSlotId;
+            BattleProfile = db.BattleProfile;
             Braking = db.Braking;
             GroundMissM = db.GroundMissM;
             NextCourseCheck = db.NextCourseCheck;

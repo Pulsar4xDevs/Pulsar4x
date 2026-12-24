@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Pulsar4X.Api;
 using Pulsar4X.Damage.Abstractions;
 
 // Ground combat's data (basemod groundCombat.json), read by GameEngine/GroundCombat. See docs/design/ground-combat-tables.md.
@@ -141,6 +142,26 @@ namespace Pulsar4X.Blueprints
         public double SuppressionShare { get; set; } = 1;
         /// <summary>For a shell that bursts where it lands: what it does to those near by. Null: solid shot, which only does what it hits.</summary>
         public GroundBurstBlueprint? Burst { get; set; }
+        /// <summary>For a pulse of a laser: what comes out of it. It weighs nothing and has no speed; what a table's speed bands stand for is the share of its energy that gets there.</summary>
+        public GroundBeamBlueprint? Beam { get; set; }
+        /// <summary>
+        /// A smoke shell: the smoke (0 to 100) that one lays where it comes down (<see cref="GroundSmokeRulesBlueprint"/>). Artillery fires it at groups
+        /// with lasers, and never straight at anybody.
+        /// </summary>
+        public double Smoke { get; set; }
+    }
+
+    /// <summary>One pulse of a laser that soldiers or vehicles carry.</summary>
+    public class GroundBeamBlueprint
+    {
+        /// <summary>As it leaves the lens.</summary>
+        public double EnergyJ { get; set; }
+        public double DurationS { get; set; }
+        public double WavelengthNm { get; set; }
+        /// <summary>Radius of the spot on the target.</summary>
+        public double SpotRadiusM { get; set; }
+        /// <summary>What air of Earth's density takes out of it: after a kilometre, e to minus this is left.</summary>
+        public double ExtinctionPerKm { get; set; }
     }
 
     /// <summary>What the burst of a shell does, on top of what the shell does to what it hits directly.</summary>
@@ -259,6 +280,11 @@ namespace Pulsar4X.Blueprints
         public double SpreadMrad { get; set; }
         /// <summary>Gun only: suppression (0 to 100) that one round adds to the group it is fired at from close by, hit or miss.</summary>
         public double SuppressionPerRound { get; set; }
+        /// <summary>
+        /// Gun only: for guided missiles, the ways they can be flown at a target. In each beat the crew takes the one worth most against it. Empty
+        /// for everything that flies straight.
+        /// </summary>
+        public List<AttackProfile> Profiles { get; set; } = new();
         /// <summary>
         /// Gun only: the ammunition components that the unit designer puts with it, the first needed most, as many of them as find room. None
         /// named: the lightest one that holds a round of its.
@@ -492,6 +518,9 @@ namespace Pulsar4X.Blueprints
         /// <summary>What comes down on the battlefield from orbit.</summary>
         public BattleStrikeRulesBlueprint Strike { get; set; } = new();
 
+        /// <summary>Smoke over the battlefield, and what it leaves of a laser. The curve is that of fights inside as well.</summary>
+        public GroundSmokeRulesBlueprint Smoke { get; set; } = new();
+
         /// <summary>Guns that fire over hills, and those who direct them.</summary>
         public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
 
@@ -523,6 +552,53 @@ namespace Pulsar4X.Blueprints
         public double SpreadFootprintM { get; set; }
         /// <summary>Spotters do not call for a strike this near their own groups.</summary>
         public double DangerCloseM { get; set; }
+
+        // ----- missiles from orbit, by their aim point -----
+        /// <summary>The ground round that stands for the warhead of a missile that a seeker brings down on a vehicle's roof. Empty: they have no seeker.</summary>
+        public string TopAttackRound { get; set; } = "";
+        /// <summary>How far from where the missile comes down its seeker finds a vehicle, and the chance that it then hits one that nothing covers.</summary>
+        public double SeekerRadiusM { get; set; }
+        public double SeekerHitChance { get; set; }
+        /// <summary>Share of the missile's blast that still acts on the ground round it, for a top attack and for a bunker buster, which goes off deep down.</summary>
+        public double TopAttackBlastShare { get; set; }
+        public double BunkerBusterBlastShare { get; set; }
+        /// <summary>A bunker buster treats a group as dug in by so many levels less than it is. A guided missile of a group on the ground does too.</summary>
+        public int BunkerBusterLevels { get; set; }
+        /// <summary>And one from orbit brings down so many levels of what a group within its lethal radius has dug.</summary>
+        public double BunkerBusterCollapses { get; set; }
+    }
+
+    /// <summary>
+    /// Smoke over a battlefield, 0 to 100 in each cell of the ground. Bursts, burning vehicles and smoke shells make it, and it drifts away from
+    /// beat to beat. It weakens lasers and nothing else.
+    /// </summary>
+    public class GroundSmokeRulesBlueprint
+    {
+        /// <summary>A point of the curve: how much of a laser's energy gets through so much smoke.</summary>
+        public class PointBlueprint
+        {
+            public double Smoke { get; set; }
+            public double Share { get; set; }
+        }
+
+        /// <summary>In order of smoke, with straight lines between the points. Empty: smoke does nothing to a laser.</summary>
+        public List<PointBlueprint> BeamShare { get; set; } = new();
+        /// <summary>So many metres through smoke of 100 count as smoke of 100 on the curve; half as many, as smoke of 50.</summary>
+        public double DepthM { get; set; } = 1;
+        /// <summary>What is left of it after a beat.</summary>
+        public double KeptPerBeat { get; set; }
+        /// <summary>No smoke hangs in air thinner than this.</summary>
+        public double LeastAirKgM3 { get; set; }
+        /// <summary>The smoke and dust of a burst, and how far they reach, times the cube root of its blast in kilograms of TNT.</summary>
+        public double PerCubeRootKg { get; set; }
+        public double RadiusMPerCubeRootKg { get; set; }
+        /// <summary>How far the smoke of one smoke shell reaches.</summary>
+        public double ShellRadiusM { get; set; }
+        /// <summary>Artillery fires no more smoke at a group with more than this over it.</summary>
+        public double EnoughSmoke { get; set; }
+        /// <summary>What a burning vehicle adds in a beat, and for how many beats.</summary>
+        public double WreckPerBeat { get; set; }
+        public int WreckBeats { get; set; }
     }
 
     /// <summary>
@@ -895,6 +971,42 @@ namespace Pulsar4X.Blueprints
         public int BeatsPerStep { get; set; }
     }
 
+    /// <summary>Armies between the ground and ships in orbit (<see cref="Pulsar4X.GroundCombat.Planetfall"/>): room aboard, and what it takes to get up and down.</summary>
+    public class GroundPlanetfallRulesBlueprint
+    {
+        /// <summary>A ship in a higher orbit than this can neither take troops up nor send them down.</summary>
+        public double MostAltitudeKm { get; set; }
+
+        /// <summary>The troops and vehicles that a ship carries: so many kilograms for each tonne of it, empty, and at least so many whatever its size.</summary>
+        public double BerthKgPerShipTonne { get; set; }
+        public double LeastBerthKg { get; set; }
+        /// <summary>What a soldier counts for with kit and berth. A vehicle or gun counts for what it weighs.</summary>
+        public double BerthKgPerPerson { get; set; }
+
+        public double EmbarkMinutes { get; set; }
+        public double LanderMinutes { get; set; }
+        public double PodMinutes { get; set; }
+        /// <summary>Landers and boats keep this far from hostile armies and colonies.</summary>
+        public double LanderClearKm { get; set; }
+
+        /// <summary>How far from the chosen place they come down, one standard deviation along each axis of the ground.</summary>
+        public double LanderScatterKm { get; set; }
+        public double PodScatterKm { get; set; }
+
+        /// <summary>Chance that a soldier or vehicle in a pod is lost, and that one is hurt or disabled, on the hard landing alone.</summary>
+        public double PodLossChance { get; set; }
+        public double PodHurtChance { get; set; }
+        /// <summary>Chance of loss on the way through air as dense as Earth's at the ground; in proportion in thinner air, and no more in thicker.</summary>
+        public double PodAirLossChance { get; set; }
+        /// <summary>Chance of loss for every hostile group within <see cref="AntiAirKm"/> of the place, up to <see cref="MostAntiAirLossChance"/>. A hostile colony there counts as so many groups.</summary>
+        public double AntiAirLossPerGroup { get; set; }
+        public double AntiAirKm { get; set; }
+        public double AntiAirGroupsOfColony { get; set; }
+        public double MostAntiAirLossChance { get; set; }
+        /// <summary>Morale that the drop costs everybody.</summary>
+        public double PodMoraleCost { get; set; }
+    }
+
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
     public class BattleTerrainRulesBlueprint
     {
@@ -982,5 +1094,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Boarding of ships; without it nobody boards one. Not part of a duel table's key.</summary>
         public GroundBoardingRulesBlueprint? Boarding { get; set; }
+
+        /// <summary>Armies aboard ships and down again; without it they stay where they are. Not part of a duel table's key.</summary>
+        public GroundPlanetfallRulesBlueprint? Planetfall { get; set; }
     }
 }

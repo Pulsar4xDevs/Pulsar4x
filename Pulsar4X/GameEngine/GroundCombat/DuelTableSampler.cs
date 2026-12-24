@@ -63,7 +63,7 @@ public sealed class DuelTableSampler
     public string KeyOf(GroundRoundBlueprint round, GroundTarget target) => GroundSceneBuilder.Hash(new
     {
         Sampler = Version,
-        Round = new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round) },
+        Round = round.Beam != null ? (object)new { round.UniqueID, round.Beam } : new { round.UniqueID, round.CalibreMm, round.MassKg, round.MuzzleSpeedMs, Material = MaterialOf(round) },
         Defender = target.Scene.SceneHash,
         Roles = target.Roles.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => $"{r.Key}={r.Value}"),
         Rules = TableRules(),
@@ -71,7 +71,7 @@ public sealed class DuelTableSampler
         Options = _context.Options.Where(o => o.Key != DamageService.ThreadsOptionKey).OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
-    /// <summary>All the rules but the clash's, the battle's, those of fights inside, assaults, occupations and boarding, and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
+    /// <summary>All the rules but the clash's, the battle's, those of fights inside, assaults, occupations, boarding and planetfall, and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
     JObject TableRules()
     {
         var rules = JObject.FromObject(_rules);
@@ -82,6 +82,7 @@ public sealed class DuelTableSampler
         rules.Remove(nameof(GroundCombatRulesBlueprint.Assault));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Occupation));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Boarding));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Planetfall));
         return rules;
     }
 
@@ -141,6 +142,8 @@ public sealed class DuelTableSampler
     /// <summary>The scene with the round's material, which is not the target's, and so under a hash of its own.</summary>
     ShipScene SceneFor(ShipScene scene, GroundRoundBlueprint round, string key)
     {
+        if (round.Beam != null)
+            return scene with { SceneHash = key };
         var material = MaterialOf(round);
         if (scene.Materials.All(m => m.Key != material.Key))
             scene = scene with { Materials = scene.Materials.Append(material).ToList() };
@@ -183,7 +186,7 @@ public sealed class DuelTableSampler
         }
         var scene = SceneFor(table.Coarse ? target.SimpleScene : target.Scene, round, table.Key);
         var line = LinesOf(target, hit.Aspect, hit.Exposure, scene.Kind)[hit.Shot];
-        var shot = Shot(round, target, hit.Aspect, scene.Kind, line, row.ImpactSpeedMs);
+        var shot = Shot(round, target, hit.Aspect, scene.Kind, line, hit.SpeedBand);
         // The first shots were fired together, and the rest after them.
         int first = hit.Shot < _rules.EarlyStopShots ? 0 : _rules.EarlyStopShots, number = hit.Shot - first;
         ulong together = SeedOf(table.Key, hit.Aspect, hit.Exposure, hit.SpeedBand, first);
@@ -213,8 +216,9 @@ public sealed class DuelTableSampler
             var lines = LinesOf(target, aspect, exposure, scene.Kind);
             for (int band = 0; band < _rules.SpeedBands.Count; band++)
             {
+                int of = band;
                 double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
-                var shots = lines.Select(l => Shot(round, target, aspect, scene.Kind, l, speed)).ToList();
+                var shots = lines.Select(l => Shot(round, target, aspect, scene.Kind, l, of)).ToList();
                 var counts = new int[GroundConditions.Combinations];
                 var done = new StringBuilder();
                 int fired = 0;
@@ -267,15 +271,19 @@ public sealed class DuelTableSampler
     /// <summary>
     /// A shot along a line of <see cref="GroundAim"/>. In the Simple engine's level cut of a person, +X is where the chest points and the
     /// height is lost. The cut has no roof either: there a hit from above is one from the side with
-    /// <see cref="GroundCombatRulesBlueprint.SimpleRoofMultiplier"/> times the mass, and so the energy.
+    /// <see cref="GroundCombatRulesBlueprint.SimpleRoofMultiplier"/> times the mass, and so the energy. A laser's bands are shares of its energy.
     /// </summary>
-    DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, GroundAspect aspect, SceneKind kind, GroundAimLine line, double speed)
+    DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, GroundAspect aspect, SceneKind kind, GroundAimLine line, int band)
     {
         var (at, from) = line;
         if (target.IsPerson && kind != SceneKind.GroundUnit)
             (at, from) = (new Vec3d(at.Z, at.Y, 0), new Vec3d(from.Z, from.Y, 0));
-        double massKg = aspect == GroundAspect.Roof && kind != SceneKind.GroundUnit ? round.MassKg * _rules.SimpleRoofMultiplier : round.MassKg;
-        return new KineticHit(new ImpactGeometry(null, at + from * 20, -from), massKg, from * -speed, round.Material, round.CalibreMm / 2000, round.UniqueID);
+        double share = _rules.SpeedBands[band].SampledShare, times = aspect == GroundAspect.Roof && kind != SceneKind.GroundUnit ? _rules.SimpleRoofMultiplier : 1;
+        var impact = new ImpactGeometry(null, at + from * 20, -from);
+        if (round.Beam is { } beam)
+            return new BeamHit(impact, beam.EnergyJ * share * times, beam.DurationS, beam.WavelengthNm, beam.SpotRadiusM, round.UniqueID);
+        double speed = round.MuzzleSpeedMs * share;
+        return new KineticHit(impact, round.MassKg * times, from * -speed, round.Material, round.CalibreMm / 2000, round.UniqueID);
     }
 }
 

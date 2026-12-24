@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -307,7 +308,7 @@ public class BattleTests
         var (whole, saved) = (Fight(false), Fight(true));
         Assert.That(saved.Reports, Has.Count.EqualTo(whole.Reports.Count));
         for (int i = 0; i < whole.Reports.Count; i++)
-            Assert.That(saved.Reports[i].Events, Is.EqualTo(whole.Reports[i].Events), $"clash {i + 1}");
+            Assert.That(JsonConvert.SerializeObject(saved.Reports[i].Events), Is.EqualTo(JsonConvert.SerializeObject(whole.Reports[i].Events)), $"clash {i + 1}");
         Assert.That(BattleLog.Write(saved, field.Data), Is.EqualTo(BattleLog.Write(whole, field.Data)));
         Assert.That(saved.Terrain.Cover, Is.EqualTo(whole.Terrain.Cover));
         Assert.That(saved.Seed, Is.EqualTo(whole.Seed));

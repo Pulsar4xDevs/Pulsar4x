@@ -455,7 +455,8 @@ public sealed class InteriorClash
             double share = (Pinned(u) ? _clash.PinnedFireShare : Suppressed(u) ? _clash.SuppressedFireShare : 1) * (u.Moved ? _clash.MovingFireShare : 1)
                 * (u.Mood == GroupMood.Shaken ? _clash.ShakenFireShare : 1);
             double cover = target.Room == InteriorMap.Outside ? 0 : _rooms[target.Room].Cover;
-            double smoke = Math.Max(AirOf(u.Room).Smoke, AirOf(target.Room).Smoke) / 100;
+            double smoke = Math.Max(AirOf(u.Room).Smoke, AirOf(target.Room).Smoke) / 100, through = GroundBeams.Through(100 * smoke, _clash.Smoke);
+            var bands = _of._runner.Rules.SpeedBands;
             double chance = _rules.HitChance * (target.Moved ? _rules.EnteringExposure : 1 - cover) * (1 - (1 - _rules.SmokeHitShare) * smoke)
                 * (Pinned(target) ? _clash.PinnedPersonExposure : 1);
             // In one room they are all among each other, so a hit comes from any side: a quarter from the front, a quarter from behind. Those
@@ -477,19 +478,22 @@ public sealed class InteriorClash
                     int rounds = Math.Min((int)(wanted + u.Random.NextDouble()), u.Ammo[round.UniqueID]);
                     if (rounds <= 0)
                         continue;
-                    int hits = ClashState.Binomial(rounds, chance, u.Random.NextDouble());
+                    // What smoke does to a laser comes on top of what it does to whoever aims.
+                    bool beam = round.Beam != null;
+                    int hits = ClashState.Binomial(rounds, chance * (beam ? GroundBeams.HitShare(through, bands) : 1), u.Random.NextDouble());
                     for (int i = 0; i < hits; i++)
                     {
                         int member = target.Alive[u.Random.Next(target.Alive.Count)];
                         var duel = _of._runner.DuelOf(shell, target.Pieces[member]);
                         _coarse |= duel.Coarse;
-                        var row = duel.Rows[View(), 0];
+                        int band = beam ? GroundBeams.Band(through, bands, u.Random.NextDouble()) : 0;
+                        var row = duel.Rows[View(), band];
                         var (effect, shot) = row.DrawShot(u.Random.NextDouble());
-                        u.Hits.Add((target.Index, member, round.UniqueID, new HitShot(round.UniqueID, row.Aspect, row.Exposure, 0, shot, effect)));
+                        u.Hits.Add((target.Index, member, round.UniqueID, new HitShot(round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
                     }
                     u.Ammo[round.UniqueID] -= rounds;
                     u.Shots.Add(new GroupFired(_beat, u.Id, target.Id, round.UniqueID, rounds, hits, range, door == null || EnemiesIn(target.Room, target.Side).Any() ? GroundAspect.Side : GroundAspect.Front, GroundExposure.Open,
-                        round.MuzzleSpeedMs, rounds * weapon.Gun.SuppressionPerRound * round.SuppressionShare * _clash.SuppressionScale));
+                        round.MuzzleSpeedMs, rounds * weapon.Gun.SuppressionPerRound * round.SuppressionShare * _clash.SuppressionScale) { BeamShare = beam ? through : null });
                 }
         }
 

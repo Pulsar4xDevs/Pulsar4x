@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Newtonsoft.Json;
+using Pulsar4X.Api;
 using Pulsar4X.Damage.Abstractions;
 
 namespace Pulsar4X.GroundCombat;
@@ -24,7 +26,13 @@ public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, d
 /// <summary>One gun type of a group fires at one group.</summary>
 /// <param name="Suppression">What the fire adds to the target, before the limit of 100.</param>
 public sealed record GroupFired(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, GroundAspect Aspect, GroundExposure Exposure,
-    double ImpactSpeedMs, double Suppression) : GroupEvent(Beat, GroupId);
+    double ImpactSpeedMs, double Suppression) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>How a guided missile was flown.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public AttackProfile Profile { get; init; }
+    /// <summary>For a laser, the share of its energy that got through air and smoke.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public double? BeamShare { get; init; }
+}
 
 /// <summary>
 /// One kind of gun of a group lobs its shells at a group that others have spotted. The <see cref="MemberHit"/> events of its shells, on
@@ -44,10 +52,10 @@ public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string Ro
 public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure Exposure, int SpeedBand, int Shot, GroundCondition Effect);
 
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
-/// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; its <paramref name="RoundId"/> is empty.</param>
+/// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty.</param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
-    /// <summary>The shot it was, or null for a strike or a lobbed shell.</summary>
+    /// <summary>The shot it was, or null for the blast of a strike or of a lobbed shell.</summary>
     public HitShot? Shot { get; init; }
 }
 
@@ -71,6 +79,9 @@ public sealed record ArmyWithdrew(int Beat, int Side) : ClashEvent(Beat);
 public sealed record ObjectiveTaken(int Beat, int Side, int ByGroupId) : ClashEvent(Beat);
 
 public sealed record StrikeLanded(int Beat, StrikeLanding Landing) : ClashEvent(Beat);
+
+/// <summary>The smoke on the field at the end of the beat, by cell of the terrain, in whole points. None is told when there is none.</summary>
+public sealed record SmokeOnField(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels) : ClashEvent(Beat);
 
 /// <param name="ObjectiveBeat">When an attacker first had the objective, or null.</param>
 /// <param name="WithdrewBeat">When the army gave up, or null.</param>

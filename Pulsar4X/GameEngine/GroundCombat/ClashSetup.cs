@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
 
@@ -93,6 +94,8 @@ public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, 
 {
     /// <summary>The group of forward observers that directed it, or null.</summary>
     public int? ObserverId { get; init; }
+    /// <summary>What a missile was aimed at. One for the roof looks for a vehicle near where it comes down, whoever is there.</summary>
+    public AttackProfile Profile { get; init; }
 }
 
 /// <summary>The point that a side's spotters call for fire on. A target that moves has gone on from there, less far when an observer leads it.</summary>

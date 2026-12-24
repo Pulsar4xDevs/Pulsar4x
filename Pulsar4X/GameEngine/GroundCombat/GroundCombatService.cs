@@ -95,7 +95,7 @@ public sealed class GroundCombatService
             return null;
 
         string by = runner.Data.GroundRounds.GetValueOrDefault(hit.Shot!.RoundId)?.Name ?? hit.Shot.RoundId;
-        string summary = $"Clash {clash + 1}, hit {hitEvent}: {by} from {ClashLog.Names(report, runner.Data)[hit.ByGroupId]}";
+        string summary = $"Clash {clash + 1}, hit {hitEvent}: {by} from {(hit.ByGroupId < 0 ? report.Sides[-1 - hit.ByGroupId].Name : ClashLog.Names(report, runner.Data)[hit.ByGroupId])}";
         var at = battle.Opened(clash, runner.Rules.Battle!).AddMinutes(hit.Beat * report.BeatMinutes);
         // Every hit is a target of its own: the viewer would take two in one beat for one target hit twice.
         int targetId = -1000 - hitEvent;

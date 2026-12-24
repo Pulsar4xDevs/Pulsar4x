@@ -60,8 +60,8 @@ Free armies switch. The API's `RaiseArmyCommand` charges; `GroundArmies.Raise` i
 
 `SupportBattleOrder` tells a ship or a fleet to support a battle, and battle -1 tells it to stop. The ships must already be in a low orbit of
 the body. `BattleSupportProcessor` finds the next pass inside a window, opens fire, looks again every minute, and ceases when the ship is
-past or the window closes. The guns are the ordinary ones: they use rounds, power and reload times. Only kinetic guns fire on battles, no
-beams or missiles. The lock needs no torch, because the army marks the place, but the faction must have an army there.
+past or the window closes. The guns are the ordinary ones: they use rounds, power and reload times. Kinetic guns and
+[missiles](#missiles-from-orbit) fire on battles, beams do not. The lock needs no torch, because the army marks the place, but the faction must have an army there.
 
 The clash is fought when its window closes, after the rounds have landed. So a landing goes into the battle's ledger: when, with what energy
 and direction, and how far from its mark. The clash looks up what the spotters called for in that beat and adds the scatter. With nothing
@@ -73,6 +73,20 @@ beat, or of half a beat with an observer.
 Flight and air are those of strikes on colonies (`GroundStrike`), whose constants are untouched. A tenth of a slug's energy counts as blast:
 lethal to 3 m and suppressing to 15 m, per cube root of a kilogram of TNT. A round that comes in so flat that it leaves the air again does
 not land.
+
+### Missiles from orbit
+
+A missile with a ground attack suite is launched at a battle as at a colony (`GroundAttackGuidance`): it brakes and comes down by itself, and each of a salvo is a landing in
+the ledger with its own scatter. The order has an aim point for them (`AttackProfile`), which the panel sets and can change; missiles already on their way keep theirs.
+
+| Aim point | Blast | What else |
+|---|---|---|
+| Direct | all of the warhead | for people in the open |
+| Top attack | 30 % | A seeker looks for the nearest hostile vehicle within 300 m of where it comes down, and hits its roof with a chance of 70 %, less in cover. The hit is `Strike.TopAttackRound` in the roof row of the [duel table](ground-combat-tables.md#tables), so it can be fired again in 3D |
+| Bunker buster | 50 % | Digging in counts 2 levels less against it and loses a level, and the trenches of the cell it lands in are gone |
+
+100 missiles of 20 kg on three tanks knock out 2 direct and 13 from above. Of ten people dug in at level 3 one puts 0.11 out direct and 0.24 as a bunker buster; in the
+open it is 0.73 against 0.49. Guns always fire direct. All numbers are in `Clash.Strike`.
 
 ### One ship does little
 
@@ -94,12 +108,12 @@ rolled or fought again. Its last frame is the state the battle saved (test E1).
 
 Each hit in a report keeps which shot of the duel table it was (`HitShot`). `ClashRunner.Replay` fires that shot again, with its own seed,
 line and speed, at an undamaged target, and gives the result the log has (test E2). The shot flies at the speed of its band in the table,
-which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it came from orbit or from the
+which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it was the blast of a strike or the
 burst of an artillery shell, when its battle began before shots were kept, or when the mod data have changed since. The window then says which.
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
 `ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
-`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
+`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `BoardShipCommand`, `EmbarkArmyCommand`, `LandTroopsCommand`, `DropPodAssaultCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
 `SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
 the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
 
@@ -120,6 +134,8 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
   observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
   "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
+- **Smoke** lies on the map as grey clouds, with its thickness under the pointer. A red line is a laser, fainter towards its target the less of it gets there. An arrow
+  from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
   in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
@@ -137,7 +153,8 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 `GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
 sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
 both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
-battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers.
+battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers, but with smoke shells
+for the two laser sections that the 1st Army has beside a guided missile team.
 A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
 
 On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first
@@ -146,6 +163,9 @@ seconds after the clock starts. The fight takes 5 to 6 minutes of the game; *Wat
 The ship that supports the battle, Rolling Thunder, has five assault sections and a rifle section aboard. The Dune Front's Sand Viper, a gunship with five
 rifle sections, flies some 50 km ahead of it. *Board Ship*, under *Troops aboard ships* in the panel, [sends them across](ground-combat-interiors.md#boarding-ships):
 six minutes, and about three more until it is decided.
+
+Rolling Thunder has 12 ground attack missiles too: pick what they are aimed at beside *Support Ground Battle*. Its troops can also land or drop on Earth, and the Home
+Guard at the player's colony can go [up to it](ground-combat-planetfall.md).
 
 The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
 window to be tested.
@@ -176,5 +196,5 @@ Seeds 1 to 200, the same forces as for one clash:
 - Disbanding an army, and getting its people back. Its running costs.
 - Fuel used on the march, and refilling or reinforcing an army at home after a battle.
 - Ships changing orbit to support a battle, or holding fire while their rounds would come in too flat to matter.
-- Beams, missiles, smoke and the limit on aimed shots.
+- Beams from orbit, and the limit on aimed shots.
 - The heat of the guns: ships have no heat store yet, only power.

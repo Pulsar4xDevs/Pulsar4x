@@ -41,6 +41,7 @@ A beat is 30 seconds. After 120 beats (an hour) the defenders have held.
    in or shoot through the doorway. Defenders stay, and take back an objective that is lost.
 3. **Shooting.** What a hit does comes from the [duel tables](ground-combat-tables.md). In one room hits come from any side, through a doorway from ahead.
    Few can shoot through a door at once. Smoke, cover and suppression lower the chance to hit; whoever has just come in is easier to hit.
+   Lasers [lose their power](ground-combat-clash.md#lasers-and-smoke) in smoke on top of that: the thicker of the two rooms counts.
 4. **Air and fire.**
 5. **Suppression and morale**, by the rules of the [clash](ground-combat-clash.md). A routing group runs. With an enemy in the room and
    no way out it surrenders.
@@ -121,7 +122,7 @@ the rooms where the plan has them, in the colour of their air, doors and walls b
 
 ## Boarding ships
 
-Ground troops can be aboard a ship (`ShipTroopsDB`). They defend it, and the order *Board Ship* (`BoardShipCommand`) sends all that are fit across to a
+Ground troops can be aboard a ship (`ShipTroopsDB`); [planetfall](ground-combat-planetfall.md) has how they get there and down again. They defend it, and the order *Board Ship* (`BoardShipCommand`) sends all that are fit across to a
 hostile ship. The numbers are `Boarding` in the `GroundCombatRules`.
 
 - **Who can be boarded**: a hostile ship in sight, within 1,000 km and 200 m/s of delta-v, when neither ship is in warp or fought over, and the
@@ -162,9 +163,7 @@ A garrison without suits loses to the vacuum before it loses to the attackers.
 - Fire does not spread from room to room, and nobody puts it out.
 - Nobody repairs a door or a wall during the fight.
 - Fights are short when the attackers are many: 70 against a militia of 60 take a dome in 9 to 12 beats.
-- An army must already stand on the body; nothing lands one yet.
 - Toxic gas below 2 kPa does no harm, whichever gas it is.
 - A ship has one deck: its rooms are where its components are on the plan.
-- Troops get aboard a ship only by capturing it or in the Ground Combat Test start: nothing embarks an army yet. They use no life support.
 - A crew is small, so without troops aboard a ship is lost to a few sections. One ship can board another at a time.
 - The defenders stay at their posts, so boarders who break in next to the bridge meet few of them.

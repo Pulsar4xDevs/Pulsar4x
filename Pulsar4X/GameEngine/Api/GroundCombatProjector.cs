@@ -44,6 +44,8 @@ internal sealed class GroundCombatProjector
         var fleets = new List<GroundFleetView>();
         var sieges = new List<GroundSiegeView>();
         var troopShips = new List<GroundTroopShipView>();
+        var flights = new List<GroundFlightView>();
+        var planetfall = _game.GroundCombat.Rules.Planetfall;
         var raising = _game.GroundCombat.Rules.Raising;
         var known = _game.Factions.TryGetValue(factionId, out var asks) && asks.TryGetDataBlob<FactionInfoDB>(out var its) ? its.Data.CargoGoods : null;
         var goodNames = raising == null ? new() : raising.GoodsPerKg.Values.SelectMany(g => g.Keys).Distinct().OrderBy(g => g, StringComparer.Ordinal).ToDictionary(g => g, g => known?.GetAny(g)?.Name ?? g);
@@ -68,6 +70,16 @@ internal sealed class GroundCombatProjector
                 if (TroopShip(ship, foughtOver, factionId) is { } troopShip)
                     troopShips.Add(troopShip);
 
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<PlanetfallDB>().Where(f => f.IsValid && (SeesAll(factionId) || f.FactionOwnerID == factionId)).ToList())
+                if (entity.TryGetDataBlob<PlanetfallDB>(out var flight) && system.TryGetEntityById(flight.BodyId, out var below))
+                    flights.Add(new GroundFlightView(entity.Id, flight.Name, below.GetName(factionId), flight.Kind switch
+                    {
+                        PlanetfallKind.Embark => "goes aboard " + (system.TryGetEntityById(flight.ShipId, out var to) && to.IsValid ? to.GetName(factionId) : "a ship that is gone"),
+                        PlanetfallKind.Land => "is landing on " + below.GetName(factionId),
+                        _ => "is dropping on " + below.GetName(factionId),
+                    }, flight.NextEvent, Counts(flight.Groups), flight.Groups.Sum(g => g.Members.Sum(m => m.Count))));
+            var ships = mine.Count == 0 || planetfall == null ? new() : system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.IsValid && (SeesAll(factionId) || s.FactionOwnerID == factionId)).OrderBy(s => s.Id).ToList();
+
             foreach (var entity in mine)
             {
                 if (!entity.TryGetDataBlob<ArmyDB>(out var army) || BodyOf(entity) is not { } body)
@@ -83,8 +95,12 @@ internal sealed class GroundCombatProjector
                     : army.ReadyAt is { } ready ? $"musters at {Place(goal)}, ready on {ready:yyyy-MM-dd HH:mm}" + (army.GoesOnTo is { } next ? $", and then marches to {Place(next)}" : "")
                     : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
                 armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
-                    groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(data.GroundGroups[g.Key].Name, g.Count())).ToList(),
-                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))) { ReadyAt = army.ReadyAt, AssaultId = army.AssaultId });
+                    Counts(groups),
+                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
+                {
+                    ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
+                    Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
+                });
             }
 
             foreach (var entity in system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(b => b.IsValid).OrderBy(b => b.Id).ToList())
@@ -99,7 +115,11 @@ internal sealed class GroundCombatProjector
                 if (ships.Count == 0)
                     continue;
                 int supports = ships.Select(s => s.TryGetDataBlob<BattleSupportDB>(out var support) ? support.BattleId : -1).DefaultIfEmpty(-1).Max();
-                fleets.Add(new GroundFleetView(fleet.Id, fleet.GetName(factionId), ships[0].Manager?.ManagerID ?? "", supports, ships.Any(BattleStrikes.CanSupport)));
+                fleets.Add(new GroundFleetView(fleet.Id, fleet.GetName(factionId), ships[0].Manager?.ManagerID ?? "", supports, ships.Any(BattleStrikes.CanSupport))
+                {
+                    HasMissiles = ships.Any(BattleStrikes.HasMissiles),
+                    Profile = ships.Select(s => s.TryGetDataBlob<BattleSupportDB>(out var support) ? support.Profile : default).Max(),
+                });
             }
 
         // Those of the game data first, then the faction's own in the order they were made.
@@ -123,9 +143,12 @@ internal sealed class GroundCombatProjector
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),
-            GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips,
+            GoodNames = goodNames, Sieges = sieges.OrderBy(s => s.Over).ThenByDescending(s => s.Started).ToList(), TroopShips = troopShips, Flights = flights.OrderBy(f => f.Arrives).ToList(),
         };
     }
+
+    List<GroundCountView> Counts(IEnumerable<GroupState> groups)
+        => groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList();
 
     const int MostBoardingTargets = 12;
 
@@ -152,8 +175,32 @@ internal sealed class GroundCombatProjector
                 && ship.Manager.IsEntityVisibleToFaction(s, ship.FactionOwnerID))
             .Select(s => (Ship: s, Km: ShipBoarding.DistanceKm(ship, s))).OrderBy(s => s.Km).ThenBy(s => s.Ship.Id).Take(MostBoardingTargets)
             .Select(s => new GroundBoardingTargetView(s.Ship.Id, s.Ship.GetName(factionId), s.Km, ShipBoarding.Refusal(ship, s.Ship) ?? "")).ToList();
-        return new GroundTroopShipView(ship.Id, ship.GetName(factionId), groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(_game.StartingGameData.GroundGroups[g.Key].Name, g.Count())).ToList(),
-            groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)), doing, troops.NextEvent != null ? troops.TargetId : away?.Id ?? -1, targets);
+        var below = Planetfall.BodyBelow(ship, out string noLanding);
+        bool lands = _game.GroundCombat.Rules.Planetfall != null;
+        return new GroundTroopShipView(ship.Id, ship.GetName(factionId), Counts(groups),
+            groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)), doing, troops.NextEvent != null ? troops.TargetId : away?.Id ?? -1, targets)
+        {
+            BodyId = below?.Id ?? -1, BodyName = below?.GetName(factionId) ?? "", NoLanding = noLanding, RoomKg = lands ? Planetfall.CapacityKg(ship) : 0, TakenKg = lands ? Planetfall.TakenKg(ship) : 0,
+            Landings = below == null || troops.Groups.Count == 0 ? Array.Empty<GroundLandingView>() : Landings(ship, below, factionId),
+        };
+    }
+
+    /// <summary>The colonies, battles and armies on a body that a faction knows of, as places for its troops to come down.</summary>
+    List<GroundLandingView> Landings(Entity ship, Entity body, int factionId)
+    {
+        var at = ship.Manager.StarSysDateTime;
+        var places = new List<(string Name, RoutePoint At)>();
+        foreach (var colony in body.ColoniesOnBody().Where(c => c.IsValid).OrderByDescending(c => c.FactionOwnerID == ship.FactionOwnerID).ThenBy(c => c.Id))
+            if (GroundArmies.SiteOf(colony) is { } site)
+                places.Add((colony.GetName(factionId) + (GroundArmies.Hostile(_game, ship.FactionOwnerID, colony.FactionOwnerID) ? " (hostile)" : ""), site));
+        foreach (var battle in body.Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(b => b.IsValid && BodyOf(b) == body).OrderBy(b => b.Id))
+            if (battle.TryGetDataBlob<GroundBattleDB>(out var fought) && !fought.Battle.Over && GroundArmies.SideOf(_game, fought, ship.FactionOwnerID) != null)
+                places.Add((battle.GetName(factionId), fought.Site));
+        foreach (var entity in body.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && a.FactionOwnerID == ship.FactionOwnerID && BodyOf(a) == body).OrderBy(a => a.Id))
+            if (entity.TryGetDataBlob<ArmyDB>(out var army) && army is { BattleId: < 0, AssaultId: < 0 })
+                places.Add(("with " + entity.GetName(factionId), army.PlaceAt(at, _game.GroundCombat.Rules.Battle!, RadiusM(body))));
+        return places.Select(p => new GroundLandingView(p.Name, p.At.LatitudeDeg, p.At.LongitudeDeg, Planetfall.Refusal(ship, PlanetfallKind.Land, p.At) ?? "", Planetfall.Refusal(ship, PlanetfallKind.Drop, p.At) ?? "",
+            Planetfall.LossChance(body, ship.FactionOwnerID, p.At, at))).ToList();
     }
 
     /// <summary>The groups of an army that fights inside a colony, as they are now; null for any other.</summary>
@@ -244,12 +291,13 @@ internal sealed class GroundCombatProjector
             frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
                 { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer) }).ToList(),
             frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
-            events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList(),
+            events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
-                { Observer = s.Landing.ObserverId is { } by ? places[by] : -1 }).ToList(),
+                { Observer = s.Landing.ObserverId is { } by ? places[by] : -1, Profile = s.Landing.Profile }).ToList(),
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Homes = homes,
+            Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels)).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, s.ObserverId is { } by ? places[by] : -1,
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM)).ToList(),
         };
@@ -279,20 +327,22 @@ internal sealed class GroundCombatProjector
         var runner = _game.GroundCombat.Runner;
         var data = runner.Data;
         var names = ClashLog.Names(report, data);
-        var fire = (GroupFired)report.Events[ClashLog.Lines(report, data).First(l => l.Hits.Contains(hitEvent)).Event];
+        // A missile from orbit was fired by no group.
+        var fire = hit.ByGroupId < 0 ? null : (GroupFired)report.Events[ClashLog.Lines(report, data).First(l => l.Hits.Contains(hitEvent)).Event];
         var design = data.GroundDesigns[hit.DesignId];
         bool person = design.Species != "", fragment = hit.Shot!.RoundId != hit.RoundId;
-        var shooter = report.Sides.SelectMany(s => s.Start).First(g => g.Id == hit.ByGroupId);
+        var shooter = report.Sides.SelectMany(s => s.Start).FirstOrDefault(g => g.Id == hit.ByGroupId);
         // The log says which group fired which round; in it, those who have a gun for that round.
-        string weapon = string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
+        string weapon = shooter == null ? report.Events.Take(hitEvent).OfType<StrikeLanded>().Last().Landing.What : string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
             .Select(w => $"{w.Gun.Name} of {data.GroundDesigns[d].Name}")));
         string from = hit.Shot.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" }
             + (hit.Shot.Exposure == GroundExposure.HullDown ? ", only its upper part showing" : "");
         string Words(GroundCondition c) => ClashLog.Words(c, person);
         string Condition(GroundCondition c) => c == GroundCondition.NoEffect ? "fit" : Words(c);
-        return new GroundHitView(battleId, clash, hitEvent, record.GameTime, names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
-            data.GroundRounds[hit.Shot.RoundId].Name, fire.RangeM, from, shot.BearingDeg, shot.ElevationDeg, fragment ? shot.SpeedMs : fire.ImpactSpeedMs, shot.SpeedMs, shot.Seed, shot.Result.EngineId,
+        return new GroundHitView(battleId, clash, hitEvent, record.GameTime, shooter == null ? report.Sides[-1 - hit.ByGroupId].Name : names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
+            data.GroundRounds[hit.Shot.RoundId].Name, fire?.RangeM ?? 0, from, shot.BearingDeg, shot.ElevationDeg, fragment || fire == null ? shot.SpeedMs : fire.ImpactSpeedMs, shot.SpeedMs, shot.Seed, shot.Result.EngineId,
             Words(hit.Shot.Effect), Words(shot.Effect), shot.Effect == hit.Shot.Effect, Condition(hit.Before), Condition(hit.After),
-            record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "");
+            record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "")
+            { BeamJ = (shot.Shot as BeamHit)?.EnergyJ ?? 0, FromOrbit = fire == null };
     }
 }

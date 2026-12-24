@@ -97,6 +97,8 @@ namespace Pulsar4X.Weapons
                 guidance.GroundMissM = plan.Fall.MissM;
                 guidance.GroundAccuracyM = GroundAttackGuidance.AccuracyM(missileDesign, launchingEntity);
                 guidance.AimSlotId = aimSlotId;
+                if (launchingEntity.TryGetDataBlob<GroundCombat.BattleSupportDB>(out var support) && support.BattleId == targetEntity.Id)
+                    guidance.BattleProfile = support.Profile;
                 guidance.NextCourseCheck = atDatetime + TimeSpan.FromSeconds(GroundAttackGuidance.CourseCheckS);
                 guidance.Estimate.Observe(targetEntity, Vector3.Zero, atDatetime);
                 guidance.FireControlId = fireControlId;

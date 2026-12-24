@@ -115,7 +115,7 @@ internal sealed class GroundInteriorProjector
     {
         RoomAir At(int room) => room == InteriorMap.Outside ? map.OutsideAir : map.Rooms[room].Air;
         return new InteriorFrame(
-            map.Rooms.Select(r => new InteriorRoomFrame(AirOf(r.Air), r.Air.PressureKPa, r.Air.OxygenKPa, r.Air.Smoke, r.Fire, r.Damage, r.LeakM2, r.HeldBy)).ToList(),
+            map.Rooms.Select(r => new InteriorRoomFrame(AirOf(r.Air), r.Air.PressureKPa, r.Air.OxygenKPa, r.Air.Smoke, r.Fire, r.Damage, r.LeakM2, r.HeldBy) { LaserShare = GroundBeams.Through(r.Air.Smoke, _game.GroundCombat.Rules.Clash!.Smoke) }).ToList(),
             map.Passages.Select(p => new InteriorPassageFrame((InteriorDoor)p.State, p.MostHitPoints > 0 ? p.HitPoints / p.MostHitPoints : 0, p.IsOpen ? At(p.RoomA).PressureKPa - At(p.RoomB).PressureKPa : 0)).ToList(),
             groups.Select(g => new InteriorGroupFrame(g.Room, g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out), g.State.Suppression, g.State.Morale, g.State.Mood.ToString().ToLowerInvariant(),
                 g.Charges, g.SetsAt, g.InFight, g.Surrendered ? "surrendered" : g.State.Withdrawn ? "gave up and left" : g.InFight ? "" : "nobody is left")).ToList());
@@ -189,7 +189,7 @@ internal sealed class GroundInteriorProjector
                         Tell(went.GroupId, went.RoomId, went.RoomId < 0 ? $"{Name(went.GroupId)} gets out of the {(db.IsShip ? "ship" : "building")}." : $"{Name(went.GroupId)} goes into {RoomName(map, went.RoomId)}.");
                         break;
                     case GroupFired { Hits: > 0 } shot:
-                        Tell(shot.GroupId, -1, $"{Name(shot.GroupId)} fires on {Name(shot.TargetId)}: {shot.Rounds} rounds, {shot.Hits} hit.");
+                        Tell(shot.GroupId, -1, $"{Name(shot.GroupId)} fires on {Name(shot.TargetId)}: {shot.Rounds} rounds, {shot.Hits} hit{(shot.BeamShare is < 0.995 and var share ? $", {share:P0} of the light gets through the smoke" : "")}.");
                         break;
                     case GroupSurrendered gave:
                         Tell(gave.GroupId, gave.RoomId, $"{Name(gave.GroupId)} surrenders in {RoomName(map, gave.RoomId)}.", true);

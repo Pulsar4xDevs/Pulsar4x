@@ -234,9 +234,12 @@ public static class GroundDesigner
             }
             else
                 Add("Weapons", gun.Name, $"{gun.RoundsPerBeat / clash.BeatMinutes:0.#} aimed a minute, to {gun.RangeM:0} m");
+            if (gun.Profiles.Count > 0)
+                Add("Weapons", "   Aim points", string.Join(", ", gun.Profiles.Select(p => p switch { AttackProfile.TopAttack => "the roof", AttackProfile.BunkerBuster => "dug-in positions", _ => "straight ahead" })) + "; the crew takes the best");
             foreach (string id in gun.AlsoFires.Prepend(gun.Round))
                 if (data.GroundRounds.TryGetValue(id, out var round) && Rounds(parts, id) is var count and > 0)
-                    Add("Weapons", "   " + round.Name, $"{count} rounds, {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
+                    Add("Weapons", "   " + round.Name, round.Beam is { } beam ? $"{count} pulses of {Energy(beam.EnergyJ)}; smoke weakens it" : round.Smoke > 0 ? $"{count} rounds, laid on enemies with lasers"
+                        : $"{count} rounds, {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}" + (round.Burst != null ? ", bursts" : ""));
         }
 
         var items = parts.Where(IsEquipment).ToList();

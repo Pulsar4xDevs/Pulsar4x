@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -152,7 +153,7 @@ public class ClashTests
 
     static void AssertSame(ClashReport a, ClashReport b, string why)
     {
-        Assert.That(b.Events, Is.EqualTo(a.Events), why);
+        Assert.That(JsonConvert.SerializeObject(b.Events), Is.EqualTo(JsonConvert.SerializeObject(a.Events)), why);
         for (int side = 0; side < 2; side++)
             for (int g = 0; g < a.Sides[side].End.Count; g++)
                 AssertSame(a.Sides[side].End[g], b.Sides[side].End[g], why);
@@ -179,7 +180,7 @@ public class ClashTests
                 AssertSame(report, field.Runner.Run(setup with { Sides = setup.Sides.Select(s => s with { Groups = s.Groups.Reverse().ToList() }).ToList() }), "given in another order");
             }
         var other = field.Attack(1, ClashPlan.Frontal);
-        Assert.That(field.Runner.Run(other with { ClashIndex = 1 }).Events, Is.Not.EqualTo(field.Runner.Run(other).Events), "the next clash of a battle has its own chances");
+        Assert.That(JsonConvert.SerializeObject(field.Runner.Run(other with { ClashIndex = 1 }).Events), Is.Not.EqualTo(JsonConvert.SerializeObject(field.Runner.Run(other).Events)), "the next clash of a battle has its own chances");
     }
 
     /// <summary>What slice 4 plays back: the starting groups and the events are enough for every state in between.</summary>

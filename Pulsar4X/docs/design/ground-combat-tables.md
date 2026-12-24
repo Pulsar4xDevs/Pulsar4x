@@ -41,7 +41,7 @@ A new vehicle is a new Hull component with its bays, and needs no code. Worn arm
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
 The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper` and `supply-truck`.
+`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper` and `supply-truck`.
 
 ## Designing a unit
 
@@ -164,6 +164,7 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
   every world.
+- **Lasers.** For a round with a `Beam` the bands are shares of its energy. What [air and smoke](ground-combat-clash.md#lasers-and-smoke) leave of it decides between them.
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
   weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0), and a hull of
   `Blocks` needs `DamageCaps.HullFaces` (0.12.0). Any other engine, or one that fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
@@ -176,5 +177,5 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 - What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
-- Only the designer's test fire shows the roof yet. In a [clash](ground-combat-clash.md) shells and strikes from orbit still hit vehicles by the blast rules.
+- In a [clash](ground-combat-clash.md) the roof is hit by guided missiles, of troops and from orbit. Shells and other strikes hit vehicles by the blast rules.
 - Not built yet: the disk cache, and starting the sampling on a background thread.

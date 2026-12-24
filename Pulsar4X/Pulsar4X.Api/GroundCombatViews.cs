@@ -20,6 +20,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public IReadOnlyList<GroundSiegeView> Sieges { get; init; } = Array.Empty<GroundSiegeView>();
     /// <summary>The faction's ships with troops aboard, and those whose troops are away in another ship.</summary>
     public IReadOnlyList<GroundTroopShipView> TroopShips { get; init; } = Array.Empty<GroundTroopShipView>();
+    /// <summary>Troops on their way up to a ship or down from one, the next to get there first.</summary>
+    public IReadOnlyList<GroundFlightView> Flights { get; init; } = Array.Empty<GroundFlightView>();
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
@@ -33,7 +35,31 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
 /// <param name="Doing">What the troops do, in words.</param>
 /// <param name="BoardsId">The ship they are in or on their way to, or -1.</param>
 /// <param name="Targets">Hostile ships in sight, the nearest first.</param>
-public sealed record GroundTroopShipView(int ShipId, string Name, IReadOnlyList<GroundCountView> Groups, int Fit, int Strength, string Doing, int BoardsId, IReadOnlyList<GroundBoardingTargetView> Targets);
+public sealed record GroundTroopShipView(int ShipId, string Name, IReadOnlyList<GroundCountView> Groups, int Fit, int Strength, string Doing, int BoardsId, IReadOnlyList<GroundBoardingTargetView> Targets)
+{
+    /// <summary>The body it orbits low enough for its troops to go down, or -1 with the reason.</summary>
+    public int BodyId { get; init; } = -1;
+    public string BodyName { get; init; } = "";
+    public string NoLanding { get; init; } = "";
+    /// <summary>Places there that are worth naming: colonies, battles and armies. They can go down anywhere else as well.</summary>
+    public IReadOnlyList<GroundLandingView> Landings { get; init; } = Array.Empty<GroundLandingView>();
+    /// <summary>The weight of troops and vehicles it can carry, and what is taken of it.</summary>
+    public double RoomKg { get; init; }
+    public double TakenKg { get; init; }
+}
+
+/// <summary>A place on a body that troops can be sent down to from orbit.</summary>
+/// <param name="LandRefusal">Why landers cannot go there now; empty when they can. <paramref name="DropRefusal"/> the same for drop pods.</param>
+/// <param name="DropLoss">The share of those in pods who are not expected to get down alive.</param>
+public sealed record GroundLandingView(string Name, double LatitudeDeg, double LongitudeDeg, string LandRefusal, string DropRefusal, double DropLoss);
+
+/// <summary>Troops between a ship and the ground.</summary>
+/// <param name="Doing">What they are on their way to, in words.</param>
+public sealed record GroundFlightView(int Id, string Name, string BodyName, string Doing, DateTime Arrives, IReadOnlyList<GroundCountView> Groups, int Strength);
+
+/// <summary>A ship that could take an army aboard.</summary>
+/// <param name="Refusal">Why it cannot now; empty when it can.</param>
+public sealed record GroundEmbarkView(int ShipId, string Name, string Refusal);
 
 /// <param name="Refusal">Why it cannot be boarded now; empty when it can.</param>
 public sealed record GroundBoardingTargetView(int ShipId, string Name, double DistanceKm, string Refusal);
@@ -119,6 +145,21 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public DateTime? ReadyAt { get; init; }
     /// <summary>The colony it is fighting in, or -1.</summary>
     public int AssaultId { get; init; } = -1;
+    /// <summary>What it weighs with its vehicles, aboard a ship.</summary>
+    public double BerthKg { get; init; }
+    /// <summary>The faction's ships in orbit of the body it stands on.</summary>
+    public IReadOnlyList<GroundEmbarkView> Ships { get; init; } = Array.Empty<GroundEmbarkView>();
+}
+
+/// <summary>What a missile is aimed at.</summary>
+public enum AttackProfile
+{
+    /// <summary>Straight at the target, or for one from orbit at the ground it stands on, with its whole blast.</summary>
+    Direct,
+    /// <summary>Down onto the roof of a vehicle.</summary>
+    TopAttack,
+    /// <summary>Into the ground beside those who are dug in: what they have dug helps them less.</summary>
+    BunkerBuster,
 }
 
 /// <summary>What an army is told to do.</summary>
@@ -163,8 +204,13 @@ public sealed record GroundFormationView(string Id, string Name, bool Yours, IRe
     IReadOnlyDictionary<string, long> AllGroups);
 
 /// <param name="SupportsBattleId">The battle a ship of it has orders to support, or -1.</param>
-/// <param name="CanSupport">A ship of it has a gun and a fire control.</param>
-public sealed record GroundFleetView(int Id, string Name, string SystemId, int SupportsBattleId, bool CanSupport);
+/// <param name="CanSupport">A ship of it has a gun or a ground attack missile, and a fire control.</param>
+public sealed record GroundFleetView(int Id, string Name, string SystemId, int SupportsBattleId, bool CanSupport)
+{
+    /// <summary>A ship of it has missiles that can strike the ground, and what they are aimed at while it supports a battle.</summary>
+    public bool HasMissiles { get; init; }
+    public AttackProfile Profile { get; init; }
+}
 
 /// <summary>
 /// A clash that has been fought, to play back: its ground, and every group at the start and after each beat. Both sides are shown whole.
@@ -187,6 +233,9 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
     public IReadOnlyList<GroundHomeView> Homes { get; init; } = Array.Empty<GroundHomeView>();
 
     public IReadOnlyList<GroundShellingView> Shelling { get; init; } = Array.Empty<GroundShellingView>();
+
+    /// <summary>The smoke that lies on the field at the end of a beat; no entry for a beat without any.</summary>
+    public IReadOnlyList<GroundSmokeView> Smoke { get; init; } = Array.Empty<GroundSmokeView>();
 }
 
 /// <summary>The place on the map's edge that an army has its rear at.</summary>
@@ -257,7 +306,16 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
 }
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>
-public sealed record GroundFireView(int Beat, int From, int To, int Rounds, int Hits);
+public sealed record GroundFireView(int Beat, int From, int To, int Rounds, int Hits)
+{
+    /// <summary>For a laser, the share of its energy that got through air and smoke; null for anything else.</summary>
+    public double? BeamShare { get; init; }
+    /// <summary>A guided missile that came down on the roof.</summary>
+    public bool FromAbove { get; init; }
+}
+
+/// <summary>Smoke by cell of the ground, 1 to 100.</summary>
+public sealed record GroundSmokeView(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels);
 
 /// <summary>Shells that artillery lobbed at a group in one beat.</summary>
 /// <param name="Observer">The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
@@ -268,6 +326,7 @@ public sealed record GroundStrikeView(int Beat, double XM, double YM, double Let
 {
     /// <summary>The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</summary>
     public int Observer { get; init; } = -1;
+    public AttackProfile Profile { get; init; }
 }
 
 /// <param name="Group">The group it is about, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>
@@ -276,7 +335,7 @@ public sealed record GroundLogLine(int Beat, int Group, int Target, string Text,
 
 /// <param name="Event">Names the hit in <see cref="IGameServer.ReplayGroundHit"/>.</param>
 /// <param name="DidHarm">It changed the condition of what it hit.</param>
-/// <param name="CanReplay">False for a strike from orbit or an artillery shell, and for a battle that began before battles kept their shots.</param>
+/// <param name="CanReplay">False for a blast from orbit or an artillery shell, and for a battle that began before battles kept their shots.</param>
 public sealed record GroundLogHit(int Event, string Text, bool DidHarm, bool CanReplay);
 
 /// <summary>A hit of a clash's log, fired again at the same target, along the same line and with the same seed.</summary>
@@ -295,6 +354,11 @@ public sealed record GroundHitView(int BattleId, int Clash, int Event, DateTime 
     double BearingDeg, double ElevationDeg, double ImpactSpeedMs, double FiredSpeedMs, ulong Seed, string Engine, string Logged, string Again, bool Matches, string Before, string After,
     IReadOnlyList<GroundPartView> Parts, long ReplaySequence, int ReplayTargetId, string Reason)
 {
+    /// <summary>For a laser, the energy of the pulse that was fired again, J; 0 for anything else. It has no speeds.</summary>
+    public double BeamJ { get; init; }
+    /// <summary>It was a missile from orbit.</summary>
+    public bool FromOrbit { get; init; }
+
     public static GroundHitView None(int battleId, int clash, int hitEvent, string reason) => new(battleId, clash, hitEvent, default, "", "", "", "", "", 0, "", 0, 0, 0, 0, 0, "", "", "",
         false, "", "", Array.Empty<GroundPartView>(), -1, -1, reason);
 }

@@ -195,6 +195,8 @@ namespace Pulsar4X.Events
         ColonyAssault,
         /// <summary>A boarding party sets out, or a ship is boarded, held, taken or lost with everybody aboard (<see cref="Pulsar4X.GroundCombat.ShipBoarding"/>).</summary>
         ShipBoarding,
+        /// <summary>An army goes aboard a ship, or troops land or drop on a body (<see cref="Pulsar4X.GroundCombat.Planetfall"/>).</summary>
+        Planetfall,
         #endregion
     }
 }

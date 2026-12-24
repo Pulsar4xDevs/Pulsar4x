@@ -316,7 +316,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             dl.AddRect(min, max, wall, 4, ImDrawFlags.None, 2.5f);
         string name = char.ToUpperInvariant(room.Name[0]) + room.Name[1..];
         var state = share < 0.5f ? before : after;
-        string air = $"{Now(f => f.PressureKPa):0} kPa" + (state.Air == InteriorAir.Good ? "" : ", " + AirName(state.Air));
+        string air = $"{Now(f => f.PressureKPa):0} kPa" + (state.Air == InteriorAir.Good ? "" : ", " + AirName(state.Air)) + (smoke >= 0.05f ? $", smoke {smoke:P0}" : "");
         var text = shape.Round ? new Vector2(shape.Centre.X - Kit.Measure(name, Kit.SmallPx).X / 2, min.Y + 12) : min + new Vector2(6, 4);
         if (room.Objective)
         {
@@ -413,7 +413,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             if (layout.Rooms[r.Id].Contains(mouse))
             {
                 var f = frame.Rooms[r.Id];
-                PlainText.Tooltip($"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
+                PlainText.Tooltip($"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%{(f.LaserShare < 0.995 ? $" (lets {f.LaserShare:P0} of a laser through)" : "")}, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
                     + (f.LeakM2 > 0 ? $"\nLeaks through {f.LeakM2:0.##} m2" : "") + (view.SideNames.Count > 0 ? $"\nHeld by {view.SideNames[f.HeldBy]}" : ""));
                 return;
             }

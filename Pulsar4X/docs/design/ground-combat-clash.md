@@ -110,6 +110,41 @@ In 200 even battles with these groups added:
 With 200 battles a difference of a few points is chance. The time to target changes little because most shells fall on those who stand still: with 2
 batteries and 2 teams, 22 % of the directed rounds and 28 % of the others go to a target that moved in the beat.
 
+## Guided missiles
+
+A gun with `Profiles` fires guided missiles. For each target the crew takes the way that is worth most of those it has:
+
+- **Direct**, like any other round.
+- **Top attack.** It comes down on the roof: neither the crest nor what the target has dug hides it, and the hit is of the roof row of the duel table.
+- **Bunker buster.** Digging in counts `Strike.BunkerBusterLevels` less.
+
+The `guided-missile-launcher` has all three, 2500 m of range and three missiles a gunner. A `guided-missile-team` at 1200 m from three tanks knocks out 1.4 of them from above
+and 0.1 straight ahead. What missiles [from orbit](ground-combat-battle.md#missiles-from-orbit) do is alike.
+
+## Lasers and smoke
+
+A round with a `Beam` is a pulse of light: it does not drop or slow down, but air takes 10 % of it in a kilometre (as much less as the air is thinner), and smoke far more.
+
+**How much gets through** is a curve in the data, `Clash.Smoke.BeamShare`, with straight lines between its points:
+
+| Smoke | 0 | 20 | 40 | 60 | 80 | 100 |
+|---|---|---|---|---|---|---|
+| Energy left | 100 % | 72 % | 45 % | 22 % | 8 % | 2 % |
+
+The duel table has a laser's hits at the three shares of its energy that a bullet has of its speed. A hit in between is drawn from the row above or below, the nearer one the oftener,
+and below the last row fewer hits do anything (`GroundBeams`). So a laser weakens evenly: first it no longer goes through armour, then it does nothing.
+
+**Smoke on the field** is 0 to 100 in each cell of 50 m, and 200 m of it (`DepthM`) count as much as a room full. It comes from
+
+- blasts: shells and strikes, by the cube root of their charge;
+- burning vehicles, 25 a beat for an hour;
+- smoke shells. Artillery that has them (`AlsoFires`) lays them on groups with lasers until the smoke there is thicker than 60, and then fires high explosive again.
+
+A beat keeps 70 % of it. Below 0.01 kg/m³ of air none hangs, so on the Moon lasers are at their best. Smoke does nothing to other weapons, nor to who sees whom; for that the
+balance of all battles would have to be set again.
+
+A `laser-section` of ten has rifles of 100 kJ a pulse, 12 a beat to 1000 m. One hit is about as good as one of a rifle bullet, on the unarmoured and on rifle plates.
+
 ## Mixed groups
 
 A group of several designs moves as fast as its slowest. An enemy aims at one of the designs in it, by what its round is worth against that
@@ -201,7 +236,8 @@ These are first values, set by trying them out. What was learnt on the way:
 - Sections have only rifles, and anti-tank guns only solid shot. There is no mortar, but a gun with `Indirect` for soldiers would be one.
 - The howitzer's shell does nothing to a tank from in front, so a battery that tanks overrun does not fire at them.
 - Nobody shells the enemy's artillery for having fired. It is shelled once somebody sees it.
-- Artillery leaves no craters, and no smoke.
+- Artillery leaves no craters.
+- Smoke stays where it is: there is no wind.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel is counted by the day, not by the distance driven.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.

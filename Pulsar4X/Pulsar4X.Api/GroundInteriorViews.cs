@@ -63,7 +63,11 @@ public sealed record InteriorGroupView(int Id, string Name, string Party, int Si
 
 /// <param name="HeldBy">The side that holds it.</param>
 /// <param name="Smoke">How thick, 0 to 100. So are fire and damage.</param>
-public sealed record InteriorRoomFrame(InteriorAir Air, double PressureKPa, double OxygenKPa, double Smoke, double Fire, double Damage, double LeakM2, int HeldBy);
+public sealed record InteriorRoomFrame(InteriorAir Air, double PressureKPa, double OxygenKPa, double Smoke, double Fire, double Damage, double LeakM2, int HeldBy)
+{
+    /// <summary>The share of a laser's energy that gets through the smoke, 0 to 1.</summary>
+    public double LaserShare { get; init; } = 1;
+}
 
 /// <param name="Strength">Of its hit points, what is left, 0 to 1.</param>
 /// <param name="FlowKPa">When air goes through it: the pressure that drives it, positive from room A to room B.</param>

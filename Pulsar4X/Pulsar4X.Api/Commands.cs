@@ -153,11 +153,24 @@ public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCo
 /// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
 public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
 
-/// <summary>"Support Ground Battle": the guns of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
-public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId);
+/// <summary>"Support Ground Battle": the guns and ground attack missiles of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
+public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId)
+{
+    /// <summary>What the missiles are aimed at. Guns always fire at the ground that the enemy stands on.</summary>
+    public AttackProfile Profile { get; init; }
+}
 
 /// <summary>"Board Ship": the troops of a ship go across to a hostile one that is near and fight for it. Targets the ship they are on.</summary>
 public sealed record BoardShipCommand(int TargetEntityId, int ShipId) : GameCommand(TargetEntityId);
+
+/// <summary>"Embark": an army goes aboard a ship of its faction that orbits the body it stands on. Targets the ship.</summary>
+public sealed record EmbarkArmyCommand(int TargetEntityId, int ArmyId) : GameCommand(TargetEntityId);
+
+/// <summary>"Land": landers bring all troops of a ship down to a quiet place on the body it orbits. Targets the ship.</summary>
+public sealed record LandTroopsCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
+
+/// <summary>"Drop Pods": all troops of a ship drop on a place on the body it orbits, the enemy's or not, and attack. Targets the ship.</summary>
+public sealed record DropPodAssaultCommand(int TargetEntityId, double LatitudeDeg, double LongitudeDeg) : GameCommand(TargetEntityId);
 
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);

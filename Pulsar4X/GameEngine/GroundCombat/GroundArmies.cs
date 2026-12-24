@@ -69,11 +69,17 @@ public static class GroundArmies
     {
         var game = body.Manager.Game;
         var at = body.Manager.ManagerSubpulses.NextSafeInterruptTime;
-        var runner = game.GroundCombat.Runner;
-        var army = new ArmyDB { HomeColonyId = homeColonyId, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = muster > TimeSpan.Zero ? at + muster : null };
+        var fresh = new List<GroupState>();
         foreach (var (group, count) in groups.OrderBy(g => g.Key, StringComparer.Ordinal))
             for (int i = 0; i < count; i++)
-                army.Groups.Add(GroupState.Fresh(army.Groups.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, runner));
+                fresh.Add(GroupState.Fresh(fresh.Count + 1, game.StartingGameData.GroundGroups[group], 1, default, 0, 0, game.GroundCombat.Runner));
+        return Place(factionId, body, site, name, fresh, posture, homeColonyId, at, muster > TimeSpan.Zero ? at + muster : null);
+    }
+
+    /// <summary>An army of groups that there are already, such as those that have just landed.</summary>
+    internal static Entity Place(int factionId, Entity body, RoutePoint site, string name, List<GroupState> groups, ArmyPosture posture, int homeColonyId, DateTime at, DateTime? readyAt = null)
+    {
+        var army = new ArmyDB { HomeColonyId = homeColonyId, Groups = groups, Posture = posture, Route = { site }, RouteStarted = at, ReadyAt = readyAt };
         var entity = Entity.Create(factionId);
         body.Manager.AddEntity(entity, new List<BaseDataBlob>
         {

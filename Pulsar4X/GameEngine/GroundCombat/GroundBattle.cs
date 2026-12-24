@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Engine;
@@ -51,7 +52,11 @@ public sealed class BattleArmy
 /// <param name="AngleDeg">Above the horizon it came in at, from <paramref name="FromBearingDeg"/>, 0 being north and 90 east.</param>
 /// <param name="ScatterM">How far it landed from the point it was aimed at, wherever the spotters will turn out to have had that.</param>
 /// <param name="BlastKg">The part of the energy that acts as blast, in kilograms of TNT.</param>
-public sealed record StrikeEntry(DateTime At, int Side, string Weapon, double EnergyJ, double SpeedMs, double AngleDeg, double FromBearingDeg, Vec2d ScatterM, double BlastKg);
+public sealed record StrikeEntry(DateTime At, int Side, string Weapon, double EnergyJ, double SpeedMs, double AngleDeg, double FromBearingDeg, Vec2d ScatterM, double BlastKg)
+{
+    /// <summary>What a missile was aimed at.</summary>
+    public AttackProfile Profile { get; init; }
+}
 
 /// <summary>Something the battle's log tells beside its clashes.</summary>
 public sealed record BattleNote(DateTime At, string Text);
@@ -307,9 +312,12 @@ public sealed class GroundBattle
     /// <param name="observer">The forward observers who correct its fall, or null.</param>
     static StrikeLanding Landing(StrikeEntry strike, Vec2d mark, int? observer, GroundClashRulesBlueprint rules)
     {
-        double size = Math.Cbrt(strike.BlastKg);
+        double size = Math.Cbrt(strike.BlastKg * strike.Profile switch
+        {
+            AttackProfile.TopAttack => rules.Strike.TopAttackBlastShare, AttackProfile.BunkerBuster => rules.Strike.BunkerBusterBlastShare, _ => 1,
+        });
         return new StrikeLanding(strike.Side, mark + strike.ScatterM * (observer != null ? rules.IndirectFire.ObservedScatterShare : 1), strike.Weapon,
-            rules.Strike.LethalMPerCubeRootKg * size, rules.Strike.SuppressionMPerCubeRootKg * size) { ObserverId = observer };
+            rules.Strike.LethalMPerCubeRootKg * size, rules.Strike.SuppressionMPerCubeRootKg * size) { ObserverId = observer, Profile = strike.Profile };
     }
 
     bool EndIfOneSideIsLeft(DateTime at)
@@ -346,6 +354,8 @@ public sealed class GroundBattle
                 case StrikeLanded { Landing: var landing } when landing.AtM == Terrain.OnMap(landing.AtM):
                     int crater = Terrain.CellAt(landing.AtM);
                     Terrain.Craters[crater]++;
+                    if (landing.Profile == AttackProfile.BunkerBuster)
+                        Terrain.Trench[crater] = 0;
                     Hide(crater, rules.CraterCover);
                     break;
             }

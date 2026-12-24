@@ -24,7 +24,9 @@ namespace Pulsar4X.Factions;
 /// the other the day before, so one clash can be played back at once; the next begins <see cref="UntilNextClash"/> after the start, with a
 /// ship of the player's coming up on the battle in low orbit. On the Moon a company of the player's goes into a dome of the enemy's as soon
 /// as the clock runs, to be watched from room to room. The ship in orbit has troops aboard, and a ship of the enemy's flies near it, to be
-/// boarded (<see cref="ShipBoarding"/>).
+/// boarded (<see cref="ShipBoarding"/>). The ship has missiles too, that can be aimed at roofs or at trenches, and in the battle lasers and an artillery that lays
+/// smoke meet. The troops aboard can as well land or drop on Earth, and the guard of the player's colony can go up to the ship
+/// (<see cref="Planetfall"/>).
 /// </summary>
 public static class GroundCombatTestStart
 {
@@ -39,7 +41,7 @@ public static class GroundCombatTestStart
     public const double EnemyShipLeadDeg = 0.4;
     /// <summary>Who storms the enemy's dome on the Moon, which has only its militia.</summary>
     public const string PlayerCompany = "Moon Company";
-    public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve";
+    public const string PlayerArmy = "1st Army", EnemyArmy = "Dune Army", PlayerRelief = "2nd Army", EnemyRelief = "Dune Reserve", PlayerGuard = "Home Guard";
 
     public static readonly TimeSpan UntilNextClash = TimeSpan.FromMinutes(10);
     /// <summary>From the beginning of that clash until each side's second army reaches the battle.</summary>
@@ -49,13 +51,16 @@ public static class GroundCombatTestStart
     public const double LeadDeg = 220;
 
     const double CalibreMm = 100, PlantMassKg = 500_000, SlugsKg = 20_000;
+    const string MissileId = "ground-test-missile";
+    public const int Missiles = 12;
 
-    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["field-howitzer-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["guided-missile-team"] = 1, ["laser-section"] = 2, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["smoke-howitzer-battery"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerCompany = new() { ["assault-section"] = 4, ["rifle-section"] = 3 };
     static readonly Dictionary<string, int> _playerBoarders = new() { ["assault-section"] = 5, ["rifle-section"] = 1 };
+    static readonly Dictionary<string, int> _playerGuard = new() { ["rifle-section"] = 3, ["anti-tank-gun-team"] = 1 };
     static readonly Dictionary<string, int> _enemyMarines = new() { ["rifle-section"] = 5 };
 
     /// <summary>True when the scenario's enemy colony blueprint is loaded: the start is the Ground Combat Test start.</summary>
@@ -94,6 +99,8 @@ public static class GroundCombatTestStart
         }
         var battle = GroundArmies.HaveMet(ours, theirs, met);
 
+        GroundArmies.Raise(home, PlayerGuard, _playerGuard, ArmyPosture.Defend);
+
         var over = battle.Need<PositionDB>().RelativePosition;
         // Ships fly in the plane.
         var up = OrbitalStrikeQaStart.WestOf(Vector3.Normalise(new Vector3(over.X, over.Y, 0)), LeadDeg);
@@ -114,26 +121,39 @@ public static class GroundCombatTestStart
         system.GetSensorContacts(playerFaction.Id).AddContact(new SensorContact(playerFaction, quarry, system.StarSysDateTime));
     }
 
-    /// <summary>The gunship's parts with a heavy railgun on a fire control of its own, the power to fire it and a hold full of slugs.</summary>
+    /// <summary>The gunship's parts with a heavy railgun and a missile tube, each on a fire control of its own, the power to fire the gun, and slugs and ground attack missiles.</summary>
     static Entity GunShip(Game game, Entity playerFaction, StarSystem system, Entity body, Vector3 up)
     {
         var info = playerFaction.Need<FactionInfoDB>();
         var railgun = OrbitalStrikeQaStart.Design(playerFaction, "railgun", "ground-test-design-railgun", "Heavy Railgun", d => d.ComponentDesignProperties["Calibre"].SetValueFromInput(CalibreMm));
         var plant = OrbitalStrikeQaStart.Design(playerFaction, "steam-turbine-reactor", "ground-test-design-plant", "Railgun Power Plant", d => d.ComponentDesignProperties["Mass"].SetValueFromInput(PlantMassKg));
+        var magazine = OrbitalStrikeQaStart.Design(playerFaction, "ordnance-cargo-hold", "ground-test-design-magazine", "Missile Magazine");
+        var tube = OrbitalStrikeQaStart.Design(playerFaction, "missile-launcher", "ground-test-design-missile-tube", "Missile Tube", d => d.ComponentDesignProperties["Max Length"].SetValueFromInput(OrbitalStrikeQaStart.TubeLengthM));
+        var engine = OrbitalStrikeQaStart.Design(playerFaction, "missile-liquid-engine", "ground-test-design-missile-engine", "Missile Engine");
+        var warhead = OrbitalStrikeQaStart.Design(playerFaction, "missile-warhead-he", "ground-test-design-warhead", "Missile Warhead");
+        var suite = OrbitalStrikeQaStart.Design(playerFaction, "missile-electronics-suite", "ground-test-design-suite", "Ground Attack Suite", d => d.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1));
+        var missile = new OrdnanceDesign(info, "Ground Attack Missile", OrbitalStrikeQaStart.GroundAttackFuelKg, new List<(ComponentDesign, int)> { (engine, 1), (warhead, 1), (suite, 1) }, MissileId, true);
         var gunship = info.ShipDesigns["default-ship-design-gunship"];
         var fireControl = gunship.Components.Single(c => c.design.HasAttribute<BeamFireControlAtbDB>()).design;
         var parts = gunship.Components.ToList();
         parts.Add((railgun, 1));
-        parts.Add((fireControl, 1));
+        parts.Add((tube, 1));
+        parts.Add((magazine, 1));
+        parts.Add((fireControl, 2));
         parts.Add((plant, 4));
         parts.Add((info.ComponentDesigns["default-design-cargo-hold-1t"], 1));
         var design = new ShipDesign(info, "Battle Support Ship", parts, gunship.Armor, ShipDesignId);
 
         var ship = OrbitalStrikeQaStart.Launch(game, system, playerFaction, design, body, up, ShipName, FleetName);
         CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], SlugsKg);
+        CargoTransferProcessor.AddStartingCount(ship, missile, Missiles);
         var components = ship.Need<ComponentInstancesDB>().AllComponents.Values.ToList();
-        components.First(c => c.HasAblity<FireControlAbilityState>()).GetAbilityState<FireControlAbilityState>()
-            .SetChildren(new ComponentTreeHeirarchyAbilityState[] { components.Single(c => c.Design == railgun).GetAbilityState<WeaponState>() });
+        var fireControls = components.Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
+        var launcher = components.Single(c => c.Design == tube).GetAbilityState<WeaponState>();
+        if (!launcher.AssignOrdnance(missile))
+            throw new InvalidOperationException("Ground Combat Test: the missile does not fit the missile tube.");
+        fireControls[0].SetChildren(new ComponentTreeHeirarchyAbilityState[] { components.Single(c => c.Design == railgun).GetAbilityState<WeaponState>() });
+        fireControls[1].SetChildren(new ComponentTreeHeirarchyAbilityState[] { launcher });
         return ship;
     }
 }

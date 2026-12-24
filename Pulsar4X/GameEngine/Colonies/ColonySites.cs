@@ -64,6 +64,8 @@ namespace Pulsar4X.Colonies
         /// when it has no site or no body with a size.</summary>
         public static Vector3? RelativePositionAt(Entity colony, DateTime at)
         {
+            if (colony.TryGetDataBlob<GroundCombat.GroundBattleDB>(out var battle) && colony.TryGetDataBlob<PositionDB>(out var place) && place.Parent is { } under && under.TryGetDataBlob<MassVolumeDB>(out var size))
+                return UpAt(under, battle.Site.LatitudeDeg, battle.Site.LongitudeDeg, at) * size.RadiusInM;
             if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.SiteLatitudeDeg is not { } lat || info.SiteLongitudeDeg is not { } lon
                 || info.PlanetEntity is not { } body || !body.TryGetDataBlob<MassVolumeDB>(out var mv))
                 return null;

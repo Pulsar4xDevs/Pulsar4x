@@ -193,6 +193,9 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
                 [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
                 [typeof(BoardShipCommand)] = TranslateBoardShip,
+                [typeof(EmbarkArmyCommand)] = TranslatePlanetfall,
+                [typeof(LandTroopsCommand)] = TranslatePlanetfall,
+                [typeof(DropPodAssaultCommand)] = TranslatePlanetfall,
             };
         }
 
@@ -4043,7 +4046,7 @@ namespace Pulsar4X.Engine.Api
 
         private CommandResult TranslateSupportGroundBattle(Entity faction, Entity commanded, GameCommand command)
         {
-            int battleId = ((SupportGroundBattleCommand)command).BattleId;
+            var (battleId, profile) = (((SupportGroundBattleCommand)command).BattleId, ((SupportGroundBattleCommand)command).Profile);
             if (!commanded.HasDataBlob<FleetDB>() && !commanded.HasDataBlob<ShipInfoDB>())
                 return CommandResult.Reject("Only a ship or a fleet supports a ground battle.");
             if (battleId >= 0)
@@ -4054,13 +4057,24 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("That battle is over.");
             }
             // What is left to refuse is a fleet without a ship that can.
-            return SupportBattleOrder.CreateCommand(_game, faction.Id, commanded.Id, battleId) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
-                : CommandResult.Reject("No ship in this system has both a gun that throws slugs or shells and a fire control for it.");
+            return SupportBattleOrder.CreateCommand(_game, faction.Id, commanded.Id, battleId, profile) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("No ship in this system has both a gun that throws slugs or shells, or a missile that can strike the ground, and a fire control for it.");
         }
 
         private CommandResult TranslateBoardShip(Entity faction, Entity commanded, GameCommand command)
             => BoardShipOrder.Give(_game, faction.Id, commanded, ((BoardShipCommand)command).ShipId) is { } refusal ? CommandResult.Reject(refusal)
                 : CommandResult.Ok(Guid.NewGuid().ToString("N"));
+
+        private CommandResult TranslatePlanetfall(Entity faction, Entity commanded, GameCommand command)
+        {
+            string? refusal = command switch
+            {
+                EmbarkArmyCommand embark => EmbarkArmyOrder.Give(_game, faction.Id, commanded, embark.ArmyId),
+                LandTroopsCommand land => LandTroopsOrder.Give(_game, faction.Id, commanded, new RoutePoint(land.LatitudeDeg, land.LongitudeDeg)),
+                _ => DropPodAssaultOrder.Give(_game, faction.Id, commanded, new RoutePoint(((DropPodAssaultCommand)command).LatitudeDeg, ((DropPodAssaultCommand)command).LongitudeDeg)),
+            };
+            return refusal != null ? CommandResult.Reject(refusal) : CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
 
         private const string QueueChanged = "The build queue changed; nothing was moved or removed. Try again.";
 
