@@ -5,6 +5,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Client;
@@ -14,6 +15,7 @@ using Pulsar4X.Components;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
@@ -394,6 +396,140 @@ public class ArmyTests
         string jump = RecordAfter(war, w => w.Run(TimeSpan.FromDays(10))), steps = RecordAfter(war, w => w.Run(TimeSpan.FromDays(10), 10));
         Assert.That(jump.Split("\"ClashIndex\"").Length, Is.GreaterThan(3), "it was a war of several clashes");
         SameRecord(steps, jump);
+    }
+
+    /// <summary>A client's side of a game: what a faction asks and orders through the API.</summary>
+    static (EngineGameServer Server, PlayerSession Session) Client(World world, string colonyOf)
+    {
+        var server = new EngineGameServer(world.Game);
+        return (server, server.Connect(new ConnectRequest { PlayerName = "Tester", FactionId = world.Colony(colonyOf).FactionOwnerID }).Session!);
+    }
+
+    [Test]
+    public void ThroughTheApi_AnArmyIsRaised_Sent_AndFights_AndE1_ItsClashIsPlayedBack()
+    {
+        var world = new World(_start);
+        var (red, redSession) = Client(world, "Red home");
+        using var server = red;
+        var blueSession = server.Connect(new ConnectRequest { PlayerName = "Other", FactionId = world.Colony("Blue home").FactionOwnerID }).Session!;
+        int redHome = world.Colony("Red home").Id, blueHome = world.Colony("Blue home").Id;
+        CommandResult Order(PlayerSession who, GameCommand command) => server.SubmitCommand(who, command);
+        void Refused(GameCommand command, string why) => Assert.That(Order(redSession, command), Has.Property("Accepted").False.And.Property("RejectionReason").Contains(why));
+
+        var before = server.GetGroundForces(redSession);
+        Assert.That((before.Reason, before.Armies.Count, before.Battles.Count), Is.EqualTo(("", 0, 0)));
+        // The quickstart gives Red colonies elsewhere too.
+        Assert.That(before.Sites.Where(s => s.Yours).Select(s => s.ColonyId), Does.Contain(redHome));
+        Assert.That(before.Sites.Single(s => s.ColonyId == blueHome), Has.Property("Yours").False.And.Property("Name").EqualTo("Blue home"));
+        Assert.That(before.GroupDesigns.Select(g => g.Id), Is.SupersetOf(TestForce.Keys));
+
+        Refused(new RaiseArmyCommand(redHome, "Nobody", new Dictionary<string, int>(), GroundPosture.Attack), "at least one group");
+        Refused(new RaiseArmyCommand(redHome, " ", TestForce, GroundPosture.Attack), "name");
+        Refused(new RaiseArmyCommand(redHome, "Horde", new Dictionary<string, int> { ["tank-squad"] = 61 }, GroundPosture.Attack), "at most 60");
+        Refused(new RaiseArmyCommand(redHome, "Dragons", new Dictionary<string, int> { ["dragons"] = 1 }, GroundPosture.Attack), "not in the game data");
+        Refused(new RaiseArmyCommand(blueHome, "Traitors", TestForce, GroundPosture.Attack), "does not control");
+
+        var raised = Order(redSession, new RaiseArmyCommand(redHome, "First army", TestForce, GroundPosture.Attack));
+        Assert.That(raised.Accepted, Is.True, raised.RejectionReason);
+        int army = server.GetGroundForces(redSession).Armies.Single().Id;
+        Assert.That(raised.CommandId, Is.EqualTo(army.ToString()));
+        Assert.That(server.GetGroundForces(blueSession).Armies, Is.Empty, "it is not Blue's to see");
+        int other = int.Parse(Order(blueSession, new RaiseArmyCommand(blueHome, "Blue guard", TestForce, GroundPosture.Defend)).CommandId!);
+        Refused(new MarchArmyCommand(army, army), "marches to a colony");
+        Refused(new SetArmyPostureCommand(other, GroundPosture.Withdraw), "does not control");
+        Assert.That(Order(redSession, new SetArmyPostureCommand(army, GroundPosture.Defend)).Accepted, Is.True);
+        Assert.That(server.GetGroundForces(redSession).Armies.Single().Posture, Is.EqualTo(GroundPosture.Defend));
+        Assert.That(Order(redSession, new SetArmyPostureCommand(army, GroundPosture.Attack)).Accepted, Is.True);
+        Assert.That(Order(redSession, new MarchArmyCommand(army, blueHome)).Accepted, Is.True);
+        Assert.That(server.GetGroundForces(redSession).Armies.Single().Doing, Does.StartWith("marches to "));
+
+        while (server.GetGroundForces(redSession).Battles is not { Count: 1 } met || met[0].Clashes.Count == 0)
+        {
+            world.Run(TimeSpan.FromHours(6));
+            Assert.That(world.Now, Is.LessThan(new DateTime(2200, 1, 1)));
+        }
+        var battle = server.GetGroundForces(redSession).Battles.Single();
+        Assert.That((battle.YourSide, battle.Clashes[0].Index), Is.EqualTo(((int?)0, 0)));
+        Refused(new MarchArmyCommand(army, blueHome), "in a battle");
+        Refused(new SupportGroundBattleCommand(army, battle.Id), "Only a ship or a fleet");
+        Assert.That(server.GetGroundClash(redSession, battle.Id, battle.Clashes.Count).Reason, Does.Contain("not been fought"));
+
+        // E1: what the client is shown at the last beat is what the battle has saved.
+        var clash = server.GetGroundClash(redSession, battle.Id, 0);
+        var report = world.Battles[0].Reports[0];
+        Assert.That((clash.Reason, clash.Beats, clash.Opened), Is.EqualTo(("", 48, world.Battles[0].Armies[0].Arrives)));
+        var end = report.Sides.SelectMany(s => s.End).OrderBy(g => g.Id).ToList();
+        Assert.That(clash.Groups.Select(g => g.Id), Is.EqualTo(end.Select(g => g.Id)));
+        Assert.That(clash.Frames[^1].Select(g => (g.XM, g.YM, g.FacingDeg, g.Fit, g.Morale, g.Suppression, g.DugIn, g.Withdrawn)),
+            Is.EqualTo(end.Select(g => (g.PositionM.X, g.PositionM.Y, g.FacingDeg, g.Members.Where(m => (m.Condition & GroundCondition.Out) == 0).Sum(m => m.Count), g.Morale, g.Suppression, g.DugIn, g.Withdrawn))), "E1");
+        Assert.That(clash.Groups.Select(g => g.Kind).Distinct(), Is.EquivalentTo(Enum.GetValues<GroundUnitKind>()));
+        Assert.That(clash.Fire.Sum(f => f.Hits), Is.EqualTo(report.Events.OfType<MemberHit>().Count(h => h.ByGroupId >= 0)));
+        Assert.That(clash.Log.SelectMany(l => l.Hits).Count(), Is.EqualTo(report.Events.OfType<MemberHit>().Count()));
+    }
+
+    [Test]
+    public void ThroughTheApi_AFleetSupportsABattle_AndStops()
+    {
+        var world = new World(_start).War();
+        var ship = world.GunShip(4);
+        var fleet = FleetFactory.Create(ship.Manager, ship.FactionOwnerID, "Support");
+        world.Faction("Red home").GetDataBlob<FleetDB>().AddChild(fleet);
+        fleet.GetDataBlob<FleetDB>().AddChild(ship);
+        var (made, session) = Client(world, "Red home");
+        using var server = made;
+        Assert.That(server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, 999999)).RejectionReason, Does.Contain("no side"));
+        world.Run(TimeSpan.FromHours(28));
+        var battle = server.GetGroundForces(session).Battles.Single();
+
+        var order = server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, battle.Id));
+        Assert.That(order.Accepted, Is.True, order.RejectionReason);
+        var forces = server.GetGroundForces(session);
+        Assert.That(forces.Battles.Single().Supporters, Is.EqualTo(new[] { "Gun ship" }));
+        Assert.That(forces.Fleets.Single(f => f.Id == fleet.Id), Has.Property("SupportsBattleId").EqualTo(battle.Id).And.Property("CanSupport").True);
+        Assert.That(server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, -1)).Accepted, Is.True);
+        Assert.That(server.GetGroundForces(session).Battles.Single().Supporters, Is.Empty);
+    }
+
+    /// <summary>Fires hits of the first battle's first clash again: every tenth, and all that put somebody out.</summary>
+    static List<GroundHitView> FireAgain(World world)
+    {
+        var (made, session) = Client(world, "Red home");
+        using var server = made;
+        var battle = server.GetGroundForces(session).Battles[0];
+        var report = world.Battles[0].Reports[0];
+        var hits = server.GetGroundClash(session, battle.Id, 0).Log.SelectMany(l => l.Hits).Where((h, i) => i % 10 == 0 || ((MemberHit)report.Events[h.Event]).After.HasFlag(GroundCondition.Out)).ToList();
+        return hits.Select(h =>
+        {
+            Assert.That(h.CanReplay, Is.True);
+            var view = server.ReplayGroundHit(session, battle.Id, 0, h.Event);
+            var hit = (MemberHit)report.Events[h.Event];
+            Assert.That((view.Reason, view.Matches, view.Again), Is.EqualTo(("", true, view.Logged)), "E2");
+            Assert.That(view.Weapon, Is.Not.Empty);
+            var record = world.Game.Damage.Replays.Snapshot().Single(r => r.Sequence == view.ReplaySequence && r.TargetId == view.ReplayTargetId && r.GameTime == view.At);
+            Assert.That(record.TargetName, Is.EqualTo(world.Game.StartingGameData.GroundDesigns[hit.DesignId].Name));
+            if (view.Engine == Pulsar4X.Damage.DamageEngineRegistry.DamageSim3DEngineId)
+                Assert.That(Pulsar4X.Damage.DamageReplayMerge.KindOf(record), Is.EqualTo(Pulsar4X.Damage.DamageReplayKind.ThreeD), "the viewer has something to show in 3D");
+            return view with { ReplaySequence = 0 };
+        }).ToList();
+    }
+
+    [Test]
+    public void E2_AHitFiredAgain_IsTheLoggedOne_BeforeAndAfterASaveAndLoad()
+    {
+        BattleTests.FullField();
+        List<GroundHitView> before = new(), after = new();
+        var saved = SaveAfter(_start, w =>
+        {
+            w.War();
+            w.Run(TimeSpan.FromDays(2));
+            before = FireAgain(w);
+        });
+        RecordAfter(saved, w => after = FireAgain(w));
+        TestContext.Out.WriteLine($"{before.Count} hits; the first that killed: {before.FirstOrDefault(h => h.After.Contains("out"))}");
+        Assert.That(before, Has.Count.GreaterThan(10));
+        Assert.That(before.Select(h => h.Engine).Distinct(), Is.EqualTo(new[] { Pulsar4X.Damage.DamageEngineRegistry.DamageSim3DEngineId }));
+        // Seeds, angles, speeds, what it did, and the health left of every part it damaged.
+        Assert.That(JsonConvert.SerializeObject(after), Is.EqualTo(JsonConvert.SerializeObject(before)), "E2");
     }
 
     // A whole game is large: these let each go before the next is loaded.

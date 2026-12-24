@@ -114,6 +114,19 @@ public sealed record PassengersCommand(int TargetEntityId, int SourceId = -1, in
 /// </summary>
 public sealed record FleetPassengersCommand(int TargetEntityId, int SourceId = -1, int DestId = -1) : GameCommand(TargetEntityId);
 
+/// <summary>Raise an army at full strength, standing at a colony. Targets the colony.</summary>
+/// <param name="Groups">How many of each group design, by its id (<see cref="GroundGroupDesignView.Id"/>).</param>
+public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Collections.Generic.IReadOnlyDictionary<string, int> Groups, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>Send an army over land to a colony on its body, one's own or another's. Targets the army.</summary>
+public sealed record MarchArmyCommand(int TargetEntityId, int ColonyId) : GameCommand(TargetEntityId);
+
+/// <summary>Tell an army what to do. In a battle it counts from the next clash on. Targets the army.</summary>
+public sealed record SetArmyPostureCommand(int TargetEntityId, GroundPosture Posture) : GameCommand(TargetEntityId);
+
+/// <summary>"Support Ground Battle": the guns of a ship or a fleet fire on the enemy in a battle whenever they pass over. With -1 they stop. Targets the ship or fleet.</summary>
+public sealed record SupportGroundBattleCommand(int TargetEntityId, int BattleId) : GameCommand(TargetEntityId);
+
 /// <summary>Parcel trade pairs across a fleet. Targets the fleet. <see cref="BodyId"/> is the anchor body.</summary>
 public sealed record FleetTradeCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
 

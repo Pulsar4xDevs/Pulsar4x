@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Colonies;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
+using Pulsar4X.Extensions;
+using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
+using Pulsar4X.Galaxy;
+using Pulsar4X.GroundCombat;
+using Pulsar4X.Movement;
+using Pulsar4X.Names;
+using Pulsar4X.Ships;
+
+namespace Pulsar4X.Engine.Api;
+
+/// <summary>
+/// Ground combat as the client sees it (docs/design/ground-combat-battle.md): a faction's armies and battles, a clash to play back, and a hit
+/// fired again. It copies what it reads, and changes nothing but the store of hit replays.
+/// </summary>
+internal sealed class GroundCombatProjector
+{
+    readonly Game _game;
+
+    public GroundCombatProjector(Game game) => _game = game;
+
+    bool SeesAll(int factionId) => factionId == _game.GameMasterFaction.Id;
+
+    static Entity? BodyOf(Entity entity) => entity.TryGetDataBlob<PositionDB>(out var position) ? position.Parent : null;
+
+    static double RadiusM(Entity body) => body.TryGetDataBlob<MassVolumeDB>(out var volume) ? volume.RadiusInM : 1;
+
+    public GroundForcesView Forces(int factionId)
+    {
+        if (_game.GroundCombat.Rules.Battle is not { } rules)
+            return GroundForcesView.None("The game data have no rules for ground battles.");
+        var data = _game.StartingGameData;
+        var armies = new List<GroundArmyView>();
+        var battles = new List<GroundBattleView>();
+        var sites = new List<GroundSiteView>();
+        var fleets = new List<GroundFleetView>();
+        foreach (var system in _game.Systems.ToArray())
+        {
+            // Who stands on a body knows its colonies, seen by a sensor or not.
+            var colonies = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.IsValid)
+                .Select(c => (Entity: c, Info: c.TryGetDataBlob<ColonyInfoDB>(out var info) ? info : null)).Where(c => c.Info is { SiteLatitudeDeg: not null, SiteLongitudeDeg: not null })
+                .OrderBy(c => c.Entity.Id).ToList();
+            var mine = system.GetAllEntitiesWithDataBlob<ArmyDB>().Where(a => a.IsValid && (SeesAll(factionId) || a.FactionOwnerID == factionId)).OrderBy(a => a.Id).ToList();
+            var bodies = colonies.Where(c => c.Entity.FactionOwnerID == factionId).Select(c => c.Info!.PlanetEntity).Concat(mine.Select(BodyOf)).ToHashSet();
+            sites.AddRange(colonies.Where(c => bodies.Contains(c.Info!.PlanetEntity))
+                .Select(c => new GroundSiteView(c.Entity.Id, c.Entity.GetName(factionId), c.Info!.PlanetEntity.Id, c.Info.PlanetEntity.GetName(factionId), c.Entity.FactionOwnerID == factionId)));
+
+            foreach (var entity in mine)
+            {
+                if (!entity.TryGetDataBlob<ArmyDB>(out var army) || BodyOf(entity) is not { } body)
+                    continue;
+                var battle = army.BattleId >= 0 && system.TryGetEntityById(army.BattleId, out var place) && place.TryGetDataBlob<GroundBattleDB>(out var db) ? (Entity: place, Db: db) : default;
+                var groups = (battle.Db?.Battle.Armies.FirstOrDefault(a => a.Number == army.NumberInBattle)?.Groups ?? army.Groups).ToArray();
+                var at = army.PlaceAt(system.StarSysDateTime, rules, RadiusM(body));
+                var goal = army.Route[^1];
+                string Place(RoutePoint point) => colonies.Where(c => c.Info!.PlanetEntity == body && c.Info.SiteLatitudeDeg == point.LatitudeDeg && c.Info.SiteLongitudeDeg == point.LongitudeDeg)
+                    .Select(c => c.Entity.GetName(factionId)).FirstOrDefault() ?? FormattableString.Invariant($"{point.LatitudeDeg:0.0}, {point.LongitudeDeg:0.0}");
+                string doing = battle.Entity != null ? "in the " + battle.Entity.GetName(factionId)
+                    : army.Marching ? $"marches to {Place(goal)}, there on {army.ArrivesAt(rules, RadiusM(body)):yyyy-MM-dd HH:mm}" : $"stands at {Place(goal)}";
+                armies.Add(new GroundArmyView(entity.Id, entity.GetName(factionId), body.Id, body.GetName(factionId), at.LatitudeDeg, at.LongitudeDeg, army.BattleId, (GroundPosture)army.Posture, doing,
+                    groups.GroupBy(g => g.GroupDesignId).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new GroundCountView(data.GroundGroups[g.Key].Name, g.Count())).ToList(),
+                    groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count))));
+            }
+
+            foreach (var entity in system.GetAllEntitiesWithDataBlob<GroundBattleDB>().Where(b => b.IsValid).OrderBy(b => b.Id).ToList())
+                if (entity.TryGetDataBlob<GroundBattleDB>(out var fought) && BodyOf(entity) is { } where && (SeesAll(factionId) || GroundArmies.SideOf(_game, fought, factionId) != null))
+                    battles.Add(BattleOf(entity, fought, where, factionId, system.ID));
+        }
+
+        if (_game.Factions.TryGetValue(factionId, out var faction))
+            foreach (var fleet in Fleets(faction))
+            {
+                var ships = Ships(fleet).ToList();
+                if (ships.Count == 0)
+                    continue;
+                int supports = ships.Select(s => s.TryGetDataBlob<BattleSupportDB>(out var support) ? support.BattleId : -1).DefaultIfEmpty(-1).Max();
+                fleets.Add(new GroundFleetView(fleet.Id, fleet.GetName(factionId), ships[0].Manager?.ManagerID ?? "", supports, ships.Any(BattleStrikes.CanSupport)));
+            }
+
+        return new GroundForcesView(armies, battles, sites, data.GroundGroups.Values.OrderBy(g => g.UniqueID, StringComparer.Ordinal)
+            .Select(g => new GroundGroupDesignView(g.UniqueID, g.Name, g.Members.Values.Sum())).ToList(), fleets, "");
+    }
+
+    static IEnumerable<Entity> Fleets(Entity holder) => holder.TryGetDataBlob<FleetDB>(out var tree)
+        ? tree.Children.ToArray().Where(c => c.IsValid && c.HasDataBlob<FleetDB>()).SelectMany(c => Fleets(c).Prepend(c)) : Array.Empty<Entity>();
+
+    static IEnumerable<Entity> Ships(Entity fleet) => fleet.TryGetDataBlob<FleetDB>(out var tree)
+        ? tree.Children.ToArray().Where(c => c.IsValid).SelectMany(Ships) : new[] { fleet };
+
+    GroundBattleView BattleOf(Entity entity, GroundBattleDB fought, Entity body, int factionId, string systemId)
+    {
+        var battle = fought.Battle;
+        var rules = _game.GroundCombat.Rules.Battle!;
+        var clashes = battle.Reports.ToArray().Select((r, i) => new GroundClashSummary(i, battle.Opened(i, rules), BattleLog.Summary(r, _game.StartingGameData))).ToList();
+        string state = battle.Over ? battle.Winner is { } winner ? $"Over: {battle.SideNames[winner]} holds the field" : "Over: nobody holds the field"
+            : battle.WindowOpen ? $"Clash {battle.ClashIndex + 1} is being fought until {battle.WindowCloses(_game.GroundCombat.Runner):yyyy-MM-dd HH:mm}"
+            : $"Clash {battle.ClashIndex + 1} begins on {battle.WindowOpens:yyyy-MM-dd HH:mm}";
+        var supporters = entity.Manager.GetAllEntitiesWithDataBlob<BattleSupportDB>()
+            .Where(s => s.IsValid && s.FactionOwnerID == factionId && s.TryGetDataBlob<BattleSupportDB>(out var support) && support.BattleId == entity.Id).Select(s => s.GetName(factionId)).ToList();
+        return new GroundBattleView(entity.Id, entity.GetName(factionId), systemId, body.Id, body.GetName(factionId), battle.SideNames.ToArray(), GroundArmies.SideOf(_game, fought, factionId),
+            battle.Over, state, battle.WindowOpen, battle.Over ? null : fought.NextEvent, clashes, battle.Notes.ToArray().Select(n => $"{n.At:yyyy-MM-dd HH:mm}  {n.Text}").ToList(), supporters);
+    }
+
+    /// <summary>The battle, when this faction has a side in it and the clash has been fought; else null with the reason.</summary>
+    GroundBattleDB? Fought(int factionId, int battleId, int clash, out string reason)
+    {
+        reason = "";
+        if (!_game.GlobalManager.TryGetGlobalEntityById(battleId, out var entity) || !entity.TryGetDataBlob<GroundBattleDB>(out var fought)
+            || !SeesAll(factionId) && GroundArmies.SideOf(_game, fought, factionId) == null)
+            reason = "There is no such battle, or it is forgotten.";
+        else if (clash < 0 || clash >= fought.Battle.Reports.Count)
+            reason = "That clash has not been fought yet.";
+        else
+            return fought;
+        return null;
+    }
+
+    static GroundUnitKind KindOf(IEnumerable<GroupMembers> members, ClashRunner runner)
+    {
+        var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
+        return most.IsPerson ? GroundUnitKind.Infantry : most.Weapons.Count == 0 ? GroundUnitKind.Supply
+            : most.SpeedMs >= runner.Clash.VehicleSpeedMs ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
+    }
+
+    public GroundClashView Clash(int factionId, int battleId, int clash)
+    {
+        if (Fought(factionId, battleId, clash, out string reason) is not { } fought)
+            return GroundClashView.None(battleId, clash, reason);
+        var battle = fought.Battle;
+        var report = battle.Reports[clash];
+        var runner = _game.GroundCombat.Runner;
+        var data = runner.Data;
+        var names = ClashLog.Names(report, data);
+        var frames = ClashPlayback.Frames(report, runner.Clash.Beats);
+        var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
+        bool Person(string design) => data.GroundDesigns[design].Species != "";
+        string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
+        string Ammo(string what) => what == ClashRunner.Supplies ? "kg of supplies" : what == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[what].Name;
+        GroundGroupFrame Frame(PlaybackGroup g) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
+            g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
+            Doing(g.State.Action), g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList());
+
+        var events = report.Events;
+        GroundLogHit Hit(int index)
+        {
+            var hit = (MemberHit)events[index];
+            return new GroundLogHit(index, $"{data.GroundDesigns[hit.DesignId].Name}: {ClashLog.Words(hit.After & ~hit.Before, Person(hit.DesignId))}", hit.Shot is { Shot: >= 0 });
+        }
+        var ground = battle.Terrain;
+        return new GroundClashView(battleId, clash, battle.Opened(clash, runner.Rules.Battle!), report.BeatMinutes, battle.SideNames.ToArray(), report.Coarse,
+            new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
+                (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()),
+            report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
+            frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))).ToList(),
+            frames.Select(f => (IReadOnlyList<GroundGroupFrame>)f.Select(Frame).ToList()).ToList(),
+            events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList(),
+            events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)).ToList(),
+            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] is GroupFired f ? places[f.TargetId] : -1, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "");
+    }
+
+    static string Doing(GroupAction action) => action switch
+    {
+        GroupAction.Advance => "advances",
+        GroupAction.Flank => "marches round the flank",
+        GroupAction.DigIn => "holds and digs in",
+        GroupAction.Withdraw => "falls back",
+        GroupAction.Resupply => "brings up supplies",
+        GroupAction.Rout => "runs",
+        _ => "holds",
+    };
+
+    public GroundHitView Hit(int factionId, int battleId, int clash, int hitEvent)
+    {
+        if (Fought(factionId, battleId, clash, out string reason) is not { } fought)
+            return GroundHitView.None(battleId, clash, hitEvent, reason);
+        var report = fought.Battle.Reports[clash];
+        if (hitEvent < 0 || hitEvent >= report.Events.Count || report.Events[hitEvent] is not MemberHit hit)
+            return GroundHitView.None(battleId, clash, hitEvent, "There is no such hit in this clash.");
+        if (_game.GroundCombat.ReplayHit(fought, clash, hitEvent, out reason) is not var (shot, record))
+            return GroundHitView.None(battleId, clash, hitEvent, reason);
+
+        var runner = _game.GroundCombat.Runner;
+        var data = runner.Data;
+        var names = ClashLog.Names(report, data);
+        var fire = (GroupFired)report.Events[ClashLog.Lines(report, data).First(l => l.Hits.Contains(hitEvent)).Event];
+        var design = data.GroundDesigns[hit.DesignId];
+        bool person = design.Species != "", fragment = hit.Shot!.RoundId != hit.RoundId;
+        var shooter = report.Sides.SelectMany(s => s.Start).First(g => g.Id == hit.ByGroupId);
+        // The log says which group fired which round; in it, those who have a gun for that round.
+        string weapon = string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
+            .Select(w => $"{w.Gun.Name} of {data.GroundDesigns[d].Name}")));
+        string from = hit.Shot.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", _ => "from behind" }
+            + (hit.Shot.Exposure == GroundExposure.HullDown ? ", only its upper part showing" : "");
+        string Words(GroundCondition c) => ClashLog.Words(c, person);
+        string Condition(GroundCondition c) => c == GroundCondition.NoEffect ? "fit" : Words(c);
+        return new GroundHitView(battleId, clash, hitEvent, record.GameTime, names[hit.ByGroupId], weapon, design.Name, names[hit.GroupId],
+            data.GroundRounds[hit.Shot.RoundId].Name, fire.RangeM, from, shot.BearingDeg, shot.ElevationDeg, fragment ? shot.SpeedMs : fire.ImpactSpeedMs, shot.SpeedMs, shot.Seed, shot.Result.EngineId,
+            Words(hit.Shot.Effect), Words(shot.Effect), shot.Effect == hit.Shot.Effect, Condition(hit.Before), Condition(hit.After),
+            record.Slots.Where(s => s.HealthAfter < s.HealthBefore).Select(s => new GroundPartView(s.Name, s.HealthAfter, s.Destroyed)).ToList(), record.Sequence, record.TargetId, "");
+    }
+}

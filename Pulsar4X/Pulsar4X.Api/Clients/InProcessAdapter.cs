@@ -116,6 +116,15 @@ public sealed class InProcessAdapter : IGameClient
         return _server.PreviewDeltaVMap(Session, systemId);
     }
 
+    public GroundForcesView GetGroundForces()
+        => IsConnected ? _server.GetGroundForces(Session) : GroundForcesView.None("not connected");
+
+    public GroundClashView GetGroundClash(int battleId, int clash)
+        => IsConnected ? _server.GetGroundClash(Session, battleId, clash) : GroundClashView.None(battleId, clash, "not connected");
+
+    public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent)
+        => IsConnected ? _server.ReplayGroundHit(Session, battleId, clash, hitEvent) : GroundHitView.None(battleId, clash, hitEvent, "not connected");
+
     public ShipMapModel? GetShipModel(int shipId)
         => IsConnected ? _server.GetShipModel(Session, shipId) : null;
 

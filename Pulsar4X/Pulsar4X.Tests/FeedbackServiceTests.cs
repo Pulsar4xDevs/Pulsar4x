@@ -694,6 +694,9 @@ public class FeedbackServiceTests
         public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
+        public GroundForcesView GetGroundForces() => throw new NotSupportedException();
+        public GroundClashView GetGroundClash(int battleId, int clash) => throw new NotSupportedException();
+        public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;
         public Task SetSystemFocusAsync(string? systemId, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void Update() { }

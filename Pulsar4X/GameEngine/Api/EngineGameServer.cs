@@ -28,6 +28,7 @@ namespace Pulsar4X.Engine.Api
         private readonly Game _game;
         private readonly GameProjector _projector;
         private readonly CommandTranslator _commands;
+        private readonly GroundCombatProjector _ground;
 
         // Active subscriptions. Time is global, but faction snapshots (funds) differ per subscriber, so
         // we track the subscriptions (which know their faction), not bare sinks.
@@ -51,6 +52,7 @@ namespace Pulsar4X.Engine.Api
             _game = game;
             _projector = new GameProjector(game);
             _commands = new CommandTranslator(game);
+            _ground = new GroundCombatProjector(game);
 
             // The clock advances on the engine thread with no per-tick request from clients; push a
             // TimeChanged delta (and a refreshed faction snapshot — funds track the economy) whenever it
@@ -513,6 +515,12 @@ namespace Pulsar4X.Engine.Api
             var map = Pulsar4X.Galaxy.DeltaVMap.Build(origin, session.FactionId);
             return map with { Bodies = map.Bodies.Where(b => known.Contains(b.BodyId)).ToList() };
         }
+
+        public GroundForcesView GetGroundForces(PlayerSession session) => _ground.Forces(session.FactionId);
+
+        public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
+
+        public GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent) => _ground.Hit(session.FactionId, battleId, clash, hitEvent);
 
         public CommandResult SubmitCommand(PlayerSession session, GameCommand command)
         {

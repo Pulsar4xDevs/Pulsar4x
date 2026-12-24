@@ -51,6 +51,17 @@ public interface IGameServer
     /// Does not change any state.</summary>
     DeltaVMapView PreviewDeltaVMap(PlayerSession session, string systemId);
 
+    /// <summary>This faction's armies, the ground battles it has a side in, and what it can raise and send where. Does not change any state.</summary>
+    GroundForcesView GetGroundForces(PlayerSession session);
+
+    /// <summary>A clash of a ground battle that has been fought, by its place in <see cref="GroundBattleView.Clashes"/>, to play back beat by beat.
+    /// The same however often it is asked for, and after a save and load. Does not change any state.</summary>
+    GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash);
+
+    /// <summary>Fires a hit of a fought clash (<see cref="GroundLogHit.Event"/>) again: the same shot at the same target with the same seed. Its
+    /// 3D replay goes to the hit replay viewer, under <see cref="GroundHitView.ReplaySequence"/>. Changes nothing in the game.</summary>
+    GroundHitView ReplayGroundHit(PlayerSession session, int battleId, int clash, int hitEvent);
+
     /// <summary>The 3D model of a ship's design for the system map, built once per design layout and shared. Null when the
     /// ship is unknown or its design has no layout. Slow the first time for a design (a few ms): call it off the frame.</summary>
     ShipMapModel? GetShipModel(PlayerSession session, int shipId);

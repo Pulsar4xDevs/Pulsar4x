@@ -46,6 +46,15 @@ public interface IGameClient
     /// <summary>ADA-284: the system's delta-v map (see <see cref="IGameServer.PreviewDeltaVMap"/>).</summary>
     DeltaVMapView PreviewDeltaVMap(string systemId);
 
+    /// <summary>This faction's armies and ground battles (see <see cref="IGameServer.GetGroundForces"/>).</summary>
+    GroundForcesView GetGroundForces();
+
+    /// <summary>A fought clash to play back (see <see cref="IGameServer.GetGroundClash"/>).</summary>
+    GroundClashView GetGroundClash(int battleId, int clash);
+
+    /// <summary>A hit of a clash's log fired again (see <see cref="IGameServer.ReplayGroundHit"/>).</summary>
+    GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent);
+
     /// <summary>The 3D model of a ship's design for the system map (see <see cref="IGameServer.GetShipModel"/>). Null when the
     /// ship is unknown or has no layout. Slow the first time for a design: call it off the frame.</summary>
     ShipMapModel? GetShipModel(int shipId);

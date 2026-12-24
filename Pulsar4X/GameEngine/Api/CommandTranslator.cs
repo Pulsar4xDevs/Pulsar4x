@@ -15,6 +15,7 @@ using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
+using Pulsar4X.GroundCombat;
 using Pulsar4X.Industry;
 using Pulsar4X.Industry.Orders;
 using Pulsar4X.Interfaces;
@@ -182,6 +183,10 @@ namespace Pulsar4X.Engine.Api
                 [typeof(MoveConstructionJobCommand)] = TranslateMoveConstructionJob,
                 [typeof(MoveConstructionJobToIndexCommand)] = TranslateMoveConstructionJobToIndex,
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
+                [typeof(RaiseArmyCommand)] = TranslateRaiseArmy,
+                [typeof(MarchArmyCommand)] = TranslateMarchArmy,
+                [typeof(SetArmyPostureCommand)] = TranslateSetArmyPosture,
+                [typeof(SupportGroundBattleCommand)] = TranslateSupportGroundBattle,
             };
         }
 
@@ -3862,6 +3867,69 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject(QueueChanged);
 
             return Dispatch(RemoveFromConstructionQueueOrder.Create(commanded, job));
+        }
+
+        // ----- ground combat -----
+
+        private CommandResult TranslateRaiseArmy(Entity faction, Entity commanded, GameCommand command)
+        {
+            var raise = (RaiseArmyCommand)command;
+            var rules = _game.GroundCombat.Rules;
+            if (rules.Battle == null)
+                return CommandResult.Reject("The game data have no rules for ground battles.");
+            if (!commanded.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg == null || colony.SiteLongitudeDeg == null)
+                return CommandResult.Reject("An army is raised at a colony that has a place on its body.");
+            if (string.IsNullOrWhiteSpace(raise.Name))
+                return CommandResult.Reject("The army needs a name.");
+            var groups = raise.Groups.Where(g => g.Value != 0).ToDictionary(g => g.Key, g => g.Value);
+            if (groups.Values.Any(count => count < 0) || groups.Keys.Any(id => !_game.StartingGameData.GroundGroups.ContainsKey(id)))
+                return CommandResult.Reject("The army has a group that is not in the game data.");
+            if (groups.Count == 0)
+                return CommandResult.Reject("The army needs at least one group.");
+            int most = rules.Clash!.MostGroupsPerSide;
+            if (groups.Values.Any(count => count > most) || groups.Values.Sum() > most)
+                return CommandResult.Reject($"An army has at most {most} groups.");
+            var army = GroundArmies.Raise(commanded, raise.Name.Trim(), groups, (ArmyPosture)raise.Posture);
+            return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        private CommandResult TranslateMarchArmy(Entity faction, Entity commanded, GameCommand command)
+        {
+            var march = (MarchArmyCommand)command;
+            if (!commanded.TryGetDataBlob<ArmyDB>(out var army))
+                return CommandResult.Reject("Only an army marches.");
+            if (army.BattleId >= 0)
+                return CommandResult.Reject("The army is in a battle. Tell it to withdraw first.");
+            if (!TryResolve(march.ColonyId, out var goal) || !goal.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg is not { } latitude
+                || colony.SiteLongitudeDeg is not { } longitude || colony.PlanetEntity != commanded.GetDataBlob<PositionDB>().Parent)
+                return CommandResult.Reject("An army marches to a colony on the body it stands on.");
+            return GroundArmies.March(commanded, new RoutePoint(latitude, longitude)) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("No way over land leads there.");
+        }
+
+        private CommandResult TranslateSetArmyPosture(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.HasDataBlob<ArmyDB>())
+                return CommandResult.Reject("Only an army takes this order.");
+            GroundArmies.SetPosture(commanded, (ArmyPosture)((SetArmyPostureCommand)command).Posture);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSupportGroundBattle(Entity faction, Entity commanded, GameCommand command)
+        {
+            int battleId = ((SupportGroundBattleCommand)command).BattleId;
+            if (!commanded.HasDataBlob<FleetDB>() && !commanded.HasDataBlob<ShipInfoDB>())
+                return CommandResult.Reject("Only a ship or a fleet supports a ground battle.");
+            if (battleId >= 0)
+            {
+                if (!TryResolve(battleId, out var battle) || !battle.TryGetDataBlob<GroundBattleDB>(out var fought) || GroundArmies.SideOf(_game, fought, faction.Id) == null)
+                    return CommandResult.Reject("You have no side in such a battle.");
+                if (fought.Battle.Over)
+                    return CommandResult.Reject("That battle is over.");
+            }
+            // What is left to refuse is a fleet without a ship that can.
+            return SupportBattleOrder.CreateCommand(_game, faction.Id, commanded.Id, battleId) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
+                : CommandResult.Reject("No ship in this system has both a gun that throws slugs or shells and a fire control for it.");
         }
 
         private const string QueueChanged = "The build queue changed; nothing was moved or removed. Try again.";
