@@ -329,12 +329,12 @@
       "UniqueID": "alcubierre-warp-drive",
       "Name": "Alcubierre Warp Drive",
       "Formulas": {
-        "Description": "Warps a ship through non-Newtonian space",
+        "Description": "Warps a ship through non-Newtonian space, below light speed",
         "Mass": "PropertyValue('Mass')",
         "Volume": "Max(1, [Mass] / 250)",
         "HTK": "0.5",
         "CrewReq": "Max(1, 0.01 * Pow([Mass], 0.7))",
-        "ResearchCost": "Min(5000, 500 * Pow(PropertyValue('Engine Power') / 2500000, 0.5))",
+        "ResearchCost": "Min(5000, 500 * Pow(PropertyValue('Engine Power') / 62500000, 0.5))",
         "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.1)",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.15)"
       },
@@ -447,23 +447,23 @@
           "Units": "EP",
           "DescriptionFormula": "'Move Power for ship'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Efficiency vs Power') * [Mass] * 1000"
+          "PropertyFormula": "PropertyValue('Efficiency vs Power') * [Mass] * 25000"
         },
         {
           "Name": "Bubble Creation Energy Cost",
           "Better": "Lower",
           "Units": "KJ",
-          "DescriptionFormula": "'Kilojoules to raise the bubble. At level 0 a 2 tonne drive takes two thirds of the freighter batteries.'",
+          "DescriptionFormula": "'Kilojoules to raise the bubble. At level 0 a 2 tonne drive at 1 EvP takes 2 GJ, two thirds of the freighter batteries.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Engine Power') * TechData('tech-alcubierre-bubble-creation-cost') * 2 / 3"
+          "PropertyFormula": "PropertyValue('Engine Power') * TechData('tech-alcubierre-bubble-creation-cost') * 0.04"
         },
         {
           "Name": "Bubble Sustain Energy Cost",
           "Better": "Lower",
           "Units": "KW",
-          "DescriptionFormula": "'Kilowatts to hold the bubble. A 2 tonne drive at level 0 is 15 kW, the same as the stock reactor.'",
+          "DescriptionFormula": "'Kilowatts to hold the bubble. A 2 tonne drive at 1 EvP and level 0 is 30 kW, two stock 2 tonne reactors.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Engine Power') * TechData('tech-alcubierre-sustain-cost') * 15 / 2000000"
+          "PropertyFormula": "PropertyValue('Engine Power') * TechData('tech-alcubierre-sustain-cost') * 0.0000006"
         },
         {
           "Name": "Bubble Collapse Energy Returned",
@@ -477,9 +477,186 @@
           "Name": "Gravitational Coupling",
           "Better": "Lower",
           "Units": "",
-          "DescriptionFormula": "'How hard an uphill warp draws on the reactor. Level 0 is 0.0025. Zero means no climb.'",
+          "DescriptionFormula": "'How hard an uphill warp draws on the reactor. Level 0 is 0.0001. Zero means no climb.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.0025 * TechData('tech-alcubierre-gravitational-coupling')"
+          "PropertyFormula": "0.0001 * TechData('tech-alcubierre-gravitational-coupling')"
+        },
+        {
+          "Name": "Bleed Fraction",
+          "Better": "Higher",
+          "Units": "",
+          "DescriptionFormula": "'Fraction of drive speed kept on a downhill warp.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "TechData('tech-alcubierre-bleed')"
+        },
+        {
+          "Name": "db",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Engine Power'), 'electricity', PropertyValue('Bubble Creation Energy Cost'), PropertyValue('Bubble Sustain Energy Cost'), -PropertyValue('Bubble Collapse Energy Returned'), PropertyValue('Gravitational Coupling'), PropertyValue('Bleed Fraction'))",
+          "AttributeType": "Pulsar4X.Movement.WarpDriveAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "ftl-warp-drive",
+      "Name": "Superluminal Warp Drive",
+      "Formulas": {
+        "Description": "Warps a ship faster than light behind a Casimir Lattice wall of negative energy. No gravitational coupling, so it does not slow uphill. The bubble cannot be steered or slowed until exit.",
+        "Mass": "PropertyValue('Mass')",
+        "Volume": "Max(1, [Mass] / 250)",
+        "HTK": "0.5",
+        "CrewReq": "Max(2, 0.02 * Pow([Mass], 0.7))",
+        "ResearchCost": "Min(20000, 2000 * Pow(PropertyValue('Engine Power') / 8750000000, 0.5))",
+        "CreditCost": "[Mass] * Pow(PropertyValue('Mass') / 50000, 0.1)",
+        "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 50000, 0.15)"
+      },
+      "ResourceCost": {
+        "casimir-lattice": "[Mass] * 0.30",
+        "zero-g-alloy": "[Mass] * 0.20",
+        "precision-assembly": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.25",
+        "control-unit": "[Mass] * 0.10"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "field-coils-port",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
+            "Resources": {
+              "power-harness": 1.0
+            }
+          },
+          {
+            "Id": "field-coils-starboard",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.22,
+            "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
+            "Resources": {
+              "power-harness": 1.0
+            }
+          },
+          {
+            "Id": "power-core",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 0.6,
+            "H": 0.4,
+            "Resources": {
+              "zero-g-alloy": 1.0,
+              "control-unit": 1.0,
+              "power-harness": 0.4
+            }
+          },
+          {
+            "Id": "field-projector",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.6,
+            "W": 0.4,
+            "H": 0.4,
+            "Resources": {
+              "casimir-lattice": 1.0,
+              "precision-assembly": 1.0,
+              "zero-g-alloy": 0.4
+            },
+            "Form": "Sphere"
+          }
+        ],
+        "Hardpoints": [
+          {
+            "Id": "power",
+            "Kind": "power",
+            "X": 0.0,
+            "Y": 0.5,
+            "Faces": "Aft"
+          }
+        ]
+      },
+      "ComponentType": "Engine",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "component-construction",
+      "Properties": [
+        {
+          "Name": "Mass",
+          "Units": "kg",
+          "DescriptionFormula": "'Mass of the engine'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "500000",
+          "MinFormula": "5000",
+          "StepFormula": "100",
+          "PropertyFormula": "50000"
+        },
+        {
+          "Name": "Efficiency vs Power",
+          "Units": "EvP",
+          "DescriptionFormula": "'More Powerful engines are less efficient for a given size'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "MaxFormula": "TechData('tech-conventional-engine-max-power')",
+          "MinFormula": "TechData('tech-conventional-engine-min-power')",
+          "StepFormula": "0.1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Engine Power",
+          "Better": "Higher",
+          "Units": "EP",
+          "DescriptionFormula": "'Move Power for ship'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Efficiency vs Power') * [Mass] * 175000 * TechData('tech-ftl-exotic-wall-density')"
+        },
+        {
+          "Name": "Bubble Creation Energy Cost",
+          "Better": "Lower",
+          "Units": "KJ",
+          "DescriptionFormula": "'Kilojoules to raise the bubble. The lattice wall does the heavy lifting: per unit of speed it is a fiftieth of the Alcubierre drive at level 0.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Engine Power') * 0.0008 * TechData('tech-ftl-field-efficiency')"
+        },
+        {
+          "Name": "Bubble Sustain Energy Cost",
+          "Better": "Lower",
+          "Units": "KW",
+          "DescriptionFormula": "'Kilowatts to hold the bubble.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Engine Power') * 0.00000008 * TechData('tech-ftl-field-efficiency')"
+        },
+        {
+          "Name": "Bubble Collapse Energy Returned",
+          "Better": "Higher",
+          "Units": "KJ",
+          "DescriptionFormula": "'How much energy we get back from collapsing the warp bubble'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "PropertyValue('Bubble Creation Energy Cost') * TechData('tech-alcubierre-collapse-efficiency')"
+        },
+        {
+          "Name": "Gravitational Coupling",
+          "Better": "Lower",
+          "Units": "",
+          "DescriptionFormula": "'How hard an uphill warp draws on the reactor. The superluminal bubble has none, so it does not climb.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0"
         },
         {
           "Name": "Bleed Fraction",

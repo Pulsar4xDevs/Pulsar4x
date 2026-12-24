@@ -291,9 +291,11 @@ public class EnergyPhase6Tests
 
         // 10 kW of free output (solar or isotopes) and fuel cells besides: sustain (15 kW) takes the
         // free 10 then 5 from the reactor; creation is made back by all three by output.
-        // (No crew here: life support is checked below.)
+        // (No crew here: life support is checked below. The sustain is pinned at 15 kW; the reference hauler's is 61 kW
+        // since the two-tier warp.)
         var mixed = ship with
         {
+            BubbleSustainCost = 15,
             FreeOutputMax = 10, EnergyOutputMax = 35, ReactorOutputMax = 15, LifeSupport_kW = 0,
             CellOutputMax = 10, CellFuelType = "hydrolox", CellFuelPerKJ = 1e-4,
         };

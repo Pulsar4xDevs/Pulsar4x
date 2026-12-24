@@ -24,6 +24,7 @@
         "default-design-battery-2t",
         "default-design-reactor-2t",
         "default-design-reactor-4t",
+        "default-design-reactor-7t",
         "default-design-raptor",
         "default-design-passenger-hold",
         "default-design-crew-quarters-1",
@@ -42,7 +43,7 @@
               "DesignId": "default-ship-design-geo-surveyor",
               "Name": "Pathfinder",
               "Cargo": [
-                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+                { "Id": "methalox", "Amount": 1000, "Type": "byVolume" }
               ]
             }
           ]
@@ -75,6 +76,7 @@
         "default-design-battery-2t",
         "default-design-reactor-2t",
         "default-design-reactor-3t",
+        "default-design-reactor-7t",
         "default-design-raptor",
         "default-design-passenger-hold",
         "default-design-crew-quarters-1",
@@ -93,7 +95,7 @@
               "DesignId": "ship-design-lode-prospector",
               "Name": "Prospector",
               "Cargo": [
-                { "Id": "methalox", "Amount": 2000, "Type": "byVolume" }
+                { "Id": "methalox", "Amount": 1000, "Type": "byVolume" }
               ]
             }
           ]

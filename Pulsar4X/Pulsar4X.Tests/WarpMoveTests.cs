@@ -127,6 +127,35 @@ namespace Pulsar4X.Tests
 
         #region Intercept and ExitPointAbsolute
 
+        /// <summary>
+        /// Two-tier warp (24 Dec 2026): the Superluminal drive flies at 1 to 5 c. The intercept search steps at 1% of
+        /// the target's period and refines; at these speeds it must still meet Jupiter where Jupiter is on arrival.
+        /// </summary>
+        [TestCase(1.0)]
+        [TestCase(5.0)]
+        public void GetInterceptPosition_EarthToJupiter_AtLightSpeedAndAbove(double fractionOfC)
+        {
+            var sol = TestingUtilities.BasicSol(_starSys);
+            var epoch = new DateTime(2000, 1, 1);
+            var earth = AddOrbitingBody(sol, 5.972e24, 6_371_000, smaAu: 1.0, epoch);
+            var jupiter = AddOrbitingBody(sol, 1.898e27, 69_911_000, smaAu: 5.2, epoch);
+            if (!jupiter.TryGetDataBlob<OrbitDB>(out var jupiterOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var from = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, epoch);
+            double speed = fractionOfC * Stringify.LightSecondMetres;
+
+            var (exit, eti) = WarpMath.GetInterceptPosition_m(from, speed, jupiterOrbit, epoch);
+            double flight = (eti - epoch).TotalSeconds;
+            var jupiterAtExit = OrbitMath.GetAbsolutePosition(jupiterOrbit, eti);
+            var jupiterNow = OrbitMath.GetAbsolutePosition(jupiterOrbit, epoch);
+            double direct = (jupiterNow - from).Length() / speed;
+
+            Assert.That(flight, Is.GreaterThan(0));
+            Assert.That((exit - jupiterAtExit).Length(), Is.LessThan(1), "the exit is Jupiter's position at the exit time");
+            Assert.That((exit - from).Length() / speed, Is.EqualTo(flight).Within(1.0), "flying the leg at this speed arrives at the exit time, within a second");
+            Assert.That(flight, Is.EqualTo(direct).Within(0.01 * direct), "Jupiter barely moves in the light time");
+            Assert.That((jupiterAtExit - jupiterNow).Length(), Is.GreaterThan(1e6), "the target did move: the solver led it");
+        }
+
         [Test]
         public void GetInterceptPosition_OrbitTarget_AlreadyIncludesOffset()
         {

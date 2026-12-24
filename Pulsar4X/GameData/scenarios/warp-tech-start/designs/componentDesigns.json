@@ -3,10 +3,11 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-2k",
-      "Name": "Alcuberi-White 2k",
+      "Name": "Alcuberi-White 880",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
-        { "Key": "Mass", "Value": 2000 }
+        { "Key": "Mass", "Value": 880 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
       ]
     }
   },
@@ -14,10 +15,23 @@
     "Type": "ComponentDesign",
     "Payload": {
       "UniqueId": "default-design-alcubierre-500",
-      "Name": "Alcuberi-White 500",
+      "Name": "Alcuberi-White 250",
       "TemplateId": "alcubierre-warp-drive",
       "Properties": [
-        { "Key": "Mass", "Value": 500 }
+        { "Key": "Mass", "Value": 250 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-alcubierre-330",
+      "Name": "Alcuberi-White 330",
+      "TemplateId": "alcubierre-warp-drive",
+      "Properties": [
+        { "Key": "Mass", "Value": 330 },
+        { "Key": "Efficiency vs Power", "Value": 4.0 }
       ]
     }
   },
@@ -551,6 +565,28 @@
       "TemplateId": "steam-turbine-reactor",
       "Properties": [
         { "Key": "Mass", "Value": 7000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-10t",
+      "Name": "122kW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 10000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-reactor-74t",
+      "Name": "1.64MW Steam Turbine Reactor",
+      "TemplateId": "steam-turbine-reactor",
+      "Properties": [
+        { "Key": "Mass", "Value": 74000 }
       ]
     }
   },

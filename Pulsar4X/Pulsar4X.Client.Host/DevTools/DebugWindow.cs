@@ -481,7 +481,7 @@ namespace Pulsar4X.Client
                         {
                             if (ImGui.CollapsingHeader("Warp: ###WarpHeader", ImGuiTreeNodeFlags.CollapsingHeader))
                             {
-                                ImGui.Text("Max Speed: " + warpDB.MaxSpeed);
+                                ImGui.Text("Max Speed: " + Stringify.Velocity(warpDB.MaxSpeed));
                                 //ImGui.Text("Energy type: " + warpDB.EnergyType);
                                 if (!SelectedEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                                 ImGui.Text(factionInfoDB2.Data.CargoGoods.GetMaterial(warpDB.EnergyType).Name);

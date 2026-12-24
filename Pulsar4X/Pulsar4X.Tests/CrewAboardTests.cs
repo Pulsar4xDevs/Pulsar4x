@@ -276,10 +276,12 @@ public class CrewAboardTests
     [Test]
     public void Engines_FillFirst_AndScaleWarpByTheirOwnCrew()
     {
-        var courier = Design("default-ship-design-courier");
-        var ship = Spawn(courier, "Crewtest Engines");
+        // The Miner's four warp drives need a crew each (the Courier's one 880 kg drive needs one crew since the
+        // two-tier warp resize, 24 Dec 2026, which cannot be halved).
+        var miner = Design("default-ship-design-miner");
+        var ship = Spawn(miner, "Crewtest Engines");
         var split = ShipCrew.SplitOf(ship);
-        Assert.That(split.Engine, Is.GreaterThan(1), "the warp drive is crewed");
+        Assert.That(split.Engine, Is.GreaterThan(1), "the warp drives are crewed");
         if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
         double full = warp.MaxSpeed;
         Assert.That(full, Is.GreaterThan(0));

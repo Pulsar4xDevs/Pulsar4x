@@ -279,8 +279,10 @@ public class EmbodiedEnergyTests
         // Fuel tanks: the 50 kg fittings on its two tanks (51,913 kg) slow it to 19,262.5 m/s (0.013665 before).
         // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg) slow it further (0.013690 before).
         // 19-23 Dec part changes (+72 kg, 52,245 kg; EnergyPricing.ReferenceHauler) slow it a little more (0.013755 before).
+        // Two-tier warp (24 Dec 2026): four 330 kg drives, 10 t reactor (57,568 kg) at 1,673,847 m/s inbound; the bubble's
+        // 4,088,832 kJ opening cost now dominates the 61 kW hold (0.013773 before).
         // Life support (13 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.013773).Within(1e-6));
+        Assert.That(hand, Is.EqualTo(0.002882).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));

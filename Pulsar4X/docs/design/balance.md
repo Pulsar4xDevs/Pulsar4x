@@ -37,7 +37,7 @@ Stock conventional engine, level-0 techs:
 - Volume is `max(1, mass / 150)` for a conventional engine.
 - The Merlin design (`default-design-merlin`) is 470 kg on RP-1. That is 141 kg/s and about 495 kN. The fuel flow is the real-engine neighborhood. Leave it.
 
-The Alcubierre drive's speed stays with engine power over ship mass (`mass * 1000` at efficiency 1). Its electrical budget is below. Do not retune creation, sustain, or the stock reactor to chase a different recharge without saying so.
+The warp drives' speed stays with engine power over ship mass. Since the two-tier warp change (24 Dec 2026) the Alcubierre drive is `mass * 25000` at efficiency 1 and the Superluminal drive `mass * 175000` times its wall-density tech. Their electrical budget is below. Do not retune creation, sustain, or the stock reactor to chase a different recharge without saying so.
 
 ## The rest can change
 
@@ -102,16 +102,19 @@ Layer mines (`mantle-mine`, `seabed-mine`, unlocked at level 1 of Mantle Survey 
 
 ## Warp electrical budget
 
-Applied with the processor change. `BalanceBaselineTests` pins the level-0 designs. Warp speed was not changed. Newtonian engines, the fuel tank, and battery mass were not changed.
+Two-tier warp, 24 Dec 2026 (approved proposal `warp-speed-power-proposal-20261224`). `BalanceBaselineTests` pins the level-0 designs. Batteries, the steam reactor and the Newtonian engines were not changed.
 
-Reference hull: the freighter. One 2 t drive, two 2 t batteries, one 2 t steam reactor. Engine power of that drive is 2,000,000. Each battery is `mass * 500` kJ at battery-tech level 0, so the pair stores 2 GJ.
+| Piece | Alcubierre (Tier 1) | Superluminal (Tier 2, `ftl-warp-drive`) |
+|---|---|---|
+| Engine power | `EvP * mass * 25000` | `EvP * mass * 175000 * wall density` (`1 + 0.2 L`) |
+| Bubble creation, kJ | `power * 0.04 * creation tech` (`0.88^L`). A 2 t drive at EvP 1 is 2 GJ, the stock pair of 2 t batteries. | `power * 0.0008 * field efficiency` (`0.85^L`) |
+| Bubble sustain, kW | `power * 6e-7 * sustain tech` (`0.88^L`). The same 2 t drive is 30 kW. | `power * 8e-8 * field efficiency` |
+| Gravitational coupling | `0.0001 * coupling tech` | 0 (no climb) |
+| Bleed, collapse | shared techs: bleed `0.7 + 0.03 L`, collapse `0.05 L` | shared |
 
-| Piece | Level 0 |
-|---|---|
-| Bubble creation | `enginePower * 2 / 3` kJ. The 2 t drive is 1,333,333 kJ, two thirds of those batteries. |
-| Bubble sustain | 15 kW for that drive (`enginePower * 15 / 2000000`). Four 500 kg drives add up to the same bill. |
-| Stock reactor | 15 kW. Heat per kg of fuel is 0.03125. Mass stays 2,000 kg. The design name is `15kW Steam Turbine Reactor`. |
-| Recharge | Creation leaves about one third. Generation equals sustain, so a cruise holds the battery. Refilling the hole after drop-out takes about a day. |
+Per unit of speed the drive mass is small; the battery that opens the bubble is the limiter, then the reactor that holds it. Tier 1 stays below light speed by its energy curve (about 0.3 c with the whole hull in drive, battery and fusion plant). Tier 2 passes c and is built from Casimir Lattice (zero-g industry); it draws nothing per bubble. The Fusion Reactor (`fusion-reactor`, 0.15 kW/kg at 10 t and level 0, fuel built in) is the late plant.
+
+Warp Tech Start begins with creation and sustain at level 2, bleed and coupling at level 1, battery capacity and engine max power at level 2 (Earth and the three blocs). The stock drives are sized to what each hull's batteries open, at EvP 4: the 880 kg drive on the Courier and Colony Ship, four 330 kg drives on the Gunship, Dropship, Surveyor, Miner and Tanker, four 250 kg drives on the Freighter, Crust Surveyor and Prospector (these also fly for Luna Concord and the companies, whose techs are all level 1). Reactors hold sustain plus life support with 10% to spare, and the start fuel loads are trimmed so every stock warp ship climbs out of 1 AU at 100 km/s or more (`StockWarpSpeedTests`).
 
 `EnergyGenProcessor` adds `(generation − demand) * seconds` to the store. A backwards timestamp only moves the mark. Warp still raises the demand for one second, so the creation cost is paid once as a lump. Matched sustain does not drain the bank and does not refill it.
 

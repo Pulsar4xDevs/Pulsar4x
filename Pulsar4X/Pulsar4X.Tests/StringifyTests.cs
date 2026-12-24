@@ -34,6 +34,21 @@ public class StringifyTests
     }
 
     [Test]
+    public void Velocity_ReadsAsAFractionOfCFromATenthOfLightSpeed()
+    {
+        const double c = 299_792_458.0;
+        Assert.AreEqual("850 m/s", Stringify.Velocity(850));
+        Assert.AreEqual(2.5.ToString("0.##") + " Km/s", Stringify.Velocity(2_500));
+        Assert.AreEqual("4388 Km/s", Stringify.Velocity(4_388_000));
+        Assert.AreEqual("29976 Km/s", Stringify.Velocity(0.09999 * c, "0"), "just under 0.1 c stays in Km/s");
+        Assert.AreEqual(0.1.ToString("0.##") + " c", Stringify.Velocity(0.1 * c));
+        Assert.AreEqual(0.88.ToString("0.##") + " c", Stringify.Velocity(0.88 * c));
+        Assert.AreEqual("1 c", Stringify.Velocity(c));
+        Assert.AreEqual(3.48.ToString("0.##") + " c", Stringify.Velocity(3.48 * c));
+        Assert.AreEqual(7.5.ToString("0.##") + " c", Stringify.Velocity(7.5 * c), "past int.MaxValue m/s");
+    }
+
+    [Test]
     public void Distance_UsesLightSecondsBetweenKilometresAndAu()
     {
         Assert.AreEqual("1 ls", Stringify.Distance(Stringify.LightSecondMetres));

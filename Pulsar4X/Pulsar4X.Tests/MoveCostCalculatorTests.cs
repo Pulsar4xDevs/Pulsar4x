@@ -134,12 +134,13 @@ public class MoveCostCalculatorTests
     }
 
     [Test]
-    public void Warp_ClimbingFar_IsPlantLimited_AndCostsMoreWithCargo()
+    public void Warp_ClimbingAt1Au_IsPlantLimited_AndCostsMoreWithCargo()
     {
-        // At 5 AU the pull is 1/25 of Earth's, so the plant holds several km/s.
+        // Two-tier warp (24 Dec 2026): at 1 AU, full tanks aboard, the plant holds about 100 km/s, far under the
+        // drive's 2,300 km/s, and less with cargo.
         double distance = UniversalConstants.Units.MetersPerAu;
         var costs = HoldFill
-            .Select(f => MoveCostCalculator.Warp(Loaded(f), distance, SunPullAt(5), radial: 1))
+            .Select(f => MoveCostCalculator.Warp(Loaded(f), distance, SunPullAt(1), radial: 1))
             .ToArray();
 
         for (int i = 0; i < costs.Length; i++)
@@ -149,7 +150,10 @@ public class MoveCostCalculatorTests
             Assert.That(costs[i].Note, Does.Contain("Plant holds"));
             Assert.That(costs[i].Speed, Is.GreaterThanOrEqualTo(WarpMath.MinWarpSpeed_ms));
             if (i == 0)
+            {
+                Assert.That(costs[i].Speed, Is.GreaterThanOrEqualTo(100_000), "the stock miner climbs out of 1 AU with its start fuel");
                 continue;
+            }
             Assert.That(costs[i].Speed, Is.LessThan(costs[i - 1].Speed), $"hold {HoldFill[i]}");
             Assert.That(costs[i].Duration_s, Is.GreaterThan(costs[i - 1].Duration_s), $"hold {HoldFill[i]}");
             Assert.That(costs[i].EnergyUsed_kJ, Is.GreaterThan(costs[i - 1].EnergyUsed_kJ), $"hold {HoldFill[i]}");
@@ -157,13 +161,15 @@ public class MoveCostCalculatorTests
     }
 
     [Test]
-    public void Warp_ClimbingAt1Au_BelowMinimumSpeed_IsRefused()
+    public void Warp_ClimbingAt1Au_WithAHugeLoad_BelowMinimumSpeed_IsRefused()
     {
-        var cost = MoveCostCalculator.Warp(Loaded(1), UniversalConstants.Units.MetersPerAu, SunPullAt(1), radial: 1);
+        // The stock miner climbs at 1 AU (above); 500,000 t aboard drags the plant-held speed under the minimum.
+        var huge = Loaded(1) with { CargoMass_kg = 5e8 };
+        var cost = MoveCostCalculator.Warp(huge, UniversalConstants.Units.MetersPerAu, SunPullAt(1), radial: 1);
 
         Assert.That(cost.Speed, Is.LessThan(WarpMath.MinWarpSpeed_ms));
         Assert.That(cost.Feasible, Is.False);
-        Assert.That(cost.Reason, Is.EqualTo(WarpMath.WarpRefusal(cost.Speed, Loaded(1).EnergyOutputMax, Loaded(1).EnergyOutputMax)));
+        Assert.That(cost.Reason, Is.EqualTo(WarpMath.WarpRefusal(cost.Speed, huge.EnergyOutputMax, huge.EnergyOutputMax)));
         Assert.That(cost.Reason, Does.Contain("minimum"));
     }
 
