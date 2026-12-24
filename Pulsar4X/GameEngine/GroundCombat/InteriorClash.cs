@@ -1,0 +1,581 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Pulsar4X.Api;
+using Pulsar4X.Blueprints;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Engine;
+
+namespace Pulsar4X.GroundCombat;
+
+/// <summary>
+/// Fights from room to room inside a ship or building, in beats of half a minute. Attackers go for the objectives by the shortest way,
+/// blow in what is locked, throw charges into rooms that enemies hold and storm them; defenders hold their rooms and take back objectives.
+/// What a hit does comes from the duel tables, and suppression and morale work as in a clash in the open.
+/// <para>In every step of a beat each group reads what all were at the start of the step, so the order the groups are gone through cannot
+/// matter. Every group has a random stream of its own for each beat.</para>
+/// </summary>
+public sealed class InteriorClash
+{
+    readonly ClashRunner _runner;
+    readonly GroundInteriorRulesBlueprint _rules;
+    readonly GroundClashRulesBlueprint _clash;
+
+    public InteriorClash(ClashRunner runner)
+    {
+        _runner = runner;
+        _clash = runner.Clash;
+        _rules = runner.Rules.Interior ?? throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' has no {nameof(GroundCombatRulesBlueprint.Interior)}, so there are no fights inside");
+    }
+
+    /// <summary>A group with all the breaching charges of its members.</summary>
+    /// <param name="side">0 the attackers, 1 the defenders.</param>
+    public InteriorGroup Group(int side, int room, GroupState state)
+        => new(side, room, state.Members.Sum(m => m.Count * PartsOf(m.DesignId).Sum(c => c.Charge?.Count ?? 0)), state);
+
+    IEnumerable<GroundComponentBlueprint> PartsOf(string design) => _runner.Data.GroundDesigns[design].Components.Select(c => _runner.Data.GroundComponents[c]);
+
+    /// <summary>A fight that has not begun. Only people fight inside.</summary>
+    public InteriorFight Start(ulong seed, InteriorMap map, IEnumerable<InteriorGroup> groups)
+    {
+        if (map.Problem() is { } problem)
+            throw new ArgumentException($"nobody can fight there: {problem}");
+        var all = groups.OrderBy(g => g.State.Id).ToList();
+        for (int i = 1; i < all.Count; i++)
+            if (all[i].State.Id == all[i - 1].State.Id)
+                throw new ArgumentException($"two groups have the id {all[i].State.Id}");
+        if (all.SelectMany(g => g.State.Members).FirstOrDefault(m => !_runner.PieceOf(m.DesignId).IsPerson) is { DesignId: { } vehicle })
+            throw new ArgumentException($"'{vehicle}' does not fit through a door");
+        return new InteriorFight(seed, 0, map, all, Array.Empty<ClashEvent>(), InteriorOutcome.Undecided, false);
+    }
+
+    /// <summary>The fight after so many more beats, or when it is decided.</summary>
+    /// <param name="blasts">For a ship: what charges do to it. Without it doors and walls give way by Pulsar's own rules alone.</param>
+    public InteriorFight Run(InteriorFight fight, int beats = int.MaxValue, InteriorBlasts? blasts = null)
+    {
+        for (int i = 0; i < beats && fight.Outcome == InteriorOutcome.Undecided; i++)
+            fight = new Step(this, fight, blasts).Run();
+        return fight;
+    }
+
+    /// <summary>One group in one beat.</summary>
+    sealed class Unit
+    {
+        public required InteriorGroup Start;
+        public required int Index;
+        public required ClashRunner.Piece[] Pieces;
+        public required bool[] Sealed;
+        public required GroundCondition[] Conditions;
+        /// <summary>Its best kind of charge.</summary>
+        public required GroundChargeBlueprint? Charge;
+        public required SortedDictionary<string, int> Ammo;
+        public required Pcg32Random Random;
+        public List<int> Alive = new();
+        public int Room, Charges, SetsAt = -1, Sets, QuietBeats;
+        public double Suppression, Morale;
+        public GroupMood Mood;
+        public bool Withdrawn, Surrendered, Moved;
+
+        // What it means to do in this beat: a passage to go through, to open and shoot through, or to throw a charge through.
+        public int GoesThrough = -1, Opens = -1, Throws = -1;
+        public string? GivesUp;
+        public bool GivesIn;
+
+        public readonly List<GroupFired> Shots = new();
+        public readonly List<(int Target, int Member, string Round, HitShot Shot)> Hits = new();
+        // What came in: suppression, the share of its members lost, and whether anybody meant it.
+        public double Incoming, Lost;
+        public bool ShotAt;
+
+        public int Id => Start.State.Id;
+        public int Side => Start.Side;
+        public bool InFight => !Withdrawn && !Surrendered && Alive.Count > 0;
+        public bool AllSealed => Alive.All(m => Sealed[m]);
+    }
+
+    /// <summary>One beat.</summary>
+    sealed class Step
+    {
+        readonly InteriorClash _of;
+        readonly GroundInteriorRulesBlueprint _rules;
+        readonly GroundClashRulesBlueprint _clash;
+        readonly InteriorFight _fight;
+        readonly InteriorBlasts? _blasts;
+        readonly InteriorRoom[] _rooms;
+        readonly InteriorPassage[] _passages;
+        readonly Unit[] _units;
+        readonly List<ClashEvent> _events;
+        readonly ulong _seed;
+        readonly int _beat;
+        bool _coarse, _destroyed;
+
+        public Step(InteriorClash of, InteriorFight fight, InteriorBlasts? blasts)
+        {
+            _of = of;
+            (_rules, _clash, _fight, _blasts, _beat) = (of._rules, of._clash, fight, blasts, fight.Beat);
+            _rooms = fight.Map.Rooms.ToArray();
+            _passages = fight.Map.Passages.ToArray();
+            _events = fight.Events.ToList();
+            _coarse = fight.Coarse;
+            _seed = SeedTree.Derive(fight.Seed, "interior-beat", _beat);
+            _units = fight.Groups.Select((g, i) =>
+            {
+                var members = g.State.Members.SelectMany(m => Enumerable.Repeat(m, m.Count)).ToList();
+                var unit = new Unit
+                {
+                    Start = g, Index = i, Room = g.Room, Charges = g.Charges, QuietBeats = g.QuietBeats, Surrendered = g.Surrendered, Withdrawn = g.State.Withdrawn,
+                    Suppression = g.State.Suppression, Morale = g.State.Morale, Mood = g.State.Mood,
+                    Pieces = members.Select(m => of._runner.PieceOf(m.DesignId)).ToArray(), Conditions = members.Select(m => m.Condition).ToArray(),
+                    Sealed = members.Select(m => of.PartsOf(m.DesignId).Any(c => c.Sealed)).ToArray(),
+                    Charge = g.State.Members.SelectMany(m => of.PartsOf(m.DesignId)).Select(c => c.Charge).OfType<GroundChargeBlueprint>().MaxBy(DamageOf),
+                    Ammo = new(g.State.Ammo.ToDictionary(a => a.Key, a => a.Value), StringComparer.Ordinal),
+                    Random = new Pcg32Random(SeedTree.Derive(_seed, "group", g.State.Id)),
+                };
+                CountMembers(unit);
+                return unit;
+            }).ToArray();
+        }
+
+        /// <summary>The groups in the order this run goes through them.</summary>
+        Unit InTurn(int i) => _units[_of._runner.Backwards ? _units.Length - 1 - i : i];
+
+        static void CountMembers(Unit u) => u.Alive = Enumerable.Range(0, u.Conditions.Length).Where(m => (u.Conditions[m] & GroundCondition.Out) == 0).ToList();
+        bool Suppressed(Unit u) => u.Suppression >= _clash.SuppressedAt;
+        bool Pinned(Unit u) => u.Suppression >= _clash.PinnedAt;
+        RoomAir AirOf(int room) => room == InteriorMap.Outside ? _fight.Map.OutsideAir : _rooms[room].Air;
+        IEnumerable<InteriorPassage> Around(int room) => _passages.Where(p => p.RoomA == room || p.RoomB == room);
+        IEnumerable<Unit> EnemiesIn(int room, int side) => _units.Where(e => e.InFight && e.Side != side && e.Room == room);
+        bool EnemiesNear(Unit u) => EnemiesIn(u.Room, u.Side).Any() || Around(u.Room).Any(p => p.State != PassageState.Locked && EnemiesIn(p.Beyond(u.Room), u.Side).Any());
+        double DamageOf(GroundChargeBlueprint charge) => _rules.DamagePerTntKg * charge.TntKg + _rules.DamagePerJetMm * charge.JetDepthMm;
+
+        public InteriorFight Run()
+        {
+            foreach (var u in _units)
+                if (u.Start.SetsAt >= 0 && u.InFight && u.Mood < GroupMood.Routing)
+                    GoOff(u);
+            foreach (var u in _units)
+                CountMembers(u);
+
+            for (int i = 0; i < _units.Length; i++)
+                if (InTurn(i) is { InFight: true } u)
+                    Decide(u);
+            Act();
+            for (int i = 0; i < _units.Length; i++)
+                Fire(InTurn(i));
+            foreach (var u in _units)
+            {
+                _events.AddRange(u.Shots);
+                foreach (var shot in u.Shots)
+                {
+                    var target = _units.First(e => e.Id == shot.TargetId);
+                    target.Incoming += shot.Suppression;
+                    target.ShotAt = true;
+                }
+                foreach (var (hit, member, round, shot) in u.Hits)
+                    _events.Add(Hurt(_units[hit], member, shot.Effect, (before, after) => new MemberHit(_beat, _units[hit].Id, u.Id, round, _units[hit].Pieces[member].Id, before, after) { Shot = shot }));
+            }
+            Breathe();
+            foreach (var u in _units)
+                Settle(u);
+            return Closing();
+        }
+
+        /// <summary>One more wound of a member. It is out of the alive ones only from the next step on.</summary>
+        ClashEvent Hurt(Unit u, int member, GroundCondition effect, Func<GroundCondition, GroundCondition, ClashEvent> tell)
+        {
+            var before = u.Conditions[member];
+            var after = GroundConditions.Add(before, effect);
+            u.Conditions[member] = after;
+            if ((after & ~before & GroundCondition.Out) != 0)
+                u.Lost += before == GroundCondition.NoEffect ? 1 : 1 - _clash.HurtLossShare;
+            else if (before == GroundCondition.NoEffect && after != before)
+                u.Lost += _clash.HurtLossShare;
+            return tell(before, after);
+        }
+
+        // ----- 1. charges -----
+
+        /// <summary>The charges that a group has set in the beat before.</summary>
+        void GoOff(Unit u)
+        {
+            var passage = _passages[u.Start.SetsAt];
+            int far = passage.Beyond(u.Room), count = u.Start.Sets;
+            double tnt = count * u.Charge!.TntKg, left = Math.Max(0, passage.HitPoints - count * DamageOf(u.Charge));
+            u.Charges -= count;
+            var way = far == InteriorMap.Outside ? passage.AtM - _rooms[u.Room].CentreM : _rooms[far].CentreM - passage.AtM;
+            var damage = OnTheShip(new InteriorBlast(passage.AtM, way.Length > 1e-6 ? way.Normalized() : Vec3d.Fore, tnt, u.Charge.JetDepthMm, u.Charge.JetDiameterMm));
+            bool breached = left <= 0 || passage.LeadsOutside && damage != null && damage.Breaches.Any(b => b.AreaM2 >= _rules.LeastHoleM2);
+            // One that another group's charges have breached just now stays as it is.
+            if (passage.State != PassageState.Breached)
+                _passages[passage.Id] = !breached ? passage with { HitPoints = left } : passage with
+                {
+                    HitPoints = 0, State = PassageState.Breached,
+                    AreaM2 = passage.Kind == PassageKind.Door ? passage.AreaM2 : Math.Min(passage.AreaM2, Math.Max(_rules.LeastHoleM2, _rules.HoleM2PerTntKg * tnt)),
+                };
+            _events.Add(new ChargesWentOff(_beat, u.Id, passage.Id, far, tnt, breached));
+            Blast(u, far, breached ? tnt : 0);
+        }
+
+        /// <summary>What charges do to the ship itself, and the holes they leave in its hull and rooms; null in a building.</summary>
+        InteriorBlastDamage? OnTheShip(InteriorBlast blast)
+        {
+            if (_blasts == null || _destroyed)
+                return null;
+            var damage = _blasts(blast);
+            foreach (var hole in damage.Breaches)
+            {
+                var room = _rooms.MinBy(r => (new Vec3d(r.CentreM.X, r.CentreM.Y, 0) - new Vec3d(hole.PositionM.X, hole.PositionM.Y, 0)).Length)!;
+                _rooms[room.Id] = room with { LeakM2 = room.LeakM2 + hole.AreaM2 };
+            }
+            // Nothing holds the doors of a component that is gone.
+            foreach (var room in _rooms.Where(r => damage.SlotsLost.Contains(r.SlotId)))
+                foreach (var door in Around(room.Id).Where(p => p.Kind == PassageKind.Door).ToList())
+                    _passages[door.Id] = door with { State = PassageState.Breached, HitPoints = 0 };
+            _destroyed |= damage.ShipDestroyed;
+            return damage;
+        }
+
+        /// <summary>A blast in a room, on friend and enemy alike.</summary>
+        /// <param name="tntKg">0 when only the noise and the shock come through the wall.</param>
+        void Blast(Unit by, int room, double tntKg)
+        {
+            foreach (var u in _units.Where(e => e.InFight && e.Room == room))
+            {
+                // Fire counts at the end of the beat, but this keeps their heads down at once.
+                u.Suppression = Math.Min(100, u.Suppression + _rules.ChargeSuppression);
+                u.ShotAt = true;
+            }
+            if (room == InteriorMap.Outside || tntKg <= 0)
+                return;
+            double reach = _clash.Strike.LethalMPerCubeRootKg * Math.Cbrt(tntKg), floor = _rooms[room].VolumeM3 / _rules.RoomHeightM;
+            double chance = Math.Min(1, Math.PI * reach * reach / floor) * (1 - _rooms[room].Cover);
+            foreach (var u in _units.Where(e => e.InFight && e.Room == room))
+            {
+                foreach (int m in u.Alive)
+                    if ((u.Conditions[m] & GroundCondition.Out) == 0 && by.Random.NextDouble() < chance)
+                        _events.Add(Hurt(u, m, by.Random.NextDouble() < _rules.ChargeOutShare ? GroundCondition.Out : GroundCondition.CrewHurt,
+                            (before, after) => new MemberHit(_beat, u.Id, by.Id, "", u.Pieces[m].Id, before, after)));
+            }
+            if (by.Random.NextDouble() < _rules.ChargeFireChance)
+                _rooms[room] = _rooms[room] with { Fire = Math.Max(_rooms[room].Fire, _rules.ChargeFire) };
+        }
+
+        // ----- 2. what each group does -----
+
+        void Decide(Unit u)
+        {
+            if (u.Mood >= GroupMood.Routing)
+            {
+                Flee(u);
+                return;
+            }
+            if (Pinned(u) || EnemiesIn(u.Room, u.Side).Any())
+                return;
+            if (!u.AllSealed && InteriorAtmosphere.Danger(AirOf(u.Room), _rules) is var danger && danger >= _rules.BadAirOutChance)
+            {
+                var better = Around(u.Room).Where(p => p.LetsThrough(u.Side) && (u.Side == 0 || !p.LeadsOutside) && !EnemiesIn(p.Beyond(u.Room), u.Side).Any())
+                    .MinBy(p => InteriorAtmosphere.Danger(AirOf(p.Beyond(u.Room)), _rules));
+                if (better != null && InteriorAtmosphere.Danger(AirOf(better.Beyond(u.Room)), _rules) < danger)
+                {
+                    u.GoesThrough = better.Id;
+                    return;
+                }
+            }
+
+            var goals = _rooms.Where(r => r.Objective && (u.Side == 0 ? r.HeldBy == 1 : r.HeldBy == 0 || EnemiesIn(r.Id, 1).Any())).Select(r => r.Id).ToHashSet();
+            if (goals.Count == 0 || goals.Contains(u.Room))
+                return;
+            if (Way(u, goals, blow: true) is not { } way)
+            {
+                if (u.Side == 0 && !EnemiesNear(u))
+                    GoHome(u, "it cannot get any further");
+                return;
+            }
+            var next = way.First;
+            if (Suppressed(u) || u.Mood != GroupMood.Steady)
+                return;
+            int beyond = next.Beyond(u.Room);
+            if (!next.LetsThrough(u.Side))
+            {
+                if (u.Charges > 0)
+                    (u.SetsAt, u.Sets) = (next.Id, Math.Min(u.Charges, Needed(u, next)));
+                return;
+            }
+            var enemies = EnemiesIn(beyond, u.Side).ToList();
+            int friends = _units.Where(f => f.InFight && f.Side == u.Side && f.Room == u.Room && f.Mood == GroupMood.Steady && !Suppressed(f)).Sum(f => f.Alive.Count);
+            if (enemies.Count == 0 || enemies.All(Suppressed) || friends >= _rules.StormAtStrength * enemies.Sum(e => e.Alive.Count))
+                u.GoesThrough = next.Id;
+            // What they came for they want whole.
+            else if (u.Charge != null && u.Charges > way.Charges && (beyond == InteriorMap.Outside || !_rooms[beyond].Objective))
+                u.Throws = next.Id;
+            else
+                u.Opens = next.Id;
+        }
+
+        int Needed(Unit u, InteriorPassage passage) => Math.Max(1, (int)Math.Ceiling(passage.HitPoints / DamageOf(u.Charge!)));
+
+        /// <summary>
+        /// The shortest way of a group to one of these rooms: its first passage, and the charges it takes. A wall or a locked door counts for
+        /// more the more charges it takes, of all that the side has, and the wall of an objective for more yet: behind it is what they came
+        /// for. Nobody without a suit goes into bad air.
+        /// </summary>
+        (InteriorPassage First, int Charges)? Way(Unit u, HashSet<int> goals, bool blow)
+        {
+            var side = _units.Where(f => f.InFight && f.Side == u.Side && f.Mood < GroupMood.Routing && f.Charge != null && f.Charges > 0).ToList();
+            var best = new Dictionary<int, (int Cost, int Charges, InteriorPassage? First)> { [u.Room] = (0, 0, null) };
+            for (bool changed = true; changed;)
+            {
+                changed = false;
+                foreach (var p in _passages)
+                    foreach (var (from, to) in new[] { (p.RoomA, p.RoomB), (p.RoomB, p.RoomA) })
+                    {
+                        if (!best.TryGetValue(from, out var at) || to == InteriorMap.Outside && u.Side == 1)
+                            continue;
+                        if (!u.AllSealed && InteriorAtmosphere.Danger(AirOf(to), _rules) >= _rules.BadAirOutChance)
+                            continue;
+                        int charges = 0;
+                        if (!p.LetsThrough(u.Side))
+                        {
+                            if (!blow || u.Side == 1 || side.Count == 0)
+                                continue;
+                            charges = side.Min(f => Needed(f, p));
+                            if (at.Charges + charges > side.Sum(f => f.Charges))
+                                continue;
+                        }
+                        int cost = at.Cost + 1 + 2 * charges + (charges > 0 && p.Kind == PassageKind.Bulkhead && goals.Contains(to) ? _rules.ObjectiveWallCost : 0);
+                        if (!best.TryGetValue(to, out var known) || cost < known.Cost)
+                        {
+                            best[to] = (cost, at.Charges + charges, at.First ?? p);
+                            changed = true;
+                        }
+                    }
+            }
+            var reached = goals.Where(best.ContainsKey).OrderBy(g => best[g].Cost).ThenBy(g => g).ToList();
+            return reached.Count > 0 && best[reached[0]] is { First: { } first } way ? (first, way.Charges) : null;
+        }
+
+        /// <summary>Attackers run for the way out; defenders for a room without enemies. Those who are broken, or have an enemy in the room and no way out, surrender.</summary>
+        void Flee(Unit u)
+        {
+            if (u.Side == 0 && (u.Room == InteriorMap.Outside || Way(u, new HashSet<int> { InteriorMap.Outside }, blow: false) != null))
+            {
+                GoHome(u, u.Mood == GroupMood.Broken ? "it is broken" : null);
+                return;
+            }
+            if (!EnemiesNear(u))
+                return;
+            var away = Around(u.Room).FirstOrDefault(p => p.LetsThrough(u.Side) && !p.LeadsOutside && !EnemiesIn(p.Beyond(u.Room), u.Side).Any()
+                && (u.AllSealed || InteriorAtmosphere.Danger(AirOf(p.Beyond(u.Room)), _rules) < _rules.BadAirOutChance));
+            if (u.Mood == GroupMood.Broken || away == null && EnemiesIn(u.Room, u.Side).Any())
+                u.GivesIn = true;
+            else if (away != null)
+                u.GoesThrough = away.Id;
+        }
+
+        /// <summary>One room nearer to the outside. Whoever has a <paramref name="reason"/> to give up is gone once there.</summary>
+        void GoHome(Unit u, string? reason)
+        {
+            if (u.Room == InteriorMap.Outside)
+                u.GivesUp = reason;
+            else if (Way(u, new HashSet<int> { InteriorMap.Outside }, blow: false) is { } way)
+                u.GoesThrough = way.First.Id;
+        }
+
+        /// <summary>What the groups have decided, all together.</summary>
+        void Act()
+        {
+            var openedBy = new HashSet<int>();
+            foreach (var u in _units)
+            {
+                if (u.GivesIn)
+                {
+                    u.Surrendered = true;
+                    _events.Add(new GroupSurrendered(_beat, u.Id, u.Room));
+                }
+                if (u.GivesUp != null)
+                {
+                    u.Withdrawn = true;
+                    _events.Add(new GroupWithdrew(_beat, u.Id, u.GivesUp));
+                }
+                // One group of a side is enough at a door.
+                if (u.SetsAt >= 0 && _units.Any(o => o.Index < u.Index && o.Side == u.Side && o.SetsAt == u.SetsAt))
+                    u.SetsAt = -1;
+                if (u.SetsAt >= 0)
+                    _events.Add(new ChargesSet(_beat, u.Id, u.SetsAt, u.Sets));
+                foreach (int door in new[] { u.Opens, u.Throws, u.GoesThrough }.Where(d => d >= 0))
+                    openedBy.Add(door);
+            }
+            // Between unequal pressures it shuts again behind whoever went through, before the air gets far.
+            foreach (int door in openedBy)
+                if (_passages[door].State == PassageState.Closed)
+                    _passages[door] = _passages[door] with { State = PassageState.Open };
+
+            foreach (var u in _units.Where(u => u.Throws >= 0))
+            {
+                int room = _passages[u.Throws].Beyond(u.Room);
+                u.Charges--;
+                if (room != InteriorMap.Outside)
+                    OnTheShip(new InteriorBlast(_rooms[room].CentreM, Vec3d.Fore, u.Charge!.TntKg, 0, 0));    // nobody aims its jet
+                _events.Add(new ChargesWentOff(_beat, u.Id, -1, room, u.Charge!.TntKg, false));
+                Blast(u, room, u.Charge.TntKg);
+            }
+            foreach (var u in _units)
+                CountMembers(u);
+
+            // Of two sides that go for the same doorway the defenders stay where they are.
+            var goes = _units.Where(u => u.GoesThrough >= 0 && u.InFight && !(u.Side == 1 && _units.Any(o => o.Side == 0 && o.GoesThrough == u.GoesThrough))).ToList();
+            foreach (var u in goes)
+            {
+                int from = u.Room;
+                u.Room = _passages[u.GoesThrough].Beyond(from);
+                u.Moved = true;
+                _events.Add(new GroupEnteredRoom(_beat, u.Id, from, u.Room, u.GoesThrough));
+            }
+        }
+
+        // ----- 3. shooting -----
+
+        void Fire(Unit u)
+        {
+            if (!u.InFight || u.Mood >= GroupMood.Routing || u.SetsAt >= 0 || u.Throws >= 0)
+                return;
+            var targets = EnemiesIn(u.Room, u.Side).Select(e => (Unit: e, Door: (InteriorPassage?)null)).ToList();
+            if (targets.Count == 0)
+                foreach (var p in Around(u.Room).Where(p => p.IsOpen).OrderByDescending(p => p.AreaM2))
+                    foreach (var e in EnemiesIn(p.Beyond(u.Room), u.Side))
+                        if (targets.All(t => t.Unit != e))
+                            targets.Add((e, p));
+            if (targets.Count == 0)
+                return;
+            double pick = u.Random.NextDouble() * targets.Sum(t => t.Unit.Alive.Count);
+            var (target, door) = targets.First(t => (pick -= t.Unit.Alive.Count) < 0);
+
+            double share = (Pinned(u) ? _clash.PinnedFireShare : Suppressed(u) ? _clash.SuppressedFireShare : 1) * (u.Moved ? _clash.MovingFireShare : 1)
+                * (u.Mood == GroupMood.Shaken ? _clash.ShakenFireShare : 1);
+            double cover = target.Room == InteriorMap.Outside ? 0 : _rooms[target.Room].Cover;
+            double smoke = Math.Max(AirOf(u.Room).Smoke, AirOf(target.Room).Smoke) / 100;
+            double chance = _rules.HitChance * (target.Moved ? _rules.EnteringExposure : 1 - cover) * (1 - (1 - _rules.SmokeHitShare) * smoke)
+                * (Pinned(target) ? _clash.PinnedPersonExposure : 1);
+            // In one room they are all among each other, so a hit comes from any side: a quarter from the front, a quarter from behind. Those
+            // who fight somebody in their own room have their side to whoever shoots in from another.
+            int View() => door == null ? u.Random.Next(4) switch { 0 => 0, 1 => 3, _ => 2 } : EnemiesIn(target.Room, target.Side).Any() ? 2 : 0;
+            double range = door == null ? 0 : u.Room == InteriorMap.Outside || target.Room == InteriorMap.Outside ? (_rooms[Math.Max(u.Room, target.Room)].CentreM - door.AtM).Length
+                : (_rooms[u.Room].CentreM - _rooms[target.Room].CentreM).Length;
+
+            var shooters = u.Alive.Where(m => (u.Conditions[m] & GroundCondition.WeaponOut) == 0 && u.Pieces[m].Weapons.Any(w => !w.Gun.Indirect));
+            if (door != null)
+                shooters = shooters.Take(Math.Max(1, (int)(_rules.ShootersPerM2 * door.AreaM2)));
+            foreach (var same in shooters.GroupBy(m => u.Pieces[m]).ToList())
+                foreach (var weapon in same.Key.Weapons.Where(w => !w.Gun.Indirect))
+                {
+                    if (weapon.Shells.FirstOrDefault(s => u.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is not { } shell)
+                        continue;
+                    var round = shell.Round;
+                    double wanted = same.Count() * weapon.Gun.RoundsPerBeat * _rules.FireRateFactor * _rules.BeatSeconds / (_clash.BeatMinutes * 60) * share;
+                    int rounds = Math.Min((int)(wanted + u.Random.NextDouble()), u.Ammo[round.UniqueID]);
+                    if (rounds <= 0)
+                        continue;
+                    int hits = ClashState.Binomial(rounds, chance, u.Random.NextDouble());
+                    for (int i = 0; i < hits; i++)
+                    {
+                        int member = target.Alive[u.Random.Next(target.Alive.Count)];
+                        var duel = _of._runner.DuelOf(shell, target.Pieces[member]);
+                        _coarse |= duel.Coarse;
+                        var row = duel.Rows[View(), 0];
+                        var (effect, shot) = row.DrawShot(u.Random.NextDouble());
+                        u.Hits.Add((target.Index, member, round.UniqueID, new HitShot(round.UniqueID, row.Aspect, row.Exposure, 0, shot, effect)));
+                    }
+                    u.Ammo[round.UniqueID] -= rounds;
+                    u.Shots.Add(new GroupFired(_beat, u.Id, target.Id, round.UniqueID, rounds, hits, range, door == null || EnemiesIn(target.Room, target.Side).Any() ? GroundAspect.Side : GroundAspect.Front, GroundExposure.Open,
+                        round.MuzzleSpeedMs, rounds * weapon.Gun.SuppressionPerRound * round.SuppressionShare * _clash.SuppressionScale));
+                }
+        }
+
+        // ----- 4. air and fire -----
+
+        void Breathe()
+        {
+            var before = _rooms.Select(r => r.Air.PressureKPa).ToArray();
+            var after = InteriorAtmosphere.After(_fight.Map with { Rooms = _rooms, Passages = _passages }, _rules.BeatSeconds, _rules);
+            after.Rooms.ToArray().CopyTo(_rooms, 0);
+            after.Passages.ToArray().CopyTo(_passages, 0);
+            foreach (var u in _units)
+            {
+                CountMembers(u);
+                if (!u.InFight)
+                    continue;
+                double danger = InteriorAtmosphere.Danger(AirOf(u.Room), _rules), burns = 0;
+                if (u.Room != InteriorMap.Outside)
+                {
+                    u.Incoming += _rules.WindSuppression * Math.Min(1, Math.Abs(_rooms[u.Room].Air.PressureKPa - before[u.Room]) / 100);
+                    burns = _rules.FireHurtChance * _rooms[u.Room].Fire / 100;
+                }
+                var random = new Pcg32Random(SeedTree.Derive(_seed, "air", u.Id));
+                foreach (int m in u.Alive)
+                {
+                    double chance = !u.Sealed[m] ? danger : (u.Conditions[m] & GroundCondition.CrewHurt) != 0 ? danger * _rules.HoledSuitShare : 0;
+                    ClashEvent Tell(bool byFire, GroundCondition was, GroundCondition now) => new MemberStricken(_beat, u.Id, u.Room, u.Pieces[m].Id, byFire, was, now);
+                    if (random.NextDouble() < chance)
+                        _events.Add(Hurt(u, m, GroundCondition.Out, (was, now) => Tell(false, was, now)));
+                    else if (random.NextDouble() < burns)
+                        _events.Add(Hurt(u, m, GroundCondition.CrewHurt, (was, now) => Tell(true, was, now)));
+                }
+            }
+        }
+
+        // ----- 5. suppression, morale, and who has what -----
+
+        void Settle(Unit u)
+        {
+            if (!u.Start.InFight)
+                return;
+            CountMembers(u);
+            u.QuietBeats = u.ShotAt ? 0 : u.QuietBeats + 1;
+            u.Suppression = Math.Clamp(u.Suppression + u.Incoming - (u.ShotAt ? 0 : _clash.SuppressionFallPerQuietBeat), 0, 100);
+            double morale = -ClashState.MoraleOfLosses(u.Lost / u.Pieces.Length, _clash);
+            if (Pinned(u))
+                morale -= _clash.MoralePerPinnedBeat;
+            else if (Suppressed(u))
+                morale -= _clash.MoralePerSuppressedBeat;
+            else if (u.Mood == GroupMood.Routing)
+                morale += u.QuietBeats >= _clash.RallyQuietBeats ? _clash.MoralePerRallyBeat : 0;
+            else if (!u.ShotAt)
+                morale += _clash.MoralePerQuietBeat;
+            u.Morale = Math.Clamp(u.Morale + morale, 0, 100);
+            u.Mood = ClashState.MoodOf(u.Mood, u.Morale, u.Pieces.Length - u.Alive.Count, u.Pieces.Length, _clash);
+            var state = u.Start.State;
+            if ((u.Suppression, u.Morale, u.Mood) != (state.Suppression, state.Morale, state.Mood))
+                _events.Add(new GroupPressed(_beat, u.Id, u.Suppression, u.Morale, state.DugIn, u.Mood));
+        }
+
+        InteriorFight Closing()
+        {
+            foreach (var room in _rooms.ToList())
+            {
+                var there = _units.Where(u => u.InFight && u.Room == room.Id && u.Mood < GroupMood.Routing).ToList();
+                if (there.Count == 0 || there.Any(u => u.Side != there[0].Side) || there[0].Side == room.HeldBy)
+                    continue;
+                _rooms[room.Id] = room with { HeldBy = there[0].Side };
+                _events.Add(new RoomTaken(_beat, there[0].Id, there[0].Side, room.Id));
+            }
+            var outcome = _destroyed ? InteriorOutcome.Destroyed
+                : _rooms.Where(r => r.Objective).All(r => r.HeldBy == 0) ? InteriorOutcome.Captured
+                : _beat + 1 >= _rules.MostBeats || !_units.Any(u => u.Side == 0 && u.InFight && u.Mood < GroupMood.Broken) ? InteriorOutcome.Held
+                : InteriorOutcome.Undecided;
+            return _fight with
+            {
+                Beat = _beat + 1, Map = _fight.Map with { Rooms = _rooms, Passages = _passages }, Events = _events, Outcome = outcome, Coarse = _coarse,
+                Groups = _units.Select(u => u.Start with
+                {
+                    Room = u.Room, Charges = u.Charges, SetsAt = u.SetsAt, Sets = u.SetsAt >= 0 ? u.Sets : 0, QuietBeats = u.QuietBeats, Surrendered = u.Surrendered,
+                    State = u.Start.State with
+                    {
+                        Members = u.Pieces.Zip(u.Conditions).GroupBy(m => (m.First.Id, m.Second)).OrderBy(m => m.Key.Id, StringComparer.Ordinal).ThenBy(m => m.Key.Second)
+                            .Select(m => new GroupMembers(m.Key.Id, m.Key.Second, m.Count())).ToList(),
+                        Suppression = u.Suppression, Morale = u.Morale, Mood = u.Mood, Ammo = u.Ammo, Withdrawn = u.Withdrawn,
+                    },
+                }).ToList(),
+            };
+        }
+    }
+}

@@ -51,6 +51,7 @@ namespace Pulsar4X.Modding
         public Dictionary<string, GroundDesignBlueprint> GroundDesigns { get; set; } = new ();
         public Dictionary<string, GroundGroupBlueprint> GroundGroups { get; set; } = new ();
         public Dictionary<string, GroundFormationBlueprint> GroundFormations { get; set; } = new ();
+        public Dictionary<string, GroundStructureBlueprint> GroundStructures { get; set; } = new ();
         public Dictionary<string, GroundCombatRulesBlueprint>GroundCombatRules { get; set; } = new ();
 
         /// <summary>Namespace of the scenario applied on top of the mods, if any. Null on

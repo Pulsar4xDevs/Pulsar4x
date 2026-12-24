@@ -50,7 +50,10 @@ public enum DamageCaps
     ElapsedTime = 1 << 16,
     /// <summary>Contract 1.9.0. Resolves <see cref="SceneKind.GroundUnit"/> scenes: people and vehicles at their real size.</summary>
     GroundTargets = 1 << 17,
-    /// <summary>Contract 1.9.0. Resolves <see cref="SceneKind.Interior"/> scenes.</summary>
+    /// <summary>
+    /// Contract 1.12.0 (the flag was reserved in 1.9.0). Resolves <see cref="InsideDetonation"/>, a charge set off inside a ship, and
+    /// takes a ship's or an interior's scene that stands in a world's air (<see cref="ShipScene.Environment"/>).
+    /// </summary>
     Interiors = 1 << 18,
     /// <summary>Contract 1.10.0. Keeps the armour of a ground unit to the stretch it is on (<see cref="ArmorPlate3D.FromXM"/>).</summary>
     ArmorStretches = 1 << 19,

@@ -26,12 +26,12 @@ namespace Pulsar4X.GroundCombat;
 public sealed class DuelTableSampler
 {
     /// <summary>Raise when a change to the sampling, the scenes or the classification changes tables without changing their data.</summary>
-    public const string Version = "3";
+    public const string Version = "4";
 
     static readonly (GroundAspect Aspect, GroundExposure Exposure)[] Views =
     {
         (GroundAspect.Front, GroundExposure.Open), (GroundAspect.Front, GroundExposure.HullDown), (GroundAspect.Side, GroundExposure.Open),
-        (GroundAspect.Rear, GroundExposure.Open),
+        (GroundAspect.Rear, GroundExposure.Open), (GroundAspect.Roof, GroundExposure.Open),
     };
 
     readonly ModDataStore _data;
@@ -71,13 +71,14 @@ public sealed class DuelTableSampler
         Options = _context.Options.Where(o => o.Key != DamageService.ThreadsOptionKey).OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
-    /// <summary>All the rules but the clash's, the battle's and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
+    /// <summary>All the rules but the clash's, the battle's, those of fights inside buildings and what an army costs, which change no table. A rule added later is in the key without a change here.</summary>
     JObject TableRules()
     {
         var rules = JObject.FromObject(_rules);
         rules.Remove(nameof(GroundCombatRulesBlueprint.Clash));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Battle));
         rules.Remove(nameof(GroundCombatRulesBlueprint.Raising));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Interior));
         return rules;
     }
 
@@ -179,7 +180,7 @@ public sealed class DuelTableSampler
         }
         var scene = SceneFor(table.Coarse ? target.SimpleScene : target.Scene, round, table.Key);
         var line = LinesOf(target, hit.Aspect, hit.Exposure, scene.Kind)[hit.Shot];
-        var shot = Shot(round, target, scene.Kind, line, row.ImpactSpeedMs);
+        var shot = Shot(round, target, hit.Aspect, scene.Kind, line, row.ImpactSpeedMs);
         // The first shots were fired together, and the rest after them.
         int first = hit.Shot < _rules.EarlyStopShots ? 0 : _rules.EarlyStopShots, number = hit.Shot - first;
         ulong together = SeedOf(table.Key, hit.Aspect, hit.Exposure, hit.SpeedBand, first);
@@ -210,7 +211,7 @@ public sealed class DuelTableSampler
             for (int band = 0; band < _rules.SpeedBands.Count; band++)
             {
                 double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
-                var shots = lines.Select(l => Shot(round, target, scene.Kind, l, speed)).ToList();
+                var shots = lines.Select(l => Shot(round, target, aspect, scene.Kind, l, speed)).ToList();
                 var counts = new int[GroundConditions.Combinations];
                 var done = new StringBuilder();
                 int fired = 0;
@@ -260,13 +261,18 @@ public sealed class DuelTableSampler
 
     MaterialProfile MaterialOf(GroundRoundBlueprint round) => DamageMaterials.FromShape(new MaterialTable(_data).PartMatProfile(round.Material));
 
-    /// <summary>A shot along a line of <see cref="GroundAim"/>. In the Simple engine's level cut of a person, +X is where the chest points and the height is lost.</summary>
-    static DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, SceneKind kind, GroundAimLine line, double speed)
+    /// <summary>
+    /// A shot along a line of <see cref="GroundAim"/>. In the Simple engine's level cut of a person, +X is where the chest points and the
+    /// height is lost. The cut has no roof either: there a hit from above is one from the side with
+    /// <see cref="GroundCombatRulesBlueprint.SimpleRoofMultiplier"/> times the mass, and so the energy.
+    /// </summary>
+    DamageEvent Shot(GroundRoundBlueprint round, GroundTarget target, GroundAspect aspect, SceneKind kind, GroundAimLine line, double speed)
     {
         var (at, from) = line;
         if (target.IsPerson && kind != SceneKind.GroundUnit)
             (at, from) = (new Vec3d(at.Z, at.Y, 0), new Vec3d(from.Z, from.Y, 0));
-        return new KineticHit(new ImpactGeometry(null, at + from * 20, -from), round.MassKg, from * -speed, round.Material, round.CalibreMm / 2000, round.UniqueID);
+        double massKg = aspect == GroundAspect.Roof && kind != SceneKind.GroundUnit ? round.MassKg * _rules.SimpleRoofMultiplier : round.MassKg;
+        return new KineticHit(new ImpactGeometry(null, at + from * 20, -from), massKg, from * -speed, round.Material, round.CalibreMm / 2000, round.UniqueID);
     }
 }
 
@@ -291,9 +297,10 @@ internal static class GroundAim
     /// <paramref name="count"/> lines spread evenly over the bearings and elevations round <paramref name="aspect"/> (the rules'
     /// spreads) and, for each direction, over the outline seen from there: a tank shot at from ahead and to one side also shows its
     /// side, at a slant. Side shots come from the left and right in turn. Hull-down keeps the top share of the outline's height. The
-    /// first n lines are spread as evenly as all of them, so stopping early is fair.
+    /// first n lines are spread as evenly as all of them, so stopping early is fair. Roof shots come down from all round, up to the
+    /// spread of the bearings away from the vertical.
     /// </summary>
-    /// <param name="level">No elevation, for the flat Simple engine.</param>
+    /// <param name="level">No elevation, for the flat Simple engine. Its roof shots come from the sides.</param>
     public static List<GroundAimLine> Lines(GroundTarget target, GroundAspect aspect, GroundExposure exposure, GroundCombatRulesBlueprint rules, int count, bool level)
     {
         var (ahead, up) = Upright(target);
@@ -310,6 +317,11 @@ internal static class GroundAim
             double middle = aspect switch { GroundAspect.Front => 0, GroundAspect.Rear => 180, _ => lines.Count % 2 == 0 ? 90 : -90 };
             double bearing = (middle + (2 * Spread(i, g * g * g) - 1) * rules.ShotBearingSpreadDeg) * Math.PI / 180;
             double elevation = level ? 0 : (2 * Spread(i, g * g * g * g) - 1) * rules.ShotElevationSpreadDeg * Math.PI / 180;
+            if (aspect == GroundAspect.Roof && !level)
+            {
+                bearing = 2 * Math.PI * Spread(i, g * g * g);
+                elevation = (90 - rules.ShotBearingSpreadDeg * Math.Sqrt(Spread(i, g * g * g * g))) * Math.PI / 180;
+            }
             var flat = ahead * Math.Cos(bearing) + left * Math.Sin(bearing);
             var from = flat * Math.Cos(elevation) + up * Math.Sin(elevation);
             // The plane the shooter sees: across, and up leaning away from him by the elevation.

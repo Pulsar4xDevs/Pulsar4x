@@ -979,7 +979,7 @@ internal sealed class ClashState
     }
 
     /// <summary>How many of <paramref name="n"/> rounds hit, for one roll in [0, 1).</summary>
-    static int Binomial(int n, double chance, double roll)
+    internal static int Binomial(int n, double chance, double roll)
     {
         if (chance >= 1)
             return n;
@@ -1072,7 +1072,7 @@ internal sealed class ClashState
             }
             if (lost[g.Index] > 0)
                 CountMembers(g);
-            g.Mood = MoodOf(g);
+            g.Mood = MoodOf(g.Mood, g.Morale, g.Pieces.Length - g.Alive.Count, g.Pieces.Length, _rules);
             if ((g.Suppression, g.Morale, g.DugIn, g.Mood) != g.ToldMind)
                 _events.Add(new GroupPressed(_beat, g.Start.Id, g.Suppression, g.Morale, g.DugIn, g.Mood));
             g.ToldMind = (g.Suppression, g.Morale, g.DugIn, g.Mood);
@@ -1152,13 +1152,13 @@ internal sealed class ClashState
     }
 
     /// <summary>The state its morale and losses bring a group to. Running, it needs more to rally than it had when it ran.</summary>
-    GroupMood MoodOf(Group g)
+    internal static GroupMood MoodOf(GroupMood mood, double morale, int lost, int members, GroundClashRulesBlueprint rules)
     {
-        if (g.Mood == GroupMood.Broken || g.Morale < _rules.BreaksBelow || g.Pieces.Length - g.Alive.Count >= _rules.ShatteredAtLossShare * g.Pieces.Length)
+        if (mood == GroupMood.Broken || morale < rules.BreaksBelow || lost >= rules.ShatteredAtLossShare * members)
             return GroupMood.Broken;
-        if (g.Morale < _rules.RoutsBelow || (g.Mood == GroupMood.Routing && g.Morale < _rules.RalliesAt))
+        if (morale < rules.RoutsBelow || (mood == GroupMood.Routing && morale < rules.RalliesAt))
             return GroupMood.Routing;
-        return g.Morale < _rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
+        return morale < rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
     }
 
     /// <summary>

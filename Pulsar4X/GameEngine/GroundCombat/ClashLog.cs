@@ -109,7 +109,7 @@ public static class ClashLog
                         Tell($"{names[x.GroupId]} is spotted.");
                         break;
                     case GroupFired x:
-                        string side = x.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", _ => "from behind" };
+                        string side = x.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" };
                         if (x.Exposure == GroundExposure.HullDown)
                             side += ", target behind cover of the ground";
                         // Two guns of a group that fire the same round at the same target have their hits one after the other.

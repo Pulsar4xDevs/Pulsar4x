@@ -200,6 +200,64 @@
         "MostVehiclesInGroup": 4,
         "MostItemsOnPerson": 2,
         "MostItemKgOnPerson": 25
+      },
+      "Interior": {
+        "BeatSeconds": 30,
+        "MostBeats": 120,
+
+        "FireRateFactor": 6,
+        "HitChance": 0.15,
+        "EnteringExposure": 1.5,
+        "ShootersPerM2": 2,
+        "SmokeHitShare": 0.3,
+        "StormAtStrength": 2,
+        "ObjectiveWallCost": 10,
+
+        "DamagePerTntKg": 280,
+        "DamagePerJetMm": 1,
+        "HoleM2PerTntKg": 0.5,
+        "LeastHoleM2": 1,
+        "ChargeSuppression": 60,
+        "ChargeOutShare": 0.5,
+        "ChargeFireChance": 0.2,
+        "ChargeFire": 40,
+        "RoomHeightM": 3,
+
+        "OxygenKPa": 21,
+        "InertKPa": 80,
+        "AirSteps": 10,
+        "FlowM3PerSM2": 200,
+        "MixingM3PerSM2": 0.5,
+        "DoorShutsAtKPa": 5,
+        "WindSuppression": 60,
+
+        "FireNeedsOxygenKPa": 12,
+        "FireOxygenKPaM3PerS": 60,
+        "FireSmokeM3PerS": 400,
+        "FireFallPerMinute": 4,
+        "FireHurtChance": 0.1,
+
+        "VacuumBelowKPa": 6,
+        "VacuumOutChance": 0.7,
+        "LeastOxygenKPa": 8,
+        "MostPoisonKPa": 2,
+        "BadAirOutChance": 0.15,
+        "MostPressureKPa": 1000,
+        "CrushOutChance": 0.5,
+        "SmokeOutChance": 0.08,
+        "HoledSuitShare": 0.3,
+
+        "ShipOpenShare": 0.3,
+        "ShipLeastRoomM3": 10,
+        "ShipCover": 0.4,
+        "ShipDoorHitPoints": 120,
+        "ShipDoorM2": 2,
+        "ShipBulkheadHitPoints": 250,
+        "ShipHullHitPoints": 400,
+        "ShipBulkheadM2": 4,
+        "ShipBulkheadGapM": 1.5,
+        "ShipHullGapM": 3,
+        "ShipLeakM2": 0.05
       }
     }
   },
@@ -1043,6 +1101,29 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "breaching-kit",
+      "Name": "Breaching kit",
+      "Kind": "Equipment",
+      "MassKg": 6,
+      "Charge": { "Count": 2, "TntKg": 0.5 }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "sealed-suit",
+      "Name": "Sealed suit",
+      "Kind": "WornArmour",
+      "MassKg": 12,
+      "Sealed": true,
+      "Layers": [
+        { "Zones": [ "Bow", "Dorsal", "Ventral", "Broadside", "Stern" ], "Material": "cloth", "ThicknessMm": 3, "GapMm": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "fire-direction-suite",
       "Name": "Fire-direction suite",
       "Kind": "Equipment",
@@ -1357,6 +1438,15 @@
   {
     "Type": "GroundDesign",
     "Payload": {
+      "UniqueID": "assault-trooper",
+      "Name": "Assault trooper",
+      "Species": "species-human",
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "rifle", "rifle-magazines", "breaching-kit" ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
       "UniqueID": "field-howitzer",
       "Name": "Field howitzer",
       "Components": [
@@ -1454,6 +1544,86 @@
       "UniqueID": "self-propelled-battery",
       "Name": "self-propelled howitzer battery",
       "Members": { "self-propelled-howitzer": 3, "supply-truck": 1 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "assault-section",
+      "Name": "assault section",
+      "Members": { "assault-trooper": 10 }
+    }
+  },
+  {
+    "Type": "GroundStructure",
+    "Payload": {
+      "UniqueID": "habitat-dome",
+      "Name": "Habitat dome",
+      "Rooms": [
+        { "Id": "airlock", "Name": "main airlock", "VolumeM3": 80, "Cover": 0.1, "CentreM": [ -42, 0, 2 ] },
+        { "Id": "dome", "Name": "dome", "VolumeM3": 30000, "Cover": 0.4, "CentreM": [ 0, 0, 5 ] },
+        { "Id": "quarters", "Name": "quarters", "VolumeM3": 1500, "Cover": 0.5, "CentreM": [ 0, 25, 2 ] },
+        { "Id": "command", "Name": "command centre", "VolumeM3": 300, "Cover": 0.4, "CentreM": [ 15, 0, 2 ], "Objective": true },
+        { "Id": "life-support", "Name": "life support", "VolumeM3": 900, "Cover": 0.6, "CentreM": [ 0, -25, 2 ], "Objective": true }
+      ],
+      "Passages": [
+        { "From": "outside", "To": "airlock", "Kind": "Door", "State": "Locked", "AreaM2": 4, "HitPoints": 140 },
+        { "From": "airlock", "To": "dome", "Kind": "Door", "State": "Closed", "AreaM2": 4, "HitPoints": 140 },
+        { "From": "outside", "To": "dome", "Kind": "Bulkhead", "AreaM2": 8, "HitPoints": 130 },
+        { "From": "dome", "To": "quarters", "Kind": "Door", "State": "Closed", "AreaM2": 3, "HitPoints": 100 },
+        { "From": "dome", "To": "command", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
+        { "From": "dome", "To": "life-support", "Kind": "Door", "State": "Locked", "AreaM2": 3, "HitPoints": 120 },
+        { "From": "quarters", "To": "command", "Kind": "Bulkhead", "AreaM2": 4, "HitPoints": 200 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundStructure",
+    "Payload": {
+      "UniqueID": "command-bunker",
+      "Name": "Command bunker",
+      "Rooms": [
+        { "Id": "entrance", "Name": "entrance", "VolumeM3": 90, "Cover": 0.1, "CentreM": [ -15, 0, -2 ] },
+        { "Id": "guard-room", "Name": "guard room", "VolumeM3": 120, "Cover": 0.6, "CentreM": [ -7, 0, -4 ] },
+        { "Id": "corridor", "Name": "corridor", "VolumeM3": 100, "Cover": 0.1, "CentreM": [ 0, 0, -6 ] },
+        { "Id": "plant", "Name": "power and air plant", "VolumeM3": 250, "Cover": 0.6, "CentreM": [ 0, 8, -6 ] },
+        { "Id": "store", "Name": "store", "VolumeM3": 200, "Cover": 0.7, "CentreM": [ 0, -8, -6 ] },
+        { "Id": "command", "Name": "command room", "VolumeM3": 200, "Cover": 0.5, "CentreM": [ 9, 0, -6 ], "Objective": true }
+      ],
+      "Passages": [
+        { "From": "outside", "To": "entrance", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 400 },
+        { "From": "entrance", "To": "guard-room", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 250 },
+        { "From": "guard-room", "To": "corridor", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
+        { "From": "corridor", "To": "plant", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
+        { "From": "corridor", "To": "store", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 150 },
+        { "From": "corridor", "To": "command", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 250 },
+        { "From": "outside", "To": "store", "Kind": "Bulkhead", "AreaM2": 3, "HitPoints": 1500 },
+        { "From": "store", "To": "command", "Kind": "Bulkhead", "AreaM2": 3, "HitPoints": 500 }
+      ]
+    }
+  },
+  {
+    "Type": "GroundStructure",
+    "Payload": {
+      "UniqueID": "hab-block",
+      "Name": "Hab block",
+      "Rooms": [
+        { "Id": "airlock", "Name": "airlock", "VolumeM3": 50, "Cover": 0.1, "CentreM": [ -16, 0, 1.5 ] },
+        { "Id": "hall", "Name": "hall", "VolumeM3": 800, "Cover": 0.3, "CentreM": [ -6, 0, 1.5 ] },
+        { "Id": "west-rooms", "Name": "west rooms", "VolumeM3": 500, "Cover": 0.6, "CentreM": [ -6, 12, 1.5 ] },
+        { "Id": "east-rooms", "Name": "east rooms", "VolumeM3": 500, "Cover": 0.6, "CentreM": [ 6, 12, 1.5 ] },
+        { "Id": "plant", "Name": "life support", "VolumeM3": 250, "Cover": 0.6, "CentreM": [ 8, 0, 1.5 ], "Objective": true }
+      ],
+      "Passages": [
+        { "From": "outside", "To": "airlock", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
+        { "From": "airlock", "To": "hall", "Kind": "Door", "State": "Closed", "AreaM2": 2, "HitPoints": 120 },
+        { "From": "hall", "To": "west-rooms", "Kind": "Door", "State": "Open", "AreaM2": 2, "HitPoints": 60 },
+        { "From": "west-rooms", "To": "east-rooms", "Kind": "Door", "State": "Open", "AreaM2": 2, "HitPoints": 60 },
+        { "From": "hall", "To": "plant", "Kind": "Door", "State": "Locked", "AreaM2": 2, "HitPoints": 120 },
+        { "From": "outside", "To": "hall", "Kind": "Bulkhead", "AreaM2": 6, "HitPoints": 180 },
+        { "From": "outside", "To": "east-rooms", "Kind": "Bulkhead", "AreaM2": 6, "HitPoints": 180 },
+        { "From": "east-rooms", "To": "plant", "Kind": "Bulkhead", "AreaM2": 4, "HitPoints": 150 }
+      ]
     }
   },
   {

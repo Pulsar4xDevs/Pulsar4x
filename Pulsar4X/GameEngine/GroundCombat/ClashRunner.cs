@@ -45,7 +45,7 @@ public sealed class ClashRunner
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
     }
 
-    /// <summary>One duel table by view (front, front hull-down, side, rear) and speed band.</summary>
+    /// <summary>One duel table by view (front, front hull-down, side, rear, roof) and speed band.</summary>
     /// <param name="Worth">What a hit is worth to the shooter: 1 for one that takes the target out, half for one that only hurts or damages it.</param>
     internal sealed record Duel(DuelRow[,] Rows, double[,] Worth, bool Coarse);
 
@@ -211,11 +211,11 @@ public sealed class ClashRunner
                 return known;
             var table = _tables.Get(shell.Round, _data.GroundDesigns[defender.Id], _data, _sampler);
             _used[table.Key] = table;
-            var rows = new DuelRow[4, Rules.SpeedBands.Count];
-            var worth = new double[4, Rules.SpeedBands.Count];
+            var rows = new DuelRow[5, Rules.SpeedBands.Count];
+            var worth = new double[5, Rules.SpeedBands.Count];
             foreach (var row in table.Rows)
             {
-                int view = row.Aspect switch { GroundAspect.Side => 2, GroundAspect.Rear => 3, _ => row.Exposure == GroundExposure.Open ? 0 : 1 };
+                int view = row.Aspect switch { GroundAspect.Side => 2, GroundAspect.Rear => 3, GroundAspect.Roof => 4, _ => row.Exposure == GroundExposure.Open ? 0 : 1 };
                 rows[view, row.SpeedBand] = row;
                 worth[view, row.SpeedBand] = (row.ShareWithAny(GroundCondition.Out)
                     + row.ShareWithAny(GroundCondition.Out | GroundCondition.CrewHurt | GroundCondition.WeaponOut | GroundCondition.MobilityOut)) / 2;

@@ -23,6 +23,7 @@ A battle then draws one result from the table for each hit, which costs almost n
 | `GroundDesign` | The list of components |
 | `GroundGroup` | How many of each design fight as one group (for the clash). The designs may differ |
 | `GroundFormation` | How many of which groups, and of which other formations: a company, a battalion, an army |
+| `GroundStructure` | The rooms, doors and walls of a building that is [fought over from inside](ground-combat-interiors.md) |
 | `GroundCombatRules` | Every tunable number. There are no values for them in code: without this entry ground combat stops with an error |
 
 The body plan is its own type, not a field of the species, because the species are scenario data and the body belongs in the base mod.
@@ -40,7 +41,7 @@ A new vehicle is a new Hull component with its bays, and needs no code. Worn arm
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
 The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer` and `supply-truck`.
+`anti-tank-gun`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper` and `supply-truck`.
 
 ## Designing a unit
 
@@ -69,7 +70,8 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   | Supply rack | vehicle | | | 150 | 150 kg |
   | Supply crate | vehicle | | | 400 | 400 kg |
 
-  A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
+  A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
+  is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
   a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
@@ -144,8 +146,12 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
 
 ## Tables
 
-One table holds one round against one design: front, front hull-down, side and rear, each at three impact speeds, so 12 cells. A cell
+One table holds one round against one design: front, front hull-down, side, rear and roof, each at three impact speeds, so 15 cells. A cell
 fires 200 shots, or stops at 50 when none did anything.
+
+**Roof.** For what comes down from above: a plunging shell, a missile, a shot from orbit or the air. The shots come from all round, up to 30° off
+the vertical. On DamageSim3D the 75 mm gun at 735 m/s does something to the tank with half its hits on the roof and a tenth of those from ahead. Simple's flat cut
+has no roof, so there a roof hit is one from the side with `SimpleRoofMultiplier` times the mass. A table in a save from before there were roofs gives its side.
 
 **Angles.** The shots of a cell come from up to 30° either side of straight ahead, abeam or behind, and up to 5° above and below level,
 evenly spread (`ShotBearingSpreadDeg`, `ShotElevationSpreadDeg`). For each direction the aim points are spread over the outline seen from
@@ -161,7 +167,7 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
   weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0), and a hull of
   `Blocks` needs `DamageCaps.HullFaces` (0.12.0). Any other engine, or one that fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
-- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's and what an army costs), the engine with its
+- **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's, those of [fights inside](ground-combat-interiors.md) and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
 - **Speed of making one.** About 35 ms for a tank on DamageSim3D, one thread.
@@ -170,4 +176,5 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 - What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
-- Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.
+- Only the designer's test fire shows the roof yet. In a [clash](ground-combat-clash.md) shells and strikes from orbit still hit vehicles by the blast rules.
+- Not built yet: the disk cache, and starting the sampling on a background thread.

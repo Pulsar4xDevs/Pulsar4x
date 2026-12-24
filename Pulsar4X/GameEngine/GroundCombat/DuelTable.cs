@@ -8,7 +8,12 @@ using Pulsar4X.Blueprints;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>Which side of the target the shot comes from.</summary>
-public enum GroundAspect { Front, Side, Rear }
+public enum GroundAspect
+{
+    Front, Side, Rear,
+    /// <summary>From above: a shell that plunges, a missile, a shot from orbit or from the air.</summary>
+    Roof,
+}
 
 public enum GroundExposure
 {
@@ -67,11 +72,16 @@ public sealed record DuelRow(GroundAspect Aspect, GroundExposure Exposure, int S
 public sealed record DuelTable(string Key, string RoundId, string DefenderId, string EngineId, string EngineVersion, bool Coarse, string? Note,
     IReadOnlyList<DuelRow> Rows)
 {
-    /// <summary>The cell for a hit at <paramref name="speedShare"/> of the round's muzzle speed.</summary>
+    /// <summary>
+    /// The cell for a hit at <paramref name="speedShare"/> of the round's muzzle speed. A table of a save from before roofs were sampled
+    /// gives its side for its roof.
+    /// </summary>
     public DuelRow Row(GroundAspect aspect, GroundExposure exposure, double speedShare, GroundCombatRulesBlueprint rules)
     {
         if (aspect != GroundAspect.Front)
             exposure = GroundExposure.Open;
+        if (aspect == GroundAspect.Roof && Rows.All(r => r.Aspect != GroundAspect.Roof))
+            aspect = GroundAspect.Side;
         int band = rules.SpeedBands.FindIndex(b => speedShare >= b.FromShare);
         return Rows.First(r => r.Aspect == aspect && r.Exposure == exposure && r.SpeedBand == band);
     }

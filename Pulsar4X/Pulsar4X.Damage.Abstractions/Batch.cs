@@ -121,6 +121,25 @@ public sealed record BlastHit(
     public override DamageCaps RequiredCap => DamageCaps.Blast;
 }
 
+/// <summary>
+/// Contract 1.12.0. A charge that goes off inside the ship or building, at the point it was set down: a breaching charge against a
+/// door, a bulkhead or the hull, a scuttling charge. Nothing flies in, so <see cref="ImpactGeometry.EntryM"/> is where it lies and
+/// <see cref="ImpactGeometry.Direction"/> only says which way a shaped charge points.
+/// </summary>
+/// <param name="YieldJ">Energy the charge releases.</param>
+public sealed record InsideDetonation(ImpactGeometry Impact, double YieldJ, string? SourceId = null) : DamageEvent(Impact, SourceId)
+{
+    /// <summary>A shaped charge: how deep its jet goes, metres of rolled homogeneous armour. 0: a plain charge, blast alone.</summary>
+    public double JetDepthM { get; init; }
+
+    /// <summary>Diameter of a shaped charge's cone, m. 0: the engine picks one from the yield. Used only with <see cref="JetDepthM"/>.</summary>
+    public double JetDiameterM { get; init; }
+
+    public override double IncomingEnergyJ => YieldJ;
+
+    public override DamageCaps RequiredCap => DamageCaps.Interiors;
+}
+
 /// <summary>Limits on one resolve.</summary>
 /// <param name="MaxWallTime">Wall time an engine may spend; null for no limit. An engine that stops early returns <see cref="DamageStatus.Partial"/>.</param>
 /// <param name="Replay">What replay to record; null for none.</param>

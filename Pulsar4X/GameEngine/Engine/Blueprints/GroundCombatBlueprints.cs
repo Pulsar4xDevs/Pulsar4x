@@ -277,6 +277,20 @@ namespace Pulsar4X.Blueprints
         public bool Observer { get; set; }
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
         public double SupplyPoints { get; set; }
+        /// <summary>Worn armour only: a suit with air of its own. Its wearer can fight in a vacuum and in bad air.</summary>
+        public bool Sealed { get; set; }
+        /// <summary>Equipment only: the breaching charges it holds, for fights inside ships and buildings.</summary>
+        public GroundChargeBlueprint? Charge { get; set; }
+    }
+
+    /// <summary>Charges that soldiers set against a door, a bulkhead or an outer wall, or throw into the next room.</summary>
+    public class GroundChargeBlueprint
+    {
+        public int Count { get; set; }
+        public double TntKg { get; set; }
+        /// <summary>How much steel armour its shaped charge cuts through; 0 for blast alone.</summary>
+        public double JetDepthMm { get; set; }
+        public double JetDiameterMm { get; set; }
     }
 
     /// <summary>
@@ -629,6 +643,171 @@ namespace Pulsar4X.Blueprints
         public double MostItemKgOnPerson { get; set; }
     }
 
+    /// <summary>What joins two rooms, or a room and the outside.</summary>
+    public enum PassageKind
+    {
+        /// <summary>Made to go through: a door, a hatch, an airlock when it leads outside.</summary>
+        Door,
+        /// <summary>A wall; only a breach leads through it. The hull or the outer wall when it leads outside.</summary>
+        Bulkhead,
+    }
+
+    public enum PassageState
+    {
+        Open,
+        /// <summary>Airtight, and anybody can open it.</summary>
+        Closed,
+        /// <summary>Airtight, and only the defenders go through; nobody goes through a bulkhead.</summary>
+        Locked,
+        /// <summary>A hole that cannot be shut.</summary>
+        Breached,
+    }
+
+    /// <summary>
+    /// The inside of a building that is fought for room by room: a dome, a bunker, a block of quarters
+    /// (<see cref="Pulsar4X.GroundCombat.InteriorMaps"/>). A ship's rooms come from its components instead.
+    /// </summary>
+    public class GroundStructureBlueprint : Blueprint
+    {
+        /// <summary>The outside, in <see cref="PassageBlueprint.From"/> and <see cref="PassageBlueprint.To"/>.</summary>
+        public const string Outside = "outside";
+
+        public class RoomBlueprint
+        {
+            public string Id { get; set; } = "";
+            public string Name { get; set; } = "";
+            /// <summary>Of its air.</summary>
+            public double VolumeM3 { get; set; }
+            /// <summary>Share of a person who holds still that what stands in the room hides, 0 to 1.</summary>
+            public double Cover { get; set; }
+            public double[] CentreM { get; set; } = { 0, 0, 0 };
+            /// <summary>The attackers have won when they hold every such room.</summary>
+            public bool Objective { get; set; }
+        }
+
+        public class PassageBlueprint
+        {
+            public string From { get; set; } = "";
+            public string To { get; set; } = "";
+            public PassageKind Kind { get; set; }
+            /// <summary>Of a door. A bulkhead is whole at first.</summary>
+            public PassageState State { get; set; }
+            /// <summary>Of its opening. For a bulkhead, the most that a breach can open.</summary>
+            public double AreaM2 { get; set; }
+            /// <summary>What charges have to take off it to breach it (<see cref="GroundInteriorRulesBlueprint.DamagePerTntKg"/>).</summary>
+            public double HitPoints { get; set; }
+        }
+
+        public string Name { get; set; } = "";
+        public List<RoomBlueprint> Rooms { get; set; } = new();
+        public List<PassageBlueprint> Passages { get; set; } = new();
+    }
+
+    /// <summary>
+    /// The numbers of a fight inside a ship or building (<see cref="Pulsar4X.GroundCombat.InteriorClash"/>). Suppression, morale and the
+    /// shares of fire that they leave are the clash's.
+    /// </summary>
+    public class GroundInteriorRulesBlueprint
+    {
+        // ----- time -----
+        public double BeatSeconds { get; set; }
+        /// <summary>A fight that is not decided by then is over, and the defenders have held.</summary>
+        public int MostBeats { get; set; }
+
+        // ----- shooting -----
+        /// <summary>Aimed rounds in a minute, against those of a clash in the open (<see cref="GroundComponentBlueprint.RoundsPerBeat"/>).</summary>
+        public double FireRateFactor { get; set; }
+        /// <summary>For one aimed round at people without cover, across a room or through a doorway.</summary>
+        public double HitChance { get; set; }
+        /// <summary>Times that chance, for people who came into the room in this beat.</summary>
+        public double EnteringExposure { get; set; }
+        /// <summary>How many can shoot through each square metre of an opening.</summary>
+        public double ShootersPerM2 { get; set; }
+        /// <summary>What is left of the chance to hit in the thickest smoke.</summary>
+        public double SmokeHitShare { get; set; }
+        /// <summary>People go into a room that enemies hold when these are suppressed, or when they are this many times as many.</summary>
+        public double StormAtStrength { get; set; }
+        /// <summary>How many rooms longer a way attackers take before they blow in the wall of an objective, which may break what they came for.</summary>
+        public int ObjectiveWallCost { get; set; }
+
+        // ----- charges -----
+        /// <summary>What a charge takes off the hit points of a door or wall, for each kilogram of TNT and each millimetre that its jet cuts.</summary>
+        public double DamagePerTntKg { get; set; }
+        public double DamagePerJetMm { get; set; }
+        /// <summary>The hole that a charge makes in a bulkhead, and the least one: people can go through it.</summary>
+        public double HoleM2PerTntKg { get; set; }
+        public double LeastHoleM2 { get; set; }
+        /// <summary>Suppression added to those in a room where a charge goes off, or whose wall it is set against from the other side.</summary>
+        public double ChargeSuppression { get; set; }
+        /// <summary>Share of the people hit by a charge who are out at once; the others are wounded.</summary>
+        public double ChargeOutShare { get; set; }
+        /// <summary>The chance that a charge starts a fire there, and how strong a one (0 to 100).</summary>
+        public double ChargeFireChance { get; set; }
+        public double ChargeFire { get; set; }
+        /// <summary>Height of a room, which with its volume gives the floor that people are spread over.</summary>
+        public double RoomHeightM { get; set; }
+
+        // ----- air -----
+        /// <summary>Air inside, before anybody makes a hole.</summary>
+        public double OxygenKPa { get; set; }
+        public double InertKPa { get; set; }
+        /// <summary>Steps in which the air moves in a beat.</summary>
+        public int AirSteps { get; set; }
+        /// <summary>Cubic metres of the fuller side's air that go through each square metre of an opening in a second, into a vacuum.</summary>
+        public double FlowM3PerSM2 { get; set; }
+        /// <summary>And that change places when the pressures are equal.</summary>
+        public double MixingM3PerSM2 { get; set; }
+        /// <summary>An open door shuts itself at this difference of pressure.</summary>
+        public double DoorShutsAtKPa { get; set; }
+        /// <summary>Suppression from the wind when the pressure changes by 100 kPa in a beat; less, in proportion.</summary>
+        public double WindSuppression { get; set; }
+
+        // ----- fire, 0 to 100 -----
+        /// <summary>It goes out below this pressure of oxygen.</summary>
+        public double FireNeedsOxygenKPa { get; set; }
+        /// <summary>The oxygen that a fire of 100 turns into poison in a second (kPa times m3).</summary>
+        public double FireOxygenKPaM3PerS { get; set; }
+        /// <summary>The smoke that it makes in a second (0 to 100, times m3).</summary>
+        public double FireSmokeM3PerS { get; set; }
+        /// <summary>It burns down by this much in a minute.</summary>
+        public double FireFallPerMinute { get; set; }
+        /// <summary>The chance in a beat that a fire of 100 wounds each person in the room.</summary>
+        public double FireHurtChance { get; set; }
+
+        // ----- bad air: the chance in a beat that a person without a sealed suit is out -----
+        public double VacuumBelowKPa { get; set; }
+        public double VacuumOutChance { get; set; }
+        /// <summary>Less oxygen or more poison than this is bad air.</summary>
+        public double LeastOxygenKPa { get; set; }
+        public double MostPoisonKPa { get; set; }
+        public double BadAirOutChance { get; set; }
+        public double MostPressureKPa { get; set; }
+        public double CrushOutChance { get; set; }
+        /// <summary>In smoke of 100; less, in proportion.</summary>
+        public double SmokeOutChance { get; set; }
+        /// <summary>What of those chances is left for the wounded in a sealed suit, which has a hole.</summary>
+        public double HoledSuitShare { get; set; }
+
+        // ----- a ship's rooms -----
+        /// <summary>Share of a component's volume that is air and room to move, the least that a room has, and its cover.</summary>
+        public double ShipOpenShare { get; set; }
+        public double ShipLeastRoomM3 { get; set; }
+        public double ShipCover { get; set; }
+        /// <summary>Doors join all the rooms. Hit points of a whole one, and its opening.</summary>
+        public double ShipDoorHitPoints { get; set; }
+        public double ShipDoorM2 { get; set; }
+        public double ShipBulkheadHitPoints { get; set; }
+        public double ShipHullHitPoints { get; set; }
+        /// <summary>The most that a breach opens in a bulkhead or the hull.</summary>
+        public double ShipBulkheadM2 { get; set; }
+        /// <summary>Components this near each other that no door joins share a bulkhead.</summary>
+        public double ShipBulkheadGapM { get; set; }
+        /// <summary>Components this near the armour have the hull for a wall.</summary>
+        public double ShipHullGapM { get; set; }
+        /// <summary>The leak where an armour plate has a hole.</summary>
+        public double ShipLeakM2 { get; set; }
+    }
+
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
     public class BattleTerrainRulesBlueprint
     {
@@ -671,7 +850,7 @@ namespace Pulsar4X.Blueprints
         public int EarlyStopShots { get; set; }
         /// <summary>
         /// A table's shots come from up to this many degrees either side of straight ahead, abeam or behind, evenly spread, so slopes and
-        /// slanting hits count.
+        /// slanting hits count. Hits from above come from all round, up to this far from the vertical.
         /// </summary>
         public double ShotBearingSpreadDeg { get; set; }
         /// <summary>And from up to this many degrees above and below level.</summary>
@@ -693,7 +872,7 @@ namespace Pulsar4X.Blueprints
         /// <summary>Energy that wrecks a kilogram of part when the Simple engine makes the table, J/kg.</summary>
         public double SimpleWreckEnergyOfPersonJPerKg { get; set; }
         public double SimpleWreckEnergyOfVehicleJPerKg { get; set; }
-        /// <summary>What a hit from above counts for against the same hit from the side, for the flat Simple engine. Kept for roof hits; nothing fires at roofs yet.</summary>
+        /// <summary>What a hit from above counts for against the same hit from the side, for the Simple engine, whose flat cut has no roof.</summary>
         public double SimpleRoofMultiplier { get; set; }
 
         /// <summary>The clash's numbers. Not part of a duel table's key.</summary>
@@ -704,5 +883,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>What an army costs; without it armies are free, and ready at once. Not part of a duel table's key.</summary>
         public GroundRaisingRulesBlueprint? Raising { get; set; }
+
+        /// <summary>The numbers of fights inside ships and buildings; without them there are none. Not part of a duel table's key.</summary>
+        public GroundInteriorRulesBlueprint? Interior { get; set; }
     }
 }

@@ -243,6 +243,8 @@ static class ShipCombatLog
     {
         if (events.Any(e => e is Pulsar4X.Damage.Abstractions.BlastHit))
             return "a blast";
+        if (events.All(e => e is Pulsar4X.Damage.Abstractions.InsideDetonation))
+            return "a charge set off inside";
         if (events.All(e => e is Pulsar4X.Damage.Abstractions.BeamHit))
             return "a beam";
         if (events.All(e => e is Pulsar4X.Damage.Abstractions.KineticHit))

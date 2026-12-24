@@ -60,7 +60,7 @@ public class DuelTableTests
         foreach (string defender in new[] { "tank", "rifle-soldier-armoured" })
         {
             var one = Table("anti-tank-gun", defender, engineId);
-            Assert.That(one.Rows.Count, Is.EqualTo(12), "front, hull-down, side and rear at three speeds");
+            Assert.That(one.Rows.Count, Is.EqualTo(15), "front, hull-down, side, rear and roof at three speeds");
             foreach (int threads in new[] { 1, 2, 4 })
                 Assert.That(Table("anti-tank-gun", defender, engineId, threads).ToBytes(), Is.EqualTo(one.ToBytes()), $"{defender}, {threads} threads");
         }
@@ -128,7 +128,7 @@ public class DuelTableTests
                     if (table == null || (condition & GroundCondition.Out) != 0)
                         continue; // a truck has no gun
                     Assert.That(table.Coarse, Is.True);
-                    var row = table.Row((GroundAspect)random.Next(3), (GroundExposure)random.Next(2), random.NextDouble(), rules);
+                    var row = table.Row((GroundAspect)random.Next(4), (GroundExposure)random.Next(2), random.NextDouble(), rules);
                     sides[1 - side][target].Condition = GroundConditions.Add(condition, row.Draw(random.NextDouble()));
                 }
         TestContext.Out.WriteLine($"{beats} beats, {Left(0)} and {Left(1)} of {start} left, {tables.Count} tables");
@@ -187,6 +187,54 @@ public class DuelTableTests
         TestContext.Out.WriteLine($"75 mm against a tank from ahead: {square:P1} disabled by square shots, {spread:P1} by spread ones");
         Assert.That(square, Is.Zero, "the thick front stops them all");
         Assert.That(spread, Is.InRange(0.02, 0.2), "a few come slantwise through the side");
+    }
+
+    /// <summary>Shots at the roof come steeply down from all round, over the whole outline seen from above.</summary>
+    [Test]
+    public void ShotsAtTheRoof_ComeDownFromAllRound()
+    {
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        foreach (string id in new[] { "tank", "rifle-soldier" })
+        {
+            var target = GroundSceneBuilder.Build(_data.GroundDesigns[id], _data);
+            var up = target.IsPerson ? new Vec3d(1, 0, 0) : new Vec3d(0, 0, 1);
+            var from = GroundAim.Lines(target, GroundAspect.Roof, GroundExposure.Open, rules, 200, level: false).Select(l => l.From).ToList();
+            Assert.That(from.Select(f => Math.Acos(Math.Clamp(f.Dot(up), -1, 1)) * 180 / Math.PI), Is.All.InRange(0, rules.ShotBearingSpreadDeg + 1e-6));
+            var middle = from.Aggregate(Vec3d.Zero, (sum, f) => sum + f) * (1.0 / from.Count);
+            Assert.That((middle - up * middle.Dot(up)).Length, Is.LessThan(0.05), "from no side more than from another");
+        }
+    }
+
+    /// <summary>The flat Simple engine has no roof to hit, so the rules' multiplier stands for it.</summary>
+    [Test]
+    public void OnSimple_ARoofHitIsASideHit_WithTheRulesMultiplier_AndAnOldTableGivesItsSide()
+    {
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        double Loss(DuelTable t, GroundAspect aspect) => t.Row(aspect, GroundExposure.Open, 1, rules).ShareWithAny(Disabled);
+        var doubled = Table("anti-tank-gun", "tank", SimpleDamageEngine.EngineId);
+        rules.SimpleRoofMultiplier = 0.01;
+        var hardly = Table("anti-tank-gun", "tank", SimpleDamageEngine.EngineId);
+        Print(doubled);
+        Assert.That(hardly.Key, Is.Not.EqualTo(doubled.Key));
+        Assert.That(Loss(doubled, GroundAspect.Roof), Is.GreaterThanOrEqualTo(Loss(doubled, GroundAspect.Side)).And.GreaterThan(0));
+        Assert.That(Loss(hardly, GroundAspect.Roof), Is.LessThan(Loss(doubled, GroundAspect.Roof)));
+        Assert.That(Loss(hardly, GroundAspect.Side), Is.EqualTo(Loss(doubled, GroundAspect.Side)).Within(0.15), "the side does not change");
+
+        var old = doubled with { Rows = doubled.Rows.Where(r => r.Aspect != GroundAspect.Roof).ToList() };
+        Assert.That(old.Row(GroundAspect.Roof, GroundExposure.HullDown, 1, rules), Is.SameAs(old.Row(GroundAspect.Side, GroundExposure.Open, 1, rules)));
+    }
+
+    /// <summary>A tank's roof is thin: the gun that its front stops goes through from above.</summary>
+    [Test]
+    public void OnDamageSim3D_ATanksRoofIsWeakerThanItsFront()
+    {
+        NeedsGroundTargets(DamageSim3D);
+        var rules = _data.GroundCombatRules[CoreIds.GroundCombatRules];
+        var table = Table("anti-tank-gun", "tank", DamageSim3D);
+        Print(table);
+        Assert.That(table.Coarse, Is.False);
+        double Loss(GroundAspect aspect) => table.Row(aspect, GroundExposure.Open, 1, rules).ShareWithAny(Disabled);
+        Assert.That(Loss(GroundAspect.Roof), Is.GreaterThan(2 * Loss(GroundAspect.Front)));
     }
 
     /// <summary>

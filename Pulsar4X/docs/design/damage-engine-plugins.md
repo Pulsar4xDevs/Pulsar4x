@@ -165,6 +165,10 @@ which Auto uses only when its `MachineFingerprint` (OS, architecture, core count
 * A hull of flat faces (contract 1.11.0, optional, so a 1.10 plugin still loads): `HullBody3D.Faces`, each a flat convex polygon with a
   name and the zone whose plates are on it. They close round one body or several; `Stations` are then only the outline. An engine that
   builds them sets `DamageCaps.HullFaces`; one that does not is never sent such a target. Only ground vehicles use it.
+* Charges inside, and air outside (contract 1.12.0, optional, so a 1.11 plugin still loads): `InsideDetonation` is a charge that goes off
+  where `Impact.EntryM` says, inside the hull, with a jet along `Impact.Direction` when it has a `JetDepthM`. An engine that resolves it
+  sets `DamageCaps.Interiors`; without the flag the hit goes to Simple. Such an engine also reads `ShipScene.Environment` as the air outside
+  the hull, which comes in where its pressure is the higher. See [ground combat inside](ground-combat-interiors.md).
 * Mapping to a one-material-per-cell engine: take `MaterialKeys.Parse(key).Dominant` by mass for a composite (or the nearest of your own
   materials by `DensityKgM3`), and keep the profile's density and strengths when your cells can carry per-cell properties.
 

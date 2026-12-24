@@ -237,7 +237,7 @@ internal sealed class GroundCombatProjector
         // The log says which group fired which round; in it, those who have a gun for that round.
         string weapon = string.Join(" or ", shooter.Members.Select(m => m.DesignId).Distinct().SelectMany(d => runner.PieceOf(d).Weapons.Where(w => w.Shells.Any(s => s.Round.UniqueID == hit.RoundId))
             .Select(w => $"{w.Gun.Name} of {data.GroundDesigns[d].Name}")));
-        string from = hit.Shot.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", _ => "from behind" }
+        string from = hit.Shot.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" }
             + (hit.Shot.Exposure == GroundExposure.HullDown ? ", only its upper part showing" : "");
         string Words(GroundCondition c) => ClashLog.Words(c, person);
         string Condition(GroundCondition c) => c == GroundCondition.NoEffect ? "fit" : Words(c);

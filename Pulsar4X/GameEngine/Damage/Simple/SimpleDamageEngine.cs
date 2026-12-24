@@ -234,6 +234,18 @@ public sealed class SimpleDamageEngine : IDamageEngine
         dir = dir * (1 / dir.Length);
         var origin = new Vec2d(hit.Impact.EntryM.X, hit.Impact.EntryM.Y);
 
+        if (hit is InsideDetonation charge)
+        {
+            // It lies inside: no armour in its way and no line to follow. A shaped charge counts as a plain one.
+            plan.InternalBurst = new InternalBurstSpec(charge.YieldJ, 0);
+            plan.ThroughJ = charge.YieldJ;
+            (plan.Origin, plan.Dir) = (origin, dir);
+            plan.BurstScatter = new Dictionary<Slot, double>();
+            foreach (var slot in s.Slots)
+                plan.BurstScatter[slot] = 0.5 + rng.NextDouble();
+            return plan;
+        }
+
         // A line that misses the whole ship is re-aimed at its centre: the weapon already rolled to hit.
         if (!s.AllBounds().Any(b => RayEnters(b, origin, dir, out _)))
             origin = dir * -(s.Slice.WidthM + s.Slice.HeightM);

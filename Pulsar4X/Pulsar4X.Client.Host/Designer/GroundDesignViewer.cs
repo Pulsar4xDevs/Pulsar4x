@@ -27,7 +27,7 @@ public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
     public enum Paint { Thickness, FromHere, Places }
 
     static readonly string[] _looks = { "Outside", "Cutaway", "See-through" }, _paints = { "Thickness", "As seen from here", "Areas" }, _cuts = { "Lengthways", "Across" },
-        _aspects = { "Front", "Side", "Rear" };
+        _aspects = { "Front", "Side", "Rear", "Above" };
     static readonly Vector3[] _palette =
     {
         new(0.72f, 0.80f, 0.90f), new(0.98f, 0.72f, 0.25f), new(0.30f, 0.85f, 0.70f), new(0.85f, 0.50f, 0.95f), new(0.95f, 0.45f, 0.40f), new(0.45f, 0.65f, 1f), new(0.70f, 0.90f, 0.35f),

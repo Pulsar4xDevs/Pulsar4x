@@ -28,6 +28,8 @@ public sealed record ShipScene(
     /// What the scene stands in. Null (every ship): no gravity and vacuum all round. A colony's scene stands on a body's surface
     /// and gives its gravity and air. Init-only (not a constructor parameter), so an engine built against the seven-argument
     /// constructor keeps working; an engine that does not read it resolves the scene as if in space.
+    /// <para>Contract 1.12.0: to an engine with <see cref="DamageCaps.Interiors"/> it is the air outside the hull of a ship or an
+    /// interior: a hole lets the air out or in, whichever way the pressure goes. A ground unit's scene leaves it null.</para>
     /// </summary>
     public SceneEnvironment? Environment { get; init; }
 
@@ -69,7 +71,10 @@ public enum SceneKind
     /// does not enlarge it, add plates or bulkheads, or move parts, and declines it when it cannot.
     /// </summary>
     GroundUnit,
-    /// <summary>The inside of a ship or building, for fighting in its rooms. Reserved: nothing sends it yet.</summary>
+    /// <summary>
+    /// The inside of a building, described as a ship is (a plan slice first), for fighting in its rooms. A ship boarded is its own
+    /// <see cref="Ship"/> scene. Nothing sends it yet.
+    /// </summary>
     Interior,
 }
 
