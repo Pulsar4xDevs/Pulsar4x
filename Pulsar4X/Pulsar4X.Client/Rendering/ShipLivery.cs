@@ -117,8 +117,11 @@ namespace Pulsar4X.Client.Rendering
 
         static Vector4 Paint((byte r, byte g, byte b) c) => new(c.r / 255f, c.g / 255f, c.b / 255f, 1);
 
-        /// <summary>The paint on a hull, bottom coat first: the pattern, then the emblem and code on its back, sized by the hull.</summary>
-        public List<PaintRegion> Regions(ShipHullFrame hull)
+        /// <summary>
+        /// The paint on a hull, bottom coat first: the pattern, then the emblem and code on its back, sized by the hull. On a ship with
+        /// no armour each tank and cargo bay is painted as a hull of its own, most of them without the emblem and code (<paramref name="marks"/>).
+        /// </summary>
+        public List<PaintRegion> Regions(ShipHullFrame hull, bool marks = true)
         {
             var regions = new List<PaintRegion>();
             Vector4 accent = Paint(AccentColour), second = Paint(SecondColour), ground = Paint(Seconds[Ground]);
@@ -170,6 +173,9 @@ namespace Pulsar4X.Client.Rendering
                     }
                     break;
             }
+
+            if (!marks)
+                return regions;
 
             // The emblem, on the hull's roomiest stretch with the code behind it: a rimmed disc with the sign on
             // it in the accent.

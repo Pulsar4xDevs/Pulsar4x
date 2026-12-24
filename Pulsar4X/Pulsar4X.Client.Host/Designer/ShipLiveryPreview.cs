@@ -66,7 +66,7 @@ namespace Pulsar4X.Client
                 draw.AddText(origin + new Vector2(6, 4), ink, "Add components to see the ship.");
                 return;
             }
-            var key = new PaintKey(model, livery, ShipMapModels.HullColourOf(design.Armor.type), _heading, _tilt, _zoom, _pan, (int)canvas.X, (int)canvas.Y);
+            var key = new PaintKey(model, livery, ShipMapModels.HullColourOf(design), _heading, _tilt, _zoom, _pan, (int)canvas.X, (int)canvas.Y);
             bool textured = ShipTextureAtlas.Shared.Ready;
             if (key != _painted && Paint(SDL3Window.MainRenderer, key, textured))
                 // Without its textures yet: painted again next frame.

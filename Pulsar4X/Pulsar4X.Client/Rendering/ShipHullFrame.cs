@@ -17,8 +17,9 @@ namespace Pulsar4X.Client.Rendering
         readonly record struct Section(float X, float CentreY, float CentreZ, float HalfW, float HalfH, float Girth);
 
         readonly Section[] _sections;
-        // S by angle on the widest section: angles from -pi to pi (0 at the back, positive to port) and S at each.
-        readonly float[] _angles, _s;
+        // S by angle on the widest section: angles from -pi to pi (0 at the back, positive to port), S at each, and how far out the
+        // corner there is (half-widths and half-heights).
+        readonly float[] _angles, _s, _reach;
 
         public float MinX => _sections[0].X;
         public float MaxX => _sections[^1].X;
@@ -28,11 +29,12 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Metres round an average section along the hull: well under <see cref="Girth"/> when a few mounts jut out.</summary>
         public float TypicalGirth { get; }
 
-        ShipHullFrame(Section[] sections, float[] angles, float[] s, float girth)
+        ShipHullFrame(Section[] sections, float[] angles, float[] s, float[] reach, float girth)
         {
             _sections = sections;
             _angles = angles;
             _s = s;
+            _reach = reach;
             Girth = girth;
             float area = 0;
             for (int i = 1; i < sections.Length; i++)
@@ -42,13 +44,43 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The frame of a model's hull (its <see cref="ShipMapModel.Hull"/> triangles), or null when it has none with any width.</summary>
         public static ShipHullFrame? Of(Mesh3D mesh)
+            => Of(mesh, Enumerable.Range(0, mesh.TriangleCount).Where(t => mesh.Parts[t] == ShipMapModel.Hull));
+
+        /// <summary>
+        /// The frame of one cargo bay of a ship with no armour: the outline round its triangles seen from the front, the same from end to
+        /// end, as its doors are solids of their own and stop short of its ends.
+        /// </summary>
+        public static ShipHullFrame? OfBay(Mesh3D mesh, IEnumerable<int> triangles)
+        {
+            var corners = triangles.SelectMany(t => new[] { 3 * t, 3 * t + 1, 3 * t + 2 }).Select(i => 3 * mesh.Triangles[i])
+                .Select(v => new Vector3(mesh.Points[v], mesh.Points[v + 1], mesh.Points[v + 2])).ToList();
+            var points = corners.Select(p => (Y: p.Y, Z: p.Z)).Distinct().OrderBy(p => p.Y).ThenBy(p => p.Z).ToList();
+            // The convex outline: along the bottom, then back over the top, leaving out every corner that does not turn left.
+            var outline = new List<(float Y, float Z)>();
+            foreach (var way in new[] { points, Enumerable.Reverse(points).ToList() })
+            {
+                int start = outline.Count;
+                foreach (var p in way)
+                {
+                    while (outline.Count >= start + 2 && (outline[^1].Y - outline[^2].Y) * (p.Z - outline[^2].Z) - (outline[^1].Z - outline[^2].Z) * (p.Y - outline[^2].Y) <= 1e-5f)
+                        outline.RemoveAt(outline.Count - 1);
+                    outline.Add(p);
+                }
+                outline.RemoveAt(outline.Count - 1);
+            }
+            var rings = new SortedDictionary<int, HashSet<(float Y, float Z)>>();
+            foreach (float x in new[] { corners.Min(p => p.X), corners.Max(p => p.X) })
+                rings[(int)MathF.Round(x * 1000)] = outline.ToHashSet();
+            return Of(rings);
+        }
+
+        /// <summary>The frame of some of a mesh's triangles: a hull, or one tank of a ship without one.</summary>
+        public static ShipHullFrame? Of(Mesh3D mesh, IEnumerable<int> triangles)
         {
             // The hull is lofted through sections across the ship: its corners at each X.
             var rings = new SortedDictionary<int, HashSet<(float Y, float Z)>>();
-            for (int t = 0; t < mesh.TriangleCount; t++)
+            foreach (int t in triangles)
             {
-                if (mesh.Parts[t] != ShipMapModel.Hull)
-                    continue;
                 for (int k = 0; k < 3; k++)
                 {
                     int v = 3 * mesh.Triangles[3 * t + k];
@@ -58,11 +90,17 @@ namespace Pulsar4X.Client.Rendering
                     ring.Add((mesh.Points[v + 1], mesh.Points[v + 2]));
                 }
             }
+            return Of(rings);
+        }
+
+        // From the skin's corners at each X, millimetres.
+        static ShipHullFrame? Of(SortedDictionary<int, HashSet<(float Y, float Z)>> rings)
+        {
             if (rings.Count < 2)
                 return null;
 
             var sections = new List<Section>();
-            float[] angles = Array.Empty<float>(), around = Array.Empty<float>();
+            float[] angles = Array.Empty<float>(), around = Array.Empty<float>(), reach = Array.Empty<float>();
             float widest = 0;
             foreach (var (x, ring) in rings)
             {
@@ -90,11 +128,12 @@ namespace Pulsar4X.Client.Rendering
                     widest = section.Girth;
                     angles = skin.Select(p => p.Angle).Append(skin[0].Angle + 2 * MathF.PI).ToArray();
                     around = s;
+                    reach = skin.Append(skin[0]).Select(p => new Vector2((p.Y - section.CentreY) / section.HalfW, (p.Z - section.CentreZ) / section.HalfH).Length()).ToArray();
                 }
             }
             if (!(widest > 0))
                 return null;
-            var frame = new ShipHullFrame(sections.ToArray(), angles, around, widest);
+            var frame = new ShipHullFrame(sections.ToArray(), angles, around, reach, widest);
             // S counted from the middle of the back.
             float back = frame.Around(0);
             for (int i = 0; i < around.Length; i++)
@@ -111,8 +150,9 @@ namespace Pulsar4X.Client.Rendering
             int i = 1;
             while (i < _angles.Length - 1 && _angles[i] < angle)
                 i++;
-            float span = _angles[i] - _angles[i - 1];
-            return _s[i - 1] + (span > 1e-6f ? (angle - _angles[i - 1]) / span : 0) * (_s[i] - _s[i - 1]);
+            // Along the flat side between the two corners: on a box (a bare cargo bay) equal angles are not equal lengths.
+            float from = _reach[i - 1] * MathF.Sin(angle - _angles[i - 1]), to = _reach[i] * MathF.Sin(_angles[i] - angle);
+            return _s[i - 1] + (from + to > 1e-6f ? Math.Clamp(from / (from + to), 0, 1) : 0) * (_s[i] - _s[i - 1]);
         }
 
         Section At(float x)

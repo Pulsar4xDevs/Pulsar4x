@@ -42,7 +42,7 @@ namespace Pulsar4X.Client
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Every ship of yours whose class does not choose its own.");
 
-            var armour = ShipMapModels.HullColourOf(design.Armor.type);
+            var armour = ShipMapModels.HullColourOf(design);
             if (!_editFaction)
             {
                 var own = design.Livery ?? new ShipLiverySpec();

@@ -43,7 +43,7 @@ namespace Pulsar4X.Client.Rendering
         /// Works out the screen triangles of <paramref name="mesh"/> for a ship at (<paramref name="cx"/>, <paramref name="cy"/>)
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
-        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is; parts their
+        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is, as do the bare tanks and cargo bays of a ship with no armour; other parts their
         /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
@@ -120,7 +120,7 @@ namespace Pulsar4X.Client.Rendering
             var paint = skin != null && livery != null ? skin.Livery(livery) : null;
             var marks = skin != null && damage != null ? skin.Damage(damage) : null;
             // A battered ship's outside parts are sooted over too, all alike.
-            float soot = marks != null ? 1 - 0.3f * (float)damage!.Severity(skin!.Hull!.Length) : 1;
+            float soot = skin != null && damage is { Any: true } ? 1 - 0.3f * (float)damage.Severity(skin.Length) : 1;
             _texelPpm = ppm * (skin?.Scale ?? 1);
             _count = 0;
             _marks.Clear();
@@ -143,6 +143,8 @@ namespace Pulsar4X.Client.Rendering
                 float r, g, bl;
                 if (ShipMapModel.IsArmour(part))
                     (r, g, bl) = (hr, hg, hb);
+                else if ((ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                    (r, g, bl) = (soot * hr, soot * hg, soot * hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
                 else if (RefuelHose.IsRefuel(part))

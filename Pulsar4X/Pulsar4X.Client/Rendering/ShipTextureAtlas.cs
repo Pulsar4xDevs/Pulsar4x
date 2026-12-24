@@ -27,6 +27,15 @@ namespace Pulsar4X.Client.Rendering
         Craft,
         /// <summary>Solid white: plumes and everything else self-lit.</summary>
         White,
+        // The parts of a ship with no armour (ADA-410).
+        /// <summary>A bare fuel tank's skin, near white so the livery's colours hold: welded gores between ring seams.</summary>
+        Shell,
+        /// <summary>A bare cargo bay's sides, near white too: corrugated panels in a frame, with latches.</summary>
+        Cargo,
+        /// <summary>Pressure hull: padded panels, rows of lit windows and handrails.</summary>
+        Habitat,
+        /// <summary>The bars of the ship's frame: painted metal with bolted collars.</summary>
+        Truss,
         // The damage decals, see-through where there is no mark.
         ScorchA,
         ScorchB,
@@ -48,7 +57,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The texture coordinate at (<paramref name="x"/>, <paramref name="y"/>), shares of the tile inside its gutter (0 to 1).</summary>
         public System.Numerics.Vector2 Uv(float x, float y) => new(
             (X + Gutter + x * (Size - 2 * Gutter)) / ShipTextureAtlas.Size,
-            (Y + Gutter + y * (Size - 2 * Gutter)) / ShipTextureAtlas.Size);
+            (Y + Gutter + y * (Size - 2 * Gutter)) / ShipTextureAtlas.Height);
     }
 
     /// <summary>
@@ -60,10 +69,11 @@ namespace Pulsar4X.Client.Rendering
     /// </summary>
     public sealed class ShipTextureAtlas
     {
-        public const int Size = 2048;
+        /// <summary>Texels across the full-size level, and down it.</summary>
+        public const int Size = 2048, Height = 2560;
         /// <summary>Texels per metre of a repeating tile at the full-size level.</summary>
         public const int TexelsPerMetre = 60;
-        /// <summary>Sizes kept: 2048 down to 128.</summary>
+        /// <summary>Sizes kept: 2048 across down to 128.</summary>
         public const int Levels = 5;
 
         static readonly AtlasTile[] s_tiles = Layout();
@@ -88,6 +98,10 @@ namespace Pulsar4X.Client.Rendering
             t[(int)ShipTile.ScorchB] = new(512, 1536, 512, 16, 1f);
             t[(int)ShipTile.Pits] = new(1024, 1536, 512, 16, 1f);
             t[(int)ShipTile.Scar] = new(1536, 1536, 512, 16, 1f);
+            t[(int)ShipTile.Shell] = new(0, 2048, 512, 16, 1.13f);
+            t[(int)ShipTile.Cargo] = new(512, 2048, 512, 16, 1.29f);
+            t[(int)ShipTile.Habitat] = new(1024, 2048, 512, 16, 1.2f);
+            t[(int)ShipTile.Truss] = new(1536, 2048, 512, 16, 1.34f);
             return t;
         }
 
@@ -109,7 +123,7 @@ namespace Pulsar4X.Client.Rendering
         readonly IntPtr[] _textures = new IntPtr[Levels];
         bool _failed;
 
-        /// <param name="create">Makes a texture from square RGBA pixels (renderer, pixels, side), zero when it cannot; SDL by default.</param>
+        /// <param name="create">Makes a texture from RGBA pixels (renderer, pixels, width), zero when it cannot; SDL by default.</param>
         public ShipTextureAtlas(Func<IntPtr, byte[], int, IntPtr>? create = null) => _create = create ?? CreateSdl;
 
         Task<byte[][]> Painting()
@@ -178,14 +192,15 @@ namespace Pulsar4X.Client.Rendering
             _renderer = IntPtr.Zero;
         }
 
-        static unsafe IntPtr CreateSdl(IntPtr renderer, byte[] pixels, int size)
+        static unsafe IntPtr CreateSdl(IntPtr renderer, byte[] pixels, int width)
         {
-            var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, size, size);
-            SdlTextureTracker.TrackCreate(texture, "ShipTextureAtlas", size, size);
+            int height = pixels.Length / (4 * width);
+            var texture = SDL.CreateTexture(renderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Static, width, height);
+            SdlTextureTracker.TrackCreate(texture, "ShipTextureAtlas", width, height);
             if (texture == IntPtr.Zero)
                 return IntPtr.Zero;
             fixed (byte* p = pixels)
-                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)p, size * 4);
+                SDL.UpdateTexture(texture, IntPtr.Zero, (IntPtr)p, width * 4);
             SDL.SetTextureScaleMode(texture, SDL.ScaleMode.Linear);
             SDL.SetTextureBlendMode(texture, SDL.BlendMode.Blend);
             return texture;
@@ -200,8 +215,9 @@ namespace Pulsar4X.Client.Rendering
             {
                 int size = Size >> level, above = size * 2;
                 var from = levels[level - 1];
-                var to = new byte[size * size * 4];
-                Parallel.For(0, size, y =>
+                int height = Height >> level;
+                var to = new byte[size * height * 4];
+                Parallel.For(0, height, y =>
                 {
                     for (int x = 0; x < size; x++)
                     {

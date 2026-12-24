@@ -1360,6 +1360,16 @@ public enum ExternalPartKind : byte
     Radiator,
     Solar,
     Antenna,
+    // Kinds only the 3D model of a ship with no armour has (ADA-410).
+    /// <summary>A fuel tank. With no hull to paint, the tanks and the cargo bays wear the ship's livery.</summary>
+    Tank,
+    /// <summary>A cargo bay or shuttlebay.</summary>
+    Cargo,
+    /// <summary>Crew quarters or a bridge.</summary>
+    Habitat,
+    Reactor,
+    /// <summary>The ship's frame: its spine truss and the struts between its parts.</summary>
+    Truss,
 }
 
 /// <summary>

@@ -8,17 +8,18 @@ How the 3D ships on the system map get their surface (job ship-textures-claude-1
 
 ## The atlas
 
-`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels a side, 60 texels to the metre on the repeating tiles:
+`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels across and 2560 down, 60 texels to the metre on the repeating tiles:
 
 | Tile | Metres | Used for |
 | --- | --- | --- |
 | Hull | 16 | Hull skin: panels 2 to 4 m a side, heavier frames every 8 m |
 | Radiator, Solar, Engine, Tank, Door, Plate, Machined | 8 | The parts of that kind. Tank is any rounded part of kind Other, Plate any boxy one; Machined is weapons, sensors and warp rings |
 | Lattice, Craft | 4 | Antennas; the small moving craft (shuttles, pods, hoses, missiles), nearly plain on purpose |
+| Shell, Cargo, Habitat, Truss | 8 | The bare tanks, cargo bays, crew parts and frame of a ship with no armour (below) |
 | White | | Everything self-lit |
 | ScorchA, ScorchB, Pits, Streak, Scar | | Damage marks, see-through round the mark |
 
-Every tile has a gutter that carries its pattern on (clear for a mark). SDL has no mipmaps, so we keep five sizes (2048 to 128) and take the one whose texels are nearest a pixel. Far off the lines average away instead of shimmering. Each tile has a `Gain` that makes up for its average darkness, so a textured ship is as light as a plain one; a test holds it within 10 %.
+Every tile has a gutter that carries its pattern on (clear for a mark). SDL has no mipmaps, so we keep five sizes (2048 to 128 across) and take the one whose texels are nearest a pixel. Far off the lines average away instead of shimmering. Each tile has a `Gain` that makes up for its average darkness, so a textured ship is as light as a plain one; a test holds it within 10 %.
 
 The painting runs on a background task the first time a ship is near enough to be a model. Until then, and if a texture cannot be made, ships have the old plain look.
 
@@ -36,9 +37,19 @@ A player can choose any part of it (`ShipLiverySpec`): hull colour, accent, seco
 
 `ShipDamage` takes the ship's id (the seed), its damaged armour plates and its average component health. General wear is the first so many of one fixed list of marks, so worse damage adds to what is there and darkens it. Each damaged plate gets scorches, pits and, when bad, soot blown aft, on the ship's side where the plate is; the notch itself is still drawn over that by `ArmorBreachMesh`. Another faction's component health is not known to us, so its ships are marked by their visible armour damage only.
 
+## Ships with no armour
+
+A design with its armour thickness at 0 (`ShipDesign.IsUnarmoured`) is drawn with no hull (ADA-410). There is no setting for it, and nothing but the look changes: no added mass, the same damage model. Every part keeps the place the layout gave it.
+
+- `DesignModel3D.From` leaves out the hull and adds `SpineTruss`: a square lattice down the axis through the internal parts, arms to those beside it, and a mast to any beyond its ends. The truss is only drawn. It has no mass and stops nothing; the supports still do that. The designer's 3D view shows the supports too, and its hull slider is greyed out.
+- `ShipMapModels` keeps these models apart from the armoured ones, since both can have the same layout. They hold every part, with the kinds `Tank`, `Cargo` (shuttlebays too), `Habitat`, `Reactor` and `Truss` that an armoured ship never has. There is no depth buffer on the map, so the model is cut into slices along the ship to sort well, and what lies inside another part is left out. They have up to about twice the triangles of the armoured ship.
+- `ShipSkin` paints the livery on each tank and cargo bay as if it were a hull of its own, except those under a tenth of the biggest one's skin. The biggest tank and the biggest bay carry the emblem and code. The hull colour (the owner's, or off-white) goes on tanks and bays only.
+- Damage marks need a hull, so a hurt bare ship is only sooted.
+- Below 64 pixels long the map draws the flat outline of the plan, the same with and without armour.
+
 ## If we want more
 
 - Lost outside parts are still drawn, only sooted.
 - The breach notch lies in the plan, so under a steep tilt it sits a little off the hull's side. Moving it onto the skin would be a new kind of `DamageDecal`.
 
-Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.
+Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`, `UnarmouredShipTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.

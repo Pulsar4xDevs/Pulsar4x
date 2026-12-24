@@ -9,7 +9,8 @@ namespace Pulsar4X.Damage
     /// <summary>
     /// A design's damage scene (<see cref="Pulsar4X.Damage.ShipSceneBuilder.BuildForDesign"/>) as the X-ray renderer's 3D model, for
     /// the view-only 3D views of the designers: the hull lofted through the scene's hull stations (<see cref="ShipScene.Hull"/>,
-    /// an ellipse at each station, half-width by half-height), and each component as its zones' solids.
+    /// an ellipse at each station, half-width by half-height), and each component as its zones' solids. A ship with no armour has no
+    /// hull there: its parts stand bare on a truss (<see cref="SpineTruss"/>).
     /// </summary>
     public static class DesignModel3D
     {
@@ -33,21 +34,25 @@ namespace Pulsar4X.Damage
             var plates = new List<ReplayPlate3D>();
             double thicknessM = scene.Geometry3D?.Plates.FirstOrDefault()?.ThicknessM ?? 0;
             string armourKey = scene.Geometry3D?.Plates.FirstOrDefault()?.MaterialKey ?? "";
-            if (scene.Hull is { Stations.Count: >= 2 } hull)
+            // With no armour there is no hull to draw, nor to mount a part on: the parts stand bare on the ship's truss (ADA-410).
+            bool unarmoured = scene.Geometry3D is { Plates.Count: 0 };
+            var drawn = unarmoured ? null : scene.Hull;
+            if (drawn is { Stations.Count: >= 2 } hull)
                 Loft(hull, segments, thicknessM, armourKey, vertices, plates);
 
-            var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>(), scene.Hull);
+            var modules = Modules(scene.Geometry3D?.Modules ?? Array.Empty<ModuleVolume3D>(), scene.Modules ?? Array.Empty<SceneModule>(), drawn);
             if (scene.Hull is { Stations.Count: >= 2 } body && scene.Modules != null)
             {
                 var mounts = scene.Modules.ToDictionary(m => m.SlotId, m => m.Mount, StringComparer.Ordinal);
                 for (int i = 0; i < modules.Count; i++)
                 {
-                    if (ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
+                    // Bare, the spine truss is the bracing between them.
+                    if (!unarmoured && ShipSupports.IsSupportSlot(modules[i].SlotId) && modules[i].Solids is { } struts)
                     {
                         modules[i] = modules[i] with { Solids = struts.Concat(Truss(struts)).ToList() };
                         continue;
                     }
-                    if (mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
+                    if (unarmoured || mounts.GetValueOrDefault(modules[i].SlotId) is not (ModuleMount.Surface or ModuleMount.Straddle))
                         continue;
                     var plate = MountPlate(body, modules[i].Min, modules[i].Max, armourKey);
                     if (plate == null)
@@ -61,6 +66,9 @@ namespace Pulsar4X.Damage
                         Solids = (m.Solids ?? Array.Empty<ReplaySolid3D>()).Append(plate).ToList(),
                     };
                 }
+                if (unarmoured && SpineTruss.Of(modules, slot => mounts.GetValueOrDefault(slot) == ModuleMount.Internal,
+                        modules.Find(m => ShipSupports.IsSupportSlot(m.SlotId))?.Solids?[0].MaterialKey) is { } truss)
+                    modules.Add(truss);
             }
 
             double length = scene.Hull?.LengthM ?? 0, beam = scene.Hull?.BeamM ?? 0, height = scene.Hull?.DiameterM ?? 0;

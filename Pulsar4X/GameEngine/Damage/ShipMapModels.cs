@@ -20,6 +20,7 @@ namespace Pulsar4X.Damage
     /// <see cref="ShipExternalParts"/>), tessellated as the X-ray renderer does (<see cref="SolidMeshes"/>). Internal parts are
     /// left out: the map draws the hull opaque. A warp drive is always internal, but its ring and the ends of its spokes stand
     /// outside the hull, so its module is taken too (what lies inside the hull is dropped like any straddling part's).
+    /// A ship with no armour (<see cref="ShipDesign.IsUnarmoured"/>, ADA-410) has no hull: every part is in its model, and its truss.
     /// </summary>
     public static class ShipMapModels
     {
@@ -29,8 +30,14 @@ namespace Pulsar4X.Damage
         /// <summary>Sides round a part's round sections: a part is a few pixels across on the map, so half the X-ray view's.</summary>
         public const int PartSegments = 8;
 
-        // One model per design layout, shared by every ship of the design.
-        static readonly ConditionalWeakTable<ShipLayout, ShipMapModel> Cache = new();
+        /// <summary>
+        /// The model of a ship with no armour is cut across in slices, this many to its length: its long parts pass in front of and
+        /// behind one another, and only short pieces can be sorted by depth.
+        /// </summary>
+        const int Slices = 48;
+
+        // One model per design layout, shared by every ship of the design; with no armour apart, as adding some need not change the layout.
+        static readonly ConditionalWeakTable<ShipLayout, ShipMapModel> Cache = new(), UnarmouredCache = new();
 
         /// <summary>The design's model, built once per layout. Null when the design has no layout (one is never built here).</summary>
         public static ShipMapModel? Of(ShipDesign design, ModDataStore data)
@@ -38,7 +45,7 @@ namespace Pulsar4X.Damage
             var layout = design.Layout;
             if (layout == null)
                 return null;
-            return Cache.GetValue(layout, _ => Build(design, data));
+            return (design.IsUnarmoured ? UnarmouredCache : Cache).GetValue(layout, _ => Build(design, data));
         }
 
         static ShipMapModel Build(ShipDesign design, ModDataStore data)
@@ -48,12 +55,20 @@ namespace Pulsar4X.Damage
             var internalSlots = new HashSet<string>(StringComparer.Ordinal);
             foreach (var input in ShipDesignLayout.SlotInputs(design, data))
             {
-                kinds[input.SlotId] = ShipExternalParts.KindOf(input.Category);
+                kinds[input.SlotId] = design.IsUnarmoured ? BareKindOf(input.Category) : ShipExternalParts.KindOf(input.Category);
                 if (LayoutRules.ClassifyKind(input) == LayoutMountKind.Internal)
                     internalSlots.Add(input.SlotId);
             }
-            var (r, g, b) = HullColourOf(design.Armor.type);
-            return new ShipMapModel(MeshOf(scene, CoarseSegments, true, kinds, internalSlots), MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots), r, g, b)
+            // A shuttlebay is as much a cargo bay to look at, though it stores nothing.
+            if (design.IsUnarmoured)
+                for (int row = 0; row < design.Components.Count; row++)
+                    if (design.Components[row].design.HasAttribute<Pulsar4X.Storage.CargoTransferAtb>())
+                        for (int n = 0; n < design.Components[row].count; n++)
+                            kinds[ShipFactory.SlotIdFor(design.Components, row, n)] = ExternalPartKind.Cargo;
+            var (r, g, b) = HullColourOf(design);
+            var coarse = design.IsUnarmoured ? BareMeshOf(scene, true, kinds) : MeshOf(scene, CoarseSegments, true, kinds, internalSlots);
+            var fine = design.IsUnarmoured ? BareMeshOf(scene, false, kinds) : MeshOf(scene, DesignModel3D.Segments, false, kinds, internalSlots);
+            return new ShipMapModel(coarse, fine, r, g, b)
             {
                 // Plumes job: where each engine's exhaust leaves, for the map's plume while the engines fire.
                 Nozzles = EngineNozzles.Of(DesignModel3D.From(scene, CoarseSegments)),
@@ -135,6 +150,129 @@ namespace Pulsar4X.Damage
             return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
         }
 
+        /// <summary>What a part is on a ship with no armour, where the parts a hull would hide show too.</summary>
+        static ExternalPartKind BareKindOf(CoreCategory category) => category switch
+        {
+            CoreCategory.Fuel => ExternalPartKind.Tank,
+            CoreCategory.Cargo => ExternalPartKind.Cargo,
+            CoreCategory.Crew or CoreCategory.Bridge => ExternalPartKind.Habitat,
+            CoreCategory.Reactor => ExternalPartKind.Reactor,
+            _ => ShipExternalParts.KindOf(category),
+        };
+
+        /// <summary>A ship with no armour: every part's solids and its spine truss (<see cref="SpineTruss"/>), in <see cref="Slices"/>.</summary>
+        static Mesh3D BareMeshOf(ShipScene scene, bool coarse, Dictionary<string, ExternalPartKind> kinds)
+        {
+            var model = DesignModel3D.From(scene, CoarseSegments);
+            var points = new List<float>();
+            var triangles = new List<int>();
+            var normals = new List<float>();
+            var parts = new List<byte>();
+            float slice = (float)Math.Max(0.25, (scene.Hull?.LengthM ?? 0) / Slices);
+            var tris = new List<SolidMeshes.SolidTri>();
+            var rims = new List<(Vector3, Vector3)>();
+            // The truss runs through the bigger parts, and a bay's doors are set into it: what is inside a solid cannot be seen, and would
+            // be sorted in front of it here and there.
+            var bodies = model.Modules.Where(m => kinds.ContainsKey(m.SlotId) && m.Solids != null).SelectMany(m => m.Solids!)
+                .Where(s => !s.IsContents && s.Solid.Form is SolidForm.Column or SolidForm.Cylinder && !s.Solid.Dish).Select(s => s.Solid).ToList();
+            foreach (var module in model.Modules)
+            {
+                // Not the supports: they are sized to the parts' boxes, and those between round tanks would hang in space.
+                bool spine = module.SlotId == SpineTruss.SlotId;
+                var kind = ExternalPartKind.Truss;
+                if (!spine && !kinds.TryGetValue(module.SlotId, out kind) || module.Solids == null)
+                    continue;
+                bool ring = module.Solids.Any(s => s.Solid.Form == SolidForm.Torus);
+                // The big round bodies a hull would hide are seen close up.
+                bool body = kind is ExternalPartKind.Tank or ExternalPartKind.Cargo or ExternalPartKind.Habitat;
+                int segments = coarse ? ring ? PartSegments / 2 : PartSegments : body ? SolidMeshes.RingSegments : PartSegments;
+                // Far off only the truss's longerons are thick enough to see.
+                foreach (var solid in module.Solids.Take(spine && coarse ? 4 : int.MaxValue))
+                {
+                    if (solid.IsContents)
+                        continue;
+                    tris.Clear();
+                    SolidMeshes.Tessellate(solid, 0, tris, rims, segments);
+                    var others = bodies.Where(b => !ReferenceEquals(b, solid.Solid)).ToList();
+                    var axis = new Vector3((float)solid.Solid.AxisM.X, (float)solid.Solid.AxisM.Y, (float)solid.Solid.AxisM.Z);
+                    // A bar is hidden where its middle is, so one lying in a part's skin does not show through it in patches.
+                    float reach = spine ? -(float)solid.Solid.WidthM / 2 : 0.01f;
+                    foreach (var t in tris)
+                        // The ends of the truss's bars are inside its joints.
+                        if (!spine || Math.Abs(Vector3.Dot(t.Normal, axis)) < 0.9f)
+                            AddSliced(t, slice, (byte)kind, others, reach, points, triangles, normals, parts);
+                }
+            }
+            return new Mesh3D(points.ToArray(), triangles.ToArray(), normals.ToArray(), parts.ToArray());
+        }
+
+        /// <summary>Whether a point is inside a box or cylinder; not said of the rounded ends of a tank.</summary>
+        static bool Inside(ZoneSolid3D solid, Vector3 p)
+        {
+            var (axis, across, up) = ZoneSolids.Frame(solid);
+            double dx = p.X - solid.CenterM.X, dy = p.Y - solid.CenterM.Y, dz = p.Z - solid.CenterM.Z;
+            double Along(Vec3d v) => dx * v.X + dy * v.Y + dz * v.Z;
+            double halfW = solid.WidthM / 2, halfH = solid.HeightM / 2, u = Along(across), v = Along(up);
+            if (Math.Abs(Along(axis)) > solid.LengthM / 2 - (solid.Domed ? Math.Min(halfW, halfH) / 2 : 0))
+                return false;
+            if (solid.Section is { Count: >= 3 } section)
+            {
+                // Counter-clockwise: inside is to the left of every side.
+                for (int i = 0; i < section.Count; i++)
+                {
+                    Vec2d a = section[i], b = section[(i + 1) % section.Count];
+                    if ((b.X - a.X) * (v - a.Y) - (b.Y - a.Y) * (u - a.X) < 0)
+                        return false;
+                }
+                return true;
+            }
+            u /= halfW;
+            v /= halfH;
+            return solid.Form == SolidForm.Column && !solid.Elliptic ? Math.Abs(u) < 1 && Math.Abs(v) < 1 : u * u + v * v < 0.97;
+        }
+
+        /// <summary>
+        /// A triangle cut where X is a multiple of <paramref name="slice"/>. Every triangle is cut at the same places, so a part's
+        /// neighbouring faces still share their corners. A piece is left out when the space
+        /// <paramref name="reach"/> metres in front of it is wholly inside one of <paramref name="bodies"/>.
+        /// </summary>
+        static void AddSliced(SolidMeshes.SolidTri t, float slice, byte part, List<ZoneSolid3D> bodies, float reach, List<float> points, List<int> triangles, List<float> normals, List<byte> parts)
+        {
+            float min = Math.Min(t.A.X, Math.Min(t.B.X, t.C.X)), max = Math.Max(t.A.X, Math.Max(t.B.X, t.C.X));
+            // A corner a hair past a cut does not start another slice.
+            float eps = 0.01f * slice;
+            int first = (int)MathF.Floor((min + eps) / slice), last = Math.Max(first, (int)MathF.Ceiling((max - eps) / slice) - 1);
+            var rest = new List<Vector3> { t.A, t.B, t.C };
+            for (int i = first; i <= last; i++)
+            {
+                var piece = i == last ? rest : Side(rest, (i + 1) * slice, -1);
+                // Asked a little in from the piece's corners: they may lie right on the body's own skin.
+                var middle = piece.Count == 0 ? Vector3.Zero : piece.Aggregate(Vector3.Add) / piece.Count;
+                bool seen = !bodies.Any(s => piece.All(p => Inside(s, p + 0.05f * (middle - p) + reach * t.Normal)));
+                for (int k = 2; seen && k < piece.Count; k++)
+                    if (Vector3.Cross(piece[k - 1] - piece[0], piece[k] - piece[0]).LengthSquared() > 1e-14f)
+                        AddTriangle(piece[0], piece[k - 1], piece[k], t.Normal, part, points, triangles, normals, parts);
+                if (i < last)
+                    rest = Side(rest, (i + 1) * slice, 1);
+            }
+
+            // The part of a convex polygon aft (-1) or fore (1) of a plane across the ship.
+            static List<Vector3> Side(List<Vector3> polygon, float x, int way)
+            {
+                var kept = new List<Vector3>();
+                for (int i = 0; i < polygon.Count; i++)
+                {
+                    Vector3 p = polygon[i], q = polygon[(i + 1) % polygon.Count];
+                    float dp = way * (p.X - x), dq = way * (q.X - x);
+                    if (dp >= 0)
+                        kept.Add(p);
+                    if (dp * dq < 0)
+                        kept.Add((p + dp / (dp - dq) * (q - p)) with { X = x });
+                }
+                return kept;
+            }
+        }
+
         /// <summary>A triangle wound counter-clockwise seen from the side its normal points to (Tessellate's face either way).</summary>
         static void AddTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, byte part,
             List<float> points, List<int> triangles, List<float> normals, List<byte> parts)
@@ -210,6 +348,10 @@ namespace Pulsar4X.Damage
                 return HullSection.Gauge(hull, u, v) < 0.97;
             return u * u + v * v < 0.97 * 0.97;
         }
+
+        /// <summary>A design's colour before its livery: its armour's, or with no armour the off-white its tanks and cargo bays are painted.</summary>
+        public static (byte R, byte G, byte B) HullColourOf(ShipDesign design)
+            => design.IsUnarmoured ? ((byte)206, (byte)208, (byte)204) : HullColourOf(design.Armor.type);
 
         /// <summary>The armour's <see cref="ArmorBlueprint.MapColour"/>, or a grey as light as its albedo.</summary>
         public static (byte R, byte G, byte B) HullColourOf(ArmorBlueprint? armour)

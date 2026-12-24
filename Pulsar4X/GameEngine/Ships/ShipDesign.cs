@@ -85,6 +85,11 @@ namespace Pulsar4X.Ships
         /// </summary>
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;
+
+        /// <summary>No armour at all (ADA-410): the ship is drawn with no hull, its parts bare on a truss. Only the look follows from it.</summary>
+        [JsonIgnore]
+        public bool IsUnarmoured => Armor.type == null || !(Armor.thickness > 0);
+
         public Dictionary<string, long> ResourceCosts { get; internal set; } = new Dictionary<string, long>();
         public Dictionary<string, long> MineralCosts = new Dictionary<string, long>();
         public Dictionary<string, long> MaterialCosts = new Dictionary<string, long>();

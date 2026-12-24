@@ -1020,6 +1020,13 @@ namespace Pulsar4X.Client
                 }
                 if (ImGui.IsItemHovered())
                     ImGui.SetTooltip(DesignerModifierStep.Tooltip);
+                if (!(_armorThickness > 0))
+                {
+                    ImGui.SameLine();
+                    ImGui.TextDisabled("bare truss");
+                    if (ImGui.IsItemHovered())
+                        ImGui.SetTooltip("No armour, so no hull: the parts stand open on a truss, and the livery goes on the fuel tanks and cargo bays.\nNothing stops a hit before it reaches them.");
+                }
 
                 ImGui.TableNextColumn();
                 ImGui.Text("Mass");

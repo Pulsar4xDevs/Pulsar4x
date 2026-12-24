@@ -24,7 +24,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The whole atlas, RGBA rows from the top, <see cref="ShipTextureAtlas.Size"/> across.</summary>
         public static byte[] Paint()
         {
-            var pixels = new byte[ShipTextureAtlas.Size * ShipTextureAtlas.Size * 4];
+            var pixels = new byte[ShipTextureAtlas.Size * ShipTextureAtlas.Height * 4];
             Panel[] hull = Panels(16, 2, 0x51A7u), plate = Panels(8, 1, 0x2C19u);
             Repeat(ShipTile.Hull, (x, y) => Plating(x, y, hull, 2, 16));
             Repeat(ShipTile.Plate, (x, y) => Plating(x, y, plate, 1, 8));
@@ -37,6 +37,10 @@ namespace Pulsar4X.Client.Rendering
             Repeat(ShipTile.Lattice, Lattice);
             Repeat(ShipTile.Craft, Craft);
             Repeat(ShipTile.White, (_, _) => Ink.Grey(1));
+            Repeat(ShipTile.Shell, Shell);
+            Repeat(ShipTile.Cargo, Cargo);
+            Repeat(ShipTile.Habitat, Habitat);
+            Repeat(ShipTile.Truss, Truss);
             var pits = Craters();
             Decal(ShipTile.ScorchA, (x, y) => Scorch(x, y, 11));
             Decal(ShipTile.ScorchB, (x, y) => Scorch(x, y, 47));
@@ -434,6 +438,119 @@ namespace Pulsar4X.Client.Rendering
 
         static Ink Craft(float x, float y)
             => Ink.Grey(0.95f + 0.05f * (Noise(x, y, 0.5f, 0.5f, 4, 71) - 0.5f) + 0.04f * (Noise(x, y, 0.1f, 0.1f, 4, 73) - 0.5f));
+
+        // ---- The parts of a ship with no armour (ADA-410) ----
+
+        // A tank's gores, a metre round, welded between ring seams 2 m apart, every other seam a bolted flange; a pipe runs along it
+        // every 4 m round, clipped down, and a gore here and there has a round inspection cover.
+        static Ink Shell(float x, float y)
+        {
+            float seam = MathF.Abs(Near(x, 2)), weld = MathF.Abs(Near(y, 1)), pipe = MathF.Abs(Near(y - 2.5f, 4));
+            int bay = (int)(x / 2), gore = (int)y;
+            float v = 0.93f + 0.06f * (Hash(bay, gore, 201) - 0.5f) + 0.05f * (Noise(x, y, 0.9f, 0.06f, 8, 203) - 0.5f)
+                + 0.04f * (Noise(x, y, 0.5f, 0.5f, 8, 205) - 0.5f);
+            v *= 1 - 0.32f * Line(weld, 0.008f);
+            v += 0.06f * Line(weld - 0.03f, 0.008f);
+            if (Hash(bay, gore, 207) > 0.8f)
+            {
+                float dx = Near(x - 1, 2), dy = Near(y - 0.5f, 1), r = MathF.Sqrt(dx * dx + dy * dy), turn = MathF.Atan2(dy, dx) / (2 * MathF.PI);
+                v *= 1 - 0.5f * Line(r - 0.27f, 0.012f);
+                float bolt = MathF.Abs(Near(turn, 0.125f)) * 2 * MathF.PI * 0.21f;
+                v *= 1 - 0.4f * Dot(MathF.Sqrt(bolt * bolt + (r - 0.21f) * (r - 0.21f)), 0.014f);
+            }
+            if (pipe < 0.075f)
+            {
+                v = 0.7f + 0.36f * MathF.Sqrt(1 - pipe * pipe / 0.005625f);
+                v *= 1 - 0.5f * Line(MathF.Abs(Near(x - 0.5f, 1)) - 0.05f, 0.01f);
+            }
+            v *= 1 - 0.5f * Line(pipe - 0.088f, 0.013f);
+            bool flange = MathF.Abs(Near(x, 4)) < 0.5f;
+            float half = flange ? 0.1f : 0.03f;
+            if (seam < half)
+                v = flange ? 1 - 0.45f * Dot(MathF.Sqrt(seam * seam + MathF.Pow(Near(y - 0.125f, 0.25f), 2)), 0.018f) : 0.99f;
+            // The flange stands proud and shades the skin beside it.
+            v *= 1 - 0.5f * Line(seam - half - 0.012f, 0.012f);
+            if (flange && seam > half)
+                v *= 1 - 0.16f * MathF.Exp(-(seam - half) / 0.08f);
+            return Ink.Grey(v);
+        }
+
+        // Corrugated panels 2 m square in a heavy frame, a casting at each corner; every other panel along has a pair of locking bars
+        // with their handles.
+        static Ink Cargo(float x, float y)
+        {
+            float px = MathF.Abs(Near(x, 2)), py = MathF.Abs(Near(y, 2)), edge = MathF.Min(px, py);
+            float wear = 0.05f * (Noise(x, y, 0.3f, 0.8f, 8, 213) - 0.5f);
+            if (px < 0.17f && py < 0.17f)
+            {
+                // The casting, with its slot.
+                float slot = RoundedBox(px, py, 0.075f, 0.045f, 0.04f);
+                return Ink.Grey((slot < 0 ? 0.22f : 0.98f) * (1 - 0.6f * Line(MathF.Max(px, py) - 0.16f, 0.01f)));
+            }
+            if (edge < 0.09f)
+                return Ink.Grey((0.96f + wear) * (1 - 0.5f * (1 - Step(0.01f, 0.01f + Texel, edge))) * (1 - 0.55f * Line(edge - 0.085f, 0.01f)));
+            float fold = MathF.Abs(Near(x, 0.25f)) / 0.125f;
+            float v = 0.8f + 0.05f * (Hash((int)(x / 2), (int)(y / 2), 211) - 0.5f) + wear + (fold < 0.35f ? 0.12f : fold < 0.55f ? -0.16f : 0);
+            if ((int)(x / 2) % 2 == 1)
+            {
+                float bar = MathF.Abs(MathF.Abs(Near(x - 1, 2)) - 0.25f), handle = RoundedBox(Near(x - 1, 2), Near(y - 0.8f, 2), 0.34f, 0.05f, 0.03f);
+                if (bar < 0.04f)
+                    v = 1.02f - 6 * bar;
+                v *= 1 - 0.55f * Line(bar - 0.05f, 0.011f);
+                if (handle < 0)
+                    v = 0.98f;
+                v *= 1 - 0.55f * Line(handle - 0.012f, 0.012f);
+            }
+            return Ink.Grey(v * (1 - 0.3f * MathF.Exp(-(edge - 0.09f) / 0.06f)));
+        }
+
+        // Quilted white blankets on a pressure hull, a metre square. Every 4 m round a deck's row of windows, most of them lit, between
+        // two yellow handrails.
+        static Ink Habitat(float x, float y)
+        {
+            float ex = MathF.Abs(Near(x, 1)), ey = MathF.Abs(Near(y, 1)), edge = MathF.Min(ex, ey);
+            // Puffed up between the stitches.
+            float v = 0.88f + 0.1f * Step(0, 0.35f, edge) + 0.05f * (Hash((int)x, (int)y, 221) - 0.5f) + 0.07f * (Noise(x, y, 0.16f, 0.16f, 8, 223) - 0.5f);
+            v *= 1 - 0.38f * Line(edge, 0.009f);
+            v *= 1 - 0.3f * Dot(MathF.Sqrt(ex * ex + ey * ey), 0.035f);
+            var ink = new Ink(v, 0.985f * v, 0.95f * v);
+            float row = Near(y - 1.5f, 4);
+            if (MathF.Abs(row) < 0.5f)
+            {
+                // The window band is plain metal.
+                ink = new Ink(0.8f, 0.82f, 0.85f).Times(1 - 0.5f * Line(MathF.Abs(row) - 0.49f, 0.012f));
+                float pane = RoundedBox(Near(x - 0.5f, 1), row, 0.24f, 0.17f, 0.09f);
+                if (pane < 0)
+                {
+                    float h = Hash((int)x, (int)(y / 4), 225);
+                    ink = h > 0.35f ? Mix(new Ink(1, 0.8f, 0.46f), new Ink(1, 0.95f, 0.78f), Step(-0.17f, 0.17f, row)) : new Ink(0.13f, 0.17f, 0.23f);
+                }
+                else if (pane < 0.055f)
+                    ink = Ink.Grey(1);
+                ink = ink.Times((1 - 0.7f * Line(pane, 0.014f)) * (1 - 0.45f * Line(pane - 0.06f, 0.01f)));
+            }
+            float rail = MathF.Abs(MathF.Abs(row) - 0.66f);
+            if (rail < 0.03f)
+                ink = new Ink(1, 0.76f, 0.16f).Times(MathF.Abs(Near(x, 0.5f)) < 0.03f ? 0.55f : 1);
+            return ink.Times(1 - 0.4f * Line(rail - 0.04f, 0.011f));
+        }
+
+        // A bar only a hand or two across takes the strip along the tile's edge, so the marks are bands across it: a bolted collar and
+        // a pair of rings every metre, either way.
+        static Ink Truss(float x, float y)
+        {
+            float cx = MathF.Abs(Near(x - 0.5f, 1)), cy = MathF.Abs(Near(y - 0.5f, 1)), collar = MathF.Min(cx, cy);
+            float v = 0.84f + 0.08f * (Noise(x, y, 0.12f, 0.12f, 8, 231) - 0.5f) + 0.06f * (Hash((int)(x + 0.5f), (int)(y + 0.5f), 233) - 0.5f);
+            var ink = new Ink(0.98f, 0.99f, 1);
+            if (collar < 0.09f)
+            {
+                v = 1 - 0.5f * Dot(MathF.Sqrt(MathF.Pow(Near(x - 0.05f, 0.1f), 2) + MathF.Pow(Near(y - 0.05f, 0.1f), 2)), 0.014f);
+                ink = new Ink(1, 0.93f, 0.8f);
+            }
+            v *= 1 - 0.55f * Line(collar - 0.1f, 0.014f);
+            v *= 1 - 0.3f * Line(collar - 0.2f, 0.01f);
+            return ink.Times(v);
+        }
 
         // ---- Damage decals (x, y from -1 to 1) ----
 

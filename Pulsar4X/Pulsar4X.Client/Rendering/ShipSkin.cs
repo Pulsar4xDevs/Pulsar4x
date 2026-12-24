@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using Pulsar4X.Api;
@@ -59,7 +60,8 @@ namespace Pulsar4X.Client.Rendering
     /// engine round its thrust axis from the lip in. A tile holds only so many metres, so a triangle is cut where the tile
     /// repeats: every piece lies inside its tile at the same scale. The pieces keep their triangle's plane and its place in the
     /// draw order; a faction's paint (<see cref="Livery"/>) and a ship's damage (<see cref="Damage"/>) are cut from the same
-    /// pieces and drawn straight after them, so nothing can fight over depth. Made once per model (<see cref="For"/>).
+    /// pieces and drawn straight after them, so nothing can fight over depth. Made once per model (<see cref="For"/>). A ship with no
+    /// armour (ADA-410) has no hull to paint: each of its bigger tanks and cargo bays wears the livery, laid out flat like a hull.
     /// </summary>
     public sealed class ShipSkin
     {
@@ -81,12 +83,23 @@ namespace Pulsar4X.Client.Rendering
         public Mesh3D Mesh { get; }
         /// <summary>The hull laid out flat; null for a model with no hull.</summary>
         public ShipHullFrame? Hull { get; }
+        /// <summary>The hull's length, or the whole model's when it has no hull, metres.</summary>
+        public float Length { get; }
         /// <summary>
         /// Metres of ship per metre of texture: 1, a power of two under it on a hull too small for 2 to 4 m plates and over it on one so
         /// big they would be a haze.
         /// </summary>
         public float Scale { get; }
         public SkinLayer Bare { get; }
+
+        /// <summary>A tank or cargo bay under this share of the biggest one's skin is left unpainted.</summary>
+        const float LeastCanvas = 0.1f;
+
+        /// <summary>A surface the livery is painted on: the hull, or one bare tank or cargo bay; the emblem and code go on it when <paramref name="Marks"/>.</summary>
+        sealed record Canvas(ShipHullFrame Frame, bool Marks);
+
+        // The surface each triangle is on (null: never painted).
+        readonly Canvas?[] _canvases;
 
         readonly Dictionary<ShipLivery, SkinLayer> _liveries = new();
         readonly Dictionary<int, (ShipDamage Damage, SkinLayer Layer)> _damage = new();
@@ -97,10 +110,10 @@ namespace Pulsar4X.Client.Rendering
         {
             Mesh = mesh;
             Hull = ShipHullFrame.Of(mesh);
-            Scale = Hull == null ? 1 : ScaleFor(Hull.Length);
             var groups = PartGroups(mesh);
-            float rows = Hull == null ? 1 : MathF.Max(1, MathF.Round(Hull.TypicalGirth / (PlateRowM * Scale)));
-            float down = Hull == null ? 1 : rows * PlateRowM / Hull.Girth;
+            Length = Hull?.Length ?? (groups.Length == 0 ? 0 : groups.Max(g => g.Max.X) - groups.Min(g => g.Min.X));
+            Scale = ScaleFor(Length);
+            _canvases = Canvases(mesh, Hull, groups);
             Bare = SkinLayer.Build(mesh.TriangleCount, (t, pieces) =>
             {
                 byte part = mesh.Parts[t];
@@ -108,11 +121,12 @@ namespace Pulsar4X.Client.Rendering
                 var n = new Vector3(mesh.Normals[3 * t], mesh.Normals[3 * t + 1], mesh.Normals[3 * t + 2]);
                 bool armour = ShipMapModel.IsArmour(part);
                 ShipTile tile;
-                if (Hull != null && armour)
-                    (a.Hull, b.Hull, c.Hull) = Hull.Place(a.At, b.At, c.At);
-                if (Hull != null && part == ShipMapModel.Hull)
+                var frame = armour ? Hull : _canvases[t]?.Frame;
+                if (frame != null)
+                    (a.Hull, b.Hull, c.Hull) = frame.Place(a.At, b.At, c.At);
+                if (frame != null && (part == ShipMapModel.Hull || part == (byte)ExternalPartKind.Tank))
                 {
-                    tile = ShipTile.Hull;
+                    tile = TileOf(part);
                     if (MathF.Abs(n.X) > CapFacing)
                     {
                         a.Uv = new Vector2(a.At.Y, a.At.Z) / Scale;
@@ -121,10 +135,11 @@ namespace Pulsar4X.Client.Rendering
                     }
                     else
                     {
-                        // A row of plates sits astride the middle of the back.
-                        a.Uv = new Vector2((a.Hull.X - Hull.MinX) / Scale, a.Hull.Y * down + PlateRowM / 2);
-                        b.Uv = new Vector2((b.Hull.X - Hull.MinX) / Scale, b.Hull.Y * down + PlateRowM / 2);
-                        c.Uv = new Vector2((c.Hull.X - Hull.MinX) / Scale, c.Hull.Y * down + PlateRowM / 2);
+                        // A whole number of rows of plates round it, one astride the middle of the back.
+                        float down = MathF.Max(1, MathF.Round(frame.TypicalGirth / (PlateRowM * Scale))) * PlateRowM / frame.Girth;
+                        a.Uv = new Vector2((a.Hull.X - frame.MinX) / Scale, a.Hull.Y * down + PlateRowM / 2);
+                        b.Uv = new Vector2((b.Hull.X - frame.MinX) / Scale, b.Hull.Y * down + PlateRowM / 2);
+                        c.Uv = new Vector2((c.Hull.X - frame.MinX) / Scale, c.Hull.Y * down + PlateRowM / 2);
                     }
                 }
                 else
@@ -157,6 +172,47 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
+        // The hull and its closed doors (an open leaf has swung away from the skin), or with no hull the bigger tanks and cargo bays, of
+        // which the biggest tank and the biggest bay take the emblem and code.
+        static Canvas?[] Canvases(Mesh3D mesh, ShipHullFrame? hull, PartGroup[] groups)
+        {
+            var of = new Canvas?[mesh.TriangleCount];
+            if (hull != null)
+            {
+                var skin = new Canvas(hull, true);
+                for (int t = 0; t < of.Length; t++)
+                    if (mesh.Parts[t] is ShipMapModel.Hull or ShipMapModel.DoorClosed)
+                        of[t] = skin;
+                return of;
+            }
+            var bare = Enumerable.Range(0, of.Length).Where(t => (ExternalPartKind)mesh.Parts[t] is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                .GroupBy(t => groups[t]).GroupBy(g => Whole(g.Key, mesh.Parts[g.First()])).Select(g => g.SelectMany(solid => solid).ToArray())
+                .Select(all => (Triangles: all, Frame: (ExternalPartKind)mesh.Parts[all[0]] == ExternalPartKind.Tank ? ShipHullFrame.Of(mesh, all) : ShipHullFrame.OfBay(mesh, all)))
+                .Where(c => c.Frame != null).Select(c => (c.Triangles, Frame: c.Frame!, Skin: c.Frame!.Length * c.Frame.TypicalGirth)).ToList();
+            float most = bare.Count == 0 ? 0 : bare.Max(c => c.Skin);
+            foreach (var kind in bare.GroupBy(c => mesh.Parts[c.Triangles[0]]))
+            {
+                bool marks = true;
+                foreach (var (triangles, frame, skin) in kind.OrderByDescending(c => c.Skin))
+                {
+                    if (skin < LeastCanvas * most)
+                        break;
+                    var canvas = new Canvas(frame, marks);
+                    marks = false;
+                    foreach (int t in triangles)
+                        of[t] = canvas;
+                }
+            }
+            return of;
+
+            // A bay's doors are solids of their own on its sides: they go with the longest cargo solid they lie along.
+            PartGroup Whole(PartGroup solid, byte part) => (ExternalPartKind)part == ExternalPartKind.Tank ? solid
+                : Enumerable.Range(0, of.Length).Where(t => mesh.Parts[t] == part).Select(t => groups[t]).Distinct()
+                    .Where(o => MathF.Min(o.Max.X, solid.Max.X) - MathF.Max(o.Min.X, solid.Min.X) > 0.5f * (solid.Max.X - solid.Min.X)
+                        && MathF.Min(o.Max.Y, solid.Max.Y) > MathF.Max(o.Min.Y, solid.Min.Y) - 0.05f && MathF.Min(o.Max.Z, solid.Max.Z) > MathF.Max(o.Min.Z, solid.Min.Z) - 0.05f)
+                    .MaxBy(o => o.Max.X - o.Min.X)!;
+        }
+
         static float ScaleFor(float lengthM)
         {
             float scale = 1;
@@ -167,20 +223,20 @@ namespace Pulsar4X.Client.Rendering
             return scale;
         }
 
-        /// <summary>The faction's paint on this hull, made once per livery.</summary>
+        /// <summary>The faction's paint on this hull, or on the bare tanks and cargo bays of a ship without one, made once per livery.</summary>
         public SkinLayer Livery(ShipLivery livery)
         {
             if (_liveries.TryGetValue(livery, out var layer))
                 return layer;
             if (_liveries.Count >= MaxLiveriesKept)
                 _liveries.Clear();
-            var regions = Hull == null ? new List<PaintRegion>() : livery.Regions(Hull);
+            var regions = _canvases.Where(c => c != null).Distinct().ToDictionary(c => c!, c => livery.Regions(c!.Frame, c.Marks));
             return _liveries[livery] = SkinLayer.Build(TriangleCount, (t, pieces) =>
             {
-                if (OnSkin(t))
-                    foreach (var region in regions)
+                if (_canvases[t] is { } canvas)
+                    foreach (var region in regions[canvas])
                         foreach (ref readonly var piece in Bare.On(t))
-                            Paint(piece, region, pieces);
+                            Paint(piece, region, canvas.Frame.Girth, pieces);
             });
         }
 
@@ -197,7 +253,7 @@ namespace Pulsar4X.Client.Rendering
             var decals = damage.Decals(Hull);
             var layer = SkinLayer.Build(TriangleCount, (t, pieces) =>
             {
-                if (OnSkin(t))
+                if (_canvases[t] != null)
                     foreach (var decal in decals)
                         foreach (ref readonly var piece in Bare.On(t))
                             Stick(piece, decal, pieces);
@@ -208,9 +264,6 @@ namespace Pulsar4X.Client.Rendering
             _damage[damage.Seed] = (damage, layer);
             return layer;
         }
-
-        // Paint and damage go on the hull and its closed doors (an open leaf has swung away from the skin).
-        bool OnSkin(int triangle) => Mesh.Parts[triangle] is ShipMapModel.Hull or ShipMapModel.DoorClosed;
 
         // ---- Parts ----
 
@@ -307,7 +360,11 @@ namespace Pulsar4X.Client.Rendering
             {
                 // A warp ring is an engine too, but a hoop with no nozzle; so are the flat sides of its pylons.
                 ExternalPartKind.Engine => group != null && (!group.Round || group.Radius > 3 * (group.Max.X - group.Min.X)) ? ShipTile.Machined : ShipTile.Engine,
-                ExternalPartKind.Weapon or ExternalPartKind.Sensor => ShipTile.Machined,
+                ExternalPartKind.Weapon or ExternalPartKind.Sensor or ExternalPartKind.Reactor => ShipTile.Machined,
+                ExternalPartKind.Tank => ShipTile.Shell,
+                ExternalPartKind.Cargo => ShipTile.Cargo,
+                ExternalPartKind.Habitat => ShipTile.Habitat,
+                ExternalPartKind.Truss => ShipTile.Truss,
                 ExternalPartKind.Radiator => ShipTile.Radiator,
                 ExternalPartKind.Solar => ShipTile.Solar,
                 ExternalPartKind.Antenna => ShipTile.Lattice,
@@ -421,10 +478,10 @@ namespace Pulsar4X.Client.Rendering
         }
 
         // The part of a bare piece inside a region of paint, in the paint's colour: the plates show through as they are the same texture.
-        void Paint(in SkinPiece piece, in PaintRegion region, List<SkinPiece> pieces)
+        static void Paint(in SkinPiece piece, in PaintRegion region, float girth, List<SkinPiece> pieces)
         {
             Span<SkinCorner> from = stackalloc SkinCorner[MaxCorners], to = stackalloc SkinCorner[MaxCorners];
-            foreach (float round in stackalloc float[] { -Hull!.Girth, 0, Hull.Girth })
+            foreach (float round in stackalloc float[] { -girth, 0, girth })
             {
                 var (min, max) = Bounds(piece, round);
                 if (max.X <= region.Min.X || min.X >= region.Max.X || max.Y <= region.Min.Y || min.Y >= region.Max.Y)
