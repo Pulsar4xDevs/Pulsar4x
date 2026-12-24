@@ -116,6 +116,70 @@ public class ShipTexturePreviews
         });
     }
 
+    /// <summary>The two looks of a Spaceport: its shuttles and boosters, and a colony of every kind of facility with its runway or its tower.</summary>
+    [Test, Explicit]
+    public void WriteSpaceportSheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size);
+        double l = Math.Sqrt(0.35 * 0.35 + 0.9 * 0.9);
+        var styles = Enum.GetValues<SpaceportStyle>();
+        Sheet(folder, "spaceport-shuttles.png", 1600, 1200, r =>
+        {
+            for (int i = 0; i < styles.Length; i++)
+            {
+                // From over it and from under it, then its booster.
+                Model(SpaceportShuttle.ModelFor(styles[i]), 400, 300 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, 1));
+                Model(SpaceportShuttle.ModelFor(styles[i]), 400, 500 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, -1));
+                Model(SpaceportShuttle.BoosterFor(styles[i]), 1100, 330 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, 1));
+                Label(r, 14, 14 + 600 * i, styles[i].ToString(), 2);
+            }
+
+            void Model(Mesh3D model, double cx, double cy, double ppm, (double, double, double) nose, (double, double, double) top)
+            {
+                var turned = SpaceportFerryFlight.Copy(model);
+                SpaceportFerryFlight.Orient(model, turned, nose, top, 1);
+                var renderer = new ShipModelRenderer();
+                renderer.Build(turned, 0, ppm, cx, cy, Tilt, 0.35 / l, -0.9 / l, (200, 200, 200), (90, 175, 255), 1);
+                renderer.Draw(r);
+            }
+        });
+
+        var kinds = new (string Zone, string Op, string Kind, double Height)[]
+        {
+            ("landing-pad", "disc", "spaceport", 0.5), ("tank", "disc", "fuel", 9), ("dome", "disc", "habitat", 7), ("hall", "rect", "factory", 10),
+            ("solar-array", "rect", "power", 2), ("radiator", "rect", "power", 5), ("gantry", "rect", "shipyard", 16), ("yard", "rect", "mine", 0.4),
+        };
+        var lots = new List<ColonyLotView>();
+        var cuts = new List<ColonySideLotView>();
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            double x = -70 + 40 * (i % 4), y = -22 + 40 * (i / 4);
+            var cells = new List<ColonyCellView> { new(x, y, 1) };
+            lots.Add(new ColonyLotView($"l{i}", kinds[i].Zone, kinds[i].Kind, kinds[i].Kind, 1, 1, 26, 26, kinds[i].Height, 1e5, x - 13, y - 13, 26, 26, cells,
+                new List<ColonyZoneView> { new(kinds[i].Zone, kinds[i].Op, -11, -11, 11, 11, 0, kinds[i].Kind == "fuel" ? "fuel" : null, "", 1) }));
+            cuts.Add(new ColonySideLotView(i, x - 13, x + 13, kinds[i].Height, cells,
+                new List<ColonyPieceView> { new(0, -11, 0, 11, kinds[i].Height) }, new List<ColonyPieceView>()));
+        }
+        var view = new ColonyLayoutView(166, 80, lots, new ColonySideView(166, 16, 0, 2, 20, cuts));
+        foreach (var style in styles)
+            Sheet(folder, $"spaceport-colony-{style}.png", 1700, 1300, r =>
+            {
+                var patch = ColonyGroundPatchBuilder.Build(view, style);
+                const double radius = 6.371e6;
+                // East to the right and north up the screen, seen from 50 degrees over the ground.
+                double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+                var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), radius);
+                const double ppm = 8, cx = 850, cy = 780;
+                var renderer = new ColonyPatchRenderer();
+                var up = frame.OffsetM(0, 0, 0);
+                renderer.Build(patch, frame, cx - up.X * ppm, cy + up.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 100, 80), 1);
+                renderer.Draw(r);
+                Label(r, 14, 14, style.ToString(), 2);
+            });
+    }
+
     // A few damaged plates along the outline, worse with more of them.
     static ShipDamage Hurt(Polygon2 outline, int level, double health)
     {
@@ -242,7 +306,7 @@ public class ShipTexturePreviews
         var handle = GCHandle.Alloc(rgba, GCHandleType.Pinned);
         try
         {
-            var surface = SDL.CreateSurfaceFrom(size, size, SDL.PixelFormat.ABGR8888, handle.AddrOfPinnedObject(), size * 4);
+            var surface = SDL.CreateSurfaceFrom(size, rgba.Length / 4 / size, SDL.PixelFormat.ABGR8888, handle.AddrOfPinnedObject(), size * 4);
             Assert.That(SDL.SavePNG(surface, path), Is.True, SDL.GetError());
             SDL.DestroySurface(surface);
         }

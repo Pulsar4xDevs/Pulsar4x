@@ -338,7 +338,7 @@ namespace Pulsar4X.Client.Rendering
         /// Adds the triangle whose <see cref="SkinCorner.Uv"/> are metres of texture as pieces inside <paramref name="tile"/>, cut
         /// where the tile repeats, their Uv the atlas's.
         /// </summary>
-        static void CutToTile(in SkinCorner a, in SkinCorner b, in SkinCorner c, ShipTile tile, List<SkinPiece> pieces)
+        internal static void CutToTile(in SkinCorner a, in SkinCorner b, in SkinCorner c, ShipTile tile, List<SkinPiece> pieces)
         {
             var t = ShipTextureAtlas.Tile(tile);
             Span<SkinCorner> whole = stackalloc SkinCorner[3] { a, b, c };
