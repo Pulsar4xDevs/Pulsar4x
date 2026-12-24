@@ -2668,6 +2668,12 @@ public sealed record ProductionLineView(
     /// <summary>True when this line builds hulls. Slip size is gross tonnage, compared to ship mass.</summary>
     public bool IsShipyard { get; init; }
 
+    /// <summary>True when the line is in orbit: an orbital facility over a colony, or any line on a station.</summary>
+    public bool IsOrbital { get; init; }
+
+    /// <summary>True for a zero-G line: one in orbit that builds no hulls. It alone runs recipes that need zero-G.</summary>
+    public bool IsZeroG { get; init; }
+
     /// <summary>
     /// Repeat-job efficiency (industry progression plan v2 item 7): the recipe this line has practised, by display name, and the
     /// throughput it has gained on it (0.025 a batch in a row, up to 0.25). Empty and 0 when the line has none.
@@ -2953,6 +2959,15 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     public int QueueQuantity { get; init; }
 }
 
+/// <summary>The values of <see cref="ConstructibleItemView.ZeroG"/>.</summary>
+public static class ZeroGRecipes
+{
+    /// <summary>Runs only on a zero-G line.</summary>
+    public const string Required = "required";
+    /// <summary>Runs anywhere, faster and with less scrap on a zero-G line.</summary>
+    public const string Bonus = "bonus";
+}
+
 /// <summary>Something a production line can build, with per-unit costs and current local availability
 /// so the client can preview a job without engine math.</summary>
 public sealed record ConstructibleItemView(
@@ -2970,6 +2985,19 @@ public sealed record ConstructibleItemView(
     /// scale it. 0 when the line has no rate for that type.
     /// </summary>
     public double LinePointsPerDay { get; init; }
+
+    /// <summary>
+    /// Job points one of those points does for this design: the line's sector (1.5 for its own, 0.5 for others) times the zero-G bonus.
+    /// </summary>
+    public double PointFactor { get; init; } = 1;
+
+    /// <summary>What zero-G does for the recipe (<see cref="ZeroGRecipes"/>). Empty for ground work and for anything not a recipe.</summary>
+    public string ZeroG { get; init; } = "";
+
+    /// <summary>A "bonus" recipe's gain on a zero-G line: the extra share of points (0.25), and the share of process scrap left (0.5;
+    /// 1 for a recipe that leaves none). 0 and 1 for any other.</summary>
+    public double ZeroGPointsGain { get; init; }
+    public double ZeroGScrapShare { get; init; } = 1;
 
     /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
     public string AutoInstallReason { get; init; } = "";

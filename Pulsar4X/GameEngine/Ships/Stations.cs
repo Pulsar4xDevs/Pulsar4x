@@ -19,8 +19,9 @@ namespace Pulsar4X.Ships;
 
 /// <summary>
 /// Stations (docs/plans/stations.md): a ship design saved with <see cref="ShipDesign.Station"/> set. A station is a ship entity with no
-/// thrust that keeps the orbit it was released into. Its orbital facilities (the Zero-G Module, the Orbital Drydock) are production
-/// lines run by its own crew, power and stores, and its yard releases hulls straight into its orbit.
+/// thrust that keeps the orbit it was released into. Its orbital facilities (the Zero-G Module, the Orbital Drydock) and the
+/// sectors' workshops (<see cref="IsWorkshop"/>) are production lines in orbit, run by its own crew, power and stores, and its yard
+/// releases hulls straight into its orbit.
 /// </summary>
 public static class Stations
 {
@@ -49,15 +50,33 @@ public static class Stations
     public static bool IsPropulsion(ComponentDesign design)
         => design.HasAttribute<NewtonionThrustAtb>() || design.HasAttribute<WarpDriveAtb>() || design.HasAttribute<JumpDriveAtb>();
 
+    /// <summary>The sectors whose workshops a station can carry. Building sites and munitions stay on the ground.</summary>
+    static readonly string[] WorkshopSectors = { Sectors.Smelting, Sectors.Electronics, Sectors.Precision, Sectors.Chemical, Sectors.Bio };
+
     /// <summary>
-    /// Why the part cannot go on a ship design, or null. An orbital facility goes on a station only, and no other colony-only
-    /// facility leaves the ground.
+    /// True for a sector's workshop (Smelter and Foundry, Electronics Fab, Precision Works, Chemical and Propellant Plant, Bio-lab): on
+    /// a station its line is a zero-G one that keeps its sector. Hydroponics is a farm, whose food feeds a colony only, so it is not one.
+    /// </summary>
+    public static bool IsWorkshop(ComponentDesign design)
+        => design.TryGetAttribute<SectorAtb>(out var sector) && WorkshopSectors.Contains(sector.Sector)
+           && design.TryGetAttribute<IndustryAtb>(out var line)
+           && (line.IndustryPoints.ContainsKey("refining") || line.IndustryPoints.ContainsKey("manufacturing"));
+
+    /// <summary>True for a colony facility a station can carry: an orbital one, or a sector's workshop.</summary>
+    public static bool IsStationFacility(ComponentDesign design) => design.HasAttribute<OrbitalAtb>() || IsWorkshop(design);
+
+    /// <summary>True for a facility whose line on a station is a zero-G one (<see cref="Sectors.IsZeroGLine"/>): any but a drydock.</summary>
+    public static bool IsZeroGFacility(ComponentDesign design) => IsStationFacility(design) && SlipKg(design) == 0;
+
+    /// <summary>
+    /// Why the part cannot go on a ship design, or null. An orbital facility and a sector's workshop go on a station only, and no other
+    /// colony-only facility leaves the ground.
     /// </summary>
     public static string? MountRefusal(ComponentDesign design, bool station)
     {
         if (!LocalConstructionJob.IsSiteOnly(design))
             return null;
-        if (!design.HasAttribute<OrbitalAtb>())
+        if (!IsStationFacility(design))
             return $"{design.Name} stands on a colony's ground.";
         return station ? null : $"{design.Name} goes on a station, not on a ship.";
     }

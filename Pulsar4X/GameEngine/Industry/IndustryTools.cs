@@ -48,9 +48,9 @@ namespace Pulsar4X.Industry
         {
             if (IsShipyardLine(line) && design is not ShipDesign)
                 return "Shipyards build only ships.";
-            if (Sectors.ZeroGOf(design) == Sectors.ZeroGRequired)
+            if (Sectors.ZeroGOf(design) == Sectors.ZeroGRequired && !Sectors.IsZeroGLine(line))
                 return "Only a zero-G line in orbit makes that.";
-            if (Sectors.IsZeroGLine(line))
+            if (!Sectors.TakesZeroG(line, Sectors.ZeroGOf(design)))
                 return "A zero-G line runs only recipes that gain from weightlessness.";
             return "This line cannot build that design.";
         }

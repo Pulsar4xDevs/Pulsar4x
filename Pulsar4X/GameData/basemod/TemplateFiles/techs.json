@@ -1389,7 +1389,7 @@
     "Payload": {
       "UniqueID": "tech-casimir-lattice",
       "Name": "Casimir Lattices",
-      "Description": "Stacks of zero-g crystal plates held nanometres apart by tungsten and rare-earth frames, each gap a Casimir cavity: opens Casimir Lattice, made only at a Zero-G Module. The Superluminal Warp Drive is built from it. Needs Zero-G Crystal Growth.",
+      "Description": "Stacks of zero-g crystal plates held nanometres apart by tungsten and rare-earth frames, each gap a Casimir cavity: opens Casimir Lattice, made only in orbit. The Superluminal Warp Drive is built from it. Needs Zero-G Crystal Growth.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1811,13 +1811,14 @@
     "Payload": {
       "UniqueID": "tech-lab-instruments",
       "Name": "Laboratory Instruments",
-      "Description": "Detectors and optics cut from zero-g crystal: opens Laboratory Instruments, which labs use up for 20 % more research points. Needs Zero-G Crystal Growth.",
+      "Description": "Detectors and optics cut from zero-g crystal: opens Zero-G Optics and the Laboratory Instruments made with them, which labs use up for 20 % more research points. Needs Zero-G Crystal Growth.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 3000",
       "Unlocks": {
         "1": [
+          "zero-g-optics",
           "lab-instruments"
         ]
       }

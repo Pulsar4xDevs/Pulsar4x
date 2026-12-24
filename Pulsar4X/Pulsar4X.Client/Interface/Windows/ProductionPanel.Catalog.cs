@@ -48,6 +48,12 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
             Kit.Title($"Add a job to {line.Name}", Kit.HeroPx);
+            if (ZeroGUi.LineBadge(line) is { Length: > 0 } badge)
+            {
+                ImGui.SameLine(0, 10);
+                Kit.Pill(badge, Kit.Violet);
+                Kit.Tip(ZeroGUi.LineTip(line));
+            }
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small($"{place.Name} · {LineRate(line):N0} industry pts/day · {line.Jobs.Count} job(s) already queued");
             ImGui.EndGroup();
@@ -124,20 +130,20 @@ namespace Pulsar4X.Client
                 ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
                 if (ImGui.BeginChild("##catalog-grid", new Vector2(0, gridH)))
                 {
-                    DesignGrid(designs, colour);
+                    DesignGrid(line, designs, colour);
                     _scrollToDesign = false;
                 }
                 ImGui.EndChild();
                 ImGui.PopStyleColor();
             }
             else
-                DesignGrid(designs, colour);
+                DesignGrid(line, designs, colour);
 
             if (chosen != null)
                 Configure(place, line, chosen);
         }
 
-        private void DesignGrid(List<ConstructibleItemView> designs, Vector4 colour)
+        private void DesignGrid(ProductionLineView line, List<ConstructibleItemView> designs, Vector4 colour)
         {
             if (designs.Count == 0)
                 Kit.Empty("catalog-empty", Kit.Glyph.Grid, "No match", "Nothing here matches the search and filters.", height: 110);
@@ -148,11 +154,11 @@ namespace Pulsar4X.Client
             {
                 if (i % columns != 0)
                     ImGui.SameLine(0, 10);
-                DesignTile(designs[i], tileW, colour);
+                DesignTile(line, designs[i], tileW, colour);
             }
         }
 
-        private void DesignTile(ConstructibleItemView design, float width, Vector4 colour)
+        private void DesignTile(ProductionLineView line, ConstructibleItemView design, float width, Vector4 colour)
         {
             var size = new Vector2(width, 88);
             bool selected = design.DesignId == _designId;
@@ -169,7 +175,8 @@ namespace Pulsar4X.Client
             // Choosing a design puts the grid in its own scroll area, so the chosen tile is brought back into view there.
             if (selected && _scrollToDesign && !ImGui.IsItemVisible())
                 ImGui.SetScrollHereY(0.5f);
-            Kit.Tip(design.Description.Length > 0 ? design.Description : design.Name);
+            string zeroG = ZeroGUi.RecipeNote(line, design);
+            Kit.Tip((design.Description.Length > 0 ? design.Description : design.Name) + (zeroG.Length > 0 ? "\n" + zeroG : ""));
 
             var dl = ImGui.GetWindowDrawList();
             float inner = width - 28;
@@ -178,12 +185,17 @@ namespace Pulsar4X.Client
             string sub = design.TemplateName.Length > 0 && design.TemplateName != design.Name ? design.TemplateName : Category(design);
             if (design.OutputAmount > 1)
                 sub += $" · makes {design.OutputAmount}";
-            Kit.TextFit(min + new Vector2(14, 31), sub, inner, Kit.Faint, Kit.SmallPx);
+            // The zero-G tag stands at the right of the second row.
+            string tag = ZeroGUi.RecipeTag(line, design);
+            float tagW = tag.Length > 0 ? Kit.Measure(tag, Kit.SmallPx).X + 8 : 0;
+            Kit.TextFit(min + new Vector2(14, 31), sub, inner - tagW, Kit.Faint, Kit.SmallPx);
+            if (tag.Length > 0)
+                Kit.TextAt(min + new Vector2(width - 14 - tagW + 8, 31), tag, line.IsZeroG ? Kit.Violet : Kit.Faint, Kit.SmallPx);
 
             // Bottom row: how long one takes, and whether the inputs for one are here.
             var row = min + new Vector2(14, 58);
             Kit.DrawGlyph(dl, Kit.Glyph.Clock, row + new Vector2(6, 7), 12, Kit.U32(Kit.Muted));
-            string time = design.LinePointsPerDay > 0 ? Short(design.IndustryPointsPerUnit / design.LinePointsPerDay) : "-";
+            string time = DesignRate(design) > 0 ? Short(design.IndustryPointsPerUnit / DesignRate(design)) : "-";
             Kit.TextAt(row + new Vector2(17, 0), time, Kit.Muted, Kit.SmallPx);
             float statusX = row.X + 70;
             string status;
@@ -223,6 +235,8 @@ namespace Pulsar4X.Client
             GoodInspectorWindow.Link(design.DesignId, design.Name, entityId, px: 20, width: left - 10);
             if (design.Description.Length > 0)
                 Kit.Wrapped(design.Description, Kit.Muted, Kit.SmallPx);
+            if (ZeroGUi.RecipeNote(line, design) is { Length: > 0 } zeroG)
+                Kit.Wrapped(zeroG, line.IsZeroG ? Kit.Violet : Kit.Muted, Kit.SmallPx);
             ImGui.PopTextWrapPos();
             Kit.Eyebrow("How many");
             Kit.Stepper("prod-qty", ref _quantity);
@@ -253,7 +267,7 @@ namespace Pulsar4X.Client
             float rightW = width - left - 4;
             Kit.Eyebrow($"Needs for {_quantity:N0}");
             bool anyShort = false;
-            NeedRow("Work", design.IndustryPointsPerUnit * _quantity, -1, rightW, $"{design.LinePointsPerDay:N0}/day", PointsHelp);
+            NeedRow("Work", design.IndustryPointsPerUnit * _quantity, -1, rightW, $"{DesignRate(design):N0}/day", PointsHelp);
             foreach (var cost in design.Costs)
             {
                 long total = cost.PerUnit * _quantity;
@@ -271,7 +285,7 @@ namespace Pulsar4X.Client
 
             Kit.Rule(10);
             bool blocked = design.OverSlip || design.IsObsolete;
-            double days = design.LinePointsPerDay > 0 ? design.IndustryPointsPerUnit * (double)_quantity / design.LinePointsPerDay : double.NaN;
+            double days = DesignRate(design) > 0 ? design.IndustryPointsPerUnit * (double)_quantity / DesignRate(design) : double.NaN;
             string summary = _repeat ? "Repeats until you cancel it" : double.IsFinite(days) ? $"{Days(days)} with nothing ahead of it" : "This line has no rate for it";
             if (anyShort && place.IsColony)
                 summary += place.Industry?.IndustryHeadName is { Length: > 0 } ? " · the industry head will queue what is short"

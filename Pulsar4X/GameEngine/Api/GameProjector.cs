@@ -3337,6 +3337,10 @@ namespace Pulsar4X.Engine.Api
                     {
                         Costs = costs,
                         LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
+                        PointFactor = Sectors.PointFactor(line, design),
+                        ZeroG = Sectors.ZeroGOf(design) ?? "",
+                        ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
+                        ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
@@ -3414,6 +3418,8 @@ namespace Pulsar4X.Engine.Api
                     Jobs = jobs,
                     Constructibles = constructibles,
                     IsShipyard = shipyard,
+                    IsOrbital = line.Orbital,
+                    IsZeroG = Sectors.IsZeroGLine(line),
                     RepeatItemName = line.RepeatItemId == null ? ""
                         : factionInfo.IndustryDesigns.TryGetValue(line.RepeatItemId, out var practised) ? practised.Name : line.RepeatItemId,
                     RepeatBonus = RepeatEfficiency.Bonus(line),

@@ -241,15 +241,15 @@ Build status: the solution builds with 0 errors. The focused tests give 894 pass
 
 **Orbit.**
 - An orbital facility (`OrbitalAtb`) is a colony facility that hangs over its colony. It needs a Spaceport to go up, is made of parts only, and shares the colony's stores, power and crew. This is not [stations.md](stations.md): no station design, no new entity, nothing a colony does not own.
-- **Zero-G in the sectors** (Dec 24): there is no zero-g industry type any more. A recipe carries `ZeroG`: `required` (zero-g-alloy in smelting, zero-g-crystal in electronics) runs only on a line in orbit that is not a shipyard; `bonus` (light-structure, control-unit, precision-assembly, medical-supplies) runs on the ground too, and in orbit at 1.25x points on top of the sector factor with half the process scrap, the saved mass being more product. The factors are in `Sectors`.
-- **Zero-G Module** (`tech-orbital-industry`): the only maker of `zero-g-alloy` (85 titanium + 20 tungsten) and `zero-g-crystal` (100 silicon + 5 rare earths). The alloy makes **zero-G armor** (`tech-zero-g-armor`), stronger than titanium for its mass; its material numbers are our estimate.
+- **Zero-G in the sectors** (Dec 24): there is no zero-g industry type any more. A recipe carries `ZeroG`: `required` (zero-g-alloy in smelting, zero-g-crystal in electronics) runs only on a line in orbit that is not a shipyard; `bonus` (light-structure, control-unit, precision-assembly, medical-supplies) runs on the ground too, and in orbit at 1.25x points on top of the sector factor with half the process scrap, the saved mass being more product. The factors are in `Sectors`. The current list of recipes, and the sector workshops on stations, are in [stations.md](stations.md) (slice 2).
+- **Zero-G Module** (`tech-orbital-industry`): the early maker of `zero-g-alloy` (85 titanium + 20 tungsten) and `zero-g-crystal` (100 silicon + 5 rare earths); a station's sector workshop makes them too. The alloy makes **zero-G armor** (`tech-zero-g-armor`), stronger than titanium for its mass; its material numbers are our estimate.
 - **Orbital Drydock** (`tech-orbital-drydock`): a slip four times what the same slip research gives on the ground. As in stations.md, a finished hull leaves with no pad and no tonnage limit. It still burns the launch fuel of its mass, for shuttling the parts up.
 - **Surface mass cap**: a slip on the ground of Earth stops at 220 t however much slip research we have. On other bodies the slip and pad limits grow as the climb to orbit gets easier (`SurfaceLimits`: Mars about 380 t, Luna about 820 t, none that matters on Ceres). Every stock hull is far below that.
 
 **Research, administrators, instruments, propellant.**
 - **Gates**: every v3 building and good is behind a tech except the two precision parts. The new techs cost 1,000 to 5,000 RP times (level + 1) and hang under Industrial Base or Life Sciences.
 - **Colony Automation** (`tech-colony-automation`, three levels, `GameEngine/Industry/ColonyAutomation.cs`): 1, the administrator in the city-hall chair does the industry head's work while that seat is empty; 2, the jobs they queue go to the line that makes them fastest, sector and practice included; 3, the work already queued on each line counts too. It writes no bids and starts no building, as colony-administrator.md asks.
-- **Laboratory Instruments** (40 precision assemblies + 45 control units + 20 zero-g crystal): a lab with a project uses 10 kg a day from its colony and gets 20% more research points. With less than 10 kg in stock it runs as before and uses none.
+- **Laboratory Instruments** (40 precision assemblies + 45 control units + 20 zero-g optics, which are made from zero-g crystal): a lab with a project uses 10 kg a day from its colony and gets 20% more research points. With less than 10 kg in stock it runs as before and uses none.
 - **NTP** is 892 water + 1 fissionables for 100 kg, with 792 oxygen kept, in the `chemical` sector. It takes 2,700 kWh a batch (was 1,200 from hydrocarbons), so a refinery makes a little under half as much a day.
 
 Defaults we took:
@@ -275,7 +275,7 @@ Build status: the solution builds with 0 errors. Of 747 focused tests, 732 pass 
 - A colony puts up a sector's specialist once its plain lines have 15 days a month of that sector's work (queued now plus made last month), one a sector. Its automated jobs then go to that line.
 - Hydroponics comes before another farm when food is short and the tech is there.
 - With a Spaceport and twice the usual money runway: one Zero-G Module for a faction with labs, and one Orbital Drydock when it holds a hull no ground slip of its own takes. The launch fuel to lift them is stocked like any material.
-- A faction that makes zero-g crystal keeps 300 kg of Laboratory Instruments a lab.
+- A colony that can make zero-g optics, or has some in store, keeps 300 kg of Laboratory Instruments a lab.
 
 **Assay for an NPC buyer.** An NPC buying a scrap or residue lot on a market it does not run compares the ask with what the lot's own blend melts for, and passes by a dearer lot. This applies to its ships and to freight sealing.
 

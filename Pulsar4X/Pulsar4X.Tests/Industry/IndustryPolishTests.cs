@@ -275,6 +275,72 @@ public class IndustryPolishTests
     }
 
     [Test]
+    public void AnNpc_CountsAndWorksTheZeroGLinesOfItsStations()
+    {
+        var faction = FactionNamed("Americas Compact");
+        var info = faction.Blob<FactionInfoDB>();
+        var colony = info.Colonies.Single(c => c.IsValid);
+        var module = Design(faction, "default-design-zero-g-module");
+        if (!colony.HasDataBlob<LaunchComplexDB>())
+            colony.AddComponent(Design(faction, "default-design-spaceport"));
+        void Know(string id)
+        {
+            info.Data.Unlock(id);
+            Pulsar4X.Technology.ResearchProcessor.RegisterConstructableDesign(info, info.Data.CargoGoods.GetMaterial(id));
+        }
+        Know("zero-g-crystal");
+
+        var fab = Design(faction, "default-design-electronics-fab");
+        ComponentDesign Part(string templateId, params (string Key, double Value)[] properties)
+        {
+            info.Data.Unlock(templateId);
+            return ComponentDesignFromJson.Create(faction, info.Data, new Pulsar4X.Blueprints.ComponentDesignBlueprint
+            {
+                UniqueID = "npc-station-" + templateId, Name = templateId, TemplateId = templateId,
+                Properties = properties.Select(p => new Pulsar4X.Blueprints.ComponentDesignBlueprint.Property
+                    { Key = p.Key, Value = new Newtonsoft.Json.Linq.JValue(p.Value) }).ToList(),
+            });
+        }
+        var parts = new[] { (fab, 1), (Part("ship-command", ("Flag Deck", 0), ("Console Space", 8)), 1), (Part("crew-quarters", ("Berths", 100)), 2),
+            (Part("steam-turbine-reactor", ("Mass", 72_000)), 1), (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1) };
+        info.Data.Unlock("stainless-steel-armor");
+        var saved = new Pulsar4X.Engine.Api.CommandTranslator(_game).Translate(faction, faction, new SaveShipDesignCommand(faction.Id, null, "Fab Station",
+            parts.Select(p => new ShipComponentCount(p.Item1.UniqueID, p.Item2)).ToList(), "stainless-steel-armor", 1, false) { Station = true });
+        Assert.That(saved.Accepted, saved.RejectionReason);
+
+        var ctx = Context(faction);
+        Assert.That(SpecialistPlan.Orbital(ctx, colony).Select(p => p.Design), Does.Contain(module), "nothing of ours makes the crystal");
+
+        var planet = colony.Blob<ColonyInfoDB>().PlanetEntity;
+        var station = ShipFactory.CreateShip(info.ShipDesigns.Values.Single(d => d.Name == "Fab Station"), faction,
+            new Pulsar4X.Orbital.Vector3(OrbitMath.LowOrbitRadius(planet), 0, 0), planet, "Fab Station");
+        ctx = Context(faction);
+        Assert.That(SpecialistPlan.Orbital(ctx, colony).Select(p => p.Design), Does.Not.Contain(module), "the station's fab makes it");
+        Know("zero-g-alloy");
+        Assert.That(SpecialistPlan.Orbital(ctx, colony).Select(p => p.Design), Does.Contain(module), "but a fab does not smelt");
+
+        Assert.That(SpecialistPlan.StationWork(ctx), Is.Empty, "an empty hold gives it nothing to do");
+        Set(station, "silicon", 500);
+        Set(station, "rare-earth-elements", 15);
+        Set(station, "copper", 500);
+        Set(station, "aluminium", 500);
+        Set(station, "power-harness", 500);
+        var (at, lineId, recipe, batches) = SpecialistPlan.StationWork(ctx).Single();
+        Assert.That((at, recipe.UniqueID, batches), Is.EqualTo((station, "zero-g-crystal", 3)), "what only it can make first, as far as the rare earths go");
+
+        ctx.SurviveActive = false;
+        ctx.CommandsLeft = 50;
+        ctx.Situation.RunwayWithoutLabs = FactionSituation.NoRunwayLimit;
+        new EconomyPlanner().Plan(ctx);
+        var line = station.Blob<IndustryAbilityDB>().ProductionLines[lineId];
+        Assert.That(line.Jobs.Single().ItemGuid, Is.EqualTo("zero-g-crystal"));
+        Assert.That(SpecialistPlan.StationWork(ctx), Is.Empty, "a line with a job is left to it");
+        line.Jobs.Clear();
+        Set(station, "rare-earth-elements", 0);
+        Assert.That(SpecialistPlan.StationWork(ctx).Single().Recipe.UniqueID, Is.EqualTo("control-unit"), "then what gains from orbit");
+    }
+
+    [Test]
     public void AnNpcWithASpaceport_PlansItsOrbitalFacilities_AndCountsTheirLaunchFuel()
     {
         var faction = FactionNamed("Americas Compact");
