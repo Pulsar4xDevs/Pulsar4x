@@ -1886,7 +1886,11 @@ public sealed record GravSurveyView(
 
 /// <summary>Marks an entity as a usable jump point. Only projected once the requesting faction has
 /// discovered it, so visibility is enforced at the boundary.</summary>
-public sealed record JumpPointView : IComponentView;
+public sealed record JumpPointView : IComponentView
+{
+    /// <summary>Whether the point has been stabilized (it has a gate on it).</summary>
+    public bool IsStabilized { get; init; }
+}
 
 /// <summary>An entity's cargo storage: capacity and contents per cargo type. Only projected for the
 /// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
