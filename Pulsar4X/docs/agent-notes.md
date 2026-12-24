@@ -201,6 +201,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### The reference hauler's dry mass is 37 kg off the starting Miner
+
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little.
+
 ### 'fusion-fuel' has no physics profile
 
 2026-12-25, job ada-ship-designer-cones-1224. `ComponentShapeTests.EveryTemplateResourceHasAPhysicsProfile` fails: the mod data names the resource 'fusion-fuel', which has no PartMat.
