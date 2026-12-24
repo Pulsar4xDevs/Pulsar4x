@@ -55,6 +55,10 @@ namespace Pulsar4X.Ships
         [JsonProperty]
         public int PadCount { get; private set; } = 1;
 
+        /// <summary>The delta-v (m/s) the pads are rated for: they launch no ship where low orbit takes more (<see cref="SurfaceLimits.Reaches"/>). 0 for no limit.</summary>
+        [JsonProperty]
+        public double RatedDv_mps { get; private set; }
+
         [JsonConstructor]
         private LaunchComplexAtb() { }
 
@@ -62,8 +66,11 @@ namespace Pulsar4X.Ships
 
         public LaunchComplexAtb(double maxTonnage, string launchFuelId) : this(maxTonnage, launchFuelId, 1) { }
 
-        /// <summary>The Spaceport template's <c>AtbConstrArgs(Ship Launch Mass, Launch Fuel, Launch Pads)</c>, where the pad count may come as a double.</summary>
-        public LaunchComplexAtb(double maxTonnage, string launchFuelId, double padCount) : this(maxTonnage, launchFuelId, (int)Math.Round(padCount)) { }
+        /// <summary>The Spaceport template's <c>AtbConstrArgs(Ship Launch Mass, Launch Fuel, Launch Pads, Rated Delta-v)</c>, where the pad count comes as a double.</summary>
+        public LaunchComplexAtb(double maxTonnage, string launchFuelId, double padCount, double ratedDv_mps) : this(maxTonnage, launchFuelId, (int)Math.Round(padCount))
+        {
+            RatedDv_mps = ratedDv_mps;
+        }
 
         public LaunchComplexAtb(double maxTonnage, string launchFuelId, int padCount)
         {
@@ -92,6 +99,7 @@ namespace Pulsar4X.Ships
                 db.Pads[PadKey(componentInstance.UniqueID, i)] = new LaunchPad
                 {
                     MaxTonnage = (long)MaxTonnage,
+                    RatedDv_mps = RatedDv_mps,
                     // ADA-352: a fuel picked for the colony's Spaceport in the Production tab wins over the design's.
                     LaunchFuelId = parentEntity.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colony) && !string.IsNullOrWhiteSpace(colony.SpaceportFuelId)
                         ? NormalizeLaunchFuel(colony.SpaceportFuelId)

@@ -55,8 +55,15 @@ public static class SurfaceLimits
     public static double Slip_kg(Entity site, IndustryAbilityDB.ProductionLine line)
         => line.Orbital ? line.MaxVolume : Limit_kg(site, line.MaxVolume);
 
-    /// <summary>The heaviest ship <paramref name="pad"/> launches from <paramref name="site"/>, kg.</summary>
-    public static double Pad_kg(Entity site, LaunchPad pad) => Limit_kg(site, pad.MaxTonnage);
+    /// <summary>
+    /// The heaviest ship <paramref name="pad"/> launches from <paramref name="site"/>, kg; 0 when it does not reach orbit there. A pad
+    /// rated below Earth's climb still has its payload class as its Earth rating, which counts only on the worlds it reaches.
+    /// </summary>
+    public static double Pad_kg(Entity site, LaunchPad pad) => Reaches(site, pad.RatedDv_mps) ? Limit_kg(site, pad.MaxTonnage) : 0;
+
+    /// <summary>True when a pad rated for <paramref name="ratedDv_mps"/> (0 for no limit) reaches low orbit from <paramref name="site"/>.</summary>
+    public static bool Reaches(Entity site, double ratedDv_mps)
+        => ratedDv_mps <= 0 || SurfaceLaunch.SurfaceBodyOf(site) is not { } body || ratedDv_mps >= SpaceportFuel.LowOrbitDv_mps(body).Up_mps;
 
     public static bool OverSlip(Entity site, IndustryAbilityDB.ProductionLine line, long mass) => mass > Slip_kg(site, line);
 

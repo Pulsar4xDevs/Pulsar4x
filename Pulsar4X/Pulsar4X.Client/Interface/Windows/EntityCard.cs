@@ -863,7 +863,14 @@ namespace Pulsar4X.Client
                 else
                     facts.Add(new("Output", "no infrastructure", Kit.Warning, "Build infrastructure for the colony to produce."));
                 if (e.GetView<IndustryView>()?.LaunchLimit is { OnSurface: true } limit && (limit.HasGroundYard || limit.Pad_kg > 0))
-                    facts.Add(new("Largest ship", LaunchLimitUi.Largest(limit), limit.Largest_kg > 0 ? Kit.Text : Kit.Warning, LaunchLimitUi.Tip(limit)));
+                {
+                    string tip = LaunchLimitUi.Tip(limit);
+                    var cap = LaunchLimitUi.Limiting(limit);
+                    bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
+                    facts.Add(new("Largest ship", LaunchLimitUi.Largest(limit), limit.Largest_kg > 0 ? Kit.Text : Kit.Warning, tip));
+                    facts.Add(new(slipCaps ? "Slip (limit)" : "Slip", LaunchLimitUi.Slip(limit), slipCaps ? Kit.Warning : Kit.Text, tip));
+                    facts.Add(new(padsCap ? "Pads (limit)" : "Pads", LaunchLimitUi.Pads(limit), padsCap ? Kit.Warning : Kit.Text, tip));
+                }
             }
 
             // State: the colony's problems in words, from its functions.

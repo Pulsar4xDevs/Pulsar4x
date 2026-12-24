@@ -170,7 +170,7 @@ public class SpaceportShuttlebayTests
     {
         var designer = Designer("spaceport");
         var inputs = designer.ComponentDesignProperties.Values.Where(p => p.GuiHint is not (GuiHint.None or GuiHint.GuiTextDisplay)).Select(p => p.Name);
-        Assert.That(inputs, Is.EquivalentTo(new[] { "Launch Pads", "Rated Delta-v", "Launch Fuel" }));
+        Assert.That(inputs, Is.EquivalentTo(new[] { "Launch Pads", "Payload Class", "Rated Delta-v", "Launch Fuel" }));
         Assert.That(designer.ComponentDesignProperties["Rated Delta-v"].Value, Is.EqualTo(14000));
 
         var old = Design("spaceport", ("Launch Pads", 4), ("Launch Vehicle", 1)).GetAttribute<CargoTransferAtb>();
@@ -195,6 +195,87 @@ public class SpaceportShuttlebayTests
         Assert.That(after.GetAttribute<CargoTransferAtb>().TransferRange_ms, Is.GreaterThan(before.GetAttribute<CargoTransferAtb>().TransferRange_ms));
         Assert.That(after.VolumePerUnit, Is.LessThan(before.VolumePerUnit));
         Assert.That(MaxRated(), Is.EqualTo(20000), "18000 / 0.9");
+    }
+
+    // ---- payload class (1225) ----
+
+    [Test]
+    public void PayloadClass_RunsFrom10To100Tonnes_AndSlipResearchRaisesItTo220()
+    {
+        double Max()
+        {
+            var payload = Designer("spaceport").ComponentDesignProperties["Payload Class"];
+            payload.SetMin();
+            payload.SetMax();
+            Assert.That(payload.MinValue, Is.EqualTo(10));
+            Assert.That(payload.Value, Is.EqualTo(50), "the default");
+            return payload.MaxValue;
+        }
+        Assert.That(Max(), Is.EqualTo(100));
+        Data.Unlock("tech-shipyard-slip-max-size");
+        Data.IncrementTechLevel("tech-shipyard-slip-max-size");
+        Assert.That(Max(), Is.EqualTo(105), "5 t a level");
+        for (int level = 1; level < 24; level++)
+            Data.IncrementTechLevel("tech-shipyard-slip-max-size");
+        Assert.That(Max(), Is.EqualTo(220));
+        Data.IncrementTechLevel("tech-shipyard-slip-max-size");
+        Assert.That(Max(), Is.EqualTo(220), "no further");
+    }
+
+    /// <summary>What a pad launches from Earth is the cargo curve at Earth's climb, between the payload class and twice it, 220 t at most.</summary>
+    [TestCase(50, 14000, 100)]
+    [TestCase(50, 10000, 64.6)]
+    [TestCase(50, 9400, 50)]
+    [TestCase(110, 14000, 220)]
+    [TestCase(110, 10000, 142.2)]
+    [TestCase(220, 10000, 220)] // 284 t by the curve
+    [TestCase(50, 2500, 50)] // below Earth's climb: rated for its payload class, for the worlds it reaches
+    public void ShipLaunchMass_IsTheCargoCurveAtEarthsClimb(double payload, double ratedDv, double tonnes)
+    {
+        var port = Design("spaceport", ("Payload Class", payload), ("Rated Delta-v", ratedDv));
+        var launch = port.GetAttribute<Pulsar4X.Ships.LaunchComplexAtb>();
+        Assert.That(launch.MaxTonnage / 1000, Is.EqualTo(tonnes).Within(0.1));
+        Assert.That(launch.RatedDv_mps, Is.EqualTo(ratedDv));
+
+        var bay = port.GetAttribute<CargoTransferAtb>().Bay;
+        double curve = bay.RateAt(Pulsar4X.Ships.SurfaceLimits.EarthDv_mps) / bay.RateKgS * bay.PayloadKg;
+        Assert.That(launch.MaxTonnage, Is.EqualTo(Math.Clamp(curve, bay.PayloadKg, Pulsar4X.Ships.SurfaceLimits.EarthCap_kg)).Within(1), "one curve for cargo and ships");
+    }
+
+    [Test]
+    public void DraggingEitherSlider_ChangesShipLaunchMass_AndTheDescriptions()
+    {
+        var designer = Designer("spaceport");
+        var properties = designer.ComponentDesignProperties;
+        var mass = properties["Ship Launch Mass"];
+        Assert.That(mass.Value, Is.EqualTo(100_000));
+        Assert.That(properties["Rated Delta-v"].Description, Does.Contain("full 50 t").And.Contain("up to 100 t"));
+
+        properties["Rated Delta-v"].SetValueFromInput(10_000);
+        Assert.That(mass.Value, Is.EqualTo(64_600).Within(100));
+        properties["Payload Class"].SetValueFromInput(80);
+        Assert.That(mass.Value, Is.EqualTo(1.6 * 64_600).Within(200), "the curve scales with the class");
+        Assert.That(properties["Rated Delta-v"].Description, Does.Contain("full 80 t").And.Contain("up to 160 t"));
+        properties["Payload Class"].SetValueFromInput(500);
+        Assert.That(properties["Payload Class"].Value, Is.EqualTo(100), "held to the research's limit");
+
+        foreach (var name in new[] { "Payload Class", "Rated Delta-v", "Ship Launch Mass" })
+            Assert.That(properties[name].Description.Split('\n'), Has.Length.LessThanOrEqualTo(3).And.All.Length.LessThanOrEqualTo(110), name);
+    }
+
+    [Test]
+    public void PayloadClass_ScalesThePadsTheRateAndTheVehicle()
+    {
+        var stock = Design("spaceport", ("Launch Pads", 4));
+        var twice = Design("spaceport", ("Launch Pads", 4), ("Payload Class", 100));
+        Assert.That(Designer("spaceport").ComponentDesignProperties["Pad Volume"].Value, Is.EqualTo(22_500).Within(1e-6), "the default pad");
+        Assert.That(stock.VolumePerUnit, Is.EqualTo(10_000 + 4 * 22_500).Within(1));
+        Assert.That(twice.VolumePerUnit, Is.EqualTo(10_000 + 4 * 45_000).Within(1));
+        Assert.That(twice.MassPerUnit, Is.GreaterThan(stock.MassPerUnit));
+
+        var (one, two) = (stock.GetAttribute<CargoTransferAtb>(), twice.GetAttribute<CargoTransferAtb>());
+        Assert.That(two.TransferRate_kgs, Is.EqualTo(2 * one.TransferRate_kgs).Within(1e-6));
+        Assert.That((two.PayloadKg, two.MaxPayloadKg, two.DryMassKg), Is.EqualTo((100_000.0, 200_000.0, 50_000.0)));
     }
 
     [Test]

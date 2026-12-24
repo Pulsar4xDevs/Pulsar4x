@@ -2288,6 +2288,7 @@ namespace Pulsar4X.Engine.Api
                     canStore)
                 {
                     PadLimit_kg = padLimit,
+                    PadReachesOrbit = pads == null || SurfaceLimits.Reaches(entity, pads.RatedDv_mps),
                     SlipLimit_kg = slipLimit,
                     Orbital = orbital,
                 });
@@ -2318,6 +2319,7 @@ namespace Pulsar4X.Engine.Api
                 return new LaunchLimitView(false) { OrbitalSlip_kg = orbitalSlip };
 
             double cap = SurfaceLimits.Limit_kg(entity, SurfaceLimits.EarthCap_kg);
+            bool reaches = LaunchComplexProcessor.ReachesOrbit(entity);
             return new LaunchLimitView(true)
             {
                 BodyName = body.GetName(entity.FactionOwnerID),
@@ -2330,8 +2332,8 @@ namespace Pulsar4X.Engine.Api
                 Slip_kg = groundSlip > 0 ? groundSlip : cap,
                 OrbitalSlip_kg = orbitalSlip,
                 Pad_kg = entity.TryGetDataBlob<LaunchComplexDB>(out var launch)
-                    ? launch.Pads.Values.Select(pad => SurfaceLimits.Pad_kg(entity, pad)).DefaultIfEmpty(0).Max() : 0,
-                ReachesOrbit = LaunchComplexProcessor.ReachesOrbit(entity),
+                    ? launch.Pads.Values.Select(pad => reaches ? SurfaceLimits.Pad_kg(entity, pad) : SurfaceLimits.Limit_kg(entity, pad.MaxTonnage)).DefaultIfEmpty(0).Max() : 0,
+                ReachesOrbit = reaches,
             };
         }
 
@@ -3451,6 +3453,7 @@ namespace Pulsar4X.Engine.Api
                     int board = padDesign != null ? PadCrew(entity, padDesign).board : 0;
                     pads.Add(new LaunchPadStateView((long)SurfaceLimits.Pad_kg(entity, pad), pad.ShipDesignId == null)
                     {
+                        ReachesOrbit = SurfaceLimits.Reaches(entity, pad.RatedDv_mps),
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
                         ShipName = pad.ShipName ?? "",
                         ShipDesignName = padDesign?.Name ?? "",

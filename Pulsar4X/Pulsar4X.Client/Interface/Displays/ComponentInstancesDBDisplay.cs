@@ -24,8 +24,9 @@ namespace Pulsar4X.Client
                     if(!readOnly)
                         AddContextMenu(group, holderId, uiState);
                     string limit = LaunchLimitUi.Row(group, view.LaunchLimit);
+                    bool both = limit.Length > 0 && !group.Orbital && view.LaunchLimit is { OnSurface: true };
                     string description = limit.Length == 0 ? group.Description
-                        : "At this colony: " + limit + ".\n\n" + LaunchLimitUi.Explain(view.LaunchLimit!) + "\n\n" + group.Description;
+                        : "At this colony: " + limit + ".\n" + (both ? LaunchLimitUi.SideBySide(view.LaunchLimit!) + "\n" : "") + "\n" +LaunchLimitUi.Explain(view.LaunchLimit!) + "\n\n" + group.Description;
                     DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, description, null, true);
                     if(limit.Length > 0)
                     {
@@ -33,6 +34,8 @@ namespace Pulsar4X.Client
                         PlainText.Wrapped(limit);
                         ImGui.PopStyleColor();
                         DisplayHelpers.DescriptiveTooltip(group.Name, group.TemplateName, description, null, true);
+                        if(both)
+                            LaunchLimitUi.Draw(view.LaunchLimit!);
                     }
                     ImGui.TableNextColumn();
                     ImGui.TextUnformatted(group.Count.ToString());

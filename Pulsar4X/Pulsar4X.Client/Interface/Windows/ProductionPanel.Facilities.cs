@@ -95,7 +95,9 @@ namespace Pulsar4X.Client
                 Kit.Small(LaunchLimitUi.NoSurfaceCap);
                 return;
             }
-            string cap = "at most " + LaunchLimitUi.Tonnes(limit.BodyCap_kg);
+            string most = "at most " + LaunchLimitUi.Tonnes(limit.BodyCap_kg);
+            var cap = LaunchLimitUi.Limiting(limit);
+            bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
             float avail = ImGui.GetContentRegionAvail().X;
             int columns = avail >= 800 ? 4 : 2;
             float w = (avail - (columns - 1) * 10) / columns;
@@ -103,17 +105,20 @@ namespace Pulsar4X.Client
                 limit.Largest_kg > 0 ? Kit.Success : Kit.Warning, Kit.Glyph.Rocket, w);
             Kit.Tip(tip);
             ImGui.SameLine(0, 10);
-            Kit.StatTile("limit-pad", "Launch pads lift", limit.Pad_kg > 0 ? LaunchLimitUi.Tonnes(limit.Pad_kg) : "no pad",
-                limit.ReachesOrbit ? $"{cap} from {limit.BodyName}" : "cannot reach low orbit",
-                limit.ReachesOrbit ? Kit.Faint : Kit.Danger, Kit.Glyph.Up, w);
-            Kit.Tip(tip);
-            if (columns == 4) ImGui.SameLine(0, 10);
-            Kit.StatTile("limit-slip", "Ground slips hold", limit.HasGroundYard ? LaunchLimitUi.Tonnes(limit.Slip_kg) : "no yard",
-                $"{cap} on {limit.BodyName}", Kit.Faint, Kit.Glyph.Wrench, w);
-            Kit.Tip(tip);
-            ImGui.SameLine(0, 10);
             Kit.StatTile("limit-climb", "Climb to orbit", LaunchLimitUi.Speed(limit.ClimbDv_mps), $"x{LaunchLimitUi.Factor(limit)} the Earth rating",
                 Kit.Faint, Kit.Glyph.Globe, w);
+            Kit.Tip(tip);
+            // The slip and the pads side by side at either width, the one that caps ship size in the warning colour.
+            if (columns == 4) ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-slip", "Ground slips hold", limit.HasGroundYard ? LaunchLimitUi.Tonnes(limit.Slip_kg) : "no yard",
+                slipCaps ? "limits ship size here" : $"{most} on {limit.BodyName}", slipCaps ? Kit.Warning : Kit.Faint, Kit.Glyph.Wrench, w,
+                valueColour: slipCaps ? Kit.Warning : null);
+            Kit.Tip(tip);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-pad", "Launch pads lift", limit.Pad_kg > 0 ? LaunchLimitUi.Tonnes(limit.Pad_kg) : "no pad",
+                !limit.ReachesOrbit ? "cannot reach low orbit" : padsCap ? "limits ship size here" : $"{most} from {limit.BodyName}",
+                !limit.ReachesOrbit ? Kit.Danger : padsCap ? Kit.Warning : Kit.Faint, Kit.Glyph.Up, w,
+                valueColour: padsCap ? Kit.Warning : null);
             Kit.Tip(tip);
         }
 
@@ -202,7 +207,8 @@ namespace Pulsar4X.Client
             var size = new Vector2(width, 128);
             Vector4 light;
             string status;
-            if (pad.Free) { light = Kit.Success; status = "ready for the next hull"; }
+            if (!pad.ReachesOrbit) { light = Kit.Danger; status = "cannot reach low orbit"; }
+            else if (pad.Free) { light = Kit.Success; status = "ready for the next hull"; }
             else if (pad.FundsReason.Length > 0) { light = Kit.Danger; status = pad.FundsReason; }
             else if (pad.Reason.Length > 0) { light = Kit.Danger; status = pad.Reason; }
             else if (pad.CrewShort) { light = Kit.Warning; status = "launching short of crew"; }
