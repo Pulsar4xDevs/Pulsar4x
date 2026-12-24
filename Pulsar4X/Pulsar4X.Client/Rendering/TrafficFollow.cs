@@ -125,7 +125,7 @@ namespace Pulsar4X.Client.Rendering
         public const double ShipFarM = 20e3, ShipNearM = 2e3;
 
         /// <summary>
-        /// The zoom (pixels per AU) at which a ship <paramref name="distanceM"/> from the ferry the camera is on is within the window
+        /// The zoom (pixels per AU) at which a ship reaching to <paramref name="distanceM"/> from the ferry the camera is on is within the window
         /// (<paramref name="viewHeightPx"/> high, the ferry in its middle), the ferry (<paramref name="lengthM"/> long) no smaller than
         /// <see cref="FerryWithShipPx"/>, and how far to go by it at that distance.
         /// </summary>
@@ -135,6 +135,10 @@ namespace Pulsar4X.Client.Rendering
             double pxPerM = Math.Max(0.4 * viewHeightPx / Math.Max(distanceM, 1), FerryWithShipPx / lengthM);
             return (Math.Min(pxPerM / Distance.MToAU(1), Camera.MaxZoomLevel), share);
         }
+
+        /// <summary>How fast the zoom of a ride closes on the one its ship in view asks for: the share per second of real time, and at
+        /// most this many natural logs a second (about two and a half times nearer or farther), so it never jumps.</summary>
+        public const double ZoomEasePerS = 2.5, MaxZoomPerS = 0.9;
 
         /// <summary>What the follow is doing.</summary>
         public enum FollowMode
@@ -183,7 +187,8 @@ namespace Pulsar4X.Client.Rendering
         Vector3 _offset;
 
         // The ease: from a point (from the anchor) and a zoom, to the offset and _toZoom (0: zoom left alone).
-        bool _easing;
+        // _easeOutward: it started by zooming out.
+        bool _easing, _easeOutward;
         double _easeT, _fromZoom, _toZoom;
         Vector3 _fromRel;
         // The zoom the ride is watched at away from the ship (0: the player's, left alone).
@@ -331,8 +336,17 @@ namespace Pulsar4X.Client.Rendering
                 {
                     // A vehicle keeps its anchor (its planet, or its ship).
                     _offset = f.OffsetM;
-                    var (inView, share) = f.ShipInView;
-                    _toZoom = share > 0 && inView < _homeZoom ? _homeZoom * Math.Pow(inView / _homeZoom, share) : _homeZoom;
+                    double wanted = WantedZoom(f);
+                    if (wanted > 0 && _toZoom > 0)
+                    {
+                        // Game time may run fast: the wanted zoom can leap in a frame, the camera's never does.
+                        double off = Math.Log(wanted / _toZoom);
+                        double step = off * (1 - Math.Exp(-ZoomEasePerS * dtSeconds));
+                        step = Math.Clamp(step, -MaxZoomPerS * dtSeconds, MaxZoomPerS * dtSeconds);
+                        _toZoom = Math.Abs(off) < 1e-5 ? wanted : _toZoom * Math.Exp(step);
+                    }
+                    else
+                        _toZoom = wanted;
                     if (Mode == FollowMode.Following && f.Arrived)
                         Linger();
                     if (Mode == FollowMode.Following && !f.Shown && !_easing)
@@ -385,9 +399,8 @@ namespace Pulsar4X.Client.Rendering
                 if (_toZoom > 0 && _fromZoom > 0 && _toZoom != _fromZoom)
                 {
                     // Zooming out: out first, then across; zooming in: across first, then in. Keeps the speed on screen down.
-                    bool outward = _toZoom < _fromZoom;
-                    sZoom = outward ? Smooth(u / 0.7) : Smooth((u - 0.3) / 0.7);
-                    sPos = outward ? Smooth((u - 0.3) / 0.7) : Smooth(u / 0.7);
+                    sZoom = _easeOutward ? Smooth(u / 0.7) : Smooth((u - 0.3) / 0.7);
+                    sPos = _easeOutward ? Smooth((u - 0.3) / 0.7) : Smooth(u / 0.7);
                 }
                 else
                     sPos = Smooth(u);
@@ -452,7 +465,14 @@ namespace Pulsar4X.Client.Rendering
             _offset = vehicle.OffsetM;
             if (!_playerZoomed && (vehicle.FollowZoom > 0 || _homeZoom <= 0))
                 _homeZoom = vehicle.FollowZoom > 0 ? vehicle.FollowZoom : camera.Zoom;
-            EaseFrom(camera, a, _homeZoom);
+            EaseFrom(camera, a, WantedZoom(vehicle));
+        }
+
+        // The zoom to watch the vehicle at now: the ride's, out as far as it takes to have its ship in view (0: left alone).
+        double WantedZoom(TrafficVehicle vehicle)
+        {
+            var (inView, share) = vehicle.ShipInView;
+            return share > 0 && inView < _homeZoom ? _homeZoom * Math.Pow(inView / _homeZoom, share) : _homeZoom;
         }
 
         // Starts an ease from the camera's point (taken from the anchor now at anchorAt) and zoom toward the offset and toZoom.
@@ -461,6 +481,7 @@ namespace Pulsar4X.Client.Rendering
             _fromRel = camera.WorldM - anchorAt;
             _fromZoom = camera.Zoom;
             _toZoom = toZoom;
+            _easeOutward = toZoom < camera.Zoom;
             double decades = toZoom > 0 && camera.Zoom > 0 ? Math.Abs(Math.Log10(toZoom / camera.Zoom)) : 0;
             EaseSeconds = TransitionSeconds * Math.Max(1, decades / TransitionDecades);
             _easeT = 0;

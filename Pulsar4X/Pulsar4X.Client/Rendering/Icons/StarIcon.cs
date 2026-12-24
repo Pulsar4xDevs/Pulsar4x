@@ -32,8 +32,9 @@ namespace Pulsar4X.Client
         public double TrueRadiusPx => _radiusPx;
         public double WorldRadiusM => Distance.AuToMt(_bodyRadiusAU);
 
-        /// <summary>Drawn radius (px) from which the star is a sphere (or disc) and glow, not the spiked icon.</summary>
-        public const double SphereFromPx = 12;
+        /// <summary>The radius the star's disc is drawn at, px: its true one, or while that is less than an icon's least size
+        /// (<see cref="UserOrbitSettings.IconMinPixelsFor"/>) so much of it that disc and glow together fill the icon.</summary>
+        public double ShownRadiusPx => Math.Max(_radiusPx, DrawnRadiusPx / (1 + GlowRadii));
         /// <summary>The Sun's rotation period, used for every star (they turn slowly; the look only needs to move).</summary>
         public static readonly TimeSpan RotationPeriod = TimeSpan.FromDays(25.4);
         /// <summary>The glow's reach beyond the limb, in star radii.</summary>
@@ -79,55 +80,6 @@ namespace Pulsar4X.Client
 
             var (r, g, b) = StarLook.Colour(_tempK, spectralTypeIndex);
             _color = new SDL.Color { R = r, G = g, B = b, A = 255 };
-
-            // One more spike for each type from O to M; the rest share the few of a white dwarf or neutron star, or an M star's.
-            byte spikes = (byte)(spectralTypeIndex switch
-            {
-                StarLook.WhiteDwarf or StarLook.NeutronStar or StarLook.WolfRayet => 4,
-                > StarLook.M => StarLook.M + 4,
-                _ => spectralTypeIndex + 4,
-            });
-            float spikeheight = 100;
-            float spikeDepth = 50;
-            double arc = (2 * Math.PI) / spikes;
-            double startAngle = 1.5708 - arc / 2;
-            List<Vector2> shapePoints = new List<Vector2>();
-            for (int i = 0; i < spikes; i++)
-            {
-                var a1 = arc * i;
-                double x1 = (0 * Math.Cos(a1) - spikeheight * Math.Sin(a1));
-                double y1 = (0 * Math.Sin(a1) + spikeheight * Math.Cos(a1));
-                var p1 = new Vector2() { X = x1, Y = y1 };
-
-                var a2 = a1 + arc * 0.5;
-                double x2 = (0 * Math.Cos(a2) - spikeDepth * Math.Sin(a2));
-                double y2 = (0 * Math.Sin(a2) + spikeDepth * Math.Cos(a2));
-                var p2 = new Vector2() { X = x2, Y = y2 };
-
-                shapePoints.Add(p1);
-                shapePoints.Add(p2);
-
-                /*
-                 * this was an attempt at making slightly nicer looking stars using an elipsed curve instead of just straight lines. couldnt get it working though
-                 * the idea was make an arc, then rotate it.
-                List<SDL.SDL_Point> points = new List<SDL.SDL_Point>();
-                points.AddRange(CreatePrimitiveShapes.CreateArc(32, 0, 32 - spikeDepth, 32 + spikeDepth, startAngle, arc, 32)); //32 segments is probilby way overkill maybe adjust this by the camera zoom level?
-                //rotate it at i * arc;
-                var a = arc * i;
-                for (int i2 = 0; i2 < points.Count; i2++)
-                {
-                    int x = (int)(points[i2].x * Math.Cos(a) - points[i2].y * Math.Sin(a));
-                    int y = (int)(points[i2].x * Math.Sin(a) + points[i2].y * Math.Cos(a));
-                    points[i2] = new SDL.SDL_Point() { x = x, y = y };
-                }
-                shapePoints.AddRange(points);
-                startAngle += arc;
-                */
-            }
-            shapePoints.Add(shapePoints[0]); //ensure the last point is the same as the first, so it joins up.
-            List<Shape> shapes = new List<Shape>();
-            shapes.Add(new Shape() { Color = _color, Points = shapePoints.ToArray() });
-            Shapes.AddRange(shapes);
         }
 
         /// <summary>
@@ -157,9 +109,10 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>
-        /// Map-zoom item 5: from <see cref="SphereFromPx"/> the star is a self-lit sphere (its own picture or a generated surface
-        /// by type, limb-darkened by lighting it from the viewer, turning once per <see cref="RotationPeriod"/>) in a glow with
-        /// faint streamers; smaller, the spiked icon. A pulsar has its beams under either. A black hole is its own drawing at
+        /// The star itself at every size, never a sign for it: a self-lit sphere (map-zoom item 5: its own picture or a generated surface
+        /// by type, limb-darkened by lighting it from the viewer, turning once per <see cref="RotationPeriod"/>; from
+        /// <see cref="MapLod.BodySphereMinPx"/>, a plain lit disc under that) in a glow with faint streamers, no smaller than
+        /// <see cref="ShownRadiusPx"/>. A pulsar has its beams under it. A black hole is its own drawing at
         /// every size (<see cref="DrawBlackHole"/>).
         /// </summary>
         public override void Draw(IntPtr rendererPtr, Camera camera)
@@ -171,17 +124,9 @@ namespace Pulsar4X.Client
             }
             if (_star.IsPulsar)
                 DrawBeams(rendererPtr, camera);
-            double radius = _radiusPx;
-            if (radius < SphereFromPx)
-            {
-                if (InSky)
-                {
-                    var at = Place(camera).Centre;
-                    DrawGlow(rendererPtr, at.X, at.Y, DrawnRadiusPx, (_color.R, _color.G, _color.B));
-                }
-                base.Draw(rendererPtr, camera);
+            double radius = ShownRadiusPx;
+            if (radius < 0.5)
                 return;
-            }
             // The centre in double: ViewScreenPos saturates at int range, and zoomed right in on a ship the Sun (1.4e10 px in radius at
             // the zoom cap) drawn round a centre held at 2.1e9 px instead of its true 3e12 px filled the window.
             var (centre, _) = Place(camera);
