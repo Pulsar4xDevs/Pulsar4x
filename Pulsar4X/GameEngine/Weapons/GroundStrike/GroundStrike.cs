@@ -87,10 +87,18 @@ public static class GroundStrike
     public static readonly TimeSpan BombardedFor = TimeSpan.FromDays(30);
     public const double BombardedSatisfaction = -20;
 
-    public static bool IsGroundTarget(Entity? entity) => entity != null && entity.HasDataBlob<ColonyInfoDB>();
+    /// <summary>A colony, or a ground battle: what is on a body's surface to be struck from orbit.</summary>
+    public static bool IsGroundTarget(Entity? entity) => entity != null && (entity.HasDataBlob<ColonyInfoDB>() || IsBattle(entity));
 
+    /// <summary>
+    /// A battle has no installations and no people of its own: what comes down on it waits in its ledger for the clash
+    /// (<see cref="Pulsar4X.GroundCombat.BattleStrikes"/>), and only guns fire at it so far, no beams or missiles.
+    /// </summary>
+    public static bool IsBattle(Entity? entity) => entity != null && entity.HasDataBlob<Pulsar4X.GroundCombat.GroundBattleDB>();
+
+    /// <summary>The body a colony or a ground battle is on.</summary>
     public static Entity? BodyOf(Entity colony)
-        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : null;
+        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : IsBattle(colony) ? colony.GetDataBlob<PositionDB>().Parent : null;
 
     public static double MaxStrikeAltitudeM(Entity body)
         => Math.Max(MinMaxStrikeAltitudeM, MaxStrikeAltitudeRadii * (body.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0));

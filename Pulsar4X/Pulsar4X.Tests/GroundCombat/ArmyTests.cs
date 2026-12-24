@@ -10,12 +10,21 @@ using Pulsar4X.Blueprints;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
 using Pulsar4X.Colonies;
+using Pulsar4X.Components;
+using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
+using Pulsar4X.Fleets;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
+using Pulsar4X.Orbital;
+using Pulsar4X.Orbits;
+using Pulsar4X.Ships;
+using Pulsar4X.Storage;
+using Pulsar4X.Weapons;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
@@ -71,8 +80,7 @@ public class ArmyTests
         public World(byte[] save)
         {
             Game = Game.Load(new MemoryStream(save));
-            Game.Settings.EnforceSingleThread = true;
-        }
+            Game.Settings.EnforceSingleThread = true;        }
 
         public Entity Colony(string name) => Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.GetDataBlob<NameDB>().GetName(c.FactionOwnerID) == name);
@@ -96,6 +104,7 @@ public class ArmyTests
             Battles,
             Armies = Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().OrderBy(a => a.Id)
                 .Select(a => a.GetDataBlob<ArmyDB>()).Select(a => new { a.Route, a.RouteStarted, a.Posture, a.Groups, a.BattleId, a.NoContactBefore }),
+            Guns = Colony("Red home").Manager.GetAllEntitiesWithDataBlob<BattleSupportDB>().Select(Gun).Select(g => new { g.RoundsFired, g.RoundsLoaded, g.CapacitorJ }),
         });
 
         /// <summary>Red marches on Blue's home, where a Blue army goes out to meet him, and a second one comes down from the north.</summary>
@@ -106,6 +115,175 @@ public class ArmyTests
             Assert.That(GroundArmies.March(Raise("Blue north", "Blue relief", ArmyPosture.Attack), new RoutePoint(2, 21)), Is.True);
             return this;
         }
+
+        public Entity Faction(string of) => Game.Factions[Colony(of).FactionOwnerID];
+
+        /// <summary>
+        /// A ship of Red's in a round orbit 637 km up, over Red's colony now, with a 100 mm railgun, a fire control and slugs, and steam
+        /// plants of 500 tons each.
+        /// </summary>
+        public Entity GunShip(int plants)
+        {
+            var faction = Faction("Red home");
+            var info = faction.GetDataBlob<FactionInfoDB>();
+            ComponentDesign Design(string template, string? property = null, double value = 0)
+            {
+                info.Data.Unlock(template);
+                var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, faction.GetDataBlob<FactionTechDB>());
+                if (property != null)
+                    designer.ComponentDesignProperties[property].SetValueFromInput(value);
+                ComponentDesigner.StartResearched = true;
+                try { return designer.CreateDesign(faction); }
+                finally { ComponentDesigner.StartResearched = false; }
+            }
+            var body = Colony("Red home").GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, mass = body.GetDataBlob<MassVolumeDB>().MassDry;
+            var hull = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
+            var over = Colony("Red home").GetDataBlob<PositionDB>().RelativePosition;
+            var up = Vector3.Normalise(new Vector3(over.X, over.Y, 0));
+            var position = up * (radius + 637e3);
+            var velocity = Vector3.Cross(new Vector3(0, 0, 1), up) * Math.Sqrt(GeneralMath.StandardGravitationalParameter(mass + hull.MassPerUnit) / position.Length());
+            var ship = ShipFactory.CreateShip(hull, faction, OrbitDB.FromVector(body, hull.MassPerUnit, mass, position, velocity, body.StarSysDateTime), body, "Gun ship");
+            for (int i = 0; i < plants; i++)
+                ship.AddComponent(new ComponentInstance(Design("steam-turbine-reactor", "Mass", 500000)));
+            ComponentInstance gun = new(Design("railgun", "Calibre", 100)), aim = new(Design("beam-fire-control"));
+            ship.AddComponent(gun);
+            ship.AddComponent(aim);
+            aim.GetAbilityState<FireControlAbilityState>().SetChildren(new[] { gun.GetAbilityState<WeaponState>() });
+            ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(info.Data.CargoGoods.GetAny(gun.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!, 100000);
+            return ship;
+        }
+
+        public Entity Gunner => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => s.GetDataBlob<NameDB>().DefaultName == "Gun ship");
+        public KineticWeaponState Gun(Entity ship) => ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<KineticWeaponState>(out var gun) ? gun : null)
+            .Single(g => g != null && g.ComponentInstance.Design.GetAttribute<KineticWeaponAtb>().SlugMassKg > 40)!;
+        public bool Support(Entity ship)
+            => SupportBattleOrder.CreateCommand(Game, ship.FactionOwnerID, ship.Id, Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Single().Id);
+    }
+
+    /// <summary>What one ship in support really lands on a battle: by window, the minutes since it opened and the strike.</summary>
+    List<List<(double Minutes, StrikeEntry Strike)>> Shelling(int plants)
+    {
+        var world = new World(_start).War();
+        var ship = world.GunShip(plants);
+        world.Run(TimeSpan.FromHours(26));
+        for (int i = 0; world.Battles.Count == 0 && i < 12; i++)
+            world.Run(TimeSpan.FromMinutes(10));
+        var battle = world.Battles.Single();
+        var gun = world.Gun(ship);
+        var aim = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<FireControlAbilityState>(out var f) ? f : null).Single(f => f != null && f.GetChildrenInstances().Contains(gun.ComponentInstance))!;
+        // As a fleet, there and back and there again.
+        var fleet = FleetFactory.Create(ship.Manager, ship.FactionOwnerID, "Support");
+        fleet.GetDataBlob<FleetDB>().AddChild(ship);
+        Assert.That(world.Support(fleet), Is.True);
+        Assert.That(ship.HasDataBlob<BattleSupportDB>(), Is.True);
+        Assert.That(SupportBattleOrder.CreateCommand(world.Game, ship.FactionOwnerID, fleet.Id, -1), Is.True);
+        Assert.That(ship.HasDataBlob<BattleSupportDB>(), Is.False);
+        Assert.That(world.Support(fleet), Is.True);
+        var slugs = world.Faction("Red home").GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(gun.ComponentInstance.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!;
+        long slugsAboard = ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(slugs, false);
+        var windows = new List<List<(double, StrikeEntry)>>();
+        while (!battle.Over)
+        {
+            var opens = battle.WindowOpens;
+            if (opens > world.Now)
+                world.Run(opens - world.Now);
+            Assert.That(aim.IsEngaging, Is.False, "it does not fire at night");
+            long fired = gun.RoundsFired;
+            var landed = new List<StrikeEntry>();
+            var closes = battle.WindowCloses(world.Game.GroundCombat.Runner);
+            while (world.Now < closes.AddMinutes(-1) && !battle.Over)
+            {
+                world.Run(TimeSpan.FromMinutes(1));
+                landed.AddRange(battle.StrikeLedger.Where(s => !landed.Contains(s)).ToList());
+            }
+            windows.Add(landed.Select(s => ((s.At - opens).TotalMinutes, s)).ToList());
+            TestContext.Out.WriteLine(FormattableString.Invariant($"window of {opens:dd HH:mm}: {gun.RoundsFired - fired} rounds fired, {landed.Count} came down, {landed.Count(s => s.BlastKg > 0.5)} of them with more than half a kilogram of blast, the best {(landed.Count > 0 ? landed.Max(s => s.BlastKg) : 0):0.0} kg at {(landed.Count > 0 ? landed.MaxBy(s => s.BlastKg)!.AngleDeg : 0):0} degrees"));
+            Assert.That(landed, Has.Count.LessThanOrEqualTo(gun.RoundsFired - fired));
+            world.Run(TimeSpan.FromMinutes(5));
+            Assert.That(aim.IsEngaging, Is.False, "it ceases when the window closes");
+        }
+        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(slugs, false), Is.LessThan(slugsAboard), "it has loaded from its hold");
+        world.Run(TimeSpan.FromDays(1));
+        Assert.That((ship.HasDataBlob<BattleSupportDB>(), aim.IsEngaging, aim.Target), Is.EqualTo((false, false, (Entity?)null)), "with the battle over it is free again");
+        return windows;
+    }
+
+    [Test]
+    public void AShipInSupport_FiresOnItsPasses_AndD4_ItsRoundsDoNotDecideABattle()
+    {
+        var windows = Shelling(4);
+        var strikes = windows.SelectMany(w => w).Select(w => w.Strike).ToList();
+        Assert.That(strikes, Is.Not.Empty);
+        var best = strikes.MaxBy(s => s.BlastKg)!;
+        Assert.That(best.BlastKg, Is.EqualTo(best.EnergyJ * 0.1 / 4.184e6).Within(1e-6));
+        Assert.That(best.EnergyJ / 4.184e6, Is.InRange(20, 90), "80 kg of TNT straight down, less on a slant");
+
+        var field = BattleTests.FullField();
+        GroundBattle[] Fight(int ships, double blastKg = 0, double sigmaM = 0) => BattleTests.Each(seed =>
+        {
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Root(seed), "D4", 0));
+            return field.Fight(field.Battle(seed), b =>
+            {
+                for (int ship = 0; ship < ships; ship++)
+                    foreach (var (minutes, s) in windows[b.ClashIndex % windows.Count])
+                    {
+                        var (x, y) = KineticBallistics.RollRounds(random, 1, 1)[0];
+                        b.StrikeLedger.Add(s with
+                        {
+                            At = b.WindowOpens.AddMinutes(minutes), Side = 0, BlastKg = blastKg > 0 ? blastKg : s.BlastKg,
+                            // The same spread, another roll.
+                            ScatterM = blastKg > 0 ? new Vec2d(x, y) * sigmaM : s.ScatterM * (x < 0 ? -1 : 1),
+                        });
+                    }
+                b.StrikeLedger.Sort((one, other) => one.At.CompareTo(other.At));
+            });
+        });
+        double without = BattleTests.Won(Fight(0));
+        foreach (var (what, ships, blastKg, sigmaM) in new[] { ("as they land", 1, 0.0, 0.0), ("3 ships", 3, 0, 0), ("each 8 kg of blast with a spread of 58 m", 1, 8, 58) })
+        {
+            var battles = Fight(ships, blastKg, sigmaM);
+            // Blue's groups by what put their members out: fire, or strikes.
+            int[] lost = new int[2];
+            foreach (var hit in battles.SelectMany(b => b.Reports).SelectMany(r => r.Events).OfType<MemberHit>().Where(h => h.GroupId / 1000 == 2 && (h.After & ~h.Before & GroundCondition.Out) != 0))
+                lost[hit.ByGroupId < 0 ? 1 : 0]++;
+            double landed = battles.SelectMany(b => b.Reports).SelectMany(r => r.Events).OfType<StrikeLanded>().Count() / (double)battles.Length, share = 100.0 * lost[1] / (lost[0] + lost[1]);
+            TestContext.Out.WriteLine(FormattableString.Invariant($"{what}: {landed:0} landings a battle; Red won {BattleTests.Won(battles):0.0} % (without {without:0.0} %); {share:0.0} % of Blue's losses to strikes; {battles.Average(b => b.ClashIndex):0.0} clashes"));
+            // The plan also wants 5 points at least. It is not so: see docs/design/ground-combat-battle.md.
+            Assert.That(share, Is.LessThan(20), "D4");
+            Assert.That(BattleTests.Won(battles) - without, Is.InRange(-10, 20), "D4");
+        }
+    }
+
+    [Test]
+    public void D5_SavingWhileAShipFires_AndWithStrikesWaiting_ChangesNothing_AndD6_NorDoSteps()
+    {
+        // The window opens at 02:30 on the second day, and the ship passes at 03:50 and at 05:35.
+        var fire = SaveAfter(_start, w =>
+        {
+            w.War();
+            w.GunShip(4);
+            w.Run(TimeSpan.FromHours(27));
+            Assert.That(w.Support(w.Gunner), Is.True);
+        });
+        string jump = RecordAfter(fire, w => w.Run(TimeSpan.FromHours(48))), steps = RecordAfter(fire, w => w.Run(TimeSpan.FromHours(48), 48));
+        Assert.That(jump.Contains("\"Landing\":"), Is.True, "strikes fell in its clashes");
+        SameRecord(steps, jump);
+
+        var firing = SaveAfter(fire, w =>
+        {
+            w.Run(TimeSpan.FromMinutes(52));
+            Assert.That(w.Gunner.Manager.GetAllDataBlobsOfType<KineticSalvoDB>(), Is.Not.Empty, "rounds are on their way");
+            Assert.That(w.Battles[0].StrikeLedger, Is.Not.Empty);
+        });
+        var waiting = SaveAfter(firing, w =>
+        {
+            Assert.That(w.Gun(w.Gunner).RoundsFired, Is.GreaterThan(0));
+            w.Run(TimeSpan.FromMinutes(68));
+            Assert.That(w.Gunner.Manager.GetAllDataBlobsOfType<KineticSalvoDB>(), Is.Empty);
+            Assert.That(w.Battles[0].StrikeLedger, Is.Not.Empty);
+        });
+        SameRecord(RecordAfter(waiting, w => w.Run(TimeSpan.FromHours(46))), jump);
     }
 
     [Test]

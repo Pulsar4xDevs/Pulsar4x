@@ -165,6 +165,12 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
         // In the colony's east-west side cut: along +X when it moves east.
         double along = flat.Length() * (Vector3.Dot(flat, new Vector3(patch.East.X, patch.East.Y, patch.East.Z)) < 0 ? -1 : 1);
         string source = salvo.FiredBy.ToString();
+        if (GroundStrike.IsBattle(colony))
+        {
+            var round = GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, flat.Length(), salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient };
+            Pulsar4X.GroundCombat.BattleStrikes.Land(colony, salvo.OwningEntity.FactionOwnerID, salvo.WeaponName, round, salvo.Rounds, salvo.SpreadSigmaM, new GroundApproach(from, angle), at);
+            return;
+        }
         var hits = new List<DamageEvent>(salvo.Rounds);
         for (int i = 0; i < salvo.Rounds; i++)
             hits.Add(GroundStrike.KineticRound(salvo.SlugMassKg, -vertical, along, salvo.MaterialId, salvo.ProjectileRadiusM, source) with { DragCoefficient = salvo.DragCoefficient });

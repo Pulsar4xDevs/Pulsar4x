@@ -68,11 +68,13 @@ public class GroundBattleDB : BaseDataBlob
     [JsonProperty] public int[] Factions { get; internal set; } = { -1, -1 };
     /// <summary>When its window next opens or closes, or, when it is over, when it is forgotten.</summary>
     [JsonProperty] internal DateTime? NextEvent { get; set; }
+    /// <summary>Salvos that have come down on it: the next one's scatter is drawn with this.</summary>
+    [JsonProperty] internal int SalvosLanded { get; set; }
 
     public GroundBattleDB() { }
 
     public override object Clone() => new GroundBattleDB
     {
-        Battle = GroundBattleJson.Copy(Battle), Site = Site, Factions = (int[])Factions.Clone(), NextEvent = NextEvent,
+        Battle = GroundBattleJson.Copy(Battle), Site = Site, Factions = (int[])Factions.Clone(), NextEvent = NextEvent, SalvosLanded = SalvosLanded,
     };
 }

@@ -98,6 +98,9 @@ namespace Pulsar4X.Weapons
         /// <summary>Fires one pulse, as <see cref="FireWeapon(Entity, Entity, int)"/>, and notes it in the ship's log under the gun's name.</summary>
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
+            // Beams on a battlefield are not modelled yet.
+            if (GroundStrike.IsBattle(tgtEntity))
+                return;
             if (GroundStrike.IsGroundTarget(tgtEntity))
             {
                 // A colony is struck only from orbit over it (see GroundStrike).

@@ -287,7 +287,8 @@ public sealed class GroundBattle
         }
         WindowOpen = false;
         ClashIndex++;
-        QuietClashes = report.Events.Any(e => e is GroupFired or StrikeLanded) ? 0 : QuietClashes + 1;
+        // A strike that hurts nobody does not keep a battle going.
+        QuietClashes = report.Events.Any(e => e is GroupFired or MemberHit) ? 0 : QuietClashes + 1;
         if (!EndIfOneSideIsLeft(closes) && QuietClashes >= RulesOf(runner).QuietClashesToEnd)
         {
             Over = true;

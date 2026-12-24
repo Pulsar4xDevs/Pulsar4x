@@ -355,34 +355,32 @@ namespace Pulsar4X.Weapons
             {
                 var fcState = _fireControlComponent.GetAbilityState<FireControlAbilityState>();
                 if (IsFiring == FireModes.OpenFire)
-                {
-                    fcState.IsEngaging = true;
-                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
-                    DateTime dateTimeNow = _entityCommanding.Manager.ManagerSubpulses.StarSysDateTime;
-                    if(!_entityCommanding.TryGetDataBlob<GenericFiringWeaponsDB>(out var blob))
-                    {
-                        blob = new GenericFiringWeaponsDB(fcState.GetChildrenInstances());
-                        _entityCommanding.SetDataBlob(blob);
-                    }
-                    else
-                    {
-                        blob.AddWeapons(fcState.GetChildrenInstances());
-                    }
-
-                    //_game.ProcessorManager.RunInstanceProcessOnEntity(nameof(WeaponProcessor),_entityCommanding,  dateTimeNow);
-                }
+                    OpenFire(_entityCommanding, fcState);
                 else if (IsFiring == FireModes.CeaseFire)
-                {
-                    fcState.IsEngaging = false;
-                    // Another fire control's cease fire may already have removed it.
-                    if (_entityCommanding.HasDataBlob<GenericFiringWeaponsDB>())
-                        _entityCommanding.RemoveDataBlob<GenericFiringWeaponsDB>();
-                    Pulsar4X.Energy.LaserEngagement.EngagementChanged(_entityCommanding);
-                    // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
-                    SensorTools.ClearTorch(_entityCommanding, FireControlTracking.TorchKey(fcState));
-                }
+                    CeaseFire(_entityCommanding, fcState);
                 IsRunning = true;
             }
+        }
+
+        internal static void OpenFire(Entity ship, FireControlAbilityState fcState)
+        {
+            fcState.IsEngaging = true;
+            Pulsar4X.Energy.LaserEngagement.EngagementChanged(ship);
+            if (ship.TryGetDataBlob<GenericFiringWeaponsDB>(out var blob))
+                blob.AddWeapons(fcState.GetChildrenInstances());
+            else
+                ship.SetDataBlob(new GenericFiringWeaponsDB(fcState.GetChildrenInstances()));
+        }
+
+        internal static void CeaseFire(Entity ship, FireControlAbilityState fcState)
+        {
+            fcState.IsEngaging = false;
+            // Another fire control's cease fire may already have removed it.
+            if (ship.HasDataBlob<GenericFiringWeaponsDB>())
+                ship.RemoveDataBlob<GenericFiringWeaponsDB>();
+            Pulsar4X.Energy.LaserEngagement.EngagementChanged(ship);
+            // Weapons tight: the torch goes dark (a missile's data link may light it again while it asks for the track).
+            SensorTools.ClearTorch(ship, FireControlTracking.TorchKey(fcState));
         }
 
         internal override bool IsFinished()

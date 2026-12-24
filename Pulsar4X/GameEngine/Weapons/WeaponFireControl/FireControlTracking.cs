@@ -91,6 +91,9 @@ namespace Pulsar4X.Weapons
         /// <summary>Angular error of a passive-only track, rad: no range from a single sensor.</summary>
         public const double PassiveAngularError_rad = 1e-3;
 
+        /// <summary>A ground battle is held as well as an echo this strong would do it, while the owner's side has an army in it.</summary>
+        const double MarkedBySpottersSignalToNoise = 100;
+
         /// <summary>The key of a fire control's torch on its owner's profile.</summary>
         public static string TorchKey(FireControlAbilityState fc) => fc.ComponentInstance.UniqueID;
 
@@ -118,7 +121,9 @@ namespace Pulsar4X.Weapons
 
             var torch = instance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
             // EMCON Silent keeps the fire control dark too: no echo, so no active lock (Emcon).
-            bool torchAllowed = Emcon.AllowsFireControlTorch(owner);
+            // On a ground battle it is not wanted: the army it fights for marks the place.
+            var battle = target.TryGetDataBlob<Pulsar4X.GroundCombat.GroundBattleDB>(out var ground) ? ground : null;
+            bool torchAllowed = battle == null && Emcon.AllowsFireControlTorch(owner);
             if (torchAllowed)
                 SensorTools.SetTorch(owner, TorchKey(fc), torch.Band, torch.Power_W, torch.Beam_sr);
             else
@@ -134,7 +139,14 @@ namespace Pulsar4X.Weapons
             Vector3 there = target.GetDataBlob<PositionDB>().AbsolutePosition;
             double range = (there - here).Length();
             double snr;
-            if (GroundStrike.IsGroundTarget(target))
+            if (battle != null)
+            {
+                cued = !battle.Battle.Over && Pulsar4X.GroundCombat.GroundArmies.SideOf(owner.Manager.Game, battle, owner.FactionOwnerID) != null;
+                snr = MarkedBySpottersSignalToNoise;
+                track.ClutterToNoise = 0;
+                track.LockRange_m = 0;
+            }
+            else if (GroundStrike.IsGroundTarget(target))
             {
                 // A colony stands out of its own ground in the torch's spot: signal to clutter and noise (ColonyEcho).
                 var site = ColonyEcho.SiteOf(target);
