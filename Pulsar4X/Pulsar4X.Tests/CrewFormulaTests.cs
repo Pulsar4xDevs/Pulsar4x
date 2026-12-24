@@ -30,7 +30,7 @@ public class CrewFormulaTests
     Entity _faction = null!;
     int _designs;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionDataStore Data => Info.Data;
 
     [SetUp]
@@ -181,13 +181,16 @@ public class CrewFormulaTests
         var seen = new HashSet<string>();
         var crew = new Dictionary<string, int>();
         foreach (var faction in game.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()))
-        foreach (var design in faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.OrderBy(d => d.Name))
+        {
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            foreach (var design in factionFactionInfoDB.ShipDesigns.Values.OrderBy(d => d.Name))
         {
             if (!seen.Add(design.UniqueID))
                 continue;
             crew[design.Name] = design.CrewReq;
             int partCrew = ShipCrew.PartCrew(design.Components);
-            TestContext.Out.WriteLine($"{design.Name} ({faction.GetDataBlob<NameDB>().DefaultName}): crew {design.CrewReq}, credits {design.CreditCost} = "
+            if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{design.Name} ({nameDB.DefaultName}): crew {design.CrewReq}, credits {design.CreditCost} = "
                 + string.Join(" + ", design.Components.Where(c => c.design.CrewReq > 0).Select(c => $"{c.design.Name} {c.design.CrewReq}x{c.count}")));
             Assert.That(design.CrewReq, Is.EqualTo(design.NeedsCaptain ? partCrew : 0), design.Name);
             Assert.That(partCrew, Is.EqualTo(design.Components.Sum(c => c.design.CrewReq * c.count)), design.Name);
@@ -198,6 +201,7 @@ public class CrewFormulaTests
                 Assert.That(design.CrewReq, Is.Zero, design.Name + ": automated");
             foreach (var (part, _) in design.Components)
                 Assert.That(part.CrewReq, Is.InRange(0, 20), design.Name + ": " + part.Name);
+        }
         }
         Assert.That(crew, Is.Not.Empty);
 

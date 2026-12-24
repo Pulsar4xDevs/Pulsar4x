@@ -43,6 +43,8 @@ public static class CoreIds
     public const string Methalox = "methalox";
     public const string Hydrolox = "hydrolox";
     public const string Iron = "iron";
+    /// <summary>Concrete (the id is the old Space-Crete's).</summary>
+    public const string Concrete = "space-crete";
     public const string Spice = "spice";
 
     // Cargo types

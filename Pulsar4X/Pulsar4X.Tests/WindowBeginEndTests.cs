@@ -28,7 +28,7 @@ namespace Pulsar4X.Tests
 
             var ex = Assert.Throws<InvalidOperationException>(
                 () => Window.DebugEnterBegin("Unknown (Unknown)###1055"));
-            Assert.That(ex.Message, Does.Contain("GameLog"));
+            Assert.That(ex!.Message, Does.Contain("GameLog"));
             Assert.That(ex.Message, Does.Contain("Unknown (Unknown)###1055"));
             Assert.That(ex.Message, Does.Contain("Must call End()"));
         }
@@ -50,7 +50,7 @@ namespace Pulsar4X.Tests
         public void EndWithoutBegin_Throws()
         {
             var ex = Assert.Throws<InvalidOperationException>(Window.DebugLeaveEnd);
-            Assert.That(ex.Message, Does.Contain("without a matching Begin"));
+            Assert.That(ex!.Message, Does.Contain("without a matching Begin"));
         }
 
         [Test]
@@ -101,7 +101,7 @@ namespace Pulsar4X.Tests
                 using var w = Window.DebugScope("GameLog", ref open);
                 throw new InvalidOperationException("body failed");
             });
-            Assert.That(ex.Message, Is.EqualTo("body failed"));
+            Assert.That(ex!.Message, Is.EqualTo("body failed"));
             Assert.That(Window.DebugBeginCount, Is.EqualTo(0));
         }
 

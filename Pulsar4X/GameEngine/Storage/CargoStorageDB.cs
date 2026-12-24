@@ -14,6 +14,13 @@ namespace Pulsar4X.Storage
 
         [JsonProperty]
         internal List<CargoTransferDataDB> EscroItems { get; } = new();
+
+        /// <summary>
+        /// Blended goods (industry-water plan §6A): cargo id -> the pile's share map (normalised to 1). Read and written only
+        /// through <see cref="Blends"/>; a blended good with no entry has its material's default blend.
+        /// </summary>
+        [JsonProperty]
+        public Dictionary<string, Dictionary<string, double>> BlendMaps { get; internal set; } = new();
         
         /// <summary>
         /// This includes Escro Items.
@@ -119,6 +126,8 @@ namespace Pulsar4X.Storage
             _transferRange = db._transferRange;
             _transferRate = db._transferRate;
             TransferBays = db.TransferBays == null ? null : new List<(double, double)>(db.TransferBays);
+            foreach (var (id, mix) in db.BlendMaps)
+                BlendMaps[id] = new Dictionary<string, double>(mix);
         }
 
         public override object Clone()
@@ -151,6 +160,12 @@ namespace Pulsar4X.Storage
         [JsonProperty]
         internal double FreeVolume;
         /// <summary>
+        /// The fluid tanks making up this store, m³ each (<see cref="FluidTanks"/>): null for an ordinary store. A store with
+        /// tanks holds one fluid per tank.
+        /// </summary>
+        [JsonProperty]
+        public List<double>? TankSizes;
+        /// <summary>
         /// Key is ICargoable.ID
         /// </summary>
         [JsonProperty]
@@ -180,6 +195,7 @@ namespace Pulsar4X.Storage
         {
             TypeStore clone = new TypeStore(MaxVolume);
             clone.FreeVolume = FreeVolume;
+            clone.TankSizes = TankSizes == null ? null : new List<double>(TankSizes);
             clone.CurrentStoreInUnits = new SafeDictionary<int, long>(CurrentStoreInUnits);
             clone.Cargoables = new SafeDictionary<int, ICargoable>(Cargoables);
             return clone;

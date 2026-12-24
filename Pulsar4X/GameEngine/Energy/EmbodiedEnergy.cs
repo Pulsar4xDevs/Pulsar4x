@@ -171,6 +171,18 @@ namespace Pulsar4X.Energy
                 case ProcessedMaterial material:
                     if (material.UniqueID == ElectricityId)
                         return 1 / KJPerKWh;
+                    // Scrap and residue (blended goods with no recipe) are worth their melt value: the default composition at
+                    // the good's market yield (industry-water slice 3; residue at half the Advanced Recycler's, plan §6 question 5).
+                    if (material.OutputAmount <= 0 && material.Blend is { Kind: "Composition", Default: { } mix })
+                    {
+                        double e = 0;
+                        foreach (var (id, share) in BlendMath.Normalise(mix))
+                            e += share * PerKg(id, designs);
+                        return e * material.MassPerUnit * Pulsar4X.Industry.ScrapRecycling.MarketYieldOf(material.UniqueID);
+                    }
+                    // Air-separated goods have no recipe: their stated kWh a kg (industry progression plan §4.3).
+                    if (material.OutputAmount <= 0 && Pulsar4X.Colonies.AirSeparation.EmbodiedKWhPerKg.TryGetValue(material.UniqueID, out var air))
+                        return air * material.MassPerUnit;
                     if (material.OutputAmount <= 0)
                         return 0; // no recipe
                     return (Sane(material.BatchEnergy) + Inputs(material.ResourceCosts, designs)) / material.OutputAmount;

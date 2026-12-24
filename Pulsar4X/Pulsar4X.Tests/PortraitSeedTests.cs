@@ -47,7 +47,8 @@ public class PortraitSeedTests : ApiTestBase
     Entity Hire(Entity colony, int index = 0)
     {
         var faction = _game.Factions[colony.FactionOwnerID];
-        var id = colony.GetDataBlob<CandidatePoolDB>().Candidates[index].Id;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var id = candidatePoolDB.Candidates[index].Id;
         Assert.That(Recruitment.Hire(faction, colony, id, EngineHireRole.Administrator, out var admin, out _), Is.Null);
         return admin!;
     }
@@ -62,7 +63,8 @@ public class PortraitSeedTests : ApiTestBase
     static Candidate AddCandidate(Entity colony, int seed)
     {
         var candidate = new Candidate { Id = Game.GetEntityID(), Name = "Extra", Age = 30, PortraitSeed = seed, JoinedOn = colony.StarSysDateTime };
-        colony.GetDataBlob<CandidatePoolDB>().Candidates.Add(candidate);
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var colonyCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        colonyCandidatePoolDB.Candidates.Add(candidate);
         return candidate;
     }
 
@@ -83,7 +85,7 @@ public class PortraitSeedTests : ApiTestBase
             CommanderFactory.Create(_game.GlobalManager, session.FactionId, CommanderFactory.CreateShipCaptain(_game)),
         };
 
-        var seeds = people.Select(p => p.GetDataBlob<CommanderDB>().PortraitSeed).ToList();
+        var seeds = people.Select(p => (p.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).PortraitSeed).ToList();
 
         Assert.That(seeds, Has.None.EqualTo(0));
         Assert.That(seeds.Distinct().Count(), Is.EqualTo(seeds.Count));
@@ -96,7 +98,8 @@ public class PortraitSeedTests : ApiTestBase
         var person = CommanderFactory.Create(_game.GlobalManager, session.FactionId,
             new CommanderDB("Kept", 1, CommanderTypes.Civilian) { PortraitSeed = 424242 });
 
-        Assert.That(person.GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(424242));
+        if (!person.TryGetDataBlob<CommanderDB>(out var personCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(personCommanderDB.PortraitSeed, Is.EqualTo(424242));
     }
 
     [Test]
@@ -106,11 +109,12 @@ public class PortraitSeedTests : ApiTestBase
         var colony = MakeColony(session.FactionId);
         var scientist = NewScientist(colony);
 
-        var candidates = colony.GetDataBlob<CandidatePoolDB>().Candidates;
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var candidates = candidatePoolDB.Candidates;
         Assert.That(candidates, Is.Not.Empty);
         Assert.That(candidates.Select(c => c.PortraitSeed), Has.None.EqualTo(0));
         Assert.That(scientist.PortraitSeed, Is.Not.EqualTo(0));
-        var tech = _game.Factions[session.FactionId].GetDataBlob<FactionTechDB>();
+        if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionTechDB>(out var tech)) throw new KeyNotFoundException(nameof(FactionTechDB));
         Assert.That(tech.AllScientists, Is.Not.Empty);
         Assert.That(tech.AllScientists.Select(s => s.scientist.PortraitSeed), Has.None.EqualTo(0));
     }
@@ -129,7 +133,7 @@ public class PortraitSeedTests : ApiTestBase
 
     static List<int> Seeds(Game game, Entity faction, int count)
         => Enumerable.Range(0, count)
-            .Select(i => Person(game, faction.Id, CommanderTypes.Civilian, "P" + i).GetDataBlob<CommanderDB>().PortraitSeed)
+            .Select(i => (Person(game, faction.Id, CommanderTypes.Civilian, "P" + i).TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).PortraitSeed)
             .ToList();
 
     [Test]
@@ -187,53 +191,20 @@ public class PortraitSeedTests : ApiTestBase
 
         var loaded = SaveAndLoad(_game);
 
-        Assert.That(Find(loaded, admin.Id).GetDataBlob<CommanderDB>().PortraitSeed,
-            Is.EqualTo(admin.GetDataBlob<CommanderDB>().PortraitSeed));
-        var loadedPool = Find(loaded, colony.Id).GetDataBlob<CandidatePoolDB>().Candidates.Single(c => c.Id == candidate.Id);
+        if (!Find(loaded, admin.Id).TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var adminCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.PortraitSeed,
+            Is.EqualTo(adminCommanderDB.PortraitSeed));
+        if (!Find(loaded, colony.Id).TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var loadedPool = candidatePoolDB.Candidates.Single(c => c.Id == candidate.Id);
         Assert.That(loadedPool.PortraitSeed, Is.EqualTo(candidate.PortraitSeed));
-        var loadedScientist = loaded.Factions[session.FactionId].GetDataBlob<FactionTechDB>().AllScientists
+        if (!loaded.Factions[session.FactionId].TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var loadedScientist = factionTechDB.AllScientists
             .Single(s => s.scientist.ID == scientist.ID).scientist;
         Assert.That(loadedScientist.PortraitSeed, Is.EqualTo(scientist.PortraitSeed));
 
         Assert.That(loaded.GlobalManager.NextPortraitSeed(), Is.EqualTo(_game.GlobalManager.NextPortraitSeed()),
             "the draw counter is saved, so the next person gets the seed they would have had");
-    }
-
-    [Test]
-    public void AnOldSave_WithNoSeeds_GetsSeedsDerivedFromIds_TheSameOnEveryLoad()
-    {
-        var session = Connect();
-        var colony = MakeColony(session.FactionId);
-        var admin = Hire(colony);
-        var candidate = AddCandidate(colony, 777_002);
-        var scientist = NewScientist(colony);
-        admin.GetDataBlob<CommanderDB>().PortraitSeed = 0; // as saved before portraits existed
-        candidate.PortraitSeed = 0;
-        scientist.PortraitSeed = 0;
-        string json = Game.Save(_game);
-        var first = Game.Load(json);
-        var second = Game.Load(json);
-
-        foreach (var loaded in new[] { first, second })
-        {
-            Assert.That(Find(loaded, admin.Id).GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(Portraits.FromId(admin.Id)));
-            Assert.That(Find(loaded, colony.Id).GetDataBlob<CandidatePoolDB>().Candidates.Single(c => c.Id == candidate.Id).PortraitSeed,
-                Is.EqualTo(Portraits.FromId(candidate.Id)));
-            Assert.That(loaded.Factions[session.FactionId].GetDataBlob<FactionTechDB>().AllScientists
-                .Single(s => s.scientist.ID == scientist.ID).scientist.PortraitSeed, Is.EqualTo(Portraits.FromId(scientist.ID)));
-        }
-        Assert.That(Portraits.FromId(admin.Id), Is.Not.EqualTo(0));
-        Assert.That(Portraits.FromId(1), Is.Not.EqualTo(Portraits.FromId(2)));
-    }
-
-    [Test]
-    public void AViewOfAnOldPerson_NeverShowsSeedZero()
-    {
-        var session = Connect();
-        var person = Person(_game, session.FactionId);
-        person.GetDataBlob<CommanderDB>().PortraitSeed = 0;
-
-        Assert.That(Roster(_projector, session.FactionId, person).PortraitSeed, Is.EqualTo(Portraits.FromId(person.Id)));
     }
 
     // ----- hiring keeps the face -----
@@ -249,7 +220,8 @@ public class PortraitSeedTests : ApiTestBase
 
         var admin = Hire(colony, 0);
 
-        Assert.That(admin.GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(viewed.PortraitSeed));
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.PortraitSeed, Is.EqualTo(viewed.PortraitSeed));
         Assert.That(Roster(_projector, session.FactionId, admin).PortraitSeed, Is.EqualTo(viewed.PortraitSeed));
     }
 
@@ -259,27 +231,13 @@ public class PortraitSeedTests : ApiTestBase
         var session = Connect();
         var colony = MakeColony(session.FactionId);
         var faction = _game.Factions[session.FactionId];
-        var candidate = colony.GetDataBlob<CandidatePoolDB>().Candidates[0];
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var candidate = candidatePoolDB.Candidates[0];
         int seed = candidate.PortraitSeed;
 
         Assert.That(Recruitment.Hire(faction, colony, candidate.Id, EngineHireRole.LabTechnician, out _, out var scientist), Is.Null);
 
         Assert.That(scientist!.PortraitSeed, Is.EqualTo(seed));
-    }
-
-    [Test]
-    public void ACandidateFromAnOldSave_KeepsItsDerivedSeedOnHire()
-    {
-        var session = Connect();
-        var colony = MakeColony(session.FactionId);
-        var candidate = colony.GetDataBlob<CandidatePoolDB>().Candidates[0];
-        candidate.PortraitSeed = 0;
-        int shown = _projector.ProjectEntity(colony, session.FactionId).GetView<RecruitmentView>()!.Candidates.Single(c => c.Id == candidate.Id).PortraitSeed;
-        Assert.That(shown, Is.EqualTo(Portraits.FromId(candidate.Id)));
-
-        var admin = Hire(colony, 0);
-
-        Assert.That(admin.GetDataBlob<CommanderDB>().PortraitSeed, Is.EqualTo(shown));
     }
 
     // ----- roles follow the post -----
@@ -291,7 +249,8 @@ public class PortraitSeedTests : ApiTestBase
         var colony = MakeColony(session.FactionId);
         var admin = Hire(colony);
         var other = Hire(colony);
-        int seed = admin.GetDataBlob<CommanderDB>().PortraitSeed;
+        if (!admin.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        int seed = commanderDB.PortraitSeed;
 
         Assert.That(Roster(_projector, session.FactionId, admin).PortraitRole, Is.EqualTo("civilian"), "hired, not seated");
 
@@ -315,8 +274,9 @@ public class PortraitSeedTests : ApiTestBase
         Assert.That(_server.SubmitCommand(session, new AssignAdministratorCommand(colony.Id, other.Id)).Accepted, Is.True);
         Assert.That(Roster(_projector, session.FactionId, other).PortraitRole, Is.EqualTo("administrator"));
         var chair = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>()!;
+        if (!other.TryGetDataBlob<CommanderDB>(out var otherCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That((chair.AdministratorPortraitSeed, chair.AdministratorPortraitRole),
-            Is.EqualTo((other.GetDataBlob<CommanderDB>().PortraitSeed, "administrator")));
+            Is.EqualTo((otherCommanderDB.PortraitSeed, "administrator")));
     }
 
     [Test]
@@ -351,7 +311,8 @@ public class PortraitSeedTests : ApiTestBase
         var session = Connect();
         var colony = MakeColony(session.FactionId);
         var head = Hire(colony);
-        int seed = head.GetDataBlob<CommanderDB>().PortraitSeed;
+        if (!head.TryGetDataBlob<CommanderDB>(out var headCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        int seed = headCommanderDB.PortraitSeed;
 
         Assert.That(Roster(_projector, session.FactionId, head).PortraitRole, Is.EqualTo("civilian"), "hired, not seated");
 

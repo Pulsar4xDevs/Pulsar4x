@@ -81,14 +81,12 @@ public class AddToConstructionQueueOrder : EntityAction
         if (_upgradeLineId != null)
             job.ScrapEnergy = FacilityUpgrade.ScrapEnergy(_actor, _upgradeLineId);
         constructionDB.BuildQueue.Enqueue(job);
+        if (_targetColony == null)
+            IndustryTools.FeedAssembly(_actor, job);
         // An upgrade's scrap energy is a grid load from now.
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshDemand(_actor);
     }
 
-    internal override bool IsFinished()
-    {
-        return true;
-    }
 
     internal override bool IsValidCommand(Game game)
     {
@@ -125,6 +123,9 @@ public class AddToConstructionQueueOrder : EntityAction
             return true;
         }
 
-        return _design != null && LocalConstructionJob.IsSiteOnly(_design);
+        return _design != null && LocalConstructionJob.IsSiteOnly(_design)
+            && game.Factions.TryGetValue(_actor.FactionOwnerID, out var faction)
+            && faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)
+            && LocalConstructionJob.ResearchRefusal(info, _design) == null;
     }
 }

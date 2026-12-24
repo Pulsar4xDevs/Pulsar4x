@@ -21,6 +21,12 @@ namespace Pulsar4X.Client
         readonly SDL.Vertex[] _glow = new SDL.Vertex[GlowSegments * 2];
         static readonly int[] s_glowIndices = GlowIndices();
         readonly float[] _streamers = new float[GlowSegments];
+        readonly Pulsar4X.Api.StarView _star;
+        readonly SDL.Vertex[] _beams = new SDL.Vertex[6];
+        static readonly int[] s_beamIndices = { 0, 1, 2, 3, 4, 5 };
+
+        /// <summary>The radius the icon is drawn at last frame, px: the true one, or the least an icon may be if that is larger.</summary>
+        double DrawnRadiusPx => Scale * 100;
 
         /// <summary>The star's true radius on screen last frame, pixels.</summary>
         public double TrueRadiusPx => _radiusPx;
@@ -36,6 +42,7 @@ namespace Pulsar4X.Client
 
         public StarIcon(Pulsar4X.Api.StarView star, Pulsar4X.Api.MassVolumeView massVolume, IPosition position) : base(position)
         {
+            _star = star;
             _texturePath = star.TexturePath;
             _seed = star.SurfaceSeed;
             _spectralTypeIndex = star.SpectralTypeIndex;
@@ -70,40 +77,16 @@ namespace Pulsar4X.Client
             _tempK = temperatureC + 273.15;
             _bodyRadiusAU = bodyRadiusAU;
 
-            double calcTemp = GeneralMath.Clamp(_tempK, 1000, 40000);
-            calcTemp = calcTemp / 100;
+            var (r, g, b) = StarLook.Colour(_tempK, spectralTypeIndex);
+            _color = new SDL.Color { R = r, G = g, B = b, A = 255 };
 
-            //Red
-            if (calcTemp <= 660)
-                _color.R = 255;
-            else
+            // One more spike for each type from O to M; the rest share the few of a white dwarf or neutron star, or an M star's.
+            byte spikes = (byte)(spectralTypeIndex switch
             {
-                _color.R = (byte)(329.698727446 * Math.Pow(calcTemp - 60, -0.1332047592));
-            }
-
-            //Green
-            if (calcTemp <= 66)
-            {
-                _color.G = (byte)(99.4708025861 * Math.Log(calcTemp) - 161.1195681661);
-            }
-            else
-            {
-                _color.G = (byte)(288.1221695283 * Math.Pow(calcTemp - 60, -0.0755148492));
-            }
-
-            //Blue
-            if (calcTemp >= 66)
-                _color.B = 255;
-            else if (calcTemp <= 19)
-                _color.B = 0;
-            else
-            {
-                _color.B = (byte)(138.5177312231 * Math.Log(calcTemp - 10) - 305.0447927307);
-            }
-            _color.A = 255;
-
-
-            byte spikes = (byte)(spectralTypeIndex + 4);
+                StarLook.WhiteDwarf or StarLook.NeutronStar or StarLook.WolfRayet => 4,
+                > StarLook.M => StarLook.M + 4,
+                _ => spectralTypeIndex + 4,
+            });
             float spikeheight = 100;
             float spikeDepth = 50;
             double arc = (2 * Math.PI) / spikes;
@@ -147,33 +130,61 @@ namespace Pulsar4X.Client
             Shapes.AddRange(shapes);
         }
 
+        /// <summary>
+        /// Set by the map each frame: the star is past the distance at which it leaves other things out
+        /// (<see cref="Rendering.MapDistanceCull"/>). It is then drawn in the sky behind everything (<see cref="Camera.InSky"/>), with a
+        /// glow while it is only a point, growing in with the view's tilt.
+        /// </summary>
+        public bool InSky { get; set; }
+
+        /// <summary>Where the star is drawn, and the scale of its radius over the zoom's.</summary>
+        public (Vector2 Centre, double Scale) Place(Camera camera)
+            => InSky ? camera.InSky(WorldPosition_m) : camera.SphereOnScreen(WorldPosition_m);
+
+        protected override Vector2 ScreenAt(Camera camera) => Place(camera).Centre;
+
         public override void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            var viewRadius = camera.ViewDistanceAt(_bodyRadiusAU, WorldPosition_m);
+            var viewRadius = (float)(_bodyRadiusAU * camera.ZoomLevel * Place(camera).Scale);
             _radiusPx = viewRadius;
             float minPixels = _state == null
                 ? UserOrbitSettings.DefaultIconMinPixels(UserOrbitSettings.OrbitBodyType.Star)
                 : UserOrbitSettings.IconMinPixelsFor(_state.UserOrbitSettingsMtx, UserOrbitSettings.OrbitBodyType.Star);
             Scale = Math.Max(viewRadius, minPixels) * 0.01f;
+            if (InSky)
+                Scale *= (float)camera.ViewBlend;
             base.OnFrameUpdate(matrix, camera);
         }
 
         /// <summary>
         /// Map-zoom item 5: from <see cref="SphereFromPx"/> the star is a self-lit sphere (its own picture or a generated surface
         /// by type, limb-darkened by lighting it from the viewer, turning once per <see cref="RotationPeriod"/>) in a glow with
-        /// faint streamers; smaller, the spiked icon.
+        /// faint streamers; smaller, the spiked icon. A pulsar has its beams under either. A black hole is its own drawing at
+        /// every size (<see cref="DrawBlackHole"/>).
         /// </summary>
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            if (_star.IsBlackHole)
+            {
+                DrawBlackHole(rendererPtr, camera);
+                return;
+            }
+            if (_star.IsPulsar)
+                DrawBeams(rendererPtr, camera);
             double radius = _radiusPx;
             if (radius < SphereFromPx)
             {
+                if (InSky)
+                {
+                    var at = Place(camera).Centre;
+                    DrawGlow(rendererPtr, at.X, at.Y, DrawnRadiusPx, (_color.R, _color.G, _color.B));
+                }
                 base.Draw(rendererPtr, camera);
                 return;
             }
             // The centre in double: ViewScreenPos saturates at int range, and zoomed right in on a ship the Sun (1.4e10 px in radius at
             // the zoom cap) drawn round a centre held at 2.1e9 px instead of its true 3e12 px filled the window.
-            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            var (centre, _) = Place(camera);
             double cx = centre.X, cy = centre.Y;
             int viewW = (int)camera.ViewPortSize.X, viewH = (int)camera.ViewPortSize.Y;
             double reach = radius * (1 + GlowRadii);
@@ -217,26 +228,81 @@ namespace Pulsar4X.Client
             float r = colour.r / 255f, g = colour.g / 255f, b = colour.b / 255f;
             for (int i = 0; i < GlowSegments; i++)
             {
-                double a = 2 * Math.PI * i / GlowSegments;
-                double ox = Math.Cos(a), oy = Math.Sin(a);
                 float k = _streamers[i];
-                double outer = radius * (1 + GlowRadii * k);
                 // Starts just inside the limb so the disc's edge blends into it.
-                _glow[2 * i] = new SDL.Vertex
-                {
-                    Position = new SDL.FPoint { X = (float)(cx + ox * radius * 0.98), Y = (float)(cy + oy * radius * 0.98) },
-                    Color = new SDL.FColor { R = r, G = g, B = b, A = 0.55f * Math.Min(1, k) },
-                };
-                _glow[2 * i + 1] = new SDL.Vertex
-                {
-                    Position = new SDL.FPoint { X = (float)(cx + ox * outer), Y = (float)(cy + oy * outer) },
-                    Color = new SDL.FColor { R = r, G = g, B = b, A = 0 },
-                };
+                SetRingSegment(i, cx, cy, radius * 0.98, radius * (1 + GlowRadii * k),
+                    new SDL.FColor { R = r, G = g, B = b, A = 0.55f * Math.Min(1, k) }, new SDL.FColor { R = r, G = g, B = b, A = 0 });
             }
+            Blend(renderer, _glow, s_glowIndices);
+        }
+
+        /// <summary>One spoke of the ring in <see cref="_glow"/>, from its inner edge to its outer.</summary>
+        void SetRingSegment(int i, double cx, double cy, double inner, double outer, SDL.FColor innerColour, SDL.FColor outerColour)
+        {
+            double a = 2 * Math.PI * i / GlowSegments;
+            double ox = Math.Cos(a), oy = Math.Sin(a);
+            _glow[2 * i] = Vertex(cx + ox * inner, cy + oy * inner, innerColour);
+            _glow[2 * i + 1] = Vertex(cx + ox * outer, cy + oy * outer, outerColour);
+        }
+
+        static SDL.Vertex Vertex(double x, double y, SDL.FColor colour)
+            => new() { Position = new SDL.FPoint { X = (float)x, Y = (float)y }, Color = colour };
+
+        static void Blend(IntPtr renderer, SDL.Vertex[] vertices, int[] indices)
+        {
             SDL.GetRenderDrawBlendMode(renderer, out var old);
             SDL.SetRenderDrawBlendMode(renderer, SDL.BlendMode.Blend);
-            SDL.RenderGeometry(renderer, IntPtr.Zero, _glow, _glow.Length, s_glowIndices, s_glowIndices.Length);
+            SDL.RenderGeometry(renderer, IntPtr.Zero, vertices, vertices.Length, indices, indices.Length);
             SDL.SetRenderDrawBlendMode(renderer, old);
+        }
+
+        /// <summary>A pulsar's two beams, turning round the star and fading outward.</summary>
+        void DrawBeams(IntPtr renderer, Camera camera)
+        {
+            double radius = DrawnRadiusPx;
+            if (radius >= SysBodyIcon.HugeRadiusPx)
+                return;
+            var (centre, _) = Place(camera);
+            double length = StarLook.BeamLength(radius);
+            if (centre.X + length < 0 || centre.Y + length < 0 || centre.X - length > camera.ViewPortSize.X || centre.Y - length > camera.ViewPortSize.Y)
+                return;
+            double angle = StarLook.BeamAngle(Environment.TickCount64 / 1000.0, _star.SpinPeriodS);
+            double half = StarLook.ShownBeamHalfAngle(_star.BeamHalfAngleDeg);
+            var near = new SDL.FColor { R = 0.75f, G = 0.9f, B = 1, A = 0.9f };
+            var far = near with { A = 0 };
+            for (int beam = 0; beam < 2; beam++)
+            {
+                double a = angle + beam * Math.PI;
+                _beams[3 * beam] = Vertex(centre.X, centre.Y, near);
+                _beams[3 * beam + 1] = Vertex(centre.X + length * Math.Cos(a - half), centre.Y + length * Math.Sin(a - half), far);
+                _beams[3 * beam + 2] = Vertex(centre.X + length * Math.Cos(a + half), centre.Y + length * Math.Sin(a + half), far);
+            }
+            Blend(renderer, _beams, s_beamIndices);
+        }
+
+        /// <summary>
+        /// A black disc in a ring: hot gas, white inside to red outside and brighter on the side that turns toward the viewer, or
+        /// a thin pale ring where there is no gas.
+        /// </summary>
+        void DrawBlackHole(IntPtr renderer, Camera camera)
+        {
+            var (centre, _) = Place(camera);
+            double cx = centre.X, cy = centre.Y;
+            double core = StarLook.CoreRadius(_radiusPx, DrawnRadiusPx);
+            var (inner, outer) = StarLook.Ring(_star.HasAccretionDisk);
+            double reach = core * outer;
+            if (core >= SysBodyIcon.HugeRadiusPx || cx + reach < 0 || cy + reach < 0 || cx - reach > camera.ViewPortSize.X || cy - reach > camera.ViewPortSize.Y)
+                return;
+            LitDisc.Fill(_disc, cx, cy, core, 0, 0, (0, 0, 0));
+            SDL.RenderGeometry(renderer, IntPtr.Zero, _disc, _disc.Length, LitDisc.Indices, LitDisc.Indices.Length);
+            for (int i = 0; i < GlowSegments; i++)
+            {
+                float side = 0.7f + 0.3f * (float)Math.Cos(2 * Math.PI * i / GlowSegments - Math.PI);
+                SetRingSegment(i, cx, cy, core * inner, core * outer,
+                    _star.HasAccretionDisk ? new SDL.FColor { R = 1, G = 0.9f, B = 0.7f, A = side } : new SDL.FColor { R = 0.75f, G = 0.8f, B = 1, A = 0.8f },
+                    _star.HasAccretionDisk ? new SDL.FColor { R = 1, G = 0.25f, B = 0.05f, A = 0.1f } : new SDL.FColor { R = 0.5f, G = 0.6f, B = 1, A = 0 });
+            }
+            Blend(renderer, _glow, s_glowIndices);
         }
     }
 }

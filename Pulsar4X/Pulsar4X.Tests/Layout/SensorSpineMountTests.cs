@@ -38,7 +38,7 @@ public class SensorSpineMountTests
         return game;
     }
 
-    static FactionInfoDB InfoOf(Game game) => game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB InfoOf(Game game) => game.Factions[game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     (ShipDesign Design, ModDataStore Data) Starter(string scenario, string name)
     {
@@ -320,7 +320,7 @@ public class SensorSpineMountTests
 [TestFixture]
 public class SensorSpineMountSaveTests : ApiTestBase
 {
-    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     [Test]
     public void Save_StoresTheSpineMountedScanners_NullKeepsThem_EmptyPutsThemBack_AndRefusesOtherParts()

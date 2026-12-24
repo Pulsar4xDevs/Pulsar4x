@@ -47,9 +47,9 @@ namespace Pulsar4X.Client
 
         internal static MissileDesignWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<MissileDesignWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<MissileDesignWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new MissileDesignWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new MissileDesignWindow());
         }
 
         internal override void Display()

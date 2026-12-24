@@ -45,12 +45,14 @@ public class ThrumbroodSliceETests
     /// <summary>A ship of the player on the creatures' orbit, <paramref name="distance_m"/> ahead of them (behind for a negative distance).</summary>
     static Entity Ship(ThrumbroodScene s, double distance_m, bool armed = false, string name = "Freighter", Entity? at = null)
     {
-        var design = s.Player.GetDataBlob<FactionInfoDB>().ShipDesigns.Values
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns.Values
             .Where(d => !d.Components.Any(c => c.design.HasAttribute<GenericWeaponAtb>() || c.design.HasAttribute<PointDefenceAtb>()))
             .OrderByDescending(d => d.Components.Count).ThenBy(d => d.UniqueID)
             .First();
         var body = at ?? s.Body;
-        double r = 2 * body.GetDataBlob<MassVolumeDB>().RadiusInM; // where SpawnLarva puts the creatures
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = 2 * massVolumeDB.RadiusInM; // where SpawnLarva puts the creatures
         var ship = ShipFactory.CreateShip(design, s.Player, body, 2 * Math.Asin(distance_m / (2 * r)), name);
         if (armed)
             ship.SetDataBlob(new GenericFiringWeaponsDB(Array.Empty<ComponentInstance>()));
@@ -98,7 +100,7 @@ public class ThrumbroodSliceETests
             Run(s, TimeSpan.FromMinutes(1));
 
         Assert.That(freighter.IsValid, Is.False, "bitten to a wreck");
-        Assert.That(s.System.GetAllEntitiesWithDataBlob<WreckDB>().Any(w => w.IsValid && w.GetDataBlob<WreckDB>().FormerShipName == "Freighter"), Is.True);
+        Assert.That(s.System.GetAllEntitiesWithDataBlob<WreckDB>().Any(w => w.IsValid && (w.TryGetDataBlob<WreckDB>(out var wreckDB) ? wreckDB : throw new KeyNotFoundException(nameof(WreckDB))).FormerShipName == "Freighter"), Is.True);
         Assert.That(pack.Where(c => c.IsValid).Any(InFight), Is.False, "the fight is over");
     }
 
@@ -144,7 +146,8 @@ public class ThrumbroodSliceETests
         var s = Fight(new ThrumbroodSettings()); // the plan's ratio, 1
         var creature = s.Creature(4);
         var freighter = Ship(s, 1_000);
-        Assume.That(freighter.GetDataBlob<MassVolumeDB>().MassDry, Is.GreaterThan(Mass(creature)));
+        if (!freighter.TryGetDataBlob<MassVolumeDB>(out var freighterMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assume.That(freighterMassVolumeDB.MassDry, Is.GreaterThan(Mass(creature)));
 
         Day(s, 1);
 
@@ -183,7 +186,8 @@ public class ThrumbroodSliceETests
 
         Assert.That(Db(creature).Mode, Is.EqualTo(ThrumbroodMode.Flee));
         Assert.That(Db(creature).TargetId, Is.EqualTo(queen.Id));
-        bool ordered = creature.GetDataBlob<ActionQueueDB>().ActionList.Any() || Db(creature).MoveNote != "";
+        if (!creature.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        bool ordered = actionQueueDB.ActionList.Any() || Db(creature).MoveNote != "";
         Assert.That(ordered, Is.True, "it set off for her body, or says why it cannot");
     }
 
@@ -266,7 +270,8 @@ public class ThrumbroodSliceETests
 
         ThrumbroodAI.Fight(creature);
 
-        var queue = creature.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!creature.TryGetDataBlob<ActionQueueDB>(out var creatureActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queue = creatureActionQueueDB.ActionList;
         Assert.That(queue.OfType<ThrustToTargetCmd>().Count(), Is.EqualTo(1), Db(creature).MoveNote);
         ThrumbroodAI.Fight(creature);
         Assert.That(queue.OfType<ThrustToTargetCmd>().Count(), Is.EqualTo(1), "ordered once");
@@ -285,7 +290,8 @@ public class ThrumbroodSliceETests
         ThrumbroodAI.Fight(creature);
         Assert.That(fc.IsEngaging, Is.True);
         Assert.That(fc.Target, Is.SameAs(prey));
-        Assert.That(creature.GetDataBlob<ActionQueueDB>().ActionList.OfType<ThrustToTargetCmd>(), Is.Empty, "a ranged creature keeps its range");
+        if (!creature.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<ThrustToTargetCmd>(), Is.Empty, "a ranged creature keeps its range");
 
         s.Settings.SpineRange_m = 1_000; // now out of reach
         Part(creature, "spine-launcher")!.Design.GetAttribute<KineticWeaponAtb>().MaxRangeM = 1_000;

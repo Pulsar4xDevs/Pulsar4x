@@ -48,7 +48,7 @@ namespace Pulsar4X.Storage
             TypeStore store = db.TypeStores[cargoItem.CargoTypeID];
 
             double unitsToTryStore = volume / cargoItem.VolumePerUnit;
-            double unitsStorable = store.FreeVolume / cargoItem.VolumePerUnit;
+            double unitsStorable = FluidTanks.Room(store, cargoItem) / cargoItem.VolumePerUnit;
 
             long unitsStoring = (long)Math.Min(unitsToTryStore, unitsStorable);
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
@@ -66,6 +66,7 @@ namespace Pulsar4X.Storage
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
             DropIfEmpty(store, cargoItem.ID);
+            ClearBlendIfEmpty(db, store, cargoItem);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
@@ -101,7 +102,7 @@ namespace Pulsar4X.Storage
 
 
             double unitsToTryStore = mass / cargoItem.MassPerUnit;
-            double unitsStorable = store.FreeVolume / cargoItem.VolumePerUnit;
+            double unitsStorable = FluidTanks.Room(store, cargoItem) / cargoItem.VolumePerUnit;
 
             long unitsStoring = Convert.ToInt64(Math.Min(unitsToTryStore, unitsStorable));
             double volumeStoring = unitsStoring * cargoItem.VolumePerUnit;
@@ -119,6 +120,7 @@ namespace Pulsar4X.Storage
                 store.CurrentStoreInUnits[cargoItem.ID] += unitsStoring;
             }
             DropIfEmpty(store, cargoItem.ID);
+            ClearBlendIfEmpty(db, store, cargoItem);
 
             store.FreeVolume -= volumeStoring;
             db.TotalStoredMass += massStoring;
@@ -164,9 +166,10 @@ namespace Pulsar4X.Storage
             // When it all fits, all of it goes in: dividing the volume back by the unit volume can land a hair under the
             // count (3 x 0.0002202643 / 0.0002202643 is 2.999...) and the cast would drop a unit.
             // A store kept over its capacity (a refit's part, a packed prefab on the ground) has a negative free volume: nothing more fits.
-            long amountToAdd = totalVolume <= store.FreeVolume
+            double room = FluidTanks.Room(store, cargoItem);
+            long amountToAdd = totalVolume <= room
                 ? count
-                : Math.Max(0, (long)(store.FreeVolume / cargoItem.VolumePerUnit));
+                : Math.Max(0, (long)(room / cargoItem.VolumePerUnit));
 
             // Nothing fitted: no entry is made, so a full hold does not list the item at 0.
             if (amountToAdd == 0)
@@ -181,6 +184,7 @@ namespace Pulsar4X.Storage
                 store.CurrentStoreInUnits[cargoItem.ID] += amountToAdd;
             }
             DropIfEmpty(store, cargoItem.ID);
+            ClearBlendIfEmpty(db, store, cargoItem);
 
             store.FreeVolume -= amountToAdd * volumePerUnit;
             db.TotalStoredMass += amountToAdd * cargoItem.MassPerUnit;
@@ -273,6 +277,7 @@ namespace Pulsar4X.Storage
             db.TotalStoredMass -= amountToRemove * cargoItem.MassPerUnit;
 
             DropIfEmpty(store, cargoItem.ID);
+            ClearBlendIfEmpty(db, store, cargoItem);
             PassengersMoved(db, cargoItem);
 
             return amountToRemove;
@@ -289,6 +294,16 @@ namespace Pulsar4X.Storage
                 store.CurrentStoreInUnits.Remove(cargoID);
                 store.Cargoables.Remove(cargoID);
             }
+        }
+
+        /// <summary>
+        /// Drops a blended good's share map once its pile is empty, so a later plain add takes the material's default blend
+        /// instead of inheriting the old pile's (industry progression plan §4.2).
+        /// </summary>
+        internal static void ClearBlendIfEmpty(CargoStorageDB db, TypeStore store, ICargoable cargoItem)
+        {
+            if (db.BlendMaps.Count > 0 && !store.CurrentStoreInUnits.ContainsKey(cargoItem.ID) && cargoItem.UniqueID != null)
+                db.BlendMaps.Remove(cargoItem.UniqueID);
         }
 
         /// <summary>
@@ -474,7 +489,7 @@ namespace Pulsar4X.Storage
             var type = cargoItem.CargoTypeID;
             if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
-            return db.TypeStores[type].FreeVolume / cargoItem.VolumePerUnit * cargoItem.MassPerUnit;
+            return FluidTanks.Room(db.TypeStores[type], cargoItem) / cargoItem.VolumePerUnit * cargoItem.MassPerUnit;
         }
 
         /// <summary>
@@ -488,7 +503,7 @@ namespace Pulsar4X.Storage
             var type = cargoItem.CargoTypeID;
             if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
-            return db.TypeStores[type].FreeVolume;
+            return FluidTanks.Room(db.TypeStores[type], cargoItem);
         }
 
         public static double GetMaxVolume(this CargoStorageDB db, ICargoable cargoItem)
@@ -525,7 +540,7 @@ namespace Pulsar4X.Storage
             var type = cargoItem.CargoTypeID;
             if (!db.TypeStores.ContainsKey(type) || !db.Accepts(cargoItem))
                 return 0;
-            long items = (long)(db.TypeStores[type].FreeVolume / cargoItem.VolumePerUnit);
+            long items = (long)(FluidTanks.Room(db.TypeStores[type], cargoItem) / cargoItem.VolumePerUnit);
             if(includeEscro)
                 items -= GetUnitCountInEscro(db, cargoItem);
             return items;

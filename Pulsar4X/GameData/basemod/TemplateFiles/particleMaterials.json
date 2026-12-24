@@ -1416,7 +1416,7 @@
     "Type": "PartMat",
     "Payload": {
       "UniqueID": "human-tissue",
-      "PartMatID": 41,
+      "PartMatID": 48,
       "Density": 1050,
       "ThermalCapacity": 3500,
       "ThermalConductivity": 0.5,
@@ -1540,6 +1540,37 @@
       "FractureStrain": 0.1,
       "Emissivity": 0.8,
       "Source": "Steel of a rifle bullet, standing for the whole bullet (jacket, core and filler together), for ground combat. Rounded typical values for a 400 HB steel: tensile about 1400 MPa, yield about 1100 MPa. As used in the person-sized tests of DamageSim3D."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "zero-g-alloy",
+      "PartMatID": 41,
+      "Density": 5190,
+      "ThermalCapacity": 450,
+      "ThermalConductivity": 12,
+      "MeltingPoint": 1950,
+      "MeltingZeroPoint": 1950,
+      "YieldStrength": 1250000000,
+      "TensileStrength": 1400,
+      "HardnessBrinell": 420,
+      "YoungsModulus": 130000000000,
+      "FractureStrain": 0.12,
+      "CompressiveStrength": 1400000000,
+      "BoilingPoint": 3560,
+      "LatentHeatFusion": 293000,
+      "LatentHeatVaporisation": 8000000,
+      "SoundSpeed": 5800,
+      "HugoniotC0": 4900,
+      "HugoniotS": 1.08,
+      "Emissivity": 0.3,
+      "MolarMass": 0.0555,
+      "LiquidDensity": 4800,
+      "LiquidHeatCapacity": 700,
+      "LiquidConductivity": 22,
+      "VapourHeatCapacity": 225,
+      "Source": "Invented: Ti-6Al-4V with 19 % by mass of fine tungsten particles that stay suspended only without weight (they sink in a melt on the ground). Density is the mix's (85 kg at 4430 and 20 kg at 19300). Strength, hardness and stiffness are estimates for a particle-strengthened titanium, above Ti-6Al-4V's 880 MPa yield; the thermal values lie between the two metals (the titanium and tungsten entries here)."
     }
   }
 ]

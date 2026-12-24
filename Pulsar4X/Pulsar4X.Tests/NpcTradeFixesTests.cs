@@ -42,20 +42,20 @@ public class NpcTradeFixesTests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = Colonies().Single(c => c.FactionOwnerID == _player.Id
-            && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
-    static MarketPolicyRow Row(Entity colony, string id) => colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[id];
+    static MarketPolicyRow Row(Entity colony, string id) => (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB))).Rows[id];
     static long Units(Entity colony, string id) => MarketBook.Stock(colony, Good(colony, id));
     decimal Ask(Entity colony, string id) => EnergyPricing.SeedAsk(_game, Info(colony).Data, id);
 
     static void SetStock(Entity colony, string id, long units)
     {
-        var db = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Good(colony, id);
         long now = db.GetUnitsStored(good, false);
         if (now > units) db.RemoveCargoByUnit(good, now - units);
@@ -69,7 +69,8 @@ public class NpcTradeFixesTests
     void CompanySellsIron(long units, decimal ask)
     {
         SetStock(_company, "iron", units);
-        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = Math.Max(ask, 0.01m) };
+        if (!_company.TryGetDataBlob<ColonyMarketPolicyDB>(out var companyColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        companyColonyMarketPolicyDB.Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = Math.Max(ask, 0.01m) };
         Pass(_company);
         Assert.That(MarketBook.SetListing(_company, new MarketListing { CargoId = "iron", SellQuantity = units, Ask = ask }), Is.True);
     }
@@ -213,7 +214,7 @@ public class NpcTradeFixesTests
         Assert.That(EnergyPricing.SeedAsk(_game, info.Data, design.UniqueID), Is.EqualTo(0m), "the goods-only seed ask has no price for a part");
         decimal ask = EnergyPricing.SeedAsk(_game, info, design.UniqueID);
 
-        var policy = spc.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!spc.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         policy.Rows.Remove(design.UniqueID);
         StockRules.WriteAdminRule(spc, design.UniqueID, null, null, null, 0);
         StockRules.AddSellRows(spc, policy);
@@ -254,21 +255,11 @@ public class NpcTradeFixesTests
         Assert.That(Units(spc, "iron"), Is.EqualTo(0));
 
         // A row at ask 0 posts no sale.
-        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"].Ask = 0m;
+        if (!_company.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        colonyMarketPolicyDB.Rows["iron"].Ask = 0m;
         MarketBook.RemoveListing(_company, "iron");
         Pass(_company);
         Assert.That(!MarketBook.TryGet(_company, "iron", out var listing) || listing.SellQuantity == 0, Is.True);
-    }
-
-    [Test]
-    public void Fix3_RefiningRowsAskTheSeedAsk_AndAnOldSavesAskZeroRowIsRepaired()
-    {
-        var spc = Named("Sino-Pacific Coalition");
-        var policy = spc.GetDataBlob<ColonyMarketPolicyDB>();
-        policy.Rows["aluminium"] = new MarketPolicyRow { CargoId = "aluminium", Max = 10 };   // the old refining row shape
-        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(1));
-        Assert.That(policy.Rows["aluminium"].Ask, Is.EqualTo(Ask(spc, "aluminium")).And.GreaterThan(0));
-        Assert.That(OfferStockPlan.PriceRefiningRows(spc), Is.EqualTo(0), "once");
     }
 
     [Test]
@@ -295,20 +286,12 @@ public class NpcTradeFixesTests
     }
 
     [Test]
-    public void Fix5_TheBlocsMakeFoodAndStainless_AndAnOldSaveGetsTheOutput()
+    public void Fix5_TheBlocsMakeFoodAndStainless()
     {
         var amc = Named("Americas Compact");
         var spc = Named("Sino-Pacific Coalition");
         Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
         Assert.That(Row(spc, "stainless-steel").OutputPerDayPerMillion, Is.EqualTo(2500));
-
-        // An older save seeded the rows without output: the load step gives them the data's output, once.
-        foreach (var (colony, id) in new[] { (amc, "food"), (spc, "stainless-steel") })
-            (Row(colony, id).OutputPerDay, Row(colony, id).OutputPerDayPerMillion) = (0, 0);
-        Assert.That(BlocProductionMigration.Apply(amc) + BlocProductionMigration.Apply(spc), Is.EqualTo(2));
-        Assert.That(Row(amc, "food").OutputPerDayPerMillion, Is.EqualTo(6000));
-        Assert.That(BlocProductionMigration.Apply(amc), Is.EqualTo(0));
-        Assert.That(BlocProductionMigration.Apply(_company), Is.EqualTo(0), "never the player's colonies");
 
         // Farms grow food, so the warehouse admin keeps no make target for it: the output is sold, not held back.
         // The admin sizes food like any output good: Make (where farms and output stop) above Sell, so it is sold.
@@ -428,7 +411,7 @@ public class NpcTradeFixesTests
         var spc = Named("Sino-Pacific Coalition");
         long sell = (long)Math.Ceiling(SteelPerDay(spc) * ManageWarehousePlan.RunwayDays);
         var steel = Good(spc, "stainless-steel");
-        var storage = spc.GetDataBlob<CargoStorageDB>();
+        if (!spc.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         StockRules.Clear(spc, "stainless-steel");
         SetStock(spc, "stainless-steel", 0);
         var filler = Info(spc).Data.CargoGoods.GetAll().Values
@@ -459,17 +442,19 @@ public class NpcTradeFixesTests
         Assert.That(rule.AdminSet, Is.True);
         Assert.That(rule.Max, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.RunwayDays)), "Sell: 30 days of output");
         Assert.That(rule.Min, Is.EqualTo((long)Math.Ceiling(perDay * ManageWarehousePlan.OutputMakeDays)), "Make: 75 days of output");
-        Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min), "the farms stop at Make too");
+        // The farms stop at Make on top of the people's 30 days of food (since 2026-12-23 a bloc eats from stock).
+        long own = (long)Math.Ceiling(ColonyNeeds.FoodPerDay(amc) * ColonyNeeds.WarnDays);
+        Assert.That(ColonyNeeds.FoodCap(amc), Is.EqualTo(rule.Min!.Value + own));
 
         // The admin's pass keeps it (no IndustryMin exception for food any more).
         ManageWarehousePlan.Run(amc, amc.StarSysDateTime, force: true);
         rule = StockRules.Get(amc, "food")!;
         Assert.That(rule.Min, Is.GreaterThan(rule.Max));
 
-        // At Make, everything above Sell is listed.
-        SetStock(amc, "food", rule.Min!.Value);
+        // Where the farms stop, the stock above the people's hold is listed.
+        SetStock(amc, "food", ColonyNeeds.FoodCap(amc));
         Pass(amc);
         Assert.That(MarketBook.TryGet(amc, "food", out var listing), Is.True);
-        Assert.That(listing.SellQuantity, Is.GreaterThan(0).And.LessThanOrEqualTo(rule.Min.Value - rule.Max!.Value));
+        Assert.That(listing.SellQuantity, Is.GreaterThan(0).And.LessThanOrEqualTo(rule.Min!.Value));
     }
 }

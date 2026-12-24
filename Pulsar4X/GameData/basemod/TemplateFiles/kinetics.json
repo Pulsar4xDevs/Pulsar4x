@@ -15,11 +15,11 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 0.3",
-        "stainless-steel": "[Mass] * 0.3",
-        "aluminium": "[Mass] * 0.2",
-        "plastic": "[Mass] * 0.1",
-        "tungsten": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.35",
+        "control-unit": "[Mass] * 0.05",
+        "tungsten": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -42,9 +42,8 @@
             "H": 0.9,
             "DriveW": { "Property": "Energy Per Shot", "Ref": 2000000, "Exponent": 0.3, "Min": 0.5, "Max": 2.0, "Ceiling": 0.45 },
             "Resources": {
-              "copper": 0.5,
-              "plastic": 0.5,
-              "aluminium": 0.3
+              "power-harness": 0.6,
+              "control-unit": 1.0
             }
           },
           {
@@ -57,7 +56,7 @@
             "DriveW": { "Property": "Magazine", "Ref": 50, "Exponent": 0.5, "Min": 0.4, "Max": 2.5 },
             "DriveH": { "Property": "Magazine", "Ref": 50, "Exponent": 0.25, "Min": 0.7, "Max": 1.5, "Ceiling": 0.9 },
             "Resources": {
-              "stainless-steel": 1.0,
+              "structural-steel": 1.0,
               "tungsten": 0.5
             }
           },
@@ -71,9 +70,10 @@
             "DriveH": { "Property": "Calibre", "Ref": 15, "Exponent": 0.4, "Min": 0.45, "Max": 2.2, "Ceiling": 0.6 },
             "DriveW": { "Property": "Muzzle Velocity", "Ref": 5000, "Exponent": 0.5, "Min": 0.6, "Max": 1.5 },
             "Resources": {
-              "copper": 0.6,
-              "stainless-steel": 0.8,
-              "tungsten": 0.2
+              "precision-assembly": 1.0,
+              "power-harness": 0.4,
+              "tungsten": 0.2,
+              "structural-steel": 0.4
             },
             "Form": "Cylinder",
             "ArmorLineX": 0.8,
@@ -260,10 +260,10 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.6",
-        "aluminium": "[Mass] * 0.2",
-        "plastic": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.40",
+        "precision-assembly": "[Mass] * 0.40",
+        "electric-motor": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -287,8 +287,8 @@
             "DriveW": { "Property": "Magazine", "Ref": 200, "Exponent": 0.5, "Min": 0.4, "Max": 2.0 },
             "DriveH": { "Property": "Magazine", "Ref": 200, "Exponent": 0.2, "Min": 0.8, "Max": 1.1, "Ceiling": 0.95 },
             "Resources": {
-              "stainless-steel": 1.0,
-              "aluminium": 0.3
+              "structural-steel": 1.0,
+              "electric-motor": 0.3
             }
           },
           {
@@ -300,9 +300,9 @@
             "H": 0.6,
             "DriveH": { "Property": "Calibre", "Ref": 30, "Exponent": 0.3, "Min": 0.7, "Max": 1.4, "Ceiling": 0.85 },
             "Resources": {
-              "stainless-steel": 1.0,
-              "plastic": 0.1,
-              "copper": 0.2
+              "precision-assembly": 0.5,
+              "electric-motor": 0.7,
+              "control-unit": 1.0
             }
           },
           {
@@ -315,7 +315,8 @@
             "DriveH": { "Property": "Calibre", "Ref": 30, "Exponent": 0.6, "Min": 0.4, "Max": 2.4, "Ceiling": 0.5 },
             "DriveW": { "Property": "Muzzle Velocity", "Ref": 1100, "Exponent": 0.5, "Min": 0.6, "Max": 1.5 },
             "Resources": {
-              "stainless-steel": 1.0
+              "precision-assembly": 1.0,
+              "structural-steel": 0.4
             },
             "Form": "Cylinder",
             "ArmorLineX": 0.8,

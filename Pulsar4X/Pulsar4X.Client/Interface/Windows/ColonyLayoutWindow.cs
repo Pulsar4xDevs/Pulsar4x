@@ -17,9 +17,9 @@ namespace Pulsar4X.Client
 
         internal static ColonyLayoutWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<ColonyLayoutWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<ColonyLayoutWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new ColonyLayoutWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new ColonyLayoutWindow());
         }
 
         internal void Open(int colonyId, string systemId)

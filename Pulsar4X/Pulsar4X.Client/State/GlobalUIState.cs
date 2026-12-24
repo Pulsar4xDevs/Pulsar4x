@@ -294,7 +294,7 @@ namespace Pulsar4X.Client
             this.Img_Up();
 
             var mainWin = (PulsarMainWindow)ViewPort;
-            mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseButtonDownOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Button.Button == 3 && !mainWin.PlatformBackend.WantsMouseCapture())
                 {
@@ -322,7 +322,7 @@ namespace Pulsar4X.Client
                     }
                 }
             };
-            mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseButtonUpOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Button.Button == 3)
                 {
@@ -355,14 +355,14 @@ namespace Pulsar4X.Client
                     }
                 }
             };
-            mainWin.MouseWheelOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseWheelOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Wheel.Y > 0)
                     Camera.ZoomIn((int)e.Wheel.MouseX, (int)e.Wheel.MouseY);
                 else if (e.Wheel.Y < 0)
                     Camera.ZoomOut((int)e.Wheel.MouseX, (int)e.Wheel.MouseY);
             };
-            mainWin.MouseMoveOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseMoveOccured += (object? sender, SDL.Event e) =>
             {
                 if (_rightDown)
                 {
@@ -394,11 +394,11 @@ namespace Pulsar4X.Client
         }
 
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal NamedPulsarGuiWindow? GetNamedWindow(string name) => GetNamedWindow(name);
+        internal NamedPulsarGuiWindow? GetNamedWindow(string name) => WindowManager.GetNamedWindow(name);
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window) => TryGetNamedWindow(name, out window);
+        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window) => WindowManager.TryGetNamedWindow(name, out window);
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow => TryGetNamedWindow(name, out window);
+        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow => WindowManager.TryGetNamedWindow(name, out window);
 
         /// <summary>
         /// Gets a unique window of type T. Only one instance of a unique window can exist at a time. 

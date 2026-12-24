@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Numerics;
 using Pulsar4X.Api;
 using SDL3;
 
@@ -7,8 +9,10 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// Draws a ship's 3D model (<see cref="ShipMapModel"/>) on the map: each corner turned by the ship's heading, seen through
     /// the camera's tilt (<see cref="MapFrames.WorldToView"/>) and scaled like the flat hull; each triangle lit flat from the
-    /// star, back faces dropped, the rest sorted far to near and drawn in one <c>RenderGeometry</c>. One instance per ship
-    /// icon: it keeps its vertex buffers.
+    /// star, back faces dropped, the rest sorted far to near and drawn in one <c>RenderGeometry</c> with the ship texture atlas
+    /// (<see cref="ShipTextureAtlas"/>), whose texture multiplies the lit colour. A ship with a <see cref="ShipSkin"/> has each
+    /// triangle's textured pieces, then its faction's paint and its damage marks on it, in that triangle's place in the order. One
+    /// instance per ship icon: it keeps its vertex buffers.
     /// </summary>
     public sealed class ShipModelRenderer
     {
@@ -25,8 +29,11 @@ namespace Pulsar4X.Client.Rendering
         int[] _order = Array.Empty<int>();
         float[] _sx = Array.Empty<float>(), _sy = Array.Empty<float>(), _sz = Array.Empty<float>();
         int _count;
+        // Where the damage marks are among the triangles: they are nothing but texture, so without one they are left out.
+        readonly List<int> _marks = new();
+        double _texelPpm;
 
-        /// <summary>Triangles the last <see cref="Build"/> kept (facing the camera).</summary>
+        /// <summary>Triangles the last <see cref="Build"/> made: those facing the camera, a skinned one as its pieces, paint and marks.</summary>
         public int TriangleCount => _count;
 
         /// <summary>The last build's vertices (3 per kept triangle, far to near), for tests.</summary>
@@ -43,10 +50,13 @@ namespace Pulsar4X.Client.Rendering
         /// shimmers with <paramref name="plumeTimeSeconds"/> (wall time) and takes the tint of its <paramref name="propellant"/>
         /// (<see cref="EnginePlume.VacuumColour"/>). <paramref name="with"/>, when given, is drawn with it in the same ship frame and
         /// sorted in with it (the cargo shuttles out this frame), as if the two were one mesh, so the cached model is not copied.
+        /// <paramref name="skin"/> is the skin of <paramref name="mesh"/>, or of the mesh it was made from by adding triangles at the end
+        /// (its plumes); on it go <paramref name="livery"/> and <paramref name="damage"/>. With no skin the triangles are drawn whole.
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
             (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false,
-            double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null)
+            double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
+            ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null)
         {
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
@@ -60,10 +70,6 @@ namespace Pulsar4X.Client.Rendering
             {
                 _depth = new float[tris];
                 _order = new int[tris];
-                _vertices = new SDL.Vertex[tris * 3];
-                _indices = new int[tris * 3];
-                for (int i = 0; i < _indices.Length; i++)
-                    _indices[i] = i;
             }
 
             double ch = Math.Cos(heading), sh = Math.Sin(heading);
@@ -91,7 +97,7 @@ namespace Pulsar4X.Client.Rendering
             float hg = (hull.g + (tint.g - hull.g) * TintShare) / 255f;
             float hb = (hull.b + (tint.b - hull.b) * TintShare) / 255f;
 
-            _count = 0;
+            int kept = 0;
             for (int k = 0; k < tris; k++)
             {
                 // Shuttlebay rework 1219: the bay doors closed, or open while the ship's shuttles fly (doorsOpen).
@@ -102,64 +108,36 @@ namespace Pulsar4X.Client.Rendering
                 float cross = (_sx[b] - _sx[a]) * (_sy[c] - _sy[a]) - (_sy[b] - _sy[a]) * (_sx[c] - _sx[a]);
                 if (cross >= 0)
                     continue;
-                _depth[_count] = _sz[a] + _sz[b] + _sz[c];
-                _order[_count] = k;
-                _count++;
+                _depth[kept] = _sz[a] + _sz[b] + _sz[c];
+                _order[kept] = k;
+                kept++;
             }
-            Array.Sort(_depth, _order, 0, _count);
+            Array.Sort(_depth, _order, 0, kept);
 
-            for (int j = 0; j < _count; j++)
+            var paint = skin != null && livery != null ? skin.Livery(livery) : null;
+            var marks = skin != null && damage != null ? skin.Damage(damage) : null;
+            // A battered ship's outside parts are sooted over too, all alike.
+            float soot = marks != null ? 1 - 0.3f * (float)damage!.Severity(skin!.Hull!.Length) : 1;
+            _texelPpm = ppm * (skin?.Scale ?? 1);
+            _count = 0;
+            _marks.Clear();
+            for (int j = 0; j < kept; j++)
             {
                 int k = _order[j];
                 var n = k < ownTris ? mesh.Normals : with!.Normals;
                 int nk = k < ownTris ? k : k - ownTris;
                 double nx = n[3 * nk], ny = n[3 * nk + 1], nz = n[3 * nk + 2];
-                var (c0, c1, c2) = CornersOf(k);
+                byte part = PartOf(k);
+                if (Glow(part) is { } glow)
+                {
+                    AddWhole(k, part, glow);
+                    continue;
+                }
                 double wnx = nx * ch - ny * sh, wny = nx * sh + ny * ch;
                 double lit = Math.Max(0, wnx * lx + wny * ly + nz * lz);
                 double toEye = Math.Max(0, wnx * ex + wny * ey + nz * ez);
                 float shade = (float)(Ambient + (1 - Ambient - ViewFill) * lit + ViewFill * toEye);
                 float r, g, bl;
-                byte part = PartOf(k);
-                if (DropPodCapsule.IsGlow(part))
-                {
-                    // Prefab drop pods exit 1219: a drop pod's reentry glow or retro plume, self-lit and see-through.
-                    var (gr, gg, gb, ga) = DropPodCapsule.GlowColour(part);
-                    var glow = new SDL.FColor { R = gr, G = gg, B = gb, A = alpha * ga };
-                    for (int v = 0; v < 3; v++)
-                    {
-                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
-                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = glow };
-                    }
-                    continue;
-                }
-                if (EnginePlume.IsVacuumBand(part))
-                {
-                    // A ship's vacuum plume: white-hot core, luminous plume, faint veil, each band faded and shimmering on its own.
-                    var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
-                    var gas = new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
-                    for (int v = 0; v < 3; v++)
-                    {
-                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
-                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = gas };
-                    }
-                    continue;
-                }
-                if (EnginePlume.IsPlume(part) || part == CargoShuttle.Glow)
-                {
-                    // Exhaust: self-lit, see-through, as bright as the thrust (a shuttle's glow always full).
-                    var hot = part == CargoShuttle.Glow
-                        ? new SDL.FColor { R = 0.75f, G = 0.9f, B = 1f, A = alpha * 0.9f }
-                        : part == EnginePlume.PlumeCore
-                        ? new SDL.FColor { R = 1f, G = 0.93f, B = 0.72f, A = alpha * 0.9f * plumeGlow }
-                        : new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f * plumeGlow };
-                    for (int v = 0; v < 3; v++)
-                    {
-                        int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
-                        _vertices[3 * j + v] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] }, Color = hot };
-                    }
-                    continue;
-                }
                 if (ShipMapModel.IsArmour(part))
                     (r, g, bl) = (hr, hg, hb);
                 else if (CargoShuttle.IsShuttle(part))
@@ -171,18 +149,110 @@ namespace Pulsar4X.Client.Rendering
                 else
                 {
                     var fill = ExternalPartColours.Fill((ExternalPartKind)part);
-                    (r, g, bl) = (fill.r / 255f, fill.g / 255f, fill.b / 255f);
+                    (r, g, bl) = (soot * fill.r / 255f, soot * fill.g / 255f, soot * fill.b / 255f);
                 }
-                var colour = new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha };
-                for (int v = 0; v < 3; v++)
+                if (skin == null || k >= skin.TriangleCount)
                 {
-                    int corner = v == 0 ? c0 : v == 1 ? c1 : c2;
-                    _vertices[3 * j + v] = new SDL.Vertex
-                    {
-                        Position = new SDL.FPoint { X = _sx[corner], Y = _sy[corner] },
-                        Color = colour,
-                    };
+                    AddWhole(k, part, new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
+                    continue;
                 }
+                foreach (ref readonly var piece in skin.Bare.On(k))
+                    AddPiece(piece, Textured(r, g, bl, shade, piece.Tile, alpha));
+                if (paint != null)
+                    foreach (ref readonly var piece in paint.On(k))
+                        AddPiece(piece, Textured(piece.Colour.X, piece.Colour.Y, piece.Colour.Z, shade, piece.Tile, alpha * Shown(piece.FeatureM)));
+                if (marks != null)
+                    foreach (ref readonly var piece in marks.On(k))
+                    {
+                        int at = _count;
+                        AddPiece(piece, new SDL.FColor { R = shade, G = shade, B = shade, A = alpha * piece.Colour.W * Shown(piece.FeatureM) });
+                        if (_count > at)
+                            _marks.Add(at);
+                    }
+            }
+
+            // A part that lights itself, or null: a drop pod's reentry glow or retro plume (prefab drop pods exit 1219), a ship's vacuum
+            // plume (white-hot core, luminous plume, faint veil, each band faded and shimmering on its own), a missile's exhaust, as
+            // bright as the thrust, and a shuttle's glow, always full. All see-through.
+            SDL.FColor? Glow(byte part)
+            {
+                if (DropPodCapsule.IsGlow(part))
+                {
+                    var (gr, gg, gb, ga) = DropPodCapsule.GlowColour(part);
+                    return new SDL.FColor { R = gr, G = gg, B = gb, A = alpha * ga };
+                }
+                if (EnginePlume.IsVacuumBand(part))
+                {
+                    var (vr, vg, vb, va) = EnginePlume.VacuumColour(part, plumeGlow, plumeTimeSeconds, propellant);
+                    return new SDL.FColor { R = vr, G = vg, B = vb, A = alpha * va };
+                }
+                if (part == CargoShuttle.Glow)
+                    return new SDL.FColor { R = 0.75f, G = 0.9f, B = 1f, A = alpha * 0.9f };
+                if (part == EnginePlume.PlumeCore)
+                    return new SDL.FColor { R = 1f, G = 0.93f, B = 0.72f, A = alpha * 0.9f * plumeGlow };
+                if (EnginePlume.IsPlume(part))
+                    return new SDL.FColor { R = 1f, G = 0.55f, B = 0.18f, A = alpha * 0.6f * plumeGlow };
+                return null;
+            }
+
+            // A mark thinner than a pixel or two fades out before it can shimmer.
+            float Shown(float featureM) => (float)Math.Clamp((featureM * ppm - 0.7) / 1.3, 0, 1);
+
+            // The lit colour under a tile, lifted by what the tile takes off on average, so the ship is as light as an untextured one.
+            static SDL.FColor Textured(float r, float g, float b, float shade, ShipTile tile, float a)
+            {
+                float k = shade * ShipTextureAtlas.Tile(tile).Gain;
+                return new SDL.FColor { R = Math.Min(1, r * k), G = Math.Min(1, g * k), B = Math.Min(1, b * k), A = a };
+            }
+
+            void AddWhole(int k, byte part, SDL.FColor colour)
+            {
+                var (a, b, c) = CornersOf(k);
+                Room();
+                var p = k < ownTris ? mesh.Points : with!.Points;
+                int less = k < ownTris ? 0 : ownCorners;
+                Vector3 At(int corner) => new(p[3 * (corner - less)], p[3 * (corner - less) + 1], p[3 * (corner - less) + 2]);
+                var (ua, ub, uc) = ShipSkin.Loose(part, At(a), At(b), At(c));
+                Put(0, _sx[a], _sy[a], ua, colour);
+                Put(1, _sx[b], _sy[b], ub, colour);
+                Put(2, _sx[c], _sy[c], uc, colour);
+                _count++;
+            }
+
+            void AddPiece(in SkinPiece piece, SDL.FColor colour)
+            {
+                if (colour.A <= 0)
+                    return;
+                Room();
+                PutAt(0, piece.A, colour);
+                PutAt(1, piece.B, colour);
+                PutAt(2, piece.C, colour);
+                _count++;
+            }
+
+            void PutAt(int v, in SkinCorner corner, SDL.FColor colour)
+            {
+                double x = corner.At.X, y = corner.At.Y, z = corner.At.Z;
+                double wx = x * ch - y * sh, wy = x * sh + y * ch;
+                Put(v, (float)(cx + wx * ppm), (float)(cy - (wy * ct + z * st) * ppm), corner.Uv, colour);
+            }
+
+            void Put(int v, float x, float y, Vector2 uv, SDL.FColor colour) => _vertices[3 * _count + v] = new SDL.Vertex
+            {
+                Position = new SDL.FPoint { X = x, Y = y },
+                Color = colour,
+                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
+            };
+
+            void Room()
+            {
+                if (_vertices.Length >= 3 * (_count + 1))
+                    return;
+                int had = _indices.Length, size = Math.Max(3 * tris, 2 * _vertices.Length);
+                Array.Resize(ref _vertices, size);
+                Array.Resize(ref _indices, size);
+                for (int i = had; i < size; i++)
+                    _indices[i] = i;
             }
 
             // Triangle k of the two meshes as one: the model's first, then the second's, its corners after the model's.
@@ -197,11 +267,19 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
-        /// <summary>Draws the last <see cref="Build"/>.</summary>
-        public void Draw(IntPtr renderer)
+        /// <summary>Draws the last <see cref="Build"/>, textured once the atlas is painted and plain until then.</summary>
+        public void Draw(IntPtr renderer) => Draw(renderer, ShipTextureAtlas.Shared);
+
+        internal void Draw(IntPtr renderer, ShipTextureAtlas atlas)
         {
-            if (_count > 0)
-                SDL.RenderGeometry(renderer, IntPtr.Zero, _vertices, _count * 3, _indices, _count * 3);
+            if (_count == 0)
+                return;
+            var texture = atlas.Texture(renderer, _texelPpm);
+            if (texture == IntPtr.Zero)
+                foreach (int mark in _marks)
+                    for (int v = 0; v < 3; v++)
+                        _vertices[3 * mark + v].Color.A = 0;
+            SDL.RenderGeometry(renderer, texture, _vertices, _count * 3, _indices, _count * 3);
         }
     }
 }

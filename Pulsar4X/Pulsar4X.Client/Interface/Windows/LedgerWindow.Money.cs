@@ -100,7 +100,7 @@ public partial class LedgerWindow
         ImGui.Dummy(new Vector2(keyW, Kit.SmallPx));
 
         float w = ImGui.GetContentRegionAvail().X;
-        const float h = 362;
+        const float h = 200;
         var origin = ImGui.GetCursorScreenPos();
         ImGui.InvisibleButton("##balance-plot", new Vector2(w, h));
         bool hovered = ImGui.IsItemHovered();
@@ -193,9 +193,6 @@ public partial class LedgerWindow
     static void CostsCard(FactionSnapshot f, DateTime now)
     {
         Kit.Eyebrow("EACH MONTH COSTS");
-        Kit.Title(Short(f.RunningCostsPerMonth), Kit.HeroPx);
-        Kit.Small(f.RunningCostsPerMonth > 0 ? $"{Short(f.RunningCostsPerDay)} a day, billed together on the 1st" : "Nothing costs anything yet.", Kit.Muted);
-        ImGui.Dummy(new Vector2(0, 2));
 
         var details = new Dictionary<string, string>
         {
@@ -217,12 +214,12 @@ public partial class LedgerWindow
         var came = f.Transactions.Where(e => e.Amount > 0 && e.Date > now.AddDays(-30))
             .GroupBy(e => e.Category).Select(g => (Kind: CategoryLabel(g.Key), Total: g.Sum(e => e.Amount)))
             .OrderByDescending(k => k.Total).ToList();
+        if (came.Count == 0 && f.TaxIncomePerMonth <= 0)
+            return;
         Kit.Rule(10);
         Kit.Eyebrow("CAME IN, LAST 30 DAYS");
         if (f.TaxIncomePerMonth > 0)
             Line("Tax, every month", "+" + Short(f.TaxIncomePerMonth));
-        if (came.Count == 0 && f.TaxIncomePerMonth <= 0)
-            Kit.Small("Nothing. Selling goods at the market brings money in.", Kit.Faint);
         foreach (var (kind, total) in came.Take(4))
             Line(kind, "+" + Short(total));
     }
@@ -239,19 +236,20 @@ public partial class LedgerWindow
     static void CostRow(string id, string name, string detail, decimal amount, float share, string verb, Action act)
     {
         float w = ImGui.GetContentRegionAvail().X;
-        var size = new Vector2(w, 62);
+        var size = new Vector2(w, 46);
         bool clicked = Kit.BeginTile(id, size, out var min, out bool hovered);
         var dl = ImGui.GetWindowDrawList();
-        Kit.TextAt(min + new Vector2(12, 9), name, Kit.Text);
+        Kit.TextAt(min + new Vector2(12, 8), name, Kit.Text);
         string value = Short(amount);
-        Kit.TextAt(min + new Vector2(w - 12 - Kit.Measure(value, Kit.BodyPx).X, 9), value, Kit.Text);
-        Kit.DrawBar(dl, min + new Vector2(12, 31), new Vector2(w - 24, 4), share, Kit.Muted);
-        string action = verb + " ›";
-        float aw = Kit.Measure(action, Kit.SmallPx).X;
-        Kit.TextFit(min + new Vector2(12, 41), detail, w - 36 - aw, Kit.Faint, Kit.SmallPx);
-        Kit.TextAt(min + new Vector2(w - 12 - aw, 41), action, hovered ? Kit.Accent : Kit.Muted, Kit.SmallPx);
+        Kit.TextAt(min + new Vector2(w - 12 - Kit.Measure(value, Kit.BodyPx).X, 8), value, Kit.Text);
+        if (hovered)
+        {
+            string action = verb + " ›";
+            Kit.TextAt(min + new Vector2(12 + Kit.Measure(name, Kit.BodyPx).X + 12, 10), action, Kit.Accent, Kit.SmallPx);
+        }
+        Kit.DrawBar(dl, min + new Vector2(12, 32), new Vector2(w - 24, 4), share, Kit.Muted);
         Kit.EndTile(min, size);
-        Kit.Tip($"{verb}: change what drives this cost.");
+        Kit.Tip(detail);
         if (clicked) act();
     }
 
@@ -264,7 +262,7 @@ public partial class LedgerWindow
         Kit.Eyebrow("MONTH BY MONTH");
         if (months.Count == 0)
         {
-            Kit.Small("No money has moved yet. Each month shows here once it has.", Kit.Faint);
+            Kit.Small("No months yet.", Kit.Faint);
             return;
         }
         var periods = LedgerSankeyLayout.Periods(years);

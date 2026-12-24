@@ -53,5 +53,54 @@ namespace Pulsar4X.Blueprints
         /// everything else.
         /// </summary>
         public Dictionary<string, double> Composition { get; set; }
+
+        /// <summary>
+        /// Optional. Marks a blended good (industry-water plan §6, §6A): one fungible cargo whose pile in each store keeps a
+        /// small share map (<see cref="Pulsar4X.Storage.Blends"/>). Null for every plain good.
+        /// </summary>
+        public BlendSpec? Blend { get; set; }
+
+        /// <summary>
+        /// Optional. A recycling recipe: a finished batch adds nothing of itself; instead each constituent of the store's
+        /// scrap blend comes back as input mass x its share x this yield (<see cref="Pulsar4X.Industry.ScrapRecycling"/>).
+        /// </summary>
+        public double? ScrapRecoveryYield { get; set; }
+
+        /// <summary>
+        /// Optional, with <see cref="ScrapRecoveryYield"/>. An early recycler: it recovers only the easy constituents (iron,
+        /// steel, aluminium, copper and the like) and leaves the hard ones (<see cref="Pulsar4X.Api.BlendMath.HardConstituents"/>)
+        /// at full mass as blended residue, for a later specialist recycler (industry progression plan §4.2).
+        /// </summary>
+        public bool ScrapLeavesResidue { get; set; }
+
+        /// <summary>
+        /// Optional. Goods a finished batch gives besides its output, by id, units a batch (industry progression plan §4.3): the
+        /// surplus oxygen of hydrolox, the metals of regolith smelting. What does not fit is lost (a by-product never blocks).
+        /// A recipe with OutputAmount 0 and by-products makes only those (water electrolysis, regolith smelting).
+        /// </summary>
+        public Dictionary<string, long>? ByProducts { get; set; }
+
+        /// <summary>
+        /// Optional. Solid manufacturing only: this share of the batch's input mass comes back as blended scrap with the inputs'
+        /// composition (process scrap, plan §4.2). Chemistry and thermal recipes leave it unset: their losses are vented.
+        /// </summary>
+        public double? ScrapShare { get; set; }
+
+        /// <summary>
+        /// Optional. The sector a recipe belongs to (plan §4.4: "smelting", "chemical", "electronics"). A specialist line of that
+        /// sector runs it faster and cheaper (<see cref="Pulsar4X.Industry.Sectors"/>); a generalist line runs every recipe.
+        /// </summary>
+        public string? Sector { get; set; }
+    }
+
+    /// <summary>How a blended good keeps its share map.</summary>
+    public class BlendSpec
+    {
+        /// <summary>"Composition" (scrap: constituent material ids) or "Origin" (food, luxuries: variety / origin tags).</summary>
+        public string Kind { get; set; } = "Origin";
+        /// <summary>The blend of a pile whose source is unknown (starting cargo, a plain add into an empty store).</summary>
+        public Dictionary<string, double>? Default { get; set; }
+        /// <summary>Generic staple tags (food): they count toward Basic grade.</summary>
+        public List<string>? Staples { get; set; }
     }
 }

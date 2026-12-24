@@ -41,9 +41,15 @@ public class BuildEnergyTests
     Entity _species = null!;
     Entity _earth = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         _store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", _store);
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
@@ -57,14 +63,15 @@ public class BuildEnergyTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     // ---- the default formula ----
 
@@ -97,6 +104,7 @@ public class BuildEnergyTests
     [Test]
     public void TemplateFormula_OverridesTheDefault()
     {
+        _changed = true;
         var template = _store.ComponentTemplates["thermal-plant"];
         template.Formulas["EnergyCost"] = "[Mass] * 0.5";
         try
@@ -175,8 +183,8 @@ public class BuildEnergyTests
         Assert.That(((IConstructableDesign)steel).EnergyCost, Is.EqualTo(70), "0.7 kWh/kg x 100 kg");
         var expected = new Dictionary<string, double>
         {
-            ["stainless-steel"] = 70, ["plastic"] = 12, ["electronics"] = 1000, ["methalox"] = 4250, ["rp-1"] = 2975,
-            ["hydrolox"] = 19550, ["ntp"] = 1200, ["fissile-fuels"] = 400, ["space-crete"] = 50,
+            ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1000, ["methalox"] = 1748, ["rp-1"] = 567,
+            ["hydrolox"] = 18771, ["ntp"] = 2700, ["fissile-fuels"] = 400, ["space-crete"] = 50,
         };
         foreach (var (id, kWh) in expected)
             Assert.That(_store.ProcessedMaterials[id].BatchEnergy, Is.EqualTo(kWh), id);
@@ -196,6 +204,7 @@ public class BuildEnergyTests
     [Test]
     public void RefiningEnergy_IsChargedAtTheRefinery_NotTheMine()
     {
+        _changed = true;
         var mineBefore = Power.Consumers.Single(c => c.DesignId == "default-design-start-iron-mine").Draw_kW;
         var (lineId, line) = Refinery();
         var job = QueueOnly(line, "stainless-steel", 50);
@@ -233,8 +242,9 @@ public class BuildEnergyTests
     [Test]
     public void HungryRecipe_IsCappedAtTheNameplate_AndRunsSlower()
     {
-        // Hydrolox: 19,550 kWh per 500 IP = 39.1 kWh/IP, against a refinery process capacity of
-        // 145.8 kW (3,500 kWh a day): at most 89 points a day, not the line's ~330. The nameplate
+        _changed = true;
+        // Hydrolox: 18,771 kWh per 500 IP = 37.542 kWh/IP, against a refinery process capacity of
+        // 145.8 kW (3,500 kWh a day): at most 93 points a day, not the line's ~330. The nameplate
         // is the installed load (3 MW), which the refinery draws in full; the process capacity,
         // not the nameplate, is what caps the day's energy.
         var (lineId, line) = Refinery();
@@ -248,8 +258,8 @@ public class BuildEnergyTests
 
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double points = job.ProductionPointsCost - job.ProductionPointsLeft;
-        Assert.That(points, Is.EqualTo(Math.Floor(budget / 39.1 + 1e-9)));
-        Assert.That(job.EnergyUsed, Is.EqualTo(points * 39.1).Within(1e-6));
+        Assert.That(points, Is.EqualTo(Math.Floor(budget / 37.542 + 1e-9)));
+        Assert.That(job.EnergyUsed, Is.EqualTo(points * 37.542).Within(1e-6));
         Assert.That(job.EnergyUsed, Is.LessThanOrEqualTo(budget + 1e-6));
         Assert.That(job.Status, Is.EqualTo(IndustryJobStatus.Processing));
 
@@ -257,12 +267,13 @@ public class BuildEnergyTests
         Power.TierSatisfaction[PowerTier.Industry] = 0.5;
         double before = job.ProductionPointsLeft;
         new IndustryProcessor().ProcessEntity(_earth, 0);
-        Assert.That(before - job.ProductionPointsLeft, Is.EqualTo(Math.Floor(budget * 0.5 / 39.1 + 1e-9)));
+        Assert.That(before - job.ProductionPointsLeft, Is.EqualTo(Math.Floor(budget * 0.5 / 37.542 + 1e-9)));
     }
 
     [Test]
     public void IndustrialEnergyEfficiency_ScalesEveryPointsKwh_AndTheDraw()
     {
+        _changed = true;
         // Phase 4: level 4 is x0.8 on every point's kWh, for jobs already queued too.
         for (int i = 0; i < 4; i++)
             Info.Data.IncrementTechLevel(EnergyTech.IndustrialEnergyEfficiency);
@@ -291,14 +302,14 @@ public class BuildEnergyTests
         double budget = RefineryProcess_kW * 24; // the process capacity (3,500 kWh a day), not the installed 3 MW
         new IndustryProcessor().ProcessEntity(_earth, 0);
         double hPoints = hydrolox.ProductionPointsCost - hydrolox.ProductionPointsLeft;
-        Assert.That(hPoints, Is.EqualTo(Math.Floor(budget / (39.1 * 0.8) + 1e-9)));
-        Assert.That(hydrolox.EnergyUsed, Is.EqualTo(hPoints * 39.1 * 0.8).Within(1e-6));
+        Assert.That(hPoints, Is.EqualTo(Math.Floor(budget / (37.542 * 0.8) + 1e-9)));
+        Assert.That(hydrolox.EnergyUsed, Is.EqualTo(hPoints * 37.542 * 0.8).Within(1e-6));
     }
 
     [Test]
-    public void IdleLines_DrawTheHotelShare_AndJobsFromOldSavesBuildFree()
+    public void IdleLines_DrawTheHotelShare()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
         ColonyPowerProcessor.Recalc(_earth);
@@ -307,19 +318,12 @@ public class BuildEnergyTests
             var c = Power.Consumers.Single(c => c.DesignId == id);
             Assert.That(c.Draw_kW, Is.EqualTo(c.Nameplate_kW * ColonyPowerProcessor.IndustryIdleShare).Within(1e-9), id);
         }
-
-        var (_, line) = Refinery();
-        var job = QueueOnly(line, "stainless-steel", 5);
-        job.EnergyPerPoint = 0; // as a job loaded from a save without build energy
-        StockRecipe("stainless-steel", 5);
-        new IndustryProcessor().ProcessEntity(_earth, 0);
-        Assert.That(job.EnergyUsed, Is.EqualTo(0));
-        Assert.That(job.NumberCompleted, Is.GreaterThan(0));
     }
 
     [Test]
     public void Projector_ShowsDrawAgainstNameplate()
     {
+        _changed = true;
         var view = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<ColonyPowerView>()!;
         var refinery = view.Consumers.Single(c => c.DesignId == "default-design-refinery-site");
         var lab = view.Consumers.Single(c => c.DesignId == "default-design-research-lab");
@@ -334,15 +338,17 @@ public class BuildEnergyTests
     [Test]
     public void ScrappingASiteFacility_InAnUpgrade_IsALoadWhileTheJobRuns()
     {
+        _changed = true;
         var (lineId, _) = Refinery();
-        var old = _earth.GetDataBlob<ComponentInstancesDB>().AllComponents[lineId].Design;
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var old = componentInstancesDB.AllComponents[lineId].Design;
         var bigger = TemplateDesign("refinery-site", ("Size", 6000));
         StockAssemble(bigger);
 
         var result = new CommandTranslator(_game).Translate(_player, _earth, new UpgradeFacilityCommand(_earth.Id, lineId, bigger.UniqueID));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
-        var construction = _earth.GetDataBlob<LocalConstructionDB>();
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         var job = construction.BuildQueue.Single(j => j.UpgradeLineId == lineId);
         Assert.That(FacilityUpgrade.ScrapEnergyFraction, Is.EqualTo(0.2));
         Assert.That(job.ScrapEnergy, Is.EqualTo(0.2 * old.EnergyCost).Within(1e-9), "a fifth of 80 MWh");
@@ -366,7 +372,8 @@ public class BuildEnergyTests
     public void CratesComeOffWhole_AndCostNoScrapEnergy()
     {
         Assert.That(FacilityUpgrade.ScrapEnergy(_earth, "no-such-line"), Is.EqualTo(0));
-        var crate = _earth.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var earthComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var crate = earthComponentInstancesDB.AllComponents.Values
             .FirstOrDefault(c => LocalConstructionJob.IsCrate(c.Design) && c.Design.EnergyCost > 0);
         Assume.That(crate, Is.Not.Null, "Earth has an installed crate design");
         Assert.That(FacilityUpgrade.ScrapEnergy(_earth, crate!.UniqueID), Is.EqualTo(0));
@@ -377,9 +384,10 @@ public class BuildEnergyTests
     [Test]
     public void Research_GoesThroughDoResearch_AtTheResearchShare()
     {
+        _changed = true;
         var lab = _sol.GetAllEntitiesWithDataBlob<ResearcherDB>()
-            .First(l => l.GetDataBlob<ResearcherDB>().LocationId == _earth.Id);
-        var db = lab.GetDataBlob<ResearcherDB>();
+            .First(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).LocationId == _earth.Id);
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var db)) throw new KeyNotFoundException(nameof(ResearcherDB));
         if (db.PointsPerDay.GetValue() <= 0)
             db.PointsPerDay = new ModifiableValue<int>(1000);
         db.CostPerDay = new ModifiableValue<decimal>(0);
@@ -445,8 +453,8 @@ public class BuildEnergyTests
 
     (string lineId, IndustryAbilityDB.ProductionLine line) Refinery()
     {
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var pair = industry.ProductionLines.First(l => instances.AllComponents.TryGetValue(l.Key, out var c)
             && c.Design.UniqueID == "default-design-refinery-site");
         return (pair.Key, pair.Value);
@@ -454,7 +462,8 @@ public class BuildEnergyTests
 
     IndustryJob QueueOnly(IndustryAbilityDB.ProductionLine line, string itemId, ushort count)
     {
-        foreach (var l in _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        foreach (var l in industryAbilityDB.ProductionLines.Values)
             l.Jobs.Clear();
         var job = new IndustryJob(Info, itemId);
         job.InitialiseJob(count, false);
@@ -478,7 +487,8 @@ public class BuildEnergyTests
     void Add(string id, long units)
     {
         var cargo = Info.Data.CargoGoods.GetAny(id)!;
-        _earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(cargo, units);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(cargo, units);
     }
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)

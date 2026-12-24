@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
@@ -42,7 +43,27 @@ namespace Pulsar4X.Factions.Ai
     {
         public FactionGoalType Goal => FactionGoalType.Explore;
 
-        public double Urgency(FactionAiContext ctx) => Surveyors(ctx).Any(FactionAiTools.IsIdle) ? 1 : 0.2;
+        /// <summary>Something is left to survey where our survey ships are, or round our colonies when we have none.</summary>
+        public double Urgency(FactionAiContext ctx)
+        {
+            var from = Surveyors(ctx).ToList();
+            if (from.Count == 0)
+                from = ctx.Situation.Colonies.Select(c => c.Colony).ToList();
+            return from.Select(e => e.Manager).OfType<StarSystem>().Distinct()
+                .Any(system => AiGeography.Bodies(system).Any(b => NeedsSurvey(ctx, b))) ? 1 : 0;
+        }
+
+        public double Readiness(FactionAiContext ctx)
+        {
+            var surveyors = Surveyors(ctx).ToList();
+            if (surveyors.Count == 0)
+                return OrderReadiness(ctx, AiShipRole.Surveyor);
+            return surveyors.Any(FactionAiTools.IsIdle) ? FactionAiSettings.CanFinish : FactionAiSettings.InTheWay;
+        }
+
+        static bool NeedsSurvey(FactionAiContext ctx, Entity body)
+            => body.TryGetDataBlob<GeoSurveyableDB>(out var geo)
+               && GeoSurveyLevels.LayerNeedsSurvey(geo, ctx.Faction.Id, Pulsar4X.Api.DepositLayer.Crust, ctx.Game);
 
         static IEnumerable<Entity> Surveyors(FactionAiContext ctx)
             => ctx.Situation.Ships.Where(s => s.HasDataBlob<GeoSurveyAbilityDB>() && AiGeography.Captained(s));
@@ -58,15 +79,15 @@ namespace Pulsar4X.Factions.Ai
                     continue;
                 var body = AiGeography.Bodies(system)
                     .Where(b => !targeted.Contains(b.Id)
-                                && b.TryGetDataBlob<GeoSurveyableDB>(out var geo)
-                                && GeoSurveyLevels.LayerNeedsSurvey(geo, ctx.Faction.Id, Pulsar4X.Api.DepositLayer.Crust, ctx.Game)
-                                && !ctx.Db.CoolingDown("survey:" + b.Id, ctx.Now))
-                    .OrderBy(b => AiGeography.Distance(ship, b))
+                                && NeedsSurvey(ctx, b)
+                                && !ctx.Db.CoolingDown("survey:" + b.Id, ctx.Now)
+                                && !GoalMemory.Avoids(ship, b.Id, ctx.Now))
+                    .OrderBy(b => AiGeography.Distance(ship, b) / FactionMemory.Appeal(ctx, b))
                     .ThenBy(b => b.Id)
                     .FirstOrDefault();
                 if (body == null)
                 {
-                    ctx.Note("explored", "every body in the system is surveyed", ship.Id);
+                    ctx.Note("explored", "every body in the system is surveyed, or was just tried", ship.Id);
                     continue;
                 }
                 targeted.Add(body.Id);
@@ -93,14 +114,29 @@ namespace Pulsar4X.Factions.Ai
             {
                 if (FactionAiTools.LineFor(cs.Colony, design) is not { } line)
                     continue;
-                if (cs.Colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
-                    && industry.ProductionLines.Values.Any(l => l.Jobs.Any(j => j.ItemGuid == design.UniqueID)))
-                    return; // already building one
+                if (Building(cs.Colony, design))
+                    return;
                 ctx.Issue(cs.Colony, new QueueIndustryJobCommand(cs.Colony.Id, line, design.UniqueID, 1, false, false),
                     $"{why}: build a {design.Name}", key: "ship:" + role + ":" + cs.Colony.Id);
                 return;
             }
             ctx.Note("no yard", $"{why}: no own yard can build a {design.Name}");
+        }
+
+        static bool Building(Entity colony, ShipDesign design)
+            => colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
+               && industry.ProductionLines.Values.Any(l => l.Jobs.Any(j => j.ItemGuid == design.UniqueID));
+
+        /// <summary>The readiness of a goal that has no ship yet: can <see cref="OrderShip"/> order one now?</summary>
+        internal static double OrderReadiness(FactionAiContext ctx, AiShipRole role)
+        {
+            if (ctx.SurviveActive || ctx.Situation.RunwayWithoutLabs < ctx.Profile.BuildRunwayMonths
+                || FactionAi.ShipDesigns.DesignFor(ctx.Game, ctx.Faction, role) is not { } design)
+                return FactionAiSettings.NothingYet;
+            var yard = ctx.Situation.Colonies.Select(c => c.Colony).FirstOrDefault(c => FactionAiTools.LineFor(c, design) != null);
+            if (yard == null)
+                return FactionAiSettings.NothingYet;
+            return ctx.Spendable > 0 && !Building(yard, design) ? FactionAiSettings.CanStart : FactionAiSettings.InTheWay;
         }
     }
 
@@ -118,6 +154,11 @@ namespace Pulsar4X.Factions.Ai
             => ctx.Situation.DaysSinceStart >= ctx.Profile.ExpandNotBeforeDays
                && (ctx.Db.LastExpand is not DateTime last || (ctx.Now - last).TotalDays >= ctx.Profile.ExpandEveryDays);
 
+        public double Readiness(FactionAiContext ctx)
+            => ctx.SurviveActive || ctx.Situation.RunwayWithoutLabs < ctx.Profile.BuildRunwayMonths || BestBody(ctx) == null
+                ? FactionAiSettings.NothingYet
+                : FactionAiSettings.CanFinish;
+
         public void Plan(FactionAiContext ctx)
         {
             if (!Due(ctx))
@@ -127,17 +168,7 @@ namespace Pulsar4X.Factions.Ai
                 ctx.Note("wait", "no colony while the money or the food is short");
                 return;
             }
-            var home = ctx.Situation.Colonies.FirstOrDefault()?.Colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            var owned = new HashSet<int>(ctx.Situation.Colonies.Select(c => c.Colony.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id ?? -1));
-            var known = new HashSet<string>(ctx.Info.KnownSystems, StringComparer.Ordinal);
-            var body = ctx.Game.Systems
-                .Where(s => known.Contains(s.ID))
-                .OrderBy(s => s.ID, StringComparer.Ordinal)
-                .SelectMany(AiGeography.Bodies)
-                .Where(b => !owned.Contains(b.Id) && GeoSurveyLevels.CanFoundColony(b, ctx.Faction.Id) && !ctx.Db.CoolingDown("colony:" + b.Id, ctx.Now))
-                .OrderBy(b => home != null ? AiGeography.Distance(home, b) : 0)
-                .ThenBy(b => b.Id)
-                .FirstOrDefault();
+            var body = BestBody(ctx);
             if (body == null)
             {
                 ctx.Note("nowhere", "no surveyed body to settle");
@@ -147,22 +178,88 @@ namespace Pulsar4X.Factions.Ai
             if (result?.Accepted == true)
                 ctx.Db.LastExpand = ctx.Now;
         }
+
+        /// <summary>The nearest surveyed body we could settle; one we had trouble at counts as further off.</summary>
+        static Entity? BestBody(FactionAiContext ctx)
+        {
+            var homeColony = ctx.Situation.Colonies.FirstOrDefault()?.Colony;
+            var home = homeColony != null && homeColony.TryGetDataBlob<ColonyInfoDB>(out var homeInfo) ? homeInfo.PlanetEntity : null;
+            var owned = new HashSet<int>(ctx.Situation.Colonies.Select(c => (c.Colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id ?? -1));
+            var known = new HashSet<string>(ctx.Info.KnownSystems, StringComparer.Ordinal);
+            return ctx.Game.Systems
+                .Where(s => known.Contains(s.ID))
+                .OrderBy(s => s.ID, StringComparer.Ordinal)
+                .SelectMany(AiGeography.Bodies)
+                .Where(b => !owned.Contains(b.Id) && GeoSurveyLevels.CanFoundColony(b, ctx.Faction.Id) && !ctx.Db.CoolingDown("colony:" + b.Id, ctx.Now))
+                .OrderBy(b => (home != null ? AiGeography.Distance(home, b) : 0) / FactionMemory.Appeal(ctx, b))
+                .ThenBy(b => b.Id)
+                .FirstOrDefault();
+        }
     }
 
     /// <summary>
     /// Defend, defence only (Q11): hostile ships in a system with an own colony send the faction's idle, armed, captained
-    /// ships to that colony's body. It never changes a stance and never goes to a foreign colony.
+    /// ships to that colony's body. With no hostile in sight, a colony that was raided lately still gets one such ship to stand by.
+    /// It orders no warships, never changes a stance and never goes to a foreign colony.
     /// </summary>
     internal sealed class DefendPlanner : IFactionGoalPlanner
     {
         public FactionGoalType Goal => FactionGoalType.Defend;
 
-        public double Urgency(FactionAiContext ctx) => ctx.Situation.Threats.Count > 0 ? 1 : 0;
+        /// <summary>How urgent a colony is that was hit a moment ago, with nothing hostile in sight now.</summary>
+        const double RememberedUrgency = 0.6;
+
+        public double Urgency(FactionAiContext ctx)
+            => ctx.Situation.Threats.Count > 0 ? 1
+                : RememberedUrgency * Unguarded(ctx).Select(c => c.Danger).DefaultIfEmpty(0).Max();
+
+        public double Readiness(FactionAiContext ctx)
+        {
+            var armed = ctx.Situation.Ships.Where(s => AiGeography.HasWeapons(s) && AiGeography.Captained(s)).ToList();
+            if (armed.Count == 0)
+                return FactionAiSettings.NothingYet;
+            return armed.Any(FactionAiTools.IsIdle) ? FactionAiSettings.CanFinish : FactionAiSettings.InTheWay;
+        }
+
+        /// <summary>One of our armed ships is at the body, or has its orders to go there.</summary>
+        static bool Guarded(FactionAiContext ctx, Entity body)
+            => ctx.Situation.Ships.Any(s => AiGeography.HasWeapons(s)
+                && (s.GetSOIParentEntity() == body
+                    || (!FactionAiTools.IsIdle(s) && s.TryGetDataBlob<GoalsDB>(out var goals)
+                        && goals.ActiveGoal is { Type: GoalType.MoveTo } move && move.TargetEntityID == body.Id)));
+
+        /// <summary>Colonies with trouble still fresh in memory and no guard, the worst first.</summary>
+        static List<(Entity Colony, Entity Body, double Danger)> Unguarded(FactionAiContext ctx)
+            => ctx.Situation.Colonies
+                .Select(c => (c.Colony, Body: (c.Colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity, Danger: FactionMemory.Danger(ctx, c.Colony)))
+                .Where(c => c.Danger >= FactionMemory.Fresh && !Guarded(ctx, c.Body))
+                .OrderByDescending(c => c.Danger)
+                .ThenBy(c => c.Colony.Id)
+                .ToList();
 
         public void Plan(FactionAiContext ctx)
         {
-            if (ctx.Situation.Threats.Count == 0)
-                return;
+            MeetThreats(ctx);
+            foreach (var (colony, body, _) in Unguarded(ctx))
+            {
+                // A ship already standing by at another colony that was raided stays there.
+                var guard = ctx.Situation.Ships
+                    .Where(s => s.Manager == colony.Manager && AiGeography.HasWeapons(s) && AiGeography.Captained(s) && FactionAiTools.IsIdle(s)
+                                && !GoalMemory.Avoids(s, body.Id, ctx.Now)
+                                && !ctx.Db.CoolingDown("guard:" + s.Id + ":" + body.Id, ctx.Now)
+                                && !ctx.Situation.Colonies.Any(c => (c.Colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == s.GetSOIParentEntity()
+                                                                    && FactionMemory.Danger(ctx, c.Colony) >= FactionMemory.Fresh))
+                    .OrderBy(s => AiGeography.Distance(s, body))
+                    .ThenBy(s => s.Id)
+                    .FirstOrDefault();
+                if (guard != null)
+                    ctx.Issue(guard, new MoveToBodyCommand(guard.Id, body.Id), $"stand by at {colony.GetDefaultName()}: there was an attack there lately",
+                        key: "guard:" + guard.Id + ":" + body.Id);
+            }
+        }
+
+        static void MeetThreats(FactionAiContext ctx)
+        {
             foreach (var threat in ctx.Situation.Threats)
             {
                 string systemId = threat.Manager?.ManagerID ?? "";
@@ -172,7 +269,7 @@ namespace Pulsar4X.Factions.Ai
                     .OrderBy(c => AiGeography.Distance(c, threat))
                     .ThenBy(c => c.Id)
                     .FirstOrDefault();
-                if (colony == null || colony.GetDataBlob<ColonyInfoDB>().PlanetEntity is not { } body)
+                if (colony == null || (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is not { } body)
                     continue;
                 var guard = ctx.Situation.Ships
                     .Where(s => s.Manager?.ManagerID == systemId && AiGeography.HasWeapons(s) && AiGeography.Captained(s) && FactionAiTools.IsIdle(s))
@@ -195,7 +292,12 @@ namespace Pulsar4X.Factions.Ai
     {
         public FactionGoalType Goal => FactionGoalType.Raid;
 
-        public double Urgency(FactionAiContext ctx) => ctx.Situation.Ships.Any(FactionAiTools.IsIdle) ? 1 : 0;
+        public double Urgency(FactionAiContext ctx) => 1;
+
+        public double Readiness(FactionAiContext ctx)
+            => ctx.Situation.Ships.Any(s => AiGeography.Captained(s) && FactionAiTools.IsIdle(s))
+                ? FactionAiSettings.CanFinish
+                : FactionAiSettings.InTheWay;
 
         public void Plan(FactionAiContext ctx)
         {
@@ -204,7 +306,7 @@ namespace Pulsar4X.Factions.Ai
                 if (ship.Manager is not StarSystem system || ctx.CommandsLeft <= 0)
                     continue;
                 var targets = system.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-                    .Where(c => c.FactionOwnerID != ctx.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity is { IsValid: true })
+                    .Where(c => c.FactionOwnerID != ctx.Faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is { IsValid: true })
                     .OrderByDescending(ColonyNeeds.People)
                     .ThenBy(c => c.Id)
                     .Take(3)
@@ -215,7 +317,8 @@ namespace Pulsar4X.Factions.Ai
                     continue;
                 }
                 var target = targets[ctx.Random.Next(targets.Count)];
-                var body = target.GetDataBlob<ColonyInfoDB>().PlanetEntity!;
+                if (!target.TryGetDataBlob<ColonyInfoDB>(out var targetColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                var body = targetColonyInfoDB.PlanetEntity!;
                 ctx.Issue(ship, new MoveToBodyCommand(ship.Id, body.Id), $"raid near {target.GetDefaultName()}", key: "raid:" + ship.Id + ":" + body.Id + ":" + ctx.Db.Passes);
             }
         }

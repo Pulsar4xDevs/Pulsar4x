@@ -1,5 +1,6 @@
 using Pulsar4X.Orbital;
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 
@@ -75,7 +76,8 @@ namespace Pulsar4X.Orbits
             Vector3 vector = orbit.InstantaneousOrbitalVelocityVector_m(atDateTime);
             if (orbit.Parent != null)
             {
-                vector += orbit.Parent.GetDataBlob<OrbitDB>().AbsoluteOrbitalVector_m(atDateTime);
+                if (!orbit.Parent.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+                vector += orbitDB.AbsoluteOrbitalVector_m(atDateTime);
             }
             return vector;
         }

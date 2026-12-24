@@ -47,7 +47,13 @@
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
           "tech-administration-level",
-          "tech-salvage-operations"
+          "tech-salvage-operations",
+          "tech-advanced-recycling",
+          "tech-precision-manufacturing",
+          "tech-munitions-production",
+          "tech-orbital-industry",
+          "tech-colony-automation",
+          "tech-construction-yards"
         ]
       }
     }
@@ -72,7 +78,8 @@
           "tech-infra-pressure-max-extension",
           "tech-infra-temperature-range",
           "tech-infra-temperature-min-extension",
-          "tech-infra-temperature-max-extension"
+          "tech-infra-temperature-max-extension",
+          "tech-agronomy"
         ]
       }
     }
@@ -141,11 +148,16 @@
     "Payload": {
       "UniqueID": "tech-life-support-efficiency",
       "Name": "Closed-Loop Life Support",
-      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Needs Life Sciences.",
+      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Also raises waste water treatment recovery from 80 % to 95 % at level 8, and level 2 opens the Atmospheric Moisture Harvester. Needs Life Sciences.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 8,
       "DataFormula": "Pow(0.85, [Level])",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "2": [
+          "moisture-harvester"
+        ]
+      }
     }
   },
   {
@@ -572,7 +584,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-exhaust-velocity",
       "Name": "Rocket Engine Exhaust Velocity",
-      "Description": "Higher exhaust velocities make the Conventional Engine more efficient. Needs Chemical Rocketry.",
+      "Description": "Higher exhaust velocities make the Conventional Engine more efficient, and the landing rockets of drop pods packed for an airless world lighter. Needs Chemical Rocketry.",
       "MaxLevel": 10,
       "DataFormula": "[Level] * 100",
       "Category": "tech-category-power-propulsion",
@@ -584,7 +596,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-fuel-consumption",
       "Name": "Rocket Engine Fuel Consumption",
-      "Description": "Better plumbing and pump layouts improve the Conventional Engine's fuel efficiency (and the SRB's). Needs Chemical Rocketry.",
+      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine, the SRB and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Drop pods packed for an airless world need less landing propellant. Needs Chemical Rocketry.",
       "MaxLevel": 20,
       "DataFormula": "1 - [Level] * 0.01",
       "Category": "tech-category-power-propulsion",
@@ -1059,7 +1071,7 @@
     "Payload": {
       "UniqueID": "tech-shipyard-slip-max-size",
       "Name": "Shipyard Slip Maximum Size",
-      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard. Needs Industrial Base.",
+      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard, up to 250 t on the ground, and of the Orbital Drydock at four times the rate. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 100,
       "DataFormula": "(1 + [Level]) * 5000",
@@ -1449,7 +1461,7 @@
     "Payload": {
       "UniqueID": "tech-composite-materials",
       "Name": "Composite Materials",
-      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Needs Industrial Base.",
+      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Heat shields and shells of drop pods packed for a world with air weigh a fifth less. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -1537,6 +1549,189 @@
       "Unlocks": {
         "1": [
           "salvage-module"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-advanced-recycling",
+      "Name": "Advanced Recycling",
+      "Description": "Hydrometallurgy, electronics stripping and rare-earth separation: opens the Advanced Recycler, which reclaims every scrap constituent with no residue and reprocesses Recycler Residue from the dumps. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "advanced-recycler",
+          "advanced-recycling",
+          "scrap-reclamation",
+          "residue-reprocessing"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-precision-manufacturing",
+      "Name": "Precision Manufacturing",
+      "Description": "Clean halls, five-axis machining and electron-beam welding: opens the Precision Works, the specialist for pressure vessels and precision assemblies. A Factory makes both without it, slower. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "precision-works"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-agronomy",
+      "Name": "Agronomy",
+      "Description": "Soil chemistry and stacked growing: opens fertiliser (from hydrocarbons, from waste-water biosolids, or leached from regolith), the Hydroponics Hall and the Bio-lab. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "fertiliser",
+          "fertiliser-leaching",
+          "hydroponics",
+          "bio-lab"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-munitions-production",
+      "Name": "Munitions Production",
+      "Description": "Safe bulk handling of high explosive: opens explosives and the Munitions Plant. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "explosives",
+          "munitions-plant"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-industry",
+      "Name": "Orbital Industry",
+      "Description": "Workshops that hang in orbit over a colony with a Spaceport: opens the Zero-G Module and Zero-G Alloy. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-module",
+          "zero-g",
+          "zero-g-alloy",
+          "tech-orbital-drydock",
+          "tech-zero-g-armor",
+          "tech-zero-g-crystals"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "Description": "A slip in orbit builds hulls far too heavy for one on the ground, and needs no launch pad: opens the Orbital Drydock. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Unlocks": {
+        "1": [
+          "orbital-drydock"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-armor",
+      "Name": "Zero-G Armour",
+      "Description": "Rolling and welding Zero-G Alloy into hull plate: opens Zero-G Alloy armour. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-armor"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-crystals",
+      "Name": "Zero-G Crystal Growth",
+      "Description": "Slow growth of large flawless crystals without convection: opens Zero-G Crystal. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "zero-g-crystal",
+          "tech-lab-instruments"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-lab-instruments",
+      "Name": "Laboratory Instruments",
+      "Description": "Detectors and optics cut from zero-g crystal: opens Laboratory Instruments, which labs use up for 20 % more research points. Needs Zero-G Crystal Growth.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "lab-instruments"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-construction-yards",
+      "Name": "Construction Yards",
+      "Description": "Standing yards with their own batching plant: opens the Construction Yard, the specialist for installations and Concrete. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "construction-yard"
         ]
       }
     }

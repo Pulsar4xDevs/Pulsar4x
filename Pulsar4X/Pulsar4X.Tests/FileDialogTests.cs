@@ -140,7 +140,10 @@ public class FileDialogTests
     public void TryDeleteFile_ReportsAnErrorWhenTheDirectoryIsNotWritable()
     {
         if (OperatingSystem.IsWindows())
+        {
             Assert.Ignore("Unix permission bits are used for this case.");
+            return;
+        }
 
         string name = "locked.sav";
         File.WriteAllText(Path.Combine(_dir, name), "x");

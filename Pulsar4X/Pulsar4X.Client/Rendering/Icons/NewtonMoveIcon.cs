@@ -13,8 +13,8 @@ namespace Pulsar4X.Client
     /// </summary>
     public class NewtonMoveIcon : Icon, IUpdateUserSettings, IKepler
     {
-        IPosition? _parentPosDB;
-        IPosition? _myPosDB;
+        IPosition _parentPosDB;
+        IPosition _myPosDB;
         double _sgp;
         double _soiRadiusM;
         Vector3 _currentVector_ms;
@@ -303,7 +303,7 @@ namespace Pulsar4X.Client
             var trns = Matrix.IDTranslate(foo.X, foo.Y);
             var scAU = Matrix.IDScale(6.6859E-12, 6.6859E-12);
             var mtrx = scAU * matrix * trns;
-            var spos = camera.ViewCoordinateV2_m(_myPosDB!.AbsolutePosition);
+            var spos = camera.ViewCoordinateV2_m(_myPosDB.AbsolutePosition);
 
             int remaining = _isRetrograde
                 ? Math.Max(0, _taIndex)

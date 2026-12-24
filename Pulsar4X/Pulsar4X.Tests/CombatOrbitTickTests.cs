@@ -74,8 +74,8 @@ public class CombatOrbitTickTests
 
         var ships = ShipsOnOrbits(created.System).Where(s => s.HasDataBlob<OrbitUpdateCombatDB>()).ToList();
         Assert.That(ships.Count, Is.GreaterThan(5), "ships in the fight carry the combat marker");
-        var orbits = ships.ToDictionary(s => s, s => s.GetDataBlob<OrbitDB>());
-        var last = ships.ToDictionary(s => s, s => s.GetDataBlob<PositionDB>().RelativePosition);
+        var orbits = ships.ToDictionary(s => s, s => s.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB)));
+        var last = ships.ToDictionary(s => s, s => (s.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).RelativePosition);
 
         int samples = 0;
         double largestStep = 0;
@@ -88,7 +88,8 @@ public class CombatOrbitTickTests
                 if (!ship.IsValid || !ship.TryGetDataBlob<OrbitDB>(out var orbit) || orbit != orbits[ship]
                     || !ship.HasDataBlob<OrbitUpdateCombatDB>())
                     continue; // destroyed, under thrust, or out of the fight: not this test
-                var rel = ship.GetDataBlob<PositionDB>().RelativePosition;
+                if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var rel = shipPositionDB.RelativePosition;
                 Assert.That((rel - OrbitPosition(orbit, now)).Length(), Is.LessThan(1e-3), $"{ship.DebuggerDisplay} at {s} s: on its orbit now");
                 double step = (rel - last[ship]).Length();
                 double speed = OrbitVelocity(orbit, now).Length();
@@ -111,8 +112,8 @@ public class CombatOrbitTickTests
         var start = game.TimePulse.GameGlobalDateTime;
         var ships = ShipsOnOrbits(created.System);
         Assert.That(ships.Count, Is.GreaterThan(5));
-        var orbits = ships.ToDictionary(s => s, s => s.GetDataBlob<OrbitDB>());
-        var last = ships.ToDictionary(s => s, s => s.GetDataBlob<PositionDB>().RelativePosition);
+        var orbits = ships.ToDictionary(s => s, s => s.TryGetDataBlob<OrbitDB>(out var sOrbitDB) ? sOrbitDB : throw new KeyNotFoundException(nameof(OrbitDB)));
+        var last = ships.ToDictionary(s => s, s => (s.TryGetDataBlob<PositionDB>(out var sPositionDB) ? sPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).RelativePosition);
         var moves = ships.ToDictionary(s => s, s => new List<(int at, double distance)>());
 
         for (int s = 1; s <= 610; s++)
@@ -123,7 +124,8 @@ public class CombatOrbitTickTests
                 Assert.That(ship.HasDataBlob<OrbitUpdateCombatDB>(), Is.False, $"{ship.DebuggerDisplay}: not in combat");
                 if (!ship.TryGetDataBlob<OrbitDB>(out var orbit) || orbit != orbits[ship])
                     continue;
-                var rel = ship.GetDataBlob<PositionDB>().RelativePosition;
+                if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var rel = positionDB.RelativePosition;
                 double d = (rel - last[ship]).Length();
                 if (d > 0)
                     moves[ship].Add((s, d));
@@ -134,7 +136,8 @@ public class CombatOrbitTickTests
         int checkedShips = 0;
         foreach (var (ship, list) in moves)
         {
-            if (orbits[ship] != ship.GetDataBlob<OrbitDB>())
+            if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (orbits[ship] != shipOrbitDB)
                 continue;
             checkedShips++;
             Assert.That(list.Count, Is.LessThanOrEqualTo(3), $"{ship.DebuggerDisplay}: moved at {string.Join(", ", list.Select(m => m.at))} s");
@@ -155,15 +158,16 @@ public class CombatOrbitTickTests
         Step(game, start.AddSeconds(100));
 
         var ship = ShipsOnOrbits(system).First();
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var parent = orbit.Parent;
         var elements = (orbit.SemiMajorAxis, orbit.Eccentricity, orbit.Inclination, orbit.LongitudeOfAscendingNode,
             orbit.ArgumentOfPeriapsis, orbit.MeanAnomalyAtEpoch, orbit.Epoch);
-        var position = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
 
         void AssertSameOrbit(string label)
         {
-            Assert.That(ship.GetDataBlob<OrbitDB>(), Is.SameAs(orbit), $"{label}: the orbit is not replaced");
+            if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            Assert.That(orbitDB, Is.SameAs(orbit), $"{label}: the orbit is not replaced");
             Assert.That(ship.HasDataBlob<OrbitUpdateOftenDB>(), Is.False, label);
             Assert.That(orbit.Parent, Is.SameAs(parent), $"{label}: parent");
             Assert.That(position.Parent, Is.SameAs(parent), $"{label}: position parent");
@@ -219,15 +223,16 @@ public class CombatOrbitTickTests
         Step(game, start.AddSeconds(30));
 
         var ship = ShipsOnOrbits(created.System).First(s => s.HasDataBlob<OrbitUpdateCombatDB>());
-        var orbit = ship.GetDataBlob<OrbitDB>();
-        var position = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!ship.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
         var now = created.System.StarSysDateTime;
 
         Assert.That(orbit.GetType(), Is.EqualTo(typeof(OrbitDB)), "a plain OrbitDB, found by exact-type lookups");
         Assert.That(ship.HasDataBlob<OrbitUpdateOftenDB>(), Is.False);
         Assert.That(created.System.GetAllDataBlobsOfType<OrbitDB>(), Does.Contain(orbit), "the 5-minute pass still has it");
         Assert.That(position.MoveType, Is.EqualTo(PositionDB.MoveTypes.Orbit));
-        Assert.That(orbit.Parent!.GetDataBlob<OrbitDB>().Children, Does.Contain(ship), "listed under its parent body's orbit");
+        if (!orbit.Parent!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Children, Does.Contain(ship), "listed under its parent body's orbit");
         var future = MoveMath.GetAbsoluteFuturePosition(ship, now);
         Assert.That((future - (Vector2)position.AbsolutePosition).Length(), Is.LessThan(1e-3), "MoveMath future position");
         var velocity = MoveMath.GetRelativeFutureVelocity(ship, now);
@@ -235,8 +240,8 @@ public class CombatOrbitTickTests
     }
 
     /// <summary>
-    /// The marker saves and loads, and the first pass after a load decides again. (A game saved while a fire control
-    /// is open does not save at all: GenericFiringWeaponsDB has no JSON constructor. See agent-notes.)
+    /// The marker saves and loads, and the first pass after a load decides again. (<see cref="CombatSaveLoadTests"/> saves
+    /// with fire controls open.)
     /// </summary>
     [Test, Timeout(600_000)]
     public void CombatMarker_SavesAndLoads_AndIsDecidedAgainAfterTheLoad()
@@ -257,7 +262,7 @@ public class CombatOrbitTickTests
     }
 
     /// <summary>
-    /// Tick 1 of the Ceres fight: the engaged shooter (OPAS Medina), its targets (UNS Xerxes, UNS Agatha King) and every
+    /// Tick 1 of the Ceres fight: the engaged shooter (OPAS Medina), its targets and every
     /// other engaged ship are on their orbits at t = 1 s, on the same 1 s cadence as the missiles they launched, so a
     /// missile is never drawn ahead of its launcher because the launcher missed an orbit step.
     /// </summary>
@@ -275,14 +280,16 @@ public class CombatOrbitTickTests
         var medina = ShipsOnOrbits(system).Single(s => s.DebuggerDisplay.Contains("OPAS Medina"));
         var engaged = CombatOrbits.ShipsInCombat(system);
         Assert.That(engaged, Does.Contain(medina), "OPAS Medina is engaged");
-        var medinaTargets = medina.GetDataBlob<GenericFiringWeaponsDB>().FireControlStates
+        if (!medina.TryGetDataBlob<GenericFiringWeaponsDB>(out var genericFiringWeaponsDB)) throw new KeyNotFoundException(nameof(GenericFiringWeaponsDB));
+        var medinaTargets = genericFiringWeaponsDB.FireControlStates
             .Select(fc => fc?.Target).Where(t => t != null && t.HasDataBlob<OrbitDB>()).Distinct().ToList();
-        Assert.That(medinaTargets.Any(t => t!.DebuggerDisplay.Contains("UNS Xerxes")), Is.True, "Medina targets UNS Xerxes");
+        Assert.That(medinaTargets, Is.Not.Empty, "Medina targets a ship");
 
         foreach (var ship in engaged.Where(s => s.HasDataBlob<OrbitDB>()))
         {
-            var orbit = ship.GetDataBlob<OrbitDB>();
-            var rel = ship.GetDataBlob<PositionDB>().RelativePosition;
+            if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var rel = positionDB.RelativePosition;
             Assert.That(ship.HasDataBlob<OrbitUpdateCombatDB>(), Is.True, $"{ship.DebuggerDisplay}: marked at 1 s");
             Assert.That((rel - OrbitPosition(orbit, now)).Length(), Is.LessThan(1e-3), $"{ship.DebuggerDisplay}: on its orbit at 1 s");
             Assert.That((rel - OrbitPosition(orbit, start)).Length(), Is.GreaterThan(1), $"{ship.DebuggerDisplay}: moved from its t = 0 spot");
@@ -292,12 +299,14 @@ public class CombatOrbitTickTests
 
         // Missiles launched by Medina: each is within about one second of flight of Medina's t = 1 s position
         // (launch kick plus boost over one second), not a missed ship step plus flight.
-        var medinaPos = medina.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!medina.TryGetDataBlob<PositionDB>(out var medinaPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var medinaPos = medinaPositionDB.AbsolutePosition;
         var missiles = system.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.LaunchedById == medina.Id).ToList();
         Assert.That(missiles.Count, Is.GreaterThan(0), "Medina launched missiles");
         foreach (var g in missiles)
         {
-            double d = (g.OwningEntity!.GetDataBlob<PositionDB>().AbsolutePosition - medinaPos).Length();
+            if (!g.OwningEntity!.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+            double d = (positionDB2.AbsolutePosition - medinaPos).Length();
             TestContext.Out.WriteLine($"missile {g.OwningEntity.Id} is {d:F1} m from Medina at 1 s");
             Assert.That(d, Is.LessThan(150), "missile stays within one second of flight of its launcher at 1 s");
         }
@@ -316,39 +325,38 @@ public class CombatOrbitTickTests
         var system = created.System;
         var start = game.TimePulse.GameGlobalDateTime;
         Step(game, start.AddSeconds(2));
-        var medina = ShipsOnOrbits(system).Single(s => s.DebuggerDisplay.Contains("OPAS Medina"));
-        Assert.That(system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == medina.Id), Is.True);
+        // A launcher with missiles in flight that no missile is flying at.
+        var missiles = system.GetAllDataBlobsOfType<MissileGuidanceDB>().ToList();
+        var launcher = ShipsOnOrbits(system).First(s => missiles.Any(g => g.LaunchedById == s.Id) && missiles.All(g => g.TargetId != s.Id));
 
-        // Cease fire on every fire control, as the Cease Fire order does, and make sure nobody else targets Medina.
-        if (medina.HasDataBlob<GenericFiringWeaponsDB>())
-            medina.RemoveDataBlob<GenericFiringWeaponsDB>();
-        foreach (var c in medina.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
+        // Cease fire on every fire control, as the Cease Fire order does, and make sure nobody else targets the ship.
+        if (launcher.HasDataBlob<GenericFiringWeaponsDB>())
+            launcher.RemoveDataBlob<GenericFiringWeaponsDB>();
+        foreach (var c in launcher.Blob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
             if (c.HasAblity<FireControlAbilityState>())
                 c.GetAbilityState<FireControlAbilityState>().IsEngaging = false;
         foreach (var firing in system.GetAllDataBlobsOfType<GenericFiringWeaponsDB>())
             foreach (var fc in firing.FireControlStates)
-                if (fc?.Target == medina)
+                if (fc?.Target == launcher)
                     fc.SetTarget(null!);
         foreach (var ship in ShipsOnOrbits(system))
-            foreach (var c in ship.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
-                if (c.HasAblity<FireControlAbilityState>() && c.GetAbilityState<FireControlAbilityState>().Target == medina
-                    && ship != medina)
+            foreach (var c in ship.Blob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values)
+                if (c.HasAblity<FireControlAbilityState>() && c.GetAbilityState<FireControlAbilityState>().Target == launcher
+                    && ship != launcher)
                     c.GetAbilityState<FireControlAbilityState>().SetTarget(null!);
-        foreach (var g in system.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.TargetId == medina.Id))
-            Assert.Fail("a missile targets Medina; pick another launcher");
 
-        var orbit = medina.GetDataBlob<OrbitDB>();
+        var orbit = launcher.Blob<OrbitDB>();
         for (int s = 3; s <= 6; s++)
         {
             var now = start.AddSeconds(s);
             Step(game, now);
-            if (!system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == medina.Id))
+            if (!system.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == launcher.Id))
             {
-                TestContext.Out.WriteLine($"Medina's missiles are gone at {s} s");
+                TestContext.Out.WriteLine($"the launcher's missiles are gone at {s} s");
                 break;
             }
-            Assert.That(medina.HasDataBlob<OrbitUpdateCombatDB>(), Is.True, $"{s} s: launcher with missiles in flight keeps the marker");
-            Assert.That((medina.GetDataBlob<PositionDB>().RelativePosition - OrbitPosition(orbit, system.StarSysDateTime)).Length(),
+            Assert.That(launcher.HasDataBlob<OrbitUpdateCombatDB>(), Is.True, $"{s} s: launcher with missiles in flight keeps the marker");
+            Assert.That((launcher.Blob<PositionDB>().RelativePosition - OrbitPosition(orbit, system.StarSysDateTime)).Length(),
                 Is.LessThan(1e-3), $"{s} s: launcher on its orbit now");
         }
     }

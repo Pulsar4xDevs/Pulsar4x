@@ -60,14 +60,16 @@ public static class MigrationBook
             EnsureSpecies(offer.Destination, species);
             EnsureCarriers(offer.Origin, offer.Destination, species);
 
-            offer.Origin.GetDataBlob<ColonyMigrationDB>().Waiting.Add(new PassengerQueue
+            if (!offer.Origin.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+            colonyMigrationDB.Waiting.Add(new PassengerQueue
             {
                 DestinationId = offer.Destination.Id,
                 SpeciesId = offer.SpeciesId,
                 Pushed = offer.Leaving,
                 Voluntary = offer.Voluntary,
             });
-            offer.Destination.GetDataBlob<ColonyMigrationDB>().Accepting += offer.Accepted;
+            if (!offer.Destination.TryGetDataBlob<ColonyMigrationDB>(out var destinationColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+            destinationColonyMigrationDB.Accepting += offer.Accepted;
             if (!speciesOffered.TryGetValue(offer.Destination.Id, out var kinds))
                 speciesOffered[offer.Destination.Id] = kinds = new HashSet<int>();
             kinds.Add(offer.SpeciesId);
@@ -80,7 +82,7 @@ public static class MigrationBook
         var committed = MigrationPlanner.Committed(manager);
         foreach (var colony in colonies)
         {
-            var ledger = colony.GetDataBlob<ColonyMigrationDB>();
+            if (!colony.TryGetDataBlob<ColonyMigrationDB>(out var ledger)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
             if (ledger.Accepting > 0 && speciesOffered.TryGetValue(colony.Id, out var kinds))
             {
                 long room = long.MaxValue;

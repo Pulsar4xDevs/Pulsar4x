@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Colonies;
@@ -41,7 +42,7 @@ public class WreckTests : SalvageTestBase
         var wreck = WreckByBridge(ship);
 
         Assert.That(ship.IsValid, Is.False, "the ship entity is gone; the wreck is a new entity");
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.CrewAboard, Is.EqualTo(crew), "the power still runs, so the survivors stay aboard");
         Assert.That(db.CrewFactionId, Is.EqualTo(_faction.Id));
         Assert.That(db.Active, Is.True);
@@ -64,16 +65,19 @@ public class WreckTests : SalvageTestBase
         var applied = Destroy(ship, power[1], power[2]);
 
         Assert.That(applied.ShipDestroyed, Is.True);
-        var db = WrecksIn().Single().GetDataBlob<WreckDB>();
+        if (!WrecksIn().Single().TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.CrewAboard, Is.EqualTo(0), "no power, no life support: nobody stays");
         Assert.That(db.Active, Is.False);
         Assert.That(db.Heat, Is.EqualTo(WreckRules.FreshHeat).Within(1e-9));
         var boat = Lifeboats().Single();
         Assert.That(boat.FactionOwnerID, Is.EqualTo(Game.NeutralFactionId));
-        Assert.That(boat.GetDataBlob<LifeboatDB>().Crew, Is.EqualTo(crew));
-        Assert.That(boat.GetDataBlob<LifeboatDB>().FactionId, Is.EqualTo(_faction.Id));
+        if (!boat.TryGetDataBlob<LifeboatDB>(out var lifeboatDB)) throw new KeyNotFoundException(nameof(LifeboatDB));
+        Assert.That(lifeboatDB.Crew, Is.EqualTo(crew));
+        if (!boat.TryGetDataBlob<LifeboatDB>(out var boatLifeboatDB)) throw new KeyNotFoundException(nameof(LifeboatDB));
+        Assert.That(boatLifeboatDB.FactionId, Is.EqualTo(_faction.Id));
         Assert.That(boat.HasDataBlob<SensorProfileDB>() && boat.HasDataBlob<OrbitDB>(), Is.True, "a body on the dead ship's orbit that sensors can find");
-        Assert.That(boat.GetDataBlob<PositionDB>().Parent, Is.SameAs(_earth));
+        if (!boat.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.Parent, Is.SameAs(_earth));
     }
 
     [Test]
@@ -85,7 +89,7 @@ public class WreckTests : SalvageTestBase
         var applied = Destroy(ship, Quarters(ship));
 
         Assert.That(applied.ShipDestroyed, Is.True, "the crew died with their quarters");
-        var db = WrecksIn().Single().GetDataBlob<WreckDB>();
+        if (!WrecksIn().Single().TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.CrewAboard, Is.EqualTo(0));
         Assert.That(Lifeboats(), Is.Empty);
         Assert.That(db.Parts.Count(p => p.Health > 0), Is.GreaterThan(5), "the rest of the ship is left in the wreck");
@@ -117,7 +121,8 @@ public class WreckTests : SalvageTestBase
         var applied = Destroy(drone, Power(drone));
 
         Assert.That(applied.ShipDestroyed, Is.True);
-        Assert.That(WrecksIn().Single().GetDataBlob<WreckDB>().CrewAboard, Is.EqualTo(0));
+        if (!WrecksIn().Single().TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        Assert.That(wreckDB.CrewAboard, Is.EqualTo(0));
         Assert.That(Lifeboats(), Is.Empty, "no crew, no lifeboats");
     }
 
@@ -125,12 +130,13 @@ public class WreckTests : SalvageTestBase
     public void AShipThatLosesItsLastPart_LeavesAWreckOfHullAndScrap()
     {
         var drone = NewShip(_faction, "Drone", design: DroneDesign());
-        var all = drone.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToArray();
+        if (!drone.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var all = componentInstancesDB.AllComponents.Values.ToArray();
 
         var applied = Destroy(drone, all);
 
         Assert.That(applied.ShipDestroyed, Is.True);
-        var db = WrecksIn().Single().GetDataBlob<WreckDB>();
+        if (!WrecksIn().Single().TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.Parts.Count, Is.EqualTo(all.Length));
         Assert.That(db.Parts.All(p => p.Health == 0), Is.True);
         Assert.That(db.HullMassKg, Is.GreaterThan(0));
@@ -156,7 +162,7 @@ public class WreckTests : SalvageTestBase
     public void AWreck_IsNeutral_Lightweight_AndKeepsItsPartsCargoFuelHullHeatAndOrigin()
     {
         var ship = NewShip(_faction, "Freighter");
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var ore = _info.Data.CargoGoods.GetAll().Values.Where(c => c.CargoTypeID == General && c.MassPerUnit > 0).OrderBy(c => c.ID).First();
         long oreUnits = cargo.AddCargoByUnit(ore, 50);
         var tank = Parts(ship, d => d.TryGetAttribute<CargoStorageAtb>(out var a) && a.StoreTypeID != General).First();
@@ -173,7 +179,8 @@ public class WreckTests : SalvageTestBase
         Assert.That(plates, Is.Not.Empty);
         foreach (var plate in plates.Where((_, i) => i % 2 == 0))
             ShipArmor.SetArmorPlateHealth(ship, plate, 0f);
-        int parts = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        int parts = shipComponentInstancesDB.AllComponents.Count;
 
         var wreck = WreckByBridge(ship);
 
@@ -181,7 +188,7 @@ public class WreckTests : SalvageTestBase
         Assert.That(wreck.HasDataBlob<ShipInfoDB>(), Is.False);
         Assert.That(wreck.HasDataBlob<ComponentInstancesDB>(), Is.False);
         Assert.That(wreck.HasDataBlob<ShipDamageStateDB>(), Is.False, "no damage-engine state is kept");
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(db.Design, Is.SameAs(_design));
         Assert.That(db.FormerOwnerId, Is.EqualTo(_faction.Id));
         Assert.That(db.FormerShipName, Is.EqualTo("Freighter"));
@@ -191,17 +198,21 @@ public class WreckTests : SalvageTestBase
         Assert.That(db.HullIntegrity, Is.GreaterThan(0.2).And.LessThan(0.8), "about half the plates are gone");
         Assert.That(db.PlateHealth, Is.Not.Empty);
         Assert.That(db.Heat, Is.GreaterThan(0));
-        var store = wreck.GetDataBlob<CargoStorageDB>();
+        if (!wreck.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(store.GetUnitsStored(ore, false), Is.EqualTo(oreUnits));
         Assert.That(store.GetUnitsStored(fuel, false), Is.EqualTo(fuelUnits));
         Assert.That(_sol.GetAllEntitiesWithDataBlob<CargoCrateDB>(), Is.Empty, "the cargo went into the wreck, not into crates");
-        Assert.That(wreck.GetDataBlob<OrbitDB>().Parent, Is.SameAs(_earth));
-        Assert.That(wreck.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(Wrecks.MassKg(wreck)).Within(1));
-        Assert.That(wreck.GetDataBlob<SensorProfileDB>().Reflectivity, Is.EqualTo(WreckRules.WreckAlbedo));
+        if (!wreck.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Parent, Is.SameAs(_earth));
+        if (!wreck.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB.MassDry, Is.EqualTo(Wrecks.MassKg(wreck)).Within(1));
+        if (!wreck.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB.Reflectivity, Is.EqualTo(WreckRules.WreckAlbedo));
 
         // It keeps orbiting with the system.
         Run(TimeSpan.FromHours(6), TimeSpan.FromHours(1));
-        var p = wreck.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!wreck.TryGetDataBlob<PositionDB>(out var wreckPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var p = wreckPositionDB.AbsolutePosition;
         Assert.That(double.IsFinite(p.X + p.Y + p.Z), Is.True);
     }
 
@@ -211,13 +222,13 @@ public class WreckTests : SalvageTestBase
         var ship = NewShip(_faction, "Saved");
         Damage(ship, Power(ship)[0], 0.3f);
         var wreck = WreckByBridge(ship);
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         string path = Path.Combine(Path.GetTempPath(), "wreck-" + Guid.NewGuid().ToString("N") + ".sav");
         try
         {
             Game.SaveToFile(_game, path);
             var loaded = Game.LoadFromFile(path);
-            var back = loaded.Systems.Single(s => s.ID == "system-sol").GetAllEntitiesWithDataBlob<WreckDB>().Single().GetDataBlob<WreckDB>();
+            var back = loaded.Systems.Single(s => s.ID == "system-sol").GetAllEntitiesWithDataBlob<WreckDB>().Single().TryGetDataBlob<WreckDB>(out var wreckDB) ? wreckDB : throw new KeyNotFoundException(nameof(WreckDB));
             Assert.That(back.Design.UniqueID, Is.EqualTo(db.Design.UniqueID));
             Assert.That(back.Parts.Select(p => (p.SlotId, p.Design.UniqueID, p.Health)), Is.EqualTo(db.Parts.Select(p => (p.SlotId, p.Design.UniqueID, p.Health))));
             Assert.That(back.CrewAboard, Is.EqualTo(db.CrewAboard));
@@ -264,7 +275,7 @@ public class WreckTests : SalvageTestBase
     public void HitsOnAWreck_CutAwayItsHullAndParts_AndEnoughOfThemDestroyIt()
     {
         var wreck = WreckByBridge(NewShip(_faction, "Hulk"));
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         double hull = db.HullMassKg, mass = Wrecks.MassKg(wreck);
         double liveHealth = db.Parts.Sum(p => p.Health);
         var impact = new ImpactGeometry(null, new Vec3d(0, 0, 0), new Vec3d(1, 0, 0));
@@ -312,17 +323,18 @@ public class WreckTests : SalvageTestBase
         Assert.That(boats.Count, Is.EqualTo(2));
 
         var rescuer = ShuttleShip(_faction, "Rescuer");
-        var rescuerDb = rescuer.GetDataBlob<ShipCrewDB>();
+        if (!rescuer.TryGetDataBlob<ShipCrewDB>(out var rescuerDb)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         rescuerDb.Aboard -= 3; // three free bunks
         Assert.That(SalvageOrder.Give(_game, _faction.Id, rescuer, SalvageOrder.Kinds.Rescue, boats[0].Id), Is.Null);
         Assert.That(boats[0].IsValid, Is.False);
         Assert.That(ShipCrew.CrewAboard(rescuer), Is.EqualTo(ShipCrew.SplitOf(rescuer).Capacity), "the rescued fill the free bunks");
-        var own = _faction.GetDataBlob<SalvageFactionDB>();
+        if (!_faction.TryGetDataBlob<SalvageFactionDB>(out var own)) throw new KeyNotFoundException(nameof(SalvageFactionDB));
         Assert.That(own.RescuedCrew, Is.EqualTo(crewA - 3), "the rest are held aboard as passengers");
 
         var captor = ShuttleShip(rival, "Captor");
         Assert.That(SalvageOrder.Give(_game, rival.Id, captor, SalvageOrder.Kinds.Rescue, boats[1].Id), Is.Null);
-        Assert.That(rival.GetDataBlob<SalvageFactionDB>().Prisoners[_faction.Id], Is.EqualTo(crewB));
+        if (!rival.TryGetDataBlob<SalvageFactionDB>(out var salvageFactionDB)) throw new KeyNotFoundException(nameof(SalvageFactionDB));
+        Assert.That(salvageFactionDB.Prisoners[_faction.Id], Is.EqualTo(crewB));
     }
 
     [Test]
@@ -341,7 +353,8 @@ public class WreckTests : SalvageTestBase
     {
         var rival = Rival();
         var wreck = WreckByBridge(NewShip(_faction, "Crewed"));
-        int crew = wreck.GetDataBlob<WreckDB>().CrewAboard;
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckWreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        int crew = wreckWreckDB.CrewAboard;
         Assert.That(crew, Is.GreaterThan(0));
         var salvor = NewShip(rival, "Raider", 100);
         salvor.AddComponent(new ComponentInstance(DesignFrom(rival, "salvage-module", "Rival Salvage")));
@@ -350,8 +363,10 @@ public class WreckTests : SalvageTestBase
         Assert.That(SalvageOps.StartSalvage(salvor, wreck), Is.Null);
         SalvageOps.Work(salvor, 1);
 
-        Assert.That(wreck.GetDataBlob<WreckDB>().CrewAboard, Is.EqualTo(0));
-        Assert.That(rival.GetDataBlob<SalvageFactionDB>().Prisoners[_faction.Id], Is.EqualTo(crew));
+        if (!wreck.TryGetDataBlob<WreckDB>(out var wreckDB)) throw new KeyNotFoundException(nameof(WreckDB));
+        Assert.That(wreckDB.CrewAboard, Is.EqualTo(0));
+        if (!rival.TryGetDataBlob<SalvageFactionDB>(out var rivalSalvageFactionDB)) throw new KeyNotFoundException(nameof(SalvageFactionDB));
+        Assert.That(rivalSalvageFactionDB.Prisoners[_faction.Id], Is.EqualTo(crew));
     }
 
     // ---------------- heat and visibility (spec item 4) ----------------
@@ -366,8 +381,8 @@ public class WreckTests : SalvageTestBase
         var ship = NewShip(_faction, "Cooling");
         Destroy(ship, Power(ship));
         var wreck = WrecksIn().Single();
-        var db = wreck.GetDataBlob<WreckDB>();
-        var profile = wreck.GetDataBlob<SensorProfileDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
+        if (!wreck.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         double heat = db.Heat;
         Assert.That(profile.EmittedEMSpectra.Sum(e => e.Magnitude), Is.GreaterThan(0), "a fresh wreck glows in the infrared");
 

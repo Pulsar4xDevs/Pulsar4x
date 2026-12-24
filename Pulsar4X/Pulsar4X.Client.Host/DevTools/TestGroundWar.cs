@@ -3,6 +3,7 @@ using System.Linq;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.GroundCombat;
@@ -26,27 +27,29 @@ internal static class TestGroundWar
             game.TimePulse.PauseTime();
             game.TimePulse.WaitUntilStopped();
         }
-        var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Where(c => c.IsValid).Select(c => (Entity: c, Info: c.GetDataBlob<ColonyInfoDB>())).ToList();
+        var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Where(c => c.IsValid)
+            .Select(c => (Entity: c, Info: c.TryGetDataBlob<ColonyInfoDB>(out var info) ? info : throw new KeyNotFoundException(nameof(ColonyInfoDB)))).ToList();
         foreach (var (home, info) in colonies.Where(c => c.Entity.FactionOwnerID == player.Id && c.Info is { SiteLatitudeDeg: not null, SiteLongitudeDeg: not null })
             .OrderByDescending(c => c.Info.Population.Values.Sum()).ThenBy(c => c.Entity.Id))
         {
             var body = info.PlanetEntity;
             RoutePoint to = new(info.SiteLatitudeDeg!.Value, info.SiteLongitudeDeg!.Value);
-            var enemy = game.Factions.Values.FirstOrDefault(f => f.GetDataBlob<NameDB>().DefaultName == EnemyName);
+            var enemy = game.Factions.Values.FirstOrDefault(f => f.GetDefaultName() == EnemyName);
             var colony = colonies.FirstOrDefault(c => enemy != null && c.Entity.FactionOwnerID == enemy.Id && c.Info.PlanetEntity == body).Entity;
             if (colony == null)
             {
-                if (Site(body, to, game.StartingGameData.GroundCombatRules[Pulsar4X.Api.CoreIds.GroundCombatRules]) is not { } site || player.GetDataBlob<FactionInfoDB>().Species.FirstOrDefault() is not { } species)
+                if (Site(body, to, game.StartingGameData.GroundCombatRules[Pulsar4X.Api.CoreIds.GroundCombatRules]) is not { } site || !player.TryGetDataBlob<FactionInfoDB>(out var faction) || faction.Species.FirstOrDefault() is not { } species)
                     continue;
                 enemy ??= FactionFactory.CreateBasicFaction(game, EnemyName, "TST", 0);
                 colony = ColonyFactory.CreateColony(enemy, species, body, 1000);
                 ColonySites.Place(colony, site.LatitudeDeg, site.LongitudeDeg);
-                colony.GetDataBlob<NameDB>().SetName(enemy.Id, "Test enemy camp");
+                if (colony.TryGetDataBlob<NameDB>(out var name))
+                    name.SetName(enemy.Id, "Test enemy camp");
             }
             int armies = colony.Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Count(a => a.FactionOwnerID == colony.FactionOwnerID);
             var army = GroundArmies.Raise(colony, $"{EnemyName} army {armies + 1}", _army, ArmyPosture.Attack);
             GroundArmies.March(army, to);
-            return $"An enemy army marches on {home.GetDataBlob<NameDB>().GetName(player.Id)}. Leave SM mode, raise an army there, or send one to meet it, and let time pass.";
+            return $"An enemy army marches on {home.GetName(player.Id)}. Leave SM mode, raise an army there, or send one to meet it, and let time pass.";
         }
         return "None of your colonies has land round it for an enemy to come over.";
     }

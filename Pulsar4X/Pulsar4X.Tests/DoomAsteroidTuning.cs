@@ -88,7 +88,7 @@ public class DoomAsteroidTuning
     /// <summary>The Earth colony's structures as <see cref="ColonyImpact"/> maps them, one per layout cell.</summary>
     static List<DS.ColonyStructure> MixOf(Entity colony, bool air)
     {
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var site = ColonySite3DBuilder.Build(colony);
         var list = new List<DS.ColonyStructure>();
         foreach (var cell in site.Cells)
@@ -115,14 +115,16 @@ public class DoomAsteroidTuning
         var game = created.Game;
         var doom = created.System.GetAllDataBlobsOfType<DoomsdayAsteroidDB>().Single();
         var earth = created.Body;
-        double radius = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
         double g = earth.TryGetDataBlob<SystemBodyInfoDB>(out var bi) && bi.Gravity > 0 ? bi.Gravity : 9.81;
         var colony = created.System.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Where(c => c.FactionOwnerID == created.Faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == earth.Id)
+            .Where(c => c.FactionOwnerID == created.Faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id == earth.Id)
             .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var x) ? x.BySlot.Count : 0).First();
         double density = game.StartingGameData.ParticleMaterials["rock"].Density;
         var mix = MixOf(colony, air: true);
-        long colonyPeople = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long colonyPeople = colonyColonyInfoDB.Population.Values.Sum();
         double ellieSpeed = doom.ImpactSpeedMs;
 
         var text = new StringBuilder();

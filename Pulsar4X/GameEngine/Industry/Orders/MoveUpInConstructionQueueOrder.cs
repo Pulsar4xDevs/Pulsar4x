@@ -70,10 +70,6 @@ public class MoveUpInConstructionQueueOrder : EntityAction
         }
     }
 
-    internal override bool IsFinished()
-    {
-        return true;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

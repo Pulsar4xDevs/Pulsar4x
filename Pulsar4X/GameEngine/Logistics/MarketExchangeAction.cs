@@ -54,14 +54,22 @@ public class MarketExchangeAction : EntityAction
     [JsonProperty]
     public bool Packed { get; set; }
 
+    /// <summary>
+    /// Drop pod parts 1224: buying packed, the shell the goods are packed in (<see cref="DropPods.ShellShare"/> for the trip's
+    /// destination). The market's colony packs them out of its own drop pod parts, at no extra charge.
+    /// </summary>
+    [JsonProperty]
+    public double ShellShare { get; set; } = Pulsar4X.Api.DropPodPacking.ShellShare;
 
     internal override Entity EntityCommanding => _entityCommanding!;
 
-    public static MarketExchangeAction Create(Entity ship, int marketEntityId, string cargoId, MarketSide side, long units, bool packed = false)
+    public static MarketExchangeAction Create(Entity ship, int marketEntityId, string cargoId, MarketSide side, long units, bool packed = false,
+        double shellShare = Pulsar4X.Api.DropPodPacking.ShellShare)
     {
         return new MarketExchangeAction
         {
             Packed = packed,
+            ShellShare = shellShare,
             RequestingFactionGuid = ship.FactionOwnerID,
             EntityCommandingGuid = ship.Id,
             MarketEntityId = marketEntityId,
@@ -74,7 +82,7 @@ public class MarketExchangeAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (_entityCommanding == null)
         {
@@ -148,7 +156,7 @@ public class MarketExchangeAction : EntityAction
 
         // A colony's people are not stock in its warehouse, so no bound reads the hold.
         // PassengerAdapter caps them once it knows which side is the colony.
-        long marketStock = colonists ? long.MaxValue : MarketBook.Sellable(market, listing, marketGood);
+        long marketStock = colonists ? long.MaxValue : MarketBook.Sellable(market, listing!, marketGood);
         long shipFree = colonists ? long.MaxValue : FreeUnits(_entityCommanding, shipGood);
         long shipStock = colonists ? long.MaxValue : MarketBook.Stock(_entityCommanding, shipGood);
         long marketFree = colonists ? long.MaxValue : FreeUnits(market, marketGood);
@@ -157,9 +165,9 @@ public class MarketExchangeAction : EntityAction
         PackedCargo? pack = null;
         if (Packed && !colonists && PackedCargo.CanPack(shipGood) && _entityCommanding.TryGetDataBlob<CargoStorageDB>(out var hold))
         {
-            pack = PackedCargo.In(hold, shipGood) ?? new PackedCargo(shipGood);
+            pack = PackedCargo.For(hold, shipGood, ShellShare);
             shipFree = FreeUnits(_entityCommanding, pack) * pack.UnitsPerPack;
-            shipStock = hold.GetUnitsStored(pack, includeEscro: false) * pack.UnitsPerPack;
+            shipStock = MarketRun.PackedUnits(hold, shipGood);
             if (market.HasDataBlob<ColonyInfoDB>())
                 marketFree = long.MaxValue;
         }
@@ -200,7 +208,24 @@ public class MarketExchangeAction : EntityAction
             return;
         }
 
+        // An automatically managed market values a scrap or residue lot by its assay (industry progression plan §6 question 5):
+        // it sells no cheaper than its pile melts for, and buys no dearer than the bid share of what the lot melts for.
+        if (!colonists && Pulsar4X.Industry.ScrapRecycling.IsAssayed(sourceGood) && MarketSeat.ManagesMarket(market)
+            && game.Factions.TryGetValue(marketFaction, out var marketOwner) && marketOwner.TryGetDataBlob<FactionInfoDB>(out var assayInfo)
+            && source.TryGetDataBlob<CargoStorageDB>(out var lotStore))
+            price = Pulsar4X.Industry.ScrapRecycling.AssayedPrice(game, assayInfo, sourceGood, Blends.Of(lotStore, sourceGood), price,
+                marketSells: Side == MarketSide.BuyFromMarket);
+
         bool crossFaction = shipFaction != marketFaction;
+        // An NPC ship buying from a market it does not run assays the lot itself, and passes a dear one by.
+        if (!colonists && crossFaction && Side == MarketSide.BuyFromMarket
+            && game.Factions.TryGetValue(shipFaction, out var assayOwner) && assayOwner.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)
+            && source.TryGetDataBlob<CargoStorageDB>(out var askedStore)
+            && Pulsar4X.Industry.ScrapRecycling.OverAssay(game, buyerInfo, shipFaction, sourceGood, Blends.Of(askedStore, sourceGood), price))
+        {
+            Fail("The lot asks more than it melts for");
+            return;
+        }
         // Colonist fares are paid by migrants to the carrier on delivery; do not require the
         // destination or origin faction to afford a Bid/Ask up front.
         if (!colonists && crossFaction && price > 0)
@@ -213,6 +238,23 @@ public class MarketExchangeAction : EntityAction
                 return;
             }
             quantity = Math.Min(quantity, Affordable(game, payer, price));
+        }
+
+        // Drop pod parts 1224: a packed load is no more than the colony has parts for; its industry head queues the rest.
+        if (pack != null && Side == MarketSide.BuyFromMarket && market.TryGetDataBlob<CargoStorageDB>(out var packingStore))
+        {
+            long needed = quantity / pack.UnitsPerPack * pack.ShellKg;
+            long parts = DropPods.PartsIn(packingStore);
+            if (needed > parts)
+            {
+                Pulsar4X.Industry.IndustryTools.FeedPacking(market, needed);
+                quantity = parts / pack.ShellKg * pack.UnitsPerPack;
+                if (quantity <= 0)
+                {
+                    Fail(DropPods.PartsShortReason(market, needed));
+                    return;
+                }
+            }
         }
 
         if (quantity <= 0)
@@ -239,7 +281,7 @@ public class MarketExchangeAction : EntityAction
                 if (why == "The ship has no passenger capacity.")
                 {
                     _details = why;
-                    _isFinished = true;
+                    Succeed();
                     return;
                 }
                 Fail(why);
@@ -276,19 +318,21 @@ public class MarketExchangeAction : EntityAction
             }
 
             _details = $"{Side} {moved_People} {CargoId}";
-            _isFinished = true;
+            Succeed();
             return;
         }
 
+        var mix = pack == null && Blends.IsBlended(sourceGood) ? new System.Collections.Generic.Dictionary<string, double>(Blends.Of(sourceStore, sourceGood)) : null;
         long moved;
         if (pack != null && Side == MarketSide.BuyFromMarket)
             moved = BuyPacked(market, sourceStore, destStore, sourceGood, pack, quantity);
         else if (pack != null)
-            moved = SellPacked(market, sourceStore, destStore, pack, destGood, quantity, drops && SurfaceLaunch.Rate(_entityCommanding, market) <= 0);
+            moved = SellPacked(market, sourceStore, destStore, sourceGood, destGood, quantity, drops && SurfaceLaunch.Rate(_entityCommanding, market) <= 0);
         else
         {
             long removed = MarketBook.Take(source, sourceStore, sourceGood, quantity);
-            long added = destStore.AddCargoByUnit(destGood, removed);
+            // A blended good's lot carries the seller's shares into the buyer's pile.
+            long added = Blends.Add(destStore, destGood, removed, mix);
             if (added < removed)
                 sourceStore.AddCargoByUnit(sourceGood, removed - added);
             moved = added;
@@ -333,10 +377,9 @@ public class MarketExchangeAction : EntityAction
         }
 
         _details = $"{Side} {moved} {CargoId}";
-        _isFinished = true;
+        Succeed();
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -352,6 +395,7 @@ public class MarketExchangeAction : EntityAction
             Side = Side,
             RequestedUnits = RequestedUnits,
             Packed = Packed,
+            ShellShare = ShellShare,
             RequestingFactionGuid = RequestingFactionGuid,
             EntityCommandingGuid = EntityCommandingGuid,
             CreatedDate = CreatedDate,
@@ -361,11 +405,11 @@ public class MarketExchangeAction : EntityAction
         };
     }
 
-    void Fail(string message)
+    new void Fail(string message)
     {
         base.Fail(message);
         _details = message;
-        _isFinished = true;
+        Succeed();
     }
 
     /// <summary>
@@ -485,23 +529,35 @@ public class MarketExchangeAction : EntityAction
         long back = removed - added * pack.UnitsPerPack;
         if (back > 0)
             colony.AddCargoByUnit(goods, back);
+        DropPods.TakeParts(colony, added * pack.ShellKg);
         return added * pack.UnitsPerPack;
     }
 
     /// <summary>
     /// Cargo drop pods 1219: unpacks whole packs (enough for <paramref name="units"/> of the goods, rounded up) from the hold into the
     /// colony's stores as <paramref name="goods"/>, the market faction's own good (another faction's colony keeps its own library
-    /// object); the shells are expended. <paramref name="dropped"/>: they came down by drop pod, for the colony view's landing.
+    /// object); the shells are expended. <paramref name="dropped"/>: they came down by drop pod, so the shells become scrap
+    /// there (the market's) and the colony view shows the landing.
     /// Returns the goods' units moved.
     /// </summary>
-    long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, PackedCargo pack, ICargoable goods, long units, bool dropped)
+    long SellPacked(Entity market, CargoStorageDB hold, CargoStorageDB colony, ICargoable shipGood, ICargoable goods, long units, bool dropped)
     {
-        long packs = (units + pack.UnitsPerPack - 1) / pack.UnitsPerPack;
-        long removed = hold.RemoveCargoByUnit(pack, packs);
-        long unpacked = DropPods.Unpack(colony, pack, removed, goods);
-        if (dropped && unpacked > 0)
-            DropPods.RecordLanding(market, pack, unpacked, false, SurfaceLaunch.LegOf(_entityCommanding, market));
-        return unpacked * pack.UnitsPerPack;
+        long sold = 0;
+        foreach (var pack in PackedCargo.All(hold, shipGood.ID))
+        {
+            if (sold >= units)
+                break;
+            long removed = hold.RemoveCargoByUnit(pack, (units - sold + pack.UnitsPerPack - 1) / pack.UnitsPerPack);
+            long unpacked = DropPods.Unpack(colony, pack, removed, goods);
+            if (dropped && unpacked > 0)
+            {
+                var leg = SurfaceLaunch.LegOf(_entityCommanding, market);
+                DropPods.ScrapShells(market, pack, unpacked, leg.Atmosphere);
+                DropPods.RecordLanding(market, pack, unpacked, false, leg);
+            }
+            sold += unpacked * pack.UnitsPerPack;
+        }
+        return sold;
     }
 
     static long FreeUnits(Entity entity, ICargoable cargo)

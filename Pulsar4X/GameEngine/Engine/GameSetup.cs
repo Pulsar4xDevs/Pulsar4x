@@ -406,7 +406,7 @@ public static class GameSetup
             doomAsteroid = AsteroidFactory.CreateDoomAsteroid(startingSystem, startingBody,
                 impactDate, mass, radius,
                 impactSpeedMs: start?.DoomAsteroidSpeedMs, angleDeg: start?.DoomAsteroidAngleDeg ?? AsteroidFactory.DefaultDoomAngleDeg, impactUp: site);
-            var doomDB = doomAsteroid.GetDataBlob<DoomsdayAsteroidDB>();
+            if (!doomAsteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
             // If the player has not seen the rock by then, an NPC in the system comes across it and makes it public.
             doomDB.LateDiscoveryDate = DoomAsteroidComms.LateDiscoveryDate(game.TimePulse.GameGlobalDateTime, impactDate);
             if (start?.DoomAsteroidImpactLatitudeDeg is { } impactLat && start.DoomAsteroidImpactLongitudeDeg is { } impactLon)

@@ -34,6 +34,9 @@ public static class Kit
 
     // ---- Type -------------------------------------------------------------------------------------------------------
 
+    /// <summary>Corner radius of every window and of the function bar; set on the ImGui style after the theme loads.</summary>
+    public const float WindowRounding = 10f;
+
     public const float BodyPx = 14f;
     public const float SmallPx = 12f;
     public const float TitlePx = 17f;
@@ -148,7 +151,7 @@ public static class Kit
 
     // ---- Glyphs -----------------------------------------------------------------------------------------------------
 
-    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Army }
+    public enum Glyph { Plus, Minus, Check, Cross, Warning, Clock, Play, Pause, ChevronRight, ChevronLeft, Up, Down, Top, Gear, Bolt, Box, Person, Wrench, Recycle, Rocket, Layers, Grid, Timeline, Pick, Scan, Globe, Menu, Step, Search, Chat, Flask, Ruler, Sun, Galaxy, Flag, List, Coins, Bell, Shield, Chart, Factory, Expand, Contract, Army }
 
     /// <summary>A vector glyph centred on <paramref name="c"/>, <paramref name="s"/> pixels across.</summary>
     public static void DrawGlyph(ImDrawListPtr dl, Glyph glyph, Vector2 c, float s, uint col)
@@ -410,6 +413,77 @@ public static class Kit
                 dl.AddLine(c - new Vector2(h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, h * 0.6f), col, t);
                 dl.AddLine(c + new Vector2(-h * 0.9f, h * 0.6f), c + new Vector2(h * 0.9f, -h * 0.6f), col, t);
                 break;
+            case Glyph.Shield:
+            {
+                // A heater shield: flat shoulders, sides curving in to a point.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.PathLineTo(P(-0.75f, -0.62f));
+                dl.PathLineTo(P(0f, -0.92f));
+                dl.PathLineTo(P(0.75f, -0.62f));
+                dl.PathBezierCubicCurveTo(P(0.75f, 0.1f), P(0.45f, 0.6f), P(0f, 0.92f), 10);
+                dl.PathBezierCubicCurveTo(P(-0.45f, 0.6f), P(-0.75f, 0.1f), P(-0.75f, -0.62f), 10);
+                dl.PathStroke(col, ImDrawFlags.Closed, t);
+                dl.AddLine(P(0f, -0.55f), P(0f, 0.5f), col, t * 0.8f);
+                break;
+            }
+            case Glyph.Chart:
+            {
+                // Axes and a line rising to the right, a price chart.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(-0.85f, -0.85f), P(-0.85f, 0.85f), col, t * 0.8f);
+                dl.AddLine(P(-0.85f, 0.85f), P(0.9f, 0.85f), col, t * 0.8f);
+                dl.PathLineTo(P(-0.55f, 0.4f));
+                dl.PathLineTo(P(-0.15f, -0.05f));
+                dl.PathLineTo(P(0.15f, 0.22f));
+                dl.PathLineTo(P(0.7f, -0.55f));
+                dl.PathStroke(col, ImDrawFlags.None, t);
+                dl.AddCircleFilled(P(0.7f, -0.55f), t * 1.1f, col);
+                break;
+            }
+            case Glyph.Factory:
+            {
+                // Saw-tooth roof and a chimney.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.PathLineTo(P(-0.9f, 0.85f));
+                dl.PathLineTo(P(-0.9f, -0.1f));
+                dl.PathLineTo(P(-0.42f, 0.25f));
+                dl.PathLineTo(P(-0.42f, -0.1f));
+                dl.PathLineTo(P(0.08f, 0.25f));
+                dl.PathLineTo(P(0.35f, 0.25f));
+                dl.PathLineTo(P(0.35f, -0.85f));
+                dl.PathLineTo(P(0.75f, -0.85f));
+                dl.PathLineTo(P(0.75f, 0.85f));
+                dl.PathStroke(col, ImDrawFlags.Closed, t);
+                dl.AddRectFilled(P(-0.6f, 0.45f), P(-0.3f, 0.65f), col, 1f);
+                dl.AddRectFilled(P(-0.1f, 0.45f), P(0.2f, 0.65f), col, 1f);
+                break;
+            }
+            case Glyph.Expand:
+            {
+                // Arrows out to two bars: stretch sideways.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(-0.95f, -0.75f), P(-0.95f, 0.75f), col, t);
+                dl.AddLine(P(0.95f, -0.75f), P(0.95f, 0.75f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(0.6f, 0f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(-0.25f, -0.35f), col, t);
+                dl.AddLine(P(-0.6f, 0f), P(-0.25f, 0.35f), col, t);
+                dl.AddLine(P(0.6f, 0f), P(0.25f, -0.35f), col, t);
+                dl.AddLine(P(0.6f, 0f), P(0.25f, 0.35f), col, t);
+                break;
+            }
+            case Glyph.Contract:
+            {
+                // Arrows in to a centre bar: draw back in, the opposite of Expand.
+                Vector2 P(float x, float y) => c + new Vector2(x * h, y * h);
+                dl.AddLine(P(0f, -0.75f), P(0f, 0.75f), col, t);
+                dl.AddLine(P(-0.95f, 0f), P(-0.3f, 0f), col, t);
+                dl.AddLine(P(-0.3f, 0f), P(-0.62f, -0.32f), col, t);
+                dl.AddLine(P(-0.3f, 0f), P(-0.62f, 0.32f), col, t);
+                dl.AddLine(P(0.95f, 0f), P(0.3f, 0f), col, t);
+                dl.AddLine(P(0.3f, 0f), P(0.62f, -0.32f), col, t);
+                dl.AddLine(P(0.3f, 0f), P(0.62f, 0.32f), col, t);
+                break;
+            }
             case Glyph.Timeline:
                 dl.AddRectFilled(c + new Vector2(-h * 0.8f, -h * 0.7f), c + new Vector2(h * 0.2f, -h * 0.3f), col, 1.5f);
                 dl.AddRectFilled(c + new Vector2(-h * 0.4f, -h * 0.2f), c + new Vector2(h * 0.8f, h * 0.2f), col, 1.5f);
@@ -649,6 +723,27 @@ public static class Kit
         return clicked;
     }
 
+    /// <summary>
+    /// A name that opens its own page: text with a faint underline, blue under the pointer, cut to <paramref name="width"/> when
+    /// given. Returns true when clicked.
+    /// </summary>
+    public static bool Link(string label, Vector4? colour = null, float px = BodyPx, float width = 0)
+    {
+        string text = Visible(label);
+        var size = Measure(text, px);
+        if (width > 0)
+            size.X = MathF.Min(size.X, width);
+        var p = ImGui.GetCursorScreenPos();
+        bool clicked = ImGui.InvisibleButton(label, Vector2.Max(size, Vector2.One));
+        bool hover = ImGui.IsItemHovered();
+        if (hover)
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var ink = hover ? Accent : colour ?? Text;
+        TextFit(p, text, size.X, ink, px);
+        ImGui.GetWindowDrawList().AddLine(p + new Vector2(0, size.Y), p + size, U32(Alpha(ink, hover ? 1f : 0.3f)), 1f);
+        return clicked;
+    }
+
     /// <summary>A small square button holding only a glyph, with a tooltip naming the action.</summary>
     public static bool IconButton(string id, Glyph glyph, string tooltip, Vector4? colour = null, float size = 24f, bool enabled = true)
     {
@@ -831,7 +926,9 @@ public static class Kit
         min = ImGui.GetCursorScreenPos();
         ImGui.SetNextItemAllowOverlap();
         bool clicked = ImGui.InvisibleButton(id, size);
-        hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenOverlappedByItem);
+        // Still hovered while a button on the tile is held: tiles that draw their buttons only when hovered would otherwise drop
+        // the button between press and release, and lose its click.
+        hovered = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenOverlappedByItem | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
         var dl = ImGui.GetWindowDrawList();
         var max = min + size;
         var bg = fill ?? (hovered ? SurfaceHover : Surface);
@@ -849,10 +946,10 @@ public static class Kit
         ImGui.Dummy(size);
     }
 
-    /// <summary>A tile for a number that matters: a small label over a large value, with a line under it.</summary>
+    /// <summary>A tile for a number that matters: a small label over a large value, with a line under it (no line, and a shorter tile, when the note is empty).</summary>
     public static bool StatTile(string id, string label, string value, string note, Vector4 colour, Glyph glyph, float width, bool clickable = false)
     {
-        var size = new Vector2(width, 92);
+        var size = new Vector2(width, note.Length == 0 ? 70 : 92);
         bool clicked = BeginTile(id, size, out var min, out bool hovered, fill: clickable ? null : Surface);
         var dl = ImGui.GetWindowDrawList();
         // The soft colour wash in the corner says which tile is which before reading it.
@@ -860,7 +957,8 @@ public static class Kit
         DrawGlyph(dl, glyph, min + new Vector2(width - 26, 26), 15, U32(colour));
         TextAt(min + new Vector2(16, 13), label.ToUpperInvariant(), Faint, SmallPx);
         TextFit(min + new Vector2(16, 31), value, width - 56, Text, HeroPx);
-        TextFit(min + new Vector2(16, 64), note, width - 30, colour, SmallPx);
+        if (note.Length > 0)
+            TextFit(min + new Vector2(16, 64), note, width - 30, colour, SmallPx);
         EndTile(min, size);
         return clicked && clickable;
 

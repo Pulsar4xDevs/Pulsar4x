@@ -160,7 +160,8 @@ public class RefitPartsTests
     public void AGameWithAQueuedRefit_SavesAndLoads_WithTheRefitsParts()
     {
         var s = Scene(seatHead: false);
-        var removed = s.Ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.First(c => ShipRefitJob.IsShipPart(c.Design));
+        if (!s.Ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var removed = componentInstancesDB.AllComponents.Values.First(c => ShipRefitJob.IsShipPart(c.Design));
         var result = new CommandTranslator(s.Game).Translate(s.Faction, s.Yard, new QueueShipRefitCommand(
             s.Yard.Id, s.LineId, s.Ship.Id, new[] { removed.ID }, Array.Empty<int>(), null, new[] { s.Part.UniqueID }));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
@@ -191,18 +192,18 @@ public class RefitPartsTests
         Assert.That(created, Is.Not.Null);
         var (game, faction) = (created!.Value.game, created.Value.faction);
         game.Settings.EnforceSingleThread = true;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         Entity? yard = null;
         string? lineId = null;
         foreach (var system in game.Systems)
             foreach (var entity in system.GetAllEntitiesWithDataBlob<IndustryAbilityDB>())
                 if (yard == null && entity.FactionOwnerID == faction.Id && entity.HasDataBlob<LocalConstructionDB>())
-                    foreach (var (id, line) in entity.GetDataBlob<IndustryAbilityDB>().ProductionLines)
+                    foreach (var (id, line) in (entity.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines)
                         if (lineId == null && IndustryTools.IsShipyardLine(line))
                             (yard, lineId) = (entity, id);
         Assert.That(yard, Is.Not.Null, "no player shipyard");
-        var industry = yard!.GetDataBlob<IndustryAbilityDB>();
+        if (!yard!.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var part = info.ComponentDesigns.Values.First(d => d.Name.StartsWith("Passenger Quarters")
             && d.ComponentMountType.HasFlag(Pulsar4X.DataStructures.ComponentMountType.ShipComponent));
         Assert.That(industry.ProductionLines.Values.Any(l => !IndustryTools.IsShipyardLine(l) && IndustryTools.LineAccepts(l, part)), Is.True,
@@ -210,11 +211,13 @@ public class RefitPartsTests
 
         var slip = industry.ProductionLines[lineId!];
         var design = info.ShipDesigns.Values.First(d => d.MassPerUnit <= slip.MaxVolume);
-        var ship = ShipFactory.CreateShip(design, faction, yard.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Refit Subject");
+        if (!yard.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var ship = ShipFactory.CreateShip(design, faction, colonyInfoDB.PlanetEntity, "Refit Subject");
         if (!ship.HasDataBlob<CargoStorageDB>())
             ship.SetDataBlob(new CargoStorageDB());
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        var storage = yard.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!yard.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         storage.TransferRangeDv_mps = 1e12;
 
         // Only the jobs these tests queue run.
@@ -254,11 +257,11 @@ public class RefitPartsTests
             .Where(j => j.Refit == null && j.ItemGuid == s.Part.UniqueID).ToList();
 
     static int PartsOnShip(RefitScene s)
-        => s.Ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Count(c => c.Design.UniqueID == s.Part.UniqueID);
+        => (s.Ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB) ? shipComponentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Count(c => c.Design.UniqueID == s.Part.UniqueID);
 
     static void StockInputs(RefitScene s)
     {
-        var info = s.Faction.GetDataBlob<FactionInfoDB>();
+        if (!s.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var job in s.Industry.ProductionLines.Values.SelectMany(l => l.Jobs).Where(j => j.Refit == null).ToList())
             foreach (var (id, amount) in job.ResourcesCosts)
             {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -14,7 +15,7 @@ namespace Pulsar4X.Tests.Layout;
 [TestFixture]
 public class ShipDesignSaveLayoutTests : ApiTestBase
 {
-    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     (string ComponentId, string ArmorId) SetUpDesignData(PlayerSession session)
     {
@@ -117,7 +118,7 @@ public class ShipDesignSaveLayoutTests : ApiTestBase
         Assert.That(design.Layout!.StyleId, Is.EqualTo("house-blunt"));
 
         var loaded = Game.Load(Game.Save(_game));
-        var loadedInfo = loaded.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        if (!loaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var loadedInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(loadedInfo.LayoutStyles.Select(s => s.Id), Is.EqualTo(new[] { "house-blunt" }));
         var loadedDesign = loadedInfo.ShipDesigns[design.UniqueID];
         Assert.That(loadedDesign.LayoutStyleOverrides!.NoseFineness, Is.EqualTo(1.0));

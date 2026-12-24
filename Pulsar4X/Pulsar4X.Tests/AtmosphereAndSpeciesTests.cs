@@ -69,7 +69,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.0f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.7f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.7f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -98,7 +98,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.101f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.023f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.023f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -123,7 +123,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.0f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -151,7 +151,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.006f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.006f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.02f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.02f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -178,7 +178,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(89.745f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(3.0f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -205,7 +205,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.143f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -230,7 +230,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.0f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.0f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -258,7 +258,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.028f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(0.85f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(0.85f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -284,7 +284,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.17f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.24f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.24f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -312,7 +312,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.06f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(1.14f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(1.14f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -340,7 +340,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.316f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.348f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(0.78f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(0.78f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 
@@ -368,7 +368,7 @@ namespace Pulsar4X.Tests
             Assert.AreEqual(0.0f, atmosphereDB.GetGreenhousePressure(), 0.01, "Greenhouse Gas Pressure");
             Assert.AreEqual(1.009f, atmosphereDB.CalculatedGreenhouseFactor(), 0.001, "Greenhouse Factor");
 
-            var calcSurfaceTemp = _planet.GetDataBlob<AtmosphereDB>().CalulatedSurfaceTemperature(0.79f);
+            var calcSurfaceTemp = _planet.Blob<AtmosphereDB>().CalulatedSurfaceTemperature(0.79f);
             Assert.AreEqual(atmosphereDB.SurfaceTemperature, calcSurfaceTemp, 0.5, "Surface Temperature");
             atmosphereDB.SurfaceTemperature = calcSurfaceTemp;
 

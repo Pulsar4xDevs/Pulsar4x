@@ -26,9 +26,9 @@ namespace Pulsar4X.Tests
         /// <summary>Matches <see cref="WarpMoveProcessor.RunFrequency"/> so hotloop and instance share a substep.</summary>
         static readonly TimeSpan WarpHotloop = TimeSpan.FromMinutes(5);
 
-        Game _game;
-        StarSystem _starSys;
-        List<(int entityId, DateTime at)> _dropIns;
+        Game _game = null!;
+        StarSystem _starSys = null!;
+        List<(int entityId, DateTime at)> _dropIns = null!;
 
         [SetUp]
         public void SetUp()
@@ -200,7 +200,7 @@ namespace Pulsar4X.Tests
             var moveDB = new WarpMovingDB(ship, planet, offset, default);
             ship.SetDataBlob(moveDB);
 
-            var pos = ship.GetDataBlob<PositionDB>();
+            if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
             pos.SetParent(pos.Root);
             moveDB.HasStarted = true;
             moveDB.LastProcessDateTime = epoch;
@@ -213,15 +213,18 @@ namespace Pulsar4X.Tests
 
             // Circular leftover velocity around the target so drop-in is elliptical.
             // A departure-frame leftover makes e>=1; OrbitDB.OnSetToEntity then NaNs in TimeToRadius.
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             double sgp = GeneralMath.StandardGravitationalParameter(
-                ship.GetDataBlob<MassVolumeDB>().MassTotal + planet.GetDataBlob<MassVolumeDB>().MassTotal);
+                massVolumeDB.MassTotal + planetMassVolumeDB.MassTotal);
             double r = moveDB.ExitPointrelative.Length();
             var tangential = Vector3.Normalise(new Vector3(-moveDB.ExitPointrelative.Y, moveDB.ExitPointrelative.X, 0));
             moveDB.SavedNewtonionVector = tangential * Math.Sqrt(sgp / r);
 
             WarpMoveProcessor.ScheduleArrival(ship, moveDB);
 
-            Assert.AreEqual(PositionDB.MoveTypes.Orbit, planet.GetDataBlob<PositionDB>().MoveType,
+            if (!planet.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Assert.AreEqual(PositionDB.MoveTypes.Orbit, positionDB.MoveType,
                 "precondition: destination MoveType is Orbit so EndWarpMove takes SetOrbitHereSimpleNewt");
             return (ship, moveDB, moveDB.PredictedExitTime);
         }
@@ -261,7 +264,8 @@ namespace Pulsar4X.Tests
 
         Entity AddOrbitingBody(Entity parent, double mass, double radius_m, double smaAu, DateTime epoch)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = parentMassVolumeDB.MassDry;
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, 0, 0, 0, 0, 0, epoch);
             var ent = Entity.Create();
             var pos = new PositionDB();

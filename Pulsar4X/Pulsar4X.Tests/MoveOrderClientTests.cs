@@ -16,16 +16,16 @@ namespace Pulsar4X.Tests
         public void MoveTargetHints_TagsTheRow_AndFiveHundredRowsStayCheap()
         {
             var here = Body(10, BodyKind.Planet, orbitParent: 1);
-            Assert.AreEqual(MoveTargetHints.Here, MoveTargetHints.Of(here, 10, "sol", "sol", null));
+            Assert.AreEqual(MoveTargetHints.Here, MoveTargetHints.Of(here, 10, "sol", "sol", null!));
 
             var moon = Body(11, BodyKind.Moon, orbitParent: 10);
-            Assert.AreEqual(MoveTargetHints.SameSphere, MoveTargetHints.Of(moon, 10, "sol", "sol", null));
+            Assert.AreEqual(MoveTargetHints.SameSphere, MoveTargetHints.Of(moon, 10, "sol", "sol", null!));
 
             var mars = Body(12, BodyKind.Planet, orbitParent: 1);
-            Assert.AreEqual(MoveTargetHints.OtherSphere, MoveTargetHints.Of(mars, 10, "sol", "sol", null));
+            Assert.AreEqual(MoveTargetHints.OtherSphere, MoveTargetHints.Of(mars, 10, "sol", "sol", null!));
 
             var star = Body(1, BodyKind.Star, orbitParent: null);
-            Assert.IsNull(MoveTargetHints.Of(star, 10, "sol", "sol", null));
+            Assert.IsNull(MoveTargetHints.Of(star, 10, "sol", "sol", null!));
 
             var links = new Dictionary<string, IReadOnlyList<string>>
             {
@@ -48,7 +48,7 @@ namespace Pulsar4X.Tests
                 rows[i] = Body(1000 + i, BodyKind.Asteroid, i % 2 == 0 ? 10 : 20);
             var watch = Stopwatch.StartNew();
             for (int i = 0; i < rows.Length; i++)
-                MoveTargetHints.Of(rows[i], 10, "sol", "sol", null);
+                MoveTargetHints.Of(rows[i], 10, "sol", "sol", null!);
             watch.Stop();
             Assert.That(watch.Elapsed.TotalMilliseconds, Is.LessThan(5));
         }
@@ -105,7 +105,7 @@ namespace Pulsar4X.Tests
         public void ClickingARow_DoesNotStartAScan()
         {
             int before = PorkchopPanel.ScansStarted;
-            MoveTargetHints.Of(Body(3, BodyKind.Moon, 2), 2, "sol", "sol", null);
+            MoveTargetHints.Of(Body(3, BodyKind.Moon, 2), 2, "sol", "sol", null!);
             var session = new MovePreviewSession();
             session.Get(1, 3, 0, new MoveOrderOptions(), _ => TripPreview.None("planned"));
             Assert.AreEqual(before, PorkchopPanel.ScansStarted);

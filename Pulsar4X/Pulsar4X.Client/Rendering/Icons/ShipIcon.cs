@@ -119,6 +119,9 @@ namespace Pulsar4X.Client
         MapLight? _light;
         ShipModelRenderer? _model3D;
         double _blend3D;
+        // Ship textures 1224: the owner's livery and this ship's damage marks, drawn on the model's skin (ShipSkin).
+        ShipLivery? _livery;
+        ShipDamage? _wear;
         // Plumes job: while the engines fire (_throttle above 0, NewtonMoveView or NewtonSimpleMoveView.ThrottleFraction), a plume from each nozzle, as long
         // and bright as the thrust: flat flames from the engine parts in the plan (_flames), the 3D plumes with the model (the
         // model's mesh with them, made once per mesh). The icon is rebuilt when the snapshot changes, so the throttle is fixed here.
@@ -157,7 +160,8 @@ namespace Pulsar4X.Client
         /// where to get the design's 3D model and the star's light from, and how hard the engines are firing now
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
         /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
-        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it).
+        /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source; null snaps to it), and
+        /// the 3D model's faction livery (<paramref name="livery"/>) and damage marks (<paramref name="damage"/>).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
@@ -165,8 +169,11 @@ namespace Pulsar4X.Client
             CargoShuttleView? shuttles = null, IPosition? shuttlePartner = null, Func<DateTime?>? clock = null,
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
-            ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null) : this(position)
+            ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null,
+            ShipLivery? livery = null, ShipDamage? damage = null) : this(position)
         {
+            _livery = livery;
+            _wear = damage;
             _attitude = attitude;
             _propellant = EnginePlume.PropellantOf(propellant);
             _clock = clock;
@@ -304,20 +311,21 @@ namespace Pulsar4X.Client
             }
 
             // Only a ship on screen asks for and builds its model (the box round its hull, by its length every way).
+            // One whose shuttle the camera follows is built wherever it is: its model draws the shuttle, hundreds of km off.
             if (lengthPx >= MapLod.ShipModelMinPx
-                && camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0)
+                && (ShuttlesFollowed || camera.IsOnScreen((float)(centre.X - lengthPx), (float)(centre.Y - lengthPx), (float)(2 * lengthPx), (float)(2 * lengthPx), 0))
                 && _modelSource?.Invoke() is { } model)
             {
                 _blend3D = Math.Clamp((lengthPx - MapLod.ShipModelMinPx) / (0.25 * MapLod.ShipModelMinPx), 0, 1);
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
-                var mesh = lengthPx >= MapLod.ShipFineMinPx
-                    ? Plumed(RefuelHose.WithNodes(model.Fine, model.DockingPoints), model.Nozzles, ref _plumedFine)
-                    : Plumed(RefuelHose.WithNodes(model.Coarse, model.DockingPoints), model.Nozzles, ref _plumedCoarse);
+                bool fine = lengthPx >= MapLod.ShipFineMinPx;
+                var bare = RefuelHose.WithNodes(fine ? model.Fine : model.Coarse, model.DockingPoints);
+                var mesh = fine ? Plumed(bare, model.Nozzles, ref _plumedFine) : Plumed(bare, model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
                 var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
                     _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
-                ShuttlesToPlane(camera);
+                ShowShuttles();
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
                     Audio.MapSoundScene.Shared.Report(new Audio.MapSoundEmitter(Audio.MapSoundKind.Shuttles, _shuttles!.PartnerId,
@@ -325,7 +333,8 @@ namespace Pulsar4X.Client
                 _model3D.Build(mesh,
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
-                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles);
+                    doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles,
+                    skin: ShipTextureAtlas.Shared.Ready ? ShipSkin.For(bare) : null, livery: _livery, damage: _wear);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -503,6 +512,9 @@ namespace Pulsar4X.Client
                 var ferry = SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport);
                 foreach (var f in _ferries)
                 {
+                    // On its climb or its way down the planetary layer draws it, with its plume and its booster.
+                    if (f.Pose.ShipWeight < 1)
+                        continue;
                     var route = f.Route;
                     if (f.Hold is { } hold)
                     {
@@ -553,8 +565,8 @@ namespace Pulsar4X.Client
         /// <summary>
         /// Stitched shuttle flight 1223: a colony Spaceport's ferries flying for this ship's transfer this frame, from the colony's pad
         /// up to the ship's docking points and back (<see cref="SpaceportFerryFlight"/>), whether or not the ship is drawn; empty with
-        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws them while it is shown
-        /// (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
+        /// no Spaceport share, or no pad known (<see cref="FerryGround"/>). The ship's own 3D model draws those between the gate and
+        /// the dock while it is shown (<see cref="FerryShipShare"/>); the planetary layer draws them otherwise, and the camera follows them by their number.
         /// </summary>
         internal IReadOnlyList<SpaceportFerry> Ferries => _ferries;
 
@@ -624,6 +636,7 @@ namespace Pulsar4X.Client
             var pad = ToShip(ground.PadM.X - ship.X, ground.PadM.Y - ship.Y, ground.PadM.Z);
             var up = ToShip(ground.Up.X, ground.Up.Y, ground.Up.Z);
             var north = ToShip(ground.North.X, ground.North.Y, ground.North.Z);
+            var velocity = ToShip(ground.ShipVelocityMps.X, ground.ShipVelocityMps.Y, 0);
             double length = SpaceportShuttle.LengthM;
 
             int count = CargoShuttle.VisitorCount(partnerRate);
@@ -636,7 +649,7 @@ namespace Pulsar4X.Client
                 if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
                     continue;
                 var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
-                    CargoShuttle.VisitorLaneShare * length, _envelope, length);
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2, ShipVelocityMps = velocity };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];
                 if (hold is { } h)
@@ -671,23 +684,16 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Camera follow 1222: the shuttles drawn this frame, each with its group (the bay's number; -1 for a colony Spaceport's),
-        /// its number, its round trip's share flown, and where to put the camera's point to have it in the middle of the screen:
-        /// map-plane metres from the ship (<see cref="TrafficFollowController"/>).
+        /// its number, its round trip's share flown, and where it is: world metres from the ship, its height out of the map included
+        /// (<see cref="TrafficFollowController"/>).
         /// </summary>
         internal List<(int Group, int Index, Vector3 OffsetM, double Phase)> ShuttlesShown { get; } = new();
 
-        // The placed shuttles as map-plane offsets from the ship: the point whose screen offset matches the shuttle's as the model is
-        // drawn (ShipModelRenderer.Build: turned by the heading and the view's turn, Y shortened by the tilt, Z raised by it).
-        void ShuttlesToPlane(Camera camera)
+        void ShowShuttles()
         {
-            double h = _lastHeading + camera.Azimuth, ch = Math.Cos(h), sh = Math.Sin(h);
-            double ct = Math.Cos(camera.TiltRad), st = Math.Sin(camera.TiltRad);
+            var ship = FerryToWorld((0, 0, 0));
             foreach (var (group, p) in _placed)
-            {
-                double wx = p.At.X * ch - p.At.Y * sh, wy = p.At.X * sh + p.At.Y * ch;
-                var (px, py) = camera.ScreenToPlane(wx, -(wy * ct + p.At.Z * st));
-                ShuttlesShown.Add((group, p.Index, new Vector3(px, py, 0), p.Phase));
-            }
+                ShuttlesShown.Add((group, p.Index, FerryToWorld(p.At) - ship, p.Phase));
         }
 
         // The shaded hull fill, seams and external parts: crossing parts under the hull, surface parts over it.
@@ -1072,7 +1078,7 @@ namespace Pulsar4X.Client
                     rendererPtr,
                     _shipTexture,
                     IntPtr.Zero,      // Source rect (null = entire texture)
-                    ref dstRect,
+                    in dstRect,
                     angleDegrees,
                     IntPtr.Zero,      // Center point (null = center of dstRect)
                     SDL.FlipMode.None
@@ -1090,7 +1096,7 @@ namespace Pulsar4X.Client
 
     public class ProjectileIcon : Icon
     {
-        private Shape _flame;
+        private Shape _flame = null!;
 
         public ProjectileIcon(Vector3 position_m) : base(position_m)
         {

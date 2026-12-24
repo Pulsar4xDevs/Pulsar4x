@@ -56,23 +56,35 @@ public class EmbodiedEnergyTests
         ColonyFactory.CreateFromBlueprint(_game, _player, species, sol, NameLookup.GetFirstEntityWithName(sol, "Earth"), _store.Colonies["colony-earth"]);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     EmbodiedEnergy E => EmbodiedEnergy.For(Info.Data);
 
     static double X(string mineral) => EnergyPriceOracle.Ext(mineral);
-    static double Plastic => (12 + 1 * X("hydrocarbons")) / 2;
+    static double Plastic => (600 + 105 * X("hydrocarbons")) / 100;
+    static double Harness => (200 + 70 * X("copper") + 25 * Plastic + 10 * X("aluminium")) / 100;
+    static double Motor => (250 + 58 * EnergyPriceOracle.Steel_kWh + 40 * X("copper") + 7 * X("rare-earth-elements")) / 100;
+    static double ControlUnit => (500 + 40 * X("silicon") + 10 * X("copper") + 20 * Harness + 35 * X("aluminium")) / 100;
 
     /// <summary>Hand-worked kWh per unit of every good a stock design uses (materials.json recipes, minerals.json extraction).</summary>
     static readonly Dictionary<string, double> HandE = new()
     {
         ["stainless-steel"] = EnergyPriceOracle.Steel_kWh,     // (70 + 88 Fe + 11 Cr + 1 HC) / 100
-        ["methalox"] = EnergyPriceOracle.Methalox_kWh,         // (4250 + 4250 HC) / 8500
-        ["rp-1"] = (2975 + 4250 * X("hydrocarbons")) / 8500,
-        ["hydrolox"] = (19550 + 4250 * X("hydrocarbons")) / 8500,
-        ["ntp"] = (1200 + 100 * X("hydrocarbons") + 1 * X("fissionables")) / 100,
+        ["methalox"] = EnergyPriceOracle.Methalox_kWh,         // (1748 + 1950 HC + 6650 O2) / 8500
+        ["rp-1"] = (567 + 2500 * X("hydrocarbons") + 6110 * EnergyPriceOracle.Oxygen_kWh) / 8500,
+        ["hydrolox"] = (18771 + 10926 * X("water")) / 8500,
+        ["ntp"] = (2700 + 892 * X("water") + 1 * X("fissionables")) / 100,
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
         ["electronics"] = (1000 + 2 * X("copper") + 2 * Plastic + 1 * X("aluminium") + 1 * X("silicon")) / 5,
+        // The parts ship components are built from (industry plan v3).
+        ["structural-steel"] = (100 + 105 * EnergyPriceOracle.Steel_kWh) / 100,
+        ["light-structure"] = (300 + 85 * X("aluminium") + 20 * X("titanium")) / 100,
+        ["fluid-system"] = (200 + 70 * EnergyPriceOracle.Steel_kWh + 20 * X("copper") + 15 * Plastic) / 100,
+        ["power-harness"] = Harness,
+        ["electric-motor"] = Motor,
+        ["control-unit"] = ControlUnit,
+        ["pressure-vessel"] = (200 + 90 * EnergyPriceOracle.Steel_kWh + 15 * X("titanium")) / 100,
+        ["precision-assembly"] = (600 + 55 * EnergyPriceOracle.Steel_kWh + 10 * X("tungsten") + 20 * Motor + 20 * ControlUnit) / 100,
         ["space-crete"] = (50 + 95 * X("regolith") + 5 * X("water")) / 100, // Concrete
     };
 
@@ -85,7 +97,7 @@ public class EmbodiedEnergyTests
     {
         // (70 kWh + 88 x 0.388 iron + 11 x 0.8 chromium + 1 x 0.3 hydrocarbons) / 100
         Assert.That(E.PerUnit("stainless-steel"), Is.EqualTo(1.13244).Within(1e-12));
-        // (4,250 kWh + 4,250 kg hydrocarbons x 0.3) / 8,500
+        // (1,748 kWh + 1,950 kg hydrocarbons x 0.3 + 6,650 kg oxygen x 0.48) / 8,500
         Assert.That(E.PerUnit("methalox"), Is.EqualTo(0.65).Within(1e-12));
         Assert.That(E.PerUnit("iron"), Is.EqualTo(0.388).Within(1e-12), "extraction only");
         Assert.That(E.PerUnit("water"), Is.EqualTo(0.188).Within(1e-12));
@@ -210,7 +222,7 @@ public class EmbodiedEnergyTests
     public void CeresSeeds_ComeFromE_PlusDelivery_AllInTheBand()
     {
         var (game, depot, data) = PlacedDepot();
-        var policy = depot.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!depot.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         double delivery = EnergyPriceOracle.Delivery_kWhPerKg(game);
         Assert.That(delivery, Is.GreaterThan(0));
         foreach (var (good, side, original, phase5) in CeresBefore)
@@ -303,7 +315,7 @@ public class EmbodiedEnergyTests
     {
         var (game, depot, _) = PlacedDepot();
         MarketHistory.SeedPriorDays(depot);
-        var book = depot.GetDataBlob<LogiBaseDB>();
+        if (!depot.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         double delivery = EnergyPriceOracle.Delivery_kWhPerKg(game);
         foreach (var (good, kWh) in new[] { ("methalox", EnergyPriceOracle.Methalox_kWh + delivery), ("iron", EnergyPriceOracle.Iron_kWh + delivery) })
         {
@@ -348,10 +360,12 @@ public class EmbodiedEnergyTests
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, catalog, 12345));
         var game = created!.Value.game;
         var faction = created.Value.faction;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         var prospector = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<NameDB>().GetName(faction.Id) == "Prospector I");
-        double hold_kg = StorageSpaceProcessor.CalculatedMaxStorage(prospector.GetDataBlob<ShipInfoDB>().Design)["general-storage"] * 1000;
+            .Single(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Prospector I");
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        double hold_kg = StorageSpaceProcessor.CalculatedMaxStorage(shipInfoDB.Design)["general-storage"] * 1000;
         var full = MoveCostShip.FromEntity(prospector) with { CargoMass_kg = hold_kg };
         double sun(double au) => GeneralMath.StandardGravitationalParameter(UniversalConstants.Units.SolarMassInKG)
                                  / Math.Pow(au * UniversalConstants.Units.MetersPerAu, 2);
@@ -378,7 +392,8 @@ public class EmbodiedEnergyTests
         // The depot's reference hauler is this ship as it starts, with a full 1,000 t hold.
         var live = MoveCostShip.FromEntity(prospector);
         var reference = EnergyPricing.ReferenceHauler;
-        Assert.That(prospector.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo("default-ship-design-miner"));
+        if (!prospector.TryGetDataBlob<ShipInfoDB>(out var prospectorShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(prospectorShipInfoDB.Design.UniqueID, Is.EqualTo("default-ship-design-miner"));
         Assert.That(hold_kg, Is.EqualTo(EnergyPricing.ReferenceHold_kg));
         Assert.That(reference.DryMass_kg, Is.EqualTo(live.DryMass_kg).Within(1e-6));
         Assert.That(reference.FuelMass_kg, Is.EqualTo(live.FuelMass_kg).Within(1));
@@ -416,7 +431,8 @@ public class EmbodiedEnergyTests
         ColonyFactory.PlaceOwnedColonies(game, store, player, store.Species["species-human"]);
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var depot = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Ceres Depot");
-        return (game, depot, depot.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data);
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Ceres Depot");
+        if (!depot.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (game, depot, getFactionOwnerFactionInfoDB.Data);
     }
 }

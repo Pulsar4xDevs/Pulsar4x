@@ -16,11 +16,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 250, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.15",
-        "titanium": "[Mass] * .25",
-        "aluminium": "[Mass] * .3",
-        "tungsten": "[Mass] * .05",
-        "copper": "[Mass] * .25"
+        "pressure-vessel": "[Mass] * 0.30",
+        "precision-assembly": "[Mass] * 0.35",
+        "fluid-system": "[Mass] * 0.20",
+        "light-structure": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -41,8 +40,8 @@
             "W": 0.35,
             "H": 0.8,
             "Resources": {
-              "tungsten": 1.0,
-              "titanium": 0.4
+              "pressure-vessel": 0.6,
+              "light-structure": 1.0
             },
             "ArmorLineX": 0.3,
             "Bond": "Bolted"
@@ -55,9 +54,8 @@
             "W": 0.25,
             "H": 0.6,
             "Resources": {
-              "copper": 0.6,
-              "stainless-steel": 0.3,
-              "titanium": 0.3
+              "pressure-vessel": 1.0,
+              "precision-assembly": 0.2
             }
           },
           {
@@ -68,10 +66,8 @@
             "W": 0.4,
             "H": 1.0,
             "Resources": {
-              "aluminium": 1.0,
-              "stainless-steel": 0.7,
-              "copper": 0.4,
-              "titanium": 0.3
+              "precision-assembly": 1.0,
+              "fluid-system": 1.0
             }
           }
         ],
@@ -111,9 +107,9 @@
           "Name": "Exhaust Velocity",
           "Better": "Higher",
           "Units": "m/s",
-          "DescriptionFormula": "'Specific Impulse in m/s, can be increased by research'",
+          "DescriptionFormula": "'Specific Impulse in m/s: the thrust from each kg/s of fuel. Raised by Rocket Engine Exhaust Velocity and Rocket Engine Fuel Consumption'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "ExhaustVelocityLookup(PropertyValue('Fuel Type')) + TechData('tech-conventional-engine-exhaust-velocity')"
+          "PropertyFormula": "(ExhaustVelocityLookup(PropertyValue('Fuel Type')) + TechData('tech-conventional-engine-exhaust-velocity')) / TechData('tech-conventional-engine-fuel-consumption')"
         },
         {
           "Name": "Thrust",
@@ -136,7 +132,7 @@
           "Name": "Fuel Consumption",
           "Better": "Lower",
           "Units": "kg/s",
-          "DescriptionFormula": "'Fuel Consumption per second'",
+          "DescriptionFormula": "'Fuel Consumption per second at full thrust. Rocket Engine Fuel Consumption lowers it for the same thrust'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "[Mass] * 0.3 * TechData('tech-conventional-engine-fuel-consumption')"
         },
@@ -176,11 +172,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.15",
-        "titanium": "[Mass] * .25",
-        "graphite": "[Mass] * .3",
-        "tungsten": "[Mass] * .25",
-        "plastic": "[Mass] * .05"
+        "pressure-vessel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.20",
+        "fluid-system": "[Mass] * 0.10",
+        "graphite": "[Mass] * 0.25",
+        "tungsten": "[Mass] * 0.20"
       },
       "Shape": {
         "Envelope": {
@@ -201,8 +197,7 @@
             "W": 0.35,
             "H": 0.8,
             "Resources": {
-              "titanium": 1.0,
-              "tungsten": 0.3
+              "pressure-vessel": 0.6
             },
             "ArmorLineX": 0.3,
             "Bond": "Bolted"
@@ -217,7 +212,7 @@
             "Resources": {
               "graphite": 1.0,
               "tungsten": 1.0,
-              "stainless-steel": 0.3
+              "pressure-vessel": 0.4
             }
           },
           {
@@ -228,9 +223,8 @@
             "W": 0.1,
             "H": 0.9,
             "Resources": {
-              "plastic": 1.0,
               "tungsten": 0.5,
-              "stainless-steel": 0.3
+              "pressure-vessel": 0.2
             }
           },
           {
@@ -241,8 +235,8 @@
             "W": 0.25,
             "H": 0.9,
             "Resources": {
-              "stainless-steel": 1.0,
-              "titanium": 0.5
+              "precision-assembly": 1.0,
+              "fluid-system": 1.0
             }
           }
         ],
@@ -345,9 +339,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2500, 0.15)"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 0.25",
-        "aluminium": "[Mass] * 0.25",
-        "stainless-steel": "[Mass] * 0.5"
+        "structural-steel": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.20",
+        "power-harness": "[Mass] * 0.35",
+        "control-unit": "[Mass] * 0.20"
       },
       "Shape": {
         "Envelope": {
@@ -369,8 +364,7 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "copper": 1.0,
-              "aluminium": 0.5
+              "power-harness": 1.0
             }
           },
           {
@@ -382,8 +376,7 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "copper": 1.0,
-              "aluminium": 0.5
+              "power-harness": 1.0
             }
           },
           {
@@ -394,9 +387,9 @@
             "W": 0.6,
             "H": 0.4,
             "Resources": {
-              "stainless-steel": 1.0,
-              "copper": 0.3,
-              "aluminium": 0.3
+              "structural-steel": 1.0,
+              "control-unit": 1.0,
+              "power-harness": 0.4
             }
           },
           {
@@ -407,9 +400,8 @@
             "W": 0.4,
             "H": 0.4,
             "Resources": {
-              "stainless-steel": 0.6,
-              "aluminium": 0.6,
-              "copper": 0.4
+              "precision-assembly": 1.0,
+              "structural-steel": 0.4
             },
             "Form": "Sphere"
           }
@@ -522,9 +514,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 0.3",
-        "tungsten": "[Mass] * 0.2",
-        "stainless-steel": "[Mass] * 0.5"
+        "structural-steel": "[Mass] * 0.30",
+        "precision-assembly": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.30",
+        "control-unit": "[Mass] * 0.10",
+        "tungsten": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -546,8 +540,8 @@
             "W": 0.4,
             "H": 1.0,
             "Resources": {
-              "copper": 0.6,
-              "stainless-steel": 0.4
+              "power-harness": 0.6,
+              "control-unit": 1.0
             }
           },
           {
@@ -559,8 +553,8 @@
             "H": 1.0,
             "Thickness": 0.08,
             "Resources": {
-              "stainless-steel": 1.0,
-              "tungsten": 0.3
+              "structural-steel": 1.0,
+              "tungsten": 0.2
             },
             "Form": "Sphere"
           },
@@ -573,8 +567,8 @@
             "H": 0.7,
             "Resources": {
               "tungsten": 1.0,
-              "copper": 0.6,
-              "stainless-steel": 0.2
+              "precision-assembly": 1.0,
+              "power-harness": 0.6
             },
             "Form": "Sphere"
           }
@@ -644,12 +638,12 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 1000, 0.15)"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 0.30",
-        "aluminium": "[Mass] * 0.20",
-        "titanium": "[Mass] * 0.15",
-        "tungsten": "[Mass] * 0.15",
-        "rare-earth-elements": "[Mass] * 0.10",
-        "silicon": "[Mass] * 0.10"
+        "light-structure": "[Mass] * 0.15",
+        "precision-assembly": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.25",
+        "control-unit": "[Mass] * 0.10",
+        "rare-earth-elements": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -670,8 +664,7 @@
             "W": 0.2,
             "H": 0.9,
             "Resources": {
-              "tungsten": 1.0,
-              "titanium": 0.4
+              "precision-assembly": 1.0
             },
             "ArmorLineX": 0.15,
             "Bond": "Bolted"
@@ -685,9 +678,8 @@
             "H": 0.8,
             "Resources": {
               "rare-earth-elements": 1.0,
-              "titanium": 0.6,
-              "aluminium": 0.3,
-              "copper": 0.2
+              "light-structure": 0.6,
+              "precision-assembly": 0.5
             }
           },
           {
@@ -698,8 +690,8 @@
             "W": 0.1,
             "H": 0.4,
             "Resources": {
-              "titanium": 0.2,
-              "aluminium": 0.2
+              "fluid-system": 1.0,
+              "light-structure": 0.2
             }
           },
           {
@@ -710,9 +702,8 @@
             "W": 0.35,
             "H": 1.0,
             "Resources": {
-              "silicon": 1.0,
-              "copper": 0.8,
-              "aluminium": 0.5
+              "power-harness": 1.0,
+              "control-unit": 1.0
             }
           }
         ],
@@ -831,12 +822,12 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "copper": "[Mass] * 0.30",
-        "tungsten": "[Mass] * 0.20",
-        "titanium": "[Mass] * 0.15",
-        "rare-earth-elements": "[Mass] * 0.15",
-        "stainless-steel": "[Mass] * 0.10",
-        "silicon": "[Mass] * 0.10"
+        "pressure-vessel": "[Mass] * 0.15",
+        "precision-assembly": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.25",
+        "control-unit": "[Mass] * 0.10",
+        "rare-earth-elements": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -857,9 +848,8 @@
             "W": 0.25,
             "H": 0.9,
             "Resources": {
-              "titanium": 0.6,
-              "rare-earth-elements": 0.5,
-              "copper": 0.2
+              "precision-assembly": 0.6,
+              "rare-earth-elements": 0.5
             },
             "ArmorLineX": 0.2,
             "Bond": "Bolted"
@@ -874,7 +864,7 @@
             "Thickness": 0.1,
             "Resources": {
               "rare-earth-elements": 1.0,
-              "copper": 0.5
+              "power-harness": 0.4
             }
           },
           {
@@ -885,9 +875,9 @@
             "W": 0.25,
             "H": 0.5,
             "Resources": {
-              "tungsten": 1.0,
-              "stainless-steel": 0.3,
-              "titanium": 0.2
+              "pressure-vessel": 1.0,
+              "precision-assembly": 0.5,
+              "fluid-system": 1.0
             }
           },
           {
@@ -898,9 +888,8 @@
             "W": 0.4,
             "H": 1.0,
             "Resources": {
-              "silicon": 1.0,
-              "copper": 0.8,
-              "stainless-steel": 0.7
+              "power-harness": 1.0,
+              "control-unit": 1.0
             }
           }
         ],

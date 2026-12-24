@@ -272,6 +272,12 @@ namespace Pulsar4X.Client
             Kit.EndCard();
         }
 
+        /// <summary>Blended goods whose grade rows are folded out in the listings.</summary>
+        readonly HashSet<string> _gradesOpen = new(StringComparer.Ordinal);
+
+        /// <summary>Dev autotest: fold out a blended good's grade rows (as a click on its lots chip would).</summary>
+        internal void AutotestShowGrades(string cargoId) => _gradesOpen.Add(cargoId);
+
         private void ListingsTable(Office office, List<MarketGoodView> listed, List<MarketGoodChoice> unlisted)
         {
             const float rowH = 34f;
@@ -306,13 +312,28 @@ namespace Pulsar4X.Client
             }
             HeadCell("");
 
+            var blendedMarket = office.Entity.GetView<BlendedMarketView>();
             foreach (var good in listed)
             {
+                var blended = BlendedMarketDisplay.IsBlended(good.CargoId) ? blendedMarket : null;
                 bool clicked = RowStart(rowH, $"##lst-{office.Entity.Id}-{good.CargoId}");
                 Kit.Tip(ListingText(good, office.Own) + ". Click for its prices, chart and listing.");
                 ImGui.SameLine(0, 0);
                 var p = ImGui.GetCursorScreenPos();
-                Kit.TextFit(new Vector2(p.X + 8, p.Y + (rowH - Kit.BodyPx) * 0.5f - 1), good.Name, ImGui.GetContentRegionAvail().X - 8, Kit.Text, Kit.BodyPx);
+                float nameW = ImGui.GetContentRegionAvail().X - 8;
+                if (blended != null)
+                {
+                    int lots = BlendedMarketDisplay.LotsOf(blended, good.CargoId).Count;
+                    string label = lots == 1 ? "1 lot" : $"{lots} lots";
+                    float chipW = Kit.Measure(label, Kit.SmallPx).X + 22;
+                    nameW -= chipW + 6;
+                    ImGui.SetCursorScreenPos(new Vector2(p.X + 8 + nameW + 6, p.Y + 4));
+                    if (Kit.Chip($"{label}###grades-{good.CargoId}", _gradesOpen.Contains(good.CargoId)) && !_gradesOpen.Remove(good.CargoId))
+                        _gradesOpen.Add(good.CargoId);
+                    Kit.Tip($"{good.Name} on offer that this colony can buy, by grade. Click to fold the grades out or in.");
+                }
+                ImGui.SetCursorScreenPos(new Vector2(p.X + 8, p.Y + (rowH - Kit.BodyPx) * 0.5f - 1));
+                GoodInspectorWindow.Link(good.CargoId, good.Name, office.Own ? office.Entity.Id : null, width: nameW);
                 NumberCell(good.BuyQuantity > 0 ? Money(good.Bid) : "—", good.BuyQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
                 NumberCell(good.SellQuantity > 0 ? Money(good.Ask) : "—", good.SellQuantity > 0 ? Kit.Text : Kit.Faint, rowH);
                 NumberCell(Qty(good.Stock), good.Stock > 0 ? Kit.Muted : Kit.Faint, rowH);
@@ -324,6 +345,8 @@ namespace Pulsar4X.Client
                 ChevronCell(rowH);
                 if (clicked)
                     OpenGood(office, good.CargoId);
+                if (blended != null && _gradesOpen.Contains(good.CargoId))
+                    GradeRows(office, blended, good.CargoId, wide);
             }
 
             if (unlisted.Count > 0)
@@ -351,6 +374,33 @@ namespace Pulsar4X.Client
             }
             ImGui.EndTable();
             ImGui.PopStyleVar();
+        }
+
+        /// <summary>The grades of a blended good under its listing: the lowest ask and the units on offer in each.</summary>
+        void GradeRows(Office office, BlendedMarketView blended, string cargoId, bool wide)
+        {
+            const float rowH = 28f;
+            foreach (var bucket in BlendedMarketDisplay.Buckets(blended, cargoId))
+            {
+                bool any = bucket.Lots > 0;
+                bool clicked = RowStart(rowH, $"##grade-{cargoId}-{bucket.Grade}");
+                Kit.Tip(any ? $"{Qty(bucket.Units)} units in {bucket.Lots} {(bucket.Lots == 1 ? "lot" : "lots")}: {BlendUi.TopShares(bucket.Mix)}. Click for the lots."
+                    : $"No {bucket.Grade} lot on offer that this colony can buy.");
+                ImGui.SameLine(0, 0);
+                var p = ImGui.GetCursorScreenPos();
+                Kit.TextFit(new Vector2(p.X + 24, p.Y + (rowH - Kit.SmallPx) * 0.5f - 1), bucket.Grade, ImGui.GetContentRegionAvail().X - 24, any ? Kit.Muted : Kit.Faint, Kit.SmallPx);
+                NumberCell("", Kit.Faint, rowH);
+                NumberCell(any ? Money(bucket.AskFrom) : "—", any ? Kit.Muted : Kit.Faint, rowH);
+                NumberCell("", Kit.Faint, rowH);
+                if (wide)
+                {
+                    NumberCell("", Kit.Faint, rowH);
+                    NumberCell(any ? Qty(bucket.Units) : "—", any ? Kit.Muted : Kit.Faint, rowH);
+                }
+                ChevronCell(rowH);
+                if (clicked)
+                    OpenGood(office, cargoId);
+            }
         }
 
         void OpenGood(Office office, string cargoId)

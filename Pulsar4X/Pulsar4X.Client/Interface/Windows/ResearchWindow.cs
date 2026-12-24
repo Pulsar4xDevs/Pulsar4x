@@ -74,9 +74,9 @@ namespace Pulsar4X.Client
 
         internal static ResearchWindow GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<ResearchWindow>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<ResearchWindow>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow<ResearchWindow>(new ResearchWindow());
+            return _uiState.WindowManager.AddUniqueWindow<ResearchWindow>(new ResearchWindow());
         }
 
         /// <summary>Opens Research on one lab.</summary>

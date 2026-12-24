@@ -82,6 +82,8 @@ when), Industry head (the name or "Nobody" in yellow; click: Facilities).
   "Done in 3.2d" and the points left on this item, or in red the wait reason and the fix button (Make 36 Plastic, a
   "36 coming" pill, or Bring in / Buy). Hover shows a cancel ×; click opens the Job page; **drag a card onto another to move
   it** in the queue. An idle line is one slim dashed strip, "Refinery is idle · add a job".
+  A line that repeats a recipe says "Practised: Plastic +5%" above its cards. A short job's tooltip and Job page say the
+  bottleneck: the shortage, and making, spare stock and buying side by side.
 - **Installation queue** card: rate, state pill, **Open**, and the first four installations with bars and times.
 - **Facilities** tiles: Shipyards (slip, hulls waiting), Launch pads (free of total), Recycling (what could be taken apart).
   Each opens Facilities.

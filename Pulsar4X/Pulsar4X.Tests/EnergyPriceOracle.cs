@@ -43,7 +43,9 @@ static class EnergyPriceOracle
     public static double Water_kWh => Ext("water");
 
     /// <summary>materials.json methalox: 4,250 kWh and 4,250 hydrocarbons per 8,500 units.</summary>
-    public static double Methalox_kWh => (4250 + 4250 * Ext("hydrocarbons")) / 8500;
+    public static double Methalox_kWh => (1748 + 1950 * Ext("hydrocarbons") + 6650 * Oxygen_kWh) / 8500;
+    /// <summary>Oxygen's stated kWh a kg (air separation; no recipe).</summary>
+    public static double Oxygen_kWh => 0.48;
 
     /// <summary>materials.json stainless steel: 70 kWh, 88 iron + 11 chromium + 1 hydrocarbons per 100 units.</summary>
     public static double Steel_kWh => (70 + 88 * Ext("iron") + 11 * Ext("chromium") + 1 * Ext("hydrocarbons")) / 100;

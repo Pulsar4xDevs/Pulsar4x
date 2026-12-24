@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
@@ -124,8 +125,8 @@ public class BodySurfaceTests
     public void Projector_SolBodiesAreSeededByName()
     {
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 99).Game;
-        var system = game.Systems.First(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Any(b => b.GetDataBlob<NameDB>().DefaultName == "Earth"));
-        var earth = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b.GetDataBlob<NameDB>().DefaultName == "Earth");
+        var system = game.Systems.First(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Any(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth"));
+        var earth = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => (b.TryGetDataBlob<NameDB>(out var bNameDB) ? bNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         var p = BodySurfaces.ParamsFor(earth);
         Assert.That(p.Seed, Is.EqualTo(BodySurfaceSeeds.ByName("Earth")));
         Assert.That(p.Style, Is.EqualTo(SurfaceStyle.Rocky));

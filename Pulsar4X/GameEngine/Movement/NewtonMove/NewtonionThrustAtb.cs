@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Engine;
 using Pulsar4X.Datablobs;
@@ -77,7 +78,8 @@ namespace Pulsar4X.Movement
             else
             {
                 // Set the fuel type equal to the engine fuel type
-                db = parentEntity.GetDataBlob<NewtonThrustAbilityDB>();
+                if (!parentEntity.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                db = newtonThrustAbilityDB;
                 db.FuelType = FuelType;
                 // if(db.FuelType != FuelType)
                 //     throw new Exception("prime entity can only have thrusters which use the same fuel type");

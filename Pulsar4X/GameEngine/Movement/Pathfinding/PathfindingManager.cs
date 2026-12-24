@@ -32,7 +32,7 @@ namespace Pulsar4X.Movement
 
                 foreach (Entity jumpPoint in jumpPoints)
                 {
-                    var thisTransitableDB = jumpPoint.GetDataBlob<JumpPointDB>();
+                    if (!jumpPoint.TryGetDataBlob<JumpPointDB>(out var thisTransitableDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
                     // Lazy galaxy: a stub leads to an unbuilt system. Never a hop (and DestinationId 0 resolves to nothing).
                     if (thisTransitableDB.IsStub) continue;
                     Entity destinationJP = starSystem.GetGlobalEntityById(thisTransitableDB.DestinationId);
@@ -56,9 +56,9 @@ namespace Pulsar4X.Movement
         /// Same graph, also including jump points recorded for <paramref name="alsoSystemId"/>
         /// when the ship is sitting in a system that is not yet on <see cref="FactionInfoDB.KnownSystems"/>.
         /// </summary>
-        public Graph GetPathfindingGraph(Entity faction, string alsoSystemId)
+        public Graph GetPathfindingGraph(Entity faction, string? alsoSystemId)
         {
-            var factionDB = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var pathfindingGraph = new Graph();
             var systems = new HashSet<string>(factionDB.KnownSystems);
             if (!string.IsNullOrEmpty(alsoSystemId))
@@ -112,7 +112,7 @@ namespace Pulsar4X.Movement
                 // [Dijkstra]
                 while (nodes.Count > 0)
                 {
-                    Node u = GetMin(nodes); // Get the Minimum Node
+                    Node u = GetMin(nodes)!; // Get the Minimum Node
                     nodes.Remove(u); // Remove it from set Q.
 
                     foreach (EdgeToNeighbor edge in u.Neighbors)
@@ -126,7 +126,7 @@ namespace Pulsar4X.Movement
                 if(!_dist.ContainsKey(destinationNode.Key))
                     throw new InvalidOperationException($"Value for key '{destinationNode.Key}' is null or not found.");
 
-                totalCost = (double)_dist[destinationNode.Key];
+                totalCost = (double)_dist[destinationNode.Key]!;
                 if (totalCost == double.MaxValue)
                 {
                     // No path to target.
@@ -140,7 +140,7 @@ namespace Pulsar4X.Movement
                 do
                 {
                     Node prevNode = currentNode;
-                    currentNode = (Node)_path[prevNode.Key];
+                    currentNode = (Node)_path[prevNode.Key]!;
 
                     pathStack.Push(currentNode);
                 } while (currentNode != sourceNode);
@@ -176,16 +176,16 @@ namespace Pulsar4X.Movement
         /// <summary>
         /// Retrieves the Node from the passed-in NodeList that has the smallest value in the distance table.
         /// </summary>
-        private Node GetMin(NodeList nodes)
+        private Node? GetMin(NodeList nodes)
         {
             // find the node in nodes with the smallest distance value
             double minDist = double.MaxValue;
-            Node minNode = null;
+            Node? minNode = null;
             foreach (Node n in nodes)
             {
-                if ((double)_dist[n.Key] <= minDist)
+                if ((double)_dist[n.Key]! <= minDist)
                 {
-                    minDist = (double)_dist[n.Key];
+                    minDist = (double)_dist[n.Key]!;
                     minNode = n;
                 }
             }
@@ -198,8 +198,8 @@ namespace Pulsar4X.Movement
         /// </summary>
         private void Relax(Node uJPNode, Node vJPNode, double cost)
         {
-            double distTouNode = (double)_dist[uJPNode.Key];
-            double distTovNode = (double)_dist[vJPNode.Key];
+            double distTouNode = (double)_dist[uJPNode.Key]!;
+            double distTovNode = (double)_dist[vJPNode.Key]!;
 
             if (distTovNode > distTouNode + cost)
             {

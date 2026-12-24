@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Api;
@@ -31,7 +32,7 @@ public class SalvageApiTests : SalvageTestBase
 
         var view = projector.ProjectEntity(wreck, _faction.Id).GetView<WreckView>();
         Assert.That(view, Is.Not.Null);
-        var db = wreck.GetDataBlob<WreckDB>();
+        if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
         Assert.That(view!.FormerShipName, Is.EqualTo("Ajax"));
         Assert.That(view.IntactParts + view.BrokenParts, Is.EqualTo(db.Parts.Count));
         Assert.That(view.BrokenParts, Is.EqualTo(1), "the bridge");
@@ -52,12 +53,14 @@ public class SalvageApiTests : SalvageTestBase
     {
         var hauler = NewShip(_faction, "Hauler");
         var ore = _info.Data.CargoGoods.GetAll().Values.Where(c => c.CargoTypeID == General && c.MassPerUnit > 0 && c.VolumePerUnit > 0).OrderBy(c => c.ID).First();
-        hauler.GetDataBlob<CargoStorageDB>().AddCargoByUnit(ore, 500);
+        if (!hauler.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(ore, 500);
         Destroy(hauler, Parts(hauler, d => d.TryGetAttribute<CargoStorageAtb>(out var a) && a.StoreTypeID == General).Single());
         var crate = _sol.GetAllEntitiesWithDataBlob<CargoCrateDB>().First();
         var crateView = new GameProjector(_game).ProjectEntity(crate, _faction.Id).GetView<CrateView>();
         Assert.That(crateView, Is.Not.Null);
-        Assert.That(crateView!.ExpiresAt, Is.EqualTo(crate.GetDataBlob<CargoCrateDB>().CreatedAt.AddDays(WreckRules.CrateLifetimeDays)));
+        if (!crate.TryGetDataBlob<CargoCrateDB>(out var cargoCrateDB)) throw new KeyNotFoundException(nameof(CargoCrateDB));
+        Assert.That(crateView!.ExpiresAt, Is.EqualTo(cargoCrateDB.CreatedAt.AddDays(WreckRules.CrateLifetimeDays)));
 
         var translator = new CommandTranslator(_game);
         var plain = NewShip(_faction, "Plain", 100);
@@ -69,7 +72,7 @@ public class SalvageApiTests : SalvageTestBase
         var result = translator.Translate(_faction, collector, new CollectCargoCommand(collector.Id, crate.Id));
 
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(collector.HasDataBlob<CargoTransferDB>() || collector.GetDataBlob<ActionQueueDB>().ActionList.Count > 0, Is.True, "a transfer is under way");
+        Assert.That(collector.HasDataBlob<CargoTransferDB>() || (collector.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB) ? actionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.Count > 0, Is.True, "a transfer is under way");
     }
 
     [Test]
@@ -103,7 +106,8 @@ public class SalvageApiTests : SalvageTestBase
         AddHold(lab, 5_000);
         var surveyor = _design.Components.Select(c => c.design).Single(d => d.HasAttribute<Pulsar4X.GeoSurveys.GeoSurveyAtb>());
         var part = new ComponentInstance(surveyor);
-        lab.GetDataBlob<CargoStorageDB>().AddCargoByUnit(part, 1);
+        if (!lab.TryGetDataBlob<CargoStorageDB>(out var labCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        labCargoStorageDB.AddCargoByUnit(part, 1);
         var projector = new GameProjector(_game);
 
         var row = projector.ProjectEntity(lab, rival.Id).GetView<ForeignPartsView>()!.Parts.Single();

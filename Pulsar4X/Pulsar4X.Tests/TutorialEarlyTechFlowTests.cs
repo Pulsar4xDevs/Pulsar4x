@@ -13,6 +13,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
+using Pulsar4X.Galaxy;
 using Pulsar4X.GeoSurveys;
 using Pulsar4X.Industry;
 using Pulsar4X.People;
@@ -62,7 +63,7 @@ public class TutorialEarlyTechFlowTests
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity Earth => Info.Colonies.First(c => c.IsValid);
 
@@ -95,13 +96,14 @@ public class TutorialEarlyTechFlowTests
 
         // The captainless Starship flies the plotted trip and survey; the step waits for the survey, not the clock.
         var start = Now;
-        while (!moon.GetDataBlob<GeoSurveyableDB>().HasLevel(_player.Id, 1) && Now < start + TimeSpan.FromDays(200))
+        while (!(moon.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB) ? geoSurveyableDB : throw new KeyNotFoundException(nameof(GeoSurveyableDB))).HasLevel(_player.Id, 1) && Now < start + TimeSpan.FromDays(200))
         {
             Assert.That(TutorialDirector.Current(FactionComms.Of(_player))!.Id, Is.EqualTo("time"));
             Step(TimeSpan.FromDays(5));
             TutorialDirector.Check(_player, Now);
         }
-        Assert.That(moon.GetDataBlob<GeoSurveyableDB>().HasLevel(_player.Id, 1), Is.True, "the captainless survey of Luna finishes");
+        if (!moon.TryGetDataBlob<GeoSurveyableDB>(out var moonGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        Assert.That(moonGeoSurveyableDB.HasLevel(_player.Id, 1), Is.True, "the captainless survey of Luna finishes");
         Assert.That(Projected().TutorialStepId, Is.EqualTo("captain"), "the finished survey hands over to seating a captain");
 
         var comms = Projected();
@@ -113,8 +115,8 @@ public class TutorialEarlyTechFlowTests
         // She is at Luna now, outside the reach of Earth's yard: the refit path has to bring her home first.
         Assert.That(LocalConstructionProcessor.InTransferRange(Earth, ship), Is.False, "Earth's yard does not reach Starship I at Luna");
 
-        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
-            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        var officer = Info.Commanders.First(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && (c.TryGetDataBlob<CommanderDB>(out var cCommanderDB) ? cCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).AssignedTo < 0);
         Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "seating the captain finishes the step; the ship design comes next");
 
@@ -143,7 +145,8 @@ public class TutorialEarlyTechFlowTests
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "the design alone does not finish the build step");
         // What a finished build job leaves: a new ship of the design at Earth (the job itself is the shipyard's, tested elsewhere).
         var cargoDesign = Info.ShipDesigns.Values.Single(d => d.Name == "Starship Cargo");
-        ShipFactory.CreateShip(cargoDesign, _player, Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Starship II");
+        if (!Earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        ShipFactory.CreateShip(cargoDesign, _player, colonyInfoDB.PlanetEntity, "Starship II");
         Assert.That(TutorialDirector.Check(_player, Now), Is.True, "a newly built cargo ship finishes the step");
         Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"), "the colony comes after the ship that can carry for it");
 
@@ -176,7 +179,10 @@ public class TutorialEarlyTechFlowTests
             .And.EndWith("production-queue:" + lunaWarehouse.UniqueID));
         var queued = Submit(new QueueIndustryJobCommand(Earth.Id, prefabLineId, lunaWarehouse.UniqueID, 1, false, false));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
-        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"), "queuing the warehouse finishes the step");
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("colony-essentials"), "queuing the warehouse finishes the step");
+        Assert.That(Message("colony-essentials").Body, Does.Contain("Luna").And.Not.Contain("{"));
+        Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "colony-essentials")).Accepted, Is.True);
+        Assert.That(Projected().TutorialStepId, Is.EqualTo("refuel"));
 
         // The refuel is the last thing the captain asks for.
         Assert.That(Message("refuel").SpeakerEntityId, Is.EqualTo(officer.Id));
@@ -193,6 +199,47 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Submit(new AdvanceTutorialCommand(_player.Id, "done")).Accepted, Is.True);
         Assert.That(Projected().TutorialState, Is.EqualTo(TutorialState.Completed));
         Assert.That(Projected().Messages.Where(m => m.Category == CommsCategory.Tutorial).All(m => m.Dismissed), Is.True);
+    }
+
+    /// <summary>
+    /// Playtest 1224: every part the essentials step names can be had on day one, and what it says of them is so.
+    /// </summary>
+    [Test]
+    public void TheEssentialsStep_NamesPartsTheStartHas_AndSaysWhatTheyDo()
+    {
+        string body = TutorialDirector.Steps.Single(s => s.Id == "colony-essentials").Body;
+        ComponentDesign Of(string templateId, string named)
+        {
+            Assert.That(Info.Data.ComponentTemplates[templateId].Name, Is.EqualTo(named));
+            Assert.That(body, Does.Contain(named));
+            var design = Info.ComponentDesigns.Values.First(d => d.TemplateID == templateId);
+            Assert.That(Info.IndustryDesigns.ContainsKey(design.UniqueID), Is.True, named + " needs no research");
+            TutorialDirector.TutorialLine(_player, design.UniqueID, out var line);
+            Assert.That(line, Is.Not.Empty, "Earth has a line that makes a " + named);
+            return design;
+        }
+
+        var infrastructure = Of("infrastructure", "Prefab Infrastructure");
+        var office = Of("local-construction", "Prefab Construction Office");
+        var packed = new[]
+        {
+            Of("prefab-power", "Prefab Power Generator"), Of("ice-harvester", "Prefab Ice Harvester"), Of("water-works", "Prefab Water Works"),
+            Of("waste-water-treatment", "Waste Water Treatment Plant"), Of("farm", "Prefab Farm"), Of("planetary-spaceport-crate", "Prefab Spaceport"),
+        };
+        Assert.That(Pulsar4X.Storage.DropPods.SelfDeploys(infrastructure) && Pulsar4X.Storage.DropPods.SelfDeploys(office), Is.True, "the first two set themselves up");
+        Assert.That(packed.Any(Pulsar4X.Storage.DropPods.SelfDeploys), Is.False, "the rest land packed");
+        Assert.That(packed.All(LocalConstructionJob.IsCrate), Is.True, "and can be carried");
+        Assert.That(infrastructure.GetAttribute<PopulationSupportAtbDB>().PopulationCapacity, Is.EqualTo(200));
+
+        // The infrastructure we start with is for Earth; one for Luna can be designed at once.
+        var luna = TutorialDirector.HomeMoon(_player)!;
+        double gravity = luna.Blob<SystemBodyInfoDB>().Gravity;
+        Assert.That(infrastructure.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(gravity), Is.False);
+        var designer = new ComponentDesigner(Info.Data.ComponentTemplates["infrastructure"], Info.Data, _player.Blob<FactionTechDB>());
+        var low = designer.ComponentDesignProperties["Min Gravity"];
+        low.SetMin();
+        Assert.That(low.MinValue, Is.LessThan(gravity), "the gravity range reaches down to Luna's");
+        Assert.That(luna.Blob<MineralsDB>().Minerals.ContainsKey(Info.Data.CargoGoods.GetAny("water")!.ID), Is.True, "and there is ice in the ground");
     }
 
     [Test, Timeout(300000)]
@@ -224,8 +271,8 @@ public class TutorialEarlyTechFlowTests
         Assert.That(saved.Accepted, Is.True, saved.RejectionReason);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("captain"), "a design does not seat the captain");
 
-        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
-            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        var officer = Info.Commanders.First(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && (c.TryGetDataBlob<CommanderDB>(out var commanderDB2) ? commanderDB2 : throw new KeyNotFoundException(nameof(CommanderDB))).AssignedTo < 0);
         Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("design"), "the early design does not pass the design step over");
         Assert.That(TutorialDirector.Check(_player, Now), Is.False, "met when posted: it waits for Next, it does not flash past");
@@ -254,10 +301,10 @@ public class TutorialEarlyTechFlowTests
         Assert.That(Submit(new SaveShipDesignCommand(_player.Id, null, "Early Cargo", components,
             starship.Armor.type.UniqueID, starship.Armor.thickness, false)).Accepted, Is.True);
         ShipFactory.CreateShip(Info.ShipDesigns.Values.Single(d => d.Name == "Early Cargo"), _player,
-            Earth.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Early Hauler");
+            (Earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB) ? earthColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity, "Early Hauler");
 
-        var officer = Info.Commanders.First(c => c.GetDataBlob<CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy
-            && c.GetDataBlob<CommanderDB>().AssignedTo < 0);
+        var officer = Info.Commanders.First(c => (c.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy
+            && (c.TryGetDataBlob<CommanderDB>(out var commanderDB2) ? commanderDB2 : throw new KeyNotFoundException(nameof(CommanderDB))).AssignedTo < 0);
         Assert.That(Submit(new AssignCaptainCommand(ship.Id, officer.Id)).Accepted, Is.True);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("colonise"));
         Assert.That(Projected().Messages.Any(m => m.TutorialStepId is "design" or "build"), Is.False);
@@ -276,7 +323,8 @@ public class TutorialEarlyTechFlowTests
         var yard = TutorialDirector.ShipyardLine(_player, out var yardLineId)!;
         Assert.That(yard, Is.Not.Null);
         var crate = new ComponentInstance((ComponentDesign)Info.IndustryDesigns["default-design-cargo-hold-1t"]);
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(crate, 1), Is.EqualTo(1));
         var refit = Submit(new QueueShipRefitCommand(earth.Id, yardLineId, ship.Id, Array.Empty<int>(), new[] { crate.ID }));
         Assert.That(refit.Accepted, Is.True, refit.RejectionReason);
         Assert.That(Projected().TutorialStepId, Is.EqualTo("build"), "a queued refit is not a finished one");

@@ -79,7 +79,8 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
-            Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 missilePos = positionDB.AbsolutePosition;
             Vector3 targetPos = targetPosDB.AbsolutePosition;
 
             if (db.HasSample)
@@ -209,17 +210,31 @@ namespace Pulsar4X.Weapons
                 return;
             }
 
-            Vector3 bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
-            Vector3 missilePos = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 bodyPos = bodyPositionDB.AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var missilePositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 missilePos = missilePositionDB.AbsolutePosition;
             Vector3 p = missilePos - bodyPos, v = move.CurrentVector_ms;
-            Vector3 up = Vector3.Normalise(colonyPos.AbsolutePosition - bodyPos);
+            // The site at this second: the colony's position is only moved with the orbits, every few minutes.
+            Vector3 up = Vector3.Normalise(Pulsar4X.Colonies.ColonySites.RelativePositionAt(colony, now) ?? colonyPos.AbsolutePosition - bodyPos);
             var design = MissileDamage.DesignOf(missile);
             var ground = new GroundAttackGuidance.Ground(GeneralMath.StandardGravitationalParameter(bodyMv.MassDry), bodyMv.RadiusInM,
                 Pulsar4X.Colonies.Impact.EntryAir.Of(body)?.TopM ?? 0, up * bodyMv.RadiusInM)
             {
                 Air = design != null ? GroundAttackGuidance.AirPath.For(design, body, game.StartingGameData) : null,
-                BrakeToMs = design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
+                BrakeToMs = !double.IsNaN(db.AirBrakeToMs) ? db.AirBrakeToMs
+                    : design != null ? GroundAttackGuidance.BrakeToMsFor(design, body, game.StartingGameData) : 0,
+                Spin = Pulsar4X.Galaxy.BodyOrientation.Pole(body) * Pulsar4X.Galaxy.BodyOrientation.SpinRate(body),
             };
+
+            // Coasting to its burn above the air: nothing to work out until then.
+            if (db.HasSample && db.BurnAt is { } later && now < later && p.Length() > ground.TopR)
+            {
+                db.LastSampleTime = now;
+                db.LastMissilePosition_m = missilePos;
+                db.LastTargetPosition_m = colonyPos.AbsolutePosition;
+                return;
+            }
 
             bool burningNow = move.ManuverDeltaV.Length() > 0;
             double dvNow = missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tankNow) ? tankNow.DeltaV : 0;
@@ -234,6 +249,10 @@ namespace Pulsar4X.Weapons
                 db.AirBrakeToMs = GroundAttackGuidance.AirBrakeToMs(design, body, game.StartingGameData, next.TopVelocity.Length(), next.EntryAngleDeg, massHere, dvNow);
             if (!double.IsNaN(db.AirBrakeToMs))
                 ground = ground with { BrakeToMs = db.AirBrakeToMs };
+            // The body turns while it flies: from here on the site is where it will be when the missile comes down.
+            var groundNow = ground;
+            if (next.ComesDown)
+                ground = ground.After(next.TimeS);
             if (p.Length() <= ground.TopR || (next.ComesDown && next.TimeS <= 1))
             {
                 Vector3 down = next.ComesDown ? next.GroundPoint : GroundAttackGuidance.StraightDown(p, v, ground.RadiusM);
@@ -295,7 +314,7 @@ namespace Pulsar4X.Weapons
                 // Launched to burn later: it coasts, then burns its de-orbit burn, planned again from where it is.
                 if (now >= burnAt)
                 {
-                    var plan = GroundAttackGuidance.Plan(p, v, ground, motor, massNow, dvLeft, 0);
+                    var plan = GroundAttackGuidance.PlanOnto(p, v, groundNow, motor, massNow, dvLeft, 0);
                     var burn = plan?.DeltaV ?? db.PlannedBurn;
                     move.ManuverDeltaV = burn;
                     move.ActionOnDateTime = now;
@@ -381,7 +400,8 @@ namespace Pulsar4X.Weapons
             if (!db.ParentLink || !missile.Manager!.TryGetGlobalEntityById(db.LaunchedById, out var launcher) || !launcher.IsValid
                 || launcher.Manager != missile.Manager)
                 return false;
-            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = positionDB.AbsolutePosition;
             return (FireControlTracking.PositionOf(launcher) - here).Length() <= db.LinkRange_m
                 && !DataLinkJamming.IsJammed(launcher, missile, missile.StarSysDateTime)
                 && MissileTargeting.Sees(launcher, other);
@@ -401,7 +421,8 @@ namespace Pulsar4X.Weapons
             var manager = missile.Manager!;
             if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var tank) || tank.DeltaV <= ThrustToTargetCmd.MinDeltaV_ms)
                 return false;
-            Vector3 here = missile.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 here = positionDB.AbsolutePosition;
             double sinceSample = (now - db.LastSampleTime).TotalSeconds;
             Vector3 ourVelocity = db.HasSample && sinceSample > 0 ? (here - db.LastMissilePosition_m) / sinceSample : Vector3.Zero;
             double timeLeft = db.MaxFlightTime_s - (now - db.LaunchTime).TotalSeconds;
@@ -564,7 +585,8 @@ namespace Pulsar4X.Weapons
             foreach (var ship in MissileTargeting.HostileShipsSeen(missile, point, reach + ShipReach_m, target.Id))
             {
                 double radius = ship.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
-                list.Add(new MissileLaserTarget(ship.Id, point - ship.GetDataBlob<PositionDB>().AbsolutePosition, radius));
+                if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                list.Add(new MissileLaserTarget(ship.Id, point - shipPositionDB.AbsolutePosition, radius));
             }
             return list;
         }

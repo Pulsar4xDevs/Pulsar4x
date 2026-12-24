@@ -43,20 +43,17 @@ public class WarpFleetTowardsTargetOrder : EntityAction
         };
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if(!IsRunning)
-            _isFinished = false;
-        else
+        if (!IsRunning)
+            return;
+        foreach (var command in _shipCommands)
         {
-            foreach (var command in _shipCommands)
-            {
-                if (!command.IsFinished())
-                    return _isFinished = false;
-            }
-            _isFinished = true;
+            // A ship whose warp failed holds the fleet order, as before.
+            if (!command.PollFinished() || command.Status == ActionStatus.Failed)
+                return;
         }
-        return _isFinished;
+        Succeed();
     }
 
     internal override void Execute(DateTime atDateTime)
@@ -70,7 +67,8 @@ public class WarpFleetTowardsTargetOrder : EntityAction
         foreach(var ship in ships)
         {
             //don't give move order if ship is already at location.
-            var shipParent = ship.GetDataBlob<PositionDB>().Parent;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var shipParent = positionDB.Parent;
             if(shipParent == Target)
                 continue;
             if (Target.TryGetDataBlob<ColonyInfoDB>(out var colonyDB) && colonyDB.PlanetEntity == shipParent)
@@ -82,7 +80,7 @@ public class WarpFleetTowardsTargetOrder : EntityAction
             _shipCommands.Add(shipCommand);
             ship.Manager.Game.OrderHandler.HandleOrder(shipCommand);
         }
-        IsRunning = true;
+        MarkRunning();
     }
 
     public static WarpFleetTowardsTargetOrder CreateCommand(Entity fleet, Entity target)

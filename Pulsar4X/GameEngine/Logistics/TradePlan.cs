@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
@@ -31,49 +32,46 @@ public class TradePlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
 
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
-
         if (MarketRun.HasRoute(goal))
             return FollowRoute(managedEntity, goal);
 
-        if (!TryChooseRoute(managedEntity, out var route, out var source, out var dest, out var good))
+        if (Routes(managedEntity).FirstOrDefault() is not { } best)
             return PlanResult.Fail("no route");
 
-        var leg = MarketRun.NextLeg(managedEntity, source, dest, route.CargoId, good, goal: goal);
+        var leg = MarketRun.NextLeg(managedEntity, best.Source, best.Dest, best.CargoId, best.Good, goal: goal);
         if (leg.Status != GoalStatus.Active)
             return leg;
-        return leg.WithRoute(route);
+        return leg.WithRoute(best.Route);
     }
+
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+        => MarketRun.TryOffer(unit, Type, Routes(unit), at, out offer);
 
     static PlanResult FollowRoute(Entity ship, Goal goal)
     {
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
         if (!MarketRun.TryMarket(ship, goal.SourceEntityId, out var source)
             || !MarketRun.TryMarket(ship, goal.DestEntityId, out var dest))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
 
         if (!FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, source.FactionOwnerID)
             || !FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, dest.FactionOwnerID))
-            return PlanResult.Fail("Trade is not mutual.");
+            return PlanResult.Fail("Trade is not mutual.", FailCause.RouteClosed);
 
         if (!MarketRun.TryShipGood(ship, goal.CargoId, out var good))
-            return handed ? PlanResult.Done("share closed") : PlanResult.Fail("listing gone");
+            return handed ? PlanResult.Done("share closed") : MarketRun.ListingGone();
         if (good is SpeciesCargo)
-            return PlanResult.Fail(PassengerPlan.NotFreight);
+            return PlanResult.Fail(PassengerPlan.NotFreight, FailCause.Unit);
 
-        return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: false);
+        // A trade the captain chose is one trip, so what the buyer does not want would stay aboard, paid for by the faction.
+        return MarketRun.HandedLeg(ship, goal, source, dest, goal.CargoId, good, capBuyAtRequest: goal.SelfChosen);
     }
 
-    static bool TryChooseRoute(Entity ship, out PlannedRoute route, out Entity source, out Entity dest, out ICargoable good)
+    /// <summary>Every pair whose bid covers the trip, best first.</summary>
+    static List<MarketPair> Routes(Entity ship)
     {
-        route = null!;
-        source = null!;
-        dest = null!;
-        good = null!;
-
-        double bestScore = 0;
+        var found = new List<(double Score, MarketPair Pair)>();
+        var now = ship.StarSysDateTime;
         var game = ship.Manager.Game;
         var markets = MarketRun.Markets(ship)
             .Where(market => FactionStanceRules.CanTrade(game, ship.FactionOwnerID, market.FactionOwnerID))
@@ -105,28 +103,20 @@ public class TradePlan : IGoalPlanner
                     if (!MarketBook.TryGet(to, sell.CargoId, out var buy) || buy.BuyQuantity <= 0)
                         continue;
 
+                    if (GoalMemory.AvoidsRoute(ship, from.Id, to.Id, sell.CargoId, now))
+                        continue;
+
                     if (!TryHours(ship, from, to, out var hours))
                         continue;
 
-                    double score = (double)(buy.Bid - sell.Ask) - hours;
-                    if (score <= bestScore)
-                        continue;
-
-                    bestScore = score;
-                    route = new PlannedRoute
-                    {
-                        CargoId = sell.CargoId,
-                        SourceEntityId = from.Id,
-                        DestEntityId = to.Id,
-                    };
-                    source = from;
-                    dest = to;
-                    good = cargo;
+                    double score = ((double)(buy.Bid - sell.Ask) - hours) * GoalMemory.RouteFactor(ship, from, to, sell.CargoId, now);
+                    if (score > 0)
+                        found.Add((score, new MarketPair(from, to, sell.CargoId, cargo)));
                 }
             }
         }
 
-        return bestScore > 0;
+        return found.OrderByDescending(entry => entry.Score).Select(entry => entry.Pair).ToList();
     }
 
     /// <summary>

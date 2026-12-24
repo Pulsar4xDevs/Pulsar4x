@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
@@ -74,14 +75,16 @@ public class QolEngineDataTests
     public void CreateDesign_StoresDisplayProperties_AndProjectsDisplayStats()
     {
         var (game, faction, _) = StartSol();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         UnlockCatalogue(faction);
 
         ComponentDesigner.StartResearched = true;
         try
         {
             var template = data.ComponentTemplates["geo-surveyor"];
-            var designer = new ComponentDesigner(template, data, faction.GetDataBlob<FactionTechDB>());
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(template, data, factionTechDB);
             designer.ComponentDesignProperties["Survey Speed"].SetValueFromInput(2);
             designer.EvalAll();
             var design = designer.CreateDesign(faction);
@@ -109,14 +112,16 @@ public class QolEngineDataTests
     public void CreateDesign_PersistsRangePartners_InTemplatePropertyValues()
     {
         var (game, faction, _) = StartSol();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         UnlockCatalogue(faction);
 
         ComponentDesigner.StartResearched = true;
         try
         {
             var template = data.ComponentTemplates["infrastructure"];
-            var designer = new ComponentDesigner(template, data, faction.GetDataBlob<FactionTechDB>());
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(template, data, factionFactionTechDB);
             var minGravity = designer.ComponentDesignProperties["Min Gravity"];
             var maxGravity = designer.ComponentDesignProperties["Max Gravity"];
             minGravity.SetMin();
@@ -163,7 +168,8 @@ public class QolEngineDataTests
 
     static void UnlockCatalogue(Entity faction)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         foreach (var id in data.LockedComponentTemplates.Keys.ToList())

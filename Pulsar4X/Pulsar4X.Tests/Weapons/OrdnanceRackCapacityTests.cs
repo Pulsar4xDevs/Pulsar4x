@@ -35,7 +35,8 @@ namespace Pulsar4X.Tests.Weapons
             new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
             _faction = FactionFactory.CreateBasicFaction(game, "Racks", "RK", 0);
-            _data = _faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            _data = factionInfoDB.Data;
         }
 
         static ComponentDesign Stock(string designId)
@@ -58,7 +59,8 @@ namespace Pulsar4X.Tests.Weapons
         public void StockRack_2_5t_HoldsDozensOfStockMissiles_AndIsTwiceItsCapacityInVolume()
         {
             var rack = Stock("default-design-ordnance-rack-2.5t");
-            var missile = new OrdnanceDesign(_faction.GetDataBlob<FactionInfoDB>(), "Stock Missile", 20, new List<(ComponentDesign, int)>
+            if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var missile = new OrdnanceDesign(factionFactionInfoDB, "Stock Missile", 20, new List<(ComponentDesign, int)>
             {
                 (Stock("default-design-missile-srb"), 1),
                 (Stock("default-design-prox-frag-5kg"), 1),
@@ -79,29 +81,33 @@ namespace Pulsar4X.Tests.Weapons
         {
             var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
             var ships = created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-                .Where(s => ExpanseFlashpointStart.Sides.Any(side => side.Name == created.Game.Factions[s.FactionOwnerID].GetDataBlob<NameDB>().DefaultName))
+                .Where(s => ExpanseFlashpointStart.Sides.Any(side => side.Name == (created.Game.Factions[s.FactionOwnerID].TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName))
                 .ToList();
             int armed = 0;
             foreach (var ship in ships)
             {
-                string name = ship.GetDataBlob<NameDB>().DefaultName;
-                var info = created.Game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
-                var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == created.Game.Factions[ship.FactionOwnerID].GetDataBlob<NameDB>().DefaultName);
-                var launchers = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+                if (!ship.TryGetDataBlob<NameDB>(out var shipNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                string name = shipNameDB.DefaultName;
+                if (!created.Game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var side = ExpanseFlashpointStart.Sides.Single(s => s.Name == (created.Game.Factions[ship.FactionOwnerID].TryGetDataBlob<NameDB>(out var nameDB2) ? nameDB2 : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
+                if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                var launchers = componentInstancesDB.AllComponents.Values
                     .Where(c => ExpanseFlashpointStart.Loadouts.ContainsKey(c.Design.UniqueID)).ToList();
                 if (launchers.Count == 0)
                     continue;
                 armed++;
 
-                var store = ship.GetDataBlob<CargoStorageDB>().TypeStores["ordnance-storage"];
+                if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                var store = cargoStorageDB.TypeStores["ordnance-storage"];
                 TestContext.Out.WriteLine($"{name}: {store.MaxVolume - store.FreeVolume:0.##} of {store.MaxVolume:0.##} m^3 ordnance");
                 foreach (var byKind in launchers.GroupBy(l => ExpanseFlashpointStart.Loadouts[l.Design.UniqueID]))
                 {
                     var design = info.MissileDesigns[ExpanseFlashpointStart.OrdnanceId(side, byKind.Key)];
                     long expected = byKind.Key == ExpanseFlashpointStart.Interceptor
-                        ? ExpanseFlashpointStart.InterceptorStock[ship.GetDataBlob<ShipInfoDB>().Design.UniqueID]
+                        ? ExpanseFlashpointStart.InterceptorStock[(ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID]
                         : byKind.Count() * ExpanseFlashpointStart.MissilesPerLauncher;
-                    Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(design, false), Is.EqualTo(expected), $"{name} {design.Name}");
+                    if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                    Assert.That(shipCargoStorageDB.GetUnitsStored(design, false), Is.EqualTo(expected), $"{name} {design.Name}");
                 }
                 Assert.That(store.FreeVolume, Is.GreaterThanOrEqualTo(store.MaxVolume * 0.15), $"{name} has room to spare");
             }

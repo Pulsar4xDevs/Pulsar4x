@@ -50,9 +50,9 @@ namespace Pulsar4X.Client
 
         internal static StockPanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<StockPanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<StockPanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new StockPanel());
+            return _uiState.WindowManager.AddUniqueWindow(new StockPanel());
         }
 
         /// <summary>Open on the Hauls view.</summary>
@@ -79,6 +79,9 @@ namespace Pulsar4X.Client
             _page = Page.Good;
             SetActive(true);
         }
+
+        /// <summary>Dev autotest: type into the goods search box.</summary>
+        internal void AutotestSearch(string text) => _search = text;
 
         internal override void Display()
         {

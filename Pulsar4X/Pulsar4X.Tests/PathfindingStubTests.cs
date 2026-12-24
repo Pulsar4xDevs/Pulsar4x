@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -21,11 +22,11 @@ public class PathfindingStubTests
 
         // The faction knows a stub (as after a survey) as well as everything else.
         var faction = game.Factions[created.Faction.Id];
-        var factionDB = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         foreach (var stub in stubs)
         {
-            factionDB.RememberJumpPoint(stub.OwningEntity);
-            if (!factionDB.KnownSystems.Contains(stub.OwningEntity.Manager.ManagerID))
+            factionDB.RememberJumpPoint(stub.OwningEntity!);
+            if (!factionDB.KnownSystems.Contains(stub.OwningEntity!.Manager!.ManagerID))
                 factionDB.KnownSystems.Add(stub.OwningEntity.Manager.ManagerID);
         }
 

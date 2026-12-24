@@ -28,7 +28,8 @@ namespace Pulsar4X.Industry
         /// </summary>
         public static bool LineAccepts(IndustryAbilityDB.ProductionLine line, IConstructableDesign design)
         {
-            if (line == null || design == null || line.IndustryTypeRates == null)
+            // A material no line makes on its own (oxygen comes from electrolysis) has no industry type.
+            if (line == null || design == null || line.IndustryTypeRates == null || string.IsNullOrEmpty(design.IndustryTypeID))
                 return false;
             if (design is ShipRefitDesign)
                 return IsShipyardLine(line);
@@ -52,7 +53,7 @@ namespace Pulsar4X.Industry
 
         public static void AddJob(Entity industryEntity, string plineID, IndustryJob job)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             AddJob(industryDB, plineID, job);
         }
 
@@ -69,7 +70,7 @@ namespace Pulsar4X.Industry
 
         public static void ChangeJobPriority(Entity industryEntity, string prodLine, string jobID, int delta)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -98,7 +99,7 @@ namespace Pulsar4X.Industry
 
         public static void EditExsistingJob(Entity industryEntity, string prodLine, string jobID, bool RepeatJob = false, ushort NumberOrderd = 1, bool autoInstall = false)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -141,7 +142,7 @@ namespace Pulsar4X.Industry
 
         public static void CancelExsistingJob(Entity industryEntity, string prodLine, string jobID)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             var jobList = industryDB.ProductionLines[prodLine].Jobs;
             //first check that the job does still exsist in the list.
             var job = jobList.Find((obj) => obj.JobID == jobID);
@@ -210,6 +211,8 @@ namespace Pulsar4X.Industry
                 double energyFactor = Pulsar4X.Energy.EnergyTech.IndustrialEnergyFactor(factionInfo.Data);
                 double energyUsed = 0;
                 double fuelUsed = 0;
+                // Repeat-job efficiency (plan v2 item 7): a pass with no work on the line costs it practice.
+                bool worked = false;
 
                 foreach(var batchJob in prodLine.Jobs.ToArray())
                 {
@@ -226,6 +229,10 @@ namespace Pulsar4X.Industry
 
                     IConstructableDesign designInfo = factionInfo.IndustryDesigns[batchJob.ItemGuid];
                     float industryPointsToUse = industryPointsRemaining[designInfo.IndustryTypeID];// * productionPercentage;
+                    // Specialists (plan §4.4): a line's point does this many job points, at this share of the energy.
+                    // A practised recipe (plan v2 item 7) does more job points again, at the same energy per job point.
+                    double sector = Sectors.PointFactor(prodLine, designInfo) * RepeatEfficiency.Factor(prodLine, designInfo);
+                    double sectorEnergy = Sectors.EnergyFactor(prodLine, designInfo);
 
                     if(batchJob.Status != IndustryJobStatus.Completed)
                     {
@@ -264,8 +271,12 @@ namespace Pulsar4X.Industry
 
                         var totalResourceReq = resourceCosts.Sum(item => item.Value);
 
+                        // A scrap recipe keeps the blend of what it takes, as it takes it (not the pile's blend at the end).
+                        var blendTake = ScrapRecycling.BeforeTake(industryEntity, stockpile, designInfo, resourceCosts);
+
                         //Note: this is editing batchjob.ResourcesRequired variable (as ref resourceCosts).
                         ConsumeResources(stockpile, ref resourceCosts);
+                        ScrapRecycling.AfterTake(batchJob, blendTake, resourceCosts);
                         //we calculate the difference between the design resources and the amount of resources we've squirreled away.
 
                         // this is the total of the resources that we don't have access to for this item.
@@ -277,16 +288,19 @@ namespace Pulsar4X.Industry
                         var totalIPEquvelent = totalResourcesUsed * pointPerResource;
 
                         int pointsToUse = 0;
-                        industryPointsToUse = Math.Min(industryPointsRemaining[designInfo.IndustryTypeID], batchJob.ProductionPointsLeft);
+                        // At a rate other than 1 the line's unused part of a point carries over (ProductionLine.PointCredit).
+                        double linePointsLeft = sector == 1 ? batchJob.ProductionPointsLeft
+                            : Math.Max(0, Math.Ceiling(batchJob.ProductionPointsLeft / sector - prodLine.PointCredit - 1e-9));
+                        industryPointsToUse = (float)Math.Min(industryPointsRemaining[designInfo.IndustryTypeID], linePointsLeft);
                         if (totalResourceStillReq == 0 || resourceSum <= 0)
                         {
                             // A design with 0 build points (a tiny design whose build cost cut to 0) is done once its
                             // inputs are in: spend nothing rather than pushing its points below 0 and never finishing.
-                            pointsToUse = batchJob.ProductionPointsLeft <= 0 ? 0 : Math.Max((int)industryPointsToUse, 1);
+                            pointsToUse = batchJob.ProductionPointsLeft <= 0 || linePointsLeft <= 0 ? 0 : Math.Max((int)industryPointsToUse, 1);
                         }
                         else
                         {
-                            industryPointsToUse = Math.Min(industryPointsToUse, totalIPEquvelent);
+                            industryPointsToUse = Math.Min(industryPointsToUse, sector == 1 ? totalIPEquvelent : (float)(totalIPEquvelent / sector));
                             pointsToUse = (int)Math.Floor(industryPointsToUse);
                         }
 
@@ -299,7 +313,8 @@ namespace Pulsar4X.Industry
                             break;
                         }
 
-                        double energyPerPoint = batchJob.EnergyPerPoint * energyFactor;
+                        double energyPerJobPoint = energyFactor * sectorEnergy;
+                        double energyPerPoint = batchJob.EnergyPerPoint * energyPerJobPoint * sector;
                         if (energyPerPoint > 0 && pointsToUse > 0)
                         {
                             double affordable = Math.Floor((energyBudget - energyUsed) / energyPerPoint + 1e-9);
@@ -308,17 +323,26 @@ namespace Pulsar4X.Industry
                             if (pointsToUse <= 0)
                                 break; // the line's energy for today is spent
                         }
-                        energyUsed += pointsToUse * energyPerPoint;
-                        batchJob.EnergyUsed += pointsToUse * energyPerPoint;
-                        fuelUsed += pointsToUse * batchJob.FuelPerPoint * energyFactor;
 
                         //construct only enough for the amount of resources we have.
-                        batchJob.ProductionPointsLeft -= pointsToUse;
+                        long jobPoints = pointsToUse;
+                        if (sector != 1)
+                        {
+                            double linePoints = pointsToUse + prodLine.PointCredit;
+                            jobPoints = Math.Min(Math.Max(0, batchJob.ProductionPointsLeft), (long)Math.Floor(linePoints * sector + 1e-6));
+                            prodLine.PointCredit = Math.Max(0, linePoints - jobPoints / sector);
+                        }
+                        batchJob.ProductionPointsLeft -= jobPoints;
+                        // Energy and fuel follow the job points done, so the carried part of a point costs nothing twice.
+                        energyUsed += jobPoints * batchJob.EnergyPerPoint * energyPerJobPoint;
+                        batchJob.EnergyUsed += jobPoints * batchJob.EnergyPerPoint * energyPerJobPoint;
+                        fuelUsed += jobPoints * batchJob.FuelPerPoint * energyPerJobPoint;
                         industryPointsRemaining[designInfo.IndustryTypeID] -= pointsToUse;
 
                         if(pointsToUse >= 1 || totalResourcesUsed > 0)
                         {
                             batchJob.Status = IndustryJobStatus.Processing;
+                            worked = true;
                         }
 
                         if (batchJob.ProductionPointsLeft <= 0 && (totalResourceStillReq == 0 || resourceSum <= 0))
@@ -330,10 +354,17 @@ namespace Pulsar4X.Industry
                             // The batch is done: a one-shot met its count, or a repeat job reset NumberCompleted to 0.
                             if (batchJob.NumberCompleted == batchJob.NumberOrdered
                                 || (batchJob.Auto && batchJob.NumberCompleted == 0))
+                            {
                                 IndustrySeat.GrantForCompletedJob(industryEntity, industryEntity.StarSysDateTime);
+                                RepeatEfficiency.BatchDone(prodLine, designInfo.UniqueID);
+                                // The new count applies from the next batch on.
+                                sector = Sectors.PointFactor(prodLine, designInfo) * RepeatEfficiency.Factor(prodLine, designInfo);
+                            }
                         }
                     }
                 }
+                if (!worked)
+                    RepeatEfficiency.Idle(prodLine);
                 prodLine.EnergyUsedLastDay = energyUsed;
                 prodLine.FuelUsedLastDay = fuelUsed;
             }
@@ -419,10 +450,12 @@ namespace Pulsar4X.Industry
         {
             foreach (var kvp in toUse.ToArray())
             {
-                ICargoable? cargoItem = fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
+                if (!fromCargo.OwningEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                ICargoable? cargoItem = factionInfoDB.Data.CargoGoods.GetAny(kvp.Key);//fromCargo.OwningEntity.Manager.Game.StaticData.GetICargoable(kvp.Key);
                 if (cargoItem is null)
                 {
-                    if (fromCargo.OwningEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
+                    if (!fromCargo.OwningEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var getFactionOwnerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    if (getFactionOwnerFactionInfoDB.InternalComponentDesigns.TryGetValue(kvp.Key, out var design))
                     {
                         if (design != null)
                             cargoItem = (ICargoable)design;
@@ -434,11 +467,11 @@ namespace Pulsar4X.Industry
                 }
                 // A component design counts both stacked under its design ID and as individual instances
                 // (factory output is one entry per part); everything else is a plain stack.
-                long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem, false), kvp.Value);
+                long amountUsedThisTick = Math.Min(fromCargo.GetUnitsStoredByDesign(cargoItem!, false), kvp.Value);
 
                 if (amountUsedThisTick > 0)
                 {
-                    long used = fromCargo.RemoveUnitsByDesign(cargoItem, amountUsedThisTick);
+                    long used = fromCargo.RemoveUnitsByDesign(cargoItem!, amountUsedThisTick);
                     toUse[kvp.Key] -= used;
                 }
             }
@@ -563,7 +596,7 @@ namespace Pulsar4X.Industry
         /// <summary>
         /// Queues a one-shot job on this colony's fastest accepting line for each buildable input the stockpile is
         /// short of, recursively, and writes one colony log line per job, in the industry head's name. This is the
-        /// industry head's work: the caller checks <see cref="GameEngine.People.IndustrySeat.HasHead"/> first.
+        /// industry head's work: the caller checks <see cref="ColonyAutomation.RunsIndustry"/> first.
         /// </summary>
         public static void AutoAddSubJobs(Entity industryEntity, IndustryJob job)
         {
@@ -576,7 +609,44 @@ namespace Pulsar4X.Industry
                 throw new Exception("Unable to find IndustryAbilityDB");
             }
 
-            foreach (var shortfall in InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job))
+            QueueFeeders(industryEntity, industryDB, InputShortfalls(industryEntity, RemainingResourceDemand(job), stockpile, job), job.Name);
+        }
+
+        /// <summary>
+        /// The industry head's work for a site assembly just put on the colony's installation queue: jobs for the inputs it is
+        /// short of, as <see cref="AutoAddSubJobs"/> does for a production job. What the queue's other assemblies still need counts
+        /// too, so each is fed for its own. Does nothing with no one to do the head's work.
+        /// </summary>
+        internal static void FeedAssembly(Entity colony, LocalConstructionJob assembly)
+        {
+            if (assembly.ResourcesRemaining.Count == 0
+                || !colony.TryGetDataBlob<CargoStorageDB>(out var stockpile)
+                || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
+                || !colony.TryGetDataBlob<LocalConstructionDB>(out var construction)
+                || !ColonyAutomation.RunsIndustry(colony))
+                return;
+            var required = assembly.ResourcesRemaining.Keys.ToDictionary(id => id,
+                id => construction.BuildQueue.Sum(queued => queued.ResourcesRemaining.GetValueOrDefault(id)));
+            QueueFeeders(colony, industryDB, InputShortfalls(colony, required, stockpile), assembly.Design.Name);
+        }
+
+        /// <summary>
+        /// Drop pod parts 1224: the industry head's work for goods waiting to be packed at the colony: jobs for the drop pod parts it
+        /// is short of <paramref name="parts"/>, less what queued jobs will make, so asking again adds nothing.
+        /// </summary>
+        internal static void FeedPacking(Entity colony, long parts)
+        {
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var stockpile)
+                || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
+                || !ColonyAutomation.RunsIndustry(colony))
+                return;
+            var required = new Dictionary<string, long> { [Pulsar4X.Api.DropPodPacking.PartsId] = parts };
+            QueueFeeders(colony, industryDB, InputShortfalls(colony, required, stockpile), "packing cargo in drop pods");
+        }
+
+        static void QueueFeeders(Entity industryEntity, IndustryAbilityDB industryDB, List<InputShortfall> shortfalls, string forName)
+        {
+            foreach (var shortfall in shortfalls)
             {
                 if (shortfall.Builder is not { } des)
                     continue; // a raw resource: nothing here can build it
@@ -586,7 +656,7 @@ namespace Pulsar4X.Industry
                 newjob.InitialiseJob(shortfall.QueueQuantity, false);
                 // A job no line here takes is not queued, so it gets no log line. Its inputs are still walked, as before.
                 if (SetJobToFastest(industryDB, newjob))
-                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), shortfall.QueueQuantity, newjob.Name, job.Name);
+                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), shortfall.QueueQuantity, newjob.Name, forName);
                 AutoAddSubJobs(industryEntity, newjob); //recursivly add jobs.
             }
         }
@@ -633,7 +703,7 @@ namespace Pulsar4X.Industry
         internal static List<InputShortfall> InputShortfalls(Entity colony, IReadOnlyDictionary<string, long> required, CargoStorageDB? stockpile, IndustryJob? parent = null)
         {
             var found = new List<InputShortfall>();
-            var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+            if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             // What the colony's other queued jobs still need of these inputs. It claims the stock first, then what the
             // queued jobs will make, so one feeder's output is not counted as supply for every job that needs it.
             var otherDemand = new Dictionary<string, long>();
@@ -730,7 +800,7 @@ namespace Pulsar4X.Industry
         /// </summary>
         internal static int AutoQueueRefitParts(Entity colony)
         {
-            if (!GameEngine.People.IndustrySeat.HasHead(colony)
+            if (!ColonyAutomation.RunsIndustry(colony)
                 || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)
                 || colony.GetFactionOwner == null
                 || !colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info))
@@ -777,6 +847,8 @@ namespace Pulsar4X.Industry
                 && head.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var db)
                 && !string.IsNullOrEmpty(db.Name))
                 return db.Name;
+            if (ColonyAutomation.Administrator(colony) is { Name.Length: > 0 } administrator)
+                return administrator.Name;
             return "head";
         }
 
@@ -804,7 +876,7 @@ namespace Pulsar4X.Industry
         {
             if (TrySplitJob(industrydb, job))
                 return true;
-            var lineId = FastestLineId(industrydb, job.TypeID);
+            var lineId = ColonyAutomation.LineFor(industrydb, job);
             if (lineId == null)
                 return false;
             AddJob(industrydb, lineId, job);

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Factions;
@@ -46,7 +47,8 @@ public class ThrumbroodSliceHTests
         s.BroodDB.CanGrowJumpDrive = true;
         s.BroodDB.CanGrowReactor = true;
         var creature = s.Creature(s.Settings.StageCount);
-        var data = ShipDesignLayout.DataFor(s.Brood.GetDataBlob<FactionInfoDB>());
+        if (!s.Brood.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = ShipDesignLayout.DataFor(factionInfoDB);
 
         foreach (var organ in Db(creature).Organs.Where(o => o.Id != ThrumbroodBody.Carapace))
         {
@@ -70,7 +72,7 @@ public class ThrumbroodSliceHTests
     public void AMachinesPart_KeepsItsTemplatesShape()
     {
         var s = Build();
-        var info = s.Player.GetDataBlob<FactionInfoDB>();
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.ComponentDesigns.Values.First(d => d.TemplateID == "general-cargo-hold");
         var shape = ShipDesignLayout.ShapeOf(design, ShipDesignLayout.DataFor(info));
         Assert.That(shape.Zones.Select(z => z.Id), Does.Contain("cargo-handling"));

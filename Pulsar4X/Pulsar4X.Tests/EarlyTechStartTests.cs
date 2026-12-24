@@ -266,17 +266,17 @@ public class EarlyTechStartTests
         // Multi-faction phase 0: the early company plus the three early bloc variants on Earth, no modern leftovers.
         // Luna Concord returned to Early Tech in c5c0a5d9c, on Luna.
         Assert.That(colonies, Has.Count.EqualTo(5));
-        Assert.That(colonies.Select(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName),
+        Assert.That(colonies.Select(c => ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName),
             Is.EquivalentTo(new[] { "Earth", "Earth", "Earth", "Earth", "Luna" }));
-        Assert.That(colonies.Single(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Luna")
-            .GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Luna Concord"));
+        Assert.That((colonies.Single(c => ((c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB) ? planetEntityNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Luna").TryGetDataBlob<NameDB>(out var nameDB2) ? nameDB2 : throw new KeyNotFoundException(nameof(NameDB))).DefaultName, Is.EqualTo("Luna Concord"));
         var colony = colonies.Single(c => c.FactionOwnerID == faction.Id);
-        Assert.That(colony.GetDataBlob<NameDB>().GetName(faction.Id), Does.Contain("Earth"));
+        if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(colonyNameDB.GetName(faction.Id), Does.Contain("Earth"));
 
         var blocNames = game.Factions.Values.Where(f => f.Id != faction.Id
                 && colonies.Any(c => c.FactionOwnerID == f.Id
-                    && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth"))
-            .Select(f => f.GetDataBlob<NameDB>().DefaultName);
+                    && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2) ? colonyInfoDB2 : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB3) ? nameDB3 : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth"))
+            .Select(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
         Assert.That(blocNames, Is.EquivalentTo(new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" }));
     }
 
@@ -288,12 +288,14 @@ public class EarlyTechStartTests
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == faction.Id);
 
-        var installations = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.Keys.ToList();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var installations = componentInstancesDB.ComponentsByDesign.Keys.ToList();
         foreach (var id in new[] { "default-design-start-iron-mine", "default-design-refinery-site", "default-design-factory-site",
                      "default-design-shipyard", "default-design-research-lab", "default-design-city-hall" })
             Assert.That(installations, Does.Contain(id), id);
         Assert.That(installations, Does.Not.Contain("default-design-auto-mine"));
-        var byDesign = colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign;
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var byDesign = colonyComponentInstancesDB.ComponentsByDesign;
         Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(1), "one installed factory in a fresh Earth start");
         Assert.That(byDesign["default-design-refinery-site"], Has.Count.EqualTo(1), "one installed refinery in a fresh Earth start");
         Assert.That(byDesign["default-design-logistics-office-site"], Has.Count.EqualTo(1), "one site logistics office");
@@ -306,15 +308,16 @@ public class EarlyTechStartTests
         Assert.That(installations, Does.Not.Contain("default-design-refinery"));
 
         // Early Tech shares the Warp Tech yard: an 85 t slip (Jon's call, 2026-11-15).
-        var yard = colony.GetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>().ProductionLines.Values
+        if (!colony.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Industry.IndustryAbilityDB));
+        var yard = industryAbilityDB.ProductionLines.Values
             .Single(line => line.IndustryTypeRates.ContainsKey("ship-assembly"));
         Assert.That(yard.MaxVolume, Is.EqualTo(85000));
 
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        var tech = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var tech)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .Single(s => s.FactionOwnerID == faction.Id);
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         // Early Tech tutorial 1219: Starship I starts with no cargo hold; the tutorial has the player design one in. The crates
         // below are measured against that 1000 m³ Cargo Hold on its own.
         Assert.That(cargo.TypeStores.ContainsKey("general-storage"), Is.False);
@@ -347,7 +350,8 @@ public class EarlyTechStartTests
             }
         }
 
-        var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns.Keys;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ComponentDesigns.Keys;
         Assert.That(designs, Does.Not.Contain("default-design-alcubierre-2k"));
     }
 
@@ -374,7 +378,8 @@ public class EarlyTechStartTests
     public void NewGameWithEarlyMod_StartsWithEarlyTechnology()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
 
         // Basic industry and rockets are known.
         foreach (var known in new[] { "dedicated-mine", "refinery", "factory", "shipyard", "conventional-engine", "solarArray", "ship-command" })
@@ -408,7 +413,7 @@ public class EarlyTechStartTests
     public void NewGameWithEarlyMod_LocksConstructionBayUntilTheTechIsResearched()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
 
         Assert.That(data.ComponentTemplates.ContainsKey("ship-construction"), Is.False);
@@ -435,7 +440,7 @@ public class EarlyTechStartTests
     public void NewGameWithWarpMod_StartsWithTheConstructionBayUnlocked()
     {
         var (_, faction) = StartGameLikeTheMenu(WarpTechStart);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
 
         Assert.That(data.ComponentTemplates.ContainsKey("ship-construction"), Is.True);
@@ -451,7 +456,8 @@ public class EarlyTechStartTests
     public void NewGameWithEarlyMod_KnowsNoWarpOrJumpTech()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
 
         // Not known and not even researchable: the whole line sits behind tech-early-warp-drive.
         foreach (var id in data.Techs.Keys)
@@ -475,7 +481,7 @@ public class EarlyTechStartTests
     public void NewGameWithEarlyMod_HasNoWarpOrJumpComponentsOrKnownJumpPoints()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         foreach (var design in info.ComponentDesigns.Values)
         {
@@ -501,7 +507,7 @@ public class EarlyTechStartTests
     public void NewGameWithEarlyMod_StartingShipsFlyOnReactionDrivesOnly()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         Assert.That(info.ShipDesigns.Keys, Is.EquivalentTo(new[] { "early-ship-design-starship", "early-ship-design-newton-tug" }));
         // Luna Concord's Lunar Prospector (c5c0a5d9c) is the other ship in the start; the player has one.
@@ -511,7 +517,8 @@ public class EarlyTechStartTests
 
         var ship = ships[0];
         Assert.That(ship.HasDataBlob<WarpAbilityDB>(), Is.False);
-        Assert.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB.ThrustInNewtons, Is.GreaterThan(0));
         Assert.That(MovePlanner.CanMove(ship, out string reason), Is.True, reason);
     }
 
@@ -577,7 +584,7 @@ public class EarlyTechStartTests
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
         var ship = game.Systems.SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == faction.Id);
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
 
         Assert.That(ship.GetName(faction.Id), Is.EqualTo("Starship I"));
         // ~820 t of methalox (1,000 m³ at 819.5 kg/m³) through Raptor-class engines (ve = 3.6 km/s, Isp ~ 370 s).
@@ -598,7 +605,8 @@ public class EarlyTechStartTests
         var now = ship.StarSysDateTime;
         var system = game.Systems.Single(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>().Contains(ship));
         var earth = ship.GetSOIParentEntity();
-        var luna = earth.GetDataBlob<OrbitDB>().Children
+        if (!earth!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var luna = orbitDB.Children
             .First(c => c.GetName(faction.Id) == "Luna");
         var mars = system.GetAllEntitiesWithDataBlob<OrbitDB>()
             .First(c => c.GetName(faction.Id) == "Mars");
@@ -622,13 +630,18 @@ public class EarlyTechStartTests
         Assert.That(lunaActions.OfType<WarpMoveAction>(), Is.Empty);
 
         // Rendezvous with another ship in a higher circular orbit: a Hohmann transfer, no warp.
-        var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        double r = earth.GetDataBlob<MassVolumeDB>().RadiusInM * 6;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = massVolumeDB.RadiusInM * 6;
         var buddy = ShipFactory.CreateShip(design, faction, new Pulsar4X.Orbital.Vector3(r, 0, 0), earth, "Buddy");
-        var methalox = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-        double shipFuel = ship.GetDataBlob<CargoStorageDB>().GetMassStored(methalox, false);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var methalox = factionInfoDB2.Data.CargoGoods.GetAny("methalox");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double shipFuel = cargoStorageDB.GetMassStored(methalox!, false);
         Assert.That(shipFuel, Is.GreaterThan(0), "the starting ship is fuelled");
-        CargoTransferProcessor.AddRemoveCargoMass(buddy.GetDataBlob<CargoStorageDB>(), methalox, shipFuel);
+        if (!buddy.TryGetDataBlob<CargoStorageDB>(out var buddyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        CargoTransferProcessor.AddRemoveCargoMass(buddyCargoStorageDB, methalox!, shipFuel);
         var toBuddy = MovePlanner.Evaluate(ship, buddy, now);
         var transfer = toBuddy.Single(o => o.Mode == MoveMode.NewtonianTransfer);
         Assert.That(transfer.Feasible, Is.True, transfer.Reason);
@@ -650,7 +663,8 @@ public class EarlyTechStartTests
     public void ResearchingNuclearPower_UnlocksTheNextTechsAndTemplates()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
 
         data.IncrementTechLevel("tech-nuclear-theory"); // Nuclear Power sits behind Nuclear Theory
         data.IncrementTechLevel("tech-early-nuclear-power");
@@ -681,7 +695,7 @@ public class EarlyTechStartTests
     public void NuclearThermalEngine_IsDesignableOnlyAfterFirstNuclearPowerResearch()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
         Assert.That(data.ComponentTemplates.ContainsKey("scntr-engine"), Is.False);
         Assert.That(data.LockedComponentTemplates.ContainsKey("scntr-engine"), Is.True);
@@ -698,7 +712,7 @@ public class EarlyTechStartTests
         Assert.That(data.CargoGoods.GetAny("ntp"), Is.Not.Null,
             "the template's default nuclear propellant must be available too");
         Assert.DoesNotThrow(() => new ComponentDesigner(data.ComponentTemplates["scntr-engine"], data,
-            faction.GetDataBlob<FactionTechDB>()));
+            faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB) ? factionTechDB : throw new KeyNotFoundException(nameof(FactionTechDB))));
         Assert.That(data.ComponentTemplates.ContainsKey("conventional-engine"), Is.True);
     }
 
@@ -707,7 +721,8 @@ public class EarlyTechStartTests
     public void ResearchingNuclearPower_MakesItsTemplatesDesignableWithTheirFuel(string templateId)
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         Assert.That(data.CargoGoods.GetAny("fissile-fuels"), Is.Null,
             "nuclear fuel is not available before nuclear research");
 
@@ -715,7 +730,7 @@ public class EarlyTechStartTests
         data.IncrementTechLevel("tech-early-nuclear-power");
 
         Assert.DoesNotThrow(() => new ComponentDesigner(data.ComponentTemplates[templateId], data,
-            faction.GetDataBlob<FactionTechDB>()), "selecting the newly unlocked template must not crash");
+            faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB) ? factionFactionTechDB : throw new KeyNotFoundException(nameof(FactionTechDB))), "selecting the newly unlocked template must not crash");
         Assert.That(data.CargoGoods.GetAny("fissile-fuels"), Is.Not.Null,
             "nuclear research must also make its processed fuel available");
         Assert.That(data.LockedCargoGoods.Contains("fissile-fuels"), Is.False);
@@ -725,7 +740,7 @@ public class EarlyTechStartTests
     public void WarpTechStart_HasNuclearEnginesAndMoreThanOneColony()
     {
         var (game, faction) = StartGameLikeTheMenu(WarpTechStart);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.Data.ComponentTemplates.ContainsKey("scntr-engine"), Is.True);
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-NTR1.8"), Is.True);
 
@@ -745,9 +760,11 @@ public class EarlyTechStartTests
         var earth = colonies.Single(c => c.GetName(faction.Id).Contains("Earth"));
         var mars = colonies.Single(c => c.GetName(faction.Id).Contains("Mars"));
 
-        long marsPop = mars.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!mars.TryGetDataBlob<ColonyInfoDB>(out var marsColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long marsPop = marsColonyInfoDB.Population.Values.Sum();
         Assert.That(marsPop, Is.EqualTo(1000), "Mars starts below its colony-cost-adjusted support");
-        var species = mars.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+        if (!mars.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var species = colonyInfoDB.Population.Keys.First();
         Assert.That(game.GlobalManager.TryGetGlobalEntityById(species, out var speciesEntity), Is.True);
         long marsSupport = MigrationPlanner.Capacity(mars, speciesEntity);
         // Raw infrastructure is 20*200=4000, but Mars colony cost halves human support to 2000.
@@ -757,13 +774,15 @@ public class EarlyTechStartTests
         // Multi-faction phase 0: the company is 8,000 people on 5 infrastructure sites (20,000
         // support), so Earth HQ is no longer overcrowded and posts no "people leaving" row. Mars's
         // spare room is still pinned above.
-        long earthPop = earth.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long earthPop = earthColonyInfoDB.Population.Values.Sum();
         Assert.That(earthPop, Is.EqualTo(8000));
         Assert.That(MigrationPlanner.Capacity(earth, speciesEntity), Is.GreaterThan(earthPop), "Earth HQ has room");
 
         new RunMarketPlan().Plan(earth, new Goal(GoalType.RunMarket), earth.StarSysDateTime);
 
-        var speciesId = earth.GetDataBlob<ColonyInfoDB>().Population.Keys.First().ToString();
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB2)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var speciesId = colonyInfoDB2.Population.Keys.First().ToString();
         Assert.That(MarketBook.TryGet(earth, speciesId, out var leaving) && leaving.SellQuantity > 0, Is.False,
             "Earth HQ offers nobody leaving");
     }
@@ -774,8 +793,9 @@ public class EarlyTechStartTests
     public void EarlyTech_PrefabInfrastructure_AllowsZeroPressure_WithLunaGravityFloor()
     {
         var (_, faction) = StartGameLikeTheMenu(EarlyTech);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var tech = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var tech)) throw new KeyNotFoundException(nameof(FactionTechDB));
 
         data.IncrementTechLevel("tech-life-sciences");
         Assert.That(data.Techs["tech-infra-gravity-min-extension"].Level, Is.EqualTo(0));
@@ -811,9 +831,9 @@ public class EarlyTechStartTests
     public void EarlyTech_PrefabInfrastructure_ColonisesLuna_WithNoLowGravityResearch()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
-        var techDb = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techDb)) throw new KeyNotFoundException(nameof(FactionTechDB));
 
         data.IncrementTechLevel("tech-life-sciences");
         Assert.That(data.Techs["tech-infra-gravity-min-extension"].Level, Is.EqualTo(0));
@@ -830,23 +850,25 @@ public class EarlyTechStartTests
         var design = designer.CreateDesign(faction);
         var sol = game.Systems.Single(system => system.ID == "system-sol");
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
-        double lunaGravity = luna.GetDataBlob<MassVolumeDB>().SurfaceGravity;
+        if (!luna.TryGetDataBlob<MassVolumeDB>(out var lunaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double lunaGravity = lunaMassVolumeDB.SurfaceGravity;
         var gravity = design.GetAttribute<GravityToleranceAtb>();
         Assert.That(gravity.SupportsBodyGravity(lunaGravity), Is.True, "Luna (1.625 m/s²) is in reach at level 0");
         Assert.That(gravity.SupportsBodyGravity(0.3), Is.False, "microgravity still needs Low-Gravity Habitat Engineering");
 
         var colony = ColonyFactory.CreateColony(faction, info.Species.First(), luna, 0);
         colony.AddComponent(design);
-        Assert.That(colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna), Is.GreaterThanOrEqualTo(200));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB.GetPopulationSupportValue(luna), Is.GreaterThanOrEqualTo(200));
     }
 
     [Test]
     public void EarlyTech_OneLowGravityResearch_OpensPrefabInfrastructureToZeroGravity()
     {
         var (game, faction) = StartGameLikeTheMenu(EarlyTech);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
-        var techDb = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techDb)) throw new KeyNotFoundException(nameof(FactionTechDB));
 
         data.IncrementTechLevel("tech-life-sciences");
         var gravityTech = data.Techs["tech-infra-gravity-min-extension"];
@@ -875,7 +897,8 @@ public class EarlyTechStartTests
         var design = designer.CreateDesign(faction);
         var sol = game.Systems.Single(system => system.ID == "system-sol");
         var luna = NameLookup.GetFirstEntityWithName(sol, "Luna");
-        double lunaGravity = luna.GetDataBlob<MassVolumeDB>().SurfaceGravity;
+        if (!luna.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double lunaGravity = massVolumeDB.SurfaceGravity;
         Assert.That(lunaGravity, Is.EqualTo(1.625).Within(0.01));
         Assert.That(design.GetAttribute<GravityToleranceAtb>().SupportsBodyGravity(lunaGravity), Is.True);
         Assert.That(design.GetAttribute<PressureToleranceAtb>().SupportsBodyPressure(0), Is.True);
@@ -883,8 +906,9 @@ public class EarlyTechStartTests
         var species = info.Species.First();
         var colony = ColonyFactory.CreateColony(faction, species, luna, 0);
         colony.AddComponent(design);
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(
-            colony.GetDataBlob<ComponentInstancesDB>().GetPopulationSupportValue(luna),
+            componentInstancesDB.GetPopulationSupportValue(luna),
             Is.GreaterThanOrEqualTo(200));
     }
 }

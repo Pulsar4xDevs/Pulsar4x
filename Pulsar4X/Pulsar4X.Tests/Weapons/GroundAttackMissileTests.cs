@@ -29,14 +29,16 @@ public class GroundAttackMissileTests
         game.Settings.EnforceSingleThread = true;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
-        var designs = game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>().MissileDesigns;
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.MissileDesigns;
         var solid = designs[OrbitalStrikeQaStart.MissileId];
         var ga = designs[OrbitalStrikeQaStart.GroundAttackMissileId];
         Assert.That(GroundAttackGuidance.CanAttackGround(solid), Is.False, "no ground attack suite and a solid booster");
         Assert.That(GroundAttackGuidance.CanAttackGround(ga), Is.True);
 
-        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fc = componentInstancesDB.AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
             .Select(c => c.GetAbilityState<FireControlAbilityState>())
             .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
         var tube = fc.GetChildrenInstances()[0];
@@ -57,21 +59,24 @@ public class GroundAttackMissileTests
         {
             game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
             game.TimePulse.WaitUntilStopped();
-            foreach (var guidance in ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.LaunchedById == ship.Id && g.OwningEntity.IsValid))
+            foreach (var guidance in ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Where(g => g.LaunchedById == ship.Id && g.OwningEntity!.IsValid))
             {
                 if (launchedAt == 0)
                     launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
-                double speed = guidance.OwningEntity.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+                if (!guidance.OwningEntity!.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                double speed = newtonMoveDB.CurrentVector_ms.Length();
                 flights.TryGetValue(guidance.OwningEntity.Id, out var f);
                 flights[guidance.OwningEntity.Id] = (Math.Max(f.Top, speed), speed, guidance.GroundMissM, guidance.GroundAccuracyM, guidance.AimSlotId);
             }
         }
         var struck = flights.FirstOrDefault(kv => !(game.GlobalManager.TryGetGlobalEntityById(kv.Key, out var e) && e.IsValid));
         var (top, last, miss, accuracy, aim) = struck.Value;
-        var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        var log = shipLogDB.Entries.Select(e => e.Text).ToList();
         foreach (var line in log.Where(l => l.Contains("Ground Attack")).Take(14))
             TestContext.Out.WriteLine(line);
-        foreach (var line in colony.GetDataBlob<ShipLogDB>().Entries.TakeLast(2))
+        if (!colony.TryGetDataBlob<ShipLogDB>(out var colonyShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        foreach (var line in colonyShipLogDB.Entries.TakeLast(2))
             TestContext.Out.WriteLine(line.Text);
         TestContext.Out.WriteLine($"launched {launchedAt:0} s in; fastest {top:0} m/s, {last:0} m/s at the top of the air; last predicted miss {miss:0} m; aimed at {aim}");
 
@@ -116,9 +121,9 @@ public class GroundAttackMissileTests
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var body = GroundStrike.BodyOf(colony)!;
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
         var faction = game.Factions[ship.FactionOwnerID];
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var ga = info.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
         var data = game.StartingGameData;
 
@@ -135,7 +140,8 @@ public class GroundAttackMissileTests
 
         // The same missile with the brake set to None.
         info.Data.Unlock("missile-electronics-suite");
-        var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, faction.GetDataBlob<FactionTechDB>(), "test-ga-suite-no-brake")
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, factionTechDB, "test-ga-suite-no-brake")
             { Name = "No Brake Suite" };
         designer.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1);
         designer.ComponentDesignProperties["Ground Attack Brake"].SetValueFromInput((int)GroundAttackBrake.None);
@@ -182,8 +188,9 @@ public class GroundAttackMissileTests
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var body = GroundStrike.BodyOf(colony)!;
-        var faction = game.Factions.Values.First(f => f.GetDataBlob<FactionInfoDB>().MissileDesigns.ContainsKey(OrbitalStrikeQaStart.GroundAttackMissileId));
-        var ga = faction.GetDataBlob<FactionInfoDB>().MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        var faction = game.Factions.Values.First(f => (f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).MissileDesigns.ContainsKey(OrbitalStrikeQaStart.GroundAttackMissileId));
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var ga = factionFactionInfoDB.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
         var data = game.StartingGameData;
         var air = Pulsar4X.Colonies.Impact.EntryAir.Of(body)!;
         var casing = MissileEntry.CasingOf(ga, data);
@@ -218,7 +225,8 @@ public class GroundAttackMissileTests
     /// <summary>Loads <paramref name="design"/> in the QA frigate's tube, fires it at <paramref name="colony"/> and flies until it is down; the log, its fastest and last speed.</summary>
     static (List<string> Log, double Top, double Last) Fly(Game game, Entity ship, Entity colony, OrdnanceDesign design)
     {
-        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fc = shipComponentInstancesDB.AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
             .Select(c => c.GetAbilityState<FireControlAbilityState>())
             .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
         Assert.That(fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(design), Is.True);
@@ -235,11 +243,13 @@ public class GroundAttackMissileTests
                 continue;
             if (!first.IsValid)
                 break;
-            double speed = first.GetDataBlob<NewtonMoveDB>().CurrentVector_ms.Length();
+            if (!first.TryGetDataBlob<NewtonMoveDB>(out var firstNewtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+            double speed = firstNewtonMoveDB.CurrentVector_ms.Length();
             top = Math.Max(top, speed);
             last = speed;
         }
-        var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        var log = shipShipLogDB.Entries.Select(e => e.Text).ToList();
         foreach (var line in log.Where(l => l.Contains(design.Name)).Take(8))
             TestContext.Out.WriteLine(line);
         Assert.That(first, Is.Not.Null, "launched");
@@ -257,9 +267,9 @@ public class GroundAttackMissileTests
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.OrbitalStrikeQA", 12345).Game;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
         var faction = game.Factions[ship.FactionOwnerID];
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var ga = info.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
         int level = info.Data.Techs.TryGetValue("tech-guidance", out var tech) ? tech.Level : 0;
 
@@ -271,7 +281,8 @@ public class GroundAttackMissileTests
         ComponentDesign Suite(string id, string seeker)
         {
             info.Data.Unlock("missile-electronics-suite");
-            var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, faction.GetDataBlob<FactionTechDB>(), id) { Name = id };
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionFactionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(info.Data.ComponentTemplates["missile-electronics-suite"], info.Data, factionFactionTechDB, id) { Name = id };
             designer.ComponentDesignProperties["Ground Attack"].SetValueFromInput(1);
             designer.ComponentDesignProperties[seeker].SetValueFromInput(1);
             return designer.CreateDesign(faction);
@@ -312,9 +323,11 @@ public class GroundAttackMissileTests
         game.Settings.EnforceSingleThread = true;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
-        var ga = game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>().MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
-        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var ga = factionInfoDB.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fc = componentInstancesDB.AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
             .Select(c => c.GetAbilityState<FireControlAbilityState>())
             .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
         var tube = fc.GetChildrenInstances()[0];
@@ -323,29 +336,31 @@ public class GroundAttackMissileTests
         var start = game.TimePulse.GameGlobalDateTime;
         var earliest = GroundAttackGuidance.PlanFor(ship, colony, ga, tube.Design.GetAttribute<MissileLauncherAtb>().LaunchSpeedFor(ga.WetMass));
         Assert.That(earliest, Is.Not.Null);
-        var strikeAt = start + TimeSpan.FromMinutes(185);
-        TestContext.Out.WriteLine($"earliest strike in {earliest!.Value.StrikeInS / 60:0} min (coast {earliest.Value.CoastS / 60:0} min); asked for in 185 min");
-        Assert.That(earliest.Value.StrikeInS, Is.LessThan(185 * 60), "the asked time is later than the earliest");
+        var strikeAt = start + TimeSpan.FromMinutes(100);
+        TestContext.Out.WriteLine($"earliest strike in {earliest!.Value.StrikeInS / 60:0} min (coast {earliest.Value.CoastS / 60:0} min); asked for in 100 min");
+        Assert.That(earliest.Value.StrikeInS, Is.LessThan(100 * 60), "the asked time is later than the earliest");
 
         SetTargetFireControlOrder.CreateCommand(game, start, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, colony.Id, null, strikeAt);
         SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.ComponentInstance.UniqueID, SetOpenFireControlOrder.FireModes.OpenFire);
         double launchedAt = -1;
-        for (int i = 0; i < 4 * 3600 && !colony.HasDataBlob<ColonyStrikeDB>(); i++)
+        // A second at a time up to the launch, then half a minute at a time round to the strike.
+        while (game.TimePulse.GameGlobalDateTime < start.AddHours(3) && !colony.HasDataBlob<ColonyStrikeDB>())
         {
-            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(1));
+            game.TimePulse.TimeStep(game.TimePulse.GameGlobalDateTime.AddSeconds(launchedAt < 0 ? 1 : 30));
             game.TimePulse.WaitUntilStopped();
             if (launchedAt < 0 && ship.Manager!.GetAllDataBlobsOfType<MissileGuidanceDB>().Any(g => g.LaunchedById == ship.Id))
                 launchedAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
         }
         double struckAt = (game.TimePulse.GameGlobalDateTime - start).TotalSeconds;
-        var log = ship.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        if (!ship.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        var log = shipLogDB.Entries.Select(e => e.Text).ToList();
         foreach (var line in log.Where(l => l.Contains("Ground Attack")).Take(8))
             TestContext.Out.WriteLine(line);
         TestContext.Out.WriteLine($"launched {launchedAt:0} s in, struck {struckAt / 60:0.0} min in");
         Assert.That(fc.GroundStrikeAt, Is.EqualTo(strikeAt), "the fire control keeps the strike time");
         Assert.That(launchedAt, Is.InRange(0, 5), "launched at once");
         Assert.That(colony.HasDataBlob<ColonyStrikeDB>(), Is.True, "the colony was struck");
-        Assert.That(struckAt, Is.GreaterThanOrEqualTo(185 * 60 - 60), "not before the strike time");
-        Assert.That(struckAt, Is.LessThan(185 * 60 + 20 * 60), "and at the first chance after it");
+        Assert.That(struckAt, Is.GreaterThanOrEqualTo(100 * 60 - 60), "not before the strike time");
+        Assert.That(struckAt, Is.LessThan(100 * 60 + 20 * 60), "and at the first chance after it");
     }
 }

@@ -90,7 +90,15 @@ namespace Pulsar4X.Client
         {
             if (!(distance_m > 0) || !star.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var profile))
                 return double.NaN;
-            var emissions = Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 100); // W/m²
+            return Absorbed(Pulsar4X.Sensors.SensorTools.AttenuatedForDistanceList(profile, distance_m, 100), components); // W/m²
+        }
+
+        /// <summary>kW the solar panels absorb under <paramref name="star"/> (a preset, or a body's own star) at its distance.</summary>
+        public static double Under(PreviewStar star, IEnumerable<(ComponentDesign design, int count)> components)
+            => Absorbed(new List<Pulsar4X.Sensors.EMData> { new() { WaveForm = star.Waveform, Magnitude = star.Flux_Wm2 } }, components);
+
+        static double Absorbed(List<Pulsar4X.Sensors.EMData> emissions, IEnumerable<(ComponentDesign design, int count)> components)
+        {
             double total = 0;
             foreach (var (design, count) in components)
             {
@@ -113,7 +121,7 @@ namespace Pulsar4X.Client
             if (!designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(EnergySolarGenerationAtb) && p.IsEnabled))
                 return null;
             designer.SetAttributes();
-            return designer.TryGetAttribute(out panel) ? panel : null;
+            return designer.TryGetAttribute<EnergySolarGenerationAtb>(out panel) ? panel : null;
         }
     }
 }

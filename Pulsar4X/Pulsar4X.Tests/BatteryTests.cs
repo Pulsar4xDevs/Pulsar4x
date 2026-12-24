@@ -59,13 +59,14 @@ public class BatteryTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
         // The colony tests here measure banks they build themselves: take the scenario's start
         // bank off so Earth begins with no storage (ScenarioBatteryTests covers the start bank).
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         if (instances.TryGetComponentsByAttribute<EnergyStoreAtb>(out var bank))
             foreach (var unit in bank.ToList())
                 _earth.RemoveComponent(unit);
@@ -73,7 +74,7 @@ public class BatteryTests
         _start = _sol.StarSysDateTime;
     }
 
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     // ---- templates ----
 
@@ -128,7 +129,7 @@ public class BatteryTests
         // 1000 kW reactor, 100 kW charge limit, 90 % charge efficiency, 50 kW of sensors.
         var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0.002, fuel: 1000, stored: 0, storeMax: 1e6,
             charge: 100, discharge: 200, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AuxDemand = 50;
 
         Assert.That(db.AuxServed, Is.EqualTo(50), "charging takes 100 kW of 1000 spare; the sensors run on the rest");
@@ -152,7 +153,7 @@ public class BatteryTests
     {
         var ship = HandShip(reactorKw: 100, fuelKgPerS: 0.001, fuel: 1000, stored: 1e5, storeMax: 1e5,
             charge: 100, discharge: 200, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         db.AddDemand(500, _start);   // 400 kW short of the plant; the battery gives 200 of it
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(100));
@@ -174,7 +175,10 @@ public class BatteryTests
         var one = Make();
         var two = Make();
         foreach (var e in new[] { one, two })
-            e.GetDataBlob<EnergyGenAbilityDB>().AuxDemand = 20;
+        {
+            if (!e.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+            energyGenAbilityDB.AuxDemand = 20;
+        }
 
         EnergyGenProcessor.EnergyGen(one, _start.AddSeconds(100));
         EnergyGenProcessor.EnergyGen(two, _start.AddSeconds(10));
@@ -184,7 +188,7 @@ public class BatteryTests
         double expected = 0.002 * (120.0 / 1000 * 10 + 20.0 / 1000 * 90);
         foreach (var e in new[] { one, two })
         {
-            var db = e.GetDataBlob<EnergyGenAbilityDB>();
+            if (!e.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             Assert.That(db.EnergyStored["electricity"], Is.EqualTo(900).Within(1e-9));
             Assert.That(1000 - db.LocalFuel, Is.EqualTo(expected).Within(1e-12));
         }
@@ -196,7 +200,7 @@ public class BatteryTests
         // 0.0001 kg at 0.002 kg/s x (100 / 1000 load) lasts 0.5 s.
         var ship = HandShip(reactorKw: 1000, fuelKgPerS: 0.002, fuel: 0.0001, stored: 0, storeMax: 1e6,
             charge: 100, discharge: 200, efficiency: 0.9);
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         EnergyGenProcessor.EnergyGen(ship, _start.AddSeconds(100));
 
@@ -214,13 +218,17 @@ public class BatteryTests
         var pulse = HandShip(reactorKw: 100, fuelKgPerS: 0.001, fuel: 1000, stored: 1e5, storeMax: 1e5,
             charge: 100, discharge: 200, efficiency: 0.9);
         foreach (var e in new[] { held, pulse })
-            e.GetDataBlob<EnergyGenAbilityDB>().AddDemand(50_000, _start);
+        {
+            if (!e.TryGetDataBlob<EnergyGenAbilityDB>(out var eEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+            eEnergyGenAbilityDB.AddDemand(50_000, _start);
+        }
 
         EnergyGenProcessor.EnergyGen(held, _start.AddSeconds(1));
         EnergyGenProcessor.EnergyGenPulse(pulse, _start.AddSeconds(1));
 
-        Assert.That(held.GetDataBlob<EnergyGenAbilityDB>().EnergyStored["electricity"], Is.EqualTo(1e5 - 200).Within(1e-9));
-        var db = pulse.GetDataBlob<EnergyGenAbilityDB>();
+        if (!held.TryGetDataBlob<EnergyGenAbilityDB>(out var heldEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(heldEnergyGenAbilityDB.EnergyStored["electricity"], Is.EqualTo(1e5 - 200).Within(1e-9));
+        if (!pulse.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(db.EnergyStored["electricity"], Is.EqualTo(1e5 - (50_000 - 100)).Within(1e-9));
         Assert.That(db.PulseUnclamped, Is.False, "the lift ends with the pulse");
         Assert.That(db.DischargeLimit_kW, Is.EqualTo(200));
@@ -235,7 +243,7 @@ public class BatteryTests
         var pack = FactionDesign("default-design-battery-2t");
         var drive = FactionDesign("default-design-alcubierre-2k");
         var ship = ComponentShip((reactor, 1), (pack, 2));
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double creation = drive.GetAttribute<Pulsar4X.Movement.WarpDriveAtb>().BubbleCreationCost;
         double storeMax = db.EnergyStoreMax["electricity"];
         TestContext.Out.WriteLine($"2k bubble creation {creation} kJ; store {storeMax} kJ; discharge limit {db.DischargeLimit_kW} kW; charge limit {db.ChargeLimit_kW} kW; plant {db.TotalOutputMax} kW; efficiency {db.ChargeEfficiency}");
@@ -251,7 +259,7 @@ public class BatteryTests
         double reactorKw = reactor.GetAttribute<EnergyGenerationAtb>().PowerOutputMax;
         double packKJ = 2000 * 500;
         var ship = ComponentShip((reactor, 1), (pack, 2));
-        var db = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
         // Two packs at 1C plus the reactor's one-second buffer at its own output.
         Assert.That(db.StoreCharge_kW, Is.EqualTo(2 * packKJ / 3600 + reactorKw).Within(1e-6));
@@ -266,7 +274,8 @@ public class BatteryTests
         EnergyGenAbilityDB.RecomputeStoreRates(ship);
         Assert.That(Rates(), Is.EqualTo(installed));
 
-        var instance = ship.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign(pack.UniqueID).First();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var instance = componentInstancesDB.GetComponentsBySpecificDesign(pack.UniqueID).First();
         ship.RemoveComponent(instance);
         Assert.That(db.StoreCharge_kW, Is.EqualTo(packKJ / 3600 + reactorKw).Within(1e-6));
         Assert.That(db.StoreLoss_kJ, Is.EqualTo(packKJ * 0.1).Within(1e-6));
@@ -313,7 +322,8 @@ public class BatteryTests
     public void Colony_PlantRunsOutMidDay_BatteriesCoverTheShortfallBeforeAnyTierGoesShort()
     {
         SmallEarthOnPlant(TemplateDesign("thermal-plant", ("Size", 1)));
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 5000;
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        colonyInfoDB.Population[_species.Id] = 5000;
         _earth.AddComponent(TemplateDesign("grid-battery"), 10);
         var power = Power;
         power.Stored_kJ = 5e8;                                  // ten full packs
@@ -373,7 +383,7 @@ public class BatteryTests
         power.Demand_kW = 1;
         power.Consumers = new List<ColonyPowerConsumer>();
         var ship = ComponentShip((FactionDesign("default-design-reactor-2t"), 1), (FactionDesign("default-design-battery-2t"), 2));
-        var shipDb = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var shipDb)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double rate = shipDb.StoreCharge_kW;
         shipDb.StoreCharge_kW = 0;
         shipDb.StoreDischarge_kW = 0;
@@ -385,7 +395,7 @@ public class BatteryTests
 
         var sol = loaded.Systems.Single(s => s.ID == "system-sol");
         var colony = sol.GetAllEntitiesWithDataBlob<ColonyPowerDB>().Single(e => e.Id == _earth.Id);
-        var after = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var after)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         Assert.That(after.Demand_kW, Is.EqualTo(demand).Within(1e-6), "demand recalculated on load");
         Assert.That(after.Consumers, Is.Not.Empty);
         Assert.That(after.Stored_kJ, Is.EqualTo(stored));
@@ -394,7 +404,7 @@ public class BatteryTests
         Assert.That(after.TierSatisfaction, Is.EqualTo(satisfaction), "the last pass's satisfaction is kept");
         Assert.That(after.History.Last().Stored_kJ, Is.EqualTo(stored));
 
-        var loadedShip = sol.GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>().Single(e => e.Id == ship.Id).GetDataBlob<EnergyGenAbilityDB>();
+        var loadedShip = sol.GetAllEntitiesWithDataBlob<EnergyGenAbilityDB>().Single(e => e.Id == ship.Id).TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB) ? energyGenAbilityDB : throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         Assert.That(loadedShip.StoreCharge_kW, Is.EqualTo(rate).Within(1e-9), "rates rebuilt from the components");
         Assert.That(loadedShip.ChargeEfficiency, Is.LessThan(1));
         Assert.That(loadedShip.EnergyStored["electricity"], Is.EqualTo(12345));
@@ -422,7 +432,8 @@ public class BatteryTests
         Assert.That(view.LastDispatch, Is.Null);
 
         // Draining: demand over output.
-        ship.GetDataBlob<EnergyGenAbilityDB>().AddDemand(1500, _start);
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var shipEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        shipEnergyGenAbilityDB.AddDemand(1500, _start);
         view = new GameProjector(_game).ProjectEntity(ship, _player.Id).GetView<ShipPowerView>()!;
         Assert.That(view.Battery_kW, Is.EqualTo(-200));
         Assert.That(view.TimeToFullOrEmpty_s, Is.EqualTo(1000 / 200.0).Within(1e-9));
@@ -508,8 +519,9 @@ public class BatteryTests
 
     void SmallEarthOnPlant(ComponentDesign plant)
     {
-        _earth.GetDataBlob<ColonyInfoDB>().Population[_species.Id] = 1000;
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        earthColonyInfoDB.Population[_species.Id] = 1000;
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         foreach (var id in Power.Plants.Select(p => p.DesignId).ToList())
             foreach (var c in instances.GetComponentsBySpecificDesign(id).ToList())
                 _earth.RemoveComponent(c);
@@ -518,8 +530,9 @@ public class BatteryTests
 
     void SetStock(string id, long units)
     {
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
-        var cargo = _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!;
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var cargo = playerFactionInfoDB.Data.CargoGoods.GetAny(id)!;
         long have = storage.GetUnitsStored(cargo, false);
         if (have > 0)
             storage.RemoveCargoByUnit(cargo, have);
@@ -528,11 +541,12 @@ public class BatteryTests
     }
 
     ComponentDesign FactionDesign(string id) =>
-        _player.GetDataBlob<FactionInfoDB>().InternalComponentDesigns[id];
+        (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).InternalComponentDesigns[id];
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

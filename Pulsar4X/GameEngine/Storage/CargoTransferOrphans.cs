@@ -132,8 +132,8 @@ static class CargoTransferOrphans
         // The supplier's half is running, the ship's half is still queued and the ship cannot
         // be in range: the supplier has been holding its slot for a trip. The ship's goal builds
         // the pair again at arrival, so only a goal-driven half is dropped.
-        if (mine is { IsRunning: true, IsPrimaryEntity: false }
-            && theirs is { IsRunning: false } && theirs.ParentGoalId.Length > 0
+        if (mine is { Status: ActionStatus.Running or ActionStatus.Succeeded, IsPrimaryEntity: false }
+            && theirs is { Status: ActionStatus.Queued or ActionStatus.Failed } && theirs.ParentGoalId.Length > 0
             && !InRange(data, entity, partner))
         {
             why = "queued before the ship could arrive";

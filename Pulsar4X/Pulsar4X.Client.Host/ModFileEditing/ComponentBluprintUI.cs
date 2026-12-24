@@ -13,8 +13,8 @@ namespace Pulsar4X.Client.ModFileEditing;
 public class ComponentBluprintUI : BluePrintsUI
 {
     private ComponentPropertyBlueprintUI? _propertyBlueprintUI;
-    private List<ComponentTemplatePropertyBlueprint> _selectedProperties;
-    private string[] _propertyNames;
+    private List<ComponentTemplatePropertyBlueprint> _selectedProperties = null!;
+    private string[] _propertyNames = null!;
     public ComponentBluprintUI(ModDataStore modDataStore) : base(modDataStore, ModInstruction.DataType.ComponentTemplate)
     {
         Dictionary<string, ComponentTemplateBlueprint> blueprints = modDataStore.ComponentTemplates;

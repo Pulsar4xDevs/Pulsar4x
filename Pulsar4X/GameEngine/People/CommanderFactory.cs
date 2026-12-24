@@ -128,7 +128,7 @@ namespace Pulsar4X.People
             sci.Bonuses = bonuses;
             sci.PortraitSeed = portraitSeed != 0 ? portraitSeed : faction.Manager!.Game.NextPortraitSeed();
 
-            var factionTech = faction.GetDataBlob<FactionTechDB>();
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTech)) throw new KeyNotFoundException(nameof(FactionTechDB));
             factionTech.AllScientists.Add((sci, location));
 
             return sci;

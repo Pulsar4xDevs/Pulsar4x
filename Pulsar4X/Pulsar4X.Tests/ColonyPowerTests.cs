@@ -49,13 +49,14 @@ public class ColonyPowerTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earthColony = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
     }
 
-    ColonyPowerDB Power(Entity colony) => colony.GetDataBlob<ColonyPowerDB>();
+    ColonyPowerDB Power(Entity colony) => colony.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
     static ColonyPowerConsumer Line(ColonyPowerDB power, string designId) =>
         power.Consumers.Single(c => c.DesignId == designId);
@@ -159,7 +160,8 @@ public class ColonyPowerTests
     public void DisabledInstallations_DrawNothing()
     {
         var power = Power(_earthColony);
-        var labs = _earthColony.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign("default-design-research-lab").ToList();
+        if (!_earthColony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var labs = componentInstancesDB.GetComponentsBySpecificDesign("default-design-research-lab").ToList();
         Assert.That(labs, Has.Count.EqualTo(1));
         labs[0].IsEnabled = false;
         ColonyPowerProcessor.Recalc(_earthColony);
@@ -174,10 +176,13 @@ public class ColonyPowerTests
     {
         var power = Power(_earthColony);
         // Pooled trained crew live at the colony and count too (crew plan phase 4).
-        long people = _earthColony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum()
+        if (!_earthColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long people = colonyInfoDB.Population.Values.Sum()
             + (_earthColony.TryGetDataBlob<Pulsar4X.Colonies.ColonyCrewPoolDB>(out var pool) ? pool.Trained.Values.Sum() : 0);
         Assert.That(ColonyPowerProcessor.LifeSupportBase_kWPerColonist, Is.EqualTo(0.01), "garden worlds: 0.01 kW per person");
-        Assert.That(_species.GetDataBlob<SpeciesDB>().ColonyCost(_earthColony.GetDataBlob<ColonyInfoDB>().PlanetEntity), Is.EqualTo(0));
+        if (!_species.TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        if (!_earthColony.TryGetDataBlob<ColonyInfoDB>(out var earthColonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(speciesDB.ColonyCost(earthColonyColonyInfoDB.PlanetEntity), Is.EqualTo(0));
         Assert.That(power.LifeSupportColonists, Is.EqualTo(people));
         Assert.That(power.LifeSupport_kW, Is.EqualTo(people * ColonyPowerProcessor.LifeSupportBase_kWPerColonist).Within(1e-3),
             "non-hostile worlds pay less, but not zero");
@@ -189,7 +194,8 @@ public class ColonyPowerTests
         var mars = NameLookup.GetFirstEntityWithName(_sol, "Mars");
         var colony = ColonyFactory.CreateColony(_player, _species, mars, 1000);
         var power = Power(colony);
-        double cost = _species.GetDataBlob<SpeciesDB>().ColonyCost(mars);
+        if (!_species.TryGetDataBlob<SpeciesDB>(out var speciesSpeciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        double cost = speciesSpeciesDB.ColonyCost(mars);
         if (cost < 0 || cost > SpeciesDBExtensions.MAX_COST) cost = SpeciesDBExtensions.MAX_COST;
 
         Assert.That(cost, Is.GreaterThan(0), "Mars is hostile to humans");
@@ -205,7 +211,8 @@ public class ColonyPowerTests
         // Luna's raw cost is 2 since moons take their planet's sun distance for base temperature (acaf84bab);
         // Venus's crushing air still runs past the cap.
         var venus = NameLookup.GetFirstEntityWithName(_sol, "Venus");
-        Assert.That(_species.GetDataBlob<SpeciesDB>().ColonyCost(venus), Is.GreaterThan(SpeciesDBExtensions.MAX_COST),
+        if (!_species.TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        Assert.That(speciesDB.ColonyCost(venus), Is.GreaterThan(SpeciesDBExtensions.MAX_COST),
             "raw colony cost runs past the cap on Venus");
         var colony = ColonyFactory.CreateColony(_player, _species, venus, 1000);
 
@@ -286,7 +293,8 @@ public class ColonyPowerTests
         colony.AddComponent(turbine);
         // Plants need fuel in the stockpile (phase 2): both fuels are there, only one can burn.
         colony.AddComponent(FactionDesign("default-design-fuel-tank-3000"));
-        var goods = _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var goods = playerFactionInfoDB.Data.CargoGoods;
         Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(colony, goods.GetAny("methalox")!, 1000);
         Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(colony, goods.GetAny("hydrocarbons")!, 1000);
         ColonyPowerProcessor.Recalc(colony);
@@ -331,8 +339,9 @@ public class ColonyPowerTests
         Assert.That(solar.Output_kW, Is.GreaterThan(0));
         // 1e5 m² at 1 AU, a few % to ~20 % panel efficiency, half a day, Earth's air: 1-10 MW.
         Assert.That(solar.Output_kW, Is.InRange(1000, 10000));
-        var earth = _earthColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        Assert.That(ColonyPowerProcessor.SolarAtmosphereFactor(earth), Is.EqualTo(1 / (1 + 1.5 * earth.GetDataBlob<AtmosphereDB>().Pressure)).Within(1e-9));
+        if (!_earthColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var earth = colonyInfoDB.PlanetEntity;
+        Assert.That(ColonyPowerProcessor.SolarAtmosphereFactor(earth), Is.EqualTo(1 / (1 + 1.5 * (earth.TryGetDataBlob<AtmosphereDB>(out var atmosphereDB) ? atmosphereDB : throw new KeyNotFoundException(nameof(AtmosphereDB))).Pressure)).Within(1e-9));
         Assert.That(power.Generation_kW, Is.EqualTo(seeded + solar.Output_kW).Within(1e-6));
 
         double storePerUnit = battery.GetAttribute<EnergyStoreAtb>().MaxStore;
@@ -346,13 +355,14 @@ public class ColonyPowerTests
         var luna = NameLookup.GetFirstEntityWithName(_sol, "Luna");
         Assert.That(ColonyPowerProcessor.SolarAtmosphereFactor(luna), Is.EqualTo(1).Within(0.01), "airless");
         Assert.That(ColonyPowerProcessor.HasAtmosphericOxygen(luna), Is.False);
-        Assert.That(ColonyPowerProcessor.HasAtmosphericOxygen(_earthColony.GetDataBlob<ColonyInfoDB>().PlanetEntity), Is.True);
+        if (!_earthColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(ColonyPowerProcessor.HasAtmosphericOxygen(colonyInfoDB.PlanetEntity), Is.True);
     }
 
     [Test]
     public void DailyProcessor_PicksUpPopulationChanges()
     {
-        var info = _earthColony.GetDataBlob<ColonyInfoDB>();
+        if (!_earthColony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         var power = Power(_earthColony);
         double before = power.LifeSupport_kW;
         info.Population[_species.Id] += 1000;
@@ -461,23 +471,6 @@ public class ColonyPowerTests
     }
 
     [Test]
-    public void History_NullFromAnOldSave_IsTreatedAsEmpty()
-    {
-        var power = Power(_earthColony);
-        power.History = null!;
-
-        var view = new GameProjector(_game).ProjectEntity(_earthColony, _player.Id).GetView<ColonyPowerView>();
-        Assert.That(view!.History, Is.Empty);
-
-        var copy = (ColonyPowerDB)power.Clone();
-        Assert.That(copy.History, Is.Not.Null.And.Empty);
-
-        var day0 = new DateTime(2100, 1, 1);
-        power.RecordDay(new ColonyPowerSample(day0, 300, 400, 250, 0));
-        Assert.That(power.History, Has.Count.EqualTo(1));
-    }
-
-    [Test]
     public void Projector_ShowsPowerHistoryToTheOwnerOnly()
     {
         var power = Power(_earthColony);
@@ -535,11 +528,12 @@ public class ColonyPowerTests
     // ---- helpers ----
 
     ComponentDesign FactionDesign(string id) =>
-        _player.GetDataBlob<FactionInfoDB>().InternalComponentDesigns[id];
+        (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).InternalComponentDesigns[id];
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

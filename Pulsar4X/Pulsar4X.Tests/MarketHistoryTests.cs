@@ -181,7 +181,8 @@ public class MarketHistoryTests
         Assert.That(kept, Has.Count.EqualTo(dailyDays));
         Assert.That(kept[0].Day, Is.EqualTo(start.AddDays(5)));
         Assert.That(kept[kept.Count - 1].Day, Is.EqualTo(start.AddDays(days - 1)));
-        var weekly = scene.Market.GetDataBlob<LogiBaseDB>().PriceHistory["iron"].Weekly;
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var weekly = logiBaseDB.PriceHistory["iron"].Weekly;
         Assert.That(weekly.Sum(w => w.Days), Is.EqualTo(5), "the 5 oldest days are rolled up, not dropped");
         Assert.That(weekly[0].Value.Day, Is.EqualTo(start));
     }
@@ -191,7 +192,7 @@ public class MarketHistoryTests
     {
         var scene = Scene.Build(marketStock: 40, sell: 30, ask: 10, bid: 7);
         scene.Run(scene.Exchange(MarketSide.BuyFromMarket, 12));
-        var original = scene.Market.GetDataBlob<LogiBaseDB>();
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var original)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         Assert.That(original.PriceHistory.ContainsKey("iron"), Is.True);
         long volume = original.PriceHistory["iron"].Daily[0].Volume;
         decimal close = original.PriceHistory["iron"].Daily[0].Close;
@@ -243,7 +244,7 @@ public class MarketHistoryTests
         }), Is.True);
         scene.Run(scene.Exchange(MarketSide.BuyFromMarket, 5));
 
-        var book = scene.Market.GetDataBlob<LogiBaseDB>();
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         Assert.That(book.PriceHistory, Is.Empty);
         Assert.That(MarketBook.Stock(scene.Ship, scene.ShipIron), Is.EqualTo(5));
     }
@@ -401,7 +402,7 @@ public class MarketHistoryTests
     {
         var scene = Scene.Build(marketStock: 40, sell: 30, ask: 10, bid: 8);
         MarketHistory.SeedPriorDays(scene.Market);
-        var book = scene.Market.GetDataBlob<LogiBaseDB>();
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         int version = book.HistoryVersion;
         var snapshot = book.PriceHistory["iron"].Daily.Select(b => b.Copy()).ToList();
 
@@ -473,11 +474,13 @@ public class MarketHistoryTests
             Relocation = true,
         }), Is.True);
         MarketHistory.SeedPriorDays(reloc.Market);
-        Assert.That(reloc.Market.GetDataBlob<LogiBaseDB>().PriceHistory, Is.Empty);
+        if (!reloc.Market.TryGetDataBlob<LogiBaseDB>(out var marketLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(marketLogiBaseDB.PriceHistory, Is.Empty);
 
         var unpriced = Scene.Build(list: false);
         MarketHistory.SeedPriorDays(unpriced.Market);
-        Assert.That(unpriced.Market.GetDataBlob<LogiBaseDB>().PriceHistory, Is.Empty);
+        if (!unpriced.Market.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.PriceHistory, Is.Empty);
 
         var policyOnly = Scene.Build(list: false, marketStock: 20);
         var policy = new ColonyMarketPolicyDB();
@@ -499,7 +502,7 @@ public class MarketHistoryTests
     {
         var scene = Scene.Build(marketStock: 40, sell: 30, ask: 10, bid: 8);
         MarketHistory.SeedPriorDays(scene.Market);
-        var original = scene.Market.GetDataBlob<LogiBaseDB>();
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var original)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         Assert.That(original.PriceHistory["iron"].Daily, Has.Count.EqualTo(31));
 
         var clone = (LogiBaseDB)original.Clone();
@@ -532,7 +535,7 @@ public class MarketHistoryTests
             foreach (var office in system.GetAllEntitiesWithDataBlob<LogiBaseDB>())
             {
                 DateTime start = office.StarSysDateTime.Date;
-                var book = office.GetDataBlob<LogiBaseDB>();
+                if (!office.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
                 if (book.PriceHistory == null)
                     continue;
                 foreach (var history in book.PriceHistory.Values)
@@ -548,8 +551,8 @@ public class MarketHistoryTests
         game.PostNewGameInitialization();
 
         var depot = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == CeresStart.DepotFactionName);
-        var depotBook = depot.GetDataBlob<LogiBaseDB>();
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == CeresStart.DepotFactionName);
+        if (!depot.TryGetDataBlob<LogiBaseDB>(out var depotBook)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         DateTime depotStart = depot.StarSysDateTime.Date;
         // Anchors follow the energy-priced seeds: iron mid of bid and ask, methalox and water ask only.
         decimal ironMid = Math.Round((EnergyPriceOracle.IronBid(game) + EnergyPriceOracle.IronAsk(game)) / 2, 2, MidpointRounding.AwayFromZero);
@@ -562,7 +565,7 @@ public class MarketHistoryTests
         {
             if (office.Id == depot.Id)
                 continue;
-            var officeBook = office.GetDataBlob<LogiBaseDB>();
+            if (!office.TryGetDataBlob<LogiBaseDB>(out var officeBook)) throw new KeyNotFoundException(nameof(LogiBaseDB));
             DateTime officeStart = office.StarSysDateTime.Date;
             foreach (var listing in officeBook.Listings.Values)
             {
@@ -651,7 +654,8 @@ public class MarketHistoryTests
         StarSystemFactory.LoadFromBlueprint(game, store.Systems["system-sol"]);
         var player = FactionFactory.CreateBasicFaction(game, "United Earth Corp", "UEC", 0);
         player.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().KnownSystems.Add("system-sol");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.KnownSystems.Add("system-sol");
         ColonyFactory.PlaceOwnedColonies(game, store, player, store.Species["species-human"]);
         FactionFactory.PlaceFactions(game, store);
         return (game, game.Systems.Single(s => s.ID == "system-sol"));
@@ -666,7 +670,7 @@ public class MarketHistoryTests
 
     static List<PriceBucket> Days(Scene scene, string cargoId)
     {
-        var book = scene.Market.GetDataBlob<LogiBaseDB>();
+        if (!scene.Market.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         Assert.That(book.PriceHistory, Is.Not.Null);
         Assert.That(book.PriceHistory.ContainsKey(cargoId), Is.True);
         return book.PriceHistory[cargoId].Daily;
@@ -674,7 +678,7 @@ public class MarketHistoryTests
 
     static void AdvanceDays(Entity office, int days)
     {
-        var pulse = office.Manager.ManagerSubpulses;
+        var pulse = office.Manager!.ManagerSubpulses;
         var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
         Assert.That(field, Is.Not.Null);
         field!.SetValue(pulse, office.StarSysDateTime.AddDays(days));
@@ -700,7 +704,7 @@ public class MarketHistoryTests
 
         public void Run(MarketExchangeAction action)
         {
-            Assert.That(action.IsValidCommand(Ship.Manager.Game), Is.True);
+            Assert.That(action.IsValidCommand(Ship.Manager!.Game), Is.True);
             action.Execute(Ship.Manager.ManagerSubpulses.StarSysDateTime);
         }
 
@@ -717,7 +721,7 @@ public class MarketHistoryTests
             });
             if (funds > 0)
             {
-                var info = faction.GetDataBlob<FactionInfoDB>();
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 info.Money.AddIncome(Game.TimePulse.GameGlobalDateTime, TransactionCategory.InitialInvestment, "test", funds);
             }
             return office;
@@ -750,8 +754,8 @@ public class MarketHistoryTests
 
             var shipFaction = FactionFactory.CreateFaction(game, "Haulers");
             var marketFaction = sameFaction ? shipFaction : FactionFactory.CreateFaction(game, "Market");
-            var shipInfo = shipFaction.GetDataBlob<FactionInfoDB>();
-            var marketInfo = marketFaction.GetDataBlob<FactionInfoDB>();
+            if (!shipFaction.TryGetDataBlob<FactionInfoDB>(out var shipInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            if (!marketFaction.TryGetDataBlob<FactionInfoDB>(out var marketInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (!sameFaction && mutualFriendly)
             {
                 shipInfo.Stances[marketFaction.Id] = FactionStance.Friendly;
@@ -902,13 +906,14 @@ public class MarketHistoryApiTests : ApiTestBase
         var field = typeof(ManagerSubPulse).GetField("_systemLocalDateTime", BindingFlags.Instance | BindingFlags.NonPublic);
         for (int i = 0; i < 120; i++)
         {
-            field!.SetValue(colony.Manager.ManagerSubpulses, start.AddDays(i));
+            field!.SetValue(colony.Manager!.ManagerSubpulses, start.AddDays(i));
             var listing = new MarketListing { CargoId = "iron", Bid = 5 + i % 3, Ask = 9 + i % 4 };
             MarketHistory.RecordQuote(colony, listing);
             MarketHistory.RecordTrade(colony, listing, 7 + i % 5, 1 + i % 2);
         }
 
-        var tiers = colony.GetDataBlob<LogiBaseDB>().PriceHistory["iron"];
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var tiers = logiBaseDB.PriceHistory["iron"];
         Assert.That(tiers.Daily, Has.Count.EqualTo(HistoryRetention.DefaultDailyDays));
         Assert.That(tiers.Weekly, Is.Not.Empty);
 

@@ -77,11 +77,14 @@ public static class StockRules
 
     /// <summary>
     /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
-    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
-    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (the colony's
+    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>), waste water (its buffer cap:
+    /// <see cref="Pulsar4X.Colonies.WaterSector.WasteCap"/>), or scrap and residue (above it they go to the dump: <see cref="Dumps"/>).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
-        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId)
+           || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0
+           || Pulsar4X.Colonies.AirSeparation.Products.Values.Contains(cargoId);
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
@@ -194,7 +197,7 @@ public static class StockRules
     public static int QueueTowardMin(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage)
             || Info(colony) is not { } info)
@@ -253,7 +256,7 @@ public static class StockRules
     public static int RecycleAboveIndustryMax(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
         int queued = 0;
@@ -406,7 +409,8 @@ public static class StockRules
                 {
                     CargoId = rule.CargoId,
                     // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
+                    // Scrap and residue start at the melt value of the colony's own pile (industry-water slice 3).
+                    Ask = ScrapRecycling.SeedAsk(colony, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;

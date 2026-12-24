@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -19,8 +20,8 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class WarehouseRangeProcessorTests : WarehouseRangeFixture
 {
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Store => _earth.GetDataBlob<CargoStorageDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    CargoStorageDB Store => _earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
 
     /// <summary>A component Earth can build (so a factory line can take it apart), with 10 in the warehouse.</summary>
     ComponentDesign StockedComponent()

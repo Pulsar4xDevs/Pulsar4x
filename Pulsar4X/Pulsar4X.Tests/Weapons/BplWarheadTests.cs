@@ -175,7 +175,7 @@ namespace Pulsar4X.Tests.Weapons
             var target = kit.Ship(enemy, "Target");
             var neighbour = kit.Ship(enemy, "Neighbour");
             var friend = kit.Ship(kit.Faction, "Friend");
-            float Health(Entity ship) => ship.IsValid ? ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Sum(c => c.HealthPercent) : -1;
+            float Health(Entity ship) => ship.IsValid ? (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Sum(c => c.HealthPercent) : -1;
             float targetBefore = Health(target), neighbourBefore = Health(neighbour), friendBefore = Health(friend);
 
             // The rods go only at ships the missile's side knows of: here a sensor contact on the neighbour.
@@ -183,7 +183,8 @@ namespace Pulsar4X.Tests.Weapons
 
             var design = kit.Missile("excalibur", 30, (kit.Srb(), 1), (kit.Laser(), 1));
             var missile = kit.MissileInFlight(design, target, new Vector3(20_000, 0, 0));
-            Assert.That(missile.GetDataBlob<MissileGuidanceDB>().ProximityRadius_m, Is.EqualTo(5000));
+            if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            Assert.That(missileGuidanceDB.ProximityRadius_m, Is.EqualTo(5000));
 
             var sink = new RecordingImpactSink(new DamageMissileImpactSink(kit.Game));
             MissileImpactSinks.Register(kit.Game, sink);

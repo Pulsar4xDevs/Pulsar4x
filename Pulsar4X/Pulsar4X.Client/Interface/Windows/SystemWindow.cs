@@ -21,12 +21,12 @@ public class SystemWindow : UniquePulsarGuiWindow<SystemWindow>
     DateTime _systemDate;
 
     internal static SystemWindow GetInstance() {
-        if(_uiState.TryGetUniqueWindow<SystemWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<SystemWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new SystemWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new SystemWindow());
     }
 
     //displays selected entity info

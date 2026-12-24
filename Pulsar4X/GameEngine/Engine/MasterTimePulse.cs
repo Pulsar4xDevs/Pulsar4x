@@ -446,6 +446,8 @@ namespace Pulsar4X.Engine
                 // The faction brain: on this thread, after every system has run, in faction id order (deterministic in both modes).
                 Pulsar4X.Factions.Ai.FactionAi.Tick(_game, nextInterupt);
 
+                _game.CaptainReports.Post(_game);
+
                 GameGlobalDateTime = nextInterupt;
                 return true;
             }

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -25,7 +26,7 @@ public class SoiParentEntityTests
     {
         var (_, sol) = LoadSol();
         var planet = sol.GetAllEntitiesWithDataBlob<OrbitDB>()
-            .First(body => body.GetDataBlob<OrbitDB>().Parent != null);
+            .First(body => (body.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).Parent != null);
         var star = sol.GetAllEntitiesWithDataBlob<StarInfoDB>().First();
 
         Entity? none = null;

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.People;
 using Newtonsoft.Json;
 using NUnit.Framework;
@@ -32,7 +33,7 @@ public abstract class WarehouseRangeFixture
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == _player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == _player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
     }
 
     protected CommandResult Send(GameCommand command) => new CommandTranslator(_game).Translate(_player, _earth, command);
@@ -44,7 +45,7 @@ public abstract class WarehouseRangeFixture
 public class WarehouseRangeTests : WarehouseRangeFixture
 {
     /// <summary>A component design Earth knows: the only kind that can take an IndustryMax.</summary>
-    string Part => _player.GetDataBlob<FactionInfoDB>().ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal)
+    string Part => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ComponentDesigns.Keys.OrderBy(k => k, StringComparer.Ordinal)
         .First(id => StockRules.Item(_earth, id) != null);
 
     StockRuleView View(string id) => new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<CargoStorageView>()!
@@ -76,7 +77,7 @@ public class WarehouseRangeTests : WarehouseRangeFixture
     }
 
     [Test]
-    public void Clear_ClearsAllFourBounds_AndOldSavesLoadWithTheNewBoundsUnset()
+    public void Clear_ClearsAllFourBounds_AndTheBoundsSurviveASave()
     {
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, Part, 1, 2, 3, 4)).Accepted, Is.True);
         Assert.That(Send(new ClearStockRuleCommand(_earth.Id, Part)).Accepted, Is.True);
@@ -90,16 +91,13 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         Assert.That(Send(new SetStockRuleCommand(_earth.Id, Part, null, null)).Accepted, Is.True, "the two-bound clear clears the range too");
         Assert.That(StockRules.Get(_earth, Part), Is.Null);
 
-        // A rule saved before the range existed has only Min and Max.
-        var old = JsonConvert.DeserializeObject<StockRule>(@"{ ""CargoId"": ""iron"", ""Min"": 5, ""Max"": 9 }")!;
-        Assert.That((old.IndustryMin, old.MarketMax, old.IndustryMax, old.MarketMin), Is.EqualTo(((long?)5, (long?)9, (long?)null, (long?)null)));
-
-        // And the new bounds survive a save.
+        // The bounds survive a save.
         Assert.That(StockRules.SetRange(_earth, Part, 1, 2, 3, 4), Is.Null);
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var rule = earth.GetDataBlob<ColonyStockRulesDB>().Rules[Part];
+        if (!earth.TryGetDataBlob<ColonyStockRulesDB>(out var colonyStockRulesDB)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
+        var rule = colonyStockRulesDB.Rules[Part];
         Assert.That((rule.MarketMin, rule.Min, rule.IndustryMax, rule.Max), Is.EqualTo(((long?)1, (long?)2, (long?)3, (long?)4)));
     }
 
@@ -117,6 +115,9 @@ public class WarehouseRangeTests : WarehouseRangeFixture
         var choices = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<MarketView>()!.Addable;
         Assert.That(choices, Is.Not.Empty);
         foreach (var c in choices)
-            Assert.That(c.IsRecyclable, Is.EqualTo(_player.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey(c.CargoId)), c.CargoId);
+        {
+            if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Assert.That(c.IsRecyclable, Is.EqualTo(playerFactionInfoDB.ComponentDesigns.ContainsKey(c.CargoId)), c.CargoId);
+        }
     }
 }

@@ -15,7 +15,7 @@ namespace Pulsar4X.Extensions
         {
             List<Entity> stars = system.GetAllEntitiesWithDataBlob<StarInfoDB>();
 
-            stars = stars.OrderByDescending(x => x.GetDataBlob<MassVolumeDB>().MassDry).ToList();
+            stars = stars.OrderByDescending(x => (x.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).ToList();
 
             return stars;
         }
@@ -32,12 +32,12 @@ namespace Pulsar4X.Extensions
 
         public static int GetNumberOfBodiesOfType(this StarSystem system, BodyType type)
         {
-            return system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Where(x => x.GetDataBlob<SystemBodyInfoDB>().BodyType == type).Count();
+            return system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Where(x => (x.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == type).Count();
         }
 
         public static List<Entity> GetEntitiesOfAllBodiesOfType(this StarSystem system, BodyType type)
         {
-            return system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Where(x => x.GetDataBlob<SystemBodyInfoDB>().BodyType == type).ToList();
+            return system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Where(x => (x.TryGetDataBlob<SystemBodyInfoDB>(out var xSystemBodyInfoDB) ? xSystemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == type).ToList();
         }
 
         public static int GetNumberOfAsteroids(this StarSystem system)
@@ -89,7 +89,7 @@ namespace Pulsar4X.Extensions
         public static Dictionary<string, double> GetTotalSystemMinerals(this StarSystem system, ModDataStore dataStore)
         {
             var minerals = new Dictionary<int, double>();
-            var bodies = system.GetAllEntitiesWithDataBlob<MineralsDB>().Select(x => x.GetDataBlob<MineralsDB>());
+            var bodies = system.GetAllEntitiesWithDataBlob<MineralsDB>().Select(x => x.TryGetDataBlob<MineralsDB>(out var mineralsDB) ? mineralsDB : throw new KeyNotFoundException(nameof(MineralsDB)));
             foreach (var body in bodies)
             {
                 foreach (var kvp in body.Minerals)

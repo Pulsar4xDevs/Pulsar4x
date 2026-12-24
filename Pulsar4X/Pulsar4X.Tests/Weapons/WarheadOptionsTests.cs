@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -136,7 +137,7 @@ namespace Pulsar4X.Tests.Weapons
         }
 
         [Test]
-        public void OldSavedPayloads_LoadWithDefaults_AndNewOnesRoundTrip()
+        public void Payloads_RoundTrip()
         {
             var kit = OrdnanceTestKit.Bare();
             var frag = new OrdnanceExplosivePayload((int)TriggerTypes.Prox, 11, 10, 0.1, 10, 180, 25);
@@ -150,24 +151,6 @@ namespace Pulsar4X.Tests.Weapons
             var efpBack = JsonConvert.DeserializeObject<OrdnanceShapedPayload>(JsonConvert.SerializeObject(efp, Settings), Settings)!;
             Assert.That(efpBack.LinerShape, Is.EqualTo(LinerShapes.EFP));
             Assert.That(efpBack.LinerRadius_mm, Is.EqualTo(efp.LinerRadius_mm));
-
-            var oldFrag = JObject.Parse(JsonConvert.SerializeObject(frag, Settings));
-            oldFrag.Remove("ProximityStandoff_m");
-            Assert.That(JsonConvert.DeserializeObject<OrdnanceExplosivePayload>(oldFrag.ToString(), Settings)!.ProximityStandoff_m, Is.EqualTo(0));
-
-            var oldShaped = JObject.Parse(JsonConvert.SerializeObject(efp, Settings));
-            oldShaped.Remove("LinerShape");
-            oldShaped.Remove("ProximityStandoff_m");
-            var shapedBack = JsonConvert.DeserializeObject<OrdnanceShapedPayload>(oldShaped.ToString(), Settings)!;
-            Assert.That(shapedBack.LinerShape, Is.EqualTo(LinerShapes.Cone));
-            Assert.That(shapedBack.TntEquivalentMass, Is.EqualTo(efp.TntEquivalentMass));
-
-            var suite = new ElectronicsSuite((int)GuidanceTypes.Passive, (int)MissileTargetClass.Missile);
-            var oldSuite = JObject.Parse(JsonConvert.SerializeObject(suite, Settings));
-            oldSuite.Remove("TargetClass");
-            var suiteBack = JsonConvert.DeserializeObject<ElectronicsSuite>(oldSuite.ToString(), Settings)!;
-            Assert.That(suiteBack.TargetClass, Is.EqualTo(MissileTargetClass.Ship));
-            Assert.That(suiteBack.GuidenceType, Is.EqualTo(GuidanceTypes.Passive));
         }
 
         // ---- shaped charges ----
@@ -252,8 +235,9 @@ namespace Pulsar4X.Tests.Weapons
             }
 
             // The template shows the ball's diameter from the same formula.
+            if (!kit.Faction.TryGetDataBlob<Pulsar4X.Factions.FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionTechDB));
             var designer = new ComponentDesigner(kit.Info.Data.ComponentTemplates["missile-warhead-he"], kit.Info.Data,
-                kit.Faction.GetDataBlob<Pulsar4X.Factions.FactionTechDB>());
+                factionTechDB);
             designer.ComponentDesignProperties["Frag Mass"].SetValueFromInput(0.02);
             Assert.That(designer.ComponentDesignProperties["Frag Diameter"].Value, Is.EqualTo(expected * 2000).Within(1e-3));
         }

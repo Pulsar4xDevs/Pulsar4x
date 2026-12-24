@@ -63,6 +63,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ClearMarketPolicyCommand)] = TranslateClearMarketPolicy,
                 [typeof(RunMarketCommand)] = TranslateRunMarket,
                 [typeof(SupplyLocalCommand)] = TranslateSupplyLocal,
+                [typeof(SetCaptainsInitiativeCommand)] = TranslateSetCaptainsInitiative,
                 [typeof(TradeCommand)] = TranslateTrade,
                 [typeof(FreighterCommand)] = TranslateFreighter,
                 [typeof(FleetTradeCommand)] = TranslateFleetTrade,
@@ -235,7 +236,7 @@ namespace Pulsar4X.Engine.Api
         // (they have no engine order of their own), so unlike HandleOrder they must signal the
         // change themselves — otherwise the fleet UI wouldn't refresh while paused.
         private static void PublishOrdersChanged(Entity holder)
-            => holder.Manager.Game.Messages.Publish(Message.Create(
+            => _ = holder.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.OrdersChanged,
                 entityId: holder.Id,
                 systemId: holder.Manager.ManagerID,
@@ -244,7 +245,7 @@ namespace Pulsar4X.Engine.Api
         // Captain changes are a direct write, same as standing orders: publish so the fleet tree
         // and the personnel roster refresh while the sim is paused.
         private static void PublishPersonnelChanged(Entity ship)
-            => ship.Manager.Game.Messages.Publish(Message.Create(
+            => _ = ship.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.PersonnelChanged,
                 entityId: ship.Id,
                 systemId: ship.Manager.ManagerID,
@@ -252,7 +253,7 @@ namespace Pulsar4X.Engine.Api
 
         // Crew moves are a direct write: publish so the ship and colony views refresh while paused.
         private static void PublishEntityChanged(Entity entity)
-            => entity.Manager.Game.Messages.Publish(Message.Create(
+            => _ = entity.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: entity.Id,
                 systemId: entity.Manager.ManagerID,
@@ -445,6 +446,34 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             return CommandResult.Ok(goal.Id);
+        }
+
+        /// <summary>
+        /// Turning it on also lets go of a cancelled order, so the ship looks for work again. Turning it off lets the job in hand finish.
+        /// </summary>
+        private CommandResult TranslateSetCaptainsInitiative(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetCaptainsInitiativeCommand)command;
+            if (!commanded.HasDataBlob<ShipInfoDB>())
+                return CommandResult.Reject("Captain's initiative is set on one ship.");
+            if (set.Enabled && RejectGoalWithoutCaptain(commanded) is { } rejected)
+                return rejected;
+
+            if (!commanded.TryGetDataBlob<GoalsDB>(out var goals))
+            {
+                if (!set.Enabled)
+                    return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+                goals = new GoalsDB();
+                commanded.SetDataBlob(goals);
+            }
+            goals.CaptainsInitiative = set.Enabled;
+            if (set.Enabled && goals.ActiveGoal is null or { Status: GoalStatus.Completed or GoalStatus.Failed })
+            {
+                if (goals.GivenGoal is { PlayerCancelled: true })
+                    goals.GivenGoal = null;
+                AgentProcessor.RunAgentNow(commanded);
+            }
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         private CommandResult TranslateTrade(Entity faction, Entity commanded, GameCommand command)
@@ -671,7 +700,7 @@ namespace Pulsar4X.Engine.Api
         static CommandResult? RejectCrates(Entity faction, IReadOnlyList<BootstrapCrateRequest> requests, out List<BootstrapCrateLine> crates)
         {
             crates = new List<BootstrapCrateLine>();
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var request in requests)
             {
                 if (request.Count <= 0)
@@ -717,7 +746,8 @@ namespace Pulsar4X.Engine.Api
             if (!PairReaches(commanded, cmd.SourceId, cmd.DestId))
                 return RejectTradeReach(commanded);
             var siteBuilds = new List<BootstrapCrateLine>();
-            var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var designs = factionInfo.ComponentDesigns;
             foreach (var request in cmd.SiteBuilds ?? Array.Empty<BootstrapCrateRequest>())
             {
                 if (request.Count <= 0)
@@ -726,6 +756,8 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject($"Unknown design {request.DesignId}.");
                 if (!LocalConstructionJob.IsSiteOnly(design))
                     return CommandResult.Reject($"{design.Name} is not a site-only facility. List crates under crates.");
+                if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                    return CommandResult.Reject(unresearched);
                 var same = siteBuilds.Find(c => c.DesignId == request.DesignId);
                 if (same != null)
                     same.Count += request.Count;
@@ -773,7 +805,8 @@ namespace Pulsar4X.Engine.Api
             List<BootstrapCrateLine> crates, out string infrastructureId)
         {
             infrastructureId = "";
-            var designs = faction.GetDataBlob<FactionInfoDB>().ComponentDesigns;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var designs = factionFactionInfoDB.ComponentDesigns;
             bool IsInfrastructure(string id) => designs.TryGetValue(id, out var d) && InfrastructureSuitability.WindowOf(d) != null;
             int first = crates.FindIndex(c => IsInfrastructure(c.DesignId));
             if (first < 0)
@@ -1098,7 +1131,7 @@ namespace Pulsar4X.Engine.Api
             return null;
         }
 
-        private static CommandResult RejectUnlessFleet(Entity commanded)
+        private static CommandResult? RejectUnlessFleet(Entity commanded)
             => commanded.HasDataBlob<FleetDB>()
                 ? null
                 : CommandResult.Reject("The commanded entity is not a fleet.");
@@ -1451,7 +1484,7 @@ namespace Pulsar4X.Engine.Api
             if (!root.Children.Contains(commanded))
                 root.AddChild(commanded);
 
-            _game.Messages.Publish(Message.Create(
+            _ = _game.Messages.Publish(Message.Create(
                 MessageTypes.FleetReorganized, factionId: faction.Id));
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
@@ -1495,13 +1528,19 @@ namespace Pulsar4X.Engine.Api
             if (holder.HasDataBlob<ShipInfoDB>())
                 chairs.Add(holder);
             foreach (var fleet in CommandGate.FleetsRunBy(holder))
-                foreach (var child in fleet.GetDataBlob<FleetDB>().Children)
+            {
+                if (!fleet.TryGetDataBlob<FleetDB>(out var fleetFleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+                foreach (var child in fleetFleetDB.Children)
                     if (child.HasDataBlob<ShipInfoDB>())
                         chairs.Add(child);
+            }
             foreach (var ship in chairs)
-                before[ship.Id] = ship.GetDataBlob<ShipInfoDB>().CommanderID;
+            {
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                before[ship.Id] = shipInfoDB.CommanderID;
+            }
             CommandGate.Autofill(holder);
-            return chairs.Where(ship => ship.GetDataBlob<ShipInfoDB>().CommanderID != before[ship.Id]).ToList();
+            return chairs.Where(ship => (ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB) ? shipShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID != before[ship.Id]).ToList();
         }
 
         // The standing-orders editor runs client-side; the whole list replaces in one validated
@@ -1606,7 +1645,8 @@ namespace Pulsar4X.Engine.Api
         /// <summary>The first ship in the fleet (or its sub-fleets) queued for recycling, or null.</summary>
         private static Entity? LockedFleetMember(Entity fleet)
         {
-            foreach (var member in fleet.GetDataBlob<FleetDB>().Children)
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            foreach (var member in fleetDB.Children)
             {
                 if (member.HasDataBlob<FleetDB>())
                 {
@@ -1805,6 +1845,7 @@ namespace Pulsar4X.Engine.Api
             // covers entity-specific cargoables like component instances, which aren't in the
             // faction's goods library).
             var items = new List<(ICargoable, long)>(transfer.Items.Count);
+            long podParts = 0;
             foreach (var (cargoItemId, units) in transfer.Items)
             {
                 if (units <= 0)
@@ -1834,7 +1875,11 @@ namespace Pulsar4X.Engine.Api
                     if (packs <= 0)
                         return CommandResult.Reject($"Too little {cargoable.Name} to pack in drop pods: a pack holds "
                             + $"{DropPodPacking.UnitsPerPack(cargoable.MassPerUnit)}.");
-                    cargoable = PackedCargo.In(partner.GetDataBlob<CargoStorageDB>(), cargoable) ?? new PackedCargo(cargoable);
+                    // Drop pod parts 1224: a transfer names no destination, so the pods are the ones for thick air.
+                    if (!partner.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                    var packing = PackedCargo.For(cargoStorageDB, cargoable, DropPods.ShellShare(commanded, null));
+                    podParts += packs * packing.ShellKg;
+                    cargoable = packing;
                     count = packs;
                 }
 
@@ -1844,6 +1889,11 @@ namespace Pulsar4X.Engine.Api
             if (blocked != null
                 && DropPods.TransferRejection(commanded, partner, items.Select(i => i.Item1).ToList(), blocked, faction.Id) is { } refused)
                 return CommandResult.Reject(refused);
+            if (podParts > DropPods.PartsIn(storage))
+            {
+                IndustryTools.FeedPacking(commanded, podParts);
+                return CommandResult.Reject(DropPods.PartsShortReason(commanded, podParts));
+            }
 
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
@@ -2337,7 +2387,7 @@ namespace Pulsar4X.Engine.Api
 
             int leaving = shipInfo.CommanderID;
             bool alreadySeated = leaving == officer.Id;
-            Entity bumped = null;
+            Entity? bumped = null;
             if (!alreadySeated && leaving >= 0 && TryResolve(leaving, out var leavingOfficer))
             {
                 bumped = leavingOfficer;
@@ -3271,8 +3321,10 @@ namespace Pulsar4X.Engine.Api
         {
             var delete = (DeleteShipDesignCommand)command;
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
-                || !factionInfo.ShipDesigns.Remove(delete.DesignId))
+                || !factionInfo.ShipDesigns.Remove(delete.DesignId, out var deleted))
                 return CommandResult.Reject($"Ship design {delete.DesignId} not found.");
+            // It stays in IndustryDesigns for hulls and jobs already under way, but no new one is started.
+            deleted.IsObsolete = true;
 
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
@@ -3380,6 +3432,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Component design {obsolete.DesignId} not found.");
 
             design.IsObsolete = obsolete.Obsolete;
+            if (design.IsObsolete)
+                ObsoleteDesigns.DropResearch(_game, faction, design);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
@@ -3536,8 +3590,8 @@ namespace Pulsar4X.Engine.Api
             commanded.TryGetDataBlob<IndustryAbilityDB>(out var industry);
             industry.ProductionLines.TryGetValue(queue.ProductionLineId, out var line);
 
-            if (!IndustryTools.LineAccepts(line, design))
-                return CommandResult.Reject(IndustryTools.RejectionReason(line, design));
+            if (!IndustryTools.LineAccepts(line!, design))
+                return CommandResult.Reject(IndustryTools.RejectionReason(line!, design));
 
             if (design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume)
                 return CommandResult.Reject("That design is over this slip.");
@@ -3576,7 +3630,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Quantity must be between 1 and 65535.");
             if (ValidateIndustryLine(commanded, edit.ProductionLineId) is { } lineError)
                 return lineError;
-            var job = commanded.GetDataBlob<IndustryAbilityDB>().ProductionLines[edit.ProductionLineId].Jobs
+            if (!commanded.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            var job = industryAbilityDB.ProductionLines[edit.ProductionLineId].Jobs
                 .Find(j => j.JobID == edit.JobId);
             if (job == null)
                 return CommandResult.Reject($"Job {edit.JobId} not found.");
@@ -3736,14 +3791,19 @@ namespace Pulsar4X.Engine.Api
                 return Dispatch(AddToConstructionQueueOrder.CreateMount(commanded, instance, mountTarget));
             }
 
+            if (colony && LocalConstructionJob.IsCrate(design))
+                return InstallCrateOf(faction, factionInfo, commanded, design);
+
             if (!LocalConstructionJob.IsSiteOnly(design))
                 return CommandResult.Reject(colony
-                    ? "That design is carried as cargo. Queue a crate from the warehouse."
+                    ? "That design is carried as cargo and cannot be installed on a colony."
                     : "That design is carried as cargo. Queue a crate from the hold.");
 
             // Assembling a site-only design from resources is new production; mounting a crate above is not.
             if (design.IsObsolete)
                 return CommandResult.Reject(ObsoleteDesigns.Refusal);
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
 
             if (colony)
             {
@@ -3758,6 +3818,31 @@ namespace Pulsar4X.Engine.Api
             if (GeoSurveyLevels.InstallRefusal(design, assembleTarget) is { } assembleTargetRefusal)
                 return CommandResult.Reject(assembleTargetRefusal);
             return Dispatch(AddToConstructionQueueOrder.CreateAssemble(commanded, design, assembleTarget));
+        }
+
+        /// <summary>
+        /// Installs one <paramref name="design"/> on the colony: a crate from the warehouse no queued job has claimed, else the
+        /// industry head has one built on the line that suits it best (<see cref="ColonyAutomation.LineFor"/>), its inputs too,
+        /// and it goes on the installation queue when it is done.
+        /// </summary>
+        private CommandResult InstallCrateOf(Entity faction, FactionInfoDB factionInfo, Entity colony, Pulsar4X.Components.ComponentDesign design)
+        {
+            if (GeoSurveyLevels.InstallRefusal(design, colony) is { } refusal)
+                return CommandResult.Reject(refusal);
+            if (FacilityUpgrade.FreeCrate(colony, design) is { } crate)
+                return Dispatch(AddToConstructionQueueOrder.CreateMount(colony, crate));
+            if (!ColonyAutomation.RunsIndustry(colony))
+                return CommandResult.Reject($"No crate of {design.Name} in the warehouse (it is carried as cargo), and no industry head to have one made.");
+            if (design.IsObsolete)
+                return CommandResult.Reject(ObsoleteDesigns.Refusal);
+            if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+                return CommandResult.Reject(unresearched);
+
+            var job = new IndustryJob(factionInfo, design.UniqueID) { InstallOn = colony };
+            job.InitialiseJob(1, false);
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry) || ColonyAutomation.LineFor(industry, job) is not { } lineId)
+                return CommandResult.Reject($"No production line here makes {design.Name}.");
+            return Dispatch(IndustryOrder2.CreateNewJobOrder(faction.Id, colony, lineId, job));
         }
 
         private CommandResult TranslateUpgradeFacility(Entity faction, Entity commanded, GameCommand command)
@@ -3901,7 +3986,7 @@ namespace Pulsar4X.Engine.Api
             if (army.BattleId >= 0)
                 return CommandResult.Reject("The army is in a battle. Tell it to withdraw first.");
             if (!TryResolve(march.ColonyId, out var goal) || !goal.TryGetDataBlob<ColonyInfoDB>(out var colony) || colony.SiteLatitudeDeg is not { } latitude
-                || colony.SiteLongitudeDeg is not { } longitude || colony.PlanetEntity != commanded.GetDataBlob<PositionDB>().Parent)
+                || colony.SiteLongitudeDeg is not { } longitude || !commanded.TryGetDataBlob<PositionDB>(out var place) || colony.PlanetEntity != place.Parent)
                 return CommandResult.Reject("An army marches to a colony on the body it stands on.");
             return GroundArmies.March(commanded, new RoutePoint(latitude, longitude)) ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("No way over land leads there.");

@@ -21,10 +21,6 @@ public class ServeyAnomalyAction : EntityAction
         throw new NotImplementedException();
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     public override EntityAction Clone()
     {

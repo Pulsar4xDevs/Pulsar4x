@@ -578,6 +578,10 @@ public class FeedbackServiceTests
         public GameActivation? CreateNewGame(NewGameRequest request) => throw new NotSupportedException();
         public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null) => throw new NotSupportedException();
         public GameActivation? LoadGame(string filePath) => throw new NotSupportedException();
+        public PreparedGame? PrepareNewGame(NewGameRequest request) => throw new NotSupportedException();
+        public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null) => throw new NotSupportedException();
+        public PreparedGame PrepareLoad(string filePath) => throw new NotSupportedException();
+        public GameActivation Activate(PreparedGame prepared) => throw new NotSupportedException();
         public void SetGameMasterMode(bool enabled) => throw new NotSupportedException();
         public GameRules? GetGameRules() => null;
         public void ApplyGameRules(GameRules rules) { }
@@ -692,6 +696,7 @@ public class FeedbackServiceTests
         public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
         public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
+        public GoodInfoView? GetGoodInfo(string goodId, int? placeId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public GroundForcesView GetGroundForces() => throw new NotSupportedException();

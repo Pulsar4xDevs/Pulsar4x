@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -11,7 +12,7 @@ namespace Pulsar4X.Tests.Naming;
 [TestFixture]
 public class NamingRuleCommandTests : ApiTestBase
 {
-    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info(PlayerSession session) => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     [Test]
     public void Rules_AreSaved_Reset_AndKeptOverASave()
@@ -34,7 +35,7 @@ public class NamingRuleCommandTests : ApiTestBase
         Assert.That(Save(NamingRuleScope.ComponentTemplate, null, "{Template}"), Is.False);
         Assert.That(Save(NamingRuleScope.Ship, null, new string('x', 201)), Is.False);
 
-        var loaded = Game.Load(Game.Save(_game)).Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        if (!Game.Load(Game.Save(_game)).Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var loaded)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(loaded.NamingRules.ComponentRule, Is.EqualTo("{Template} {Mark}"));
         Assert.That(loaded.NamingRules.ComponentRuleFor(templateId), Is.EqualTo("{Power} {Roman}"));
         Assert.That(loaded.NamingRules.ShipRule, Is.EqualTo("{Class} {Role} {Roman}"));

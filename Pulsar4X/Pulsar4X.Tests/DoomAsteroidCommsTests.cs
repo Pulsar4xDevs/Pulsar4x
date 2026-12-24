@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using GameEngine.People;
@@ -58,13 +59,13 @@ public class DoomAsteroidCommsTests
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;
 
-    Entity HomeColony => _player.GetDataBlob<FactionInfoDB>().Colonies.First(c => c.IsValid);
+    Entity HomeColony => (_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Colonies.First(c => c.IsValid);
 
-    Entity HomeBody => HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+    Entity HomeBody => (HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
 
-    int Administrator => HomeColony.GetDataBlob<AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0).CommanderID;
+    int Administrator => (HomeColony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB) ? adminSpaceDB : throw new KeyNotFoundException(nameof(AdminSpaceDB))).CommanderSeats.First(s => s.CommanderID >= 0).CommanderID;
 
-    Entity Rock(double years) => AsteroidFactory.CreateDoomAsteroid((StarSystem)HomeBody.Manager, HomeBody, years);
+    Entity Rock(double years) => AsteroidFactory.CreateDoomAsteroid((StarSystem)HomeBody.Manager!, HomeBody, years);
 
     /// <summary>The hourly reflection pass on the rock, then the home colony's sensor scan (what the clock does in play).</summary>
     void Scan(Entity rock)
@@ -80,7 +81,7 @@ public class DoomAsteroidCommsTests
     {
         // Three days out the home colony's Passive Scanner sees the sunlight it reflects.
         var rock = Rock(0.01);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(Message($"asteroid-alert:{rock.Id}"), Is.Null);
         Scan(rock);
 
@@ -113,7 +114,8 @@ public class DoomAsteroidCommsTests
     [Test]
     public void SeeingTheRock_PausesThePlayersClock_Once_WhenItsLogHaltsOnIt()
     {
-        var log = _player.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = playerFactionInfoDB.EventLog;
         log.SetHaltsOn(EventType.DoomAsteroidDetected, true);
         try
         {
@@ -140,7 +142,7 @@ public class DoomAsteroidCommsTests
     {
         var rock = Rock(30);
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Last(s => s.FactionOwnerID == _player.Id && s.GetDataBlob<ShipInfoDB>().CommanderID >= 0);
+            .Last(s => s.FactionOwnerID == _player.Id && (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID >= 0);
 
         Assert.That(DoomAsteroidScan.Scan(rock, _player.Id, Now, ship), Is.True);
         Assert.That(DoomAsteroidScan.Scan(rock, _player.Id, Now, ship), Is.False);
@@ -149,18 +151,20 @@ public class DoomAsteroidCommsTests
         Assert.That(report, Is.Not.Null);
         Assert.That(report!.Category, Is.EqualTo(CommsCategory.Discovery));
         Assert.That(report.SpeakerRole, Is.EqualTo(CommsSpeakerRole.Captain));
-        Assert.That(report.SpeakerEntityId, Is.EqualTo(ship.GetDataBlob<ShipInfoDB>().CommanderID), "the surveying ship's captain");
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(report.SpeakerEntityId, Is.EqualTo(shipShipInfoDB.CommanderID), "the surveying ship's captain");
         Assert.That(report.FocusEntityId, Is.EqualTo(rock.Id));
         Assert.That(report.Body, Does.Contain("on purpose"));
         Assert.That(FactionComms.Of(_player).Messages.Count(m => m.Category == CommsCategory.Discovery), Is.EqualTo(1));
-        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().DetectedBy.ContainsKey(_player.Id), Is.True, "a survey also finds the rock");
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(doomsdayAsteroidDB.DetectedBy.ContainsKey(_player.Id), Is.True, "a survey also finds the rock");
     }
 
     [Test]
     public void Countdown_RemindsAtTenYearsAndOneYear_OnlyForFactionsThatFoundItEarlier()
     {
         var rock = Rock(12);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         DoomAsteroidComms.Detected(rock, _player.Id, Now);
         var impact = doom.PredictedImpactDate;
 
@@ -181,7 +185,8 @@ public class DoomAsteroidCommsTests
         // A rock first seen five years out skips the ten-year reminder.
         var late = Rock(5);
         DoomAsteroidComms.Detected(late, _player.Id, Now);
-        DoomAsteroidComms.CheckCountdown(late, late.GetDataBlob<DoomsdayAsteroidDB>(), Now.AddYears(3));
+        if (!late.TryGetDataBlob<DoomsdayAsteroidDB>(out var lateDoomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        DoomAsteroidComms.CheckCountdown(late, lateDoomsdayAsteroidDB, Now.AddYears(3));
         Assert.That(Message($"doom-countdown-10:{late.Id}"), Is.Null);
     }
 
@@ -215,7 +220,8 @@ public class DoomAsteroidCommsTests
 
         _game.Damage.ResolveAndApply(rock, new DamageEvent[] { new KineticHit(impact, 100_000, new Vec3d(-20000, 0, 0), SourceId: "impactor") }, shooter);
 
-        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().State, Is.EqualTo(DoomAsteroidState.Deflected));
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var rockDoomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(rockDoomsdayAsteroidDB.State, Is.EqualTo(DoomAsteroidState.Deflected));
         var report = Message($"doom-deflected:{rock.Id}");
         Assert.That(report, Is.Not.Null);
         Assert.That(report!.Body, Does.Contain("km"));
@@ -226,7 +232,8 @@ public class DoomAsteroidCommsTests
     public void AnImpact_IsBriefedSombrely_ToFactionsOnTheTarget_Once()
     {
         var rock = Rock(40);
-        Assert.That(rock.GetDataBlob<DoomsdayAsteroidDB>().DetectedBy.ContainsKey(_player.Id), Is.False);
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        Assert.That(doomsdayAsteroidDB.DetectedBy.ContainsKey(_player.Id), Is.False);
 
         Assert.That(DoomAsteroidProcessor.Impact(rock), Is.True);
         DoomAsteroidComms.Outcome(rock, null, Now);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Api;
@@ -64,7 +65,7 @@ public class SoiTransferAction : EntityAction
     internal string PhaseText => _phase.ToString();
 
     /// <summary>Short step name for the orders list, under the order name. Empty before the plan.</summary>
-    public string SubstepText => SubstepLabel(_phase, _planned, _isFinished, Status == ActionStatus.Failed, IsBurning);
+    public string SubstepText => SubstepLabel(_phase, _planned, IsFinished, Status == ActionStatus.Failed, IsBurning);
 
     /// <summary>
     /// Time from the start of the wait for the window to the end of the capture burn.
@@ -74,7 +75,7 @@ public class SoiTransferAction : EntityAction
     {
         DateTime arrive = _arriveAt != default ? _arriveAt : _deadline;
         return ProgressFor(
-            _planned, _isFinished, Status == ActionStatus.Failed,
+            _planned, IsFinished, Status == ActionStatus.Failed,
             _plannedAt, now, PlannedEnd(_departAt, arrive),
             _phase == Phase.Capture && IsBurning ? _burnEndAt : default);
     }
@@ -94,7 +95,7 @@ public class SoiTransferAction : EntityAction
         var (start, end) = SubstepWindow(
             _phase, IsBurning, _stepStartAt, _plannedAt, _departAt, _exitAt, _escapeDeadline,
             _correctAt, _arriveAt, _deadline, _burnEndAt, _wakeAt);
-        return SubstepProgressFor(_planned, _isFinished, Status == ActionStatus.Failed, start, now, end, burn);
+        return SubstepProgressFor(_planned, IsFinished, Status == ActionStatus.Failed, start, now, end, burn);
     }
 
     /// <summary>
@@ -223,7 +224,7 @@ public class SoiTransferAction : EntityAction
         departure = _departEnd;
         departAt = _departAt;
         arriveAt = _arriveAt != default ? _arriveAt : _deadline;
-        return _planned && !_isFinished && Status != ActionStatus.Failed && (_phase != Phase.Capture || _db == null);
+        return _planned && !IsFinished && Status != ActionStatus.Failed && (_phase != Phase.Capture || _db == null);
     }
 
     /// <summary>The planned departure burn for the map's predicted path: its Δv (3D) and when it lights. False once it has lit.</summary>
@@ -231,7 +232,7 @@ public class SoiTransferAction : EntityAction
     {
         deltaV = Vector3.Zero;
         at = _departAt;
-        if (!_planned || _isFinished || _phase != Phase.Depart || _db != null || _departEnd.Epoch == default)
+        if (!_planned || IsFinished || _phase != Phase.Depart || _db != null || _departEnd.Epoch == default)
             return false;
         deltaV = OrbitalMath.GetStateVectors3D(_departEnd, _departAt).velocity
             - OrbitalMath.GetStateVectors3D(_departStart, _departAt).velocity;
@@ -240,7 +241,7 @@ public class SoiTransferAction : EntityAction
 
     /// <summary>When the interplanetary mid-course correction is due, for the map's predicted path; default when there is none ahead.</summary>
     internal DateTime PlannedCorrectionAt
-        => _interplanetary && !_isFinished && _phase is Phase.Depart or Phase.Escape or Phase.Cruise ? _correctAt : default;
+        => _interplanetary && !IsFinished && _phase is Phase.Depart or Phase.Escape or Phase.Cruise ? _correctAt : default;
 
     /// <summary>Mid-course Δv actually burned, in m/s. Zero when it was skipped.</summary>
     internal double CorrectionDeltaV => _correctionDv;
@@ -423,17 +424,17 @@ public class SoiTransferAction : EntityAction
 
         if (_phase == Phase.Depart)
             TryDepart(atDateTime);
-        if (_phase == Phase.Escape && !_isFinished)
+        if (_phase == Phase.Escape && !IsFinished)
             TryEscape(atDateTime);
-        if (_phase == Phase.Cruise && !_isFinished)
+        if (_phase == Phase.Cruise && !IsFinished)
             TryCruise(atDateTime);
-        if (_phase == Phase.Correct && !_isFinished)
+        if (_phase == Phase.Correct && !IsFinished)
             TryCorrect(atDateTime);
-        if (_phase == Phase.Approach && !_isFinished)
+        if (_phase == Phase.Approach && !IsFinished)
             TryApproach(atDateTime);
-        if (_phase == Phase.Coast && !_isFinished)
+        if (_phase == Phase.Coast && !IsFinished)
             TryCoast(atDateTime);
-        if (_phase == Phase.Capture && !_isFinished)
+        if (_phase == Phase.Capture && !IsFinished)
             TryCapture(atDateTime);
         UpdateDetailString();
         if (SubstepText != step)
@@ -445,19 +446,16 @@ public class SoiTransferAction : EntityAction
         if (!ResolveTarget(out var target))
         {
             Fail("target is gone");
-            _isFinished = true;
             return false;
         }
         if (!_entityCommanding.TryGetDataBlob<OrbitDB>(out var shipOrbit) || shipOrbit.Parent == null)
         {
             Fail("ship is not in a stable orbit");
-            _isFinished = true;
             return false;
         }
         if (!target.TryGetDataBlob<OrbitDB>(out var targetOrbit))
         {
             Fail("target is not in a stable orbit");
-            _isFinished = true;
             return false;
         }
 
@@ -474,7 +472,6 @@ public class SoiTransferAction : EntityAction
         if (plan.Kind != SoiTransferMath.Kind.Ready)
         {
             Fail(string.IsNullOrEmpty(plan.Reason) ? "transfer solution did not converge" : plan.Reason);
-            _isFinished = true;
             return false;
         }
 
@@ -486,7 +483,7 @@ public class SoiTransferAction : EntityAction
         _plannedAt = now;
         _phase = Phase.Depart;
         _planned = true;
-        IsRunning = true;
+        MarkRunning();
         _details = "Transfer to " + target.GetName(_entityCommanding.FactionOwnerID);
         ShipLogBook.NoteWaitingForWindow(_entityCommanding, now, _departAt);
         Wake(_departAt);
@@ -500,7 +497,6 @@ public class SoiTransferAction : EntityAction
         if (_db != null && _db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         if (_db != null && _db.IsComplete)
@@ -529,7 +525,6 @@ public class SoiTransferAction : EntityAction
         if (parent == null)
         {
             Fail("no SOI parent");
-            _isFinished = true;
             return;
         }
 
@@ -540,7 +535,6 @@ public class SoiTransferAction : EntityAction
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Fail("transfer solution did not converge");
-            _isFinished = true;
             return;
         }
 
@@ -549,7 +543,6 @@ public class SoiTransferAction : EntityAction
         if (_db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         double dv = DvBetween(_departStart, _departEnd, _departAt);
@@ -594,7 +587,6 @@ public class SoiTransferAction : EntityAction
         if (!plan.Feasible)
         {
             Fail(string.IsNullOrEmpty(plan.Reason) ? "transfer did not converge" : plan.Reason);
-            _isFinished = true;
             return false;
         }
 
@@ -602,7 +594,6 @@ public class SoiTransferAction : EntityAction
         if (ancestor == null)
         {
             Fail("transfer did not converge");
-            _isFinished = true;
             return false;
         }
 
@@ -642,7 +633,7 @@ public class SoiTransferAction : EntityAction
 
         _phase = Phase.Depart;
         _planned = true;
-        IsRunning = true;
+        MarkRunning();
         _details = "Transfer to " + target.GetName(_entityCommanding.FactionOwnerID)
             + ", depart " + _departAt.ToString("yyyy-MM-dd HH:mm:ss")
             + ", arrive " + _arriveAt.ToString("yyyy-MM-dd HH:mm:ss");
@@ -669,7 +660,6 @@ public class SoiTransferAction : EntityAction
         if (at > _escapeDeadline)
         {
             Fail("Did not leave " + DepartParentName() + "'s sphere");
-            _isFinished = true;
             return;
         }
         Wake(_escapeDeadline);
@@ -709,7 +699,6 @@ public class SoiTransferAction : EntityAction
         if (at > _approachDeadline)
         {
             Fail("Missed the encounter with " + TargetName());
-            _isFinished = true;
             return;
         }
         Wake(_correctAt);
@@ -722,7 +711,6 @@ public class SoiTransferAction : EntityAction
         if (_db != null && _db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         if (_db != null && _db.IsComplete)
@@ -816,7 +804,6 @@ public class SoiTransferAction : EntityAction
         if (_db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         if (_db.IsComplete)
@@ -855,7 +842,6 @@ public class SoiTransferAction : EntityAction
         if (at > _approachDeadline)
         {
             Fail("Missed the encounter with " + TargetName());
-            _isFinished = true;
             return;
         }
         if (_entryBodyId != 0 && _correctedInId != _entryBodyId && at < _arriveAt)
@@ -895,7 +881,6 @@ public class SoiTransferAction : EntityAction
         if (at > _deadline)
         {
             Fail("Missed the encounter with " + TargetName());
-            _isFinished = true;
             return;
         }
         Wake(_deadline);
@@ -908,12 +893,11 @@ public class SoiTransferAction : EntityAction
         if (_db != null && _db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         if (_db != null && _db.IsComplete)
         {
-            _isFinished = true;
+            Succeed();
             if (!_details.StartsWith("Elliptical orbit"))
                 _details = "Arrived at " + TargetName() + ".";
             return;
@@ -943,7 +927,6 @@ public class SoiTransferAction : EntityAction
             if (!TryPeriapsis(orbit, at, out DateTime closest))
             {
                 Fail("Missed the encounter with " + TargetName());
-                _isFinished = true;
                 return;
             }
             if (closest > at.AddSeconds(2))
@@ -974,7 +957,6 @@ public class SoiTransferAction : EntityAction
             if (!TryPeriapsis(orbit, at, out DateTime peri))
             {
                 Fail("Missed the encounter with " + TargetName());
-                _isFinished = true;
                 return;
             }
             if (peri > at.AddSeconds(2))
@@ -1006,25 +988,27 @@ public class SoiTransferAction : EntityAction
             if (captureDv > budget)
             {
                 Fail($"needs {captureDv:N0} m/s Δv, have {budget:N0} m/s");
-                _isFinished = true;
                 return;
             }
-            var massDb = _entityCommanding.GetDataBlob<MassVolumeDB>();
+            if (!_entityCommanding.TryGetDataBlob<MassVolumeDB>(out var massDb)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             if (thrust != null && thrust.ExhaustVelocity > 0)
             {
-                var fuelType = _entityCommanding.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
+                if (!_entityCommanding.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var fuelType = factionInfoDB.Data.CargoGoods.GetAny(thrust.FuelType);
                 double fuel = OrbitMath.TsiolkovskyFuelUse(massDb.MassTotal, thrust.ExhaustVelocity, captureDv);
-                CargoTransferProcessor.AddRemoveCargoMass(_entityCommanding, fuelType, -fuel);
+                CargoTransferProcessor.AddRemoveCargoMass(_entityCommanding, fuelType!, -fuel);
             }
             NoteBurn(at, "Capture burn", captureDv);
-            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double parentMass = massVolumeDB.MassDry;
             var parked = OrbitDB.FromVector(parent, massDb.MassDry, parentMass, pos, circ, at);
             _entityCommanding.SetDataBlob(parked);
             // The position only follows the orbit every few minutes; a range check before then
             // would still see the old, deeper point.
             MoveStateProcessor.ProcessForType(parked, at);
-            _entityCommanding.GetDataBlob<PositionDB>().RelativePosition = pos;
-            _isFinished = true;
+            if (!_entityCommanding.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.RelativePosition = pos;
+            Succeed();
             _details = "Arrived at " + parent.GetName(_entityCommanding.FactionOwnerID) + ".";
             return;
         }
@@ -1036,13 +1020,12 @@ public class SoiTransferAction : EntityAction
             double mu = OrbitMath.SGP(parent, _entityCommanding);
             double need = (vel - ProgradeCircular(pos, vel, mu)).Length();
             Fail($"needs {need:N0} m/s Δv, have {budget:N0} m/s");
-            _isFinished = true;
             return;
         }
 
         if (hold || (circular && (vel - slowed).Length() < 0.01 && orbit.Eccentricity < 0.05))
         {
-            _isFinished = true;
+            Succeed();
             _details = hold
                 ? MovePlanner.EllipticalOrbitDetails(parent, _entityCommanding, shortfall)
                 : "Arrived at " + parent.GetName(_entityCommanding.FactionOwnerID) + ".";
@@ -1078,7 +1061,6 @@ public class SoiTransferAction : EntityAction
         if (!double.IsFinite(targetKE.SemiMajorAxis))
         {
             Fail("transfer solution did not converge");
-            _isFinished = true;
             return;
         }
 
@@ -1089,7 +1071,6 @@ public class SoiTransferAction : EntityAction
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
 
@@ -1101,13 +1082,12 @@ public class SoiTransferAction : EntityAction
         if (_db.IsFailed)
         {
             Fail("not enough ΔV");
-            _isFinished = true;
             return;
         }
         NoteBurn(at, "Capture burn", dv);
         if (_db.IsComplete)
         {
-            _isFinished = true;
+            Succeed();
             if (!_details.StartsWith("Elliptical orbit"))
                 _details = "Arrived at " + parent.GetName(_entityCommanding.FactionOwnerID) + ".";
             return;
@@ -1330,16 +1310,10 @@ public class SoiTransferAction : EntityAction
             _details = Name;
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished || Status == ActionStatus.Failed)
-            return true;
         if (_db != null && _db.IsFailed)
-        {
             Fail("not enough ΔV");
-            return _isFinished = true;
-        }
-        return false;
     }
 
     internal override bool IsValidCommand(Game game)

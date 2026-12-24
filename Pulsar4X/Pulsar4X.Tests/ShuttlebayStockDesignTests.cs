@@ -75,7 +75,7 @@ public class ShuttlebayStockDesignTests
     public void StockShip_CarriesItsShuttlebay_AndItsCrewFits(string scenario, string designId, string bayId, int shuttles, double rate)
     {
         var (_, faction) = Start(scenario);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.ShipDesigns.ContainsKey(designId), designId);
         var design = info.ShipDesigns[designId];
         var m = Measure(design, info);
@@ -96,7 +96,7 @@ public class ShuttlebayStockDesignTests
     public void OtherStockShips_HaveNoShuttlebay(string scenario, string designId)
     {
         var (_, faction) = Start(scenario);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (!info.ShipDesigns.TryGetValue(designId, out var design))
             Assert.Ignore(designId + " is not in this start");
         Assert.That(design.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()), Is.False);
@@ -108,7 +108,7 @@ public class ShuttlebayStockDesignTests
     public void TheSmallestStockBay_CarriesOneLightShuttle_WithinTheTemplate(string scenario)
     {
         var (_, faction) = Start(scenario);
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var bays = info.ComponentDesigns.Values.Where(d => d.TemplateID == "cargo-Shuttlebay").ToList();
         double Count(ComponentDesign d) => Convert.ToDouble(d.TemplatePropertyValues.First(p => p.propName == "Shuttle Count").propValue);
         double Class(ComponentDesign d) => Convert.ToDouble(d.TemplatePropertyValues.First(p => p.propName == "Shuttle Class").propValue);
@@ -119,7 +119,8 @@ public class ShuttlebayStockDesignTests
         Assert.That(Class(smallest), Is.EqualTo(1), "Light");
         Assert.That(bays.Any(d => d.UniqueID == "default-design-shuttlebay-light-2"), Is.False, "the old two-shuttle id is gone");
 
-        var designer = new ComponentDesigner(info.Data.ComponentTemplates["cargo-Shuttlebay"], info.Data, faction.GetDataBlob<FactionTechDB>(), "bay-check");
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(info.Data.ComponentTemplates["cargo-Shuttlebay"], info.Data, factionTechDB, "bay-check");
         var count = designer.ComponentDesignProperties["Shuttle Count"];
         count.SetMin(); count.SetMax();
         Assert.That(count.MinValue, Is.LessThanOrEqualTo(1));
@@ -132,6 +133,7 @@ public class ShuttlebayStockDesignTests
     public void TheRetired2500Bay_IsGone()
     {
         var (_, faction) = Start(WarpTech);
-        Assert.That(faction.GetDataBlob<FactionInfoDB>().ComponentDesigns.ContainsKey("default-design-shuttlebay-2500"), Is.False);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.ComponentDesigns.ContainsKey("default-design-shuttlebay-2500"), Is.False);
     }
 }

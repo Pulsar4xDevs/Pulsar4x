@@ -35,6 +35,9 @@ namespace Pulsar4X.Client
         public UiScale.UiFontMode UIFont { get; set; } = UiScale.UiFontMode.ProggyClean;
 
         public bool ShowTooltips { get; set; } = true;
+
+        /// <summary>The function bar down the left edge slid in to its icons (true) or out with its labels.</summary>
+        public bool FunctionBarCollapsed { get; set; } = false;
         public bool ShowFPS { get; set; } = false;
 
         /// <summary>Officer comms tutorial: offered at the start of a new game when on. Turning it off ends a running tutorial.</summary>

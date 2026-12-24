@@ -46,27 +46,28 @@ public class MultiFactionEarthPhase4Tests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = Colonies().Single(c => c.FactionOwnerID == _player.Id && BodyName(c) == "Earth");
-        _earthBody = _company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        _earthBody = colonyInfoDB.PlanetEntity;
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+    static string BodyName(Entity c) => ((c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var cNameDB) ? cNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
 
     static long Stock(Entity colony, int mineralId) =>
-        colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
+        (colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.Values
             .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
 
     static ICargoable Good(Entity colony, string id) => Info(colony).Data.CargoGoods.GetAny(id)!;
     decimal Ask(Entity colony, string id) => EnergyPricing.SeedAsk(_game, Info(colony).Data, id);
-    static MarketPolicyRow Row(Entity colony, string id) => colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[id];
+    static MarketPolicyRow Row(Entity colony, string id) => (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB))).Rows[id];
     static long Units(Entity colony, string id) => MarketBook.Stock(colony, Good(colony, id));
 
     static void SetStock(Entity colony, string id, long units)
     {
-        var db = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Good(colony, id);
         long now = db.GetUnitsStored(good, false);
         if (now > units) db.RemoveCargoByUnit(good, now - units);
@@ -90,7 +91,7 @@ public class MultiFactionEarthPhase4Tests
     void OnlySeller(string cargoId, Entity? seller = null)
     {
         foreach (var c in Colonies().Where(c => c != seller && c.HasDataBlob<LogiBaseDB>()
-                     && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == _earthBody))
+                     && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == _earthBody))
         {
             if (MarketBook.TryGet(c, cargoId, out var l) && l.SellQuantity > 0)
                 MarketBook.RemoveListing(c, cargoId);
@@ -111,7 +112,10 @@ public class MultiFactionEarthPhase4Tests
         var spc = Named("Sino-Pacific Coalition");
         var ecn = Named("Euro Consortium");
         foreach (var bloc in new[] { amc, spc, ecn })
-            Assert.That(bloc.GetDataBlob<LogiBaseDB>().Capacity, Is.EqualTo(15), "three trade offices");
+        {
+            if (!bloc.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+            Assert.That(logiBaseDB.Capacity, Is.EqualTo(15), "three trade offices");
+        }
 
         var iron = Row(spc, "iron");
         Assert.That(iron.UsePerDay, Is.EqualTo(5000));
@@ -123,9 +127,10 @@ public class MultiFactionEarthPhase4Tests
         Assert.That((steel.BidFactor, steel.Min, steel.Bid, steel.Ask), Is.EqualTo((0.0, 0L, 0m, Ask(spc, "stainless-steel"))), "a Sell row");
 
         Assert.That(Row(amc, "methalox").UsePerDay, Is.EqualTo(2500));
-        Assert.That(amc.GetDataBlob<ColonyMarketPolicyDB>().Rows.ContainsKey("electronics"), Is.False, "not unlocked at start");
+        if (!amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var amcColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        Assert.That(amcColonyMarketPolicyDB.Rows.ContainsKey("electronics"), Is.False, "not unlocked at start");
         Assert.That(Row(ecn, "titanium").UsePerDay, Is.EqualTo(333));
-        Assert.That(Units(amc, "water"), Is.EqualTo(100_000));
+        Assert.That(Units(amc, "water"), Is.EqualTo(20_000_000), "20 kg a person, on top of its City Water Works");
         Assert.That(Units(spc, "plastic"), Is.EqualTo(5_000));
     }
 
@@ -137,7 +142,8 @@ public class MultiFactionEarthPhase4Tests
             new Pulsar4X.People.CommanderDB("Mara", 1, Pulsar4X.DataStructures.CommanderTypes.Civilian));
         Assert.That(GameEngine.People.MarketSeat.Seat(_company, head, _company.StarSysDateTime), Is.Null);
         SetStock(_company, "iron", 5_000);
-        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows.Remove("iron");
+        if (!_company.TryGetDataBlob<ColonyMarketPolicyDB>(out var companyColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        companyColonyMarketPolicyDB.Rows.Remove("iron");
         // The player's market prices only what the warehouse asks to trade.
         Assert.That(StockRules.Set(_company, "iron", null, 0), Is.Null);
         Plan(_company, _company.StarSysDateTime);
@@ -203,7 +209,8 @@ public class MultiFactionEarthPhase4Tests
         // The company lists 5,000 iron below the bloc's base bid; SPC is short.
         SetStock(_company, "iron", 5_000);
         // A row the player priced (the player's market has no automatic pile rows).
-        _company.GetDataBlob<ColonyMarketPolicyDB>().Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = 1m };
+        if (!_company.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        colonyMarketPolicyDB.Rows["iron"] = new MarketPolicyRow { CargoId = "iron", Ask = 1m };
         Plan(_company, t0);
         Assert.That(MarketBook.SetListing(_company, new MarketListing { CargoId = "iron", SellQuantity = 5_000, Ask = 1m }), Is.True);
         SetStock(spc, "iron", 0);
@@ -294,8 +301,9 @@ public class MultiFactionEarthPhase4Tests
         var (game, player) = (result!.Value.game, result.Value.faction);
         var company = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == player.Id && BodyName(c) == "Earth");
-        var earth = company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!company.TryGetDataBlob<ColonyInfoDB>(out var companyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var earth = companyColonyInfoDB.PlanetEntity;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var names = info.Data.CargoGoods.GetMineralsList().ToDictionary(m => m.ID, m => m.Name);
 
         var report = new List<string>();
@@ -303,15 +311,15 @@ public class MultiFactionEarthPhase4Tests
         var yearsByName = new Dictionary<string, double>();
         var minersByName = new Dictionary<string, string[]>();
         var annualByName = new Dictionary<string, long>();
-        foreach (var (id, deposit) in earth.GetDataBlob<MineralsDB>().Minerals)
+        foreach (var (id, deposit) in (earth.TryGetDataBlob<MineralsDB>(out var mineralsDB) ? mineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals)
         {
             long annual = MiningHelper.BodyAnnualProduction(earth, id);
             if (annual <= 0)
                 continue;
             double years = MiningHelper.YearsToDepletion(deposit.Amount.For(info.FactionMask), annual) ?? double.MaxValue;
             worst = Math.Min(worst, years);
-            var by = earth.ColoniesOnBody().Where(c => c.GetDataBlob<MiningDB>().ActualMiningRate.TryGetValue(id, out var r) && r > 0)
-                .Select(c => $"{c.GetDataBlob<NameDB>().DefaultName}={365 * c.GetDataBlob<MiningDB>().ActualMiningRate[id]}")
+            var by = earth.ColoniesOnBody().Where(c => (c.TryGetDataBlob<MiningDB>(out var miningDB) ? miningDB : throw new KeyNotFoundException(nameof(MiningDB))).ActualMiningRate.TryGetValue(id, out var r) && r > 0)
+                .Select(c => $"{(c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName}={365 * (c.TryGetDataBlob<MiningDB>(out var cMiningDB) ? cMiningDB : throw new KeyNotFoundException(nameof(MiningDB))).ActualMiningRate[id]}")
                 .ToArray();
             var name = names.TryGetValue(id, out var n) ? n : id.ToString();
             yearsByName[name] = years;
@@ -345,14 +353,16 @@ public class MultiFactionEarthPhase4Tests
         Assert.That(row.OutputPerDayPerMillion, Is.EqualTo(150));
         Assert.That(BlocDemand.LiveOutputPerDay(row, spc), Is.GreaterThan(0));
 
-        var pop = spc.GetDataBlob<ColonyInfoDB>().Population;
+        if (!spc.TryGetDataBlob<ColonyInfoDB>(out var spcColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var pop = spcColonyInfoDB.Population;
         foreach (var k in pop.Keys.ToList())
             pop[k] = 0;
         Assert.That(BlocDemand.LiveOutputPerDay(row, spc), Is.EqualTo(0));
 
         long stock = Units(spc, "plastic");
         var now = _game.TimePulse.GameGlobalDateTime;
-        spc.GetDataBlob<ColonyMarketPolicyDB>().LastConsumption = now;
+        if (!spc.TryGetDataBlob<ColonyMarketPolicyDB>(out var spcColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        spcColonyMarketPolicyDB.LastConsumption = now;
         BlocDemand.Run(spc, now.AddDays(10));
         Assert.That(Units(spc, "plastic"), Is.EqualTo(stock), "zero population produces no output");
     }
@@ -362,5 +372,5 @@ static class Phase4TestExtensions
 {
     /// <summary>Starts the consumption clock at <paramref name="at"/> so the next pass counts from there.</summary>
     public static void LastConsumption(this MarketPolicyRow _, Entity colony, DateTime at) =>
-        colony.GetDataBlob<ColonyMarketPolicyDB>().LastConsumption = at;
+        (colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB))).LastConsumption = at;
 }

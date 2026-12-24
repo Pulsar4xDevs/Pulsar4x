@@ -31,9 +31,9 @@ namespace Pulsar4X.Client
 
         internal static CommandPalette GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<CommandPalette>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<CommandPalette>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new CommandPalette());
+            return _uiState.WindowManager.AddUniqueWindow(new CommandPalette());
         }
 
         internal void Open()

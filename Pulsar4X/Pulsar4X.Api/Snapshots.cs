@@ -382,7 +382,14 @@ public sealed record CargoShuttleView(
     /// one view (their masses summed); <see cref="Fuel"/> is then false.
     /// </summary>
     public bool FuelAlongside { get; init; }
+
+    /// <summary>Every good the transfer moves, as ordered (the cargo manifest beside the camera follow).</summary>
+    public IReadOnlyList<CargoManifestLine> Manifest { get; init; } = Array.Empty<CargoManifestLine>();
 }
+
+/// <summary>One good of a transfer: <paramref name="Units"/> of it weighing <paramref name="Kg"/>, going aboard the ship
+/// (<paramref name="ToShip"/>) or off it to the other end.</summary>
+public sealed record CargoManifestLine(string Name, long Units, double Kg, bool ToShip);
 
 /// <summary>
 /// Prefab drop pods exit 1219: a ship's drop pods leaving it and falling to the colony below, for the system map (view data only;
@@ -398,7 +405,11 @@ public sealed record DropPodExitView(IReadOnlyList<DropPodStreamView> Streams) :
 /// One way: a pod never comes back up.
 /// </summary>
 public sealed record DropPodStreamView(int ColonyId, int PlanetId, double PlanetRadiusM, bool Atmosphere, int Pods, int Drawn,
-    DateTime StartedAt, double GapS, double FlightS, bool Running);
+    DateTime StartedAt, double GapS, double FlightS, bool Running)
+{
+    /// <summary>What the drop's pods carry, all of them together.</summary>
+    public IReadOnlyList<CargoManifestLine> Manifest { get; init; } = Array.Empty<CargoManifestLine>();
+}
 
 /// <summary>
 /// Cargo planes 1222: goods this colony sent to another colony on its body, shown as cargo planes flying between them (view data
@@ -612,6 +623,30 @@ public sealed record StarView(
 {
     /// <summary>Ordinal of the spectral type (O,B,A,F,G,K,M,…), for icon styling.</summary>
     public int SpectralTypeIndex { get; init; }
+
+    /// <summary>What kind of star it is in words ("White dwarf", "Red giant", "Pulsar"); empty for a main-sequence star.</summary>
+    public string TypeDescription { get; init; } = "";
+
+    /// <summary>False for a neutron star or black hole: the habitable radii mean nothing.</summary>
+    public bool HasHabitableZone { get; init; } = true;
+
+    /// <summary>True for a black hole: it is drawn as a dark disc.</summary>
+    public bool IsBlackHole { get; init; }
+
+    /// <summary>True for a black hole with glowing gas falling into it.</summary>
+    public bool HasAccretionDisk { get; init; }
+
+    /// <summary>True for a neutron star with sweeping beams.</summary>
+    public bool IsPulsar { get; init; }
+
+    /// <summary>A neutron star's time of one turn, seconds; 0 for any other star.</summary>
+    public double SpinPeriodS { get; init; }
+
+    /// <summary>Half the opening angle of a pulsar's beams, degrees.</summary>
+    public double BeamHalfAngleDeg { get; init; }
+
+    /// <summary>What a pulsar's beams or an accretion disk give off in X-rays and radio, Sun = 1. Not in <see cref="Luminosity"/>.</summary>
+    public double HighEnergyLuminosity { get; init; }
 
     /// <summary>Peak emission wavelength from Wien's law, nanometers.</summary>
     public double PeakWavelengthNm { get; init; }
@@ -1062,9 +1097,10 @@ public sealed record ColonyNeedsView : IComponentView
     public double OutputFactor { get; init; } = 1;
 
     // ---- Per-person rates (from the ColonyNeeds constants and the spice setting), for the Workforce tab. ----
-    /// <summary>Every species here has colony cost 0: the world feeds and waters its people, so food and water use is 0.</summary>
-    public bool SelfSupplied { get; init; }
-    /// <summary>Food and water a person eats and drinks a day off a self-supplied world, kg.</summary>
+    /// <summary>Water each person had yesterday and on average last month, kg a day (1 dying, 4 short, 10 comfort, up to 200).</summary>
+    public double WaterPerPersonToday { get; init; }
+    public double WaterPerPersonMonth { get; init; }
+    /// <summary>Food a person eats and water a person draws at comfort a day, kg.</summary>
     public double FoodPerPersonPerDay { get; init; }
     public double WaterPerPersonPerDay { get; init; }
     /// <summary>Monthly wants per 1,000 people, kg.</summary>
@@ -1869,6 +1905,12 @@ public sealed record CargoStorageView(
     /// </summary>
     public IReadOnlyDictionary<string, long> ProducedLastMonth { get; init; } = new Dictionary<string, long>();
 
+    /// <summary>
+    /// Drop pod parts 1224: the pod shell, as a share of the goods' mass, for goods packed in drop pods. A colony: packed for it, by its
+    /// air or gravity and the faction's techs. A ship: packed with no destination named.
+    /// </summary>
+    public double DropPodShellShare { get; init; } = DropPodPacking.ShellShare;
+
     /// <summary>Same-faction colonies in transfer range. Empty for a colony and for a ship with no rate.</summary>
     public IReadOnlyList<int> InstallColonyIds { get; init; } = Array.Empty<int>();
 
@@ -2044,6 +2086,8 @@ public sealed record CargoItemView(
             : PeoplePerPod > 0 ? Math.Max(1, (long)Math.Ceiling(units / PeoplePerPod - 1e-9))
             : IsPacked ? DropPodPacking.Pods(units, PackedGoodsKgPerUnit)
             : units * DropPods;
+    /// <summary>A blended good's pile (scrap, food, luxuries; industry-water slice 3): shares, grade and badge. Null otherwise.</summary>
+    public BlendView? Blend { get; init; }
 }
 
 /// <summary>An entity's weapons and fire controls. Owner-only.</summary>
@@ -2517,6 +2561,13 @@ public sealed record ProductionLineView(
     /// <summary>True when this line builds hulls. Slip size is gross tonnage, compared to ship mass.</summary>
     public bool IsShipyard { get; init; }
 
+    /// <summary>
+    /// Repeat-job efficiency (industry progression plan v2 item 7): the recipe this line has practised, by display name, and the
+    /// throughput it has gained on it (0.025 a batch in a row, up to 0.25). Empty and 0 when the line has none.
+    /// </summary>
+    public string RepeatItemName { get; init; } = "";
+    public double RepeatBonus { get; init; }
+
     public double SlipSize { get; init; }
 
     public IReadOnlyList<YardHullView> Hulls { get; init; } = Array.Empty<YardHullView>();
@@ -2717,7 +2768,11 @@ public sealed record RefitJobInfo(int ShipEntityId, string ShipName, string From
     public long PointsPerDay { get; init; }
 }
 
-public sealed record ResourceRequirement(string Name, long Amount);
+public sealed record ResourceRequirement(string Name, long Amount)
+{
+    /// <summary>The good's cargo or design id; empty where the row was not made for one.</summary>
+    public string ItemId { get; init; } = "";
+}
 
 /// <summary>The kinds of production line that can build a missing input, for <see cref="MissingInputView.LineKind"/>.</summary>
 public static class IndustryLineKinds
@@ -2770,6 +2825,13 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
 
     /// <summary>The line's display name. Empty when not buildable here.</summary>
     public string LineName { get; init; } = "";
+
+    /// <summary>
+    /// Bottleneck text (industry progression plan v1 item 6): the exact shortage and every route to it, building and trade side
+    /// by side, e.g. "Short 7,000 Regolith (have 0). Make: Refinery. Nearest surplus: Mars Outpost has 1,200 spare. Buy: Ceres
+    /// Depot sells 4,000 at 2.50 cr." or "… No source anywhere." Worked out once a game day per colony and good.
+    /// </summary>
+    public string Bottleneck { get; init; } = "";
 
     /// <summary>One of <see cref="IndustryLineKinds"/>. Empty when not buildable here.</summary>
     public string LineKind { get; init; } = "";
@@ -2859,7 +2921,11 @@ public sealed record IndustryCostItem(
     /// <summary>Units currently in the entity's stockpile.</summary>
     long Available,
     /// <summary>Whether the faction could produce/mine more of this input itself.</summary>
-    bool CanProduce);
+    bool CanProduce)
+{
+    /// <summary>The input's cargo or design id.</summary>
+    public string ItemId { get; init; } = "";
+}
 
 /// <summary>An entity's installation queue: the daily rate, the jobs, stored crates, and site-only designs.
 /// A ship also lists same-faction colonies in transfer range.</summary>
@@ -2868,6 +2934,12 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public IReadOnlyList<ConstructionJobView> BuildQueue { get; init; } = Array.Empty<ConstructionJobView>();
     public IReadOnlyList<ConstructionCrateView> Crates { get; init; } = Array.Empty<ConstructionCrateView>();
     public IReadOnlyList<ConstructionSiteView> SiteDesigns { get; init; } = Array.Empty<ConstructionSiteView>();
+
+    /// <summary>
+    /// For a colony with someone doing the industry head's work: crate designs with none in the warehouse that a line here makes.
+    /// Adding one to the queue has it built first. Empty with no one to order it.
+    /// </summary>
+    public IReadOnlyList<ConstructionOrderView> MadeToOrder { get; init; } = Array.Empty<ConstructionOrderView>();
 
     /// <summary>True when the actor is a ship. Colony Management does not list colonies for a colony.</summary>
     public bool IsShip { get; init; }
@@ -2889,6 +2961,9 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     public string? RateNote { get; init; }
 }
 
+/// <summary>A crate the industry head can have made for the installation queue; <paramref name="OnTheWay"/> counts those already being made for it, <paramref name="Refusal"/> says why it cannot be installed here.</summary>
+public sealed record ConstructionOrderView(string DesignId, string Name, long MountCost, int OnTheWay, string? Refusal);
+
 /// <summary>A same-faction colony in cargo-transfer range of a construction ship; <paramref name="Blocked"/> says why the bay cannot work on it, when it cannot.</summary>
 public sealed record ConstructionColonyView(int EntityId, string Name, string? Blocked = null);
 
@@ -2904,6 +2979,9 @@ public sealed record ConstructionJobView(
 {
     /// <summary>Colony a ship job mounts on. Empty when the actor mounts on itself.</summary>
     public string TargetName { get; init; } = "";
+
+    /// <summary>"Not enough RP-1" while an orbital facility waits for the launch fuel that lifts its next parts. Else empty.</summary>
+    public string WaitReason { get; init; } = "";
 
     /// <summary>Design the job builds. With <see cref="ComponentId"/>, names the job for a move command.</summary>
     public string DesignId { get; init; } = "";
@@ -2922,7 +3000,7 @@ public sealed record ConstructionCrateView(
     /// <c>GeoSurveyLevels.InstallRefusal</c>. Null when it can, and for a ship's view (the target colony is not known yet).</summary>
     string? Refusal = null);
 
-/// <summary>A design with no cargo flag. Listed even when its recipe is short.</summary>
+/// <summary>A researched design with no cargo flag. Listed even when its recipe is short.</summary>
 public sealed record ConstructionSiteView(string DesignId, string Name, long IndustryPointCosts)
 {
     public IReadOnlyList<string> MissingResources { get; init; } = Array.Empty<string>();
@@ -3157,6 +3235,8 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     public bool IsPrefab { get; init; }
     /// <summary>Mounts on a planet but cannot ride in a hold. It is built on site, from hauled resources.</summary>
     public bool IsSiteOnly { get; init; }
+    /// <summary>The design's own research is not finished, so a new one cannot be made or assembled yet.</summary>
+    public bool NeedsResearch { get; init; }
     /// <summary>What one unit costs to build, per resource.</summary>
     public IReadOnlyList<ResourceCostLine> ResourceCosts { get; init; } = Array.Empty<ResourceCostLine>();
     /// <summary>The gravity and pressure window of an infrastructure design. Null for every other design.</summary>
@@ -3228,6 +3308,12 @@ public sealed record GoalSnapshot(
 {
     /// <summary>Set once the player has cancelled. The buttons hide, and a transit may still be finishing.</summary>
     public bool PlayerCancelled { get; init; }
+
+    /// <summary>
+    /// Why the unit chose this job itself, and what it leaves alone for now. Empty when there is nothing to say. For the
+    /// owner only, like the rest of the goal.
+    /// </summary>
+    public string Why { get; init; } = "";
 }
 
 
@@ -3364,6 +3450,8 @@ public sealed record ShipSnapshot(
     public string CommanderPortraitSpecies { get; init; } = "";
 
     public GoalSnapshot? Goal { get; init; }
+    /// <summary>The captain picks work when the ship is idle (<see cref="SetCaptainsInitiativeCommand"/>).</summary>
+    public bool CaptainsInitiative { get; init; }
     public IReadOnlyList<OrderSnapshot> Orders { get; init; } = Array.Empty<OrderSnapshot>();
 
     /// <summary>This hull's own geo-survey kit. A fleet flag is "any child can".</summary>

@@ -93,5 +93,20 @@
       },
       "PhotonReflectivityPeak": 0.05
     }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "zero-g-armor",
+      "MapColour": "#7C8794",
+      "ResourceID": "zero-g-alloy",
+      "Albedo": 0.5,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1200,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.6
+    }
   }
 ]

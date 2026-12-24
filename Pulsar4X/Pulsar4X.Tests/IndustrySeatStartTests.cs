@@ -53,16 +53,16 @@ public class IndustrySeatStartTests
         game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
 
     static Entity Named(Game game, string name) =>
-        Colonies(game).Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+        Colonies(game).Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
     static bool IsPlayer(Game game, Entity colony)
-        => game.Factions.Values.Single(f => f.Id == colony.FactionOwnerID).GetDataBlob<NameDB>().DefaultName == "United Earth Corp";
+        => (game.Factions.Values.Single(f => f.Id == colony.FactionOwnerID).TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "United Earth Corp";
 
     static void AssertHeadNotChair(Entity colony)
     {
-        Assert.That(IndustrySeat.TryGetHead(colony, out var head), Is.True, colony.GetDataBlob<NameDB>().DefaultName);
+        Assert.That(IndustrySeat.TryGetHead(colony, out var head), Is.True, (colony.TryGetDataBlob<NameDB>(out var colonyNameDB) ? colonyNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
         Assert.That(head.TryGetDataBlob<CommanderDB>(out var db), Is.True);
-        Assert.That(db.Type, Is.EqualTo(Pulsar4X.DataStructures.CommanderTypes.Civilian));
+        Assert.That(db!.Type, Is.EqualTo(Pulsar4X.DataStructures.CommanderTypes.Civilian));
         Assert.That(db.AssignedTo, Is.EqualTo(colony.Id));
         if (colony.TryGetDataBlob<AdminSpaceDB>(out var admin))
             Assert.That(admin.CommanderSeats.Select(s => s.CommanderID), Does.Not.Contain(head.Id), "the head is not in a city-hall chair");
@@ -77,14 +77,16 @@ public class IndustrySeatStartTests
     static void RefreshWithStandingCandidates(Entity colony)
     {
         Recruitment.Refresh(colony, colony.StarSysDateTime);
-        if (colony.GetDataBlob<CandidatePoolDB>().Candidates.Count == 0)
+        if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        if (candidatePoolDB.Candidates.Count == 0)
             Recruitment.Refresh(colony, colony.StarSysDateTime);
     }
 
     // A player start colony: chairs filled, no industry or market head, and spare civilians to appoint.
     static void AssertPlayerStart(Entity colony)
     {
-        string name = colony.GetDataBlob<NameDB>().DefaultName;
+        if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        string name = nameDB.DefaultName;
         Assert.That(IndustrySeat.HasHead(colony), Is.False, name + ": no industry head at the start");
         Assert.That(MarketSeat.HasHead(colony), Is.False, name + ": no market head at the start");
         if (colony.TryGetDataBlob<AdminSpaceDB>(out var admin))
@@ -96,21 +98,23 @@ public class IndustrySeatStartTests
     }
 
     static List<Entity> SpareCivilians(Entity faction)
-        => faction.GetDataBlob<FactionInfoDB>().Commanders
+        => (faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Commanders
             .Where(c => c.TryGetDataBlob<CommanderDB>(out var db) && db.Type == Pulsar4X.DataStructures.CommanderTypes.Civilian && db.AssignedTo < 0)
             .ToList();
 
     static void AssertStartingPostsFilled(Entity colony)
     {
-        string name = colony.GetDataBlob<NameDB>().DefaultName;
+        if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        string name = nameDB.DefaultName;
         AssertHeadNotChair(colony);
         Assert.That(MarketSeat.TryGetHead(colony, out var market), Is.True, name + " market head");
-        var marketDb = market.GetDataBlob<CommanderDB>();
+        if (!market.TryGetDataBlob<CommanderDB>(out var marketDb)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That(marketDb.Type, Is.EqualTo(Pulsar4X.DataStructures.CommanderTypes.Civilian));
         Assert.That(marketDb.AssignedTo, Is.EqualTo(colony.Id));
         Assert.That(marketDb.PortraitSeed, Is.Not.EqualTo(0), name + " market portrait");
         Assert.That(IndustrySeat.TryGetHead(colony, out var industry), Is.True);
-        Assert.That(industry.GetDataBlob<CommanderDB>().PortraitSeed, Is.Not.EqualTo(0), name + " industry portrait");
+        if (!industry.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        Assert.That(commanderDB.PortraitSeed, Is.Not.EqualTo(0), name + " industry portrait");
 
         var ids = new List<int> { industry.Id, market.Id };
         if (colony.TryGetDataBlob<AdminSpaceDB>(out var admin))
@@ -160,7 +164,8 @@ public class IndustrySeatStartTests
         var ceres = Named(game, "Ceres Depot");
 
         AssertStartingPostsFilled(ceres);
-        int chair = ceres.GetDataBlob<AdminSpaceDB>().CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
+        if (!ceres.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        int chair = adminSpaceDB.CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
         Assert.That(IndustrySeat.HeadId(ceres), Is.Not.EqualTo(chair));
         Assert.That(MarketSeat.HeadId(ceres), Is.Not.EqualTo(chair));
     }
@@ -196,13 +201,13 @@ public class IndustrySeatStartTests
 
     // ----- day one -----
 
-    // The first job on this colony that a head would chain: a line, a design it accepts, and a buildable input short in stock.
+    // The first job on this colony that a head would chain: a line, a design it accepts, and an input short in stock that some line here makes.
     static bool TryFindChainableJob(Entity colony, out string lineId, out string designId)
     {
         lineId = designId = "";
-        var info = colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
-        var stock = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var stock)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, line) in industry.ProductionLines)
         {
             foreach (var design in info.IndustryDesigns.Values)
@@ -212,8 +217,8 @@ public class IndustrySeatStartTests
                 foreach (var (inputId, need) in design.ResourceCosts)
                 {
                     var item = info.Data.CargoGoods.GetAny(inputId) ?? (info.IndustryDesigns.TryGetValue(inputId, out var d) ? (ICargoable)d : null);
-                    if (item is not IConstructableDesign)
-                        continue;
+                    if (item is not IConstructableDesign made || !industry.ProductionLines.Values.Any(l => IndustryTools.LineAccepts(l, made)))
+                        continue; // raw, or a part this colony has no line for (it is bought, not chained)
                     long have = stock.GetUnitsStoredByDesign(item, false);
                     if (have > 0)
                         stock.RemoveUnitsByDesign(item, have); // make the input short
@@ -226,7 +231,7 @@ public class IndustrySeatStartTests
     }
 
     static int JobCount(Entity colony)
-        => colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.Sum(l => l.Jobs.Count);
+        => (colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB))).ProductionLines.Values.Sum(l => l.Jobs.Count);
 
     static int QueueAndCount(Game game, Entity colony, string lineId, string designId)
     {
@@ -279,21 +284,26 @@ public class IndustrySeatStartTests
         var bloc = Named(game, "Americas Compact");
         RefreshWithStandingCandidates(bloc); // fills the empty lab chair, then leaves a standing candidate
         int oldHead = IndustrySeat.HeadId(bloc);
-        int chairBefore = bloc.GetDataBlob<AdminSpaceDB>().CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
+        if (!bloc.TryGetDataBlob<AdminSpaceDB>(out var blocAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        int chairBefore = blocAdminSpaceDB.CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID;
         Assert.That(chairBefore, Is.GreaterThanOrEqualTo(0));
         IndustrySeat.Unseat(bloc, bloc.StarSysDateTime);
         Assert.That(IndustrySeat.HasHead(bloc), Is.False);
-        Assert.That(bloc.GetDataBlob<CandidatePoolDB>().Candidates, Is.Not.Empty);
-        long popBefore = bloc.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+        if (!bloc.TryGetDataBlob<CandidatePoolDB>(out var blocCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(blocCandidatePoolDB.Candidates, Is.Not.Empty);
+        if (!bloc.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        long popBefore = colonyInfoDB.Population.Values.Sum();
 
         Recruitment.AutoHire(bloc);
 
         Assert.That(IndustrySeat.HasHead(bloc), Is.True, "the monthly auto-hire fills the vacancy");
         Assert.That(IndustrySeat.HeadId(bloc), Is.Not.EqualTo(oldHead), "a fresh hire, not the person who left");
         Assert.That(IndustrySeat.HeadId(bloc), Is.Not.EqualTo(chairBefore));
-        Assert.That(bloc.GetDataBlob<AdminSpaceDB>().CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID, Is.EqualTo(chairBefore));
+        if (!bloc.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+        Assert.That(adminSpaceDB.CommanderSeats.Single(s => s.SeatType >= AdminLevel.Colony).CommanderID, Is.EqualTo(chairBefore));
         AssertHeadNotChair(bloc);
-        Assert.That(bloc.GetDataBlob<ColonyInfoDB>().Population.Values.Sum(), Is.EqualTo(popBefore - 1), "a hire takes one civilian");
+        if (!bloc.TryGetDataBlob<ColonyInfoDB>(out var blocColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(blocColonyInfoDB.Population.Values.Sum(), Is.EqualTo(popBefore - 1), "a hire takes one civilian");
     }
 
     [Test]
@@ -332,7 +342,8 @@ public class IndustrySeatStartTests
         Assert.That(TryFindChainableJob(earth, out var line, out var design), Is.True);
         QueueAndCount(game, earth, line, design);
 
-        var lines = earth.GetDataBlob<GameEngine.Engine.Orders.ShipLogDB>().Entries.Select(e => e.Text).ToList();
+        if (!earth.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(GameEngine.Engine.Orders.ShipLogDB));
+        var lines = shipLogDB.Entries.Select(e => e.Text).ToList();
         Assert.That(lines, Has.None.EqualTo("Industry: NewJob."));
         Assert.That(lines.Last(), Does.StartWith("Industry: queued 1 ").And.Contain(" on ").And.EndWith("."));
     }
@@ -345,7 +356,8 @@ public class IndustrySeatStartTests
         RefreshWithStandingCandidates(bloc);
         Assert.That(IndustrySeat.TryGetHead(bloc, out var head), Is.True);
         int oldId = head.Id;
-        Assert.That(bloc.GetDataBlob<CandidatePoolDB>().Candidates, Is.Not.Empty);
+        if (!bloc.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        Assert.That(candidatePoolDB.Candidates, Is.Not.Empty);
 
         CommanderFactory.DestroyCommander(head);
         Assert.That(IndustrySeat.HasHead(bloc), Is.False, "a dead head leaves the seat empty");

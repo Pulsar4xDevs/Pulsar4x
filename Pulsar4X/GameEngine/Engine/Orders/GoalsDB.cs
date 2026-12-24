@@ -45,6 +45,27 @@ public class GoalsDB : BaseDataBlob
     public Goal? ActiveGoal { get; set; }
     public Goal? GivenGoal { get; set; }
 
+    /// <summary>Most entries one ship or fleet keeps.</summary>
+    public const int MaxMemories = 12;
+
+    /// <summary>What went wrong or well lately. Null until something is remembered.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public MemoryBook? Memory { get; set; }
+
+    public MemoryEntry Remember(MemoryKind kind, DateTime now, int subjectId, int otherId = -1, string text = "")
+        => (Memory ??= new MemoryBook()).Remember(kind, now, MaxMemories, subjectId, otherId, text);
+
+    /// <summary>
+    /// The "Captain's initiative" switch: an idle ship under a captain picks its own work. Off for player ships until they
+    /// turn it on; a faction brain turns it on for its own.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool CaptainsInitiative { get; set; }
+
+    /// <summary>How many decisions in a row each type had an offer and lost. Cleared when it is chosen.</summary>
+    [JsonProperty]
+    public Dictionary<GoalType, int> PassedOver { get; private set; } = new();
+
     [JsonIgnore]
     public Dictionary<GoalType, float> PersonalityModifiers { get; } = new();
     [JsonIgnore]
@@ -61,7 +82,11 @@ public class GoalsDB : BaseDataBlob
         // dictionaries are rebuilt each pass by the AgentProcessor.
         return new GoalsDB
         {
-            ActiveGoal  = ActiveGoal,
+            ActiveGoal = ActiveGoal,
+            GivenGoal = GivenGoal,
+            Memory = Memory?.Clone(),
+            CaptainsInitiative = CaptainsInitiative,
+            PassedOver = new Dictionary<GoalType, int>(PassedOver),
         };
     }
 }
@@ -247,6 +272,23 @@ public class Goal
     public string Name = "";
     public GoalStatus Status = GoalStatus.Planning;
     public string Message = "";
+    /// <summary>Why the goal failed, for the memory. Set by the agent beside <see cref="Message"/>.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public FailCause FailCause;
+    /// <summary>
+    /// Fleet survey. Body id to the ships that failed there under this order, so the fleet tries another ship, or skips
+    /// the body and says so. Null until a ship fails.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public Dictionary<int, List<int>>? FailedAt;
+    /// <summary>
+    /// The ship's captain chose this job (<see cref="GoalsDB.CaptainsInitiative"/>). It is one trip, and any order replaces it.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool SelfChosen;
+    /// <summary>Why the unit chose this job itself. Null for a goal it was given.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public GoalChoice? Choice;
     /// <summary>The player cancelled this order. The agent does not plan it again.</summary>
     public bool PlayerCancelled;
     /// <summary>The entity that handed this goal down. -1 when the player gave it.</summary>

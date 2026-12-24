@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -25,12 +26,20 @@ public class BalanceBaselineTests
     {
         var store = Load();
 
-        foreach (var id in new[] { "rp-1", "methalox", "hydrolox" })
+        // Industry progression v2: the fuels carry their oxidiser. RP-1 and methalox take oxygen with their hydrocarbons,
+        // hydrolox splits water (its spare oxygen is a by-product).
+        var inputs = new Dictionary<string, Dictionary<string, long>>
+        {
+            ["rp-1"] = new() { ["hydrocarbons"] = 2500, ["oxygen"] = 6110 },
+            ["methalox"] = new() { ["hydrocarbons"] = 1950, ["oxygen"] = 6650 },
+            ["hydrolox"] = new() { ["water"] = 10926 },
+        };
+        foreach (var (id, costs) in inputs)
         {
             var fuel = store.ProcessedMaterials[id];
             Assert.That(fuel.IndustryPointCosts, Is.EqualTo(500), id);
             Assert.That(fuel.OutputAmount, Is.EqualTo(8500), id);
-            Assert.That(fuel.ResourceCosts["hydrocarbons"], Is.EqualTo(4250), id);
+            Assert.That(fuel.ResourceCosts, Is.EquivalentTo(costs), id);
         }
 
         var steel = store.ProcessedMaterials["stainless-steel"];
@@ -44,7 +53,8 @@ public class BalanceBaselineTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, Load());
         var faction = FactionFactory.CreateBasicFaction(game, "Balance", "BAL", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         data.Unlock("tech-factory-max-size");
@@ -63,7 +73,7 @@ public class BalanceBaselineTests
             Assert.That(factory.MassPerUnit, Is.EqualTo(380), "300 kg of frame and 0.4 kg per Size (80 kg before 2026-12-20)");
             Assert.That(factory.IndustryPointCosts, Is.EqualTo(1800));
             Assert.That(factory.CrewReq, Is.EqualTo(1));
-            Assert.That(factory.ResourceCosts["iron"], Is.EqualTo(57));
+            Assert.That(factory.ResourceCosts["light-structure"], Is.EqualTo(190), "a prefab is built from parts: half its mass is light structure");
 
             var yard = Design(faction, data, "shipyard");
             // 8 x the 85 t default slip (the starting yard's slip, 2026-11-15; 38 t before).
@@ -78,7 +88,7 @@ public class BalanceBaselineTests
 
             var reactor = Design(faction, data, "reactor");
             Assert.That(reactor.ResourceCosts.ContainsKey("fissile-fuels"), Is.False);
-            Assert.That(reactor.ResourceCosts["stainless-steel"], Is.EqualTo(750));
+            Assert.That(reactor.ResourceCosts["pressure-vessel"], Is.EqualTo(825));
         }
         finally
         {
@@ -91,7 +101,8 @@ public class BalanceBaselineTests
     {
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, Load());
         var faction = FactionFactory.CreateBasicFaction(game, "Balance", "BAL", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         foreach (var tech in new[]
@@ -143,10 +154,11 @@ public class BalanceBaselineTests
 
         var charging = ShipWithPower(sys, start, stored: 0, storeMax: 2_000_000, reactorKw: 15);
         EnergyGenProcessor.EnergyGen(charging, start.AddSeconds(10));
-        Assert.That(charging.GetDataBlob<EnergyGenAbilityDB>().EnergyStored["electricity"], Is.EqualTo(150).Within(0.001));
+        if (!charging.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.EnergyStored["electricity"], Is.EqualTo(150).Within(0.001));
 
         var ship = ShipWithPower(sys, start, stored: 2_000_000, storeMax: 2_000_000, reactorKw: 15);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double creation = 4_000_000d / 3d;
         EnergyGenProcessor.EnergyGen(ship, start);
         EnergyGenProcessor.EnergyGen(ship, start.AddSeconds(-1));

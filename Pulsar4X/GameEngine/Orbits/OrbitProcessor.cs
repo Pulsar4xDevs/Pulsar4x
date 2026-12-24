@@ -44,8 +44,9 @@ namespace Pulsar4X.Orbits
 
         public static void ProcessEntity(Entity entity, DateTime toDateTime)
         {
-            var db = entity.GetDataBlob<OrbitDB>();
-            UpdateOrbit(entity, db.Parent.GetDataBlob<PositionDB>(), toDateTime);
+            if (!entity.TryGetDataBlob<OrbitDB>(out var db)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!db.Parent.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            UpdateOrbit(entity, positionDB, toDateTime);
             MoveStateProcessor.ProcessForType(db, toDateTime);
         }
 
@@ -115,8 +116,8 @@ namespace Pulsar4X.Orbits
         /// <returns></returns>
         public static int UpdateOrbit(Entity entity, PositionDB parentPositionDB, DateTime toDate)
         {
-            var entityOrbitDB = entity.GetDataBlob<OrbitDB>();
-            var entityPosition = entity.GetDataBlob<PositionDB>();
+            if (!entity.TryGetDataBlob<OrbitDB>(out var entityOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            if (!entity.TryGetDataBlob<PositionDB>(out var entityPosition)) throw new KeyNotFoundException(nameof(PositionDB));
             int counter = 1;
 
             // Get our Parent-Relative coordinates.
@@ -198,7 +199,8 @@ namespace Pulsar4X.Orbits
             Entity closestEntity = orbits[0].Root;
             foreach (var entity in withinSOIOf)
             {
-                var pos = entity.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!entity.TryGetDataBlob<PositionDB>(out var entityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var pos = entityPositionDB.AbsolutePosition;
                 var distance = (AbsolutePosition - pos).Length();
                 if (distance < closestDist)
                 {
@@ -259,8 +261,10 @@ namespace Pulsar4X.Orbits
             var relPos = parentRelPos + shipRelPos;
             var relVel = parentRelVel + shipRelVel;
 
-            var myMass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
-            var gpMass = newParent.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var myMass = massVolumeDB.MassTotal;
+            if (!newParent.TryGetDataBlob<MassVolumeDB>(out var newParentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var gpMass = newParentMassVolumeDB.MassTotal;
 
             posDB.SetParent(newParent);
 
@@ -277,7 +281,7 @@ namespace Pulsar4X.Orbits
             var soievent = Event.Create(EventType.SOIChanged, atDateTime,
                 "Exited SOI of " + parent.GetDefaultName(),
                 entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
-            EventManager.Instance.Publish(soievent);
+            entity.Manager?.Game.Events.Publish(soievent);
             EnterSOIProcessor.WakeTransfer(entity, atDateTime);
         }
     }
@@ -304,15 +308,15 @@ namespace Pulsar4X.Orbits
         {
             if (!entity.HasDataBlob<OrbitDB>()) return;
 
-            var posDB = entity.GetDataBlob<PositionDB>();
+            if (!entity.TryGetDataBlob<PositionDB>(out var posDB)) throw new KeyNotFoundException(nameof(PositionDB));
             var parent = posDB.Parent;
             if (parent == null || !parent.HasDataBlob<OrbitDB>()) return;
 
-            var shipOrbit = entity.GetDataBlob<OrbitDB>();
+            if (!entity.TryGetDataBlob<OrbitDB>(out var shipOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             // A new orbit schedules its own entry. This interrupt belonged to the previous one.
             if (!shipOrbit.EntryIsDue(atDateTime))
                 return;
-            var parentOrbit = parent.GetDataBlob<OrbitDB>();
+            if (!parent.TryGetDataBlob<OrbitDB>(out var parentOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
 
             // Compute ship position at atDateTime from orbit equations (not stale PositionDB)
             // Both ship and children orbit the same parent, so positions are in the same frame
@@ -333,7 +337,7 @@ namespace Pulsar4X.Orbits
                 var childSOI = child.GetSOI_m();
                 if (childSOI <= 0 || double.IsInfinity(childSOI)) continue;
 
-                var childOrbit = child.GetDataBlob<OrbitDB>();
+                if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
                 var childRelPos = childOrbit.GetPosition(atDateTime);
                 var dist = (shipRelPos - childRelPos).Length();
 
@@ -351,11 +355,14 @@ namespace Pulsar4X.Orbits
             var relPos = shipRelPos - targetChildRelPos;
 
             var shipVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(shipOrbit, atDateTime);
-            var childVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(targetChild.GetDataBlob<OrbitDB>(), atDateTime);
+            if (!targetChild.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var childVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(orbitDB, atDateTime);
             var relVel = shipVel - childVel;
 
-            var myMass = entity.GetDataBlob<MassVolumeDB>().MassTotal;
-            var childMass = targetChild.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!entity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var myMass = massVolumeDB.MassTotal;
+            if (!targetChild.TryGetDataBlob<MassVolumeDB>(out var targetChildMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var childMass = targetChildMassVolumeDB.MassTotal;
 
             // Hold a reference to the old orbit before it gets overwritten
             var oldOrbit = shipOrbit;
@@ -381,7 +388,7 @@ namespace Pulsar4X.Orbits
             var soievent = Event.Create(EventType.SOIChanged, atDateTime,
                 "Entered SOI of " + targetChild.GetDefaultName(),
                 entity.FactionOwnerID, entity.Manager.ManagerID, entity.Id);
-            EventManager.Instance.Publish(soievent);
+            entity.Manager?.Game.Events.Publish(soievent);
             WakeTransfer(entity, atDateTime);
         }
 
@@ -420,7 +427,7 @@ namespace Pulsar4X.Orbits
 
         public void ProcessEntity(Entity entity, int deltaSeconds)
         {
-            var orbit = entity.GetDataBlob<OrbitUpdateOftenDB>();
+            if (!entity.TryGetDataBlob<OrbitUpdateOftenDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitUpdateOftenDB));
             DateTime toDate = entity.StarSysDateTime + TimeSpan.FromSeconds(deltaSeconds);
             UpdateOrbit(orbit, toDate);
             MoveStateProcessor.ProcessForType(orbit, toDate);

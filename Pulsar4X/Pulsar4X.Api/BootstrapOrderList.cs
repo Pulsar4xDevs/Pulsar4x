@@ -189,10 +189,10 @@ public sealed class BootstrapSiteBuildList
         return true;
     }
 
-    /// <summary>Site-only designs the faction has that are not listed yet, by name.</summary>
+    /// <summary>Researched site-only designs the faction has that are not listed yet, by name.</summary>
     public IReadOnlyList<ComponentDesignSummary> Addable(ComponentDesignsSnapshot designs)
         => designs.Designs
-            .Where(d => d.IsSiteOnly && _entries.All(e => e.DesignId != d.Id))
+            .Where(d => d.IsSiteOnly && !d.NeedsResearch && _entries.All(e => e.DesignId != d.Id))
             .OrderBy(d => d.Name, StringComparer.Ordinal)
             .ThenBy(d => d.Id, StringComparer.Ordinal)
             .ToList();
@@ -216,7 +216,13 @@ public sealed class BootstrapSiteBuildList
     public List<BootstrapCrateRequest> Requests()
         => _entries.Select(e => new BootstrapCrateRequest(e.DesignId, e.Count)).ToList();
 
-    /// <summary>What the fleet will haul: every listed facility's resource cost times its count, summed per resource.</summary>
+    /// <summary>
+    /// Local bulk (industry progression plan rule 5): iron and Concrete stay at the destination, which mines and pours them
+    /// itself, so Bootstrap never hauls them; only the parts and other resources travel.
+    /// </summary>
+    public static bool IsLocalBulk(string cargoId) => cargoId == CoreIds.Iron || cargoId == CoreIds.Concrete;
+
+    /// <summary>What the fleet will haul: every listed facility's resource cost times its count, summed per resource, less the local bulk.</summary>
     public List<ResourceCostLine> DerivedResources(ComponentDesignsSnapshot designs)
     {
         var totals = new List<ResourceCostLine>();
@@ -227,6 +233,8 @@ public sealed class BootstrapSiteBuildList
                 continue;
             foreach (var cost in design.ResourceCosts)
             {
+                if (IsLocalBulk(cost.CargoId))
+                    continue;
                 long amount = cost.Amount * entry.Count;
                 int at = totals.FindIndex(t => t.CargoId == cost.CargoId);
                 if (at >= 0)

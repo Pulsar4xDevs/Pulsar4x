@@ -33,7 +33,8 @@ public class SolarRingTests
     {
         _game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
         _game.Settings.EnforceSingleThread = true;
-        _info = _game.Factions[_game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+        if (!_game.Factions[_game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
     }
 
     ModDataStore Data => _game.StartingGameData;
@@ -220,7 +221,7 @@ public class SolarRingTests
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 503).Game;
         game.Settings.EnforceSingleThread = true;
         using var scope = game.EnterScope();
-        var info = game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+        if (!game.Factions[game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = game.StartingGameData;
         var design = info.ShipDesigns.Values.Single(d => d.Name == "Sanctum Adroit Gunship");
         design.Components = design.Components.Select(c => c.design.UniqueID == Panel ? (c.design, 3) : c).ToList();
@@ -231,7 +232,8 @@ public class SolarRingTests
         Assert.That(ring.All(p => p.SideRing), Is.True);
 
         var loaded = Game.Load(Game.Save(game));
-        var loadedDesign = loaded.Factions[loaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>().ShipDesigns[design.UniqueID];
+        if (!loaded.Factions[loaded.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var loadedDesign = factionInfoDB.ShipDesigns[design.UniqueID];
         var back = loadedDesign.Layout!.Slots.Where(s => s.ComponentDesignId == Panel).Select(p => (p.SlotId, p.RadialDeg, p.SideRing, p.RectM, p.ZM)).OrderBy(p => p.SlotId).ToList();
         Assert.That(back, Is.EqualTo(ring), "the saved layout keeps the ring");
         loadedDesign.Relayout(loaded.StartingGameData);

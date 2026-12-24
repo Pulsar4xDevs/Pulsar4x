@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Api;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Industry
@@ -33,6 +34,12 @@ namespace Pulsar4X.Industry
             EnergyCost = blueprint.EnergyCost;
             FuelEnergyCost = blueprint.FuelEnergyCost;
             SiftReturnFraction = blueprint.SiftReturnFraction;
+            Blend = blueprint.Blend;
+            ScrapRecoveryYield = blueprint.ScrapRecoveryYield;
+            ScrapLeavesResidue = blueprint.ScrapLeavesResidue;
+            ByProducts = blueprint.ByProducts;
+            ScrapShare = blueprint.ScrapShare;
+            Sector = blueprint.Sector;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -48,12 +55,17 @@ namespace Pulsar4X.Industry
 
         public void OnConstructionComplete(Entity industryEntity, CargoStorageDB storage, string productionLine, IndustryJob batchJob, IConstructableDesign designInfo)
         {
-            var industryDB = industryEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!industryEntity.TryGetDataBlob<IndustryAbilityDB>(out var industryDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             ProcessedMaterial material = (ProcessedMaterial)designInfo;
             if (Sifting.IsSifting(material))
                 Sifting.AddReturns(industryEntity, storage, material);
-            else
+            else if (ScrapRecycling.IsRecycling(material))
+                ScrapRecycling.AddReturns(industryEntity, storage, material, batchJob);
+            else if (material.UniqueID == BlendMath.LuxuryId)
+                Blends.Add(storage, material, (long)OutputAmount, new Dictionary<string, double> { [Blends.LuxuryOrigin(industryEntity)] = 1 });
+            else if (OutputAmount > 0)
                 storage.AddCargoByUnit(material, (long)OutputAmount);
+            Sectors.AddByProducts(industryEntity, storage, material);
 
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(material.ResourceCosts);
             batchJob.ProductionPointsLeft = batchJob.ProductionPointsCost; //and reset the points left for the next job in the batch.

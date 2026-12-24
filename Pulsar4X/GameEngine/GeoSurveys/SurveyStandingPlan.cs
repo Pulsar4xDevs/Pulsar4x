@@ -124,6 +124,8 @@ public class SurveyStandingPlan : IGoalPlanner
             double distance = pos.GetDistanceTo_m(origin);
             if (distance > ServeyBodyPlanner.AsteroidSurveyRadius_m)
                 continue;
+            if (GoalMemory.Avoids(ship, body.Id, ship.StarSysDateTime))
+                continue;
             if (distance < best || (distance == best && body.Id < bestId))
             {
                 best = distance;

@@ -8,7 +8,7 @@ public static class SelectFromListWiget
 {
     private static string? _editingID;
     private static int _currentItem;
-    private static string[] _items;
+    private static string[] _items = null!;
     private static int _itemCount;
 
     public static bool Display(string label, string[] selectFrom, ref int selected, string noselectText = "null")
@@ -79,7 +79,7 @@ public static class SelectMultipleFromListWidget
 {
     private static string? _editingID;
     private static int _currentItem;
-    private static string[] _items;
+    private static string[] _items = null!;
     private static int _itemCount;
 
     public static bool Display(string label, string[] selectFrom, ref List<bool> selected)

@@ -8,6 +8,7 @@
         { "DesignId": "default-design-local-construction", "Count": 5 },
         { "DesignId": "default-design-factory", "Count": 25 },
         { "DesignId": "default-design-auto-mine", "Count": 1 },
+        { "DesignId": "default-design-refinery", "Count": 1 },
         { "DesignId": "default-design-planetary-spaceport-crate", "Count": 1 },
         { "DesignId": "default-design-infrastructure", "Count": 1 }
       ]

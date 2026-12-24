@@ -73,7 +73,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
                 continue;
             }
             long before = job.PointsAccumulated;
-            if (!TryAdvance(entity, storage, job, ref pointsLeft))
+            if (!TryAdvance(entity, target, storage, job, ref pointsLeft))
                 break;
             job.ChargeScrap(job.PointsAccumulated - before);
 
@@ -467,7 +467,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return;
         if (!CountsMatch(ship, design))
             return;
-        ship.GetDataBlob<ShipInfoDB>().SetDesign(design);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.SetDesign(design);
         // The armour may have changed, and with it the hull's albedo.
         if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
             profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);
@@ -550,7 +551,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         return entities.Count;
     }
 
-    static bool TryAdvance(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvance(Entity entity, Entity target, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
         if (job.PointCost <= 0)
             return false;
@@ -585,7 +586,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return TryAdvanceMount(storage, job, ref pointsLeft);
 
         if (LocalConstructionJob.IsSiteOnly(job.Design))
-            return TryAdvanceAssemble(entity, storage, job, ref pointsLeft);
+            return TryAdvanceAssemble(entity, target, storage, job, ref pointsLeft);
 
         return false;
     }
@@ -611,7 +612,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         return true;
     }
 
-    static bool TryAdvanceAssemble(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvanceAssemble(Entity entity, Entity target, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
         if (!TryGetFaction(entity, out var factionInfo))
             return false;
@@ -622,13 +623,15 @@ public class LocalConstructionProcessor : IHotloopProcessor
         if (needed <= 0)
             return ResourcesSettled(job);
 
-        long spend = Math.Min(pointsLeft, needed);
+        // An orbital facility goes up as it is assembled, on the launch fuel of the colony it hangs over.
+        long spend = OrbitalAtb.PointsFuelled(job, target, Math.Min(pointsLeft, needed));
         if (spend <= 0)
             return false;
 
         if (!ConsumeShare(storage, factionInfo, job, spend, needed, spend == needed))
             return false;
 
+        OrbitalAtb.BurnLift(job, target, spend);
         job.PointsAccumulated += spend;
         pointsLeft -= spend;
         return true;

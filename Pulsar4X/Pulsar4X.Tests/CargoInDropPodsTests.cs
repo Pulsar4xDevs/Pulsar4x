@@ -38,9 +38,11 @@ public class CargoInDropPodsTests
     int _designs;
     StarSystem? _sol;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
-    /// <summary>A 1 kg-a-unit good, like a mineral: ten to a pack, 1 kg of shell a pack.</summary>
+    ICargoable Parts => Data.CargoGoods.GetAny(DropPodPacking.PartsId)!;
+
+    /// <summary>A 1 kg-a-unit good, like a mineral: fifty to a pack, 5 kg of shell a pack.</summary>
     static readonly TestCargoItem Iron = new() { ID = 9201, UniqueID = "pod-iron", Name = "Iron", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0.001 };
 
     /// <summary>A liquid in fuel storage: packed, it rides in the general hold.</summary>
@@ -90,7 +92,8 @@ public class CargoInDropPodsTests
     {
         var sol = Sol();
         var body = NameLookup.GetFirstEntityWithName(sol, bodyName);
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
 
         var colony = Entity.Create();
         var ground = warehouse > 0 ? new CargoStorageDB("general-storage", warehouse) : new CargoStorageDB();
@@ -102,6 +105,11 @@ public class CargoInDropPodsTests
             new NameDB(bodyName + " Outpost"), new ComponentInstancesDB(), new MassVolumeDB(), new ActionQueueDB(),
         });
         colony.FactionOwnerID = _faction.Id;
+        if (warehouse > 0)
+        {
+            Data.Unlock(DropPodPacking.PartsId);
+            ground.AddCargoByUnit(Parts, 10_000);
+        }
 
         var bay = Design("cargo-Shuttlebay").GetAttribute<CargoTransferAtb>();
         var ship = Entity.Create();
@@ -121,11 +129,17 @@ public class CargoInDropPodsTests
     {
         var ends = new[] { data.PrimaryEntity, data.SecondaryEntity };
         foreach (var end in ends)
-            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        {
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = cargoStorageDB });
+        }
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < seconds; t += step)
             foreach (var end in ends)
-                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), step);
+            {
+                if (!end.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+                processor.ProcessEntity(cargoTransferDB, step);
+            }
     }
 
     static void RunTransfer(Entity primary, Entity secondary, List<(ICargoable, long)> items, int seconds)
@@ -136,7 +150,8 @@ public class CargoInDropPodsTests
     {
         var packed = new PackedCargo(goods);
         long packs = units / packed.UnitsPerPack;
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(packed, packs), Is.EqualTo(packs), "fits in the hold");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.AddCargoByUnit(packed, packs), Is.EqualTo(packs), "fits in the hold");
         return packed;
     }
 
@@ -155,16 +170,17 @@ public class CargoInDropPodsTests
         Assert.That(((int)ShuttleClass.Light, (int)ShuttleClass.Standard, (int)ShuttleClass.LongRange), Is.EqualTo((1, 2, 3)), "the numbers stock designs store");
 
         Data.Unlock("cargo-Shuttlebay");
-        var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, factionTechDB);
         Assert.That(designer.TryGetProperty("Shuttle Class", out var cls));
-        Assert.That(cls.MinValue, Is.EqualTo(1), "the dropdown starts at Light");
+        Assert.That(cls!.MinValue, Is.EqualTo(1), "the dropdown starts at Light");
         Assert.That(cls.MaxValue, Is.EqualTo(2), "Long-range still needs Composite Materials");
 
         var classes = new Dictionary<string, ShuttleClass>();
         foreach (var (id, blueprint) in _store.ComponentDesigns.Where(d => d.Value.TemplateId == "cargo-Shuttlebay"))
         {
-            var value = blueprint.Properties.Single(p => p.Key == "Shuttle Class").Value!.Value<double>();
-            var design = Design("cargo-Shuttlebay", ("Shuttle Count", blueprint.Properties.Single(p => p.Key == "Shuttle Count").Value!.Value<double>()),
+            var value = blueprint.Properties!.Single(p => p.Key == "Shuttle Class").Value!.Value<double>();
+            var design = Design("cargo-Shuttlebay", ("Shuttle Count", blueprint.Properties!.Single(p => p.Key == "Shuttle Count").Value!.Value<double>()),
                 ("Shuttle Class", value));
             classes[id] = ShuttlebayPack.Of(design)!.Class;
         }
@@ -182,21 +198,21 @@ public class CargoInDropPodsTests
     public void PackMath_TenPercentShell_AndPodsOf750KgOfGoods()
     {
         var iron = new PackedCargo(Iron);
-        Assert.That(iron.UnitsPerPack, Is.EqualTo(10));
-        Assert.That(iron.MassPerUnit, Is.EqualTo(11), "10 kg of iron and 1 kg of shell");
-        Assert.That(iron.VolumePerUnit, Is.EqualTo(10 * 0.001 * 1.25 + 1 / 1500.0).Within(1e-12), "the goods, a quarter for padding, the shell's own");
+        Assert.That(iron.UnitsPerPack, Is.EqualTo(50));
+        Assert.That(iron.MassPerUnit, Is.EqualTo(55), "50 kg of iron and 5 kg of shell");
+        Assert.That(iron.VolumePerUnit, Is.EqualTo(50 * 0.001 * 1.25 + 5 / 1500.0).Within(1e-12), "the goods, a quarter for padding, the shell's own");
         Assert.That(iron.CargoTypeID, Is.EqualTo(CoreIds.GeneralStorage));
         Assert.That(DropPods.IsDropPod(iron));
-        Assert.That(DropPods.PodsFor(iron, 100), Is.EqualTo(2), "1000 kg of goods: two 750 kg pods");
-        Assert.That(DropPods.PodsFor(iron, 75), Is.EqualTo(1));
+        Assert.That(DropPods.PodsFor(iron, 20), Is.EqualTo(2), "1000 kg of goods: two 750 kg pods");
+        Assert.That(DropPods.PodsFor(iron, 15), Is.EqualTo(1));
 
         var heavy = new TestCargoItem { ID = 9203, UniqueID = "pod-part", Name = "Part", CargoTypeID = "general-storage", MassPerUnit = 2000, VolumePerUnit = 1 };
         var part = new PackedCargo(heavy);
         Assert.That((part.UnitsPerPack, part.MassPerUnit), Is.EqualTo((1L, 2200L)), "one to a pack, 200 kg of shell");
         Assert.That(DropPods.PodsFor(part, 1), Is.EqualTo(3));
 
-        Assert.That(DropPodPacking.Packed(1005, 1005, 1), Is.EqualTo((100L, 1000L)), "whole packs within what is there");
-        Assert.That(DropPodPacking.Packed(995, 1005, 1), Is.EqualTo((100L, 1000L)), "rounded up");
+        Assert.That(DropPodPacking.Packed(1005, 1005, 1), Is.EqualTo((20L, 1000L)), "whole packs within what is there");
+        Assert.That(DropPodPacking.Packed(995, 1005, 1), Is.EqualTo((20L, 1000L)), "rounded up");
         Assert.That(DropPodPacking.ShellKg(1000, 1), Is.EqualTo(100));
 
         Assert.That(PackedCargo.CanPack(Iron));
@@ -216,7 +232,7 @@ public class CargoInDropPodsTests
         // Goods listed with no volume still fill a pack: their mass at 20 t/m³.
         var weightless = new TestCargoItem { ID = 9205, UniqueID = "pod-dense", Name = "Dense", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0 };
         var dense = new PackedCargo(weightless);
-        Assert.That(dense.VolumePerUnit, Is.EqualTo(10 / 20000.0 * 1.25 + 1 / 1500.0).Within(1e-12));
+        Assert.That(dense.VolumePerUnit, Is.EqualTo(50 / 20000.0 * 1.25 + 5 / 1500.0).Within(1e-12));
         Assert.That(dense.VolumePerUnit, Is.GreaterThan(0));
         Assert.That(DropPodPacking.PackVolumeM3(1, 0), Is.EqualTo(dense.VolumePerUnit), "the client's preview counts the same");
 
@@ -233,7 +249,7 @@ public class CargoInDropPodsTests
     public void PackInDropPods_OnLoad_PacksTheGoodsIntoTheHold_WithTheShellOverhead()
     {
         var (earth, ship) = ColonyAndFreighter("Earth", 400_000, warehouse: 1e6, spaceport: true);
-        var ground = earth.GetDataBlob<CargoStorageDB>();
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         ground.AddCargoByUnit(Iron, 1005);
         ground.TypeStores.Add("fuel-storage", new TypeStore(1e6));
         ground.AddCargoByUnit(Fuel, 300);
@@ -244,9 +260,9 @@ public class CargoInDropPodsTests
         var result = Transfer(earth, ship, Iron, 1005, pack: true);
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
         Assert.That(Transfer(earth, ship, Fuel, 300, pack: true).Accepted, Is.True);
-        Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(5), "1000 escrowed as 100 packs, 5 left over");
+        Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(5), "1000 escrowed as 20 packs, 5 left over");
 
-        var hold = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var data in ground.EscroItems.ToList())
             Run(data, 3600);
         Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(5));
@@ -255,20 +271,21 @@ public class CargoInDropPodsTests
 
         var iron = PackedCargo.In(hold, Iron)!;
         var fuel = PackedCargo.In(hold, Fuel)!;
-        Assert.That(hold.GetUnitsStored(iron, false), Is.EqualTo(100), "100 packs");
-        Assert.That(hold.GetUnitsStored(fuel, false), Is.EqualTo(30));
+        Assert.That(hold.GetUnitsStored(iron, false), Is.EqualTo(20), "20 packs");
+        Assert.That(hold.GetUnitsStored(fuel, false), Is.EqualTo(6));
         Assert.That(hold.TotalStoredMass, Is.EqualTo(1100 + 330).Within(1e-6), "the goods and a tenth more for the shells");
         Assert.That(hold.TypeStores.ContainsKey("fuel-storage"), Is.False, "packed fuel rides in the general hold");
-        Assert.That(hold.TypeStores[CoreIds.GeneralStorage].FreeVolume, Is.EqualTo(1e6 - 100 * iron.VolumePerUnit - 30 * fuel.VolumePerUnit).Within(1e-6));
-        Assert.That(100 * iron.VolumePerUnit + 30 * fuel.VolumePerUnit, Is.GreaterThan(1.25 * (1000 * 0.001 + 300 * 0.0012)), "more room than the goods alone");
-        Assert.That(ground.TotalStoredMass - ground.GetMassStored(rp1, false), Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
+        Assert.That(hold.TypeStores[CoreIds.GeneralStorage].FreeVolume, Is.EqualTo(1e6 - 20 * iron.VolumePerUnit - 6 * fuel.VolumePerUnit).Within(1e-6));
+        Assert.That(20 * iron.VolumePerUnit + 6 * fuel.VolumePerUnit, Is.GreaterThan(1.25 * (1000 * 0.001 + 300 * 0.0012)), "more room than the goods alone");
+        Assert.That(ground.TotalStoredMass - ground.GetMassStored(rp1, false) - ground.GetMassStored(Parts, false), Is.EqualTo(5).Within(1e-6), "the warehouse lost the goods' own mass");
+        Assert.That(ground.GetUnitsStored(Parts, false), Is.EqualTo(10_000 - 100 - 30), "and the parts for the shells");
 
         // Packing again adds to the same packs.
         ground.AddCargoByUnit(Iron, 95);
         Assert.That(Transfer(earth, ship, Iron, 100, pack: true).Accepted, Is.True);
         foreach (var data in ground.EscroItems.ToList())
             Run(data, 3600);
-        Assert.That(hold.GetUnitsStored(iron, false), Is.EqualTo(110));
+        Assert.That(hold.GetUnitsStored(iron, false), Is.EqualTo(22));
         Assert.That(hold.TypeStores[CoreIds.GeneralStorage].CurrentStoreInUnits.Keys.Count(k => hold.TypeStores[CoreIds.GeneralStorage].Cargoables[k] is PackedCargo { Contents.ID: 9201 }),
             Is.EqualTo(1), "one packed row for iron");
     }
@@ -277,13 +294,15 @@ public class CargoInDropPodsTests
     public void PackInDropPods_ThatIsCancelled_PutsTheGoodsBackUnpacked()
     {
         var (earth, ship) = ColonyAndFreighter("Earth", 400_000, warehouse: 1e6, spaceport: true);
-        var ground = earth.GetDataBlob<CargoStorageDB>();
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         ground.AddCargoByUnit(Iron, 500);
-        var data = new CargoTransferDataDB(earth, ship, new List<(ICargoable, long)> { (new PackedCargo(Iron), -50) });
+        var data = new CargoTransferDataDB(earth, ship, new List<(ICargoable, long)> { (new PackedCargo(Iron), -10) });
+        Assert.That(ground.GetUnitsStored(Parts, false), Is.EqualTo(9950), "the parts are held with the goods");
         Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(0));
         data.ReturnEscrow();
         Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(500));
-        Assert.That(ground.TotalStoredMass, Is.EqualTo(500).Within(1e-6));
+        Assert.That(ground.GetUnitsStored(Parts, false), Is.EqualTo(10_000), "every part back");
+        Assert.That(ground.TotalStoredMass, Is.EqualTo(10_500).Within(1e-6));
     }
 
     // ---- task 2: dropping and unpacking ----
@@ -297,18 +316,20 @@ public class CargoInDropPodsTests
         string blocked = SurfaceLaunch.BlockedReason(ship, mars, _faction.Id)!;
         Assert.That(DropPods.TransferRejection(ship, mars, new ICargoable[] { packed }, blocked, _faction.Id), Is.Null, "the command takes it");
 
-        RunTransfer(ship, mars, new List<(ICargoable, long)> { (packed, -100) }, 3 * 3600);
-        var hold = ship.GetDataBlob<CargoStorageDB>();
-        var ground = mars.GetDataBlob<CargoStorageDB>();
+        RunTransfer(ship, mars, new List<(ICargoable, long)> { (packed, -20) }, 3 * 3600);
+        var hold = ship.Blob<CargoStorageDB>();
+        var ground = mars.Blob<CargoStorageDB>();
         Assert.That(hold.GetUnitsStored(packed, false), Is.EqualTo(0));
         Assert.That(hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6), "the pods and their shells left the ship");
         Assert.That(ground.GetUnitsStored(Iron, false), Is.EqualTo(1000), "unpacked into iron, over the warehouse's room if need be");
         Assert.That(ground.GetUnitsStored(packed, false), Is.EqualTo(0), "no packed cargo on a colony");
-        Assert.That(ground.TotalStoredMass, Is.EqualTo(1000).Within(1e-6), "the shells are expended, not stored");
+        Assert.That(ground.TotalStoredMass - ground.GetMassStored(Parts, false), Is.EqualTo(1000).Within(1e-6), "the shells are expended (this bare faction does not know scrap: DropPodScrapTests)");
 
-        var landing = mars.GetDataBlob<DropPodLandingsDB>().Landings.Single();
+        if (!mars.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        var landing = dropPodLandingsDB.Landings.Single();
         Assert.That((landing.Name, landing.Units, landing.Pods, landing.Atmosphere, landing.Cargo, landing.Deployed), Is.EqualTo(("Iron", 1000L, 2, true, true, false)));
-        Assert.That(ship.GetDataBlob<DropPodDropsDB>().Drops, Is.Not.Empty, "the system map's pods leaving the ship");
+        if (!ship.TryGetDataBlob<DropPodDropsDB>(out var dropPodDropsDB)) throw new KeyNotFoundException(nameof(DropPodDropsDB));
+        Assert.That(dropPodDropsDB.Drops, Is.Not.Empty, "the system map's pods leaving the ship");
     }
 
     [Test]
@@ -321,9 +342,9 @@ public class CargoInDropPodsTests
         Assert.That(DropPods.CanDrop(ship, luna), "within the retro-rockets' reach from low orbit");
         Assert.That(SurfaceLaunch.Rate(ship, luna), Is.EqualTo(0), "Standard shuttles do not reach Luna's ground");
 
-        RunTransfer(ship, luna, new List<(ICargoable, long)> { (packed, -50) }, 3 * 3600);
-        Assert.That(luna.GetDataBlob<CargoStorageDB>().GetUnitsStored(Fuel, false), Is.EqualTo(500));
-        var landing = luna.GetDataBlob<DropPodLandingsDB>().Landings.Single();
+        RunTransfer(ship, luna, new List<(ICargoable, long)> { (packed, -10) }, 3 * 3600);
+        Assert.That(luna.Blob<CargoStorageDB>().GetUnitsStored(Fuel, false), Is.EqualTo(500));
+        var landing = luna.Blob<DropPodLandingsDB>().Landings.Single();
         Assert.That((landing.Atmosphere, landing.Cargo, landing.Pods), Is.EqualTo((false, true, 1)), "retro-rockets, one pod");
     }
 
@@ -343,17 +364,17 @@ public class CargoInDropPodsTests
     {
         var (earth, ship) = ColonyAndFreighter("Earth", 400_000, warehouse: 1e6, spaceport: true);
         var packed = PackedAboard(ship, Iron, 200);
-        RunTransfer(ship, earth, new List<(ICargoable, long)> { (packed, -20) }, 3600);
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(200));
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().TotalStoredMass, Is.EqualTo(200).Within(1e-6), "shells expended");
+        RunTransfer(ship, earth, new List<(ICargoable, long)> { (packed, -4) }, 3600);
+        Assert.That(earth.Blob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(200));
+        Assert.That(earth.Blob<CargoStorageDB>().TotalStoredMass - 10_000, Is.EqualTo(200).Within(1e-6), "shells expended (no scrap known here)");
 
         var (_, a) = ColonyAndFreighter("Mars", 300_000);
         var (_, b) = ColonyAndFreighter("Mars", 300_000);
         var onA = PackedAboard(a, Iron, 100);
-        RunTransfer(a, b, new List<(ICargoable, long)> { (onA, -10) }, 3600);
-        var bHold = b.GetDataBlob<CargoStorageDB>();
+        RunTransfer(a, b, new List<(ICargoable, long)> { (onA, -2) }, 3600);
+        var bHold = b.Blob<CargoStorageDB>();
         Assert.That(bHold.GetUnitsStored(Iron, false), Is.EqualTo(0));
-        Assert.That(bHold.GetUnitsStored(PackedCargo.In(bHold, Iron)!, false), Is.EqualTo(10), "still packed aboard the other ship");
+        Assert.That(bHold.GetUnitsStored(PackedCargo.In(bHold, Iron)!, false), Is.EqualTo(2), "still packed aboard the other ship");
     }
 
     // ---- task 3: the refusal and its hint ----
@@ -362,7 +383,8 @@ public class CargoInDropPodsTests
     public void UnpackedCargo_OntoBareMars_IsRefused_WithTheDropPodHint()
     {
         var (mars, ship) = ColonyAndFreighter("Mars", 300_000);
-        ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 100);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(Iron, 100);
         var result = Transfer(ship, mars, Iron, 100, pack: false);
         Assert.That(result.Accepted, Is.False);
         Assert.That(result.RejectionReason, Does.Contain("Drop a Prefab Spaceport first, or load cargo packed in drop pods"));

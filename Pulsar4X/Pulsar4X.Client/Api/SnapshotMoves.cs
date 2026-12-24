@@ -37,9 +37,14 @@ public static class SnapshotMoves
         return orbit is { SoiRadiusM: > 0 } ? orbit.SoiRadiusM : double.PositiveInfinity;
     }
 
-    /// <summary>The lowest sensible orbit over a body (metres from its centre).</summary>
+    /// <summary>The lowest sensible orbit over a body (metres from its centre): 1.1 radii, or further out where that would go
+    /// faster than 1% of light (a neutron star or black hole). The engine's OrbitMath.LowOrbitRadius is the same sum.</summary>
     public static double LowOrbitRadiusM(this EntitySnapshot body)
-        => (body.GetView<MassVolumeView>()?.RadiusMetres ?? 0) * 1.1;
+    {
+        var mass = body.GetView<MassVolumeView>();
+        double fastest = 0.01 * UniversalConstants.Units.SpeedOfLightInMetresPerSecond;
+        return Math.Max((mass?.RadiusMetres ?? 0) * 1.1, GeneralMath.StandardGravitationalParameter(mass?.MassKg ?? 0) / (fastest * fastest));
+    }
 
     /// <summary>Position and velocity relative to the orbit parent at the given time. Entities
     /// without elements use their last pushed position and zero velocity (at most a tick old).</summary>

@@ -95,7 +95,7 @@ public class SalvageOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (IsRunning)
+        if (Status != ActionStatus.Queued)
             return;
         switch (Kind)
         {
@@ -106,10 +106,8 @@ public class SalvageOrder : EntityAction
             case Kinds.Study: ReverseEngineering.Study(_entityCommanding, _part!); break;
             case Kinds.RecoverArtefact: Artefacts.StartRecovery(_entityCommanding, _target!); break;
         }
-        IsRunning = true;
+        Succeed();
     }
-
-    internal override bool IsFinished() => _isFinished = IsRunning;
 
     public override EntityAction Clone() => throw new NotImplementedException();
 }

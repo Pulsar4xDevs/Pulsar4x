@@ -179,8 +179,8 @@ namespace Pulsar4X.Client
                 Kit.Label("Now: " + goal.Name, Kit.Text, Kit.SmallPx + 1);
                 ImGui.SameLine(0, 8);
                 Kit.Small(goal.Status.ToLowerInvariant(), colour);
-                if (goal.Message.Length > 0)
-                    Kit.Tip(goal.Message);
+                if (GoalTip(goal) is { Length: > 0 } tip)
+                    Kit.Tip(tip);
             }
             else if (next != null)
             {
@@ -193,8 +193,16 @@ namespace Pulsar4X.Client
                 }
             }
             else
+            {
                 Kit.Small("Idle: nothing queued. Give it an order below.", Kit.Faint);
+                if (goal is { Why.Length: > 0 })
+                    Kit.Tip(goal.Why);
+            }
         }
+
+        /// <summary>What it is doing now, then why (<see cref="GoalSnapshot.Why"/>).</summary>
+        internal static string GoalTip(GoalSnapshot goal)
+            => goal.Message.Length > 0 && goal.Why.Length > 0 ? goal.Message + "\n" + goal.Why : goal.Message + goal.Why;
 
         // ---- Summary pages -------------------------------------------------------------------------------------------
 
@@ -243,7 +251,7 @@ namespace Pulsar4X.Client
                     Kit.Tip(shipView.CrewNote);
             }
             else
-                Kit.StatTile("ship-crew", "Crew", "—", "", Kit.Faint, Kit.Glyph.Person, width);
+                Kit.StatTile("ship-crew", "Crew", "—", "not known", Kit.Faint, Kit.Glyph.Person, width);
             ImGui.SameLine(0, 10);
             if (ShipHolds.CargoVolume(cargo) is { Max: > 0 } hold)
             {

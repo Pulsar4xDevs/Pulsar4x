@@ -40,7 +40,7 @@ public class RemoveTechFromQueueOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        _isFinished = true;
+        Succeed();
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -62,10 +62,6 @@ public class RemoveTechFromQueueOrder : EntityAction
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshLab(_labEntity);
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

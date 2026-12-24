@@ -84,8 +84,9 @@ static class GoalCancel
         ShipLogBook.NoteOutcome(unit, goal, at);
     }
 
+    /// <summary>Under way, or done after running: a finished line is not stopped again.</summary>
     public static bool Started(EntityAction action)
-        => action.Status == ActionStatus.Running || action.IsRunning;
+        => action.Status is ActionStatus.Running or ActionStatus.Succeeded;
 
     static void Note(Entity unit, string goalId, DateTime at)
     {

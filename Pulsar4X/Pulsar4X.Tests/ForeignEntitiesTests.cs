@@ -342,7 +342,7 @@ namespace Pulsar4X.Tests
             var onCeres = ForeignEntities.OwnedColoniesOn(entities, 10);
             Assert.AreEqual(1, onCeres.Count);
             Assert.AreEqual(1, onCeres[0].Id);
-            Assert.AreEqual("Earth HQ", onCeres[0].GetView<NameView>().Name);
+            Assert.AreEqual("Earth HQ", onCeres[0].GetView<NameView>()!.Name);
 
             var onLuna = ForeignEntities.OwnedColoniesOn(entities, 11);
             Assert.AreEqual(1, onLuna.Count);

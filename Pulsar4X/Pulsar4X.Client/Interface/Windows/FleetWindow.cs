@@ -210,12 +210,12 @@ namespace Pulsar4X.Client
         }
         internal static FleetWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<FleetWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<FleetWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new FleetWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new FleetWindow());
         }
 
         private void FactionChanged(GlobalUIState uiState)
@@ -806,6 +806,15 @@ namespace Pulsar4X.Client
 
             if (!manual && TakesReach(selectedIssueOrderType))
                 DisplayReach();
+
+            if (orderShip != null && !orderShip.Automated)
+            {
+                bool initiative = orderShip.CaptainsInitiative;
+                if (ImGui.Checkbox("Captain's initiative###initiative-" + orderShip.Id, ref initiative))
+                    SubmitFleetCommand(new SetCaptainsInitiativeCommand(orderShip.Id, initiative));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("When idle, the captain picks the ship's next job: haul, trade, passengers, survey nearby or refuel.\nAny order you give replaces it.");
+            }
 
             if (orderShip != null)
             {
@@ -2162,11 +2171,12 @@ namespace Pulsar4X.Client
                 PlainText.Wrapped(NameOf(dest) + " has no Spaceport and the shuttles cannot reach it: pack in drop pods so the cargo can be dropped.");
                 ImGui.PopStyleColor();
             }
-            if(DisplayPackInDropPods(ref goodsPack, goodsAmounts, piles, NameOf(source)))
+            double goodsShell = dest.GetView<CargoStorageView>()?.DropPodShellShare ?? DropPodPacking.ShellShare;
+            if(DisplayPackInDropPods(ref goodsPack, goodsAmounts, piles, NameOf(source), goodsShell))
                 goodsPackByHand = goodsPack;
 
             // Move goods cargo picker 1220: what the queued cargo weighs and fills, and what it does to the hull's Δv.
-            var totals = MoveGoodsCargoUi.Totals(goodsRows, goodsAmounts, goodsPack);
+            var totals = MoveGoodsCargoUi.Totals(goodsRows, goodsAmounts, goodsPack, goodsShell);
             DrawCargoTotals(totals, hull, orderShip == null ? "flagship" : "ship");
             DrawGoodsDeltaV(galaxy, totals, hull, source, dest);
 
@@ -2185,14 +2195,15 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Drop-pod ship orders 1219: the "Pack in drop pods" box for a load from the colony <paramref name="sourceName"/>, and, ticked,
-        /// the drop pods and the shell overhead of the chosen piles, as Create Transfer shows them. Returns true when the player clicked it.
+        /// the drop pods, the shell overhead (<paramref name="shellShare"/> of the goods) and the parts for the chosen piles, as Create
+        /// Transfer shows them. Returns true when the player clicked it.
         /// </summary>
-        static bool DisplayPackInDropPods(ref bool pack, Dictionary<int, int> amounts, List<CargoItemView> piles, string sourceName)
+        static bool DisplayPackInDropPods(ref bool pack, Dictionary<int, int> amounts, List<CargoItemView> piles, string sourceName, double shellShare)
         {
             bool clicked = ImGui.Checkbox("Pack in drop pods", ref pack);
             if(ImGui.IsItemHovered())
                 PlainText.Tooltip("Pack the goods loaded from " + sourceName + " into drop pods, to drop onto a colony with no Spaceport.\n"
-                    + $"{DropPodPacking.KgPerPod:0} kg to a pod; shells add {DropPodPacking.ShellShare * 100:0}% mass, padding {DropPodPacking.PackingVoidShare * 100:0}% hold space.");
+                    + $"{DropPodPacking.KgPerPod:0} kg to a pod; shells add {shellShare * 100:0}% mass, padding {DropPodPacking.PackingVoidShare * 100:0}% hold space.");
             if(!pack)
                 return clicked;
 
@@ -2215,19 +2226,26 @@ namespace Pulsar4X.Client
                 lines.Add($"{Stringify.Quantity(units)} {item.Name}");
                 goodsKg += units * item.MassPerUnitKg;
                 pods += DropPodPacking.Pods(units, item.MassPerUnitKg);
-                shellKg += DropPodPacking.ShellKg(units, item.MassPerUnitKg);
+                shellKg += DropPodPacking.ShellKg(units, item.MassPerUnitKg, shellShare);
             }
             ImGui.PushStyleColor(ImGuiCol.Text, CreateTransferWindow.DropPodColour);
             if(lines.Count > 0)
                 PlainText.Wrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                    + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass, and more hold space for padding and shells). "
+                    + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({100 * shellKg / goodsKg:0} per cent more mass, and more hold space for padding and shells). "
                     + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
             else
                 PlainText.Wrapped($"Goods loaded from {sourceName} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
-                    + $"+{DropPodPacking.ShellShare * 100:0} per cent for the shells). Set the amounts above.");
+                    + $"+{shellShare * 100:0} per cent for the shells). Set the amounts above.");
             if(others)
                 ImGui.TextWrapped("Colonists and prefab facilities are drop pods already: they go aboard as they are.");
             ImGui.PopStyleColor();
+            if(shellKg > 0)
+            {
+                var (text, tooFew) = MoveGoodsCargoUi.PartsLine(piles, shellKg, sourceName);
+                ImGui.PushStyleColor(ImGuiCol.Text, tooFew ? Styles.MediocreColor : CreateTransferWindow.DropPodColour);
+                PlainText.Wrapped(text);
+                ImGui.PopStyleColor();
+            }
             return clicked;
         }
 
@@ -2590,7 +2608,7 @@ namespace Pulsar4X.Client
             var derived = bootSites.DerivedResources(designs);
             if(derived.Count > 0)
             {
-                ImGui.Text("Resources to haul (worked out from the facilities):");
+                ImGui.Text("Resources to haul (worked out from the facilities; iron and Concrete are made at the destination):");
                 foreach(var resource in derived)
                     PlainText.Bullet(resource.Name + ": " + resource.Amount);
             }
@@ -2927,9 +2945,10 @@ namespace Pulsar4X.Client
             }
             var loadRows = MoveGoodsCargoUi.Rows(source.GetView<CargoStorageView>());
             DrawPileAmounts("load", loadFilter, loadAmounts, loadRows, "load");
-            DisplayPackInDropPods(ref loadPack, loadAmounts, piles, NameOf(source));
             var loadHull = SubjectEntity(galaxy);
-            var loadTotals = MoveGoodsCargoUi.Totals(loadRows, loadAmounts, loadPack);
+            double loadShell = loadHull?.GetView<CargoStorageView>()?.DropPodShellShare ?? DropPodPacking.ShellShare;
+            DisplayPackInDropPods(ref loadPack, loadAmounts, piles, NameOf(source), loadShell);
+            var loadTotals = MoveGoodsCargoUi.Totals(loadRows, loadAmounts, loadPack, loadShell);
             DrawCargoTotals(loadTotals, loadHull, "ship");
             DrawDeltaVWithCargo(loadTotals.MassKg, loadHull);
             if(!ImGui.Button("Load"))
@@ -4699,7 +4718,7 @@ namespace Pulsar4X.Client
                 now.Length == 0 ? Kit.Faint : colour, Kit.SmallPx + 1);
             ImGui.Dummy(new Vector2(MathF.Max(1, ImGui.GetContentRegionAvail().X), ImGui.GetTextLineHeight()));
             if (goal != null && ImGui.IsItemHovered())
-                PlainText.Tooltip(goal.Message.Length > 0 ? $"{goal.Status}: {goal.Message}" : goal.Status);
+                PlainText.Tooltip(GoalTip(goal) is { Length: > 0 } tip ? $"{goal.Status}: {tip}" : goal.Status);
             ImGui.TableNextColumn();
             int queued = orders.Count(o => !o.IsFinished);
             if (queued > 0)

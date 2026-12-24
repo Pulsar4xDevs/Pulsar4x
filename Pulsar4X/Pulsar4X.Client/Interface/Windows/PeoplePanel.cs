@@ -43,9 +43,9 @@ namespace Pulsar4X.Client
 
         internal static PeoplePanel GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<PeoplePanel>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<PeoplePanel>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new PeoplePanel());
+            return _uiState.WindowManager.AddUniqueWindow(new PeoplePanel());
         }
 
         internal void Open()

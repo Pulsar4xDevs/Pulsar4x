@@ -68,7 +68,7 @@ public static class DoomAsteroidDamage
     /// </summary>
     public static DamageApplication Apply(Entity asteroid, IReadOnlyList<DamageEvent> events, Entity? attacker = null, string? source = null)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (events.Count == 0 || doom.State is DoomAsteroidState.Split or DoomAsteroidState.Impacted)
             return new DamageApplication(DamageResult.Empty(SimpleDamageEngine.EngineId), 0, 0, 0, doom.State == DoomAsteroidState.Split);
 

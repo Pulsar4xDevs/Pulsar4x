@@ -53,8 +53,8 @@ public class CanopusSpiceTests
     internal static int SpiceId(Game game) => game.StartingGameData.Minerals[Spice.MineralId].ID;
 
     internal static Entity EarthColony(NewGameResult created)
-        => created.Faction.GetDataBlob<FactionInfoDB>().Colonies
-            .First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == created.Body);
+        => (created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Colonies
+            .First(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == created.Body);
 
     [TestCase(12345678)]
     [TestCase(77)]
@@ -73,11 +73,13 @@ public class CanopusSpiceTests
         Assert.That(b.Game.Galaxy!.Graph.Anchor(CanopusId).AttachStars, Is.EqualTo(graph.Anchor(CanopusId).AttachStars), "same seed, same place");
 
         var arrakis = Arrakis(a.Game);
-        Assert.That(arrakis.GetDataBlob<SystemBodyInfoDB>().BodyType, Is.EqualTo(BodyType.Terrestrial));
-        Assert.That(arrakis.GetDataBlob<MineralsDB>().Minerals[SpiceId(a.Game)].Amount.Actual,
-            Is.EqualTo(Arrakis(b.Game).GetDataBlob<MineralsDB>().Minerals[SpiceId(b.Game)].Amount.Actual));
+        if (!arrakis.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(systemBodyInfoDB.BodyType, Is.EqualTo(BodyType.Terrestrial));
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(mineralsDB.Minerals[SpiceId(a.Game)].Amount.Actual,
+            Is.EqualTo((Arrakis(b.Game).TryGetDataBlob<MineralsDB>(out var mineralsDB2) ? mineralsDB2 : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals[SpiceId(b.Game)].Amount.Actual));
 
-        var info = a.Faction.GetDataBlob<FactionInfoDB>();
+        if (!a.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.KnownSystems, Does.Not.Contain(Canopus(a.Game).ID), "Canopus is unknown until a ship jumps in");
         Assert.That(info.KnownSystems, Does.Contain(a.System.ID));
     }
@@ -94,7 +96,7 @@ public class CanopusSpiceTests
             .SelectMany(s => s.GetAllEntitiesWithDataBlob<MineralsDB>())
             .Where(b =>
             {
-                var m = b.GetDataBlob<MineralsDB>();
+                if (!b.TryGetDataBlob<MineralsDB>(out var m)) throw new KeyNotFoundException(nameof(MineralsDB));
                 return m.Minerals.ContainsKey(spice) || m.MantleMinerals.ContainsKey(spice) || m.SeabedMinerals.ContainsKey(spice);
             })
             .Select(b => b.GetDefaultName())
@@ -107,10 +109,10 @@ public class CanopusSpiceTests
     {
         var created = NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var data = info.Data;
         var arrakis = Arrakis(game);
-        var minerals = arrakis.GetDataBlob<MineralsDB>();
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var deposit = minerals.Minerals[SpiceId(game)];
 
         void AssertHidden(string when)
@@ -150,7 +152,7 @@ public class CanopusSpiceTests
     public void FoundingAColonyOnArrakis_AlsoRevealsTheTech()
     {
         var created = NewGame(12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.Data.Techs.ContainsKey(Spice.TechId), Is.False);
         ColonyFactory.CreateColony(created.Faction, info.Species[0], Arrakis(created.Game), 1000);
         Assert.That(info.Data.Techs.ContainsKey(Spice.TechId), Is.True);
@@ -198,11 +200,11 @@ public class CanopusSpiceTests
         // Test-only setup: a spice deposit on Earth, where the start colony already has power, workers and storage.
         var created = NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(Spice.TechId);
         info.Data.IncrementTechLevel(Spice.TechId);
         var earth = EarthColony(created);
-        var minerals = created.Body.GetDataBlob<MineralsDB>();
+        if (!created.Body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var deposit = new MineralDeposit { Accessibility = 1, Amount = new Masked<long>(10_000_000, AccessLevel.None), HalfOriginalAmount = 5_000_000 };
         var amount = deposit.Amount;
         amount.GrantFull(info.FactionMask);
@@ -240,10 +242,10 @@ public class CanopusSpiceTests
     {
         var created = NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = EarthColony(created);
         ColonyNeeds.Ensure(earth);
-        var db = earth.GetDataBlob<ColonyNeedsDB>();
+        if (!earth.TryGetDataBlob<ColonyNeedsDB>(out var db)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
         var now = game.TimePulse.GameGlobalDateTime;
 
         // A faction with no spice records nothing.
@@ -259,20 +261,28 @@ public class CanopusSpiceTests
         ColonyNeeds.RunDay(earth, now.AddDays(60));
         Assert.That(db.SpiceMet, Is.False);
         Assert.That(ColonyNeeds.Breakdown(earth, db).Any(p => p.Label.Contains("Spice")), Is.False);
-        Assert.That(ColonyNeeds.Target(earth, db), Is.EqualTo(without));
+        // The water bonus moves with each month's water a person (tiered water), so "without" is taken at the same moment.
+        double shortTarget = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = null;
+        Assert.That(shortTarget, Is.EqualTo(ColonyNeeds.Target(earth, db)));
+        db.SpiceMet = false;
 
         // Enough spice for a month: met, and the target gains exactly the setting.
         game.Settings.SpicePer1000PerMonth = 0.001;
         double need = ColonyNeeds.People(earth) / 1000.0 * 0.001;
         var spice = info.Data.CargoGoods.GetAny(Spice.MineralId);
-        var storage = earth.GetDataBlob<CargoStorageDB>();
-        long stocked = storage.AddCargoByUnit(spice, (long)Math.Ceiling(need) + 10);
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        long stocked = storage.AddCargoByUnit(spice!, (long)Math.Ceiling(need) + 10);
         Assert.That(stocked, Is.GreaterThanOrEqualTo((long)Math.Ceiling(need)));
         ColonyNeeds.RunDay(earth, now.AddDays(90));
         Assert.That(db.SpiceMet, Is.True);
-        Assert.That(storage.GetUnitsStored(spice, false), Is.LessThan(stocked), "spice is consumed");
+        Assert.That(storage.GetUnitsStored(spice!, false), Is.LessThan(stocked), "spice is consumed");
         Assert.That(ColonyNeeds.Breakdown(earth, db), Does.Contain(("Spice", GameSettings.DefaultSpiceSatisfactionBonus)));
-        Assert.That(ColonyNeeds.Target(earth, db), Is.EqualTo(Math.Min(100, without + GameSettings.DefaultSpiceSatisfactionBonus)));
+        double met = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = null;
+        without = ColonyNeeds.Target(earth, db);
+        db.SpiceMet = true;
+        Assert.That(met, Is.EqualTo(Math.Min(100, without + GameSettings.DefaultSpiceSatisfactionBonus)));
 
         // The bonus is capped at the luxury goods bonus.
         game.Settings.SpiceSatisfactionBonus = 50;
@@ -286,31 +296,37 @@ public class CanopusSpiceTests
     {
         var created = NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var arrakis = Arrakis(game);
-        GeoSurveyLevels.GrantCrustAccess(arrakis.GetDataBlob<MineralsDB>(), arrakis, info, game, GeoSurveyLevels.CrustLevel);
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var arrakisMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        GeoSurveyLevels.GrantCrustAccess(arrakisMineralsDB, arrakis, info, game, GeoSurveyLevels.CrustLevel);
         var earth = EarthColony(created);
         ColonyNeeds.Ensure(earth);
-        earth.GetDataBlob<ColonyNeedsDB>().SpiceMet = true;
+        if (!earth.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+        colonyNeedsDB.SpiceMet = true;
         game.Settings.SpiceWormChancePerDay = 0.2;
 
         var (loaded, faction) = GameSetup.LoadSaveJson(Game.Save(game));
         var graph = loaded.Galaxy!.Graph;
         Assert.That(graph.JumpsBetween(graph.Anchor("system-sol").Id, graph.Anchor(CanopusId).Id, 30), Is.EqualTo(8));
-        var loadedInfo = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var loadedInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(loadedInfo.Data.Techs.ContainsKey(Spice.TechId), Is.True);
-        Assert.That(Arrakis(loaded).GetDataBlob<MineralsDB>().Minerals[SpiceId(loaded)].Amount.GetAccess(loadedInfo.FactionMask), Is.EqualTo(AccessLevel.Full));
+        if (!Arrakis(loaded).TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(mineralsDB.Minerals[SpiceId(loaded)].Amount.GetAccess(loadedInfo.FactionMask), Is.EqualTo(AccessLevel.Full));
         var loadedEarth = loadedInfo.Colonies.Single(c => c.Id == earth.Id);
-        Assert.That(loadedEarth.GetDataBlob<ColonyNeedsDB>().SpiceMet, Is.True);
+        if (!loadedEarth.TryGetDataBlob<ColonyNeedsDB>(out var loadedEarthColonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+        Assert.That(loadedEarthColonyNeedsDB.SpiceMet, Is.True);
         Assert.That(loaded.Settings.SpiceWormChancePerDay, Is.EqualTo(0.2));
     }
 
     static ComponentDesign HarvesterDesign(NewGameResult created)
     {
         var faction = created.Faction;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         data.Unlock(Spice.HarvesterTemplateId);
-        var designer = DesignerInputs.Build(data, faction.GetDataBlob<FactionTechDB>(),
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = DesignerInputs.Build(data, factionTechDB,
             created.Game.StartingGameData.ComponentTemplates[Spice.HarvesterTemplateId], Array.Empty<DesignerInput>());
         ComponentDesigner.StartResearched = true;
         try

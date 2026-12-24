@@ -88,7 +88,6 @@ public class MatchOrbitAction : EntityAction
                 && !_entityCommanding.Manager.TryGetGlobalEntityById(TargetEntityGuid, out _targetEntity))
             {
                 Fail("target gone");
-                _isFinished = true;
                 _details = "target gone";
                 return;
             }
@@ -96,7 +95,6 @@ public class MatchOrbitAction : EntityAction
             if (!TryPlanBurns(_entityCommanding, _targetEntity, atDateTime, out var burns, out var reason))
             {
                 Fail(reason);
-                _isFinished = true;
                 _details = reason;
                 return;
             }
@@ -104,10 +102,10 @@ public class MatchOrbitAction : EntityAction
             _burns.Clear();
             _burns.AddRange(burns);
             _next = 0;
-            IsRunning = true;
+            MarkRunning();
             if (_burns.Count == 0)
             {
-                _isFinished = true;
+                Succeed();
                 _details = "Already matching";
                 return;
             }
@@ -132,7 +130,7 @@ public class MatchOrbitAction : EntityAction
             return;
         if (_next >= _burns.Count)
         {
-            _isFinished = true;
+            Succeed();
             return;
         }
 
@@ -144,7 +142,6 @@ public class MatchOrbitAction : EntityAction
         if (parent == null)
         {
             Status = ActionStatus.Failed;
-            _isFinished = true;
             return;
         }
 
@@ -153,7 +150,7 @@ public class MatchOrbitAction : EntityAction
         NewtonSimpleProcessor.ProcessEntity(_entityCommanding, atDateTime);
         _next++;
         if (_db.IsComplete && _next >= _burns.Count)
-            _isFinished = true;
+            Succeed();
     }
 
     internal static bool TryPlanBurns(
@@ -391,18 +388,17 @@ public class MatchOrbitAction : EntityAction
             _details = $"{_name} (burn {_next + 1}/{_burns.Count})";
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished)
-            return true;
-        if (IsRunning && _db != null && _db.IsFailed)
+        if (!IsRunning)
+            return;
+        if (_db != null && _db.IsFailed)
         {
             Fail("not enough ΔV");
-            return _isFinished = true;
+            return;
         }
-        if (IsRunning && _next >= _burns.Count && (_db == null || _db.IsComplete))
-            return _isFinished = true;
-        return false;
+        if (_next >= _burns.Count && (_db == null || _db.IsComplete))
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)

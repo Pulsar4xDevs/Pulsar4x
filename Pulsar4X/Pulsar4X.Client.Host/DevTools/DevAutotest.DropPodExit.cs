@@ -39,9 +39,9 @@ namespace Pulsar4X.Client
             var game = lifecycle.Game!;
             game.Settings.EnforceSingleThread = true;
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var sol = game.Systems.Single(s => s.ID == activation.SystemId);
-            Entity BodyNamed(string name) => sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => b.GetDataBlob<NameDB>().DefaultName == name);
+            Entity BodyNamed(string name) => sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
             var freighter = info.ShipDesigns.Values.FirstOrDefault(d => d.Name == "Freighter")
                 ?? info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<CargoTransferAtb>()));
             freighter.GetOrCreateLayout(game.StartingGameData);
@@ -53,11 +53,14 @@ namespace Pulsar4X.Client
             {
                 var body = BodyNamed(bodyName);
                 var colony = ColonyFactory.CreateColony(faction, info.Species[0], body, 1000);
-                colony.GetDataBlob<NameDB>().SetName(faction.Id, colonyName);
-                double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+                if (!colony.TryGetDataBlob<NameDB>(out var colonyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                colonyNameDB.SetName(faction.Id, colonyName);
+                if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                double radius = massVolumeDB.RadiusInM;
                 var ship = ShipFactory.CreateShip(freighter, faction, new Orbital.Vector3(radius + 250_000, 0, 0), body, shipName);
                 CargoTransferProcessor.AddStartingCount(ship, mine, 1);
-                var crate = ship.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
+                if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                var crate = cargoStorageDB.TypeStores.Values.SelectMany(t => t.GetCargoables().Values).OfType<ComponentInstance>()
                     .Last(c => c.Design == mine);
                 return (colony, ship, crate);
             }
@@ -76,9 +79,9 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             StepTo(game, game.TimePulse.GameGlobalDateTime + TimeSpan.FromMinutes(1));
             yield return SettleFrames;
 

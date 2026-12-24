@@ -20,14 +20,13 @@ namespace Pulsar4X.Tests;
 public class FlashpointShipSpacingTests
 {
     const string Unn = "Pulsar4x.Scenario.ExpanseFlashpoint";
-    const string Mcrn = "Pulsar4x.Scenario.ExpanseFlashpoint.MCRN";
-    const string Opa = "Pulsar4x.Scenario.ExpanseFlashpoint.OPA";
 
     const double MinSeparation_m = 100;
 
     static Vector3 MapPosition(Entity ship)
     {
-        var p = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var p = positionDB.AbsolutePosition;
         return new Vector3(p.X, p.Y, 0);
     }
 
@@ -42,21 +41,23 @@ public class FlashpointShipSpacingTests
             if (d < best)
             {
                 best = d;
-                best3D = (ships[i].GetDataBlob<PositionDB>().AbsolutePosition - ships[j].GetDataBlob<PositionDB>().AbsolutePosition).Length();
-                a = ships[i].GetDataBlob<NameDB>().DefaultName;
-                b = ships[j].GetDataBlob<NameDB>().DefaultName;
+                if (!ships[i].TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!ships[j].TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+                best3D = (positionDB.AbsolutePosition - positionDB2.AbsolutePosition).Length();
+                if (!ships[i].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                a = nameDB.DefaultName;
+                if (!ships[j].TryGetDataBlob<NameDB>(out var nameDB2)) throw new KeyNotFoundException(nameof(NameDB));
+                b = nameDB2.DefaultName;
             }
         }
         return (best, a, b, best3D);
     }
 
-    [TestCase(Unn)]
-    [TestCase(Mcrn)]
-    [TestCase(Opa)]
-    [Timeout(600_000)]
-    public void Ships_StartAtLeast100mApartOnTheMap_AtZeroAndOneSecond(string scenario)
+    // The MCRN and OPA entries are the same fleets seen from another side.
+    [Test, Timeout(600_000)]
+    public void Ships_StartAtLeast100mApartOnTheMap_AtZeroAndOneSecond()
     {
-        var created = GameSetup.NewFromScenario("Data", scenario, 12345);
+        var created = GameSetup.NewFromScenario("Data", Unn, 12345);
         var game = created.Game;
         game.Settings.EnforceSingleThread = true;
         created.System.IncrementExternalObserver(true);
@@ -65,13 +66,13 @@ public class FlashpointShipSpacingTests
         Assert.That(ships.Count, Is.GreaterThanOrEqualTo(10), "task forces plus home fleets");
 
         var t0 = ClosestPair(ships);
-        TestContext.Out.WriteLine($"{scenario} t=0: {ships.Count} ships, closest pair {t0.A} / {t0.B}: {t0.Distance:F1} m on the map ({t0.Distance3D:F1} m in 3D)");
+        TestContext.Out.WriteLine($"t=0: {ships.Count} ships, closest pair {t0.A} / {t0.B}: {t0.Distance:F1} m on the map ({t0.Distance3D:F1} m in 3D)");
         var start = game.TimePulse.GameGlobalDateTime;
         game.TimePulse.TimeStep(start.AddSeconds(1));
         Assert.That(game.TimePulse.LastFault, Is.Null, () => game.TimePulse.LastFault!.ExceptionText);
         ships = system.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.HasDataBlob<OrbitDB>()).ToList();
         var t1 = ClosestPair(ships);
-        TestContext.Out.WriteLine($"{scenario} t=1s: closest pair {t1.A} / {t1.B}: {t1.Distance:F1} m on the map ({t1.Distance3D:F1} m in 3D)");
+        TestContext.Out.WriteLine($"t=1s: closest pair {t1.A} / {t1.B}: {t1.Distance:F1} m on the map ({t1.Distance3D:F1} m in 3D)");
 
         Assert.That(t0.Distance, Is.GreaterThanOrEqualTo(MinSeparation_m), $"t = 0: {t0.A} and {t0.B} are {t0.Distance:F1} m apart on the map");
         Assert.That(t1.Distance, Is.GreaterThanOrEqualTo(MinSeparation_m), $"t = 1 s: {t1.A} and {t1.B} are {t1.Distance:F1} m apart on the map");

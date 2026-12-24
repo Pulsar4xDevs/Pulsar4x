@@ -15,13 +15,11 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.3",
-        "stainless-steel": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1",
-        "tungsten": "[Mass] * 0.2",
-        "titanium": "[Mass] * 0.1",
-        "graphite": "[Mass] * 0.1"
+        "light-structure": "[Mass] * 0.20",
+        "precision-assembly": "[Mass] * 0.30",
+        "power-harness": "[Mass] * 0.30",
+        "control-unit": "[Mass] * 0.10",
+        "graphite": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -44,9 +42,7 @@
             "H": 0.9,
             "DriveW": { "Property": "Capacitor Mass", "Ref": 500, "Exponent": 0.2, "Min": 0.5, "Max": 1.6, "Ceiling": 0.4 },
             "Resources": {
-              "copper": 0.3,
-              "plastic": 1.0,
-              "stainless-steel": 0.5
+              "power-harness": 1.0
             }
           },
           {
@@ -61,7 +57,7 @@
             "Thickness": 0.15,
             "Resources": {
               "graphite": 1.0,
-              "aluminium": 0.4
+              "light-structure": 0.4
             },
             "Form": "Cylinder"
           },
@@ -74,9 +70,8 @@
             "H": 0.4,
             "DriveH": { "Property": "Gain Medium Mass", "Ref": 200, "Exponent": 0.25, "Min": 0.3, "Max": 1.8, "Ceiling": 0.8 },
             "Resources": {
-              "copper": 0.7,
-              "stainless-steel": 0.5,
-              "tungsten": 0.4
+              "precision-assembly": 0.6,
+              "power-harness": 0.3
             },
             "Form": "Cylinder"
           },
@@ -89,9 +84,9 @@
             "H": 0.6,
             "DriveH": { "Property": "Optics Mass", "Ref": 19.6, "Exponent": 0.15, "Min": 0.4, "Max": 1.6, "Ceiling": 0.95 },
             "Resources": {
-              "tungsten": 0.6,
-              "titanium": 1.0,
-              "aluminium": 0.6
+              "precision-assembly": 0.6,
+              "light-structure": 1.0,
+              "control-unit": 1.0
             },
             "Form": "Sphere",
             "Round": true,
@@ -351,13 +346,12 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.3",
-        "stainless-steel": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "copper": "[Mass] * 0.1",
-        "tungsten": "[Mass] * 0.2",
-        "titanium": "[Mass] * 0.1",
-        "graphite": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.40",
+        "electric-motor": "[Mass] * 0.20",
+        "precision-assembly": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.05",
+        "graphite": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -380,9 +374,7 @@
             "H": 0.9,
             "DriveH": { "Property": "Max Calibre", "Ref": 250, "Exponent": 0.25, "Min": 0.7, "Max": 1.15, "Ceiling": 0.95 },
             "Resources": {
-              "aluminium": 1.0,
-              "stainless-steel": 0.5,
-              "titanium": 0.2
+              "structural-steel": 1.0
             }
           },
           {
@@ -395,10 +387,9 @@
             "DriveH": { "Property": "Auto Reloader Mass", "Ref": 60, "Exponent": 0.3, "Min": 0.3, "Max": 1.5, "Ceiling": 0.85 },
             "DriveW": { "Property": "Auto Reloader Mass", "Ref": 60, "Exponent": 0.3, "Min": 0.5, "Max": 1.5 },
             "Resources": {
-              "copper": 1.0,
-              "stainless-steel": 0.5,
-              "plastic": 1.0,
-              "aluminium": 0.2
+              "electric-motor": 1.0,
+              "control-unit": 1.0,
+              "power-harness": 1.0
             }
           },
           {
@@ -411,8 +402,8 @@
             "DriveH": { "Property": "Max Calibre", "Ref": 250, "Exponent": 0.35, "Min": 0.3, "Max": 1.5, "Ceiling": 0.6 },
             "DriveW": { "Property": "Max Length", "Ref": 1, "Exponent": 0.4, "Min": 1, "Max": 1.6 },
             "Resources": {
-              "titanium": 1.0,
-              "aluminium": 0.6
+              "structural-steel": 0.6,
+              "precision-assembly": 1.0
             },
             "ArmorLineX": 0.85,
             "Bond": "Bolted"
@@ -427,7 +418,7 @@
             "DriveH": { "Property": "Launch Velocity", "Ref": 25, "Exponent": 0.35, "Min": 0.6, "Max": 2.25, "Ceiling": 0.45 },
             "Resources": {
               "graphite": 1.0,
-              "tungsten": 1.0
+              "structural-steel": 0.2
             },
             "ArmorLineX": 0.85
           }

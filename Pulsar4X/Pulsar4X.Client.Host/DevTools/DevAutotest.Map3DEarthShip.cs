@@ -39,13 +39,16 @@ namespace Pulsar4X.Client
             game.Settings.EnforceSingleThread = true;
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var earth = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => NameOf(b) == "Earth");
-            double earthR = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
-            var faction = game.Factions.Values.First(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.ContainsKey("default-ship-design-gunship"));
-            var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns["default-ship-design-gunship"];
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthR = massVolumeDB.RadiusInM;
+            var faction = game.Factions.Values.First(f => (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.ContainsKey("default-ship-design-gunship"));
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var design = factionFactionInfoDB.ShipDesigns["default-ship-design-gunship"];
             double r = earthR + 600_000;
             // A polar orbit in the map's x-z plane: on the flat map the ship runs back and forth along x, over the disc's sunward
             // half as well as the dark one (the star lies along about -x at the start).
-            double earthMass = earth.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthMass = earthMassVolumeDB.MassDry;
             double v = Math.Sqrt(GeneralMath.StandardGravitationalParameter(earthMass + design.MassPerUnit) / r);
             var orbit = Orbits.OrbitDB.FromVector(earth, design.MassPerUnit, earthMass, new Vector3(r, 0, 0), new Vector3(0, 0, v), game.TimePulse.GameGlobalDateTime);
             var ship = ShipFactory.CreateShip(design, faction, orbit, earth, "Polaris");
@@ -58,7 +61,7 @@ namespace Pulsar4X.Client
             // Log the starting Earth ships' map offsets for reference.
             foreach (var s in system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             {
-                var p = s.GetDataBlob<PositionDB>();
+                if (!s.TryGetDataBlob<PositionDB>(out var p)) throw new KeyNotFoundException(nameof(PositionDB));
                 if (p.Parent?.Id != earth.Id) continue;
                 var rel = p.RelativePosition;
                 Log(FormattableString.Invariant($"Earth ship {NameOf(s)}: map offset ({rel.X / 1000:0} , {rel.Y / 1000:0}) km, z {rel.Z / 1000:0} km"));
@@ -83,7 +86,8 @@ namespace Pulsar4X.Client
             var start = game.TimePulse.GameGlobalDateTime;
             for (int step = 0; step <= 1500 && !best; step++)
             {
-                var rel = ship.GetDataBlob<PositionDB>().RelativePosition;
+                if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var rel = positionDB.RelativePosition;
                 double mapDist = Math.Sqrt(rel.X * rel.X + rel.Y * rel.Y);
                 if (mapDist < 0.8 * earthR)
                 {
@@ -134,14 +138,16 @@ namespace Pulsar4X.Client
         /// land with the sun more than about 17° up.</summary>
         (string Text, bool LitLand) GroundUnder(Entity body, Entity sun, double x, double y, double radiusM, double tilt)
         {
-            var info = body.GetDataBlob<SystemBodyInfoDB>();
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             double vx = x / radiusM, vy = y * Math.Cos(tilt) / radiusM;
             double vz = Math.Sqrt(Math.Max(0, 1 - vx * vx - vy * vy));
             var (wx, wy, wz) = Rendering.MapFrames.ViewToWorld(vx, vy, vz, tilt);
             double spin = _state.GameClient?.Galaxy.Time.GameDateTime is { } now ? Pulsar4X.Galaxy.BodyOrientation.Spin(body, now) : 0;
             var (bx, by, bz) = Rendering.MapFrames.WorldToBody(wx, wy, wz, spin, info.AxialTilt * Math.PI / 180, Pulsar4X.Galaxy.BodyOrientation.PoleAzimuth(body));
             var kind = BodySurfaces.SurfaceFor(body).SampleAt(bx, by, bz).Kind;
-            var toSun = sun.GetDataBlob<PositionDB>().AbsolutePosition - body.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!sun.TryGetDataBlob<PositionDB>(out var sunPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var toSun = sunPositionDB.AbsolutePosition - bodyPositionDB.AbsolutePosition;
             double len = Math.Sqrt(toSun.X * toSun.X + toSun.Y * toSun.Y);
             double sunCos = len > 0 ? (wx * toSun.X + wy * toSun.Y) / len : 0;
             bool land = kind is not (Api.Surfaces.SurfaceKind.Ocean or Api.Surfaces.SurfaceKind.SeaIce or Api.Surfaces.SurfaceKind.Ice);

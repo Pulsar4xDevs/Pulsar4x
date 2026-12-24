@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Numerics;
 using ImGuiNET;
 
 namespace Pulsar4X.Client.Interface.Widgets;
@@ -61,43 +62,24 @@ public static class Window
 
     public static bool Begin(string title, [CallerFilePath] string callerFilePath = "")
     {
-#if DEBUG
-        ValidateBeginCall(title);
-        if (DebugSuppressImGui)
-            return DebugBeginVisible;
-#endif
-        var dock = DockLayout.Place(title);
-        bool visible = dock == ImGuiWindowFlags.None
-            ? ImGui.Begin(GetWindowTitle(title, callerFilePath))
-            : ImGui.Begin(GetWindowTitle(title, callerFilePath), dock);
-        return Docked(Guard(visible, dock), title, dock);
+        bool unused = true;
+        return BeginCore(title, ref unused, closable: false, ImGuiWindowFlags.None, callerFilePath);
     }
 
     public static bool Begin(string title, ref bool isActive, [CallerFilePath] string callerFilePath = "")
-    {
-#if DEBUG
-        ValidateBeginCall(title);
-        if (DebugSuppressImGui)
-            return DebugBeginVisible;
-#endif
-        var dock = DockLayout.Place(title);
-        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, dock), dock), title, dock);
-    }
+        => BeginCore(title, ref isActive, closable: true, ImGuiWindowFlags.None, callerFilePath);
 
     public static bool Begin(string title, ref bool isActive, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
-    {
-#if DEBUG
-        ValidateBeginCall(title);
-        if (DebugSuppressImGui)
-            return DebugBeginVisible;
-#endif
-        var dock = DockLayout.Place(title);
-        flags |= dock;
-        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), ref isActive, flags), flags), title, dock);
-    }
+        => BeginCore(title, ref isActive, closable: true, flags, callerFilePath);
 
     public static bool Begin(string title, ImGuiWindowFlags flags, [CallerFilePath] string callerFilePath = "")
     {
+        bool unused = true;
+        return BeginCore(title, ref unused, closable: false, flags, callerFilePath);
+    }
+
+    private static bool BeginCore(string title, ref bool isActive, bool closable, ImGuiWindowFlags flags, string callerFilePath)
+    {
 #if DEBUG
         ValidateBeginCall(title);
         if (DebugSuppressImGui)
@@ -105,7 +87,28 @@ public static class Window
 #endif
         var dock = DockLayout.Place(title);
         flags |= dock;
-        return Docked(Guard(ImGui.Begin(GetWindowTitle(title, callerFilePath), flags), flags), title, dock);
+        string imguiTitle = GetWindowTitle(title, callerFilePath);
+
+        // A window that hides its title bar, or has its own menu bar, keeps ImGui's way; every other gets the kit title bar.
+        bool custom = (flags & (ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.MenuBar)) == 0;
+        bool visible;
+        if (custom)
+        {
+            // The title bar lives in ImGui's menu bar: a strip along the top that the content scrolls under, not with.
+            // Its height is the font size plus twice the frame padding, set here for this Begin only.
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding,
+                new Vector2(ImGui.GetStyle().FramePadding.X, MathF.Max(0f, (TitleBar.Height - ImGui.GetFontSize()) * 0.5f)));
+            var withBar = flags | ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.MenuBar;
+            visible = closable ? ImGui.Begin(imguiTitle, ref isActive, withBar) : ImGui.Begin(imguiTitle, withBar);
+            ImGui.PopStyleVar();
+            if (visible)
+                TitleBar.Draw(title, imguiTitle, ref isActive, closable);
+        }
+        else
+        {
+            visible = closable ? ImGui.Begin(imguiTitle, ref isActive, flags) : ImGui.Begin(imguiTitle, flags);
+        }
+        return Docked(Guard(visible, flags), title, dock);
     }
 
     /// <summary>After a successful Begin, keep the window reachable (not bigger than the screen, title bar on screen).</summary>
@@ -232,7 +235,7 @@ public static class Window
     {
         try
         {
-            string currentDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            string? currentDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             while (!string.IsNullOrEmpty(currentDirectory))
             {
                 if (Directory.GetFiles(currentDirectory, "*.csproj").Length > 0)

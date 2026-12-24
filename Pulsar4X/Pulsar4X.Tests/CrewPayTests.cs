@@ -51,7 +51,7 @@ public class CrewPayTests
             .First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<NavalAcademyDB>());
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     DateTime Now => _earth.StarSysDateTime;
 
     List<Transaction> Wages(FactionInfoDB info) => info.Money.GetTransactionsByCategory(TransactionCategory.Wages).OrderBy(t => t.Date).ToList(); // the ledger lists newest first
@@ -104,7 +104,8 @@ public class CrewPayTests
         long crew = FactionSpending.CrewOnPayroll(_game, _player.Id);
         var start = FactionSpending.MonthStart(Now);
         var research = new ResearchProcessor();
-        decimal labCost = lab.GetDataBlob<ResearcherDB>().CostPerDay.GetValue();
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        decimal labCost = researcherDB.CostPerDay.GetValue();
         decimal before = Info.Money.GetCurrentFunds();
         int wageLines = Wages(Info).Count;
         int researchLines = ResearchLines(Info).Count;
@@ -190,8 +191,8 @@ public class CrewPayTests
         var start = Now;
         int lines = Wages(Info).Count;
         var payday = FactionSpending.NextPayday(start);
-        // A background system runs the pay processor every 10 days, so run far enough past the 1st for one run.
-        _earth.Manager!.ManagerSubpulses.ProcessSystem(payday + TimeSpan.FromDays(12));
+        ((StarSystem)_earth.Manager!).IncrementExternalObserver(priority: true); // in the foreground the pay processor runs daily
+        _earth.Manager.ManagerSubpulses.ProcessSystem(payday + TimeSpan.FromDays(2));
         var wages = Wages(Info).Skip(lines).ToList();
         Assert.That(wages, Has.Count.EqualTo(1), string.Join(",", wages.Select(w => w.Date.ToString("yyyy-MM-dd"))));
         Assert.That(wages[0].Date, Is.EqualTo(payday));
@@ -271,7 +272,7 @@ public class CrewPayTests
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).FirstOrDefault(e => e.FactionOwnerID == _player.Id);
         if (lab == null)
             Assert.Ignore("no starting lab in this start");
-        var researcher = lab!.GetDataBlob<ResearcherDB>();
+        if (!lab!.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         // A slow lab on a long tech, so it keeps researching (and paying) for the whole month.
         researcher.PointsPerDay = new ModifiableValue<int>(100);
         if (researcher.CostPerDay.GetValue() <= 0)
@@ -290,7 +291,7 @@ public class CrewPayTests
     public void Research_AccruesDaily_WithNoLedgerLine_AndAddsPoints()
     {
         var lab = PlayerLabWithQueue();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         var tech = Info.Data.Techs[researcher.TechQueue.TryPeek(out var queued) ? queued : ""];
         double progress = tech.ResearchProgress;
         decimal funds = Info.Money.GetCurrentFunds();
@@ -306,7 +307,7 @@ public class CrewPayTests
     public void Research_CanOnlySpend_FundsLessWhatIsOwedThisMonth()
     {
         var lab = PlayerLabWithQueue();
-        var researcher = lab.GetDataBlob<ResearcherDB>();
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         decimal cost = researcher.CostPerDay.GetValue();
         var tech = Info.Data.Techs[researcher.TechQueue.TryPeek(out var queued) ? queued : ""];
         // Leave funds that cover the owed wages plus half a lab day: positive, but not enough once the bill is counted.
@@ -340,7 +341,7 @@ public class CrewPayTests
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
 
-        var info = loaded.Factions[_player.Id].GetDataBlob<FactionInfoDB>();
+        if (!loaded.Factions[_player.Id].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.AccrualMonth, Is.EqualTo(FactionSpending.MonthStart(Now)));
         Assert.That(info.AccruedWages, Is.EqualTo(2 * accrued));
         Assert.That(info.AccruedWageDays, Is.EqualTo(2));
@@ -426,7 +427,7 @@ public class CrewPayTests
     public void Npc_PaysNothing_AndIsNeverBlocked()
     {
         var npc = Npc;
-        var info = npc.GetDataBlob<FactionInfoDB>();
+        if (!npc.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         GoNegative(info);
         FactionSpending.PayDay(_game, Now);
         Assert.That(Wages(info), Is.Empty);
@@ -453,17 +454,19 @@ public class CrewPayTests
         decimal accrued = FactionSpending.PayDay(_game, Now);
         Assert.That(accrued, Is.GreaterThan(0m));
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipCrewDB>()).First(s => s.FactionOwnerID == _player.Id && ShipCrew.Aboard(s) > 0);
-        double lifeSupport = ship.GetDataBlob<ShipCrewDB>().LifeSupport_kW;
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        double lifeSupport = shipCrewDB.LifeSupport_kW;
         Assert.That(lifeSupport, Is.GreaterThan(0));
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
 
-        var info = loaded.Factions[_player.Id].GetDataBlob<FactionInfoDB>();
+        if (!loaded.Factions[_player.Id].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.LastCrewPayday, Is.EqualTo(Now.Date));
         Assert.That(info.AccruedWages, Is.EqualTo(accrued));
         Assert.That(loaded.Settings.CrewWagePerDay, Is.EqualTo(100m));
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(ship.Id, out var after), Is.True);
-        Assert.That(after.GetDataBlob<ShipCrewDB>().LifeSupport_kW, Is.EqualTo(lifeSupport));
+        if (!after.TryGetDataBlob<ShipCrewDB>(out var afterShipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        Assert.That(afterShipCrewDB.LifeSupport_kW, Is.EqualTo(lifeSupport));
         loaded.LocalHumanFactionId = _player.Id;
         Assert.That(FactionSpending.PayDay(loaded, Now.AddHours(3)), Is.EqualTo(0m), "the payday guard survives the save");
     }
@@ -473,14 +476,14 @@ public class CrewPayTests
     [Test]
     public void Construction_SpendsNoPoints_WhileNegative_AndResumesAfter()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         string itemId = "stainless-steel";
         var design = Info.IndustryDesigns[itemId];
         string lineId = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey(design.IndustryTypeID)).Key;
         var job = new IndustryJob(Info, itemId);
         job.InitialiseJob(1, false);
         IndustryTools.AddJob(_earth, lineId, job);
-        var stock = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var stock)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, amount) in design.ResourceCosts)
             stock.AddCargoByUnit(Info.Data.CargoGoods.GetAny(id)!, amount);
 
@@ -505,7 +508,7 @@ public class CrewPayTests
     {
         if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
             Assert.Fail("Earth's Spaceport gives it launch pads");
-        var pad = launch.Pads.Values.First();
+        var pad = launch!.Pads.Values.First();
         var design = Info.ShipDesigns.Values.First();
         pad.ShipDesignId = design.UniqueID;
         pad.ShipName = "Held";
@@ -525,13 +528,16 @@ public class CrewPayTests
     [Test]
     public void AcademyCourses_AreRefused_WhileNegative()
     {
-        var academy = _earth.GetDataBlob<NavalAcademyDB>().Academies[0];
+        if (!_earth.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        var academy = navalAcademyDB.Academies[0];
         Assert.That(NavalAcademyCourse.CrewRefusal(_earth, academy, 10), Is.Null.Or.Empty);
         GoNegative(Info);
         Assert.That(NavalAcademyCourse.CrewRefusal(_earth, academy, 10), Is.EqualTo(FundsText.PausedFundsNegative));
-        int enrolled = _earth.GetDataBlob<NavalAcademyDB>().Academies[0].Cohorts.Count;
+        if (!_earth.TryGetDataBlob<NavalAcademyDB>(out var earthNavalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        int enrolled = earthNavalAcademyDB.Academies[0].Cohorts.Count;
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, academy.ComponentId, 10), Is.EqualTo(FundsText.PausedFundsNegative));
-        Assert.That(_earth.GetDataBlob<NavalAcademyDB>().Academies[0].Cohorts.Count, Is.EqualTo(enrolled), "nobody enrolled");
+        if (!_earth.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB2)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
+        Assert.That(navalAcademyDB2.Academies[0].Cohorts.Count, Is.EqualTo(enrolled), "nobody enrolled");
         var view = new GameProjector(_game).ProjectEntity(_earth, _player.Id).GetView<NavalAcademyView>()!;
         Assert.That(view.Academies[0].FundsReason, Is.EqualTo(FundsText.PausedFundsNegative));
     }
@@ -542,7 +548,7 @@ public class CrewPayTests
         var lab = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).FirstOrDefault(e => e.FactionOwnerID == _player.Id);
         if (lab == null)
             Assert.Ignore("no starting lab in this start");
-        var researcher = lab!.GetDataBlob<ResearcherDB>();
+        if (!lab!.TryGetDataBlob<ResearcherDB>(out var researcher)) throw new KeyNotFoundException(nameof(ResearcherDB));
         var tech = Info.Data.Techs.Values.First(t => Info.Data.IsResearchable(t.UniqueID));
         while (researcher.TechQueue.TryDequeue(out _)) { }
         researcher.TechQueue.Enqueue(tech.UniqueID);

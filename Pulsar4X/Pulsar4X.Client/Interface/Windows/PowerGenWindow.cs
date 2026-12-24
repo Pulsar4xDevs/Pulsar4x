@@ -13,9 +13,9 @@ namespace Pulsar4X.Client
 
         internal static PowerGenWindow GetInstance()
         {
-            if(!_uiState.TryGetUniqueWindow<PowerGenWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<PowerGenWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new PowerGenWindow());
+                window = _uiState.WindowManager.AddUniqueWindow(new PowerGenWindow());
             }
 
             if (_uiState.LastClickedEntity is { } clicked && clicked.StarSystemId != null)

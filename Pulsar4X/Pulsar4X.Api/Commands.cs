@@ -102,6 +102,12 @@ public sealed record TradeCommand(int TargetEntityId) : GameCommand(TargetEntity
 public sealed record FreighterCommand(int TargetEntityId) : GameCommand(TargetEntityId);
 
 /// <summary>
+/// Captain's initiative: with it on, a captained ship that is idle picks its own work (haul, trade, passengers, survey nearby,
+/// refuel), one job at a time, until an order replaces it. Targets the ship. Off for a new ship.
+/// </summary>
+public sealed record SetCaptainsInitiativeCommand(int TargetEntityId, bool Enabled) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Tell one ship with Passenger Quarters to carry waiting colonists for fares. Targets the ship. With <see cref="SourceId"/> and
 /// <see cref="DestId"/> both set it is a standing shuttle between those two colonies; with both -1 the ship picks the best
 /// waiting route inside its reach each trip. Both ends must sit inside its logistics reach.

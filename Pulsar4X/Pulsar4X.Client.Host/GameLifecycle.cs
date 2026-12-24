@@ -209,6 +209,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     }
 
     public GameActivation? CreateNewGame(NewGameRequest request)
+        => PrepareNewGame(request) is { } prepared ? Activate(prepared) : null;
+
+    public PreparedGame? PrepareNewGame(NewGameRequest request)
     {
         // Reload the requested mod set so creation is self-contained (Quickstart and a re-entered
         // wizard both pass through here with their own paths).
@@ -220,10 +223,38 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
         if (result == null) return null;
 
         var (game, playerFaction, startingSystem, startingBody) = result.Value;
-        return Activate(game, playerFaction, startingSystem.ManagerID, startingBody);
+        return new HostPreparedGame(game, playerFaction, startingSystem.ManagerID, startingBody);
+    }
+
+    /// <summary>A game a Prepare call built and nobody sees yet. <see cref="StartingBody"/> is null for a loaded save.</summary>
+    private sealed class HostPreparedGame(Game game, Entity faction, string systemId, Entity? startingBody) : PreparedGame
+    {
+        public Game Game { get; } = game;
+        public Entity Faction { get; } = faction;
+        public string SystemId { get; } = systemId;
+        public Entity? StartingBody { get; } = startingBody;
+    }
+
+    public GameActivation Activate(PreparedGame prepared)
+    {
+        var game = (HostPreparedGame)prepared;
+        // Built on a worker thread, it is current there only; the UI thread's static paths (ids for a design copied in a
+        // designer, say) need it here as they would had it been made here.
+        game.Game.AdoptOnThisThread();
+        if (game.StartingBody is { } body)
+            return Activate(game.Game, game.Faction, game.SystemId, body);
+
+        // A loaded save: its camera stays where the client puts it.
+        _state.ClearGameState();
+        SetGame(game.Game);
+        BindFaction(game.Faction, setAsPlayer: true);
+        return new GameActivation(game.SystemId);
     }
 
     public GameActivation? Quickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
+        => Activate(PrepareQuickstart(masterSeed, galaxy, galaxySize));
+
+    public PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null)
     {
         var defaultEnabled = ModsState.AvailableMods
             .Where(m => ModsState.IsModEnabled.TryGetValue(m.Mod.Namespace, out bool on) && on)
@@ -233,7 +264,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             .Where(s => s.DefaultEnabled && s.RequiredMods.All(ns => enabledNamespaces.Contains(ns)))
             .OrderBy(s => s.Id, StringComparer.Ordinal)
             .FirstOrDefault();
-        return QuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
+        return PrepareQuickstartFrom(scenario, defaultEnabled, masterSeed, galaxy, galaxySize);
     }
 
     /// <summary>
@@ -247,7 +278,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             .ToList();
         var scenario = GetAvailableScenarios().FirstOrDefault(s => s.Id == scenarioId)
             ?? throw new InvalidOperationException($"No scenario '{scenarioId}'.");
-        return QuickstartFrom(scenario, defaultEnabled, masterSeed, null, null);
+        return Activate(PrepareQuickstartFrom(scenario, defaultEnabled, masterSeed, null, null));
     }
 
     /// <summary>
@@ -262,10 +293,10 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             .ToList();
         var warpTechStart = GetAvailableScenarios().FirstOrDefault(s => s.Id == "Pulsar4x.Scenario.WarpTechStart")
             ?? throw new InvalidOperationException("No scenario 'Pulsar4x.Scenario.WarpTechStart'.");
-        return QuickstartFrom(warpTechStart, defaultEnabled, masterSeed, null, null, doomImpactStart: true);
+        return Activate(PrepareQuickstartFrom(warpTechStart, defaultEnabled, masterSeed, null, null, doomImpactStart: true));
     }
 
-    GameActivation? QuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
+    PreparedGame PrepareQuickstartFrom(ScenarioOption? scenario, List<ModsState.ModMetaData> defaultEnabled, int masterSeed,
         NewGameGalaxyOptions? galaxy, int? galaxySize, bool doomImpactStart = false)
     {
         var modManifestPaths = defaultEnabled.Select(m => m.Path).ToList();
@@ -302,7 +333,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
                 "Quickstart: could not create the game: the starting system or body was not found.");
 
         var (game, playerFaction, system, startingBody) = result.Value;
-        return Activate(game, playerFaction, system.ManagerID, startingBody);
+        return new HostPreparedGame(game, playerFaction, system.ManagerID, startingBody);
     }
 
     /// <summary>Builds the quickstart NewGameRequest from the catalog's DefaultStart.
@@ -331,7 +362,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             masterSeed);
     }
 
-    public GameActivation? LoadGame(string filePath)
+    public GameActivation? LoadGame(string filePath) => Activate(PrepareLoad(filePath));
+
+    public PreparedGame PrepareLoad(string filePath)
     {
         Entity? faction = null;
         string? systemId = null;
@@ -346,11 +379,7 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
             });
         }
 
-        _state.ClearGameState();
-        SetGame(loadedGame);
-        BindFaction(faction!, setAsPlayer: true);
-
-        return new GameActivation(systemId!);
+        return new HostPreparedGame(loadedGame, faction!, systemId!, null);
     }
 
     public void SaveGame(string filePath)
@@ -516,7 +545,8 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     {
         // A new game played in the client stops the clock when the player first sees a doom asteroid and when it hits
         // (docs/plans/doom-asteroid-comms.md). Not a GameSettings default, so headless games and tests keep running.
-        var eventLog = playerFaction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var eventLog = factionInfoDB.EventLog;
         eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidDetected, true);
         eventLog.SetHaltsOn(Pulsar4X.Events.EventType.DoomAsteroidImpact, true);
 

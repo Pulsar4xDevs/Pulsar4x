@@ -35,7 +35,7 @@ public class ScanAnomalyPlan : IGoalPlanner
         PlanResult plan = PlanResult.Fail("unknown fail");
         if (!ship.HasOrChildHasAbility<JPSurveyAbilityDB>())
         {
-            plan = PlanResult.Fail("no Grav-survey capability");
+            plan = PlanResult.Fail("no Grav-survey capability", FailCause.Unit);
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
@@ -65,6 +65,8 @@ public class ScanAnomalyPlan : IGoalPlanner
                 else
                     plan = PlanResult.Continue(new List<EntityAction>()); // still running
             }
+            else if (MoveRefuelStop.TryPlan(ship, targetEntity, goal, ship.StarSysDateTime, out var refuel))
+                plan = refuel;
             else if (MovePlanner.TryBuildMoveActions(
                          ship,
                          targetEntity,
@@ -77,7 +79,7 @@ public class ScanAnomalyPlan : IGoalPlanner
             }
             else
             {
-                plan = PlanResult.Fail(moveReason);
+                plan = PlanResult.Fail(moveReason, FailCause.Unreachable);
             }
         }
         
@@ -119,7 +121,8 @@ public class ScanAnomalyPlan : IGoalPlanner
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
+                if (!subunit.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                claimedPoiIds.Add(goalsDB.ActiveGoal!.TargetEntityID);
                 continue;
             }
 
@@ -156,8 +159,10 @@ public class ScanAnomalyPlan : IGoalPlanner
             double bestDist = double.MaxValue;
             foreach (var poi in remaining)
             {
-                double d = ship.GetDataBlob<PositionDB>()
-                    .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
+                if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!poi.TryGetDataBlob<PositionDB>(out var poiPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double d = positionDB
+                    .GetDistanceTo_m(poiPositionDB);
                 if (d < bestDist)
                 {
                     bestDist = d;

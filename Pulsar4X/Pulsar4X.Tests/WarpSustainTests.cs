@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
@@ -29,7 +30,7 @@ namespace Pulsar4X.Tests
         const double ShipMassKg = 40_000;
 
         static Game _game = InitializeGame();
-        static StarSystem _starSys;
+        static StarSystem _starSys = null!;
 
         static Game InitializeGame()
         {
@@ -48,7 +49,7 @@ namespace Pulsar4X.Tests
         public void SetUp()
         {
             foreach (var sys in _game.Systems)
-                sys.SetActivityState(SystemActivityState.Stasis);
+                sys.SetActivityStateInternal(SystemActivityState.Stasis);
             _starSys = new StarSystem();
             _starSys.Initialize(_game, "Sol", -1);
             _starSys.IncrementExternalObserver(priority: true);
@@ -140,10 +141,10 @@ namespace Pulsar4X.Tests
 
             var wide = new WarpDriveAtb(2e6, "electricity", 10, 15, 1, 0.0025, 0.5);
             var tight = new WarpDriveAtb(2e6, "electricity", 3, 4, 2, 0.001, 0.8);
-            wide.OnComponentInstallation(ship, null);
-            tight.OnComponentInstallation(ship, null);
+            wide.OnComponentInstallation(ship, null!);
+            tight.OnComponentInstallation(ship, null!);
 
-            var warp = ship.GetDataBlob<WarpAbilityDB>();
+            if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
             Assert.That(warp.Coupling, Is.EqualTo(0.0025).Within(1e-12));
             Assert.That(warp.BleedFraction, Is.EqualTo(0.5).Within(1e-12));
             Assert.That(warp.BubbleCreationCost, Is.EqualTo(13).Within(1e-9));
@@ -170,7 +171,7 @@ namespace Pulsar4X.Tests
 
             var action = StartLiveWarp(ship, target, epoch);
             Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.FailureMessage);
-            var bubble = ship.GetDataBlob<WarpMovingDB>();
+            if (!ship.TryGetDataBlob<WarpMovingDB>(out var bubble)) throw new KeyNotFoundException(nameof(WarpMovingDB));
             Assert.IsTrue(bubble.HasStarted);
             Assert.That(bubble.CurrentNonNewtonionVectorMS.Length(), Is.EqualTo(cost.Speed).Within(cost.Speed * 1e-9));
             Assert.That(bubble.SustainDemandKW, Is.EqualTo(PlantKw).Within(1e-9));
@@ -220,23 +221,28 @@ namespace Pulsar4X.Tests
         /// </summary>
         static void GiveWarpPower(Entity ship, double drive, double mass)
         {
-            var warp = ship.GetDataBlob<WarpAbilityDB>();
+            if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
             warp.TotalWarpPower = drive * mass / 1000.0;
             Assert.That(warp.MaxSpeed, Is.EqualTo(drive));
         }
 
         static double SunPullAt(Entity ship)
         {
-            var star = ship.GetDataBlob<PositionDB>().Root;
-            double r = (ship.GetDataBlob<PositionDB>().AbsolutePosition - star.GetDataBlob<PositionDB>().AbsolutePosition).Length();
-            return GeneralMath.StandardGravitationalParameter(star.GetDataBlob<MassVolumeDB>().MassDry) / (r * r);
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var star = positionDB.Root;
+            if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double r = (shipPositionDB.AbsolutePosition - starPositionDB.AbsolutePosition).Length();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            return GeneralMath.StandardGravitationalParameter(massVolumeDB.MassDry) / (r * r);
         }
 
         static WarpMoveAction StartLiveWarp(Entity ship, Entity target, DateTime epoch)
         {
             ship.SetDataBlob(new ActionQueueDB());
             var action = WarpMoveAction.CreateWarpOnly(ship, target, epoch, Vector3.Zero);
-            ship.GetDataBlob<ActionQueueDB>().Enqueue(action);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            actionQueueDB.Enqueue(action);
             action.Execute(epoch);
             return action;
         }
@@ -245,8 +251,8 @@ namespace Pulsar4X.Tests
         public void EarthMars_SameSide_ClimbIsSlowerAndDoesNotStackDemand()
         {
             var leg = OpenEarthMars(coupling: Coupling);
-            var move = leg.Ship.GetDataBlob<WarpMovingDB>();
-            var power = leg.Ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!leg.Ship.TryGetDataBlob<WarpMovingDB>(out var move)) throw new KeyNotFoundException(nameof(WarpMovingDB));
+            if (!leg.Ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             double speed = move.CurrentNonNewtonionVectorMS.Length();
 
             Assert.Less(speed, DriveMps);
@@ -277,8 +283,8 @@ namespace Pulsar4X.Tests
             try
             {
                 var leg = OpenEarthMars(coupling: Coupling);
-                var move = leg.Ship.GetDataBlob<WarpMovingDB>();
-                var power = leg.Ship.GetDataBlob<EnergyGenAbilityDB>();
+                if (!leg.Ship.TryGetDataBlob<WarpMovingDB>(out var move)) throw new KeyNotFoundException(nameof(WarpMovingDB));
+                if (!leg.Ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
                 double stored = power.EnergyStored["electricity"];
                 double demand = power.Demand;
                 double sustain = move.SustainDemandKW;
@@ -298,8 +304,8 @@ namespace Pulsar4X.Tests
                 loaded.Settings.StrictNewtonion = false;
 
                 Assert.IsTrue(TryFind(loaded, shipId, out var loadedSys, out var loadedShip));
-                var loadedMove = loadedShip.GetDataBlob<WarpMovingDB>();
-                var loadedPower = loadedShip.GetDataBlob<EnergyGenAbilityDB>();
+                if (!loadedShip.TryGetDataBlob<WarpMovingDB>(out var loadedMove)) throw new KeyNotFoundException(nameof(WarpMovingDB));
+                if (!loadedShip.TryGetDataBlob<EnergyGenAbilityDB>(out var loadedPower)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
                 Assert.IsTrue(loadedMove.ChargedSustain);
                 Assert.That(loadedMove.SustainDemandKW, Is.EqualTo(sustain).Within(1e-6));
                 Assert.AreEqual(stored, loadedPower.EnergyStored["electricity"]);
@@ -310,7 +316,7 @@ namespace Pulsar4X.Tests
                 Assert.IsNull(loaded.TimePulse.LastFault, loaded.TimePulse.LastFault?.Report);
 
                 Assert.IsFalse(loadedShip.HasDataBlob<WarpMovingDB>(), "the bubble is gone after arrival");
-                var after = loadedShip.GetDataBlob<EnergyGenAbilityDB>();
+                if (!loadedShip.TryGetDataBlob<EnergyGenAbilityDB>(out var after)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
                 Assert.That(after.Demand, Is.EqualTo(demand - sustain).Within(1e-6));
                 Assert.Greater(after.EnergyStored["electricity"], stored - leg.CreationCost,
                     "arrival must not charge bubble creation again");
@@ -342,7 +348,8 @@ namespace Pulsar4X.Tests
                 MassVolumeDB.NewFromMassAndRadius_m(mass, 20),
                 WarpBlob(drive, coupling, bleed),
                 PowerBlob(epoch, outputKw));
-            ship.GetDataBlob<PositionDB>().SetParent(sol);
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.SetParent(sol);
 
             var target = AddBody(new Vector3(targetAu * au, 0, 0), new NameDB("mark"));
             return (ship, target);
@@ -385,7 +392,8 @@ namespace Pulsar4X.Tests
             var mars = AddOrbitingBody(sol, 0.64174e24, 3_396_200, 1.524, epoch);
             var faction = FactionFactory.CreateFaction(_game, "sustain-" + Guid.NewGuid().ToString("N"));
             var earthAbs = (Vector3)MoveMath.GetAbsoluteFuturePosition(earth, epoch);
-            double leo = earth.GetDataBlob<MassVolumeDB>().RadiusInM + 200_000;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double leo = earthMassVolumeDB.RadiusInM + 200_000;
             var ship = AddBody(
                 earthAbs + new Vector3(leo, 0, 0),
                 MassVolumeDB.NewFromMassAndRadius_m(ShipMassKg, 20),
@@ -394,21 +402,25 @@ namespace Pulsar4X.Tests
                 new ActionQueueDB(),
                 new NameDB("sustain-ship"));
             ship.FactionOwnerID = faction.Id;
-            ship.GetDataBlob<PositionDB>().SetParent(earth);
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.SetParent(earth);
             ship.SetDataBlob(OrbitDB.FromPosition(earth, ship, epoch));
             OrbitProcessor.ProcessEntity(ship, epoch);
 
             var departure = MoveMath.GetRelativeState(ship).Velocity;
             var offset = MovePlanner.PlannedWarpExitOffset(ship, mars, departure);
             var free = WarpMath.PriceCruise(ship, mars, epoch, offset);
-            ship.GetDataBlob<WarpAbilityDB>().Coupling = coupling;
+            if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+            warpAbilityDB.Coupling = coupling;
 
             var action = WarpMoveAction.CreateWarpOnly(ship, mars, epoch, offset);
-            ship.GetDataBlob<ActionQueueDB>().Enqueue(action);
+            if (!ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            shipActionQueueDB.Enqueue(action);
             action.Execute(epoch);
 
             Assert.IsTrue(ship.HasDataBlob<WarpMovingDB>(), "the bubble should open");
-            Assert.IsTrue(ship.GetDataBlob<WarpMovingDB>().HasStarted);
+            if (!ship.TryGetDataBlob<WarpMovingDB>(out var warpMovingDB)) throw new KeyNotFoundException(nameof(WarpMovingDB));
+            Assert.IsTrue(warpMovingDB.HasStarted);
             double freeSeconds = (free.exitTime - epoch).TotalSeconds;
             return new EarthMarsLeg(ship, action, freeSeconds, 1000);
         }
@@ -431,7 +443,8 @@ namespace Pulsar4X.Tests
 
         static Entity AddOrbitingBody(Entity parent, double mass, double radius_m, double smaAu, DateTime epoch)
         {
-            var parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var parentMass = parentMassVolumeDB.MassDry;
             var orbit = OrbitDB.FromAsteroidFormat(parent, parentMass, mass, smaAu, 0, 0, 0, 0, 0, epoch);
             var body = AddBody(
                 Vector3.Zero,
@@ -463,8 +476,8 @@ namespace Pulsar4X.Tests
                     return true;
                 }
             }
-            system = null;
-            entity = null;
+            system = null!;
+            entity = null!;
             return false;
         }
 

@@ -25,7 +25,7 @@ namespace Pulsar4X.Tests
     public class ApiShipDesignTests : ApiTestBase
     {
         private FactionInfoDB Info(PlayerSession session)
-            => _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            => _game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         /// <summary>Unlock the full catalogue (incl. armor) and register one component design the
         /// ship can be built from; returns (componentDesignId, armorId).</summary>

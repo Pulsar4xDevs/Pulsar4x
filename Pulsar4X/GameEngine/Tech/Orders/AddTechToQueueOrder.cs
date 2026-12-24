@@ -34,7 +34,7 @@ public class AddTechToQueueOrder : EntityAction
         return new AddTechToQueueOrder(labEntity, techId);
     }
 
-    /// <summary>Why <paramref name="techId"/> cannot be queued: unknown, or locked (not yet unlocked by research).
+    /// <summary>Why <paramref name="techId"/> cannot be queued: unknown, locked (not yet unlocked by research), or for an obsolete design.
     /// Null when it can. A maxed tech is still accepted; the research processor drops it as before.</summary>
     public static string? QueueRefusal(FactionDataStore data, string? techId)
     {
@@ -42,8 +42,10 @@ public class AddTechToQueueOrder : EntityAction
             return "No tech given.";
         if (data.LockedTechs.TryGetValue(techId, out var locked) && !data.Techs.ContainsKey(techId))
             return $"{locked.Name} is locked: research what unlocks it first.";
-        if (!data.Techs.ContainsKey(techId))
+        if (!data.Techs.TryGetValue(techId, out var tech))
             return $"Unknown tech '{techId}'.";
+        if (Pulsar4X.Industry.ObsoleteDesigns.ClosesResearch(tech))
+            return Pulsar4X.Industry.ObsoleteDesigns.Refusal;
         return null;
     }
 
@@ -56,7 +58,7 @@ public class AddTechToQueueOrder : EntityAction
     {
         // Finished only after this runs. IsFinished is queried before Execute, so a
         // constant true skips the order and the queue never changes.
-        _isFinished = true;
+        Succeed();
         if(!_labEntity.TryGetDataBlob<ResearcherDB>(out var researcherDB))
             return;
 
@@ -78,10 +80,6 @@ public class AddTechToQueueOrder : EntityAction
         Pulsar4X.Energy.ColonyPowerProcessor.RefreshLab(_labEntity);
     }
 
-    internal override bool IsFinished()
-    {
-        return _isFinished;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

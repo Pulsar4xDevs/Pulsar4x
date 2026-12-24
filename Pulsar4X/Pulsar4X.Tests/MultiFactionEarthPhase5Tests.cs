@@ -46,20 +46,19 @@ public class MultiFactionEarthPhase5Tests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = Colonies().Single(c => c.FactionOwnerID == _player.Id && BodyName(c) == "Earth");
-        _earthBody = _company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        _earthBody = colonyInfoDB.PlanetEntity;
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
-
+    static string BodyName(Entity c) => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName;
+    Entity Named(string name) => Colonies().Single(c => c.Blob<NameDB>().DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.Blob<FactionInfoDB>();
     static long Stock(Entity colony, int mineralId) =>
-        colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
+        (colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.Values
             .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
 
-    static ColonyWorkforceDB Wf(Entity c) => c.GetDataBlob<ColonyWorkforceDB>();
+    static ColonyWorkforceDB Wf(Entity c) => c.TryGetDataBlob<ColonyWorkforceDB>(out var colonyWorkforceDB) ? colonyWorkforceDB : throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
     static long Pop(Entity c) => Workforce.PopulationOf(c);
     static long Above(ColonyWorkforceDB db, StaffTier tier) =>
         db.RequiredByTier.Where(kv => kv.Key < tier).Sum(kv => kv.Value);
@@ -71,7 +70,10 @@ public class MultiFactionEarthPhase5Tests
         TestContext.Out.WriteLine($"company pop {Pop(_company)} required {wf.Required} " +
             string.Join(", ", wf.RequiredByTier.OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}")));
         foreach (var c in Colonies())
-            TestContext.Out.WriteLine($"{c.GetDataBlob<NameDB>().DefaultName}: pop {Pop(c)} required {Wf(c).Required} employed {Wf(c).Employed}");
+        {
+            if (!c.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            TestContext.Out.WriteLine($"{nameDB.DefaultName}: pop {Pop(c)} required {Wf(c).Required} employed {Wf(c).Employed}");
+        }
         Assert.That(wf.Required, Is.GreaterThan(0));
         Assert.That(wf.Employed, Is.EqualTo(Math.Min(Pop(_company), wf.Required)));
         Assert.That(Workforce.Civilians(_company), Is.EqualTo(Pop(_company) - wf.Employed));
@@ -82,18 +84,6 @@ public class MultiFactionEarthPhase5Tests
     }
 
     [Test]
-    public void OldSave_LoadsWithEmployedAtMinOfPopAndRequired_AndUnchangedShares()
-    {
-        _company.RemoveDataBlob<ColonyWorkforceDB>();
-        Assert.That(Workforce.Share(_company, StaffTier.Mining), Is.EqualTo(1), "no record: output unchanged");
-        Assert.That(Workforce.Civilians(_company), Is.EqualTo(Pop(_company)));
-        var db = Workforce.Ensure(_company)!;
-        Assert.That(db.Employed, Is.EqualTo(Math.Min(Pop(_company), db.Required)));
-        foreach (StaffTier tier in Enum.GetValues(typeof(StaffTier)))
-            Assert.That(Workforce.Share(_company, tier), Is.EqualTo(1), tier.ToString());
-    }
-
-    [Test]
     public void ShortStaff_FillsHigherTiersFirst_AndHalfStaffedMiningYieldsHalf()
     {
         var wf = Wf(_company);
@@ -101,8 +91,9 @@ public class MultiFactionEarthPhase5Tests
         var processor = new MineResourcesProcessor();
         processor.Init(_game);
         var manager = _company.Manager!;
-        int mineral = _company.GetDataBlob<MiningDB>().ActualMiningRate.Keys.First();
-        long Stock() => _company.GetDataBlob<CargoStorageDB>().TypeStores.Values
+        if (!_company.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        int mineral = miningDB.ActualMiningRate.Keys.First();
+        long Stock() => (_company.TryGetDataBlob<CargoStorageDB>(out var companyCargoStorageDB) ? companyCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).TypeStores.Values
             .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineral, out var v) ? v : 0);
 
         long before = Stock();
@@ -127,8 +118,9 @@ public class MultiFactionEarthPhase5Tests
     [Test]
     public void Academy_RefusesWhenCiviliansAreShort_EvenWithPeopleAtWork()
     {
-        var academy = _company.GetDataBlob<Pulsar4X.People.NavalAcademyDB>().Academies[0];
-        var info = _company.GetDataBlob<ColonyInfoDB>();
+        if (!_company.TryGetDataBlob<Pulsar4X.People.NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(Pulsar4X.People.NavalAcademyDB));
+        var academy = navalAcademyDB.Academies[0];
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         int species = info.Population.Keys.First();
         info.Population[species] = Wf(_company).Required + 50;
         Workforce.Recalc(_company);
@@ -141,7 +133,7 @@ public class MultiFactionEarthPhase5Tests
     [Test]
     public void DisablingTheShipyard_FreesItsStaff()
     {
-        var instances = _company.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>();
+        if (!_company.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
         var yard = instances.DesignsAndComponentCount.Select(d => d.Key).Single(d => d.UniqueID == "default-design-shipyard");
         long crew = yard.CrewReq;
         Assert.That(crew, Is.EqualTo(2000), "the shrunk shipyard");
@@ -165,7 +157,8 @@ public class MultiFactionEarthPhase5Tests
         Assert.That((Pop(_company), Pop(amc)), Is.EqualTo((companyPop, amcPop)), "commuters stay bloc residents");
         Assert.That(Workforce.TryContract(_company, amc, 1), Does.Contain("posts"), "no open posts left");
 
-        var body = _company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var companyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = companyColonyInfoDB.PlanetEntity;
         Assert.That(Workforce.LabourPool(body, amc.FactionOwnerID), Is.EqualTo((long)(amcPop * 0.05) - 500));
 
         Info(_company).Stances[amc.FactionOwnerID] = FactionStance.Neutral;

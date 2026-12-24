@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -19,8 +20,8 @@ namespace Pulsar4X.Tests;
 /// Warp-start Earth HQ has the same starting installations as early-tech Earth HQ (one lab, factory, refinery,
 /// shipyard, three starter mines, five construction offices, a 250 kW spaceport), but it is a more developed
 /// start: the plant is sized so normal operation is covered with a sensible margin, not a deliberate squeeze.
-/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 9.9 MW
-/// at nameplate) with ~28 % margin, and leaves room to raise lab funding. The 350 t bank (48.6 MWh) and a
+/// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 10.5 MW
+/// at nameplate) with ~24 % margin, and leaves room to raise lab funding. The 350 t bank (48.6 MWh) and a
 /// 730-day fissile reserve are kept in line with that plant. The Earth blocs still use the shared 75 MW plant.
 /// </summary>
 [TestFixture]
@@ -48,7 +49,7 @@ public class WarpTechPowerSizingTests
 
     static Entity Named(Game game, string name) =>
         game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyPowerDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
 
     static double Potential_kW(ColonyPowerDB power)
     {
@@ -60,7 +61,7 @@ public class WarpTechPowerSizingTests
     public void EarthHq_StartsWithTheFifteenMegawattPlant_AndA350tBank()
     {
         var colony = Named(Start(), "Earth HQ");
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var plant = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
         var battery = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Battery);
 
@@ -82,17 +83,17 @@ public class WarpTechPowerSizingTests
     public void Day1Demand_AndFullPotential_SitInsideThePlant()
     {
         var colony = Named(Start(), "Earth HQ");
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double delivered = power.Generation_kW * power.GridEfficiency;
         Assert.That(delivered, Is.EqualTo(13_800).Within(1e-6));
         Assert.That(power.Demand_kW, Is.LessThan(delivered));
-        Assert.That(power.Demand_kW, Is.InRange(3_200, 3_700), "day-1 is the same shape as early-tech: mines on, lines and lab idle");
+        Assert.That(power.Demand_kW, Is.InRange(3_800, 4_400), "day-1 is the same shape as early-tech: mines, water works and farms on, lines and lab idle");
 
         double potential = Potential_kW(power);
         TestContext.Out.WriteLine($"demand {power.Demand_kW:N1} kW, potential {potential:N1} kW, delivered {delivered:N1} kW");
         Assert.That(potential, Is.LessThan(delivered), "no squeeze: every starting load at nameplate is covered");
         Assert.That(delivered - potential, Is.InRange(0.15 * delivered, 0.40 * delivered),
-            "a sensible margin (about 28 %) so funding or a new building does not immediately brown out");
+            "a sensible margin (about 24 %) so funding or a new building does not immediately brown out");
     }
 
     [Test]
@@ -100,8 +101,8 @@ public class WarpTechPowerSizingTests
     {
         var (demand, delivered, _, research, industry) = Case(
             "default-design-factory-site", "default-design-refinery-site", "default-design-shipyard");
-        // About 9,610 kW: the 50 kW Thermal Scanner (Sensors phase 3b, 9b4f0d0de) came after this range was set.
-        Assert.That(demand, Is.InRange(9_200, 9_700), "lab + factory + refinery + yard + working mines + idle offices + sensors");
+        // About 10,090 kW, with some 640 kW of water works, farms, treatment and air (tiered water).
+        Assert.That(demand, Is.InRange(9_800, 10_400), "lab + factory + refinery + yard + working mines + idle offices + sensors");
         Assert.That(demand, Is.LessThan(delivered));
         Assert.That(delivered - demand, Is.InRange(0.20 * delivered, 0.40 * delivered));
         Assert.That(research, Is.EqualTo(1).Within(1e-9));
@@ -115,14 +116,15 @@ public class WarpTechPowerSizingTests
         var earth = Named(game, "Earth HQ");
         var ceres = Named(game, "Ceres Depot");
         var mars = Named(game, "Mars HQ");
-        var faction = game.Factions[earth.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+        if (!game.Factions[earth.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         Assert.That(faction.ComponentDesigns["default-design-planetary-spaceport-crate"].GetAttribute<PowerConsumerAtb>().Draw_kW,
             Is.EqualTo(250).Within(1e-6), "25 kW per kg/s at the default 10 kg/s, in line with the 250 kW site spaceport");
-        Assert.That(earth.GetDataBlob<ColonyPowerDB>().Consumers.Single(c => c.DesignId == "default-design-spaceport").Nameplate_kW,
+        if (!earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyPowerDB.Consumers.Single(c => c.DesignId == "default-design-spaceport").Nameplate_kW,
             Is.EqualTo(250).Within(1e-6));
 
-        var ceresPower = ceres.GetDataBlob<ColonyPowerDB>();
+        if (!ceres.TryGetDataBlob<ColonyPowerDB>(out var ceresPower)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var plant = ceresPower.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
         Assert.That(plant.DesignId, Is.EqualTo("default-design-fission-plant-5"));
         Assert.That(plant.Nameplate_kW, Is.EqualTo(5_000).Within(1e-6));
@@ -130,7 +132,7 @@ public class WarpTechPowerSizingTests
             Is.EqualTo(250).Within(1e-6));
         Assert.That(ceresPower.Demand_kW, Is.LessThan(ceresPower.Generation_kW * ceresPower.GridEfficiency));
 
-        var marsPower = mars.GetDataBlob<ColonyPowerDB>();
+        if (!mars.TryGetDataBlob<ColonyPowerDB>(out var marsPower)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var marsPlant = marsPower.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
         Assert.That(marsPlant.DesignId, Is.EqualTo("default-design-fission-plant-4"));
         Assert.That(marsPlant.Nameplate_kW, Is.EqualTo(4_000).Within(1e-6), "the new mine draws no longer fit on 2 MW");
@@ -143,7 +145,8 @@ public class WarpTechPowerSizingTests
         var game = Start();
         foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
         {
-            var plant = Named(game, name).GetDataBlob<ColonyPowerDB>().Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
+            if (!Named(game, name).TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+            var plant = colonyPowerDB.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Fuel);
             Assert.That(plant.DesignId, Is.EqualTo("default-design-fission-plant-75"), name);
             Assert.That(plant.Nameplate_kW, Is.EqualTo(75_000).Within(1e-6), name);
         }
@@ -153,7 +156,8 @@ public class WarpTechPowerSizingTests
     {
         var lab = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>())
             .Single(l => l.FactionOwnerID == colony.FactionOwnerID);
-        return (lab, lab.GetDataBlob<ResearcherDB>());
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        return (lab, researcherDB);
     }
 
     static void StartResearching(Entity lab, ResearcherDB researcher)
@@ -164,9 +168,9 @@ public class WarpTechPowerSizingTests
 
     static void RunLine(Game game, Entity colony, string designId)
     {
-        var faction = game.Factions[colony.FactionOwnerID].GetDataBlob<FactionInfoDB>();
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!game.Factions[colony.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var faction)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var line = industry.ProductionLines
             .First(l => instances.AllComponents.TryGetValue(l.Key, out var c) && c.Design.UniqueID == designId).Value;
         var types = line.IndustryTypeRates.Keys.ToHashSet();
@@ -180,7 +184,7 @@ public class WarpTechPowerSizingTests
     {
         var game = Start();
         var colony = Named(game, "Earth HQ");
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var (lab, researcher) = Lab(game, colony);
         StartResearching(lab, researcher);
         foreach (var line in running)

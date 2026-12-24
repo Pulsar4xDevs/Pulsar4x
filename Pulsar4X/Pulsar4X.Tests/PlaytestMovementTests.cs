@@ -52,11 +52,12 @@ public class PlaytestMovementTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Starship I");
         _translator = new CommandTranslator(_game);
         // Early Tech tutorial 1219: her captain starts ashore; these tests give a captain's orders, so seat them.
-        var officer = _faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Commanders.First(c
-            => c.GetDataBlob<Pulsar4X.People.CommanderDB>().Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
+        if (!_faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var officer = factionInfoDB.Commanders.First(c
+            => (c.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(Pulsar4X.People.CommanderDB))).Type == Pulsar4X.DataStructures.CommanderTypes.Navy);
         Assert.That(_translator.Translate(_faction, _ship, new Pulsar4X.Api.AssignCaptainCommand(_ship.Id, officer.Id)).Accepted, Is.True);
     }
 
@@ -66,20 +67,21 @@ public class PlaytestMovementTests
     /// <summary>Circular, equatorial orbit around <paramref name="parent"/> at this altitude.</summary>
     void Park(Entity parent, double altitude_m)
     {
-        var mass = parent.GetDataBlob<MassVolumeDB>();
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!_ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         _ship.SetDataBlob(OrbitDB.FromAsteroidFormat_r(parent, mass.MassDry,
-            _ship.GetDataBlob<MassVolumeDB>().MassDry, mass.RadiusInM + altitude_m, 0, 0, 0, 0, 0, Now));
+            massVolumeDB.MassDry, mass.RadiusInM + altitude_m, 0, 0, 0, 0, 0, Now));
         OrbitProcessor.ProcessEntity(_ship, Now);
     }
 
-    Goal Given => _ship.GetDataBlob<GoalsDB>().GivenGoal!;
+    Goal Given => (_ship.TryGetDataBlob<GoalsDB>(out var goalsDB) ? goalsDB : throw new KeyNotFoundException(nameof(GoalsDB))).GivenGoal!;
 
     string Describe()
     {
         var g = _ship.TryGetDataBlob<GoalsDB>(out var goals) ? goals.GivenGoal : null;
         var q = _ship.TryGetDataBlob<ActionQueueDB>(out var queue) ? queue.ActionList.ToList() : new List<EntityAction>();
         return $"{Now:yyyy-MM-dd HH:mm} goal {g?.Type} {g?.Status} '{g?.Message}', parent "
-               + $"{_ship.GetSOIParentEntity()?.GetDataBlob<NameDB>().DefaultName}, queue: "
+               + $"{_ship.GetSOIParentEntity()?.GetDefaultName()}, queue: "
                + string.Join(" | ", q.Select(a => $"{a.Name}[{a.Status}] {a.Details}"))
                + ", log: " + string.Join(" / ", Log().TakeLast(6));
     }
@@ -109,7 +111,7 @@ public class PlaytestMovementTests
     {
         var phobos = Body("Phobos");
         var deimos = Body("Deimos");
-        var deimosMass = deimos.GetDataBlob<MassVolumeDB>();
+        if (!deimos.TryGetDataBlob<MassVolumeDB>(out var deimosMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
 
         // Deimos's sphere is outside the body but smaller than its own low orbit (6.2 km radius,
         // 6.8 km low orbit, ~8.3 km sphere). That is what sent MoveTo into a capture with no window.
@@ -130,8 +132,10 @@ public class PlaytestMovementTests
         var deimos = Body("Deimos");
         Park(mars, 300e3);
 
-        var plan = SoiTransferMath.Evaluate(_ship, deimos, mars, _ship.GetDataBlob<OrbitDB>(),
-            deimos.GetDataBlob<OrbitDB>(), Now, double.PositiveInfinity);
+        if (!_ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!deimos.TryGetDataBlob<OrbitDB>(out var deimosOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var plan = SoiTransferMath.Evaluate(_ship, deimos, mars, orbitDB,
+            deimosOrbitDB, Now, double.PositiveInfinity);
 
         Assert.That(plan.Kind, Is.EqualTo(SoiTransferMath.Kind.Refused));
         Assert.That(plan.Reason, Is.EqualTo("arrival orbit does not fit inside Deimos's sphere of influence"));
@@ -159,7 +163,8 @@ public class PlaytestMovementTests
 
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, moon.Id));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<MatchOrbitAction>().Count(), Is.EqualTo(1), Describe());
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<MatchOrbitAction>().Count(), Is.EqualTo(1), Describe());
 
         var goal = Given;
         RunUntil(() => goal.Status is GoalStatus.Completed or GoalStatus.Failed, TimeSpan.FromDays(10), TimeSpan.FromHours(12));
@@ -169,7 +174,7 @@ public class PlaytestMovementTests
         Assert.That(_ship.GetSOIParentEntity(), Is.EqualTo(mars), "rendezvous stays in Mars's frame. " + Describe());
         double separation = ((Vector3)MoveMath.GetAbsoluteFuturePosition(_ship, Now)
                              - (Vector3)MoveMath.GetAbsoluteFuturePosition(moon, Now)).Length();
-        double alongTrack = Math.Max(OrbitMath.LowOrbitRadius(moon) * 3, moon.GetDataBlob<OrbitDB>().SemiMajorAxis * 0.01);
+        double alongTrack = Math.Max(OrbitMath.LowOrbitRadius(moon) * 3, (moon.TryGetDataBlob<OrbitDB>(out var moonOrbitDB) ? moonOrbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).SemiMajorAxis * 0.01);
         Assert.That(separation, Is.LessThanOrEqualTo(alongTrack * 1.5), Describe());
     }
 
@@ -223,7 +228,7 @@ public class PlaytestMovementTests
 
     Entity EarthHq => _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
         .First(c => c.FactionOwnerID == _faction.Id
-                    && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == Body("Earth"));
+                    && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == Body("Earth"));
 
     ICargoable Fuel()
     {
@@ -235,8 +240,8 @@ public class PlaytestMovementTests
     void DrainTo(double deltaV)
     {
         var fuel = Fuel();
-        var store = _ship.GetDataBlob<CargoStorageDB>();
-        var thrust = _ship.GetDataBlob<NewtonThrustAbilityDB>();
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
         long units = store.GetUnitsStored(fuel, false);
         long step = Math.Max(1, units / 400);
         while (thrust.DeltaV > deltaV && store.GetUnitsStored(fuel, false) > step)
@@ -257,11 +262,12 @@ public class PlaytestMovementTests
     {
         var luna = Body("Luna");
         Assert.That(TankFraction(), Is.GreaterThanOrEqualTo(MoveRefuelStop.FullEnough), "precondition: quickstart tank is full");
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _, out _), Is.False);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _), Is.False);
 
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>(), Is.Empty, Describe());
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(shipActionQueueDB.ActionList.OfType<CargoTransferOrder>(), Is.Empty, Describe());
         Assert.That(Log().Any(l => l.StartsWith("Refuelling")), Is.False, Describe());
     }
 
@@ -275,43 +281,47 @@ public class PlaytestMovementTests
         DrainTo(tripDv * 0.5);
         var before = MovePlanner.Preview(_ship, luna, Now);
         Assert.That(before.Feasible, Is.False, "precondition: unaffordable. " + before.Reason);
-        Assert.That(hq.GetDataBlob<CargoStorageDB>().GetUnitsStored(Fuel(), false),
-            Is.GreaterThanOrEqualTo(_ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(Fuel())),
+        if (!hq.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(Fuel(), false),
+            Is.GreaterThanOrEqualTo((_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetFreeUnitSpace(Fuel())),
             "precondition: Earth HQ can fill the tank");
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var source, out string why), Is.True);
-        Assert.That(source, Is.EqualTo(hq));
-        StringAssert.Contains("the trip to Luna needs", why);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var stop), Is.True);
+        Assert.That(stop.At.Entity, Is.EqualTo(hq));
+        StringAssert.Contains("the trip to Luna needs", stop.Why);
 
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.True, result.RejectionReason);
         var goal = Given;
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), Describe());
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>().Count(), Is.EqualTo(1), Describe());
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<CargoTransferOrder>().Count(), Is.EqualTo(1), Describe());
         Assert.That(Log().Count(l => l.StartsWith($"Refuelling at {hq.GetName(_faction.Id)}: the trip to Luna needs")), Is.EqualTo(1), Describe());
 
         // Fill, then the goal re-plans the real trip from the full tank.
-        RunUntil(() => _ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Any()
+        RunUntil(() => (_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB2) ? actionQueueDB2 : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList.OfType<SoiTransferAction>().Any()
                        || goal.Status is GoalStatus.Completed or GoalStatus.Failed,
             TimeSpan.FromDays(5), TimeSpan.FromHours(1));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), Describe());
         Assert.That(TankFraction(), Is.GreaterThanOrEqualTo(MoveRefuelStop.FullEnough), Describe());
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1), Describe());
-        Assert.That(_ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<CargoTransferOrder>(), Is.Empty, Describe());
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB3)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB3.ActionList.OfType<SoiTransferAction>().Count(), Is.EqualTo(1), Describe());
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB4)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB4.ActionList.OfType<CargoTransferOrder>(), Is.Empty, Describe());
     }
 
     [Test]
-    public void ShortTank_TripLeavesTankBelowReserve_RefuelsFirst()
+    public void ShortTank_TripLeavesNoMargin_RefuelsFirst()
     {
         var luna = Body("Luna");
         var tripDv = MovePlanner.Preview(_ship, luna, Now).DeltaV;
-        DrainTo(tripDv * 1.08);
+        DrainTo(tripDv * 1.03);
         var preview = MovePlanner.Preview(_ship, luna, Now);
         Assert.That(preview.Feasible, Is.True, "precondition: affordable. " + preview.Reason);
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var source, out string why), Is.True, why);
-        Assert.That(source, Is.EqualTo(EarthHq));
-        StringAssert.Contains("reserve 15", why);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out var stop), Is.True);
+        Assert.That(stop.At.Entity, Is.EqualTo(EarthHq));
+        StringAssert.Contains("spare", stop.Why);
     }
 
     [Test]
@@ -320,10 +330,10 @@ public class PlaytestMovementTests
         var luna = Body("Luna");
         var tripDv = MovePlanner.Preview(_ship, luna, Now).DeltaV;
         DrainTo(tripDv * 0.5);
-        var hqStore = EarthHq.GetDataBlob<CargoStorageDB>();
+        if (!EarthHq.TryGetDataBlob<CargoStorageDB>(out var hqStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         hqStore.RemoveCargoByUnit(Fuel(), hqStore.GetUnitsStored(Fuel(), false));
 
-        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _, out _), Is.False);
+        Assert.That(MoveRefuelStop.TryDecide(_ship, luna, Now, null, out _), Is.False);
         var result = _translator.Translate(_faction, _ship, new MoveToBodyCommand(_ship.Id, luna.Id));
         Assert.That(result.Accepted, Is.False, Describe());
         StringAssert.Contains("Δv", result.RejectionReason);
@@ -331,7 +341,7 @@ public class PlaytestMovementTests
 
     /// <summary>
     /// Not alongside the source: the stop is a normal move to the colony first. A ship in a
-    /// 30,000 km Earth orbit is outside the arrived band of Earth HQ, so the plan descends.
+    /// 30,000 km Earth orbit is out of reach of Earth HQ's shuttles, so the plan descends.
     /// </summary>
     [Test]
     public void ShortTank_NotAtTheSource_MovesToTheColonyFirst()
@@ -340,6 +350,8 @@ public class PlaytestMovementTests
         var target = Body("Mars");
         Park(earth, 30_000e3);
         var hq = EarthHq;
+        // The colony's shuttles only serve low orbits here. At full range they would fuel the ship where it is.
+        hq.Blob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (1000, SurfaceLaunch.LaunchDv_mps(earth) + 1000) });
         var reach = MovePlanner.Preview(_ship, earth, Now); // a colony target resolves to its planet
         var trip = MovePlanner.Preview(_ship, target, Now);
         TestContext.WriteLine($"reach {reach.Feasible} {reach.DeltaV:0} '{reach.Reason}'; trip {trip.Feasible} {trip.DeltaV:0} '{trip.Reason}'");
@@ -347,8 +359,9 @@ public class PlaytestMovementTests
         Assert.That(trip.DeltaV, Is.GreaterThan(reach.DeltaV * 1.1), "precondition: the trip costs more than the colony");
 
         DrainTo((reach.DeltaV + trip.DeltaV) / 2);
-        Assert.That(MoveRefuelStop.TryDecide(_ship, target, Now, null, out var source, out string why), Is.True, Describe());
-        Assert.That(source, Is.EqualTo(hq));
+        Assert.That(MoveRefuelStop.TryDecide(_ship, target, Now, null, out var stop), Is.True, Describe());
+        Assert.That(stop.At.Entity, Is.EqualTo(hq));
+        Assert.That(stop.Alongside, Is.False);
 
         var goal = new Goal(GoalType.MoveTo) { TargetEntityID = target.Id };
         var plan = new MoveToPlan().PlanActions(_ship, goal, Now);
@@ -357,5 +370,11 @@ public class PlaytestMovementTests
         Assert.That(plan.Actions.OfType<CargoTransferOrder>(), Is.Empty, "no transfer before alongside: " + plan.Message);
         StringAssert.StartsWith($"Refuelling at {hq.GetName(_faction.Id)} first: the trip to Mars needs", plan.Message);
         Assert.That(Log().Last(), Is.EqualTo(plan.Message + "."));
+
+        // The captain says so in Officer Comms, once.
+        new MoveToPlan().PlanActions(_ship, goal, Now);
+        Assert.That(_game.CaptainReports.Post(_game), Is.True);
+        var report = Pulsar4X.Comms.FactionComms.Of(_faction).Messages.Single(m => m.Title == "A stop for fuel");
+        StringAssert.Contains($"putting in at {hq.GetName(_faction.Id)}", report.Body);
     }
 }

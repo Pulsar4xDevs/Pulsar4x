@@ -193,25 +193,30 @@ namespace Pulsar4X.Client
         /// spectrum, as a ship's panels) and, with <paramref name="surface"/>, on the ground (the colony model: full output by day, none at night, about half a day of sun, and
         /// the atmosphere factor 1 / (1 + 1.5 x pressure in atm)).
         /// </summary>
-        public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface)
+        /// <param name="light">A preset star (<see cref="SensorDesignPreview.Presets"/>) to light the panels instead of the body's own; the body still gives the air.</param>
+        public static List<PreviewRow> SolarRows(Entity body, int factionId, IEnumerable<(ComponentDesign design, int count)> components, bool surface,
+            PreviewStar? light = null)
         {
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
             var star = StarOf(body);
             double distance = StarDistance_m(body);
-            if (star == null || !double.IsFinite(distance))
+            if (light == null && (star == null || !double.IsFinite(distance)))
             {
                 rows.Add(new PreviewRow("Solar Output", "unknown", name + " goes round no star to measure against."));
                 return rows;
             }
-            double au = distance / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
-            double space = SolarAt1AU.AtDistance(star, distance, components);
-            string starName = star.GetName(factionId);
+            double au = (light?.Distance_m ?? distance) / Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu;
+            double space = light != null ? SolarAt1AU.Under(light, components) : SolarAt1AU.AtDistance(star!, distance, components);
+            string where = light != null ? "at " + au.ToString("0.00", Inv) + " AU from a " + light.Name + " star"
+                : "at " + name + "'s distance from " + star!.GetName(factionId) + " now (" + au.ToString("0.000", Inv) + " AU)";
+            if ((light ?? SensorDesignPreview.StarFor(body, factionId)) is { } lit)
+                rows.Add(new PreviewRow("Lit by", $"{lit.Name}, peak {lit.Peak_nm:0} nm, {lit.Flux_Wm2:0} W/m²",
+                    "A panel works best with its ideal absorption wavelength at the star's peak (\"Tune to star\"),\nand gives less under a star of another colour."));
             rows.Add(new PreviewRow(
                 "Solar Output (" + au.ToString("0.00", Inv) + " AU)",
                 double.IsFinite(space) ? Stringify.Power(space) : "unknown",
-                "What one panel absorbs in space at " + name + "'s distance from " + starName + " now (" + au.ToString("0.000", Inv)
-                + " AU), from the star's spectrum, as a ship's panels in orbit there.\nOutput falls with the square of the distance."));
+                "What one panel absorbs in space " + where + ",\nfrom the star's spectrum, as a ship's panels in orbit there.\nOutput falls with the square of the distance."));
             if (!surface)
                 return rows;
             double factor = SurfaceFactor(body);
@@ -357,19 +362,23 @@ namespace Pulsar4X.Client
             return rows;
         }
 
+        /// <summary>The designer's input for the wavelength its solar panels absorb best, or null (a prefab's is fixed).</summary>
+        public static ComponentDesignProperty? SolarWavelength(ComponentDesigner designer)
+            => designer.ComponentDesignProperties.TryGetValue("Ideal Absorption Wavelength", out var wavelength) && wavelength.IsEnabled ? wavelength : null;
+
         /// <summary>All the preview rows for the part being designed, at <paramref name="body"/>.</summary>
-        /// <param name="sensorStar">For a sensor: a preset star to light the reference targets instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
-        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? sensorStar = null)
+        /// <param name="light">For a sensor or solar panels: a preset star to light them instead of the body's (<see cref="SensorDesignPreview.Presets"/>).</param>
+        public static List<PreviewRow> Rows(ComponentDesigner designer, Entity body, int factionId, PreviewStar? light = null)
         {
             var rows = new List<PreviewRow>();
             if (Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } receiver)
-                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, sensorStar));
+                rows.AddRange(SensorDesignPreview.Rows(body, factionId, receiver, light));
             bool onGround = designer.GetActiveMountTypes().Contains(ComponentMountType.PlanetInstallation);
             if (Live<EnergySolarGenerationAtb>(designer) is { } panel)
             {
                 var design = new ComponentDesign();
                 design.AttributesByType[typeof(EnergySolarGenerationAtb)] = panel;
-                rows.AddRange(SolarRows(body, factionId, new[] { (design, 1) }, onGround));
+                rows.AddRange(SolarRows(body, factionId, new[] { (design, 1) }, onGround, light));
             }
             if (Live<CargoTransferAtb>(designer) is { } transfer)
                 rows.AddRange(TransferRows(body, factionId, transfer, onGround));

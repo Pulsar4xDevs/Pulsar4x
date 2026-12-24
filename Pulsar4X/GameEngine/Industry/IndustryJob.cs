@@ -111,6 +111,17 @@ namespace Pulsar4X.Industry
         /// <summary>Set on a shipyard refit job: the ship and the parts it moves. Null on every other job.</summary>
         public ShipRefitJob? Refit { get; set; }
 
+        /// <summary>
+        /// A scrap recipe's input blend for the batch in hand: the blend of the scrap (or residue) as the job took it, mass-weighted
+        /// across the takes (industry progression plan §4.2). Null until the job takes any; cleared when the batch finishes.
+        /// </summary>
+        [JsonProperty]
+        public Dictionary<string, double>? InputBlend { get; internal set; }
+
+        /// <summary>Kilograms of blended input behind <see cref="InputBlend"/>.</summary>
+        [JsonProperty]
+        public long InputBlendKg { get; internal set; }
+
         /// <summary>Set on a recycle job: what it takes apart and what each item returns. Null on every other job.</summary>
         public RecycleJob? Recycle { get; set; }
 

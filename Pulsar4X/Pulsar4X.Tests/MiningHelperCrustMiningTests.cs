@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Colonies;
@@ -68,7 +69,8 @@ public class MiningHelperCrustMiningTests
         SetIron(body, info, amount: 10_000_000, accessibility: 0.5);
 
         MineResourcesProcessor.CalcMaxRate(earth);
-        Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(11250),
+        if (!earth.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.ActualMiningRate[ironId], Is.EqualTo(11250),
             "22,500 at access 0.5 with no Crust Mining");
 
         SetCrustMining(info.Data, 4);
@@ -85,18 +87,22 @@ public class MiningHelperCrustMiningTests
         int ironId = IronId(info);
         SetIron(body, info, amount: 10_000_000, accessibility: 0.5);
         MineResourcesProcessor.CalcMaxRate(earth);
-        Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(11250));
+        if (!earth.TryGetDataBlob<MiningDB>(out var earthMiningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(earthMiningDB.ActualMiningRate[ironId], Is.EqualTo(11250));
 
-        Assert.That(earth.GetDataBlob<ComponentInstancesDB>()
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB
             .TryGetComponentsByAttribute<MineResourcesAtbDB>(out var before), Is.True);
         int mines = before.Count;
 
         SetCrustMining(info.Data, 4);
         MiningHelper.RefreshFactionMiningRates(game, earth.FactionOwnerID);
 
-        Assert.That(earth.GetDataBlob<MiningDB>().ActualMiningRate[ironId], Is.EqualTo(15750),
+        if (!earth.TryGetDataBlob<MiningDB>(out var miningDB)) throw new KeyNotFoundException(nameof(MiningDB));
+        Assert.That(miningDB.ActualMiningRate[ironId], Is.EqualTo(15750),
             "existing mines pick up the bonus on level-up");
-        Assert.That(earth.GetDataBlob<ComponentInstancesDB>()
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var earthComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(earthComponentInstancesDB
             .TryGetComponentsByAttribute<MineResourcesAtbDB>(out var after), Is.True);
         Assert.That(after.Count, Is.EqualTo(mines), "no mine was reinstalled");
     }
@@ -137,11 +143,11 @@ public class MiningHelperCrustMiningTests
         Assert.That(withBonus, Is.EqualTo(14625).Within(1e-9), "22,500 * 0.65 at level 3");
 
         var otherFaction = FactionFactory.CreateBasicFaction(game, "NoCrustMining", "NDM", 0);
-        var other = otherFaction.GetDataBlob<FactionInfoDB>();
+        if (!otherFaction.TryGetDataBlob<FactionInfoDB>(out var other)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         // Same deposit, now also visible to the other faction; their tech list is still locked.
         // CreateBasicFaction does not bake starting designs; copy the iron mine so the kit rate is 22,500.
         other.InternalComponentDesigns["default-design-iron-mine"] = info.InternalComponentDesigns["default-design-iron-mine"];
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var deposit = minerals.Minerals[IronId(info)];
         var amount = deposit.Amount;
         amount.GrantFull(other.FactionMask);
@@ -164,7 +170,7 @@ public class MiningHelperCrustMiningTests
     static void SetIron(Entity body, FactionInfoDB info, long amount, double accessibility)
     {
         int id = IronId(info);
-        var minerals = body.GetDataBlob<MineralsDB>();
+        if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         if (!minerals.Minerals.TryGetValue(id, out var deposit))
         {
             deposit = new MineralDeposit();
@@ -182,7 +188,8 @@ public class MiningHelperCrustMiningTests
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, name, "DM", 0);
-        return (faction, faction.GetDataBlob<FactionInfoDB>());
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return (faction, factionInfoDB);
     }
 
     static (Game Game, Entity Earth, FactionInfoDB Info, Entity Body) EarthWithIronMine()
@@ -196,19 +203,21 @@ public class MiningHelperCrustMiningTests
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var species = SpeciesFactory.CreateFromBlueprint(sol, store.Species["species-human"]);
         species.FactionOwnerID = player.Id;
-        player.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        playerFactionInfoDB.Species.Add(species);
         var earthBody = NameLookup.GetFirstEntityWithName(sol, "Earth");
         var earth = ColonyFactory.CreateFromBlueprint(game, player, species, sol, earthBody, store.Colonies["colony-earth"]);
 
-        var instances = earth.GetDataBlob<ComponentInstancesDB>();
+        if (!earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         Assert.That(instances.TryGetComponentsByAttribute<MineResourcesAtbDB>(out var mines), Is.True);
         foreach (var mine in mines.ToList())
             earth.RemoveComponent(mine);
 
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.ComponentDesigns.ContainsKey("default-design-iron-mine"), Is.True);
         earth.AddComponent(info.ComponentDesigns["default-design-iron-mine"]);
-        return (game, earth, info, earth.GetDataBlob<ColonyInfoDB>().PlanetEntity);
+        if (!earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        return (game, earth, info, colonyInfoDB.PlanetEntity);
     }
 
     static ModDataStore LoadWarp()

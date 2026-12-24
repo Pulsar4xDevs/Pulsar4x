@@ -71,11 +71,15 @@ public class PredictedTrajectoryTests
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
         var starship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).Single(s => s.FactionOwnerID == _faction.Id);
-        _earth = starship.GetSOIParentEntity();
-        _luna = _earth.GetDataBlob<OrbitDB>().Children.First(c => c.GetName(_faction.Id) == "Luna");
-        _design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        _methalox = _faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("methalox");
-        _fuelKg = starship.GetDataBlob<CargoStorageDB>().GetMassStored(_methalox, false);
+        _earth = starship.GetSOIParentEntity()!;
+        if (!_earth!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        _luna = orbitDB.Children.First(c => c.GetName(_faction.Id) == "Luna");
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _methalox = factionFactionInfoDB.Data.CargoGoods.GetAny("methalox")!;
+        if (!starship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        _fuelKg = cargoStorageDB.GetMassStored(_methalox!, false);
     }
 
     // ----- snapshot projection from SoiTransferAction -----
@@ -122,7 +126,8 @@ public class PredictedTrajectoryTests
         Assert.That((startPos - (moonAtExit + exitPos)).Length(), Is.LessThan(soi * 1e-2));
         var earthKE = earthLeg.Conic.ToKeplerElements();
         double peri = earthKE.SemiMajorAxis * (1 - earthKE.Eccentricity);
-        Assert.That(peri, Is.GreaterThan(_earth.GetDataBlob<MassVolumeDB>().RadiusInM));
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(peri, Is.GreaterThan(massVolumeDB.RadiusInM));
         Assert.That(peri, Is.LessThan(OrbitMath.LowOrbitRadius(_earth) * 1.5), Describe(view));
     }
 
@@ -239,7 +244,8 @@ public class PredictedTrajectoryTests
         Assert.That(coast.AnchorId, Is.EqualTo(_earth.Id));
         Assert.That(coast.From, Is.EqualTo(now));
         Assert.That(coast.Until, Is.EqualTo(departure.At));
-        var shipNow = OrbitalMath.GetPosition(ship.GetDataBlob<OrbitDB>().GetElements(), now);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var shipNow = OrbitalMath.GetPosition(shipOrbitDB.GetElements(), now);
         Assert.That((OrbitalMath.GetPosition(coast.Conic.ToKeplerElements(), now) - shipNow).Length(), Is.LessThan(1), "starts at the ship");
         var points = PredictedTrajectoryGeometry.LegWorldPoints(coast, Vector3.Zero, now);
         Assert.That(points.Count, Is.GreaterThan(1), "the coast arc is drawn");
@@ -329,7 +335,7 @@ public class PredictedTrajectoryTests
         Assert.That(view.Legs[1].Conic.Eccentricity, Is.GreaterThanOrEqualTo(1));
         Assert.That(view.Crossings[0].Exit, Is.True);
         var sun = _earth.GetSOIParentEntity();
-        Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(sun.Id));
+        Assert.That(view.Legs[2].Conic.ParentId, Is.EqualTo(sun!.Id));
         Assert.That(view.Legs[2].AnchorId, Is.EqualTo(_earth.Id), "the cruise leg keeps Earth's anchor so it starts at the exit marker");
         Assert.That(view.Crossings[1].Exit, Is.False);
         Assert.That(view.Crossings[1].ToBodyId, Is.EqualTo(mars.Id));
@@ -358,13 +364,15 @@ public class PredictedTrajectoryTests
         var ship = FuelledShip("Waiting", _luna);
         PlaceCircular(ship, _luna, LunaNormal(ship), MoonState(_luna, ship.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
         var cmd = SoiTransferAction.CreateCommand(ship, _earth, ship.StarSysDateTime);
-        ship.GetDataBlob<ActionQueueDB>().Enqueue(cmd);
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.Enqueue(cmd);
         Assert.That(GameProjector.ToPredictedTrajectoryView(ship), Is.Null, "not planned yet");
 
         var stray = FuelledShip("Stray", _luna);
         PlaceCircular(stray, _luna, LunaNormal(stray), MoonState(_luna, stray.StarSysDateTime).pos, OrbitMath.LowOrbitRadius(_luna));
         var toSelf = SoiTransferAction.CreateCommand(stray, _luna, stray.StarSysDateTime);
-        stray.GetDataBlob<ActionQueueDB>().Enqueue(toSelf);
+        if (!stray.TryGetDataBlob<ActionQueueDB>(out var strayActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        strayActionQueueDB.Enqueue(toSelf);
         toSelf.Execute(stray.StarSysDateTime);
         Assert.That(GameProjector.ToPredictedTrajectoryView(stray), Is.Null, "a transfer to its own parent has no plan");
     }
@@ -398,7 +406,8 @@ public class PredictedTrajectoryTests
         Assert.That(leg.From, Is.EqualTo(now));
         var points = PredictedTrajectoryGeometry.LegWorldPoints(leg, Vector3.Zero, now);
         Assert.That(points.Count, Is.GreaterThan(10));
-        var shipRel = ship.GetDataBlob<OrbitDB>().GetPosition(now);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var shipRel = orbitDB.GetPosition(now);
         Assert.That((points[0] - shipRel).Length(), Is.LessThan(10), "arc starts at the ship");
         double soi = _luna.GetSOI_m();
         Assert.That(points[^1].Length(), Is.EqualTo(soi).Within(soi * 1e-3), "arc ends on the sphere");
@@ -413,7 +422,8 @@ public class PredictedTrajectoryTests
         // Parent conic: from the exit state vector plus Luna's, about Earth.
         var next = view.Legs[1];
         Assert.That(next.Conic.ParentId, Is.EqualTo(_earth.Id));
-        var exit = PredictedTrajectory.StateOn(ship.GetDataBlob<OrbitDB>().GetElements(), crossing.At);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var exit = PredictedTrajectory.StateOn(orbitDB2.GetElements(), crossing.At);
         var moon = PatchedConic.StateRelativeToAncestor(_luna, _earth, crossing.At);
         var expected = OrbitalMath.KeplerFromPositionAndVelocity(
             OrbitMath.SGP(_earth, ship), exit.pos + moon.pos, exit.vel + moon.vel, crossing.At);
@@ -561,7 +571,8 @@ public class PredictedTrajectoryTests
         {
             var body = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<OrbitDB>()).FirstOrDefault(e => e.Id == id);
             Assert.That(body, Is.Not.Null, $"anchor {id} is a body");
-            return OrbitMath.GetAbsolutePosition(body!.GetDataBlob<OrbitDB>(), drawnNow);
+            if (!body!.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            return OrbitMath.GetAbsolutePosition(orbitDB, drawnNow);
         }
 
         Assert.That(view.Crossings.Count, Is.GreaterThanOrEqualTo(1), Describe(view));
@@ -758,7 +769,8 @@ public class PredictedTrajectoryTests
     SoiTransferAction Plan(Entity ship, Entity target, DateTime now)
     {
         var cmd = SoiTransferAction.CreateCommand(ship, target, now);
-        ship.GetDataBlob<ActionQueueDB>().Enqueue(cmd);
+        if (!ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        shipActionQueueDB.Enqueue(cmd);
         cmd.Execute(now);
         Assert.That(cmd.Status, Is.Not.EqualTo(ActionStatus.Failed), cmd.Details);
         Assert.That(cmd.TryGetPredictionPlan(out _, out _, out _, out _), Is.True, cmd.Details);
@@ -770,13 +782,16 @@ public class PredictedTrajectoryTests
         var ship = FuelledShip(name, _luna);
         var now = ship.StarSysDateTime;
         double r = OrbitMath.LowOrbitRadius(_luna);
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double moonMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = shipMassVolumeDB.MassDry;
+        if (!_luna.TryGetDataBlob<MassVolumeDB>(out var lunaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double moonMass = lunaMassVolumeDB.MassDry;
         double mu = GeneralMath.StandardGravitationalParameter(myMass + moonMass);
         var pos = new Vector3(r, 0, 0);
         var vel = new Vector3(0, Math.Sqrt(2 * mu / r) * 1.3, 0);
         ship.SetDataBlob(OrbitDB.FromVector(_luna, myMass, moonMass, pos, vel, now));
-        Assert.That(ship.GetDataBlob<OrbitDB>().Eccentricity, Is.GreaterThan(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Eccentricity, Is.GreaterThan(1));
         return ship;
     }
 
@@ -802,8 +817,10 @@ public class PredictedTrajectoryTests
             radial = Vector3.Cross(n, new Vector3(0, 0, 1));
         radial = Vector3.Normalise(radial);
         var pos = radial * radius;
-        double myMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double myMass = massVolumeDB.MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = parentMassVolumeDB.MassDry;
         double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
         var vel = Vector3.Normalise(Vector3.Cross(n, pos)) * Math.Sqrt(sgp / radius);
         ship.SetDataBlob(OrbitDB.FromVector(parent, myMass, parentMass, pos, vel, now));
@@ -813,22 +830,31 @@ public class PredictedTrajectoryTests
     void SnapToWindow(Entity ship)
     {
         var now = ship.StarSysDateTime;
-        double budget = ship.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double budget = newtonThrustAbilityDB.DeltaV;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!_luna.TryGetDataBlob<OrbitDB>(out var lunaOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
         var first = SoiTransferMath.Evaluate(
-            ship, _luna, _earth, ship.GetDataBlob<OrbitDB>(), _luna.GetDataBlob<OrbitDB>(), now, budget);
+            ship, _luna, _earth, orbitDB, lunaOrbitDB, now, budget);
         Assert.That(first.Kind, Is.EqualTo(SoiTransferMath.Kind.Ready), first.Reason);
-        var shipAt = OrbitalMath.GetStateVectors3D(ship.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
-        var moonAt = OrbitalMath.GetStateVectors3D(_luna.GetDataBlob<OrbitDB>().GetElements(), first.DepartAt);
-        double shipMass = ship.GetDataBlob<MassVolumeDB>().MassDry;
-        double moonMass = _luna.GetDataBlob<MassVolumeDB>().MassDry;
-        double earthMass = _earth.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var shipAt = OrbitalMath.GetStateVectors3D(orbitDB2.GetElements(), first.DepartAt);
+        if (!_luna.TryGetDataBlob<OrbitDB>(out var orbitDB3)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var moonAt = OrbitalMath.GetStateVectors3D(orbitDB3.GetElements(), first.DepartAt);
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double shipMass = massVolumeDB.MassDry;
+        if (!_luna.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double moonMass = massVolumeDB2.MassDry;
+        if (!_earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double earthMass = earthMassVolumeDB.MassDry;
         ship.SetDataBlob(OrbitDB.FromVector(_earth, shipMass, earthMass, shipAt.position, shipAt.velocity, now));
         _luna.SetDataBlob(OrbitDB.FromVector(_earth, moonMass, earthMass, moonAt.position, moonAt.velocity, now));
     }
 
     static (Vector3 pos, Vector3 vel) MoonState(Entity moon, DateTime at)
     {
-        var state = OrbitalMath.GetStateVectors3D(moon.GetDataBlob<OrbitDB>().GetElements(), at);
+        if (!moon.TryGetDataBlob<OrbitDB>(out var moonOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var state = OrbitalMath.GetStateVectors3D(moonOrbitDB.GetElements(), at);
         return (state.position, state.velocity);
     }
 

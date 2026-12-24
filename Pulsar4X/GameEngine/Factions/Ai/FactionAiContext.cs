@@ -95,6 +95,21 @@ namespace Pulsar4X.Factions.Ai
             return result;
         }
 
+        /// <summary>
+        /// Turns on "Captain's initiative" for each of the faction's captained ships that has it off, with the player's command. It is
+        /// a standing setting, sent once per ship, so it costs no budget and no log line.
+        /// </summary>
+        internal void LetCaptainsChoose()
+        {
+            foreach (var ship in Situation.Ships)
+            {
+                if (ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.CaptainsInitiative)
+                    continue;
+                if (CommandGate.Check(ship, OrderKind.ShipGoal).Allowed)
+                    _translator.Translate(Faction, ship, new SetCaptainsInitiativeCommand(ship.Id, true));
+            }
+        }
+
         /// <summary>Logs a decision that sends no command (a wait, a guard, a reason to do nothing).</summary>
         public void Note(string action, string reason, int targetId = -1)
             => Db.Record(new FactionAiDecision { Date = Now, Goal = Goal, Action = action, TargetId = targetId, Reason = reason, Accepted = true });

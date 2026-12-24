@@ -316,7 +316,8 @@ namespace Pulsar4X.Engine.Api
                 if (!colony.IsValid) continue;
                 PushEntityRefresh(colony, sub.FactionId);
 
-                var planet = colony.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>()?.PlanetEntity;
+                if (!colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB));
+                var planet = colonyInfoDB?.PlanetEntity;
                 if (planet != null && planet.IsValid)
                     PushEntityRefresh(planet, sub.FactionId);
             }
@@ -413,6 +414,18 @@ namespace Pulsar4X.Engine.Api
             return Pulsar4X.Logistics.ProfitHints.For(_game, colony);
         }
 
+        public GoodInfoView? GetGoodInfo(PlayerSession session, string goodId, int? placeId)
+        {
+            if (string.IsNullOrEmpty(goodId) || !_game.Factions.TryGetValue(session.FactionId, out var faction)
+                || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return null;
+            // Somebody else's place, or one that is gone, gives the page without a place.
+            Entity? place = null;
+            if (placeId is { } id && _game.GlobalManager.TryGetGlobalEntityById(id, out var found) && found.FactionOwnerID == session.FactionId)
+                place = found;
+            return Pulsar4X.Industry.GoodSources.For(_game, info, place, goodId);
+        }
+
         public ShipMapModel? GetShipModel(PlayerSession session, int shipId)
         {
             // Any ship the map shows: its hull outline is in the snapshot already.
@@ -427,7 +440,7 @@ namespace Pulsar4X.Engine.Api
             int asked = originBodyId ?? -1;
             if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return TransferWindowTable.None(systemId ?? "", asked, "Unknown faction for session.");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (systemId == null || !info.KnownSystems.Contains(systemId))
                 return TransferWindowTable.None(systemId ?? "", asked, "system not known");
 
@@ -483,7 +496,7 @@ namespace Pulsar4X.Engine.Api
         {
             if (!_game.Factions.TryGetValue(session.FactionId, out var faction))
                 return DeltaVMapView.None(systemId ?? "", "Unknown faction for session.");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = systemId == null || !info.KnownSystems.Contains(systemId) ? null : _game.Systems.FirstOrDefault(s => s.ID == systemId);
             if (system == null)
                 return DeltaVMapView.None(systemId ?? "", "system not known");
@@ -504,10 +517,10 @@ namespace Pulsar4X.Engine.Api
                 }
             }
             origin ??= system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                .Where(b => known.Contains(b.Id) && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Moon
-                            && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Asteroid && b.GetDataBlob<SystemBodyInfoDB>().BodyType != BodyType.Comet
+                .Where(b => known.Contains(b.Id) && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Moon
+                            && (b.TryGetDataBlob<SystemBodyInfoDB>(out var bSystemBodyInfoDB) ? bSystemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Asteroid && (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB2) ? systemBodyInfoDB2 : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType != BodyType.Comet
                             && b.HasDataBlob<MassVolumeDB>())
-                .OrderByDescending(b => b.GetDataBlob<MassVolumeDB>().MassDry)
+                .OrderByDescending(b => (b.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)
                 .FirstOrDefault();
             if (origin == null)
                 return DeltaVMapView.None(systemId!, "no planet known in this system");
@@ -587,8 +600,10 @@ namespace Pulsar4X.Engine.Api
                 if (command is SetEventHaltCommand)
                     PushFaction(session.FactionId);
 
+                // A captain answers an order at once, paused or not.
+                bool answered = _game.CaptainReports.Post(_game);
                 // A tutorial step that waits for an order (a survey, a job, a seated head) finishes on the order, paused or not.
-                if (command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
+                if (answered || command is MarkCommsReadCommand or DismissCommsCommand or StartTutorialCommand
                     or AdvanceTutorialCommand or SkipTutorialCommand or PostCommsPreviewCommand
                     || Pulsar4X.Comms.TutorialDirector.Check(faction, _game.TimePulse.GameGlobalDateTime))
                     PushComms(session.FactionId);
@@ -607,7 +622,7 @@ namespace Pulsar4X.Engine.Api
                 // Ship and component designs are saved on the faction, but each producer's
                 // IndustryView contains its own projected design choices (build and upgrade lists).
                 // Refresh those snapshots even while paused, rather than waiting for the next colony tick.
-                if (command is SaveShipDesignCommand or CreateComponentDesignCommand
+                if (command is SaveShipDesignCommand or DeleteShipDesignCommand or CreateComponentDesignCommand
                     or SetShipDesignObsoleteCommand or SetComponentDesignObsoleteCommand)
                     PushProducerRefresh(session.FactionId);
 
@@ -761,7 +776,8 @@ namespace Pulsar4X.Engine.Api
 
             if (_game.Factions.TryGetValue(session.FactionId, out var factionEntity))
             {
-                foreach (var systemId in factionEntity.GetDataBlob<FactionInfoDB>().KnownSystems)
+                if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                foreach (var systemId in factionInfoDB.KnownSystems)
                 {
                     var system = _projector.ProjectSystem(systemId, session.FactionId);
                     if (system != null)

@@ -315,5 +315,10 @@ public static class ComponentUpgradeHelper
         "Half-life",
         "Tank Volume",
         "Tank Radius",
+        "Water Per Day",
+        "Treatment Per Day",
+        "Air Per Day",
+        "Recycling Points",
+        "Manufacturing Points",
     };
 }

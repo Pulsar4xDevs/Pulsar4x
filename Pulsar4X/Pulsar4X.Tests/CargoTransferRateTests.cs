@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -46,10 +47,10 @@ public class CargoTransferRateTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Starship I");
         _hq = _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
             .First(c => c.FactionOwnerID == _faction.Id
-                        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
+                        && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
     }
 
@@ -66,7 +67,7 @@ public class CargoTransferRateTests
         }
     }
 
-    double ShipFuelKg() => _ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(_fuel, false) * _fuel.MassPerUnit;
+    double ShipFuelKg() => (_ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(_fuel, false) * _fuel.MassPerUnit;
 
     /// <summary>
     /// The colony-to-ship rate, kg/s, both ends together, worked out as the processor and the map's shuttles do:
@@ -74,12 +75,13 @@ public class CargoTransferRateTests
     /// </summary>
     double StatedRate()
     {
-        var data = _ship.GetDataBlob<CargoTransferDB>().TransferData;
-        var leg = SurfaceLaunch.LegOf(data.PrimaryEntity, data.SecondaryEntity);
+        if (!_ship.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+        var data = cargoTransferDB.TransferData;
+        var leg = SurfaceLaunch.LegOf(data!.PrimaryEntity, data.SecondaryEntity);
         double rate = 0;
         foreach (var end in new[] { data.PrimaryEntity, data.SecondaryEntity })
         {
-            var store = end.GetDataBlob<CargoStorageDB>();
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             rate += SurfaceLaunch.EndRate(end, store, data.SecondaryEntity, data.PrimaryEntity, leg) * ShipCrew.WorkRate(end);
         }
         return rate;
@@ -92,7 +94,8 @@ public class CargoTransferRateTests
     /// </summary>
     (double movedKg, double rate, double seconds) Measure(TimeSpan span, TimeSpan step, Action? halfway = null, Entity? from = null)
     {
-        _ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(_fuel, 2_000_000);
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.RemoveCargoByUnit(_fuel, 2_000_000);
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(_ship);
         CargoTransferOrder.CreateCommands(_faction.Id, _ship, from ?? _hq, _fuel, CargoTransferOrder.Conditionals.WaitTillFull);
 
@@ -192,15 +195,17 @@ public class CargoTransferRateTests
     [Test, Timeout(600000)]
     public void Background_ShipToShip_MovesTheStatedRate()
     {
-        var design = _faction.GetDataBlob<FactionInfoDB>().ShipDesigns["early-ship-design-starship"];
-        var tanker = ShipFactory.CreateShip(design, _faction, _ship.GetDataBlob<PositionDB>().RelativePosition, _ship.GetSOIParentEntity()!, "Tanker");
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns["early-ship-design-starship"];
+        if (!_ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var tanker = ShipFactory.CreateShip(design, _faction, positionDB.RelativePosition, _ship.GetSOIParentEntity()!, "Tanker");
         // A ship made here has no crew aboard yet, nor fuel to give.
         if (tanker.TryGetDataBlob<ShipCrewDB>(out var crew))
         {
             var split = ShipCrew.SplitOf(tanker);
             crew.Aboard = split.Engine + split.Bridge + split.Work;
         }
-        var tankerStore = tanker.GetDataBlob<CargoStorageDB>();
+        if (!tanker.TryGetDataBlob<CargoStorageDB>(out var tankerStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         tankerStore.AddCargoByUnit(_fuel, CargoMath.GetFreeUnitSpace(tankerStore, _fuel));
         Assert.That(tankerStore.GetUnitsStored(_fuel, false), Is.GreaterThan(500_000), "precondition: the tanker has fuel to give");
         Assert.That(_sol.ActivityState, Is.EqualTo(SystemActivityState.Background));

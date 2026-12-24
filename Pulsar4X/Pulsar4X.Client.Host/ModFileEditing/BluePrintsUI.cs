@@ -19,18 +19,18 @@ namespace Pulsar4X.Client.ModFileEditing;
 public abstract class BluePrintsUI
 {
     private protected int _selecteditem = 0;
-    private protected string[] _itemNames;
-    private protected Blueprint[] _itemBlueprints;
+    private protected string[] _itemNames = null!;
+    private protected Blueprint[] _itemBlueprints = null!;
     private protected ComponentDesignBlueprint[] _componentBlueprints;
-    private protected bool[] _isActive;
+    private protected bool[] _isActive = null!;
     private protected ModDataStore _modDataStore;
     private protected string[] _cargoTypes;
     private protected string[] _techCatTypes;
     private protected string[] _techTypes;
     private protected string[] _industryTypes;
     private protected string[] _units;
-    private protected Blueprint _newEmpty;
-    private protected string _editStr;
+    private protected Blueprint _newEmpty = null!;
+    private protected string _editStr = null!;
     private protected int _editInt;
     private protected string[] _constrGuiHints;
     private protected string[] _mountTypes;

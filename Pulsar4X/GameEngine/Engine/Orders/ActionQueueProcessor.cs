@@ -68,20 +68,20 @@ namespace GameEngine.Engine.Orders
 
                 foreach(var entityCommand in orderableDB.ActionList)
                 {
-                    if(entityCommand.Status == ActionStatus.Succeeded
-                        || entityCommand.Status == ActionStatus.Failed)
+                    // Ended in an earlier pass. A failure set before this pass frees its lanes; so does
+                    // a success this loop has already reported.
+                    if(entityCommand.Status == ActionStatus.Failed
+                        || (entityCommand.Status == ActionStatus.Succeeded && !entityCommand.SuccessUnreported))
                         continue;
 
                     // Processor-side truth can lead Status: warp drop-in sets IsAtTarget
                     // before this pass. Goal-less scripts still free the lane so a
                     // hand-queued follow-on can Execute now. Goal-tagged work holds the
                     // lane until the agent drops unstarted follow-ons and Plan()s.
-                    if (entityCommand.IsFinished())
+                    if (entityCommand.PollFinished())
                     {
-                        // IsFinished may already have set Failed (short ΔV, and the like).
-                        // A success is the only status this loop fills in.
-                        if (entityCommand.Status != ActionStatus.Failed)
-                            entityCommand.Status = ActionStatus.Succeeded;
+                        // The check may have ended it as Failed (short ΔV, and the like).
+                        entityCommand.SuccessUnreported = false;
                         if (!string.IsNullOrEmpty(entityCommand.ParentGoalId))
                         {
                             wakeAgent = true;
@@ -119,7 +119,7 @@ namespace GameEngine.Engine.Orders
                             // Not current-and-starting while the pulse is already
                             // stopping: a follower with a past ActionOnDate must not
                             // halt or Execute during the earlier warp's drop-in pass.
-                            if (pulseStopping && !entityCommand.IsRunning)
+                            if (pulseStopping && entityCommand.Status == ActionStatus.Queued)
                                 continue;
 
                             entityCommand.Execute(atDateTime);
@@ -131,12 +131,13 @@ namespace GameEngine.Engine.Orders
                 {
                     // The Pause box fires when its order ends. An order that finished or failed
                     // inside its own Execute above is only seen here, before it is marked and removed.
-                    if (action.PauseOnAction && (action.Status == ActionStatus.Failed || action.IsFinished()))
+                    bool finished = action.PollFinished();
+                    if (action.PauseOnAction && finished)
                         HaltOnOneShot(action, atDateTime, game);
 
                     if (action.Status == ActionStatus.Failed)
                     {
-                        // Failed is set by the action itself (inside Execute / IsFinished).
+                        // Failed is set by the action itself (inside Execute / CheckProgress).
                         // We only want the transition, so a simple flag on the action
                         // or a previous-status snapshot is ideal; for a first cut you can
                         // accept the occasional extra wake while a Failed is sitting around.
@@ -145,29 +146,16 @@ namespace GameEngine.Engine.Orders
                         continue;
                     }
 
-                    if (action.IsFinished())
+                    if (action.SuccessUnreported)   // transition
                     {
-                        if (action.Status == ActionStatus.Failed)
-                        {
-                            if (!string.IsNullOrEmpty(action.ParentGoalId))
-                                wakeAgent = true;
-                        }
-                        else if (action.Status != ActionStatus.Succeeded)   // transition
-                        {
-                            action.Status = ActionStatus.Succeeded;
-                            if (!string.IsNullOrEmpty(action.ParentGoalId))
-                                wakeAgent = true;
-                        }
-                    }
-                    else if (action.IsRunning)
-                    {
-                        action.Status = ActionStatus.Running;
+                        action.SuccessUnreported = false;
+                        if (!string.IsNullOrEmpty(action.ParentGoalId))
+                            wakeAgent = true;
                     }
                 }
 
                 orderableDB.ActionList.RemoveAll(e =>
-                    e.Status != ActionStatus.Failed
-                    && e.IsFinished()
+                    e.Status == ActionStatus.Succeeded
                     && string.IsNullOrEmpty(e.ParentGoalId));
 
                 // A finished line of a goal the ship no longer holds (a new order replaced it)

@@ -124,9 +124,10 @@ namespace Pulsar4X.Galaxy
             double radiusM = DefaultDoomRadiusM, string name = "Ellie", double? impactSpeedMs = null, double angleDeg = DefaultDoomAngleDeg,
             Vector3? impactUp = null)
         {
-            var targetOrbit = target.GetDataBlob<OrbitDB>();
+            if (!target.TryGetDataBlob<OrbitDB>(out var targetOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             var parent = targetOrbit.Parent ?? throw new ArgumentException("The target has no parent to orbit", nameof(target));
-            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double parentMass = massVolumeDB.MassDry;
 
             Vector3 targetPos = OrbitMath.GetPosition(targetOrbit, impactDate);
             Vector3 targetVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(targetOrbit, impactDate);

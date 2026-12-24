@@ -19,7 +19,8 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Item 34: cheap water on Earth. The early Earth start had no water and no way to get any: the Ice Mine costs
-/// Concrete (then Space-Crete), and Concrete needs water. A habitable ocean world now gives its colonies water free, up to a stock.
+/// Concrete (then Space-Crete), and Concrete needs water. The interim free ocean water is gone (industry-water slice 1):
+/// each Earth colony starts with a Water Works (10 t a day) and 30 t of water, and its buildings stop at the water ceiling.
 /// </summary>
 [TestFixture]
 public class EarthWaterTests
@@ -45,115 +46,114 @@ public class EarthWaterTests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity PlayerEarth() => Colonies().Single(c => c.FactionOwnerID == _player.Id
-        && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+        && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var planetEntityNameDB) ? planetEntityNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
 
     void SetStock(Entity c, string id, long units)
     {
-        var storage = c.GetDataBlob<CargoStorageDB>();
+        if (!c.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Info.Data.CargoGoods.GetAny(id)!;
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);
         else if (units > have) storage.AddCargoByUnit(good, units - have);
     }
 
-    long Stock(Entity c, string id) => c.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
+    long Stock(Entity c, string id) => (c.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
 
     [Test]
-    public void EarlyTechEarth_StartsDry_AndTheOceanFillsItsStock()
+    public void EarlyTechEarth_StartsWithWaterWorks_AndKeepsItsPeopleWatered()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
         Assert.That(ColonyNeeds.HasLocalWater(earth), Is.True);
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        var t = earth.StarSysDateTime;
-        ColonyNeeds.RunDay(earth, t);
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterPerDay));
-        for (int i = 1; i <= 10; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock), "fills to the stock, then stops");
-    }
-
-    /// <summary>A player's water Make is filled by industry or the market, not by the free water.</summary>
-    [Test]
-    public void AWaterMakeRule_IsNotFilledFree()
-    {
-        Start(EarlyTech);
-        var earth = PlayerEarth();
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ColonyNeeds.LocalWaterStock * 3, null), Is.Null);
+        long start = Stock(earth, ColonyNeeds.WaterId);
+        Assert.That(start, Is.EqualTo((long)(ColonyNeeds.WaterPerDay(earth) * ColonyNeeds.WarnDays)), "starts with 30 days of water at comfort");
+        Assert.That(WaterSector.Capacity(earth, WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(30_000), "three Water Works, 30 t a day");
         var t = earth.StarSysDateTime;
         for (int i = 0; i <= 10; i++)
             ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(ColonyNeeds.LocalWaterStock));
+        Assert.That(earth.Blob<ColonyNeedsDB>().WaterPerPerson, Is.GreaterThanOrEqualTo(ColonyNeeds.WaterPerPersonPerDay));
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(start), "the Water Works and the treatment plant keep up");
+    }
+
+    /// <summary>A player's water Make is filled by industry jobs or the market, not by the water buildings.</summary>
+    [Test]
+    public void AWaterMakeRule_DoesNotRaiseTheCeiling()
+    {
+        Start(EarlyTech);
+        var earth = PlayerEarth();
+        long ceiling = WaterSector.Ceiling(earth);
+        Assert.That(Pulsar4X.Logistics.StockRules.Set(earth, ColonyNeeds.WaterId, ceiling * 3, null), Is.Null);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(ceiling));
     }
 
     /// <summary>
-    /// Regolith answer 11 (interim, until the water industry is redesigned): the free water stops at the warehouse's water
-    /// IndustryMax when one is set, higher or lower than the 30,000 kg it stops at otherwise.
+    /// Regolith answer 11, kept for the water buildings: they stop at the warehouse's water IndustryMax when one is set,
+    /// higher or lower than the 40 days of use they stop at otherwise on Earth; what they could not store is spare for the people.
     /// </summary>
     [Test]
-    public void TheFreeWater_StopsAtTheWaterIndustryMax_Else30000()
+    public void TheWaterBuildings_StopAtTheWaterIndustryMax_ElseFortyDaysOfUseOnEarth()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
-        var t = earth.StarSysDateTime;
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "no rule: the fixed stock");
+        double use = ColonyNeeds.WaterPerDay(earth) + ColonyNeeds.FarmPoints(earth);
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)),
+            "no rule: 40 days of the people's and farms' water on a habitable world");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 55_000, null), Is.Null,
             "water may have an IndustryMax");
-        for (int i = 0; i <= 10; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000), "fills to the IndustryMax");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(55_000));
+        SetStock(earth, ColonyNeeds.WaterId, 50_000);
+        long added = WaterSector.SourceDays(earth, 1, out double spare);
+        Assert.That(added, Is.EqualTo(5_000), "fills to the IndustryMax");
+        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(55_000));
+        Assert.That(spare, Is.EqualTo(WaterSector.Capacity(earth, WaterPlantKind.Pump) - 5_000).Within(1), "the rest of the day's pumping is spare");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, null, null, 12_000, null), Is.Null);
-        SetStock(earth, ColonyNeeds.WaterId, 0);
-        for (int i = 11; i <= 20; i++)
-            ColonyNeeds.RunDay(earth, t.AddDays(i));
-        Assert.That(Stock(earth, ColonyNeeds.WaterId), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo(12_000), "and stops lower when the IndustryMax is lower");
 
         Assert.That(Pulsar4X.Logistics.StockRules.SetRange(earth, ColonyNeeds.WaterId, 5_000, null, null, null), Is.Null,
             "a rule with no IndustryMax");
-        Assert.That(ColonyNeeds.LocalWaterCap(earth), Is.EqualTo(ColonyNeeds.LocalWaterStock), "falls back to the fixed stock");
+        Assert.That(WaterSector.Ceiling(earth), Is.EqualTo((long)Math.Ceiling(use * WaterSector.HabitableCeilingDays)), "falls back to the days of use");
     }
 
     [Test]
-    public void OnlyHabitableOceanWorldsGetFreeWater()
+    public void OnlyOpenWaterWorlds_CanPump()
     {
         Start(WarpTechStart);
         foreach (var name in new[] { "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" })
+        {
             Assert.That(ColonyNeeds.HasLocalWater(Named(name)), Is.True, name);
+            Assert.That(WaterSector.Capacity(Named(name), WaterPlantKind.Pump), Is.GreaterThanOrEqualTo(10_000), name + " has a Water Works");
+        }
         foreach (var name in new[] { "Mars HQ", "Luna Concord", "Ceres Depot" })
         {
             var colony = Named(name);
             Assert.That(ColonyNeeds.HasLocalWater(colony), Is.False, name);
-            long before = Stock(colony, ColonyNeeds.WaterId);
-            Assert.That(ColonyNeeds.LocalWaterDays(colony, 1), Is.EqualTo(0), name);
-            Assert.That(Stock(colony, ColonyNeeds.WaterId), Is.EqualTo(before), name);
+            Assert.That(WaterSector.Works(colony, WaterPlantKind.Pump), Is.False, name + ": a Water Works would not pump here");
         }
     }
 
     /// <summary>
-    /// The playthrough deadlock: an Ice Mine waits on 10,000 Concrete, and Concrete waits on water. With the other
-    /// inputs stocked and no water at all, Earth's own water lets the refinery make the Concrete and the mine draw it.
+    /// The playthrough deadlock: an Ice Mine waits on 15,000 Concrete, and Concrete waits on water. With the other
+    /// inputs stocked and no water at all, Earth's Water Works lets the refinery make the Concrete and the mine draw it.
     /// </summary>
     [Test]
     public void EarlyTechEarth_WithNoWater_MakesSpaceCrete_AndUnsticksTheIceMine()
     {
         Start(EarlyTech);
         var earth = PlayerEarth();
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         foreach (var l in industry.ProductionLines.Values)
             l.Jobs.Clear();
 
         var crete = Info.IndustryDesigns[SpaceCrete];
         var mine = Info.IndustryDesigns[IceMine];
         long creteNeeded = mine.ResourceCosts[SpaceCrete];
-        Assert.That(creteNeeded, Is.EqualTo(10_000), "an Ice Mine costs 10 t of Concrete");
+        Assert.That(creteNeeded, Is.EqualTo(15_000), "an Ice Mine costs 15 t of Concrete (30% of a site-built facility, 2026-12-23)");
         int batches = (int)Math.Ceiling(creteNeeded / (double)crete.OutputAmount);
 
         SetStock(earth, ColonyNeeds.WaterId, 0);

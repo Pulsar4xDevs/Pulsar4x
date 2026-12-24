@@ -115,6 +115,11 @@ namespace Pulsar4X.Client
                 Go(Page.Catalog, line);
 
             ImGui.Dummy(new Vector2(0, 2));
+            if (line.RepeatBonus > 0)
+            {
+                Kit.Small($"Practised: {line.RepeatItemName} +{line.RepeatBonus * 100:0.#}%", Kit.Success);
+                Kit.Tip("Repeat-job efficiency: each batch of the same recipe in a row adds 2.5% throughput on this line, up to 25%.\nFinishing another recipe retools the line; each idle day loses one batch of practice.");
+            }
             if (line.Jobs.Count == 0)
             {
                 // An idle line is a slim dashed slot that adds a job.
@@ -228,7 +233,9 @@ namespace Pulsar4X.Client
             }
             if (clicked && !dragging)
                 Go(Page.Job, line, job);
-            Kit.Tip("Click for the whole job. Drag to move it in the queue.");
+            // A short job also says its bottlenecks: the shortage, and making, spare stock and buying side by side.
+            Kit.Tip(string.Concat(job.MissingInputs.Where(m => m.Bottleneck.Length > 0).Select(m => m.Bottleneck + "\n"))
+                + "Click for the whole job. Drag to move it in the queue.");
 
             var dl = ImGui.GetWindowDrawList();
             float pad = 14;

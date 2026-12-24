@@ -46,7 +46,7 @@ public static class ThrumbroodAI
         {
             if (!creature.IsValid)
                 continue;
-            var db = creature.GetDataBlob<ThrumbroodDB>();
+            if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
             if (db.IsQueen)
             {
                 db.Mode = ThrumbroodMode.Guard;
@@ -157,8 +157,8 @@ public static class ThrumbroodAI
         bool Worth(Entity ship) => MassOf(ship) * (IsArmed(ship) ? settings.ArmedPreyWeight : 1) <= settings.HuntMassRatio * packMass;
 
         var shared = Pack(creature, mine, settings)
-            .Where(c => c.Id != creature.Id && c.GetDataBlob<ThrumbroodDB>().Mode == ThrumbroodMode.Hunt)
-            .Select(c => ShipById(creature, c.GetDataBlob<ThrumbroodDB>().TargetId))
+            .Where(c => c.Id != creature.Id && (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Mode == ThrumbroodMode.Hunt)
+            .Select(c => ShipById(creature, (c.TryGetDataBlob<ThrumbroodDB>(out var cThrumbroodDB) ? cThrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).TargetId))
             .FirstOrDefault(t => t != null && IsPrey(creature, t) && Worth(t));
         if (shared != null)
             return shared;
@@ -210,7 +210,7 @@ public static class ThrumbroodAI
                 return null;
         }
         return creature.Manager!.GetAllEntitiesWithDataBlob<JumpPointDB>()
-            .Where(g => g.IsValid && g.GetDataBlob<JumpPointDB>().IsDiscovered.Contains(creature.FactionOwnerID))
+            .Where(g => g.IsValid && (g.TryGetDataBlob<JumpPointDB>(out var jumpPointDB) ? jumpPointDB : throw new KeyNotFoundException(nameof(JumpPointDB))).IsDiscovered.Contains(creature.FactionOwnerID))
             .OrderBy(g => Distance(creature, g)).ThenBy(g => g.Id)
             .FirstOrDefault();
     }
@@ -229,7 +229,7 @@ public static class ThrumbroodAI
     }
 
     static double RockFood(Entity body)
-        => body.GetDataBlob<MineralsDB>().Minerals.Values.Where(d => d != null).Sum(d => (double)Math.Max(0, d.Amount.Actual));
+        => (body.TryGetDataBlob<MineralsDB>(out var mineralsDB) ? mineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals.Values.Where(d => d != null).Sum(d => (double)Math.Max(0, d.Amount.Actual));
 
     /// <summary>Graze: the edible body with the most food per km of distance (food left over travel), ties by id; null with none.</summary>
     public static Entity? BestRock(Entity creature, ThrumbroodSettings settings)
@@ -253,7 +253,7 @@ public static class ThrumbroodAI
     /// </summary>
     public static void Fight(Entity creature)
     {
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
         var mine = creature.Manager!.GetAllEntitiesWithDataBlob<ThrumbroodDB>()
             .Where(c => c.IsValid && c.FactionOwnerID == creature.FactionOwnerID).OrderBy(c => c.Id).ToList();
@@ -265,7 +265,7 @@ public static class ThrumbroodAI
         if (!db.IsQueen && db.Mode != ThrumbroodMode.Guard && !db.RivalCandidate && ShouldFlee(creature, db, mine, settings))
         {
             db.Mode = ThrumbroodMode.Flee;
-            var queen = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().IsQueen);
+            var queen = mine.FirstOrDefault(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen);
             db.TargetId = queen?.Id ?? -1;
             LeaveFight(creature);
             if (queen != null)
@@ -318,13 +318,13 @@ public static class ThrumbroodAI
             return current;
         if (db.Mode == ThrumbroodMode.Guard)
         {
-            var queen = mine.FirstOrDefault(c => c.GetDataBlob<ThrumbroodDB>().IsQueen);
+            var queen = mine.FirstOrDefault(c => (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen);
             if (queen != null && ThreatTo(queen, settings) is { } threat)
                 return threat;
         }
         var shared = Pack(creature, mine, settings)
             .Where(c => c.Id != creature.Id && c.HasDataBlob<ThrumbroodCombatDB>())
-            .Select(c => ShipById(creature, c.GetDataBlob<ThrumbroodDB>().TargetId))
+            .Select(c => ShipById(creature, (c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB2) ? thrumbroodDB2 : throw new KeyNotFoundException(nameof(ThrumbroodDB))).TargetId))
             .FirstOrDefault(t => t != null && IsPrey(creature, t) && Distance(creature, t) <= leash);
         if (shared != null)
             return shared;
@@ -353,7 +353,8 @@ public static class ThrumbroodAI
         {
             if (Distance(sibling, creature) > settings.GuardRadius_km * 1000)
                 continue;
-            sibling.GetDataBlob<ThrumbroodDB>().Mode = ThrumbroodMode.Guard;
+            if (!sibling.TryGetDataBlob<ThrumbroodDB>(out var siblingThrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+            siblingThrumbroodDB.Mode = ThrumbroodMode.Guard;
             JoinFight(sibling, at);
         }
     }
@@ -389,7 +390,7 @@ public static class ThrumbroodAI
 
     /// <summary>Living mandibles or a ranged weapon organ.</summary>
     static bool CanAttack(Entity creature)
-        => creature.GetDataBlob<ThrumbroodDB>().Organs.Any(o => !o.Lost && o.Id == "mandibles") || Reach(creature) > 0;
+        => (creature.TryGetDataBlob<ThrumbroodDB>(out var creatureThrumbroodDB) ? creatureThrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).Organs.Any(o => !o.Lost && o.Id == "mandibles") || Reach(creature) > 0;
 
     /// <summary>
     /// A target the creature may fight: a valid hostile ship in its system, not a colony (Q13), or a rival candidate when it is one
@@ -409,7 +410,7 @@ public static class ThrumbroodAI
 
     /// <summary>The creature's pack: those of its faction (not the queen) within <see cref="ThrumbroodSettings.PackRadius_km"/>, itself included.</summary>
     static List<Entity> Pack(Entity creature, List<Entity> mine, ThrumbroodSettings settings)
-        => mine.Where(c => c.IsValid && (c.Id == creature.Id || (!c.GetDataBlob<ThrumbroodDB>().IsQueen && Distance(creature, c) <= settings.PackRadius_km * 1000)))
+        => mine.Where(c => c.IsValid && (c.Id == creature.Id || (!(c.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB) ? thrumbroodDB : throw new KeyNotFoundException(nameof(ThrumbroodDB))).IsQueen && Distance(creature, c) <= settings.PackRadius_km * 1000)))
             .OrderBy(c => c.Id).ToList();
 
     static double PackMass(Entity creature, List<Entity> mine, ThrumbroodSettings settings) => Pack(creature, mine, settings).Sum(MassOf);
@@ -419,7 +420,7 @@ public static class ThrumbroodAI
     static Entity? ShipById(Entity creature, int id)
         => id >= 0 && creature.Manager!.TryGetEntityById(id, out var e) && e.IsValid ? e : null;
 
-    static Entity ParentOf(Entity e) => e.GetDataBlob<PositionDB>().Parent ?? e;
+    static Entity ParentOf(Entity e) => (e.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).Parent ?? e;
 
     public static double Distance(Entity a, Entity b) => (MoveMath.GetAbsolutePosition(a) - MoveMath.GetAbsolutePosition(b)).Length();
 
@@ -444,7 +445,7 @@ public static class ThrumbroodAI
     /// <summary>True while a movement order is queued for the creature (it is on its way): no new move is ordered.</summary>
     static bool Moving(Entity creature)
         => creature.TryGetDataBlob<ActionQueueDB>(out var queue)
-           && queue.ActionList.Any(a => (a.ActionLanes & EntityAction.ActionLaneTypes.Movement) != 0 && !a.IsFinished());
+           && queue.ActionList.Any(a => (a.ActionLanes & EntityAction.ActionLaneTypes.Movement) != 0 && !a.PollFinished());
 
     /// <summary>
     /// Orders the creature to a body (a rock, the queen's body, a jump point) with the ordinary move planner, as an NPC planner does

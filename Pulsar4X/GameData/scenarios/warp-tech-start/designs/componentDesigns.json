@@ -1418,5 +1418,338 @@
         { "Key": "Survey Speed", "Value": 10 }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-site",
+      "Name": "Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works",
+      "Name": "Prefab Water Works",
+      "TemplateId": "water-works",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-ice-harvester",
+      "Name": "Prefab Ice Harvester",
+      "TemplateId": "ice-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 20 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-moisture-harvester",
+      "Name": "Atmospheric Moisture Harvester",
+      "TemplateId": "moisture-harvester",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment",
+      "Name": "Waste Water Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-small",
+      "Name": "Small Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 5000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-town",
+      "Name": "Town Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 40000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-luna",
+      "Name": "Luna Treatment Plant",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 60000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-warehouse-luna",
+      "Name": "Luna Warehouse",
+      "TemplateId": "warehouse-site",
+      "Properties": [
+        { "Key": "Storage Volume", "Value": 60000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-waste-water-treatment-city",
+      "Name": "City Treatment Works",
+      "TemplateId": "waste-water-treatment",
+      "Properties": [
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-water-works-city",
+      "Name": "City Water Works",
+      "TemplateId": "water-works-site",
+      "Properties": [
+        { "Key": "Size", "Value": 2000000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-farm-city",
+      "Name": "City Farms",
+      "TemplateId": "farm-site",
+      "Properties": [
+        { "Key": "Size", "Value": 1500000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-landfill",
+      "Name": "Dump 50 kt",
+      "TemplateId": "landfill",
+      "Properties": [
+        { "Key": "Capacity", "Value": 50000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-fluid-tank",
+      "Name": "Fluid Tank 100",
+      "TemplateId": "fluid-tank",
+      "Properties": [
+        { "Key": "Tank Volume", "Value": 100 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-recycler",
+      "Name": "Recycler",
+      "TemplateId": "recycler",
+      "Properties": [
+        { "Key": "Size", "Value": 1000 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-atmosphere-processor",
+      "Name": "Atmosphere Processor",
+      "TemplateId": "atmosphere-processor",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 50000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-smelter-foundry",
+      "Name": "Smelter & Foundry",
+      "TemplateId": "smelter-foundry",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-chemical-plant",
+      "Name": "Chemical & Propellant Plant",
+      "TemplateId": "chemical-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-electronics-fab",
+      "Name": "Electronics Fab",
+      "TemplateId": "electronics-fab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-advanced-recycler",
+      "Name": "Advanced Recycler",
+      "TemplateId": "advanced-recycler",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-precision-works",
+      "Name": "Precision Works",
+      "TemplateId": "precision-works",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hydroponics",
+      "Name": "Hydroponics Hall",
+      "TemplateId": "hydroponics",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-bio-lab",
+      "Name": "Bio-lab",
+      "TemplateId": "bio-lab",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-construction-yard",
+      "Name": "Construction Yard",
+      "TemplateId": "construction-yard",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 5000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-munitions-plant",
+      "Name": "Munitions Plant",
+      "TemplateId": "munitions-plant",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-zero-g-module",
+      "Name": "Zero-G Module",
+      "TemplateId": "zero-g-module",
+      "Properties": [
+        {
+          "Key": "Size",
+          "Value": 1000
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "TemplateId": "orbital-drydock",
+      "Properties": [
+        {
+          "Key": "Slip Size",
+          "Value": 340000
+        }
+      ]
+    }
   }
 ]

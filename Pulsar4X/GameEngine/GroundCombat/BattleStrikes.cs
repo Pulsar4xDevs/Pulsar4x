@@ -33,7 +33,7 @@ public static class BattleStrikes
     /// <param name="sigmaM">Their spread, across their path.</param>
     internal static void Land(Entity battleEntity, int factionId, string weapon, KineticHit round, int rounds, double sigmaM, GroundApproach approach, DateTime at)
     {
-        var db = battleEntity.GetDataBlob<GroundBattleDB>();
+        var db = battleEntity.Need<GroundBattleDB>();
         var game = battleEntity.Manager.Game;
         if (db.Battle.Over || GroundArmies.SideOf(game, db, factionId) is not { } side)
             return;
@@ -72,7 +72,7 @@ public static class BattleStrikes
         if (controls.Count == 0)
             return;
         // Guns that no fire control has go to the first.
-        if (ship.GetDataBlob<ComponentInstancesDB>().TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Where(w => w.ParentState == null && IsGun(w)).ToList() is { Count: > 0 } free)
+        if (ship.Need<ComponentInstancesDB>().TryGetStates<WeaponState>(out List<WeaponState> weapons) && weapons.Where(w => w.ParentState == null && IsGun(w)).ToList() is { Count: > 0 } free)
             controls[0].SetChildren(controls[0].ChildrenStates.Concat(free).ToArray());
         foreach (var control in controls.Where(c => c.ChildrenStates.OfType<WeaponState>().Any(IsGun)))
         {
@@ -105,12 +105,12 @@ public static class BattleStrikes
     /// </summary>
     static DateTime NextPass(Entity ship, Entity battleEntity, DateTime at)
     {
-        var db = battleEntity.GetDataBlob<GroundBattleDB>();
-        var body = battleEntity.GetDataBlob<PositionDB>().Parent!;
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, ceiling = GroundStrike.MaxStrikeAltitudeM(body);
+        var db = battleEntity.Need<GroundBattleDB>();
+        var body = battleEntity.Need<PositionDB>().Parent!;
+        double radius = body.Need<MassVolumeDB>().RadiusInM, ceiling = GroundStrike.MaxStrikeAltitudeM(body);
         var closes = db.Battle.WindowCloses(ship.Manager.Game.GroundCombat.Runner);
         var from = db.Battle.WindowOpen || db.Battle.WindowOpens < at ? at : db.Battle.WindowOpens;
-        if (ship.TryGetDataBlob<OrbitDB>(out var orbit) && ship.GetDataBlob<PositionDB>().Parent == body)
+        if (ship.TryGetDataBlob<OrbitDB>(out var orbit) && ship.Need<PositionDB>().Parent == body)
             // The window opens in the course of its second, so the first look is one later.
             for (var then = from.AddSeconds(1); then < closes; then += PassStep)
                 if (OrbitProcessor.TryRelativePosition(orbit, then, out var place, out _))
@@ -130,7 +130,7 @@ public static class BattleStrikes
             return;
         support.NextLook = null;
         var found = ship.Manager.TryGetEntityById(support.BattleId, out var battle) && battle.IsValid && battle.TryGetDataBlob<GroundBattleDB>(out _) ? battle : null;
-        if (found == null || found.GetDataBlob<GroundBattleDB>().Battle.Over)
+        if (found == null || found.Need<GroundBattleDB>().Battle.Over)
         {
             Cease(ship, found);
             ship.RemoveDataBlob<BattleSupportDB>();
@@ -139,7 +139,7 @@ public static class BattleStrikes
         GroundArmies.RefreshPositions(ship.Manager, at);
         if (ship.HasDataBlob<OrbitDB>())
             OrbitProcessor.ProcessEntity(ship, at);
-        bool inArc = found.GetDataBlob<GroundBattleDB>().Battle.WindowOpen && GroundStrike.TryGetGeometry(ship, found, out _);
+        bool inArc = found.Need<GroundBattleDB>().Battle.WindowOpen && GroundStrike.TryGetGeometry(ship, found, out _);
         if (inArc)
             Open(ship, found);
         else
@@ -219,10 +219,8 @@ public class SupportBattleOrder : EntityAction
             return;
         foreach (var ship in Ships(_entityCommanding).Where(s => s.IsValid && (_battle == null || s.Manager == _battle.Manager && BattleStrikes.CanSupport(s))).ToList())
             BattleStrikes.Support(ship, _battle);
-        IsRunning = true;
+        Succeed();
     }
-
-    internal override bool IsFinished() => _isFinished = IsRunning;
 
     internal override bool IsValidCommand(Game game)
     {

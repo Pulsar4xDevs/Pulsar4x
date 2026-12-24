@@ -50,7 +50,7 @@ public class ShipConstructionTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -64,9 +64,12 @@ public class ShipConstructionTests
 
         var infra = world.Info.ComponentDesigns["default-design-infrastructure"];
         var crate = new ComponentInstance(infra);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(5));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().TypeStores, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.PointsPerDay, Is.EqualTo(5));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(colonyCargoStorageDB.TypeStores, Is.Empty);
         Assert.That(LocalConstructionProcessor.InTransferRange(ship, colony), Is.True);
 
         var view = new GameProjector(Game).ProjectEntity(ship, ship.FactionOwnerID).GetView<ConstructionView>();
@@ -87,7 +90,8 @@ public class ShipConstructionTests
             world.Faction, ship, new InstallComponentCommand(ship.Id, crate.ID, colony.Id));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
 
-        var job = ship.GetDataBlob<LocalConstructionDB>().BuildQueue.Peek();
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var shipLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        var job = shipLocalConstructionDB.BuildQueue.Peek();
         Assert.That(job.Kind, Is.EqualTo("Mount"));
         Assert.That(job.Instance, Is.SameAs(crate));
         Assert.That(job.PointCost, Is.EqualTo(1));
@@ -96,8 +100,10 @@ public class ShipConstructionTests
 
         new LocalConstructionProcessor().ProcessEntity(ship, 0);
 
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(0));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB2)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB2.BuildQueue, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.GetUnitsStored(crate, false), Is.EqualTo(0));
         Assert.That(Mounted(colony).Single(), Is.SameAs(crate));
         Assert.That(Mounted(ship).Select(part => part.Design.UniqueID), Does.Not.Contain(infra.UniqueID));
         Assert.That(colony.HasDataBlob<LocalConstructionDB>(), Is.False);
@@ -114,15 +120,18 @@ public class ShipConstructionTests
 
         var infra = world.Info.ComponentDesigns["default-design-infrastructure"];
         var crate = new ComponentInstance(infra);
-        ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(crate, 1);
         Assert.That(LocalConstructionProcessor.InTransferRange(ship, colony), Is.False);
 
         var rejected = new CommandTranslator(Game).Translate(
             world.Faction, ship, new InstallComponentCommand(ship.Id, crate.ID, colony.Id));
         Assert.That(rejected.Accepted, Is.False);
         Assert.That(rejected.RejectionReason, Does.Contain("range"));
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(crate, false), Is.EqualTo(1));
         Assert.That(Mounted(colony), Is.Empty);
 
         var cargo = new GameProjector(Game).ProjectEntity(ship, ship.FactionOwnerID).GetView<CargoStorageView>();
@@ -145,7 +154,8 @@ public class ShipConstructionTests
 
         var infra = world.Info.ComponentDesigns["default-design-infrastructure"];
         var crate = new ComponentInstance(infra);
-        ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(crate, 1);
         Assert.That(ship.HasDataBlob<LocalConstructionDB>(), Is.False);
 
         var install = new CommandTranslator(Game).Translate(
@@ -159,7 +169,8 @@ public class ShipConstructionTests
         Assert.That(assemble.Accepted, Is.False);
         Assert.That(assemble.RejectionReason, Does.Contain("installation"));
         Assert.That(Mounted(colony), Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(crate, false), Is.EqualTo(1));
 
         var projected = new GameProjector(Game).ProjectEntity(ship, ship.FactionOwnerID);
         Assert.That(projected.GetView<ConstructionView>(), Is.Null);
@@ -180,7 +191,7 @@ public class ShipConstructionTests
         var cityHall = world.Info.ComponentDesigns["default-design-city-hall"];
         Assert.That(LocalConstructionJob.IsSiteOnly(cityHall), Is.True);
         var crate = new ComponentInstance(cityHall);
-        var hold = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         hold.TypeStores["general-storage"] = new TypeStore(1_000_000_000);
         // A ship's hold now refuses site-only items, so seed one as an older save would have held it.
         Assert.That(hold.AddCargoByUnit(crate, 1), Is.EqualTo(0));
@@ -191,8 +202,10 @@ public class ShipConstructionTests
             world.Faction, ship, new AddToConstructionQueueCommand(ship.Id, cityHall.UniqueID, crate.ID, colony.Id));
         Assert.That(rejected.Accepted, Is.False);
         Assert.That(rejected.RejectionReason, Does.Contain("crate"));
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(crate, false), Is.EqualTo(1));
         Assert.That(Mounted(colony), Is.Empty);
         Assert.That(colony.HasDataBlob<LocalConstructionDB>(), Is.False);
     }
@@ -219,27 +232,34 @@ public class ShipConstructionTests
         long rate = office.GetAttribute<ConstructionAtb>().ConstructionPoints["installation"];
         Assert.That(rate, Is.EqualTo(5)); // default prefab office is Level 1
         var crate = new ComponentInstance(office);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().TypeStores, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.TypeStores, Is.Empty);
 
         var queued = new CommandTranslator(Game).Translate(
             world.Faction, ship, new AddToConstructionQueueCommand(ship.Id, office.UniqueID, crate.ID, colony.Id));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
 
-        var job = ship.GetDataBlob<LocalConstructionDB>().BuildQueue.Peek();
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        var job = localConstructionDB.BuildQueue.Peek();
         Assert.That(job.Kind, Is.EqualTo("Mount"));
         Assert.That(job.Instance, Is.SameAs(crate));
         Assert.That(job.TargetEntityId, Is.EqualTo(colony.Id));
 
         var processor = new LocalConstructionProcessor();
-        for (int day = 0; day < 500 && ship.GetDataBlob<LocalConstructionDB>().BuildQueue.Count > 0; day++)
+        for (int day = 0; day < 500 && (ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB2) ? localConstructionDB2 : throw new KeyNotFoundException(nameof(LocalConstructionDB))).BuildQueue.Count > 0; day++)
             processor.ProcessEntity(ship, 0);
 
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(0));
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(rate));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB3)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB3.BuildQueue, Is.Empty);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB3.GetUnitsStored(crate, false), Is.EqualTo(0));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var colonyLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(colonyLocalConstructionDB.PointsPerDay, Is.EqualTo(rate));
         Assert.That(Mounted(colony).Single(), Is.SameAs(crate));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().TypeStores, Is.Empty);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB4)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB4.TypeStores, Is.Empty);
 
         var colonyView = new GameProjector(Game).ProjectEntity(colony, colony.FactionOwnerID).GetView<ConstructionView>();
         Assert.That(colonyView!.PointsPerDay, Is.EqualTo(rate));
@@ -256,7 +276,8 @@ public class ShipConstructionTests
         InRange(ship, colony);
 
         var cityHall = world.Info.ComponentDesigns["default-design-city-hall"];
-        ship.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1_000_000_000_000);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TypeStores["general-storage"] = new TypeStore(1_000_000_000_000);
         Assert.That(cityHall.IndustryPointCosts, Is.GreaterThan(0));
         Stock(world, ship, cityHall.ResourceCosts);
 
@@ -264,20 +285,23 @@ public class ShipConstructionTests
             world.Faction, ship, new AddToConstructionQueueCommand(ship.Id, cityHall.UniqueID, null, colony.Id));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
 
-        var job = ship.GetDataBlob<LocalConstructionDB>().BuildQueue.Peek();
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        var job = localConstructionDB.BuildQueue.Peek();
         Assert.That(job.Kind, Is.EqualTo("Assemble"));
         Assert.That(job.PointCost, Is.EqualTo(cityHall.IndustryPointCosts));
         Assert.That(job.TargetEntityId, Is.EqualTo(colony.Id));
 
         var processor = new LocalConstructionProcessor();
-        for (int day = 0; day < 100_000 && ship.GetDataBlob<LocalConstructionDB>().BuildQueue.Count > 0; day++)
+        for (int day = 0; day < 100_000 && (ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB2) ? localConstructionDB2 : throw new KeyNotFoundException(nameof(LocalConstructionDB))).BuildQueue.Count > 0; day++)
             processor.ProcessEntity(ship, 0);
 
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB3)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB3.BuildQueue, Is.Empty);
         foreach (var (resourceId, _) in cityHall.ResourceCosts)
         {
             var good = world.Info.Data.CargoGoods.GetAny(resourceId)!;
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(good, false), Is.EqualTo(0), resourceId);
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB2.GetUnitsStored(good, false), Is.EqualTo(0), resourceId);
         }
         Assert.That(Mounted(colony).Single().Design, Is.SameAs(cityHall));
     }
@@ -302,40 +326,49 @@ public class ShipConstructionTests
             Properties = new List<ComponentDesignBlueprint.Property> { new() { Key = "Power Source", Value = new Newtonsoft.Json.Linq.JValue("RTG") } },
         });
         colony.AddComponent(office);
-        long colonyRate = colony.GetDataBlob<LocalConstructionDB>().PointsPerDay;
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        long colonyRate = localConstructionDB.PointsPerDay;
         Assert.That(colonyRate, Is.EqualTo(5)); // one Level 1 prefab office
 
         var infra = world.Info.ComponentDesigns["default-design-infrastructure"];
-        var colonyCargo = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         colonyCargo.TypeStores["general-storage"] = new TypeStore(100_000);
         var colonyCrate = new ComponentInstance(infra);
         Assert.That(colonyCargo.AddCargoByUnit(colonyCrate, 1), Is.EqualTo(1));
-        colony.GetDataBlob<LocalConstructionDB>().BuildQueue.Enqueue(new LocalConstructionJob(infra, colonyCrate));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB2)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        localConstructionDB2.BuildQueue.Enqueue(new LocalConstructionJob(infra, colonyCrate));
 
         var shipCrate = new ComponentInstance(infra);
-        ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(shipCrate, 1);
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(shipCrate, 1);
         Assert.That(new CommandTranslator(Game).Translate(
             world.Faction, ship, new AddToConstructionQueueCommand(ship.Id, infra.UniqueID, shipCrate.ID, colony.Id)).Accepted, Is.True);
 
         new LocalConstructionProcessor().ProcessEntity(ship, 0);
 
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(shipCrate, false), Is.EqualTo(0));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(shipCrate, false), Is.EqualTo(0));
         Assert.That(Mounted(colony).Count(part => part.Design.UniqueID == infra.UniqueID), Is.EqualTo(1));
-        var colonyJob = colony.GetDataBlob<LocalConstructionDB>().BuildQueue.Single();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB3)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        var colonyJob = localConstructionDB3.BuildQueue.Single();
         Assert.That(colonyJob.Instance, Is.SameAs(colonyCrate));
         Assert.That(colonyJob.PointsAccumulated, Is.EqualTo(0));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(colonyCrate, false), Is.EqualTo(1));
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(colonyRate));
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(5));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB3.GetUnitsStored(colonyCrate, false), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB4)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB4.PointsPerDay, Is.EqualTo(colonyRate));
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB5)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB5.PointsPerDay, Is.EqualTo(5));
 
         new LocalConstructionProcessor().ProcessEntity(colony, 0);
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB6)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB6.BuildQueue, Is.Empty);
         Assert.That(Mounted(colony).Count(part => part == colonyCrate), Is.EqualTo(1));
     }
 
     static void Stock(World world, Entity ship, IReadOnlyDictionary<string, long> recipe)
     {
-        var storage = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (resourceId, amount) in recipe)
         {
             if (amount <= 0)
@@ -348,18 +381,22 @@ public class ShipConstructionTests
 
     static void InRange(Entity ship, Entity colony)
     {
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = 1e12;
     }
 
     static void OutOfRange(Entity ship, Entity colony)
     {
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
-        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 0;
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = 0;
     }
 
     static List<ComponentInstance> Mounted(Entity entity)
-        => entity.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        => (entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.ToList();
 
     static Entity ColonyShip(World world, Entity planet)
         => ShipFactory.CreateShip(world.Info.ShipDesigns["default-ship-design-colony-ship"], world.Faction, planet, "Colony Ship");
@@ -370,15 +407,17 @@ public class ShipConstructionTests
     static Entity EmptyColony(World world, Entity planet)
     {
         var colony = Entity.Create(world.Faction.Id);
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         world.System.AddEntity(colony, new List<BaseDataBlob>
         {
             new NameDB("Empty Colony"),
             new ColonyInfoDB { PlanetEntity = planet },
             new CargoStorageDB(),
             new ComponentInstancesDB(),
-            new PositionDB(new Vector3(planet.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), planet),
+            new PositionDB(new Vector3(massVolumeDB.RadiusInM, 0, 0), planet),
         });
-        colony.GetDataBlob<NameDB>().SetName(world.Faction.Id, "Empty Colony");
+        if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        nameDB.SetName(world.Faction.Id, "Empty Colony");
         return colony;
     }
 
@@ -399,11 +438,11 @@ public class ShipConstructionTests
     static World NewSystem()
     {
         var faction = FactionFactory.CreateFaction(Game, "ShipBuild-" + Guid.NewGuid().ToString("N"));
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         PrepareDesigns(faction, info);
         var system = new StarSystem();
         system.Initialize(Game, "ShipBuild-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
         return new World { System = system, Faction = faction, Info = info };
     }
 

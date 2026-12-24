@@ -663,9 +663,12 @@ public static class CommandGate
         if (holder.HasDataBlob<ShipInfoDB>())
             chairs.Add(holder);
         foreach (var fleet in FleetsRunBy(holder))
-            foreach (var child in fleet.GetDataBlob<FleetDB>().Children)
+        {
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            foreach (var child in fleetDB.Children)
                 if (child.HasDataBlob<ShipInfoDB>() && !chairs.Any(c => c.Id == child.Id))
                     chairs.Add(child);
+        }
 
         var free = FreeNavyOfficers(game, holder.FactionOwnerID);
         int filled = 0;
@@ -677,8 +680,10 @@ public static class CommandGate
                 continue;
             var officer = free[0];
             free.RemoveAt(0);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
-            officer.GetDataBlob<CommanderDB>().AssignedTo = ship.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = officer.Id;
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            commanderDB.AssignedTo = ship.Id;
             ShipCrew.SyncCaptain(ship);
             ShipLogBook.NoteTookPost(ship, officer, ship.StarSysDateTime, "command");
             filled++;
@@ -710,7 +715,7 @@ public static class CommandGate
             {
                 if (fleet.FactionOwnerID != holder.FactionOwnerID || found.Any(f => f.Id == fleet.Id))
                     continue;
-                var db = fleet.GetDataBlob<FleetDB>();
+                if (!fleet.TryGetDataBlob<FleetDB>(out var db)) throw new KeyNotFoundException(nameof(FleetDB));
                 if (db.FlagShipID == holder.Id || db.HeadquartersID == holder.Id)
                     found.Add(fleet);
             }
@@ -729,13 +734,13 @@ public static class CommandGate
             {
                 if (person.FactionOwnerID != factionId || list.Any(p => p.Id == person.Id))
                     continue;
-                var db = person.GetDataBlob<CommanderDB>();
+                if (!person.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
                 if (db.Type != CommanderTypes.Navy || db.AssignedTo >= 0 || seated.Contains(person.Id)
                     || NavalAcademyCourse.IsEnrolled(game, person.Id))
                     continue;
                 list.Add(person);
             }
-        return list.OrderByDescending(p => p.GetDataBlob<CommanderDB>().Rank).ThenBy(p => p.Id).ToList();
+        return list.OrderByDescending(p => (p.TryGetDataBlob<CommanderDB>(out var pCommanderDB) ? pCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Rank).ThenBy(p => p.Id).ToList();
     }
 
     /// <summary>Every captain and Flag Officer seated anywhere (factory captains may not record AssignedTo).</summary>
@@ -747,11 +752,23 @@ public static class CommandGate
         foreach (var manager in managers)
         {
             foreach (var ship in manager.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                if (ship.GetDataBlob<ShipInfoDB>().CommanderID >= 0)
-                    seated.Add(ship.GetDataBlob<ShipInfoDB>().CommanderID);
+            {
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                if (shipShipInfoDB.CommanderID >= 0)
+                {
+                    if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                    seated.Add(shipInfoDB.CommanderID);
+                }
+            }
             foreach (var holder in manager.GetAllEntitiesWithDataBlob<FlagBridgeDB>())
-                if (holder.GetDataBlob<FlagBridgeDB>().FlagOfficerID >= 0)
-                    seated.Add(holder.GetDataBlob<FlagBridgeDB>().FlagOfficerID);
+            {
+                if (!holder.TryGetDataBlob<FlagBridgeDB>(out var flagBridgeDB)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
+                if (flagBridgeDB.FlagOfficerID >= 0)
+                {
+                    if (!holder.TryGetDataBlob<FlagBridgeDB>(out var holderFlagBridgeDB)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
+                    seated.Add(holderFlagBridgeDB.FlagOfficerID);
+                }
+            }
         }
         return seated;
     }
@@ -765,7 +782,7 @@ public static class CommandGate
         foreach (var manager in managers)
             foreach (var holder in manager.GetAllEntitiesWithDataBlob<FlagBridgeDB>())
             {
-                var db = holder.GetDataBlob<FlagBridgeDB>();
+                if (!holder.TryGetDataBlob<FlagBridgeDB>(out var db)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
                 if (holder.Id == exceptId || db.FlagOfficerID != officerId)
                     continue;
                 db.FlagOfficerID = -1;

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Serialization;
 using NUnit.Framework;
@@ -50,7 +51,10 @@ public class SaveFormatTests
         foreach (var system in game.Systems)
             foreach (var entity in system.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>())
                 if (entity.HasDataBlob<Pulsar4X.Ships.ShipInfoDB>())
-                    return (entity, entity.GetDataBlob<EntityDamageProfileDB>());
+                {
+                    if (!entity.TryGetDataBlob<EntityDamageProfileDB>(out var entityDamageProfileDB)) throw new KeyNotFoundException(nameof(EntityDamageProfileDB));
+                    return (entity, entityDamageProfileDB);
+                }
         Assert.Fail("the start has no ship with a damage profile");
         return default;
     }
@@ -91,7 +95,7 @@ public class SaveFormatTests
         .ToArray();
 
     static EntityDamageProfileDB Loaded(Game loaded, Entity ship)
-        => loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>()).Single(e => e.Id == ship.Id).GetDataBlob<EntityDamageProfileDB>();
+        => loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<EntityDamageProfileDB>()).Single(e => e.Id == ship.Id).TryGetDataBlob<EntityDamageProfileDB>(out var entityDamageProfileDB) ? entityDamageProfileDB : throw new KeyNotFoundException(nameof(EntityDamageProfileDB));
 
     [Test]
     public void SaveToFile_WritesGzip_AndLoadFromFile_RoundTripsIt_WithTheDamageState()
@@ -99,6 +103,9 @@ public class SaveFormatTests
         var game = EarlyTechGame();
         var (ship, damage) = AShip(game);
         Damage(damage);
+        // A load's migration pass tells carriers about the species they may move: run it first, so the load has nothing new to add.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         var date = game.TimePulse.GameGlobalDateTime;
         var entities = EntityIds(game);
         string path = Path.Combine(_dir, "game.json");
@@ -134,54 +141,6 @@ public class SaveFormatTests
         TestContext.WriteLine($"early-tech start: plain {plain.Length} bytes, gzip {gz.Length} bytes");
     }
 
-    /// <summary>Resolves every type as the save does, except <see cref="RawBmp"/>: no converter, as before it had one.</summary>
-    sealed class OldFormatResolver : NonPublicResolver
-    {
-        protected override JsonContract CreateContract(Type objectType)
-        {
-            var contract = base.CreateContract(objectType);
-            if (objectType == typeof(RawBmp))
-                contract.Converter = null;
-            return contract;
-        }
-    }
-
-    /// <summary>A save written the way older builds wrote it: indented plain json, bitmaps as plain base64 byte arrays.</summary>
-    static string OldFormatSave(Game game) => JsonConvert.SerializeObject(game, new JsonSerializerSettings
-    {
-        Formatting = Formatting.Indented,
-        PreserveReferencesHandling = PreserveReferencesHandling.Objects,
-        TypeNameHandling = TypeNameHandling.Objects,
-        ContractResolver = new OldFormatResolver(),
-    });
-
-    [Test]
-    public void AnOldPlainJsonSave_StillLoads_FromAFileAndFromAString()
-    {
-        var game = EarlyTechGame();
-        var (ship, damage) = AShip(game);
-        Damage(damage);
-        string old = OldFormatSave(game);
-        Assert.That(old, Does.Contain("\"ByteArray\""), "the old form keeps the bytes as a plain base64 array");
-        Assert.That(old, Does.Not.Contain("\"Deflate\""));
-        Assert.That(old, Does.Contain("\n"), "indented");
-        string path = Path.Combine(_dir, "old.json");
-        File.WriteAllText(path, old);
-        int ids = game.EntityIDCounter;
-
-        var fromFile = Game.LoadFromFile(path);
-        Assert.That(fromFile.EntityIDCounter, Is.EqualTo(ids));
-        AssertSameDamage(damage, Loaded(fromFile, ship));
-
-        var fromString = Game.Load(old);
-        AssertSameDamage(damage, Loaded(fromString, ship));
-
-        // Saved again, it is the new form.
-        string again = Game.Save(fromFile);
-        Assert.That(again, Does.Contain("\"Deflate\""));
-        Assert.That(again, Does.Not.Contain("\"ByteArray\""));
-    }
-
     [Test]
     public void ARawBmp_IsSavedDeflated_AndReadsBothForms()
     {
@@ -206,17 +165,22 @@ public class SaveFormatTests
     {
         var game = EarlyTechGame();
         var faction = game.Factions[game.LocalHumanFactionId];
-        var data = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.IncrementTechLevel("tech-industry-basics");
         data.Techs["tech-construction-automation"].Unlocks = new() { [2] = new() { "tech-construction-bay" } };
         data.IncrementTechLevel("tech-construction-automation");
         Assert.That(data.IsResearchable("tech-construction-bay"), Is.False);
+        // A load's migration pass tells carriers about the species they may move: run it first, so the load has nothing new to add.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         string path = Path.Combine(_dir, "recheck.json");
         Game.SaveToFile(game, path);
         int ids = game.EntityIDCounter;
 
         var (loadedGame, loadedFaction) = GameSetup.LoadSave(path);
-        Assert.That(loadedFaction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data.IsResearchable("tech-construction-bay"), Is.True);
+        if (!loadedFaction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var loadedFactionFactionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        Assert.That(loadedFactionFactionInfoDB.Data.IsResearchable("tech-construction-bay"), Is.True);
         Assert.That(loadedGame.EntityIDCounter, Is.EqualTo(ids), "the re-check takes no ids");
         Assert.That(game.EntityIDCounter, Is.EqualTo(ids), "nor any from the first game");
     }

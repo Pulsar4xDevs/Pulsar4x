@@ -70,11 +70,6 @@ public class ColonyBlueprint : Blueprint
     /// </summary>
     public decimal? TaxPerPersonPerMonth { get; set; }
     /// <summary>
-    /// An established colony's own ice workings, kg of water a day into its stock (<see cref="Pulsar4X.Colonies.ColonyNeedsDB.IceWaterPerDay"/>,
-    /// Luna Concord's polar ice). 0: none. Not an installation, and not for new colonies, which still need an Ice Mine or the market.
-    /// </summary>
-    public long IceWaterPerDay { get; set; }
-    /// <summary>
     /// The owner faction's brain profile (<see cref="Pulsar4X.Factions.Ai.FactionAiProfileKind"/> name, e.g. "BureaucraticBloc").
     /// Null: <see cref="Pulsar4X.Factions.Ai.FactionAi.DefaultProfile"/> picks one when the brain first runs.
     /// </summary>

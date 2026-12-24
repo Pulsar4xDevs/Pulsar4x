@@ -15,6 +15,8 @@ namespace Pulsar4X.Industry
 
         [JsonProperty]
         private double MaxProductionVolume;
+        /// <summary>The heaviest hull a shipyard's slip holds, kg; infinite on a line with no limit.</summary>
+        internal double MaxVolume => MaxProductionVolume;
         [JsonProperty]
         private IndustryAbilityDB.ProductionLine _productionLine;
 
@@ -56,7 +58,9 @@ namespace Pulsar4X.Industry
             _productionLine = new() {
                 MaxVolume = MaxProductionVolume,
                 IndustryTypeRates = IndustryPoints,
-                Name = componentInstance.Name
+                Name = componentInstance.Name,
+                Sector = componentInstance.Design.TryGetAttribute<SectorAtb>(out var sector) ? sector.Sector : null,
+                Orbital = componentInstance.Design.HasAttribute<OrbitalAtb>(),
             };
 
             if (!parentEntity.TryGetDataBlob<IndustryAbilityDB>(out var db))
@@ -72,7 +76,7 @@ namespace Pulsar4X.Industry
 
         public void OnComponentUninstallation(Entity parentEntity, ComponentInstance componentInstance)
         {
-            var db = parentEntity.GetDataBlob<IndustryAbilityDB>();
+            if (!parentEntity.TryGetDataBlob<IndustryAbilityDB>(out var db)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             db.ProductionLines.Remove(componentInstance.UniqueID);
         }
 

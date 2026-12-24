@@ -53,7 +53,7 @@ public class FactorySplitTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -193,10 +193,10 @@ public class FactorySplitTests
             bool includeYard = false)
         {
             var faction = FactionFactory.CreateFaction(Game, "Split-" + Guid.NewGuid().ToString("N"));
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var system = new StarSystem();
             system.Initialize(Game, "Split-" + Guid.NewGuid().ToString("N"), -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
 
             info.Data.Unlock("iron");
             var iron = info.Data.CargoGoods.GetAny("iron")!;
@@ -260,24 +260,27 @@ public class FactorySplitTests
                 new IndustryAbilityDB(lines),
                 new ActionQueueDB(),
             });
-            Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(iron, 200), Is.EqualTo(200));
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.AddCargoByUnit(iron, 200), Is.EqualTo(200));
 
             CommanderDB? headDb = null;
             if (seatHead)
             {
                 var head = CommanderFactory.Create(system, faction.Id, new CommanderDB("Lee", 1, CommanderTypes.Civilian));
                 Assert.That(IndustrySeat.Seat(colony, head, colony.StarSysDateTime), Is.Null);
-                headDb = head.GetDataBlob<CommanderDB>();
+                if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+                headDb = commanderDB;
                 if (industryPoints > 0)
                     CommanderSkills.Grant(headDb, SkillDomain.Industry, industryPoints);
             }
 
+            if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
             return new World
             {
                 Colony = colony,
                 HeadDb = headDb!,
                 Part = part,
-                Industry = colony.GetDataBlob<IndustryAbilityDB>(),
+                Industry = industryAbilityDB,
             };
         }
     }

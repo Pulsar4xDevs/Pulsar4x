@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -59,7 +60,8 @@ public class MapOutlineSnapshotTests
             var view = snap?.GetView<ShipView>();
             if (view == null)
                 continue;
-            var design = entity.GetDataBlob<ShipInfoDB>().Design;
+            if (!entity.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             Assert.That(view.ExternalParts, Is.Not.Null, $"{view.DesignName} has a layout, so a parts list");
             var again = second.Entities.Single(e => e.Id == entity.Id).GetView<ShipView>()!;
             Assert.That(ReferenceEquals(view.ExternalParts, again.ExternalParts), Is.True, "the parts array is shared across projections");
@@ -75,6 +77,7 @@ public class MapOutlineSnapshotTests
             var hull = view.HullOutlineM!.ToArray();
             var mesh = Pulsar4X.Client.Rendering.HullMesh.Build(hull);
             Assert.That(mesh.Strips && mesh.Indices.Length > 0, Is.True, $"{view.DesignName}: the hull is shaded in cross-section strips");
+            var protruding = new System.Collections.Generic.HashSet<string>();
             foreach (var part in view.ExternalParts)
             {
                 var (minX, minY, maxX, maxY) = Pulsar4X.Client.Rendering.Polygon.Bounds(part.PolygonM);
@@ -82,11 +85,14 @@ public class MapOutlineSnapshotTests
                     Is.True, $"{view.DesignName}: a {part.Kind} part lies within a non-internal slot");
                 if (part.OverHull)
                     continue;
-                // The outer part of a straddler: its middle is outside the hull (even-odd along the line through it).
-                double cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-                int crossings = Pulsar4X.Client.Rendering.Polygon.CrossingsAlongY(hull, cy).Count(x => x < cx);
-                Assert.That(crossings % 2, Is.EqualTo(0), $"{view.DesignName}: the {part.Kind} part at ({cx:F2}, {cy:F2}) protrudes");
+                // The outer part of a straddler: a corner is outside the hull (even-odd along the line through it).
+                for (int i = 0; i < part.PolygonM.Length; i += 2)
+                    if (Pulsar4X.Client.Rendering.Polygon.CrossingsAlongY(hull, part.PolygonM[i + 1]).Count(x => x < part.PolygonM[i]) % 2 == 0)
+                        protruding.Add(part.SlotId!);
             }
+            // One zone may lie inside: a part is cut off flat where the armour crosses it, and a nose slopes.
+            foreach (var part in view.ExternalParts.Where(p => !p.OverHull))
+                Assert.That(protruding, Does.Contain(part.SlotId), $"{view.DesignName}: {part.SlotId} protrudes");
             TestContext.Out.WriteLine($"{view.DesignName}: {view.ExternalParts.Count} parts ({string.Join(", ", view.ExternalParts.GroupBy(p => (p.Kind, p.OverHull)).Select(g => $"{g.Key.Kind}{(g.Key.OverHull ? " over" : "")} x{g.Count()}"))})");
         }
         Assert.That(withParts, Is.GreaterThan(0), "some ship shows external parts");

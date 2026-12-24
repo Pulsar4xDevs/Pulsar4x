@@ -1,0 +1,43 @@
+# Ship textures, liveries and damage marks
+
+How the 3D ships on the system map get their surface (job ship-textures-claude-1224, 24 Dec 2026). The look we aimed for is crisp hard sci-fi: thin seams, precise detail, little wear, markings that read. All of it is painted in code; there are no image files.
+
+## One draw call
+
+`ShipModelRenderer` still draws a ship, its plumes, paint and damage in one `SDL.RenderGeometry`, sorted far to near by the model's own triangles. Each triangle that faces us is drawn as its textured pieces, then the paint on it, then the damage on it, all in that triangle's place in the order and in its plane, so nothing can fight over depth. Plumes and other glows point at the middle of a white tile.
+
+## The atlas
+
+`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels a side, 60 texels to the metre on the repeating tiles:
+
+| Tile | Metres | Used for |
+| --- | --- | --- |
+| Hull | 16 | Hull skin: panels 2 to 4 m a side, heavier frames every 8 m |
+| Radiator, Solar, Engine, Tank, Door, Plate, Machined | 8 | The parts of that kind. Tank is any rounded part of kind Other, Plate any boxy one; Machined is weapons, sensors and warp rings |
+| Lattice, Craft | 4 | Antennas; the small moving craft (shuttles, pods, hoses, missiles), nearly plain on purpose |
+| White | | Everything self-lit |
+| ScorchA, ScorchB, Pits, Streak, Scar | | Damage marks, see-through round the mark |
+
+Every tile has a gutter that carries its pattern on (clear for a mark). SDL has no mipmaps, so we keep five sizes (2048 to 128) and take the one whose texels are nearest a pixel. Far off the lines average away instead of shimmering. Each tile has a `Gain` that makes up for its average darkness, so a textured ship is as light as a plain one; a test holds it within 10 %.
+
+The painting runs on a background task the first time a ship is near enough to be a model. Until then, and if a texture cannot be made, ships have the old plain look.
+
+## Texture coordinates
+
+`ShipSkin` works them out from the model in metres, once per mesh. The hull is wrapped by `ShipHullFrame`: X along the ship, S round it from the middle of its back. Rows of plates are a whole number round the average section and run together toward narrow ends. Nose and tail caps are laid flat. A part takes a box projection from its own corner; an engine is wrapped round its axis from the lip in, so the heat bands sit at the lip. A triangle is cut where its tile repeats. A hull under 14 m or over 280 m has its plates scaled by a power of two.
+
+## Liveries
+
+`ShipLivery.Of(factionId)`: accent, second colour, one of six patterns, one of eight emblems, and a three-character code. It is a pure function of the id, and 1,728 ids in a row all differ. The paint is cut from the hull's pieces as shapes, not drawn as a picture: the plates show through it and its edges are sharp at any zoom. The emblem and code go on the roomiest even stretch of the hull (`Billboard`). The hull's lean toward the relation colour (own, friendly, hostile) is unchanged. A foreign contact has no livery until it is identified.
+
+## Damage
+
+`ShipDamage` takes the ship's id (the seed), its damaged armour plates and its average component health. General wear is the first so many of one fixed list of marks, so worse damage adds to what is there and darkens it. Each damaged plate gets scorches, pits and, when bad, soot blown aft, on the ship's side where the plate is; the notch itself is still drawn over that by `ArmorBreachMesh`. Another faction's component health is not known to us, so its ships are marked by their visible armour damage only.
+
+## If we want more
+
+- A palette or emblem chosen by the player or in faction data: give `ShipLivery` a second way in beside `Of`.
+- Lost outside parts are still drawn, only sooted.
+- The breach notch lies in the plan, so under a steep tilt it sits a little off the hull's side. Moving it onto the skin would be a new kind of `DamageDecal`.
+
+Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.

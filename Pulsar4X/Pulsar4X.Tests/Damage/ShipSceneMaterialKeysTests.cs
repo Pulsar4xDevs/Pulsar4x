@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -32,8 +33,8 @@ public class ShipSceneMaterialKeysTests
         var (game, faction) = (created!.Value.game, created.Value.faction);
         game.Settings.EnforceSingleThread = true;
         Assert.That(faction.TryGetDataBlob<FactionInfoDB>(out var info), Is.True);
-        var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         var design = info!.ShipDesigns.Values.OrderByDescending(d => d.Components.Sum(c => c.count)).ThenBy(d => d.UniqueID, StringComparer.Ordinal).First();
         _scene = ShipSceneBuilder.Build(ShipFactory.CreateShip(design, faction, planet, "Material Keys"));
     }

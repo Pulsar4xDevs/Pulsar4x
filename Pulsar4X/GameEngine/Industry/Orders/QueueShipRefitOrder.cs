@@ -106,10 +106,6 @@ public class QueueShipRefitOrder : EntityAction
         return name;
     }
 
-    internal override bool IsFinished()
-    {
-        return true;
-    }
 
     internal override bool IsValidCommand(Game game)
     {

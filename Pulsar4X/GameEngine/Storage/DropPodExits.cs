@@ -62,12 +62,14 @@ public static class DropPodExits
         var held = from == data.PrimaryEntity ? data.EscroHeldInPrimary : data.EscroHeldInSecondary;
         double totalKg = 0, leftKg = 0;
         int pods = 0;
+        var manifest = new List<CargoManifestLine>();
         foreach (var (item, amount) in data.OrderedToTransfer)
         {
             if (!DropPods.IsDropPod(item))
                 continue;
             totalKg += Math.Abs(amount) * item.MassPerUnit;
             pods += (int)Math.Min(int.MaxValue / 2, DropPods.PodsFor(item, Math.Abs(amount)));
+            manifest.Add(new CargoManifestLine(item.Name, Math.Abs(amount), Math.Abs(amount) * (double)item.MassPerUnit, false));
         }
         for (int i = 0; i < held.Count; i++)
             if (DropPods.IsDropPod(held[i].item))
@@ -82,7 +84,7 @@ public static class DropPodExits
             from.SetDataBlob(drops);
         }
         var now = from.StarSysDateTime;
-        drops.Note(to.Id, now, pods, progress, leg.Atmosphere, podRateKgS > 0 ? totalKg / podRateKgS : double.NaN);
+        drops.Note(to.Id, now, pods, progress, leg.Atmosphere, podRateKgS > 0 ? totalKg / podRateKgS : double.NaN, manifest);
     }
 
     /// <summary>
@@ -135,7 +137,10 @@ public static class DropPodExits
                 radius = planet.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
             }
             (streams ??= new()).Add(new DropPodStreamView(drop.ColonyId, positionId, radius, drop.Atmosphere, drop.Pods, drawn,
-                drop.StartedAt, gap, flight, !drop.Done));
+                drop.StartedAt, gap, flight, !drop.Done)
+            {
+                Manifest = drop.Manifest,
+            });
         }
         return streams == null ? null : new DropPodExitView(streams);
     }
@@ -155,6 +160,9 @@ public class DropPodDropsDB : BaseDataBlob
     public sealed record Drop(int ColonyId, DateTime StartedAt, DateTime LastAt, int Pods, double Progress, bool Atmosphere, double EstimateS)
     {
         public bool Done => Progress >= 1;
+
+        /// <summary>What its pods carry.</summary>
+        public List<CargoManifestLine> Manifest { get; init; } = new();
 
         /// <summary>
         /// The drop's time, seconds: start to finish once done; while it runs the first guess at its rate, or longer when the time so
@@ -180,20 +188,21 @@ public class DropPodDropsDB : BaseDataBlob
     /// A pass of the drop onto <paramref name="colonyId"/>: the drop still going there (not done, not gone backwards: a new transfer
     /// starts at less) gets the pass; else a new drop starts now, unless there is nothing left to drop.
     /// </summary>
-    internal void Note(int colonyId, DateTime now, int pods, double progress, bool atmosphere, double estimateS)
+    internal void Note(int colonyId, DateTime now, int pods, double progress, bool atmosphere, double estimateS,
+        List<CargoManifestLine> manifest)
     {
         for (int i = Drops.Count - 1; i >= 0; i--)
         {
             var d = Drops[i];
             if (d.ColonyId != colonyId || d.Done || progress + 1e-9 < d.Progress)
                 continue;
-            Drops[i] = d with { LastAt = now, Pods = pods, Progress = progress };
+            Drops[i] = d with { LastAt = now, Pods = pods, Progress = progress, Manifest = manifest };
             return;
         }
         // Passes after a drop is done (its transfer not yet closed) start nothing.
         if (progress >= 1)
             return;
-        Drops.Add(new Drop(colonyId, now, now, pods, progress, atmosphere, estimateS));
+        Drops.Add(new Drop(colonyId, now, now, pods, progress, atmosphere, estimateS) { Manifest = manifest });
         while (Drops.Count > Kept)
             Drops.RemoveAt(0);
     }

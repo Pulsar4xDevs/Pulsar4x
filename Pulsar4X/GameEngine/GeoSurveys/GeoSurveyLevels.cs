@@ -689,6 +689,8 @@ public static class GeoSurveyLevels
     {
         if (design == null || colony == null)
             return null;
+        if (Pulsar4X.Industry.OrbitalAtb.InstallRefusal(design, colony) is { } orbital)
+            return orbital;
         string? layerKey = null;
         string noun = "facility";
         if (design.AttributesByType.TryGetValue(typeof(GroundSurveyAtb), out var survey) && survey is GroundSurveyAtb station)

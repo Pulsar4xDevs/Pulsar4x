@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Engine;
@@ -119,7 +120,7 @@ namespace Pulsar4X.Weapons
         {
             if (!parentEntity.HasDataBlob<FireControlAbilityDB>())
                 parentEntity.SetDataBlob<FireControlAbilityDB>(new FireControlAbilityDB());
-            var ability = parentEntity.GetDataBlob<FireControlAbilityDB>();
+            if (!parentEntity.TryGetDataBlob<FireControlAbilityDB>(out var ability)) throw new KeyNotFoundException(nameof(FireControlAbilityDB));
             if (!componentInstance.HasAblity<FireControlAbilityState>())
                 componentInstance.SetAbilityState<FireControlAbilityState>(new FireControlAbilityState(componentInstance));
             ability.FireControlInstances.Add(componentInstance);

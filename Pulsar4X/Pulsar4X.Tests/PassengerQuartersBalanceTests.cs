@@ -43,7 +43,8 @@ public class PassengerQuartersBalanceTests
         Assert.That(created, Is.Not.Null);
         created!.Value.game.Settings.EnforceSingleThread = true;
         (_game, _faction) = (created.Value.game, created.Value.faction);
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
     }
 
@@ -102,21 +103,24 @@ public class PassengerQuartersBalanceTests
         var starshipDesign = _info.ShipDesigns["early-ship-design-starship"];
         starshipDesign.GetOrCreateLayout(_game.StartingGameData);
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
-        var earthColony = _info.Colonies.First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earth);
+        var earthColony = _info.Colonies.First(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earth);
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         var ship = ShipFactory.CreateShip(starshipDesign, _faction,
-            new Vector3(earth.GetDataBlob<MassVolumeDB>().RadiusInM + 300_000, 0, 0), earth, "Pax Starship");
+            new Vector3(massVolumeDB.RadiusInM + 300_000, 0, 0), earth, "Pax Starship");
         ship.AddComponent(hold, 1);
         Assert.That(ship.HasDataBlob<EnergyGenAbilityDB>(), Is.True, "the starship has a plant to book life support on");
         var people = (SpeciesCargo)_info.Data.CargoGoods.GetAny(_info.Species[0].Id.ToString())!;
 
         double crewOnly = ShipCrew.LifeSupport(ship);
-        double demandBefore = ship.GetDataBlob<EnergyGenAbilityDB>().Demand;
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        double demandBefore = energyGenAbilityDB.Demand;
         double perPerson = ShipCrew.KWPerCrew(ship);
 
         Assert.That(PassengerAdapter.Board(earthColony, ship, people, 20), Is.EqualTo(20));
         Assert.That(ShipCrew.PassengersAboard(ship), Is.EqualTo(20));
         Assert.That(ShipCrew.LifeSupport(ship), Is.EqualTo(crewOnly + 20 * perPerson).Within(1e-9), "20 passengers draw life support");
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().Demand, Is.EqualTo(demandBefore + 20 * perPerson).Within(1e-9),
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var shipEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(shipEnergyGenAbilityDB.Demand, Is.EqualTo(demandBefore + 20 * perPerson).Within(1e-9),
             "booked into the plant's must-run demand");
 
         // Back down to Earth by the shuttles: escrow takes them off the ship, landing puts them on the colony.
@@ -125,8 +129,10 @@ public class PassengerQuartersBalanceTests
         data.ReturnEscrow();
         Assert.That(ShipCrew.LifeSupport(ship), Is.EqualTo(crewOnly + 20 * perPerson).Within(1e-9), "a cancelled landing puts them back on it");
 
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(people, 20), Is.EqualTo(20));
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.RemoveCargoByUnit(people, 20), Is.EqualTo(20));
         Assert.That(ShipCrew.LifeSupport(ship), Is.EqualTo(crewOnly).Within(1e-9), "no passengers, crew only");
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().Demand, Is.EqualTo(demandBefore).Within(1e-9));
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB2)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB2.Demand, Is.EqualTo(demandBefore).Within(1e-9));
     }
 }

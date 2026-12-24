@@ -36,6 +36,8 @@ Status: built 2026-12-20 on `ui-work`, **not played**. Same principles as Produc
     good (dot in the state's colour), held (yellow when under target), mass, the rule as words ("make 600,000"), and
     **Doing** as a pill: Making, Buying, Selling, Recycling, or Short / Over with the reason ("no industry head",
     "no market slot"). "on target" stays grey. A row opens the good's page; crates have Install.
+  - A blended good (scrap, food, luxuries) has its mix in a line under the name; hover shows the breakdown, a click pins it
+    open under the row. The good's page always shows it.
   - Goods the market could trade but that are neither held nor ruled are counted under the table ("N more goods can be
     traded here") and appear when searched for, or when the tutorial's step names one (Plastic).
   - Installations folded at the bottom.

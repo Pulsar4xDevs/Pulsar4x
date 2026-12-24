@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Pulsar4X.Api;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
@@ -48,14 +49,12 @@ namespace Pulsar4X.Client
         /// <summary>A preset star of <paramref name="kelvin"/> whose light at 1 AU is the Sun's (only its colour differs).</summary>
         static PreviewStar Preset(string name, double kelvin)
         {
-            double peak = SensorTools.StarPeakWavelengthNm(kelvin - 273.15);
-            return new PreviewStar(name, kelvin, SensorTools.SolarLuminosity_W, StarWaveform(peak), Au_m);
+            // The type only matters for brown dwarfs and neutron stars; G stands for any other.
+            return new PreviewStar(name, kelvin, SensorTools.SolarLuminosity_W, SensorTools.StarWaveform(SpectralType.G, kelvin - 273.15), Au_m);
         }
 
-        /// <summary>The waveform the engine gives a star of this peak (<see cref="SensorTools.SetStarEmmisionSig"/>'s shape).</summary>
-        static EMWaveForm StarWaveform(double peak_nm) => new(peak_nm - 300, peak_nm, peak_nm + 600);
-
-        /// <summary>The previewed body's star, at the body's distance from it now; null without one.</summary>
+        /// <summary>The previewed body's star, at the body's distance from it now; null without one, or when it gives no light (a
+        /// black hole with no disk).</summary>
         public static PreviewStar? StarFor(Entity body, int factionId)
         {
             var star = TargetBodyPreview.StarOf(body);
@@ -66,13 +65,18 @@ namespace Pulsar4X.Client
             double luminosity;
             if (star.TryGetDataBlob<SensorProfileDB>(out var profile) && profile.EmittedEMSpectra.Count > 0)
             {
+                // The star's own light, which comes first; a pulsar's beams are other bands.
                 waveform = profile.EmittedEMSpectra[0].WaveForm;
-                luminosity = profile.EmittedEMSpectra.Sum(e => e.Magnitude);
+                luminosity = profile.EmittedEMSpectra[0].Magnitude;
+            }
+            else if (info.Luminosity > 0)
+            {
+                waveform = SensorTools.StarWaveform(info.SpectralType, info.Temperature);
+                luminosity = info.Luminosity * SensorTools.SolarLuminosity_W;
             }
             else
             {
-                waveform = StarWaveform(SensorTools.StarPeakWavelengthNm(info.Temperature));
-                luminosity = info.Luminosity * SensorTools.SolarLuminosity_W;
+                return null;
             }
             return new PreviewStar(star.GetName(factionId), info.Temperature + 273.15, luminosity, waveform, distance);
         }

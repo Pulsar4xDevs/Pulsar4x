@@ -11,7 +11,7 @@ namespace Pulsar4X.Client;
 /// Camera follow 1222: a small pill at the bottom middle of the map. While a drop pod, Spaceport launch or cargo shuttle of a transfer
 /// the player is watching (the pinned or selected ship, colony or planet) is in flight it offers "Follow Drop Pod" (or "Follow
 /// Launch", "Follow Shuttle"); while following it reads "Following Drop Pod  [Next] [Back to Ship] [Stop]"
-/// (<see cref="TrafficFollowController"/>). Hidden otherwise. Kept left of the entity card on the bottom right.
+/// (<see cref="TrafficFollowController"/>), with the vehicle's cargo manifest (<see cref="TrafficManifest"/>) above it. Hidden otherwise. Kept left of the entity card on the bottom right.
 /// </summary>
 internal static class TrafficFollowBar
 {
@@ -36,12 +36,14 @@ internal static class TrafficFollowBar
         float y = work.WorkPos.Y + work.WorkSize.Y - 12;
         ImGui.SetNextWindowPos(new Vector2(x, y), ImGuiCond.Always, new Vector2(0.5f, 1f));
         ImGui.SetNextWindowBgAlpha(0.7f);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 12f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Kit.WindowRounding);
+        float top = y;
         try
         {
             using var w = Window.Scope("###traffic-follow-bar", Flags);
             if (!w.Visible)
                 return;
+            top = y - ImGui.GetWindowSize().Y;
             if (offer is { } vehicle)
             {
                 if (ImGui.Button(TrafficFollowController.FollowLabel(vehicle.Key.Kind)))
@@ -69,6 +71,33 @@ internal static class TrafficFollowBar
             ImGui.SameLine();
             if (ImGui.Button("Stop"))
                 follow.Release();
+        }
+        finally
+        {
+            ImGui.PopStyleVar();
+        }
+        if (follow.Active && map.FollowManifest() is { } manifest)
+            DisplayManifest(manifest, new Vector2(x, top - 8));
+    }
+
+    // The cargo manifest of the vehicle followed, a card standing on the pill (bottom middle at `at`).
+    static void DisplayManifest(TrafficManifest manifest, Vector2 at)
+    {
+        ImGui.SetNextWindowPos(at, ImGuiCond.Always, new Vector2(0.5f, 1f));
+        ImGui.SetNextWindowBgAlpha(0.7f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, Kit.WindowRounding);
+        try
+        {
+            using var w = Window.Scope("###traffic-manifest", Flags | ImGuiWindowFlags.NoInputs);
+            if (!w.Visible)
+                return;
+            ImGui.TextUnformatted(manifest.Route);
+            PlainText.Disabled(manifest.Status);
+            ImGui.Separator();
+            foreach (var line in manifest.Goods)
+                ImGui.TextUnformatted(line);
+            if (manifest.Total.Length > 0)
+                PlainText.Disabled(manifest.Total);
         }
         finally
         {

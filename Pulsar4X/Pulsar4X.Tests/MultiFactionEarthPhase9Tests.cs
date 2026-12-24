@@ -46,9 +46,9 @@ public class MultiFactionEarthPhase9Tests
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static long Pop(Entity c) => c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+    Entity Named(string name) => Colonies().Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == name);
+    static FactionInfoDB Info(Entity c) => c.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    static long Pop(Entity c) => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum();
     static decimal Funds(Entity c) => Info(c).Money.GetCurrentFunds();
 
     /// <summary>Charter a company for iron, skipping the 180-day clock but still applying caps, funds and the kit.</summary>
@@ -66,7 +66,8 @@ public class MultiFactionEarthPhase9Tests
 
         Assert.That(GameEngine.People.IndustrySeat.TryGetHead(colony, out var head), Is.True, "a spawned company starts with a head");
         Assert.That(head.FactionOwnerID, Is.EqualTo(colony.FactionOwnerID));
-        var chair = colony.GetDataBlob<GameEngine.People.AdminSpaceDB>().CommanderSeats.First(seat => seat.CommanderID >= 0);
+        if (!colony.TryGetDataBlob<GameEngine.People.AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(GameEngine.People.AdminSpaceDB));
+        var chair = adminSpaceDB.CommanderSeats.First(seat => seat.CommanderID >= 0);
         Assert.That(chair.CommanderID, Is.Not.EqualTo(head.Id), "the head and the chair holder are different people");
     }
 
@@ -82,9 +83,10 @@ public class MultiFactionEarthPhase9Tests
         {
             var colony = ForceSpawn();
             var company = colony.GetFactionOwner;
-            var info = company.GetDataBlob<FactionInfoDB>();
+            if (!company.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
-            Assert.That(company.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
+            if (!company.TryGetDataBlob<NameDB>(out var companyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            Assert.That(companyNameDB.DefaultName, Is.EqualTo("Americas Iron Co."));
             Assert.That(Pop(colony), Is.GreaterThanOrEqualTo(FactionSpawner.SeedPeople));
             Assert.That(Pop(colony) % FactionSpawner.SeedPeople, Is.EqualTo(0), "population is the base seed times kit scale");
             Assert.That(Pop(_amc), Is.EqualTo(popBefore - Pop(colony)));
@@ -99,7 +101,8 @@ public class MultiFactionEarthPhase9Tests
             Assert.That(Info(_player).Stances[company.Id], Is.EqualTo(FactionStance.Friendly));
             Assert.That(FactionStanceRules.CanTrade(info, _player.Id, Info(_player), company.Id), Is.True);
             // It sells iron: the row is priced. After a short run there is iron to offer, so the listing is present.
-            Assert.That(colony.GetDataBlob<ColonyMarketPolicyDB>().Rows[Iron].Ask, Is.GreaterThan(0));
+            if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+            Assert.That(colonyMarketPolicyDB.Rows[Iron].Ask, Is.GreaterThan(0));
             AdvanceDays(10);
             Assert.That(MarketBook.TryGet(colony, Iron, out var listing), Is.True, "the company lists iron once it has mined some");
             Assert.That(listing.SellQuantity, Is.GreaterThan(0), "the iron listing has a quantity");
@@ -122,9 +125,10 @@ public class MultiFactionEarthPhase9Tests
 
         FactionSpawner.TickSystem(_game, _sol, Now);
 
-        var company = _game.Factions.Values.SingleOrDefault(f => f.GetDataBlob<FactionInfoDB>().SponsorFactionId == _amc.FactionOwnerID);
+        var company = _game.Factions.Values.SingleOrDefault(f => (f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).SponsorFactionId == _amc.FactionOwnerID);
         Assert.That(company, Is.Not.Null, "a company is chartered after 180 days of unmet premium demand");
-        Assert.That(company!.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
+        if (!company!.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.EqualTo("Americas Iron Co."));
     }
 
     [Test]
@@ -145,9 +149,10 @@ public class MultiFactionEarthPhase9Tests
 
         FactionSpawner.TickSystem(_game, _sol, Now);
 
-        var company = _game.Factions.Values.SingleOrDefault(f => f.GetDataBlob<FactionInfoDB>().SponsorFactionId == _amc.FactionOwnerID);
+        var company = _game.Factions.Values.SingleOrDefault(f => (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).SponsorFactionId == _amc.FactionOwnerID);
         Assert.That(company, Is.Not.Null, "a high price lasting 180 days charters a company even when a seller is listed");
-        Assert.That(company!.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
+        if (!company!.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.EqualTo("Americas Iron Co."));
     }
 
     [Test]
@@ -156,20 +161,22 @@ public class MultiFactionEarthPhase9Tests
         var colony = ForceSpawn();
         var company = colony.GetFactionOwner;
         int companyId = company.Id;
-        var info = company.GetDataBlob<FactionInfoDB>();
+        if (!company.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Drain(info, colony);
 
         var record = _game.NpcCompanies.Spawned.Single(s => s.FactionId == companyId);
         record.BrokeSince = Now.AddDays(-FactionSpawner.FoldDays);
 
-        var designs = _player.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = playerFactionInfoDB.ShipDesigns;
         var design = designs.ContainsKey("default-ship-design-freighter")
             ? designs["default-ship-design-freighter"]
             : designs.Values.First();
-        var ship = ShipFactory.CreateShip(design, company, colony.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Folded Packet");
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var ship = ShipFactory.CreateShip(design, company, colonyColonyInfoDB.PlanetEntity, "Folded Packet");
         Assert.That(ship.FactionOwnerID, Is.EqualTo(companyId));
 
-        var workforce = _amc.GetDataBlob<ColonyWorkforceDB>();
+        if (!_amc.TryGetDataBlob<ColonyWorkforceDB>(out var workforce)) throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
         workforce.Commuters.TryGetValue(_amc.FactionOwnerID, out var commutersBefore);
         workforce.Commuters[companyId] = 250;
         // A monthly tick may now also install an NPC survey station (phase 6 hook), which Recalc's
@@ -248,7 +255,8 @@ public class MultiFactionEarthPhase9Tests
         // With the dummies gone and the cooldown cleared, a second charter is allowed.
         var second = FactionSpawner.TrySpawn(_game, _sol, "copper", Named("Sino-Pacific Coalition"), Now);
         Assert.That(second, Is.Not.Null, "second spawn after cooldown and with cap room");
-        Assert.That(second!.GetFactionOwner.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Sino-Pacific Copper Co."));
+        if (!second!.GetFactionOwner.TryGetDataBlob<NameDB>(out var getFactionOwnerNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(getFactionOwnerNameDB.DefaultName, Is.EqualTo("Sino-Pacific Copper Co."));
         Assert.That(first.FactionOwnerID, Is.Not.EqualTo(second.FactionOwnerID));
     }
 
@@ -263,8 +271,9 @@ public class MultiFactionEarthPhase9Tests
 
         Assert.That(loaded.Factions.ContainsKey(id), Is.True);
         var loadedCompany = loaded.Factions[id];
-        var info = loadedCompany.GetDataBlob<FactionInfoDB>();
-        Assert.That(loadedCompany.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Americas Iron Co."));
+        if (!loadedCompany.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!loadedCompany.TryGetDataBlob<NameDB>(out var loadedCompanyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(loadedCompanyNameDB.DefaultName, Is.EqualTo("Americas Iron Co."));
         Assert.That(info.SponsorFactionId, Is.EqualTo(_amc.FactionOwnerID));
         Assert.That(info.SpawnedGood, Is.EqualTo(Iron));
         Assert.That(loaded.NpcCompanies.Spawned, Has.Count.EqualTo(1));
@@ -284,7 +293,7 @@ public class MultiFactionEarthPhase9Tests
                 MarketBook.SetListing(colony, listing);
             }
         }
-        var policy = _amc.GetDataBlob<ColonyMarketPolicyDB>();
+        if (!_amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
         if (!policy.Rows.TryGetValue(Iron, out var row))
         {
             row = new MarketPolicyRow { CargoId = Iron, BidFactor = 0.75, UsePerDay = 1 };
@@ -328,9 +337,10 @@ public class MultiFactionEarthPhase9Tests
         var colony = ForceSpawn();
         var company = colony.GetFactionOwner;
         int companyId = company.Id;
-        var info = company.GetDataBlob<FactionInfoDB>();
+        if (!company.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(GameEngine.People.IndustrySeat.TryGetHead(colony, out var head), Is.True);
-        var chair = colony.GetDataBlob<GameEngine.People.AdminSpaceDB>().CommanderSeats.First(s => s.CommanderID >= 0);
+        if (!colony.TryGetDataBlob<GameEngine.People.AdminSpaceDB>(out var colonyAdminSpaceDB)) throw new KeyNotFoundException(nameof(GameEngine.People.AdminSpaceDB));
+        var chair = colonyAdminSpaceDB.CommanderSeats.First(s => s.CommanderID >= 0);
         Assert.That(_game.GlobalManager.TryGetGlobalEntityById(chair.CommanderID, out var chairHolder) || _sol.TryGetGlobalEntityById(chair.CommanderID, out chairHolder), Is.True);
         Drain(info, colony);
         _game.NpcCompanies.Spawned.Single(s => s.FactionId == companyId).BrokeSince = Now.AddDays(-FactionSpawner.FoldDays);
@@ -346,8 +356,10 @@ public class MultiFactionEarthPhase9Tests
         Assert.That(chairHolder!.FactionOwnerID, Is.EqualTo(sponsorId), "as does the chair holder");
         Assert.That(Info(_amc).Commanders, Does.Contain(head));
         Assert.That(Info(_amc).Commanders, Does.Contain(chairHolder));
-        Assert.That(head.GetDataBlob<Pulsar4X.People.CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
-        Assert.That(colony.GetDataBlob<GameEngine.People.AdminSpaceDB>().CommanderSeats.Select(s => s.CommanderID), Does.Contain(chairHolder.Id));
+        if (!head.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(Pulsar4X.People.CommanderDB));
+        Assert.That(commanderDB.AssignedTo, Is.EqualTo(colony.Id));
+        if (!colony.TryGetDataBlob<GameEngine.People.AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(GameEngine.People.AdminSpaceDB));
+        Assert.That(adminSpaceDB.CommanderSeats.Select(s => s.CommanderID), Does.Contain(chairHolder.Id));
 
         // The sponsor can now lose the head cleanly: the seat empties and the sponsor's NPC refills it.
         Pulsar4X.People.CommanderFactory.DestroyCommander(head);

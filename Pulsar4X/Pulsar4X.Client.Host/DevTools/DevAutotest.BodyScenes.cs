@@ -59,7 +59,7 @@ namespace Pulsar4X.Client
 
             // 2. A 200 m rock on Earth's largest colony: its cross-section.
             var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
-                .Where(c => c.GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity?.Id == doom.TargetBodyId)
+                .Where(c => (c.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).PlanetEntity?.Id == doom.TargetBodyId)
                 .OrderByDescending(c => c.TryGetDataBlob<ComponentInstancesDB>(out var ci) ? ci.BySlot.Count : 0).First();
             var o = Pulsar4X.Colonies.Impact.ColonyImpact.Run(colony, new Pulsar4X.Colonies.Impact.ColonyImpactSpec("200 m rock on the colony centre", 200, 17000, 0, 0),
                 new Pulsar4X.Colonies.Impact.ColonyImpactOptions { Apply = false });
@@ -106,8 +106,10 @@ namespace Pulsar4X.Client
                         double d = surf.SampleAt(u.X, u.Y, u.Z).WaterDepthM;
                         if (d > bestDepth) { bestDepth = d; bestLat = lat; bestLon = lon; }
                     }
-            double radius = targetBody.GetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>().RadiusInM;
-            double gravity = targetBody.GetDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Gravity;
+            if (!targetBody.TryGetDataBlob<Pulsar4X.Galaxy.MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.MassVolumeDB));
+            double radius = massVolumeDB.RadiusInM;
+            if (!targetBody.TryGetDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Galaxy.SystemBodyInfoDB));
+            double gravity = systemBodyInfoDB.Gravity;
             var approach = Pulsar4X.DoomAsteroid.DoomAsteroidStrike.Approach(rock, targetBody, doom);
             double density = doom.MassKg / (4.0 / 3.0 * Math.PI * doom.RadiusM * doom.RadiusM * doom.RadiusM);
             var rockSpec = new Pulsar4X.Colonies.Impact.ColonyImpactSpec(NameOf(rock), 2 * doom.RadiusM, doom.ImpactSpeedMs, 0, 0, approach.AngleDeg, density);

@@ -148,7 +148,7 @@ public class FuelAftSolarMidTankTests
     (ShipDesign Design, ModDataStore Data) Starter(string scenario, string name)
     {
         var game = GameOf(scenario);
-        var info = game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+        if (!game.Factions[game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.ShipDesigns.Values.Single(d => d.Name == name).Clone(info);
         design.Recalculate(info);
         design.GetOrCreateLayout(game.StartingGameData);

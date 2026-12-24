@@ -20,7 +20,8 @@ namespace Pulsar4X.Tests
         /// <summary>Unlocks the first locked tech for the session's faction and returns its id.</summary>
         private string UnlockATech(PlayerSession session)
         {
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             string techId = data.LockedTechs.Keys.First();
             data.Unlock(techId);
             return techId;
@@ -61,7 +62,8 @@ namespace Pulsar4X.Tests
         public void ProjectResearch_Tree_HoldsLockedTechs_AndWhatEachLevelOpens()
         {
             var session = Connect();
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             var research = _projector.ProjectResearch(session.FactionId)!;
 
             // Every tech, held or locked, once.
@@ -138,7 +140,8 @@ namespace Pulsar4X.Tests
             _server.SetTimeControl(session,
                 new TimeControlRequest(TimeControlAction.StepOnce, StepLength: TimeSpan.FromDays(2)));
 
-            Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue, Does.Not.Contain(techId),
+            if (!lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+            Assert.That(labResearcherDB.TechQueue, Does.Not.Contain(techId),
                 "expected the engine to dequeue the completed tech");
 
             // The completion is dequeued mid-tick with no engine message, so the engine publishes an

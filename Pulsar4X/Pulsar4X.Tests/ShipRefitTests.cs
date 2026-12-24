@@ -44,7 +44,7 @@ public class ShipRefitTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     /// <summary>A yard rate that finishes a one- or two-part refit of these light test parts in a single day.</summary>
@@ -57,10 +57,12 @@ public class ShipRefitTests
         var design = Hull(world, "Light Hull", 1000);
         var colony = Colony(world, design.MassPerUnit, refitPoints: 5);
         var ship = Ship(world, colony, design);
-        var mounted = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var mounted = componentInstancesDB.AllComponents.Values.Single();
         var incoming = Part(world, "Spare", 1000);
         var spare = new ComponentInstance(incoming);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
         long expected = ShipRefitJob.SetupCost + ShipRefitJob.PartCost(mounted.MassPerUnit) + ShipRefitJob.PartCost(spare.MassPerUnit);
         var office = MountColonyPart(colony);
         colony.RemoveDataBlob<InfrastructureDB>(); // the stand-in office would otherwise demand capacity the test yard lacks
@@ -106,9 +108,12 @@ public class ShipRefitTests
         new IndustryProcessor().ProcessEntity(colony, 0);
 
         Assert.That(Refits(colony), Is.Empty, Refits(colony).FirstOrDefault()?.Status + " " + Refits(colony).FirstOrDefault()?.WaitReason + " left " + Refits(colony).FirstOrDefault()?.ProductionPointsLeft);
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().BuildQueue, Is.Empty);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(mounted, false), Is.EqualTo(1));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(spare, false), Is.EqualTo(0));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.BuildQueue, Is.Empty);
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(colonyCargoStorageDB.GetUnitsStored(mounted, false), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(spare, false), Is.EqualTo(0));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
         Assert.That(ShipRefitJob.OnShip(ship, mounted.ID), Is.False);
         Assert.That(ShipRefitJob.OnShip(colony, office.ID), Is.True);
@@ -125,9 +130,11 @@ public class ShipRefitTests
         var design = Hull(world, "Light Hull", 1000);
         var colony = Colony(world, design.MassPerUnit, refitPoints: 0, installationPoints: 5);
         var ship = Ship(world, colony, design);
-        var mounted = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var mounted = shipComponentInstancesDB.AllComponents.Values.Single();
         var spare = new ComponentInstance(Part(world, "Spare", 1000));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
 
         var refused = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, new[] { mounted.ID }, new[] { spare.ID }));
@@ -135,7 +142,8 @@ public class ShipRefitTests
         Assert.That(refused.Accepted, Is.False);
         Assert.That(refused.RejectionReason, Does.Contain("refit"));
         Assert.That(Refits(colony), Is.Empty);
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(5));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var colonyLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(colonyLocalConstructionDB.PointsPerDay, Is.EqualTo(5));
     }
 
     [Test]
@@ -145,9 +153,11 @@ public class ShipRefitTests
         var design = Hull(world, "Light Hull", 1000);
         var colony = Colony(world, design.MassPerUnit - 1, refitPoints: 5);
         var ship = Ship(world, colony, design);
-        var mounted = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var mounted = componentInstancesDB.AllComponents.Values.Single();
         var spare = new ComponentInstance(Part(world, "Spare", 1000));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
         var translator = new CommandTranslator(Game);
         var command = new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, new[] { mounted.ID }, new[] { spare.ID });
@@ -158,7 +168,8 @@ public class ShipRefitTests
         Assert.That(Refits(colony), Is.Empty);
         Assert.That(YardLine(world, colony).RefitShips.Single().OverSlip, Is.True);
 
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].MaxVolume = design.MassPerUnit;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        industryAbilityDB.ProductionLines[LineId].MaxVolume = design.MassPerUnit;
         var fits = translator.Translate(world.Faction, colony, command);
         Assert.That(fits.Accepted, Is.True, fits.RejectionReason);
         Assert.That(Refits(colony), Has.Count.EqualTo(1));
@@ -180,7 +191,8 @@ public class ShipRefitTests
             CargoTypeID = "general-storage",
             ComponentMountType = ComponentMountType.PlanetInstallation,
         });
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(crate, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(crate, 1), Is.EqualTo(1));
 
         var refused = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { crate.ID }));
@@ -188,7 +200,8 @@ public class ShipRefitTests
         Assert.That(refused.Accepted, Is.False);
         Assert.That(refused.RejectionReason, Does.Contain("installation"));
         Assert.That(Refits(colony), Is.Empty);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(crate, false), Is.EqualTo(1));
     }
 
     [Test]
@@ -220,7 +233,8 @@ public class ShipRefitTests
         var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
 
         var line = YardLine(world, colony);
         var aboard = line.RefitShips.Single();
@@ -241,22 +255,20 @@ public class ShipRefitTests
     {
         var freighter = Game.StartingGameData.ShipDesigns["default-ship-design-freighter"];
         var colonyShip = Game.StartingGameData.ShipDesigns["default-ship-design-colony-ship"];
+        static bool SizedPerDesign(string id) => id.StartsWith("default-design-crew-quarters") || id.StartsWith("default-design-reactor")
+            || id.StartsWith("default-design-shuttlebay");
         var onShip = new List<RefitPartView>();
         int next = 1;
         foreach (var part in freighter.Components)
         {
-            // Passenger quarters are on the freighter only, and the colony ship's crew quarters are bigger
-            // (the bay's crew needs berths). This diff is about the construction bay, so the ship here
-            // already carries the colony ship's crew quarters.
-            // Crew plan phase 4: the reactors are sized per design too (5 t here, 7 t there).
-            if (part.Id == "default-design-passenger-hold" || part.Id.StartsWith("default-design-crew-quarters")
-                || part.Id.StartsWith("default-design-reactor"))
+            // Passenger quarters are on the freighter only, and each design has its own size of crew quarters, reactor and
+            // shuttlebay. This diff is about the construction bay, so the ship here already carries the colony ship's.
+            if (part.Id == "default-design-passenger-hold" || SizedPerDesign(part.Id))
                 continue;
             for (int i = 0; i < part.Amount; i++)
                 onShip.Add(new RefitPartView(next++, part.Id, 1, 1) { DesignId = part.Id });
         }
-        foreach (var part in colonyShip.Components.Where(part => part.Id.StartsWith("default-design-crew-quarters")
-                     || part.Id.StartsWith("default-design-reactor")))
+        foreach (var part in colonyShip.Components.Where(part => SizedPerDesign(part.Id)))
             for (int i = 0; i < part.Amount; i++)
                 onShip.Add(new RefitPartView(next++, part.Id, 1, 1) { DesignId = part.Id });
         var target = new RefitTargetView(colonyShip.UniqueID, colonyShip.Name)
@@ -301,7 +313,8 @@ public class ShipRefitTests
         world.Info.IndustryDesigns[bay.UniqueID] = bay;
         var colony = Colony(world, 1_000_000, refitPoints: 5);
         const string FactoryLineId = "factory-line";
-        colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[FactoryLineId] = new IndustryAbilityDB.ProductionLine
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        colonyIndustryAbilityDB.ProductionLines[FactoryLineId] = new IndustryAbilityDB.ProductionLine
         {
             Name = "Factory",
             IndustryTypeRates = new Dictionary<string, int> { ["component-construction"] = 100 },
@@ -317,7 +330,8 @@ public class ShipRefitTests
 
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
         Assert.That(Refits(colony), Is.Empty);
-        var job = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[FactoryLineId].Jobs.Single();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var job = industryAbilityDB.ProductionLines[FactoryLineId].Jobs.Single();
         Assert.That(job.ItemGuid, Is.EqualTo(bay.UniqueID));
         Assert.That(job.InstallOn, Is.Null);
         Assert.That(YardLine(world, colony).Constructibles.Select(item => item.DesignId), Does.Not.Contain(bay.UniqueID));
@@ -352,7 +366,8 @@ public class ShipRefitTests
         Assert.That(ship.ResourceCosts.ContainsKey(part.UniqueID), Is.True);
 
         var colony = Colony(world, 1_000_000, refitPoints: 5);
-        var lines = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines;
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var lines = industryAbilityDB.ProductionLines;
         // A leftover component-construction rate on the yard must not win the sub-job.
         lines[LineId].IndustryTypeRates["component-construction"] = 1000;
         const string FactoryLineId = "factory-line";
@@ -378,7 +393,8 @@ public class ShipRefitTests
         var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
 
         var queued = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { spare.ID }, colonyShip.UniqueID));
@@ -387,8 +403,10 @@ public class ShipRefitTests
 
         new IndustryProcessor().ProcessEntity(colony, 0);
 
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Tanker, Is.False);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipShipInfoDB.Tanker, Is.False);
     }
 
     [Test]
@@ -399,7 +417,8 @@ public class ShipRefitTests
         var colony = Colony(world, freighter.MassPerUnit, refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
 
         var queued = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { spare.ID }));
@@ -407,7 +426,8 @@ public class ShipRefitTests
 
         new IndustryProcessor().ProcessEntity(colony, 0);
 
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(freighter.UniqueID));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(freighter.UniqueID));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
     }
 
@@ -418,9 +438,11 @@ public class ShipRefitTests
         var (freighter, colonyShip, bay) = FreighterAndColonyShip(world);
         var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
-        var kept = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var kept = componentInstancesDB.AllComponents.Values.Single();
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
 
         var queued = new CommandTranslator(Game).Translate(world.Faction, colony, new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, new[] { kept.ID }, new[] { spare.ID }, colonyShip.UniqueID));
@@ -428,7 +450,8 @@ public class ShipRefitTests
 
         new IndustryProcessor().ProcessEntity(colony, 0);
 
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(freighter.UniqueID));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(freighter.UniqueID));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
         Assert.That(ShipRefitJob.OnShip(ship, kept.ID), Is.False);
     }
@@ -442,7 +465,8 @@ public class ShipRefitTests
         var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: 5);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
         var translator = new CommandTranslator(Game);
         var command = new QueueShipRefitCommand(
             colony.Id, LineId, ship.Id, Array.Empty<int>(), new[] { spare.ID }, colonyShip.UniqueID);
@@ -475,7 +499,8 @@ public class ShipRefitTests
         var colony = Colony(world, Math.Max(freighter.MassPerUnit, colonyShip.MassPerUnit), refitPoints: OneDayRefit);
         var ship = Ship(world, colony, freighter);
         var spare = new ComponentInstance(bay);
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
         var translator = new CommandTranslator(Game);
 
         var queued = translator.Translate(world.Faction, colony, new QueueShipRefitCommand(
@@ -488,7 +513,8 @@ public class ShipRefitTests
         new IndustryProcessor().ProcessEntity(colony, 0);
 
         Assert.That(Refits(colony), Is.Empty);
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.UniqueID, Is.EqualTo(colonyShip.UniqueID));
         Assert.That(ShipRefitJob.OnShip(ship, spare.ID), Is.True);
     }
 
@@ -529,12 +555,14 @@ public class ShipRefitTests
         design.ResourceCosts.Clear();
         var colony = Colony(world, design.MassPerUnit * 2, refitPoints: DefaultRefitPerDay);
         var ship = Ship(world, colony, design);
-        var removeIds = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(part => part.ID).ToList();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var removeIds = componentInstancesDB.AllComponents.Values.Select(part => part.ID).ToList();
         var mountIds = new List<int>();
         for (int i = 0; i < 10; i++)
         {
             var spare = new ComponentInstance(newPart);
-            Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spare, 1), Is.EqualTo(1));
+            if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.AddCargoByUnit(spare, 1), Is.EqualTo(1));
             mountIds.Add(spare.ID);
         }
 
@@ -655,11 +683,14 @@ public class ShipRefitTests
 
     static Entity Ship(World world, Entity colony, ShipDesign design)
     {
-        var planet = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var planet = colonyInfoDB.PlanetEntity;
         var ship = ShipFactory.CreateShip(design, world.Faction, planet, "Refit Ship");
         ship.SetDataBlob(new CargoStorageDB());
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-        colony.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        shipCargoStorageDB.TransferRangeDv_mps = 1e12;
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.TransferRangeDv_mps = 1e12;
         return ship;
     }
 
@@ -682,17 +713,19 @@ public class ShipRefitTests
             IndustryTypeRates = new Dictionary<string, int> { ["ship-assembly"] = 100 },
         };
         var colony = Entity.Create(world.Faction.Id);
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         world.System.AddEntity(colony, new List<BaseDataBlob>
         {
             new NameDB("Yard"),
             new ColonyInfoDB { PlanetEntity = planet },
-            new PositionDB(new Vector3(planet.GetDataBlob<MassVolumeDB>().RadiusInM, 0, 0), planet),
+            new PositionDB(new Vector3(massVolumeDB.RadiusInM, 0, 0), planet),
             new CargoStorageDB("general-storage", 1e8),
             new IndustryAbilityDB(LineId, line),
             new ComponentInstancesDB(),
             new LocalConstructionDB { RefitPointsPerDay = refitPoints, PointsPerDay = installationPoints },
         });
-        colony.GetDataBlob<NameDB>().SetName(world.Faction.Id, "Yard");
+        if (!colony.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        nameDB.SetName(world.Faction.Id, "Yard");
         return colony;
     }
 
@@ -711,8 +744,9 @@ public class ShipRefitTests
         var faction = FactionFactory.CreateFaction(Game, "Refit-" + Guid.NewGuid().ToString("N"));
         var system = new StarSystem();
         system.Initialize(Game, "Refit-" + Guid.NewGuid().ToString("N"), -1);
-        system.SetActivityState(SystemActivityState.Stasis);
-        return new World { System = system, Faction = faction, Info = faction.GetDataBlob<FactionInfoDB>() };
+        system.SetActivityStateInternal(SystemActivityState.Stasis);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        return new World { System = system, Faction = faction, Info = factionInfoDB };
     }
 
     sealed class World

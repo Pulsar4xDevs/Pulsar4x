@@ -149,7 +149,6 @@ public class CirculariseAction : EntityAction
         if (!TryCompute(_entityCommanding, atDateTime, out var parent, out var startKE, out var targetKE))
         {
             Status = ActionStatus.Failed;
-            _isFinished = true;
             return;
         }
 
@@ -157,8 +156,8 @@ public class CirculariseAction : EntityAction
         // while the planner still wants circularise loops Circularise forever.
         if (startKE.Eccentricity <= 0.01)
         {
-            IsRunning = true;
-            _isFinished = true;
+            MarkRunning();
+            Succeed();
             _details = "Already circular";
             return;
         }
@@ -178,8 +177,8 @@ public class CirculariseAction : EntityAction
 
         if (hold)
         {
-            IsRunning = true;
-            _isFinished = true;
+            MarkRunning();
+            Succeed();
             _details = MovePlanner.EllipticalOrbitDetails(parent, _entityCommanding, shortfall);
             return;
         }
@@ -201,14 +200,13 @@ public class CirculariseAction : EntityAction
         if (!double.IsFinite(_totalDv))
         {
             Status = ActionStatus.Failed;
-            _isFinished = true;
             return;
         }
 
         _db = new NewtonSimpleMoveDB(parent, startKE, targetKE, node);
         _entityCommanding.SetDataBlob(_db);
         NewtonSimpleProcessor.ProcessEntity(_entityCommanding, atDateTime);
-        IsRunning = true;
+        MarkRunning();
     }
 
     public override void Stop(DateTime at)
@@ -227,7 +225,7 @@ public class CirculariseAction : EntityAction
     {
         if (_entityCommanding == null)
             return "Circularise";
-        if (_isFinished && _db == null)
+        if (IsFinished && _db == null)
             return _details;
         DateTime now = _entityCommanding.StarSysDateTime;
         if (ActionOnDate > now)
@@ -241,7 +239,7 @@ public class CirculariseAction : EntityAction
             }
             return "Waiting to circularise";
         }
-        if (IsRunning && _db != null)
+        if (Status is ActionStatus.Running or ActionStatus.Succeeded && _db != null)
         {
             if (_db.IsComplete)
                 return _details.StartsWith("Elliptical orbit") ? _details : "Circularised";
@@ -271,24 +269,24 @@ public class CirculariseAction : EntityAction
         return (v1 - v0).Length();
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished)
-            return true;
         if (!IsRunning || _entityCommanding == null)
-            return false;
+            return;
         if (_db != null && _db.IsFailed)
         {
             Fail("not enough ΔV");
-            return _isFinished = true;
+            return;
         }
         if (_db != null && _db.IsComplete)
-            return _isFinished = true;
+        {
+            Succeed();
+            return;
+        }
         // Complete() installs the orbit, and OrbitDB then removes the burn blob,
         // possibly before IsComplete is visible to this check.
         if (!_entityCommanding.HasDataBlob<NewtonSimpleMoveDB>())
-            return _isFinished = true;
-        return false;
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -128,7 +129,8 @@ namespace Pulsar4X.Tests
             var result = _server.SubmitCommand(session, new CreateColonyCommand(session.FactionId, planet.Id));
 
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
-            var colonies = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Colonies;
+            if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+            var colonies = factionInfoDB.Colonies;
             Assert.That(colonies, Has.Count.EqualTo(1));
             Assert.That(_projector.ProjectEntity(colonies[0], session.FactionId).GetView<ColonyView>()?.PlanetEntityId,
                 Is.EqualTo(planet.Id));

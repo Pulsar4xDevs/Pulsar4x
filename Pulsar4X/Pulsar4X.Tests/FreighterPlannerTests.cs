@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -29,14 +30,16 @@ public class FreighterPlannerTests
     public void OwnedPair_LoadsTheHold_AndLeavesTheLedgerAlone()
     {
         var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200);
-        var money = scene.Faction.GetDataBlob<FactionInfoDB>().Money;
+        if (!scene.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var money = factionInfoDB.Money;
         int transactions = money.GetAllTransactions().Count;
         decimal funds = money.GetCurrentFunds();
 
         var result = scene.Haul();
 
         Assert.That(result.Accepted, Is.True);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal;
         Assert.That(goal!.Type, Is.EqualTo(GoalType.Freighter));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(goal.CargoId, Is.EqualTo("iron"));
@@ -47,11 +50,13 @@ public class FreighterPlannerTests
         Assert.That(money.GetCurrentFunds(), Is.EqualTo(funds));
 
         // The buy is instant and done inside the command; the agent's follow-up pass (c07cd5ed5) then plans the trip to the buyer.
-        var queued = scene.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queued = actionQueueDB.ActionList;
         Assert.That(queued.OfType<MarketExchangeAction>(), Is.Empty);
         Assert.That(queued, Is.Not.Empty);
         Assert.That(queued[0], Is.InstanceOf<WarpMoveAction>());
-        Assert.That(((WarpMoveAction)queued[0]).TargetEntityGuid, Is.EqualTo(scene.Dest.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id),
+        if (!scene.Dest.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(((WarpMoveAction)queued[0]).TargetEntityGuid, Is.EqualTo(colonyInfoDB.PlanetEntity.Id),
             "towards the buyer's body");
     }
 
@@ -63,7 +68,8 @@ public class FreighterPlannerTests
         var result = scene.Haul();
 
         Assert.That(result.Accepted, Is.True);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = shipGoalsDB.ActiveGoal!;
         Assert.That(goal.DestEntityId, Is.EqualTo(scene.Dest.Id));
         Assert.That(goal.DestEntityId, Is.Not.EqualTo(scene.Foreign!.Id));
         Assert.That(MarketBook.Stock(scene.Ship, scene.Iron), Is.EqualTo(100));
@@ -77,7 +83,8 @@ public class FreighterPlannerTests
         var result = scene.Haul();
 
         Assert.That(result.RejectionReason, Is.EqualTo("no haul"));
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal!;
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
         Assert.That(goal.Message, Is.EqualTo("no haul"));
         Assert.That(goal.Type, Is.EqualTo(GoalType.Freighter));
@@ -100,7 +107,8 @@ public class FreighterPlannerTests
     {
         var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200);
         Assert.That(scene.Haul().Accepted, Is.True);
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal!;
 
         var next = new FreighterPlan().Plan(scene.Ship, goal, scene.Ship.StarSysDateTime);
 
@@ -120,21 +128,21 @@ public class FreighterPlannerTests
         var result = scene.Haul();
 
         Assert.That(result.Accepted, Is.True);
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!.SourceEntityId, Is.EqualTo(scene.Source.Id));
+        if (!scene.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.SourceEntityId, Is.EqualTo(scene.Source.Id));
         Assert.That(MarketBook.Stock(scene.Ship, scene.Iron), Is.EqualTo(200));
     }
 
     [Test]
-    public void LowFuel_FailsFreighter_AndDoesNotAssignRefuel()
+    public void AnEmptyTank_AndACautiousCaptain_StillHaulByWarp()
     {
-        var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200, lowFuel: true);
+        var scene = Scene.Build(sell: 500, buy: 800, capacityUnits: 200, cautious: true);
         var result = scene.Haul();
 
-        Assert.That(result.RejectionReason, Is.EqualTo("low on fuel"));
-        var goal = scene.Ship.GetDataBlob<GoalsDB>().ActiveGoal!;
-        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
+        Assert.That(result.Accepted, Is.True, result.RejectionReason);
+        var goal = scene.Ship.Blob<GoalsDB>().ActiveGoal!;
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
         Assert.That(goal.Type, Is.EqualTo(GoalType.Freighter));
-        Assert.That(scene.Ship.GetDataBlob<GoalsDB>().GivenGoal!.Type, Is.EqualTo(GoalType.Freighter));
     }
 
     [Test]
@@ -153,8 +161,10 @@ public class FreighterPlannerTests
             scene.Faction, fleet, new FreighterCommand(fleet.Id));
 
         Assert.That(result.RejectionReason, Is.EqualTo("Freighter is one ship"));
-        Assert.That(fleet.GetDataBlob<GoalsDB>().ActiveGoal!.Type, Is.EqualTo(GoalType.Freighter));
-        Assert.That(fleet.GetDataBlob<GoalsDB>().ActiveGoal!.Status, Is.EqualTo(GoalStatus.Failed));
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var fleetGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(fleetGoalsDB.ActiveGoal!.Type, Is.EqualTo(GoalType.Freighter));
+        if (!fleet.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        Assert.That(goalsDB.ActiveGoal!.Status, Is.EqualTo(GoalStatus.Failed));
     }
 
     sealed class Scene
@@ -174,7 +184,7 @@ public class FreighterPlannerTests
 
         public static Scene Build(
             long sell, long buy, int capacityUnits,
-            long foreignBuy = 0, long farSell = 0, long sourceStock = -1, bool lowFuel = false)
+            long foreignBuy = 0, long farSell = 0, long sourceStock = -1, bool cautious = false)
         {
             var modLoader = new ModLoader();
             var store = new ModDataStore();
@@ -183,8 +193,10 @@ public class FreighterPlannerTests
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
 
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            faction.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-            var iron = faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionFactionInfoDB.Data.Unlock("iron");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var iron = factionInfoDB.Data.CargoGoods.GetAny("iron");
 
             var system = new StarSystem();
             system.Initialize(game, "Freight", -1);
@@ -198,25 +210,29 @@ public class FreighterPlannerTests
             var sourcePos = new Vector3(1.496e11, 0, 0);
             var destPos = new Vector3(2.28e11, 0, 0);
             long stock = sourceStock >= 0 ? sourceStock : sell;
-            var source = Colony(system, faction, iron, sourcePos, star, sell: sell, buy: 0, stock: stock);
-            var dest = Colony(system, faction, iron, destPos, star, sell: 0, buy: buy, stock: 0);
+            var source = Colony(system, faction, iron!, sourcePos, star, sell: sell, buy: 0, stock: stock);
+            var dest = Colony(system, faction, iron!, destPos, star, sell: 0, buy: buy, stock: 0);
 
             Entity? foreign = null;
             ICargoable? foreignIron = null;
             if (foreignBuy > 0)
             {
                 var other = FactionFactory.CreateFaction(game, "Partners");
-                other.GetDataBlob<FactionInfoDB>().Data.Unlock("iron");
-                foreignIron = other.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron");
-                faction.GetDataBlob<FactionInfoDB>().Stances[other.Id] = FactionStance.Friendly;
-                other.GetDataBlob<FactionInfoDB>().Stances[faction.Id] = FactionStance.Friendly;
-                foreign = Colony(system, other, foreignIron, new Vector3(1.6e11, 0, 0), star, sell: 0, buy: foreignBuy, stock: 0);
+                if (!other.TryGetDataBlob<FactionInfoDB>(out var otherFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                otherFactionInfoDB.Data.Unlock("iron");
+                if (!other.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                foreignIron = factionInfoDB2.Data.CargoGoods.GetAny("iron");
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB3)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                factionInfoDB3.Stances[other.Id] = FactionStance.Friendly;
+                if (!other.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB4)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                factionInfoDB4.Stances[faction.Id] = FactionStance.Friendly;
+                foreign = Colony(system, other, foreignIron!, new Vector3(1.6e11, 0, 0), star, sell: 0, buy: foreignBuy, stock: 0);
             }
 
             if (farSell > 0)
-                Colony(system, faction, iron, new Vector3(5e11, 0, 0), star, sell: farSell, buy: 0, stock: farSell);
+                Colony(system, faction, iron!, new Vector3(5e11, 0, 0), star, sell: farSell, buy: 0, stock: farSell);
 
-            double hold = iron.VolumePerUnit * (capacityUnits + 0.5);
+            double hold = iron!.VolumePerUnit * (capacityUnits + 0.5);
             var ship = Entity.Create(faction.Id);
             system.AddEntity(ship, new System.Collections.Generic.List<BaseDataBlob>
             {
@@ -230,7 +246,7 @@ public class FreighterPlannerTests
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
             AutonomousTradeTests.GiveWarpPower(ship, game);
-            if (lowFuel)
+            if (cautious)
                 ship.SetDataBlob(new AgentDB { Caution = 4f });
 
             // A planet bridge and a captain cover every colony in this star system.
@@ -241,10 +257,12 @@ public class FreighterPlannerTests
             BridgeTestKit.FlagForAdminLevel(ship, AdminLevel.Planet); // reach from a Flag Bridge (bridge levels)
             var captain = CommanderFactory.CreateShipCaptain(game);
             var officer = CommanderFactory.Create(system, faction.Id, captain);
-            ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            shipInfoDB.CommanderID = officer.Id;
             captain.AssignedTo = ship.Id;
 
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().GetFreeUnitSpace(iron), Is.EqualTo(capacityUnits));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.GetFreeUnitSpace(iron), Is.EqualTo(capacityUnits));
 
             return new Scene
             {

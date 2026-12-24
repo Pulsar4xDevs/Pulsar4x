@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Components;
@@ -71,7 +72,7 @@ namespace Pulsar4X.Movement
             }
             else
             {
-                var ablty = parentEntity.GetDataBlob<WarpAbilityDB>();
+                if (!parentEntity.TryGetDataBlob<WarpAbilityDB>(out var ablty)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
                 ablty.BubbleCreationCost += BubbleCreationCost;
                 ablty.BubbleSustainCost += BubbleSustainCost;
                 ablty.BubbleCollapseCost += BubbleCollapseCost;

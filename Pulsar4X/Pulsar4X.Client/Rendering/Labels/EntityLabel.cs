@@ -191,7 +191,8 @@ namespace Pulsar4X.Client
             _behindCamera = _radiusAU > 0
                 ? camera.IsBehindCamera(worldPos, Distance.AuToMt(_radiusAU))
                 : camera.IsPointBehindCamera(worldPos);
-            var point = camera.ViewCoordinateV2_m(worldPos);
+            var (sphere, scale) = camera.SphereOnScreen(worldPos);
+            var point = _radiusAU > 0 ? sphere : camera.ViewCoordinateV2_m(worldPos);
             AnchorScreen = point;
 
             float anchorX = (float)point.X;
@@ -200,7 +201,7 @@ namespace Pulsar4X.Client
             // Diagonal distance from body center to the elbow must clear the
             // body's on-screen radius. The leader rises by `offset` in both X
             // and Y, so its length along the diagonal is offset*sqrt(2).
-            float viewRadius = camera.ViewDistanceAt(_radiusAU, worldPos);
+            float viewRadius = (float)(_radiusAU * camera.ZoomLevel * scale);
             const float invSqrt2 = 0.70710678f;
             float offset = MathF.Max(MinLeaderOffset, (viewRadius + BodyEdgeGap) * invSqrt2);
 

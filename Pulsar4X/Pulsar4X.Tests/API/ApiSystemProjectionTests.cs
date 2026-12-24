@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.GeoSurveys;
@@ -71,7 +72,8 @@ namespace Pulsar4X.Tests
             Assert.That(view.HasSurveyStarted, Is.False);
 
             // Survey progress is faction-scoped and pre-computed as a percentage and point counts.
-            body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[session.FactionId] = 75;
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            geoSurveyableDB.GeoSurveyStatus[session.FactionId] = 75;
             view = _projector.ProjectEntity(body, session.FactionId).GetView<GeoSurveyView>();
             Assert.That(view!.HasSurveyStarted, Is.True);
             Assert.That(view.IsSurveyComplete, Is.False);
@@ -80,7 +82,8 @@ namespace Pulsar4X.Tests
             Assert.That(view.PointsCompleted, Is.EqualTo(25));
 
             // Completing the survey for this faction flips its (faction-scoped) view.
-            body.GetDataBlob<GeoSurveyableDB>().GeoSurveyStatus[session.FactionId] = 0;
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var bodyGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            bodyGeoSurveyableDB.GeoSurveyStatus[session.FactionId] = 0;
             Assert.That(_projector.ProjectEntity(body, session.FactionId).GetView<GeoSurveyView>()!.IsSurveyComplete,
                 Is.True);
         }

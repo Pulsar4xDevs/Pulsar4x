@@ -268,10 +268,27 @@ public static class TutorialDirector
         new TutorialStep("prefabs", CommsSpeakerRole.Captain,
             "Prefabs for {moon}",
             "Now build it. Queue the {prefab}: in Production press Add job on the {prefab-line} line, pick the {prefab} tile, and press Queue at the bottom. "
-            + "Infrastructure, power and a Prefab Spaceport follow the same way.",
+            + "The rest of what {moon} needs is built the same way; I have a list.",
             TutorialFocus.TutorialShip, TutorialTrigger.PrefabQueued,
             "Queue a {prefab} job on the {prefab-line} line.",
             "function:Production > production-new-job:{prefab-line} > production-design:{prefab} > production-queue:{prefab}"),
+        // Playtest 1224: what a colony with nobody and nothing on it needs, in the order it needs it. The two that set themselves
+        // up are DropPods.SelfDeploys; the office builds nothing without colonists (LocalConstructionProcessor.ColonyRate).
+        new TutorialStep("colony-essentials", CommsSpeakerRole.Captain,
+            "What {moon} cannot do without",
+            "A warehouse keeps nobody alive. Bring these too, about in this order:\n"
+            + "1. Prefab Infrastructure: homes and life support for 200 people each, a little power and some storage. It only works inside "
+            + "the gravity, pressure and temperature ranges it was designed for, so design one whose ranges cover {moon}.\n"
+            + "2. Prefab Construction Office: it puts the other prefabs together. These first two set themselves up where their pods land; "
+            + "everything else lands packed and waits for the office.\n"
+            + "3. Colonists: the office, the farm and the rest do nothing without people to work them.\n"
+            + "4. Prefab Power Generator: for the water, the farm and whatever you build after. Panels give nothing at night, so add a Grid Battery.\n"
+            + "5. Water: a Prefab Ice Harvester where there is ice in the ground (a Prefab Water Works needs open water), "
+            + "and a Waste Water Treatment Plant to use most of it again.\n"
+            + "6. Food: a Prefab Farm, which turns water and power into food. Send food and water with the first colonists to last until both run.\n"
+            + "A Prefab Spaceport comes next, to send cargo up again, and a Prefab Refinery and Factory when {moon} should make its own goods.",
+            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
+            "Press Next. Queue them on the {prefab-line} line as you did the {prefab}."),
         new TutorialStep("refuel", CommsSpeakerRole.Captain,
             "Refuel at {planet}",
             "One more thing before the crates are ready: the trip out and the survey cost us fuel, and we will be flying "
@@ -286,7 +303,7 @@ public static class TutorialDirector
             "Cargo for a colony without a Spaceport",
             "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. "
             + "Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
-            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. From low orbit we drop "
+            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. That uses up Drop Pod Parts, which a Factory makes. From low orbit we drop "
             + "the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
             TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
             "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",
@@ -438,12 +455,13 @@ public static class TutorialDirector
     /// <summary>The home planet's moon (Luna), which the survey step names; null when it has none.</summary>
     public static Entity? HomeMoon(Entity faction)
     {
-        var planet = HomeColony(faction)?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var planet = HomeColony(faction) is { } home && home.TryGetDataBlob<ColonyInfoDB>(out var homeInfo) ? homeInfo.PlanetEntity : null;
         if (planet?.Manager == null)
             return null;
         foreach (var body in planet.Manager.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
         {
-            if (body.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Moon
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            if (systemBodyInfoDB.BodyType == BodyType.Moon
                 && body.TryGetDataBlob<PositionDB>(out var position) && position.Parent == planet)
                 return body;
         }
@@ -574,7 +592,8 @@ public static class TutorialDirector
             return null;
         foreach (var fleet in ship.Manager.GetAllEntitiesWithDataBlob<FleetDB>())
         {
-            if (fleet.GetDataBlob<FleetDB>().GetChildren().Contains(ship))
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            if (fleetDB.GetChildren().Contains(ship))
                 return fleet;
         }
         return null;
@@ -590,7 +609,7 @@ public static class TutorialDirector
 
         Entity? colony = HomeColony(faction);
         Entity? ship = TutorialShip(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         Entity? focus = step.Focus switch
         {
             TutorialFocus.HomeColony => planet,
@@ -612,7 +631,7 @@ public static class TutorialDirector
         if (step.Targets == null)
             return null;
         Entity? colony = HomeColony(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         Entity? ship = TutorialShip(faction);
         TutorialLine(faction, TutorialItemId, out var lineId);
         TutorialLine(faction, TutorialFacilityId, out var facilityLineId);
@@ -647,7 +666,7 @@ public static class TutorialDirector
     static string Fill(string text, Entity faction)
     {
         Entity? colony = HomeColony(faction);
-        Entity? planet = colony?.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;
         faction.TryGetDataBlob<FactionInfoDB>(out var info);
         string item = info != null && info.IndustryDesigns.TryGetValue(TutorialItemId, out var design) ? design.Name : "Plastic";
         string facility = info != null && info.IndustryDesigns.TryGetValue(TutorialFacilityId, out var facilityDesign)

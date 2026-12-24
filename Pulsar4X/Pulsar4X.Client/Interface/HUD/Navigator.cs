@@ -48,9 +48,9 @@ namespace Pulsar4X.Client
 
         internal static Navigator GetInstance()
         {
-            if (_uiState.TryGetUniqueWindow<Navigator>(out var window))
+            if (_uiState.WindowManager.TryGetUniqueWindow<Navigator>(out var window))
                 return window;
-            return _uiState.AddUniqueWindow(new Navigator());
+            return _uiState.WindowManager.AddUniqueWindow(new Navigator());
         }
 
         internal override void Display()

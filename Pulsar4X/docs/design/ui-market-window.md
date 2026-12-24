@@ -36,9 +36,10 @@ Status: built 2026-12-21 on `ui-work`, **not played**. Same principles as Produc
   - Listings: good, bid, ask (a dash where the office is not buying or selling), stock, buying and selling when wide.
     Goods that could be listed are hidden, counted under the table, and appear on search under "Not listed". A row opens
     the good's page.
+    A blended good (scrap, food, luxuries) at your office has a chip with the lots it can buy; it folds out the grades.
 - **Good page** (breadcrumb back): tiles Bid, Ask, Stock (and the reserve), Last trade (and its move over the chart's
   range, green or red with the figure). The price chart with Candles/Line, Compare (chips in each line's colour), range
-  presets and dates. Then, at your office, the listing as sentences with the fields in them: "Sell up to [n] at [price]
+  presets and dates. For a blended good at your office a switch above it picks Grades and lots (the hybrid market, shown first) or the chart. Then, at your office, the listing as sentences with the fields in them: "Sell up to [n] at [price]
   each", "Buy up to [n] paying [price] each", "Keep [n] back, never sold", with List it / Update listing, Revert, and
   Remove listing (a second click within 4 s). At another faction's office, Buy: units, the colony to deliver to, the
   freight fee when it is not on the same body, the cost in words, and Buy and ship / Buy, delivered here. Last, the same

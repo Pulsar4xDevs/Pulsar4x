@@ -34,7 +34,7 @@ namespace Pulsar4X.Client
                 .ToList();
             return ships.Where(s => s.FactionOwnerID == game.LocalHumanFactionId).Concat(ships)
                 .OrderByDescending(s => s.FactionOwnerID == game.LocalHumanFactionId)
-                .ThenByDescending(s => s.GetDataBlob<ComponentInstancesDB>().BySlot.Count)
+                .ThenByDescending(s => (s.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Count)
                 .ThenBy(s => s.Id)
                 .FirstOrDefault();
         }

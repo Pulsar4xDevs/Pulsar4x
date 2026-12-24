@@ -42,7 +42,8 @@ public class ColonySeedingTests
     public void SetUp()
     {
         (_game, _faction) = NewGame("Pulsar4x.Scenario.WarpTechStart");
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
     }
 
@@ -84,7 +85,8 @@ public class ColonySeedingTests
         var shipDesign = _info.ShipDesigns.Values.Single(d => d.Name == design);
         shipDesign.GetOrCreateLayout(_game.StartingGameData);
         var planet = Body(body);
-        var ship = ShipFactory.CreateShip(shipDesign, _faction, new Vector3(planet.GetDataBlob<MassVolumeDB>().RadiusInM + altitude_m, 0, 0), planet, design);
+        if (!planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var ship = ShipFactory.CreateShip(shipDesign, _faction, new Vector3(massVolumeDB.RadiusInM + altitude_m, 0, 0), planet, design);
         if (ship.TryGetDataBlob<ShipCrewDB>(out var crew))
         {
             var split = ShipCrew.SplitOf(ship);
@@ -96,14 +98,16 @@ public class ColonySeedingTests
     static ComponentInstance Aboard(Entity ship, ComponentDesign design)
     {
         CargoTransferProcessor.AddStartingCount(ship, design, 1);
-        return ship.GetDataBlob<CargoStorageDB>().TypeStores.Values.SelectMany(t => t.GetCargoables().Values)
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        return cargoStorageDB.TypeStores.Values.SelectMany(t => t.GetCargoables().Values)
             .OfType<ComponentInstance>().Last(c => c.Design == design);
     }
 
     SpeciesCargo Colonists(Entity ship, long count)
     {
         var people = new SpeciesCargo(_info.Species[0]);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(people, count), Is.EqualTo(count), "the passengers board");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.AddCargoByUnit(people, count), Is.EqualTo(count), "the passengers board");
         return people;
     }
 
@@ -111,19 +115,24 @@ public class ColonySeedingTests
     {
         var data = new CargoTransferDataDB(primary, secondary, items);
         foreach (var end in new[] { primary, secondary })
-            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        {
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var endCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = endCargoStorageDB });
+        }
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < seconds; t += step)
         {
-            processor.ProcessEntity(primary.GetDataBlob<CargoTransferDB>(), step);
-            processor.ProcessEntity(secondary.GetDataBlob<CargoTransferDB>(), step);
+            if (!primary.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(cargoTransferDB, step);
+            if (!secondary.TryGetDataBlob<CargoTransferDB>(out var secondaryCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(secondaryCargoTransferDB, step);
         }
     }
 
     static bool Installed(Entity colony, ComponentDesign design)
-        => colony.GetDataBlob<ComponentInstancesDB>().ComponentsByDesign.TryGetValue(design.UniqueID, out var list) && list.Count > 0;
+        => (colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).ComponentsByDesign.TryGetValue(design.UniqueID, out var list) && list.Count > 0;
 
-    static long Packed(Entity colony, ComponentInstance crate) => colony.GetDataBlob<CargoStorageDB>().GetUnitsStored(crate, false);
+    static long Packed(Entity colony, ComponentInstance crate) => (colony.TryGetDataBlob<CargoStorageDB>(out var colonyCargoStorageDB) ? colonyCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(crate, false);
 
     /// <summary>Days of hiring: the workforce ramps toward what the installations need while there are civilians.</summary>
     static void HireFor(Entity colony, int days)
@@ -139,7 +148,8 @@ public class ColonySeedingTests
     {
         var colony = BareColony("Mars");
         var ship = ShipOver("Colony Ship", "Mars");
-        Assert.That(ship.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.GreaterThan(0), "the Colony Ship has a Construction Bay");
+        if (!ship.TryGetDataBlob<LocalConstructionDB>(out var localConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(localConstructionDB.PointsPerDay, Is.GreaterThan(0), "the Colony Ship has a Construction Bay");
         Assert.That(DropPods.CanDrop(ship, colony), "drop pods would land");
         Assert.That(LocalConstructionProcessor.InMountRange(ship, colony), Is.False, "but the team cannot get back up");
 
@@ -180,12 +190,14 @@ public class ColonySeedingTests
         var colony = BareColony("Luna");
         var ship = ShipOver("Colony Ship", "Luna", 100_000);
         var leg = SurfaceLaunch.LegOf(ship, colony);
-        Assume.That(ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps, Is.LessThan(leg.Dv_mps), "Standard shuttles fall short of Luna");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assume.That(cargoStorageDB.TransferRangeDv_mps, Is.LessThan(leg.Dv_mps), "Standard shuttles fall short of Luna");
         Assert.That(LocalConstructionProcessor.InMountRange(ship, colony), Is.False);
         Assert.That(LocalConstructionProcessor.MountBlockedReason(ship, colony, _faction.Id), Does.Contain("shuttlebay whose shuttles reach Luna Colony and back"));
         Assert.That(BootstrapColonyPlan.NeverReaches(colony), Is.False, "Luna needs no Spaceport: better shuttles do");
 
-        ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = leg.Dv_mps + 100; // longer-range shuttles
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB2.TransferRangeDv_mps = leg.Dv_mps + 100; // longer-range shuttles
         Assert.That(LocalConstructionProcessor.InMountRange(ship, colony), "shuttles that land and lift off again");
     }
 
@@ -215,7 +227,8 @@ public class ColonySeedingTests
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (infra, -1), (office, -1) }, seconds: 4 * 3600);
         Assert.That(Installed(colony, MarsInfra), "Prefab Infrastructure inflated where it landed");
         Assert.That(Installed(colony, Office), "the Prefab Construction Office folded out where it landed");
-        Assert.That(colony.GetDataBlob<LocalConstructionDB>().PointsPerDay, Is.EqualTo(5));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var colonyLocalConstructionDB)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
+        Assert.That(colonyLocalConstructionDB.PointsPerDay, Is.EqualTo(5));
 
         var crates = others.Select(d => Aboard(ship, d)).ToList();
         RunTransfer(ship, colony, crates.Select(c => ((ICargoable)c, -1L)).ToList(), seconds: 3 * 86400, step: 600);
@@ -224,7 +237,8 @@ public class ColonySeedingTests
             Assert.That(Installed(colony, crate.Design), Is.False, crate.Name + " does not set itself up");
             Assert.That(Packed(colony, crate), Is.EqualTo(1), crate.Name + " is packed on the colony");
         }
-        var landings = colony.GetDataBlob<DropPodLandingsDB>().Landings;
+        if (!colony.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        var landings = dropPodLandingsDB.Landings;
         Assert.That(landings.Where(l => l.Deployed).Select(l => l.Name), Is.EquivalentTo(new[] { MarsInfra.Name, Office.Name }));
         Assert.That(landings.Where(l => !l.Deployed).Select(l => l.Name), Is.EquivalentTo(others.Select(d => d.Name)));
 
@@ -240,7 +254,7 @@ public class ColonySeedingTests
         var ship = ShipOver("Freighter", "Mars");
         var port = Aboard(ship, Named("Prefab Spaceport"));
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (port, -1) }, seconds: 3600);
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assert.That(Packed(colony, port), Is.EqualTo(1), "not refused, not installed");
         Assert.That(store.TypeStores[port.CargoTypeID].MaxVolume, Is.EqualTo(0), "on the ground: the colony has no warehouse");
 
@@ -257,7 +271,7 @@ public class ColonySeedingTests
     {
         var colony = BareColony("Mars");
         colony.AddComponent(MarsInfra);
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var office = new ComponentInstance(Office);
         Assert.That(DropPods.Land(colony, store, office, 1, dropped: false), Is.EqualTo((1L, 0L)), "a crate, to mount when wanted");
         Assert.That(Installed(colony, Office), Is.False);
@@ -276,8 +290,9 @@ public class ColonySeedingTests
         colony.AddComponent(MarsInfra);
         colony.AddComponent(Office);
         var port = new ComponentInstance(Named("Prefab Spaceport"));
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnitUnbounded(port, 1), Is.EqualTo(1));
-        var queue = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnitUnbounded(port, 1), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var queue)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         queue.BuildQueue.Enqueue(new LocalConstructionJob(port.Design, port));
         ColonyPowerProcessor.Recalc(colony);
         HireFor(colony, 3);
@@ -319,7 +334,7 @@ public class ColonySeedingTests
         var colony = BareColony("Mars");
         colony.AddComponent(Office);
         ColonyPowerProcessor.Recalc(colony);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var panels = power.Plants.Single(p => p.Name == Office.Name);
         double working = Office.GetAttribute<PowerConsumerAtb>().Draw_kW;
         Assert.That(panels.Output_kW, Is.GreaterThanOrEqualTo(working), $"{panels.Output_kW:0} kW of fold-out panels on Mars for a {working:0} kW office");
@@ -351,12 +366,14 @@ public class ColonySeedingTests
         var colony = BareColony("Ceres"); // far from the Sun: panels would fall short
         colony.AddComponent(rtg);
         ColonyPowerProcessor.Recalc(colony);
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().Generation_kW, Is.EqualTo(rtg.GetAttribute<PowerConsumerAtb>().Draw_kW).Within(1e-6));
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyPowerDB.Generation_kW, Is.EqualTo(rtg.GetAttribute<PowerConsumerAtb>().Draw_kW).Within(1e-6));
 
         var dry = BareColony("Ceres");
         dry.AddComponent(cell);
         ColonyPowerProcessor.Recalc(dry);
-        var plant = dry.GetDataBlob<ColonyPowerDB>().Plants.Single(p => p.Name == cell.Name);
+        if (!dry.TryGetDataBlob<ColonyPowerDB>(out var dryColonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        var plant = dryColonyPowerDB.Plants.Single(p => p.Name == cell.Name);
         Assert.That((plant.Output_kW, plant.Note), Is.EqualTo((0.0, ColonyPowerProcessor.OutOfFuelNote)), "no methalox, no power");
     }
 
@@ -364,8 +381,9 @@ public class ColonySeedingTests
     public void PowerSourceOptions_FollowTheTechs_FromAnEarlyTechStart()
     {
         var (_, faction) = NewGame("Pulsar4x.Scenario.EarlyTech");
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         Assume.That(data.LockedComponentTemplates.ContainsKey("fuel-cell") && data.LockedComponentTemplates.ContainsKey("rtg"),
             "Early Tech starts without Fuel Cells and Nuclear Power");
 
@@ -390,7 +408,7 @@ public class ColonySeedingTests
     [Test]
     public void SwitchingThePowerSource_InTheDesigner_DropsTheOldSourcesAttribute()
     {
-        var techs = _faction.GetDataBlob<FactionTechDB>();
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = new ComponentDesigner(_info.Data.ComponentTemplates["local-construction"], _info.Data, techs);
         var source = designer.ComponentDesignProperties["Power Source"];
         designer.SetAttributes(); // as the designer window does on opening
@@ -425,10 +443,12 @@ public class ColonySeedingTests
         long landed = Math.Min(20, room);
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (people, -20) }, seconds: 3600);
         Assert.That(Workforce.PopulationOf(colony), Is.EqualTo(landed), $"room for {room}");
-        var landing = colony.GetDataBlob<DropPodLandingsDB>().Landings.Single();
+        if (!colony.TryGetDataBlob<DropPodLandingsDB>(out var colonyDropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        var landing = colonyDropPodLandingsDB.Landings.Single();
         Assert.That((landing.People, landing.Units, landing.Deployed), Is.EqualTo((true, landed, false)));
         Assert.That(landing.Pods, Is.InRange(DropPods.PodsFor(people, landed), DropPods.PodsFor(people, landed) + 1), "a pass's part-pod rounded up");
-        Assert.That(ship.GetDataBlob<DropPodDropsDB>().Drops.Single().Pods, Is.EqualTo(3), "the map shows them leaving the ship");
+        if (!ship.TryGetDataBlob<DropPodDropsDB>(out var dropPodDropsDB)) throw new KeyNotFoundException(nameof(DropPodDropsDB));
+        Assert.That(dropPodDropsDB.Drops.Single().Pods, Is.EqualTo(3), "the map shows them leaving the ship");
 
         // Back up: no.
         string up = SurfaceLaunch.BlockedReason(colony, ship, _faction.Id)!;
@@ -446,7 +466,8 @@ public class ColonySeedingTests
         long room = PassengerAdapter.Room(colony, ship, _info.Species[0].Id);
         RunTransfer(ship, colony, new List<(ICargoable, long)> { (people, -20) }, seconds: 3600);
         Assert.That(Workforce.PopulationOf(colony), Is.EqualTo(Math.Min(20, room)));
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(people, false), Is.EqualTo(20 - Math.Min(20, room)), "the rest stay aboard");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(people, false), Is.EqualTo(20 - Math.Min(20, room)), "the rest stay aboard");
     }
 
     // ---- task 6: the whole seeding loop on bare Mars ----
@@ -468,7 +489,7 @@ public class ColonySeedingTests
         var crates = new[] { "Prefab Spaceport", "Prefab Factory", "Prefab Auto Mine" }.Select(n => Aboard(freighter, Named(n))).ToList();
         RunTransfer(freighter, colony, crates.Select(c => ((ICargoable)c, -1L)).ToList(), seconds: 3 * 86400, step: 600);
         Assert.That(crates.All(c => Packed(colony, c) == 1));
-        var queue = colony.GetDataBlob<LocalConstructionDB>();
+        if (!colony.TryGetDataBlob<LocalConstructionDB>(out var queue)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         foreach (var crate in crates)
             Assert.That(_game.OrderHandler.HandleOrder(Pulsar4X.Industry.Orders.AddToConstructionQueueOrder.CreateMount(colony, crate)), crate.Name);
         ColonyPowerProcessor.Recalc(colony);
@@ -504,7 +525,7 @@ public class ColonySeedingTests
 
         // 6. Site facilities: the site Construction Office assembles from resources as ever.
         var site = _info.ComponentDesigns.Values.First(d => d.TemplateID == "local-construction-site");
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, amount) in site.ResourceCosts)
             Assert.That(LocalConstructionProcessor.TryResolve(_info, id, out var good) && store.AddCargoByUnitUnbounded(good, amount) == amount, id);
         Assert.That(_game.OrderHandler.HandleOrder(Pulsar4X.Industry.Orders.AddToConstructionQueueOrder.CreateAssemble(colony, site)));

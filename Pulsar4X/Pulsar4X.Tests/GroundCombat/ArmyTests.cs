@@ -64,13 +64,13 @@ public partial class ArmyTests
         var (game, red) = (created.game, created.faction);
         var home = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == red.Id);
         ColonySites.Place(home, RedSite.LatitudeDeg, RedSite.LongitudeDeg);
-        home.GetDataBlob<NameDB>().SetName(red.Id, "Red home");
+        home.Blob<NameDB>().SetName(red.Id, "Red home");
         var blue = FactionFactory.CreateBasicFaction(game, "Blue", "BLU", 0);
         foreach (var (site, name) in new[] { (BlueSite, "Blue home"), (NorthSite, "Blue north") })
         {
-            var colony = ColonyFactory.CreateColony(blue, red.GetDataBlob<FactionInfoDB>().Species[0], home.GetDataBlob<ColonyInfoDB>().PlanetEntity, 1000);
+            var colony = ColonyFactory.CreateColony(blue, red.Blob<FactionInfoDB>().Species[0], home.Blob<ColonyInfoDB>().PlanetEntity, 1000);
             ColonySites.Place(colony, site.LatitudeDeg, site.LongitudeDeg);
-            colony.GetDataBlob<NameDB>().SetName(blue.Id, name);
+            colony.Blob<NameDB>().SetName(blue.Id, name);
         }
         _start = Save(game);
     }
@@ -85,10 +85,10 @@ public partial class ArmyTests
             Game.Settings.EnforceSingleThread = true;        }
 
         public Entity Colony(string name) => Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().GetName(c.FactionOwnerID) == name);
+            .Single(c => c.Blob<NameDB>().GetName(c.FactionOwnerID) == name);
         public Entity Raise(string colony, string name, ArmyPosture posture) => GroundArmies.Raise(Colony(colony), name, TestForce, posture);
-        public Entity Army(string name) => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single(a => a.GetDataBlob<NameDB>().DefaultName == name);
-        public List<GroundBattle> Battles => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().OrderBy(e => e.Id).Select(e => e.GetDataBlob<GroundBattleDB>().Battle).ToList();
+        public Entity Army(string name) => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().Single(a => a.Blob<NameDB>().DefaultName == name);
+        public List<GroundBattle> Battles => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().OrderBy(e => e.Id).Select(e => e.Blob<GroundBattleDB>().Battle).ToList();
         public DateTime Now => Colony("Red home").Manager.StarSysDateTime;
 
         public void Run(TimeSpan time, int steps = 1)
@@ -105,7 +105,7 @@ public partial class ArmyTests
         {
             Battles,
             Armies = Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ArmyDB>().OrderBy(a => a.Id)
-                .Select(a => a.GetDataBlob<ArmyDB>()).Select(a => new { a.Route, a.RouteStarted, a.Posture, a.Groups, a.BattleId, a.NoContactBefore }),
+                .Select(a => a.Blob<ArmyDB>()).Select(a => new { a.Route, a.RouteStarted, a.Posture, a.Groups, a.BattleId, a.NoContactBefore }),
             Guns = Colony("Red home").Manager.GetAllEntitiesWithDataBlob<BattleSupportDB>().Select(Gun).Select(g => new { g.RoundsFired, g.RoundsLoaded, g.CapacitorJ }),
         });
 
@@ -127,21 +127,21 @@ public partial class ArmyTests
         public Entity GunShip(int plants)
         {
             var faction = Faction("Red home");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            var info = faction.Blob<FactionInfoDB>();
             ComponentDesign Design(string template, string? property = null, double value = 0)
             {
                 info.Data.Unlock(template);
-                var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, faction.GetDataBlob<FactionTechDB>());
+                var designer = new ComponentDesigner(info.Data.ComponentTemplates[template], info.Data, faction.Blob<FactionTechDB>());
                 if (property != null)
                     designer.ComponentDesignProperties[property].SetValueFromInput(value);
                 ComponentDesigner.StartResearched = true;
                 try { return designer.CreateDesign(faction); }
                 finally { ComponentDesigner.StartResearched = false; }
             }
-            var body = Colony("Red home").GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, mass = body.GetDataBlob<MassVolumeDB>().MassDry;
+            var body = Colony("Red home").Blob<ColonyInfoDB>().PlanetEntity;
+            double radius = body.Blob<MassVolumeDB>().RadiusInM, mass = body.Blob<MassVolumeDB>().MassDry;
             var hull = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-            var over = Colony("Red home").GetDataBlob<PositionDB>().RelativePosition;
+            var over = Colony("Red home").Blob<PositionDB>().RelativePosition;
             var up = Vector3.Normalise(new Vector3(over.X, over.Y, 0));
             var position = up * (radius + 637e3);
             var velocity = Vector3.Cross(new Vector3(0, 0, 1), up) * Math.Sqrt(GeneralMath.StandardGravitationalParameter(mass + hull.MassPerUnit) / position.Length());
@@ -152,12 +152,12 @@ public partial class ArmyTests
             ship.AddComponent(gun);
             ship.AddComponent(aim);
             aim.GetAbilityState<FireControlAbilityState>().SetChildren(new[] { gun.GetAbilityState<WeaponState>() });
-            ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(info.Data.CargoGoods.GetAny(gun.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!, 100000);
+            ship.Blob<CargoStorageDB>().AddCargoByUnit(info.Data.CargoGoods.GetAny(gun.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!, 100000);
             return ship;
         }
 
-        public Entity Gunner => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => s.GetDataBlob<NameDB>().DefaultName == "Gun ship");
-        public KineticWeaponState Gun(Entity ship) => ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<KineticWeaponState>(out var gun) ? gun : null)
+        public Entity Gunner => Colony("Red home").Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => s.Blob<NameDB>().DefaultName == "Gun ship");
+        public KineticWeaponState Gun(Entity ship) => ship.Blob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<KineticWeaponState>(out var gun) ? gun : null)
             .Single(g => g != null && g.ComponentInstance.Design.GetAttribute<KineticWeaponAtb>().SlugMassKg > 40)!;
         public bool Support(Entity ship)
             => SupportBattleOrder.CreateCommand(Game, ship.FactionOwnerID, ship.Id, Colony("Red home").Manager.GetAllEntitiesWithDataBlob<GroundBattleDB>().Single().Id);
@@ -173,17 +173,17 @@ public partial class ArmyTests
             world.Run(TimeSpan.FromMinutes(10));
         var battle = world.Battles.Single();
         var gun = world.Gun(ship);
-        var aim = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<FireControlAbilityState>(out var f) ? f : null).Single(f => f != null && f.GetChildrenInstances().Contains(gun.ComponentInstance))!;
+        var aim = ship.Blob<ComponentInstancesDB>().AllComponents.Values.Select(c => c.TryGetAbilityState<FireControlAbilityState>(out var f) ? f : null).Single(f => f != null && f.GetChildrenInstances().Contains(gun.ComponentInstance))!;
         // As a fleet, there and back and there again.
         var fleet = FleetFactory.Create(ship.Manager, ship.FactionOwnerID, "Support");
-        fleet.GetDataBlob<FleetDB>().AddChild(ship);
+        fleet.Blob<FleetDB>().AddChild(ship);
         Assert.That(world.Support(fleet), Is.True);
         Assert.That(ship.HasDataBlob<BattleSupportDB>(), Is.True);
         Assert.That(SupportBattleOrder.CreateCommand(world.Game, ship.FactionOwnerID, fleet.Id, -1), Is.True);
         Assert.That(ship.HasDataBlob<BattleSupportDB>(), Is.False);
         Assert.That(world.Support(fleet), Is.True);
-        var slugs = world.Faction("Red home").GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(gun.ComponentInstance.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!;
-        long slugsAboard = ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(slugs, false);
+        var slugs = world.Faction("Red home").Blob<FactionInfoDB>().Data.CargoGoods.GetAny(gun.ComponentInstance.Design.GetAttribute<KineticWeaponAtb>().MaterialId)!;
+        long slugsAboard = ship.Blob<CargoStorageDB>().GetUnitsStored(slugs, false);
         var windows = new List<List<(double, StrikeEntry)>>();
         while (!battle.Over)
         {
@@ -205,7 +205,7 @@ public partial class ArmyTests
             world.Run(TimeSpan.FromMinutes(5));
             Assert.That(aim.IsEngaging, Is.False, "it ceases when the window closes");
         }
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(slugs, false), Is.LessThan(slugsAboard), "it has loaded from its hold");
+        Assert.That(ship.Blob<CargoStorageDB>().GetUnitsStored(slugs, false), Is.LessThan(slugsAboard), "it has loaded from its hold");
         world.Run(TimeSpan.FromDays(1));
         Assert.That((ship.HasDataBlob<BattleSupportDB>(), aim.IsEngaging, aim.Target), Is.EqualTo((false, false, (Entity?)null)), "with the battle over it is free again");
         return windows;
@@ -292,7 +292,7 @@ public partial class ArmyTests
     public void ARouteGoesStraightOverLand_AndRoundTheSea()
     {
         var world = new World(_start);
-        var body = world.Colony("Red home").GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        var body = world.Colony("Red home").Blob<ColonyInfoDB>().PlanetEntity;
         var surface = BodySurfaces.SurfaceFor(body);
         var rules = world.Game.GroundCombat.Rules;
         double radius = surface.Params.RadiusM;
@@ -320,14 +320,14 @@ public partial class ArmyTests
     {
         var world = new World(_start);
         var army = world.Raise("Red home", "Red army", ArmyPosture.Defend);
-        var db = army.GetDataBlob<ArmyDB>();
-        var body = army.GetDataBlob<PositionDB>().Parent!;
+        var db = army.Blob<ArmyDB>();
+        var body = army.Blob<PositionDB>().Parent!;
         Assert.That(GroundArmies.March(army, BlueSite), Is.True);
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM, km = LandRoutes.DistanceKm(RedSite, BlueSite, radius);
+        double radius = body.Blob<MassVolumeDB>().RadiusInM, km = LandRoutes.DistanceKm(RedSite, BlueSite, radius);
         var arrives = db.RouteStarted.AddSeconds(Math.Ceiling(km / 300 * 86400));
 
         world.Run(TimeSpan.FromDays(1));
-        Pulsar4X.Orbital.Vector3 here = army.GetDataBlob<PositionDB>().RelativePosition, home = world.Colony("Red home").GetDataBlob<PositionDB>().RelativePosition;
+        Pulsar4X.Orbital.Vector3 here = army.Blob<PositionDB>().RelativePosition, home = world.Colony("Red home").Blob<PositionDB>().RelativePosition;
         double marched = Math.Acos(Pulsar4X.Orbital.Vector3.Dot(here, home) / here.Length() / home.Length()) * radius / 1000;
         Assert.That(marched, Is.EqualTo(300).Within(15), "its position on the map is brought up to date with the colonies'");
 
@@ -343,7 +343,7 @@ public partial class ArmyTests
         world.Run(TimeSpan.FromDays(10));
         var battle = world.Battles[0];
         TestContext.Out.WriteLine(BattleLog.Write(battle, world.Game.StartingGameData));
-        double km = LandRoutes.DistanceKm(RedSite, BlueSite, BodySurfaces.SurfaceFor(world.Colony("Red home").GetDataBlob<ColonyInfoDB>().PlanetEntity).Params.RadiusM);
+        double km = LandRoutes.DistanceKm(RedSite, BlueSite, BodySurfaces.SurfaceFor(world.Colony("Red home").Blob<ColonyInfoDB>().PlanetEntity).Params.RadiusM);
         var met = battle.Armies[0].Arrives;
         Assert.That((met - battle.Armies[1].Arrives).TotalSeconds, Is.Zero);
         Assert.That(battle.Reports, Is.Not.Empty);
@@ -355,7 +355,7 @@ public partial class ArmyTests
         Assert.That(relief.Side, Is.EqualTo(battle.Armies.Single(a => a.Name == "Blue army").Side));
         Assert.That(relief.FromDeg, Is.EqualTo(90).Within(10), "from the north");
         Assert.That(battle.Over, Is.True);
-        Assert.That(world.Game.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == "Blue").GetDataBlob<FactionInfoDB>().EventLog, Is.Not.Null);
+        Assert.That(world.Game.Factions.Values.Single(f => f.Blob<NameDB>().DefaultName == "Blue").Blob<FactionInfoDB>().EventLog, Is.Not.Null);
     }
 
     [Test]
@@ -368,8 +368,8 @@ public partial class ArmyTests
         // 200 km behind the battle, where it arrives on the third day.
         Assert.That(GroundArmies.March(world.Raise("Blue north", "Blue raiders", ArmyPosture.Defend), new RoutePoint(2, 19)), Is.True);
         world.Run(TimeSpan.FromDays(3));
-        Assert.That(world.Army("Blue raiders").GetDataBlob<ArmyDB>().Marching, Is.False);
-        var raiders = world.Army("Blue raiders").GetDataBlob<ArmyDB>().RouteStarted;
+        Assert.That(world.Army("Blue raiders").Blob<ArmyDB>().Marching, Is.False);
+        var raiders = world.Army("Blue raiders").Blob<ArmyDB>().RouteStarted;
         var battle = world.Battles.Single();
         for (int i = 0; i < 40 && !battle.Over; i++)
             world.Run(TimeSpan.FromHours(6));
@@ -383,7 +383,7 @@ public partial class ArmyTests
 
         Assert.That(battle.Over, Is.True);
         Assert.That(battle.SideNames[battle.Winner!.Value], Is.EqualTo("Blue"));
-        ArmyDB beaten = red.GetDataBlob<ArmyDB>(), victor = world.Army("Blue army").GetDataBlob<ArmyDB>();
+        ArmyDB beaten = red.Blob<ArmyDB>(), victor = world.Army("Blue army").Blob<ArmyDB>();
         Assert.That((beaten.BattleId, beaten.Posture, beaten.Route[^1]), Is.EqualTo((-1, ArmyPosture.Withdraw, RedSite)), "the beaten army is on its way home");
         Assert.That(beaten.Groups, Is.Not.Empty);
         Assert.That((victor.BattleId, victor.Posture, victor.Route[^1]), Is.EqualTo((-1, ArmyPosture.Attack, RedSite)), "and the victor goes on to where it was going");
@@ -473,8 +473,8 @@ public partial class ArmyTests
         var world = new World(_start).War();
         var ship = world.GunShip(4);
         var fleet = FleetFactory.Create(ship.Manager, ship.FactionOwnerID, "Support");
-        world.Faction("Red home").GetDataBlob<FleetDB>().AddChild(fleet);
-        fleet.GetDataBlob<FleetDB>().AddChild(ship);
+        world.Faction("Red home").Blob<FleetDB>().AddChild(fleet);
+        fleet.Blob<FleetDB>().AddChild(ship);
         var (made, session) = Client(world, "Red home");
         using var server = made;
         Assert.That(server.SubmitCommand(session, new SupportGroundBattleCommand(fleet.Id, 999999)).RejectionReason, Does.Contain("no side"));
@@ -501,7 +501,7 @@ public partial class ArmyTests
         world.Raise("Red home", "Red guard", ArmyPosture.Defend);
         world.Run(TimeSpan.FromDays(4));
         var battle = world.Battles.Single();
-        Assert.That(battle.SideNames, Is.EquivalentTo(new[] { player.GetDataBlob<NameDB>().DefaultName, "Test enemy" }), "armies of one faction do not fight each other");
+        Assert.That(battle.SideNames, Is.EquivalentTo(new[] { player.Blob<NameDB>().DefaultName, "Test enemy" }), "armies of one faction do not fight each other");
         Assert.That(battle.Armies.Count(a => a.Name.StartsWith("Test enemy")), Is.EqualTo(2));
         Assert.That(battle.Reports, Is.Not.Empty);
     }

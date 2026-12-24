@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies.Impact;
 using Pulsar4X.Engine;
@@ -19,10 +20,11 @@ public class MissileEntryTests
         // The Sol Flashpoint start has the stock missiles: Dart, Torpedo, Hydra, Lance and Interceptor.
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var data = created.Game.StartingGameData;
-        var earth = created.System.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Single(e => e.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == "Earth");
+        var earth = created.System.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Single(e => (e.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName == "Earth");
         var air = EntryAir.Of(earth);
         Assert.That(air, Is.Not.Null, "Earth has air");
-        var designs = created.Faction.GetDataBlob<FactionInfoDB>().MissileDesigns.Values.ToList();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.MissileDesigns.Values.ToList();
         Assert.That(designs, Is.Not.Empty);
 
         foreach (var design in designs)
@@ -62,9 +64,9 @@ public class MissileEntryTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var data = created.Game.StartingGameData;
-        var earth = created.System.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Single(e => e.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName == "Earth");
+        var earth = created.System.GetAllEntitiesWithDataBlob<Pulsar4X.Galaxy.SystemBodyInfoDB>().Single(e => (e.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var eNameDB) ? eNameDB : throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName == "Earth");
         var air = EntryAir.Of(earth)!;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var dart = info.MissileDesigns.Values.Single(d => d.Name == "Dart");
         // From low orbit (9.1 km/s, the QA frigate's missile), the bare Dart burns through high up; 2 mm of titanium gets it down whole.
         var titanium = new OrdnanceDesign(info, "Dart Ti 2", 20, dart.Components, armor: (info.Data.Armor["titanium-armor"], 2f));

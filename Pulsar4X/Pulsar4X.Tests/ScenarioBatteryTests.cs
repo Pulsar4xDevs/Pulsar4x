@@ -38,7 +38,7 @@ public class ScenarioBatteryTests
     static List<Entity> Colonies(Game game) =>
         game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyPowerDB>()).ToList();
 
-    static string Name(Entity colony) => colony.GetDataBlob<NameDB>().DefaultName;
+    static string Name(Entity colony) => (colony.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
 
     static readonly HashSet<string> EarthColonies = new() { "Earth HQ", "Americas Compact", "Sino-Pacific Coalition", "Euro Consortium" };
 
@@ -53,7 +53,7 @@ public class ScenarioBatteryTests
         Assert.That(colonies.Select(Name), Is.EquivalentTo(expected));
         foreach (var colony in colonies)
         {
-            var power = colony.GetDataBlob<ColonyPowerDB>();
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             string name = Name(colony);
             Assert.That(power.StoreMax_kJ, Is.GreaterThan(0), name);
             Assert.That(power.Stored_kJ, Is.EqualTo(power.StoreMax_kJ), name + " starts full");
@@ -78,7 +78,7 @@ public class ScenarioBatteryTests
     {
         foreach (var colony in Colonies(Start(scenario)))
         {
-            var power = colony.GetDataBlob<ColonyPowerDB>();
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             ColonyPowerProcessor.RunDay(colony);
             string name = Name(colony);
             // A full bank burns no extra fuel to fill itself; an empty one would (Earth +22 %).

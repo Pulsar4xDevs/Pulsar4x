@@ -19,10 +19,10 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class MarketSlotsTests : WarehouseRangeFixture
 {
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    CargoStorageDB Store => _earth.GetDataBlob<CargoStorageDB>();
-    LogiBaseDB Book => _earth.GetDataBlob<LogiBaseDB>();
-    ColonyMarketPolicyDB Policy => _earth.GetDataBlob<ColonyMarketPolicyDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    CargoStorageDB Store => _earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB));
+    LogiBaseDB Book => _earth.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB) ? logiBaseDB : throw new KeyNotFoundException(nameof(LogiBaseDB));
+    ColonyMarketPolicyDB Policy => _earth.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
 
     /// <summary>An empty book and policy, a seated market head, and the given number of slots.</summary>
     void Clean(int capacity)
@@ -33,7 +33,8 @@ public class MarketSlotsTests : WarehouseRangeFixture
         Book.Listings.Clear();
         Book.Capacity = capacity;
         // No queued job holds stock back for its inputs.
-        foreach (var line in _earth.GetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>().ProductionLines.Values)
+        if (!_earth.TryGetDataBlob<Pulsar4X.Industry.IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Industry.IndustryAbilityDB));
+        foreach (var line in industryAbilityDB.ProductionLines.Values)
             line.Jobs.Clear();
         if (!MarketSeat.HasHead(_earth))
             Assert.That(MarketSeat.Seat(_earth, CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian)), _earth.StarSysDateTime), Is.Null);
@@ -114,7 +115,8 @@ public class MarketSlotsTests : WarehouseRangeFixture
         Assert.That(Pass(), Is.EqualTo(new[] { "tungsten" }));
         Assert.That(Policy.Rows.ContainsKey("stainless-steel"), Is.False, "the automatic row is evicted");
         Assert.That(MarketBook.TryGet(_earth, "stainless-steel", out _), Is.False, "and its listing");
-        Assert.That(_earth.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text), Has.Some.StartsWith("Market: dropped the automatic"));
+        if (!_earth.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+        Assert.That(shipLogDB.Entries.Select(e => e.Text), Has.Some.StartsWith("Market: dropped the automatic"));
     }
 
     [Test]

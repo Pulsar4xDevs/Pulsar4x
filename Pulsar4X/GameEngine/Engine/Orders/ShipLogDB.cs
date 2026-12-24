@@ -470,6 +470,8 @@ static class ShipLogBook
 
         return goal.Type switch
         {
+            GoalType.ServeyBodies when Pulsar4X.GeoSurveys.ServeyBodyPlanner.SaysSkipped(goal)
+                => "Survey finished. " + EndSentence(goal.Message),
             GoalType.ServeyBodies or GoalType.SurveySystem or GoalType.SurveyStanding or GoalType.ScanAnomalies
                 => target.Length > 0 ? target + " surveyed." : "Surveyed.",
             GoalType.Mine or GoalType.MineAsteroids or GoalType.MineStanding

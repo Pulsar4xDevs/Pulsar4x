@@ -32,17 +32,55 @@ public class ServeyBodyPlanner : IGoalPlanner
         return PlanResult.Fail("Non supported entity");
     }
 
+    /// <summary>
+    /// The nearest body a captain could survey, inside <see cref="AsteroidSurveyRadius_m"/>, the neighborhood a survey fleet
+    /// works. A body another of our ships is on is left to it.
+    /// </summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        offer = default;
+        if (!unit.HasOrChildHasAbility<GeoSurveyAbilityDB>() || !unit.TryGetDataBlob<PositionDB>(out var here))
+            return false;
+
+        int tier = GeoSurveyLevels.ShipSurveyTier(unit);
+        var taken = new HashSet<int>();
+        foreach (var ship in unit.Manager.GetAllEntitiesWithDataBlob<GoalsDB>())
+        {
+            if (ship.FactionOwnerID == unit.FactionOwnerID && ship.Id != unit.Id
+                && ship.TryGetDataBlob<GoalsDB>(out var goals) && goals.ActiveGoal is { Type: GoalType.ServeyBodies } theirs
+                && theirs.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+                taken.Add(theirs.TargetEntityID);
+        }
+
+        var near = new List<(Entity body, double distance)>();
+        foreach (var body in unit.Manager.GetAllEntitiesWithDataBlob<GeoSurveyableDB>())
+        {
+            if (taken.Contains(body.Id) || !CanScan(body, unit.FactionOwnerID, tier) || !body.TryGetDataBlob<PositionDB>(out var pos))
+                continue;
+            double distance = pos.GetDistanceTo_m(here);
+            if (distance <= AsteroidSurveyRadius_m && !GoalMemory.Avoids(unit, body.Id, at))
+                near.Add((body, distance));
+        }
+        near.Sort((a, b) => a.distance != b.distance ? a.distance.CompareTo(b.distance) : a.body.Id.CompareTo(b.body.Id));
+        for (int i = 0; i < near.Count && i < OwnWork.MaxCandidates; i++)
+        {
+            if (OwnWork.TryPrice(unit, new Goal(Type) { TargetEntityID = near[i].body.Id }, at, out offer))
+                return true;
+        }
+        return false;
+    }
+
     public PlanResult PlanActions(Entity ship, Goal goal)
     {
-        PlanResult plan = PlanResult.Fail("unknown fail");
+        PlanResult plan =PlanResult.Fail("unknown fail");
 
         if (!ship.HasOrChildHasAbility<GeoSurveyAbilityDB>())
         {
-            plan = HasPassiveSensor(ship) ? PlanSensorPass(ship, goal) : PlanResult.Fail("no geo-survey capability");
+            plan = HasPassiveSensor(ship) ? PlanSensorPass(ship, goal) : PlanResult.Fail("no geo-survey capability", FailCause.Unit);
         }
         else if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
         {
-            plan = PlanResult.Fail("no action queue");
+            plan = PlanResult.Fail("no action queue", FailCause.Unit);
         }
         else if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var targetEntity) ||
                  !targetEntity.TryGetDataBlob<GeoSurveyableDB>(out var surveyable))
@@ -66,6 +104,8 @@ public class ServeyBodyPlanner : IGoalPlanner
                 else
                     plan = PlanResult.Continue(new List<EntityAction>()); // still running
             }
+            else if (MoveRefuelStop.TryPlan(ship, targetEntity, goal, ship.StarSysDateTime, out var refuel))
+                plan = refuel;
             else if (MovePlanner.TryBuildMoveActions(
                          ship,
                          targetEntity,
@@ -78,7 +118,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             }
             else
             {
-                plan = PlanResult.Fail(moveReason);
+                plan = PlanResult.Fail(moveReason, FailCause.Unreachable);
             }
         }
 
@@ -104,7 +144,7 @@ public class ServeyBodyPlanner : IGoalPlanner
     PlanResult PlanSensorPass(Entity ship, Goal goal)
     {
         if (!ship.TryGetDataBlob<ActionQueueDB>(out var actionQueue))
-            return PlanResult.Fail("no action queue");
+            return PlanResult.Fail("no action queue", FailCause.Unit);
         if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var body) || !body.HasDataBlob<GeoSurveyableDB>())
             return PlanResult.Fail("Not a valid target");
         if (GeoSurveyLevels.CanFoundColony(body, ship.FactionOwnerID))
@@ -118,18 +158,23 @@ public class ServeyBodyPlanner : IGoalPlanner
             if (!actionsForGoal.TrueForAll(a => a.Status == ActionStatus.Succeeded))
                 return PlanResult.Continue(new List<EntityAction>());
             // Arrived: the scan runs on the sensors' own schedule. Wait while the body is inside the gate range.
-            double range = ship.GetDataBlob<PositionDB>().GetDistanceTo_m(body.GetDataBlob<PositionDB>());
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double range = positionDB.GetDistanceTo_m(bodyPositionDB);
             double gate = 0;
-            foreach (var receiver in ship.GetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>().InstanceAtributes)
+            if (!ship.TryGetDataBlob<Pulsar4X.Sensors.SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Sensors.SensorAbilityDB));
+            foreach (var receiver in sensorAbilityDB.InstanceAtributes)
                 if (!receiver.IsEnergyGen)
                     gate = Math.Max(gate, Pulsar4X.Sensors.PlanetScan.GateRange_m(receiver, body));
             return range <= gate
                 ? PlanResult.Continue(new List<EntityAction>())
                 : PlanResult.Fail("its sensors cannot resolve the body from here");
         }
+        if (MoveRefuelStop.TryPlan(ship, body, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (MovePlanner.TryBuildMoveActions(ship, body, out var moveActions, out var moveReason, goal))
             return PlanResult.Continue(moveActions);
-        return PlanResult.Fail(moveReason);
+        return PlanResult.Fail(moveReason, FailCause.Unreachable);
     }
 
     /// <summary>
@@ -143,6 +188,8 @@ public class ServeyBodyPlanner : IGoalPlanner
     /// A flagged fleet tanker is sent to orbit the parent (<see cref="GoalType.MoveTo"/>).
     /// Does not mutate <paramref name="goal"/> — agent applies the returned status.
     /// Re-entrant: skips ships already working this parent goal; skips POIs already assigned.
+    /// A body a ship could not reach goes to another ship. One no ship can reach is skipped and counted in the message.
+    /// The body the player named is always tried, whatever the ships remember.
     /// </summary>
     public PlanResult PlanSubGoals(Entity fleet, Goal goal)
     {
@@ -158,6 +205,7 @@ public class ServeyBodyPlanner : IGoalPlanner
             : CollectSurveyPois(targetEntity, CommandSpan.Effective(fleet), fleet.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(fleet));
 
         var claimedPoiIds = new HashSet<int>();
+        var surveyors = new List<Entity>();
         var freeShips = new List<Entity>();
         bool tankerInFlight = false;
 
@@ -177,10 +225,16 @@ public class ServeyBodyPlanner : IGoalPlanner
             // An automated ship follows hand-downs from a Flag Bridge only (docs/plans/bridge-levels-review.md).
             if (!CommandGate.FollowsFleet(subunit, fleet))
                 continue;
+            // The ship itself is the problem. Its failed goal stays for the agent's rollup to see.
+            if (subunit.TryGetDataBlob<GoalsDB>(out var held) && held.ActiveGoal is { Status: GoalStatus.Failed, FailCause: FailCause.Unit } failed
+                && failed.ParentGoalId == goal.Id)
+                continue;
+            surveyors.Add(subunit);
 
             if (FleetChildDuty.WorkingThisGoal(subunit, goal))
             {
-                claimedPoiIds.Add(subunit.GetDataBlob<GoalsDB>().ActiveGoal!.TargetEntityID);
+                if (!subunit.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                claimedPoiIds.Add(goalsDB.ActiveGoal!.TargetEntityID);
                 continue;
             }
 
@@ -190,10 +244,20 @@ public class ServeyBodyPlanner : IGoalPlanner
             freeShips.Add(subunit);
         }
 
+        bool Skips(Entity ship, Entity poi)
+            => (goal.FailedAt != null && goal.FailedAt.TryGetValue(poi.Id, out var failedShips) && failedShips.Contains(ship.Id))
+                || (poi.Id != targetEntity.Id && GoalMemory.Avoids(ship, poi.Id, fleet.StarSysDateTime));
+
         var remaining = new List<Entity>();
+        int skipped = 0;
         foreach (var poi in pointsOfInterest)
         {
-            if (!claimedPoiIds.Contains(poi.Id))
+            if (claimedPoiIds.Contains(poi.Id))
+                continue;
+            var able = surveyors.FindAll(ship => CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)));
+            if (able.Count > 0 && able.TrueForAll(ship => Skips(ship, poi)))
+                skipped++;
+            else
                 remaining.Add(poi);
         }
 
@@ -208,10 +272,12 @@ public class ServeyBodyPlanner : IGoalPlanner
             double bestDist = double.MaxValue;
             foreach (var ship in freeShips)
             {
-                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)))
+                if (!CanScan(poi, ship.FactionOwnerID, GeoSurveyLevels.ShipSurveyTier(ship)) || Skips(ship, poi))
                     continue;
-                double d = ship.GetDataBlob<PositionDB>()
-                    .GetDistanceTo_m(poi.GetDataBlob<PositionDB>());
+                if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!poi.TryGetDataBlob<PositionDB>(out var poiPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double d = shipPositionDB
+                    .GetDistanceTo_m(poiPositionDB);
                 if (d < bestDist)
                 {
                     bestDist = d;
@@ -250,10 +316,20 @@ public class ServeyBodyPlanner : IGoalPlanner
         if (claimedPoiIds.Count > 0 || tankerInFlight || remaining.Count > 0)
             return PlanResult.Continue(new List<(Entity subordinate, Goal goal)>());
 
+        if (skipped > 0)
+            return PlanResult.Done(SkippedText(skipped));
         return PlanResult.Done(pointsOfInterest.Count == 0
             ? "nothing left to survey"
             : "all bodies already assigned or complete");
     }
+
+    const string SkippedMark = " skipped: could not reach ";
+
+    static string SkippedText(int bodies)
+        => bodies == 1 ? "1 body" + SkippedMark + "it" : bodies + " bodies" + SkippedMark + "them";
+
+    /// <summary>The finished survey left bodies out, and its message says how many.</summary>
+    internal static bool SaysSkipped(Goal goal) => goal.Message.Contains(SkippedMark, StringComparison.Ordinal);
 
     static bool TryGetFleetTanker(FleetDB fleetDB, out Entity tanker)
     {

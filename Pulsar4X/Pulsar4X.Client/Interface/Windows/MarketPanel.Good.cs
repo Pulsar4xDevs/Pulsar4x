@@ -45,14 +45,31 @@ namespace Pulsar4X.Client
             GoodHero(office, good, cargoId, name);
             GoodTiles(office, good, cargoId, history, now);
 
-            if (Kit.BeginCard("market-chart-card", padding: 14))
+            // Blended goods (scrap, food, luxuries) open in the hybrid market: grade buckets and assayed lots.
+            var blended = BlendedMarketDisplay.IsBlended(cargoId) ? office.Entity.GetView<BlendedMarketView>() : null;
+            if (blended != null)
+                BlendedMarketDisplay.DrawModeToggle(office.Entity.Id, cargoId);
+            if (blended != null && !BlendedMarketDisplay.ShowsChart(office.Entity.Id, cargoId))
             {
-                Kit.Label("Price history", Kit.Text, Kit.BodyPx + 1);
-                ImGui.SameLine(0, 10);
-                Kit.Small(history == null ? "this office's trades are not shared with you" : "daily candles of the trades here; a line where only quotes moved", Kit.Faint);
-                MarketTabDisplay.DrawChart(office.Entity, office.Market, history, now, cargoId, 240f);
+                if (Kit.BeginCard("market-blend-card", padding: 14))
+                {
+                    Kit.PushInherited();
+                    BlendedMarketDisplay.Draw(office.Entity, blended, good, cargoId, name, _uiState);
+                    Kit.PopInherited();
+                }
+                Kit.EndCard();
             }
-            Kit.EndCard();
+            else
+            {
+                if (Kit.BeginCard("market-chart-card", padding: 14))
+                {
+                    Kit.Label("Price history", Kit.Text, Kit.BodyPx + 1);
+                    ImGui.SameLine(0, 10);
+                    Kit.Small(history == null ? "this office's trades are not shared with you" : "daily candles of the trades here; a line where only quotes moved", Kit.Faint);
+                    MarketTabDisplay.DrawChart(office.Entity, office.Market, history, now, cargoId, 240f);
+                }
+                Kit.EndCard();
+            }
 
             if (office.Own)
                 ListingCard(office, good, cargoId, name);
@@ -67,7 +84,7 @@ namespace Pulsar4X.Client
             Kit.IconTile(Kit.Glyph.Coins, office.Own ? Kit.Accent : Kit.Teal, 40);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
-            Kit.Title(name, Kit.TitlePx + 2);
+            GoodInspectorWindow.Link(cargoId, name, office.Own ? id : null, px: Kit.TitlePx + 2);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
             Kit.Small(good != null ? $"{(office.Own ? "Listed at" : "In the book at")} {office.Name} · {(office.Own ? "your market office" : office.Whose)}"
                 : $"Not listed at {office.Name}");

@@ -54,14 +54,15 @@ public class ProductionThroughputTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
 
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _earth = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, earth, _store.Colonies["colony-earth"]);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
 
 
     /// <summary>
@@ -75,11 +76,11 @@ public class ProductionThroughputTests
     static readonly (string design, string item, int points, double energy_kWh)[] BeforePowerBalance =
     {
         ("default-design-refinery-site", "stainless-steel", 501, 1753.5),
-        ("default-design-refinery-site", "rp-1", 501, 2981),
-        ("default-design-refinery-site", "methalox", 411, 3493.5),
-        ("default-design-refinery-site", "hydrolox", 89, 3479.9),
-        ("default-design-refinery-site", "ntp", 291, 3492),
-        ("default-design-refinery-site", "plastic", 150, 360),
+        ("default-design-refinery-site", "rp-1", 501, 568.134),
+        ("default-design-refinery-site", "methalox", 501, 1751.496),
+        ("default-design-refinery-site", "hydrolox", 93, 3491.406),
+        ("default-design-refinery-site", "ntp", 129, 3483),
+        ("default-design-refinery-site", "plastic", 501, 1202.4),
         ("default-design-refinery-site", "fissile-fuels", 87, 3480),
         ("default-design-refinery-site", "space-crete", 501, 1002),
         ("default-design-factory-site", "consumer-goods", 101, 808),
@@ -101,9 +102,9 @@ public class ProductionThroughputTests
     [Test]
     public void LineThroughput_IsUnchangedByTheInstalledLoad()
     {
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         string? previous = null;
         foreach (var (designId, itemId, expectedPoints, expectedEnergy) in BeforePowerBalance)
         {
@@ -133,7 +134,8 @@ public class ProductionThroughputTests
     void Add(string id, long units)
     {
         var cargo = Info.Data.CargoGoods.GetAny(id)!;
-        _earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(cargo, units);
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(cargo, units);
     }
 
 }

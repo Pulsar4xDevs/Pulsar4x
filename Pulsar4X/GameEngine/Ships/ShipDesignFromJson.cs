@@ -13,7 +13,7 @@ public static class ShipDesignFromJson
 {
     public static ShipDesign Create(Entity faction, FactionDataStore factionDataStore, ShipDesignBlueprint shipDesignBlueprint)
     {
-        var factionInfoDB = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var shipComponents = new List<(ComponentDesign, int)>();
 
         foreach(var component in shipDesignBlueprint.Components)

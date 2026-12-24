@@ -98,7 +98,7 @@ public static class GroundStrike
 
     /// <summary>The body a colony or a ground battle is on.</summary>
     public static Entity? BodyOf(Entity colony)
-        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : IsBattle(colony) ? colony.GetDataBlob<PositionDB>().Parent : null;
+        => colony.TryGetDataBlob<ColonyInfoDB>(out var info) ? info.PlanetEntity : IsBattle(colony) && colony.TryGetDataBlob<PositionDB>(out var place) ? place.Parent : null;
 
     public static double MaxStrikeAltitudeM(Entity body)
         => Math.Max(MinMaxStrikeAltitudeM, MaxStrikeAltitudeRadii * (body.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0));
@@ -176,7 +176,8 @@ public static class GroundStrike
         if (body == null || !body.IsValid || !shooter.IsValid || IsGroundTarget(shooter) || !shooter.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent != body
             || !body.TryGetDataBlob<MassVolumeDB>(out var mv) || !colony.TryGetDataBlob<PositionDB>(out var colonyPos))
             return false;
-        var bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var bodyPos = positionDB.AbsolutePosition;
         var rel = pos.AbsolutePosition - bodyPos;
         double altitude = rel.Length() - mv.RadiusInM;
         var colonyRel = colonyPos.AbsolutePosition - bodyPos;

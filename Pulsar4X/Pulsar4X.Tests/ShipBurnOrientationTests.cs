@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
@@ -65,7 +66,8 @@ public class ShipBurnOrientationTests
     public void SimpleBurn_Capture_ThrustsRetrograde_AndTurnsWithTheShip()
     {
         var kit = OrdnanceTestKit.Quickstart();
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = kit.Game.TimePulse.GameGlobalDateTime;
         var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);
@@ -102,7 +104,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Clockwise Capture");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(planetMassVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         // At (0.6, 0.8) r, moving clockwise and a little inward.
@@ -139,7 +142,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Plane Change");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         var pos = new Vector3(r, 0, 0);
@@ -149,9 +153,11 @@ public class ShipBurnOrientationTests
         var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
         ship.SetDataBlob(db);
 
-        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double mass = shipMassVolumeDB.MassTotal;
         NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(1));
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
         double dv = 2 * v * Math.Sin(tilt / 2);
         Assert.That(db.FuelTotal, Is.EqualTo(OrbitMath.TsiolkovskyFuelUse(mass, ve, dv)).Within(1e-3 * db.FuelTotal),
             "fuel for the whole 3D Δv of the tilt");
@@ -162,7 +168,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Capture Test");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);

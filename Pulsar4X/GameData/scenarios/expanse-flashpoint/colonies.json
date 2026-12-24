@@ -11,6 +11,22 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure",
           "Amount": 10
         },
@@ -49,8 +65,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 720000
         },
         {
           "Id": "consumer-goods",
@@ -74,7 +134,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 2400000
         },
         {
           "Id": "methalox",
@@ -83,6 +143,10 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse",
+        "default-design-water-works-site",
+        "default-design-farm-site",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
@@ -186,6 +250,22 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse-luna",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-harvester",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 3
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure-mars",
           "Amount": 20
         },
@@ -220,8 +300,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 360000
         },
         {
           "Id": "consumer-goods",
@@ -245,7 +369,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 7200000
         },
         {
           "Id": "methalox",
@@ -254,6 +378,10 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse-luna",
+        "default-design-ice-harvester",
+        "default-design-farm-small",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure-mars",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
@@ -356,6 +484,22 @@
       "StartingCrewPool": 500,
       "Installations": [
         {
+          "Id": "default-design-warehouse-luna",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-ice-harvester",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-small",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-infrastructure-ceres",
           "Amount": 10
         },
@@ -390,8 +534,52 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 15000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 10000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 5000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 8000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 8000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 5000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 5000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 4000
+        },
+        {
+          "Id": "zero-g-alloy",
+          "Amount": 2000
+        },
+        {
+          "Id": "zero-g-crystal",
+          "Amount": 500
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 180000
         },
         {
           "Id": "consumer-goods",
@@ -415,7 +603,7 @@
         },
         {
           "Id": "water",
-          "Amount": 100000
+          "Amount": 3600000
         },
         {
           "Id": "methalox",
@@ -424,6 +612,10 @@
         }
       ],
       "ComponentDesigns": [
+        "default-design-warehouse-luna",
+        "default-design-ice-harvester",
+        "default-design-farm-small",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure-ceres",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",

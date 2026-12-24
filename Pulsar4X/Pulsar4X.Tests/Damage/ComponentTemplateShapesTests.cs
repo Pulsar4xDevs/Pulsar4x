@@ -57,9 +57,10 @@ public class ComponentTemplateShapesTests
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _store = _game.StartingGameData;
-        _info = _faction.GetDataBlob<FactionInfoDB>();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         foreach (var id in _store.ProcessedMaterials.Keys)
             Data.Unlock(id);
         foreach (var id in _store.ComponentTemplates.Keys)
@@ -164,7 +165,8 @@ public class ComponentTemplateShapesTests
         foreach (var template in ShipTemplates())
         {
             string id = template.UniqueID;
-            var designer = DesignerInputs.Build(Data, _faction.GetDataBlob<FactionTechDB>(), Data.ComponentTemplates[id], Array.Empty<DesignerInput>());
+            if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = DesignerInputs.Build(Data, factionTechDB, Data.ComponentTemplates[id], Array.Empty<DesignerInput>());
             var cost = new Dictionary<string, long>(designer.ResourceCostValues);
             long mass = designer.MassValue;
             Assert.That(mass, Is.GreaterThan(0), id);
@@ -185,7 +187,8 @@ public class ComponentTemplateShapesTests
             Assert.That(zoneMasses.Sum(), Is.EqualTo(mass).Within(1e-6 * mass), id);
             foreach (var (zone, zoneMass) in template.Shape.Zones.Zip(result.Zones))
             {
-                if (zone.Contents == null || zone.Resources.Count > 0)
+                // Zone masses are whole kg, so a part of a few kg (the smallest cargo hold is 5 kg) can round one of its zones to 0.
+                if (mass >= 10 && (zone.Contents == null || zone.Resources.Count > 0))
                     Assert.That(zoneMass.Total, Is.GreaterThan(0), $"{id}.{zone.Id} is structure with no mass");
             }
         }
@@ -200,7 +203,7 @@ public class ComponentTemplateShapesTests
         var ship = ShipFactory.CreateShip(design, _faction, _planet, "Shape Test");
 
         // Something in the hold, so the hold's contents zone gets its goods block.
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var hold = parts.Single(p => p.TemplateID == "general-cargo-hold");
         string storeType = hold.GetAttribute<CargoStorageAtb>().StoreTypeID;
         var good = _store.ProcessedMaterials.Values.OrderBy(m => m.UniqueID, StringComparer.Ordinal).First(m => m.CargoTypeID == storeType && m.MassPerUnit > 0);
@@ -208,7 +211,8 @@ public class ComponentTemplateShapesTests
 
         var scene = ShipSceneBuilder.Build(ship);
         var layout = design.Layout!;
-        var slots = ship.GetDataBlob<ComponentInstancesDB>().BySlot;
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var slots = componentInstancesDB.BySlot;
         var blocks = scene.Slices.Single().Blocks;
         Assert.That(blocks.Select(b => b.MaterialKey).Distinct(), Is.SubsetOf(scene.Materials.Select(m => m.Key)));
 

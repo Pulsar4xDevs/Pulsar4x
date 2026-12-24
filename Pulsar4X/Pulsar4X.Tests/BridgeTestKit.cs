@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.People;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Blueprints;
@@ -33,9 +34,10 @@ static class BridgeTestKit
     public static Entity SeatFlagOfficer(Entity holder, int rank)
     {
         var officer = CommanderFactory.Create(holder.Manager!, holder.FactionOwnerID, new CommanderDB("Flag " + rank, rank, CommanderTypes.Navy));
-        var db = holder.GetDataBlob<FlagBridgeDB>();
+        if (!holder.TryGetDataBlob<FlagBridgeDB>(out var db)) throw new KeyNotFoundException(nameof(FlagBridgeDB));
         db.FlagOfficerID = officer.Id;
-        officer.GetDataBlob<CommanderDB>().AssignedTo = holder.Id;
+        if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        commanderDB.AssignedTo = holder.Id;
         return officer;
     }
 
@@ -43,8 +45,10 @@ static class BridgeTestKit
     public static Entity SeatCaptain(Entity ship, int rank = 6)
     {
         var officer = CommanderFactory.Create(ship.Manager!, ship.FactionOwnerID, new CommanderDB("Captain " + rank, rank, CommanderTypes.Navy));
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = officer.Id;
-        officer.GetDataBlob<CommanderDB>().AssignedTo = ship.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = officer.Id;
+        if (!officer.TryGetDataBlob<CommanderDB>(out var officerCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+        officerCommanderDB.AssignedTo = ship.Id;
         return officer;
     }
 
@@ -52,7 +56,8 @@ static class BridgeTestKit
     public static void FlagHeadquarters(Entity fleet, Entity holder, FlagReach reach = FlagReach.Well)
     {
         AttachFlagBridge(holder, reach);
-        fleet.GetDataBlob<Pulsar4X.Fleets.FleetDB>().HeadquartersID = holder.Id;
+        if (!fleet.TryGetDataBlob<Pulsar4X.Fleets.FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Fleets.FleetDB));
+        fleetDB.HeadquartersID = holder.Id;
     }
 
     /// <summary>The old tests' bridge levels: Ship seats give no flag, Planet seats a Well flag, System seats a System flag.</summary>
@@ -116,7 +121,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
     protected Entity FleetOf(params Entity[] ships)
     {
         var fleet = FleetFactory.Create(_sol, _faction.Id, "Fleet");
-        var db = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var db)) throw new KeyNotFoundException(nameof(FleetDB));
         foreach (var ship in ships)
             db.AddChild(ship);
         if (ships.Length > 0)
@@ -124,5 +129,5 @@ public abstract class BridgeShipsBase : SalvageTestBase
         return fleet;
     }
 
-    protected static void EmptyChair(Entity ship) => ship.GetDataBlob<ShipInfoDB>().CommanderID = -1;
+    protected static void EmptyChair(Entity ship) => (ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).CommanderID = -1;
 }

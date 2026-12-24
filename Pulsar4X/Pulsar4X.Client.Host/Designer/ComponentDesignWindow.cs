@@ -27,12 +27,12 @@ namespace Pulsar4X.Client
 
         internal static ComponentDesignWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<ComponentDesignWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<ComponentDesignWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new ComponentDesignWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new ComponentDesignWindow());
         }
 
         /// <summary>Dev autotest: selects the template <paramref name="templateId"/> as a click on it does. False when the faction has no such template.</summary>

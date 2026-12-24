@@ -27,8 +27,8 @@ namespace Pulsar4X.Client.Rendering
 
     /// <summary>
     /// A goods-transfer vehicle in flight this frame, as the map worked it out (<see cref="PlanetaryTrafficLayer.Vehicles"/>).
-    /// <see cref="OffsetM"/> is where to put the camera's point to have it in the middle of the screen: map-plane metres from the
-    /// entity <see cref="AnchorId"/> (the planet for pods, the ship for shuttles and Spaceport ferries). <see cref="Progress"/> is the share of
+    /// <see cref="OffsetM"/> is where it is, for the camera to look at (<see cref="Camera.LookAt"/>): world metres, its height out of the
+    /// map included, from the entity <see cref="AnchorId"/> (the planet for pods, the ship for shuttles and Spaceport ferries). <see cref="Progress"/> is the share of
     /// its trip flown (0..1); <see cref="Arrived"/> is true once it is down (touchdown) or at the far end (docked);
     /// <see cref="Shown"/> is true while it is drawn at this zoom. <see cref="PartnerId"/> (the colony or partner ship) and
     /// <see cref="PlanetId"/> (-1 for none) say which entities the transfer concerns besides the ship. <see cref="FollowZoom"/> is the
@@ -37,6 +37,10 @@ namespace Pulsar4X.Client.Rendering
     public readonly record struct TrafficVehicle(TrafficVehicleKey Key, int AnchorId, Vector3 OffsetM, double Progress, bool Arrived,
         bool Shown, int PartnerId, int PlanetId, double FollowZoom)
     {
+        /// <summary>For a Spaceport ferry near its ship, the zoom (pixels per AU) that still has the ship in view, and how far the camera
+        /// is to go by it, 0..1 (<see cref="TrafficFollowController.ShipInViewZoom"/>); a share of 0 leaves the zoom alone.</summary>
+        public (double Zoom, double Share) ShipInView { get; init; }
+
         /// <summary>True when the transfer concerns any of <paramref name="focus"/>: its ship, its colony or partner, or its planet.</summary>
         public bool Concerns(IReadOnlyCollection<int> focus)
         {
@@ -47,11 +51,11 @@ namespace Pulsar4X.Client.Rendering
         }
     }
 
-    /// <summary>The map camera as the follow sees it: its point (world metres), zoom (pixels per AU), the entity it is pinned to
+    /// <summary>The map camera as the follow sees it: the point it looks at (<see cref="Camera.FocusM"/>, world metres), zoom (pixels per AU), the entity it is pinned to
     /// (null when free) and <see cref="Camera.ManualPans"/>.</summary>
     public readonly record struct FollowCamera(Vector3 WorldM, double Zoom, int? PinnedId, int ManualPans);
 
-    /// <summary>Where the follow puts the camera this frame: its point (world metres) and, while easing, its zoom (null: leave it).</summary>
+    /// <summary>Where the follow has the camera look this frame (<see cref="Camera.LookAt"/>): the point (world metres) and, while easing, its zoom (null: leave it).</summary>
     public readonly record struct FollowCommand(Vector3 WorldM, double? Zoom);
 
     /// <summary>
@@ -62,20 +66,29 @@ namespace Pulsar4X.Client.Rendering
     /// <item>Offer: <see cref="Offer"/> picks what a "Follow ..." button would follow among the vehicles concerning the focus (the
     /// pinned and selected entities): drop pods before shuttles, the one with the most of its trip still to fly.</item>
     /// <item>Follow: the camera eases over <see cref="TransitionSeconds"/> to the vehicle (and to its <see cref="TrafficVehicle.FollowZoom"/>,
-    /// zooming out before moving or moving before zooming in), then stays on it. The player may zoom; the follow stops driving
-    /// the zoom once they do.</item>
+    /// zooming out before moving or moving before zooming in), then stays on it. Near its ship a ferry is watched from far enough out to
+    /// have the ship in view as well (<see cref="TrafficVehicle.ShipInView"/>), the zoom coming back in as the two close. The player may
+    /// zoom; the follow stops driving the zoom once they do.</item>
     /// <item>Next: <see cref="Next"/> moves on to the next live vehicle of the watched transfers (in key order, round).</item>
     /// <item>End of a trip: once the vehicle is down or docked, or gone, the camera stays there <see cref="LingerSeconds"/> of real
     /// time, then hands over to the vehicle closest behind on the same transfers, else goes back to where it started
-    /// (<see cref="Back"/>), then lets go.</item>
+    /// (<see cref="Back"/>; at the zoom the player has, if they changed it), then lets go.</item>
     /// <item>Letting go: <see cref="Release"/> (the Stop button, Escape), a pan by the player, a new pin, its anchor leaving the
     /// map, or the vehicle no longer drawn at this zoom for <see cref="UnseenSeconds"/>.</item>
     /// </list>
     /// </summary>
     public sealed class TrafficFollowController
     {
-        /// <summary>How long the camera takes to ease onto a vehicle or back, seconds of real time.</summary>
+        /// <summary>How long the camera takes to ease onto a vehicle or back, seconds of real time, when the zoom changes by no more than
+        /// <see cref="TransitionDecades"/> (<see cref="EaseSeconds"/>).</summary>
         public const double TransitionSeconds = 1.4;
+
+        /// <summary>The powers of ten the zoom may change by in <see cref="TransitionSeconds"/>; more takes longer in proportion, so going
+        /// from a whole planet to a ship close up is a flight in, not a snap.</summary>
+        public const double TransitionDecades = 2;
+
+        /// <summary>How long the camera's last ease takes, seconds of real time.</summary>
+        public double EaseSeconds { get; private set; } = TransitionSeconds;
 
         /// <summary>How long the camera stays on a vehicle that is down or docked (or gone), seconds of real time.</summary>
         public const double LingerSeconds = 1.5;
@@ -83,9 +96,45 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>A followed vehicle not drawn at this zoom (the player zoomed far out or in) for this long, seconds, lets go.</summary>
         public const double UnseenSeconds = 0.75;
 
-        /// <summary>The planet's radius on screen, pixels, at which pods are watched, and Spaceport ferries when the map is zoomed out
-        /// further than that (<see cref="TrafficVehicle.FollowZoom"/>).</summary>
+        /// <summary>The planet's radius on screen, pixels, at which pods are watched (<see cref="TrafficVehicle.FollowZoom"/>).</summary>
         public const double FollowBodyRadiusPx = 1600;
+
+        /// <summary>A Spaceport ferry drawn between these lengths, pixels, is watched at the zoom the player has; outside them the
+        /// camera eases to <see cref="FerryLengthPx"/> (<see cref="FerryZoom"/>).</summary>
+        public const double FerryMinPx = 30, FerryMaxPx = 320;
+
+        /// <summary>The length on screen, pixels, a ferry too small or too big to watch is brought to.</summary>
+        public const double FerryLengthPx = 60;
+
+        /// <summary>The zoom (pixels per AU) to watch a ferry <paramref name="lengthM"/> long at from a map at <paramref name="zoom"/>;
+        /// 0 keeps it: the ferry already reads well. The same all the way from the pad to the ship: what changes with its height is
+        /// how the ground under it is seen (<see cref="Camera.SphereOnScreen"/>).</summary>
+        public static double FerryZoom(double lengthM, double zoom)
+        {
+            double au = Distance.MToAU(lengthM), px = au * zoom;
+            if (!(au > 0) || px >= FerryMinPx && px <= FerryMaxPx)
+                return 0;
+            return Math.Clamp(FerryLengthPx / au, Camera.MinZoomLevel, Camera.MaxZoomLevel);
+        }
+
+        /// <summary>The least a followed ferry is drawn at while the zoom goes out to have its ship in view, pixels long: still its model
+        /// (<see cref="PlanetaryTrafficLayer.FerryModelShare"/>).</summary>
+        public const double FerryWithShipPx = 14;
+
+        /// <summary>From its ship, a ferry's distance at which the zoom starts to go by the ship, and by which it does wholly, metres.</summary>
+        public const double ShipFarM = 20e3, ShipNearM = 2e3;
+
+        /// <summary>
+        /// The zoom (pixels per AU) at which a ship <paramref name="distanceM"/> from the ferry the camera is on is within the window
+        /// (<paramref name="viewHeightPx"/> high, the ferry in its middle), the ferry (<paramref name="lengthM"/> long) no smaller than
+        /// <see cref="FerryWithShipPx"/>, and how far to go by it at that distance.
+        /// </summary>
+        public static (double Zoom, double Share) ShipInViewZoom(double distanceM, double lengthM, double viewHeightPx)
+        {
+            double share = 1 - Smooth(Math.Log(Math.Max(distanceM, 1) / ShipNearM) / Math.Log(ShipFarM / ShipNearM));
+            double pxPerM = Math.Max(0.4 * viewHeightPx / Math.Max(distanceM, 1), FerryWithShipPx / lengthM);
+            return (Math.Min(pxPerM / Distance.MToAU(1), Camera.MaxZoomLevel), share);
+        }
 
         /// <summary>What the follow is doing.</summary>
         public enum FollowMode
@@ -116,15 +165,6 @@ namespace Pulsar4X.Client.Rendering
         public bool FollowsShuttlesOf(int shipId)
             => Mode is FollowMode.Following or FollowMode.Lingering && Target is { Kind: TrafficVehicleKind.Shuttle } t && t.ShipId == shipId;
 
-        /// <summary>
-        /// Stitched shuttle flight 1223: true while the camera rides on (or lingers at, or eases back from) a colony Spaceport's ferry.
-        /// The map is then drawn orthographically (<see cref="Camera.FerryRide"/>), so the ferry, the planet and its pad, and the ship
-        /// all agree on screen however far apart they are.
-        /// </summary>
-        public bool RidesFerry => Active && _ferryRide;
-
-        bool _ferryRide;
-
         /// <summary>The star system the follow started in.</summary>
         public string? SystemId { get; private set; }
 
@@ -146,6 +186,8 @@ namespace Pulsar4X.Client.Rendering
         bool _easing;
         double _easeT, _fromZoom, _toZoom;
         Vector3 _fromRel;
+        // The zoom the ride is watched at away from the ship (0: the player's, left alone).
+        double _homeZoom;
 
         double _linger, _unseen;
         int _manualPans;
@@ -196,6 +238,7 @@ namespace Pulsar4X.Client.Rendering
             _manualPans = camera.ManualPans;
             _playerZoomed = false;
             _lastZoom = null;
+            _homeZoom = 0;
             Begin(vehicle, camera, anchorAt);
         }
 
@@ -222,7 +265,9 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>Eases the camera back to where the follow started, then lets go.</summary>
-        public void Back(FollowCamera camera, Func<int, Vector3?> anchorAt)
+        public void Back(FollowCamera camera, Func<int, Vector3?> anchorAt) => GoBack(camera, anchorAt, _originZoom);
+
+        void GoBack(FollowCamera camera, Func<int, Vector3?> anchorAt, double toZoom)
         {
             if (!Active)
                 return;
@@ -237,7 +282,9 @@ namespace Pulsar4X.Client.Rendering
             }
             _anchorId = anchor;
             _offset = _originOffset;
-            EaseFrom(camera, a, _originZoom);
+            // It goes from the zoom the camera has: a wheel turn just before is not the player taking the zoom from the way back.
+            _lastZoom = null;
+            EaseFrom(camera, a, toZoom);
         }
 
         /// <summary>Lets go: the camera stays where it is and is the player's again.</summary>
@@ -246,7 +293,6 @@ namespace Pulsar4X.Client.Rendering
             Mode = FollowMode.Idle;
             Target = null;
             _easing = false;
-            _ferryRide = false;
         }
 
         /// <summary>
@@ -268,7 +314,7 @@ namespace Pulsar4X.Client.Rendering
             if (_lastZoom is { } set && Math.Abs(camera.Zoom - set) > 1e-3 * Math.Max(1e-12, Math.Abs(set)))
             {
                 _playerZoomed = true;
-                _toZoom = 0;
+                _toZoom = _homeZoom = 0;
             }
             _lastZoom = null;
 
@@ -285,6 +331,8 @@ namespace Pulsar4X.Client.Rendering
                 {
                     // A vehicle keeps its anchor (its planet, or its ship).
                     _offset = f.OffsetM;
+                    var (inView, share) = f.ShipInView;
+                    _toZoom = share > 0 && inView < _homeZoom ? _homeZoom * Math.Pow(inView / _homeZoom, share) : _homeZoom;
                     if (Mode == FollowMode.Following && f.Arrived)
                         Linger();
                     if (Mode == FollowMode.Following && !f.Shown && !_easing)
@@ -310,7 +358,7 @@ namespace Pulsar4X.Client.Rendering
                         if (HandOver(live) is { } next)
                             Begin(next, camera, anchorAt);
                         else
-                            Back(camera, anchorAt);
+                            GoBack(camera, anchorAt, _playerZoomed ? 0 : _originZoom);
                         if (!Active)
                             return null;
                     }
@@ -325,7 +373,7 @@ namespace Pulsar4X.Client.Rendering
                 if (Mode == FollowMode.Returning)
                     Release();
                 else
-                    Back(camera, anchorAt);
+                    GoBack(camera, anchorAt, _playerZoomed ? 0 : _originZoom);
                 return null;
             }
 
@@ -333,7 +381,7 @@ namespace Pulsar4X.Client.Rendering
             if (_easing)
             {
                 _easeT += dtSeconds;
-                double u = Math.Min(1, _easeT / TransitionSeconds);
+                double u = Math.Min(1, _easeT / EaseSeconds);
                 if (_toZoom > 0 && _fromZoom > 0 && _toZoom != _fromZoom)
                 {
                     // Zooming out: out first, then across; zooming in: across first, then in. Keeps the speed on screen down.
@@ -347,12 +395,13 @@ namespace Pulsar4X.Client.Rendering
                     _easing = false;
             }
             var world = anchor + Lerp(_fromRel, _offset, sPos);
+            // Once there it is left alone while it is right (a camera keeps it as a float).
             double? zoom = null;
-            if (_toZoom > 0 && _fromZoom > 0 && (_easing || sZoom >= 1))
+            if (_toZoom > 0 && _fromZoom > 0 && sZoom < 1)
                 zoom = Math.Exp(Math.Log(_fromZoom) + (Math.Log(_toZoom) - Math.Log(_fromZoom)) * sZoom);
-            if (!_easing)
-                _toZoom = 0;
-            _lastZoom = zoom;
+            else if (_toZoom > 0 && Math.Abs(camera.Zoom - _toZoom) > 1e-6 * _toZoom)
+                zoom = _toZoom;
+            _lastZoom = zoom ?? camera.Zoom;
 
             if (Mode == FollowMode.Returning && !_easing)
                 Release();
@@ -391,7 +440,6 @@ namespace Pulsar4X.Client.Rendering
         {
             Mode = FollowMode.Following;
             Target = vehicle.Key;
-            _ferryRide = vehicle.Key is { Kind: TrafficVehicleKind.Shuttle, Group: -1 } && vehicle.PlanetId >= 0;
             _linger = 0;
             _unseen = 0;
             Vector3? at = anchorAt(vehicle.AnchorId);
@@ -402,7 +450,9 @@ namespace Pulsar4X.Client.Rendering
             }
             _anchorId = vehicle.AnchorId;
             _offset = vehicle.OffsetM;
-            EaseFrom(camera, a, _playerZoomed ? 0 : vehicle.FollowZoom);
+            if (!_playerZoomed && (vehicle.FollowZoom > 0 || _homeZoom <= 0))
+                _homeZoom = vehicle.FollowZoom > 0 ? vehicle.FollowZoom : camera.Zoom;
+            EaseFrom(camera, a, _homeZoom);
         }
 
         // Starts an ease from the camera's point (taken from the anchor now at anchorAt) and zoom toward the offset and toZoom.
@@ -411,6 +461,8 @@ namespace Pulsar4X.Client.Rendering
             _fromRel = camera.WorldM - anchorAt;
             _fromZoom = camera.Zoom;
             _toZoom = toZoom;
+            double decades = toZoom > 0 && camera.Zoom > 0 ? Math.Abs(Math.Log10(toZoom / camera.Zoom)) : 0;
+            EaseSeconds = TransitionSeconds * Math.Max(1, decades / TransitionDecades);
             _easeT = 0;
             _easing = true;
         }

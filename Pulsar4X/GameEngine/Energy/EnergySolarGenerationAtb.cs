@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -60,7 +61,8 @@ public class EnergySolarGenerationAtb : IComponentDesignAttribute
         }
         else
         {
-            genDB = parentEntity.GetDataBlob<EnergyGenAbilityDB>();
+            if (!parentEntity.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+            genDB = energyGenAbilityDB;
             EnergyGenProcessor.CatchUp(parentEntity, genDB);
 
             if (genDB.EnergyType == null)

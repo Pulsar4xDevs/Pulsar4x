@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -26,7 +27,8 @@ public static class ThrumbroodGrowth
         if (!(kg > 0) || !double.IsFinite(kg))
             return 0;
         double stored = Store(creature, kg);
-        double pooled = ThrumbroodHealing.TakeIntoPool(creature, creature.GetDataBlob<ThrumbroodDB>(), kg - stored);
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var thrumbroodDB)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
+        double pooled = ThrumbroodHealing.TakeIntoPool(creature, thrumbroodDB, kg - stored);
         Grow(creature, kg - stored - pooled);
         return stored;
     }
@@ -37,7 +39,8 @@ public static class ThrumbroodGrowth
         if (!creature.TryGetDataBlob<CargoStorageDB>(out var cargo))
             return 0;
         var settings = ThrumbroodFactory.FactionDBOf(creature).Settings;
-        var biomass = creature.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(settings.BiomassId);
+        if (!creature.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var biomass = factionInfoDB.Data.CargoGoods.GetAny(settings.BiomassId);
         if (biomass == null || !(biomass.MassPerUnit > 0))
             return 0;
         long units = (long)Math.Floor(kg / biomass.MassPerUnit + 1e-9);
@@ -52,7 +55,7 @@ public static class ThrumbroodGrowth
     {
         if (!(kg > 0) || !double.IsFinite(kg))
             return;
-        var db = creature.GetDataBlob<ThrumbroodDB>();
+        if (!creature.TryGetDataBlob<ThrumbroodDB>(out var db)) throw new KeyNotFoundException(nameof(ThrumbroodDB));
         var factionDB = ThrumbroodFactory.FactionDBOf(creature);
         var settings = factionDB.Settings;
         if (db.IsQueen)
@@ -117,7 +120,7 @@ public static class ThrumbroodGrowth
     internal static void UpdateMass(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
         var body = ThrumbroodBody.BodyOf(creature);
-        double mass = (body != null ? body.SupportMassKg : creature.GetDataBlob<ShipInfoDB>().Design.MassPerUnit) + db.OrganMass_kg;
+        double mass = (body != null ? body.SupportMassKg : (creature.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.MassPerUnit) + db.OrganMass_kg;
         creature.SetDataBlob(MassVolumeDB.NewFromMassAndVolume(mass, mass / settings.Density_kgm3));
     }
 }

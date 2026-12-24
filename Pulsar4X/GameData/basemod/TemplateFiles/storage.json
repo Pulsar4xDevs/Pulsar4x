@@ -2,6 +2,93 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "fluid-tank",
+      "Name": "Fluid Tank",
+      "Formulas": {
+        "Description": "A generic stainless fluid tank for ships and colonies. It holds one fluid at a time (waste water today; the same tank takes any fluid-tank good): a fluid takes whole tanks, and an emptied tank can be filled with another fluid. Ship fuel tanks are separate.",
+        "Mass": "PropertyValue('Tank Volume') * 20 + 50",
+        "Volume": "PropertyValue('Tank Volume') * 1.1",
+        "HTK": "0.5",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.1",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "pressure-vessel": "[Mass] * 0.80",
+        "fluid-system": "[Mass] * 0.20"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 2.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "fuel",
+          "Albedo": 0.5,
+          "Hardness": "Medium",
+          "HeightM": 8
+        },
+        "Zones": [
+          {
+            "Id": "tank-shell",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.05,
+            "W": 0.9,
+            "H": 0.9,
+            "Resources": {
+              "pressure-vessel": 1.0,
+              "fluid-system": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "contents",
+            "Side": "Center",
+            "Op": "disc",
+            "X": 0.1,
+            "W": 0.8,
+            "H": 0.8,
+            "Resources": {},
+            "Contents": "fuel",
+            "Rise": { "Form": "Block", "Top": 0.9 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType":"Cargo Hold",
+      "MountType": "ShipComponent, ShipCargo, PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Tank Volume",
+          "Units": "m^3",
+          "DescriptionFormula": "'Fluid the tank holds, m^3 (a tonne of water a m^3).'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "100000",
+          "MinFormula": "5",
+          "StepFormula": "5",
+          "PropertyFormula": "100"
+        },
+        {
+          "Name": "DBargsStor",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('fluid-storage', PropertyValue('Tank Volume'))",
+          "AttributeType": "Pulsar4X.Storage.CargoStorageAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "warehouse-facility",
       "Name": "Prefab Warehouse",
       "Formulas": {
@@ -15,10 +102,10 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Storage Volume') / 500, 0.15)"
       },
       "ResourceCost": {
-        "aluminium": "[Mass] * 0.45",
-        "titanium": "[Mass] * 0.30",
-        "plastic": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.10"
+        "light-structure": "[Mass] * 0.75",
+        "electric-motor": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -45,9 +132,10 @@
             "H": 0.9,
             "Thickness": 0.04,
             "Resources": {
-              "aluminium": 1.0,
-              "titanium": 1.0,
-              "plastic": 1.0
+              "light-structure": 2.0,
+              "power-harness": 1.0,
+              "electric-motor": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -58,7 +146,7 @@
             "X": 0.05,
             "W": 0.74,
             "H": 0.8,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.85 }
           },
@@ -70,8 +158,8 @@
             "W": 0.14,
             "H": 0.6,
             "Resources": {
-              "copper": 0.3,
-              "aluminium": 0.3
+              "power-harness": 0.3,
+              "light-structure": 0.3
             },
             "Rise": { "Form": "Block", "Top": 0.2 }
           }
@@ -148,10 +236,12 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Storage Volume') / 1000000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.50",
+        "iron": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
-        "stainless-steel": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.05"
+        "structural-steel": "[Mass] * 0.25",
+        "electric-motor": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -180,7 +270,9 @@
             "Resources": {
               "space-crete": 1.0,
               "iron": 1.0,
-              "stainless-steel": 1.0
+              "structural-steel": 1.0,
+              "electric-motor": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -191,7 +283,7 @@
             "X": 0.05,
             "W": 0.74,
             "H": 0.8,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.85 }
           },
@@ -205,7 +297,7 @@
             "Resources": {
               "iron": 0.3,
               "space-crete": 0.3,
-              "copper": 0.3
+              "power-harness": 0.3
             },
             "Rise": { "Form": "Block", "Top": 0.2 }
           }
@@ -276,10 +368,10 @@
         "BuildPointCost": "[Mass] * 0.25 * Pow(PropertyValue('Storage Volume') / 500, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "titanium": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.55",
+        "electric-motor": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -303,10 +395,8 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 1.0,
-              "titanium": 1.0,
-              "plastic": 0.7,
-              "aluminium": 0.3
+              "structural-steel": 1.0,
+              "light-structure": 1.0
             }
           },
           {
@@ -317,9 +407,9 @@
             "W": 0.1,
             "H": 0.9,
             "Resources": {
-              "aluminium": 0.7,
-              "plastic": 0.3,
-              "stainless-steel": 0.1
+              "electric-motor": 1.0,
+              "control-unit": 1.0,
+              "light-structure": 0.2
             }
           },
           {
@@ -391,9 +481,10 @@
         "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.4",
-        "aluminium": "[Mass] * 0.3",
-        "plastic": "[Mass] * 0.3"
+        "pressure-vessel": "[Mass] * 0.40",
+        "light-structure": "[Mass] * 0.35",
+        "fluid-system": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -415,8 +506,7 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "stainless-steel": 0.8,
-              "aluminium": 0.3
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -427,8 +517,8 @@
             "W": 0.68,
             "H": 0.88,
             "Resources": {
-              "plastic": 0.8,
-              "aluminium": 0.7
+              "light-structure": 1.0,
+              "power-harness": 0.4
             },
             "Contents": "crew"
           },
@@ -440,8 +530,8 @@
             "W": 0.2,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.2,
-              "plastic": 0.2
+              "fluid-system": 1.0,
+              "power-harness": 0.6
             }
           }
         ],
@@ -503,9 +593,10 @@
         "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.4",
-        "aluminium": "[Mass] * 0.2",
-        "plastic": "[Mass] * 0.4"
+        "pressure-vessel": "[Mass] * 0.40",
+        "light-structure": "[Mass] * 0.35",
+        "fluid-system": "[Mass] * 0.15",
+        "power-harness": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -527,8 +618,7 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "stainless-steel": 0.8,
-              "aluminium": 0.3
+              "pressure-vessel": 1.0
             }
           },
           {
@@ -539,8 +629,8 @@
             "W": 0.68,
             "H": 0.88,
             "Resources": {
-              "plastic": 0.8,
-              "aluminium": 0.7
+              "light-structure": 1.0,
+              "power-harness": 0.4
             },
             "Contents": "crew"
           },
@@ -552,8 +642,8 @@
             "W": 0.2,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.2,
-              "plastic": 0.2
+              "fluid-system": 1.0,
+              "power-harness": 0.6
             }
           }
         ],
@@ -615,10 +705,12 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 100000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.50",
+        "iron": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
-        "stainless-steel": "[Mass] * 0.15",
-        "copper": "[Mass] * 0.05"
+        "structural-steel": "[Mass] * 0.20",
+        "fluid-system": "[Mass] * 0.05",
+        "power-harness": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -684,8 +776,10 @@
             "H": 0.42,
             "Resources": {
               "iron": 1.0,
-              "stainless-steel": 1.0,
-              "copper": 1.0
+              "structural-steel": 1.0,
+              "power-harness": 1.0,
+              "fluid-system": 1.0,
+              "control-unit": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           },
@@ -699,7 +793,7 @@
             "Thickness": 0.03,
             "Resources": {
               "iron": 1.0,
-              "stainless-steel": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }
           },
@@ -710,7 +804,7 @@
             "X": 0.7,
             "W": 0.26,
             "H": 0.44,
-            "Resources": {},
+            "Resources": {  },
             "Contents": "cargo",
             "Rise": { "Form": "Block", "Top": 0.7 }
           }
@@ -871,10 +965,11 @@
         "BuildPointCost": "[Mass] * 0.5 * Pow(PropertyValue('Bay Volume') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.3",
-        "aluminium": "[Mass] * 0.3",
-        "titanium": "[Mass] * 0.2",
-        "plastic": "[Mass] * 0.2"
+        "structural-steel": "[Mass] * 0.25",
+        "light-structure": "[Mass] * 0.55",
+        "electric-motor": "[Mass] * 0.10",
+        "fluid-system": "[Mass] * 0.05",
+        "control-unit": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -898,8 +993,8 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 1.0,
-              "titanium": 0.5
+              "structural-steel": 1.0,
+              "light-structure": 0.4
             }
           },
           {
@@ -910,9 +1005,8 @@
             "W": 0.15,
             "H": 0.7,
             "Resources": {
-              "stainless-steel": 0.3,
-              "aluminium": 0.3,
-              "plastic": 0.2
+              "structural-steel": 0.3,
+              "electric-motor": 1.0
             }
           },
           {
@@ -923,9 +1017,9 @@
             "W": 0.6,
             "H": 0.4,
             "Resources": {
-              "aluminium": 1.0,
-              "titanium": 0.5,
-              "plastic": 0.5
+              "light-structure": 1.0,
+              "fluid-system": 1.0,
+              "control-unit": 1.0
             },
             "Form": "Cylinder",
             "Bond": "Loose"
@@ -938,9 +1032,7 @@
             "W": 0.6,
             "H": 0.05,
             "Resources": {
-              "titanium": 0.5,
-              "aluminium": 0.15,
-              "plastic": 0.15
+              "light-structure": 0.2
             },
             "Bond": "Bolted"
           },
@@ -952,9 +1044,7 @@
             "W": 0.6,
             "H": 0.05,
             "Resources": {
-              "titanium": 0.5,
-              "aluminium": 0.15,
-              "plastic": 0.15
+              "light-structure": 0.2
             },
             "Bond": "Bolted"
           }
@@ -1151,10 +1241,11 @@
         "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.4",
-        "aluminium": "[Mass] * 0.3",
-        "titanium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1"
+        "structural-steel": "[Mass] * 0.45",
+        "electric-motor": "[Mass] * 0.25",
+        "precision-assembly": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.10",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -1178,8 +1269,8 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "stainless-steel": 1.0,
-              "titanium": 0.5
+              "structural-steel": 1.0,
+              "electric-motor": 0.3
             }
           },
           {
@@ -1190,9 +1281,11 @@
             "W": 0.6,
             "H": 0.5,
             "Resources": {
-              "aluminium": 1.0,
-              "stainless-steel": 0.5,
-              "copper": 0.3
+              "electric-motor": 1.0,
+              "precision-assembly": 1.0,
+              "power-harness": 1.0,
+              "control-unit": 1.0,
+              "structural-steel": 0.5
             },
             "Form": "Cylinder",
             "Bond": "Loose"
@@ -1256,11 +1349,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "pressure-vessel": "[Mass] * 0.20",
+        "light-structure": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.25"
       },
       "Shape": {
         "Envelope": {
@@ -1282,8 +1375,8 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "iron": 1.0,
-              "stainless-steel": 0.5
+              "pressure-vessel": 1.0,
+              "light-structure": 0.4
             }
           },
           {
@@ -1294,9 +1387,8 @@
             "W": 0.5,
             "H": 0.88,
             "Resources": {
-              "plastic": 0.6,
-              "aluminium": 0.6,
-              "iron": 0.2
+              "light-structure": 0.6,
+              "control-unit": 0.5
             },
             "Contents": "crew"
           },
@@ -1308,9 +1400,8 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "copper": 1.0,
-              "plastic": 0.3,
-              "aluminium": 0.2
+              "control-unit": 0.5,
+              "power-harness": 1.0
             }
           },
           {
@@ -1321,9 +1412,7 @@
             "W": 0.18,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.5,
-              "aluminium": 0.2,
-              "plastic": 0.1
+              "fluid-system": 1.0
             }
           }
         ],
@@ -1418,11 +1507,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.5",
-        "aluminium": "[Mass] * 0.2",
-        "copper": "[Mass] * 0.1",
-        "plastic": "[Mass] * 0.1",
-        "stainless-steel": "[Mass] * 0.1"
+        "pressure-vessel": "[Mass] * 0.20",
+        "light-structure": "[Mass] * 0.30",
+        "fluid-system": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.25"
       },
       "Shape": {
         "Envelope": {
@@ -1444,8 +1533,8 @@
             "H": 1.0,
             "Thickness": 0.06,
             "Resources": {
-              "iron": 1.0,
-              "stainless-steel": 0.5
+              "pressure-vessel": 1.0,
+              "light-structure": 0.4
             }
           },
           {
@@ -1456,9 +1545,8 @@
             "W": 0.5,
             "H": 0.88,
             "Resources": {
-              "plastic": 0.6,
-              "aluminium": 0.6,
-              "iron": 0.2
+              "light-structure": 0.6,
+              "control-unit": 0.5
             },
             "Contents": "crew"
           },
@@ -1470,9 +1558,8 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "copper": 1.0,
-              "plastic": 0.3,
-              "aluminium": 0.2
+              "control-unit": 0.5,
+              "power-harness": 1.0
             }
           },
           {
@@ -1483,9 +1570,7 @@
             "W": 0.18,
             "H": 0.88,
             "Resources": {
-              "stainless-steel": 0.5,
-              "aluminium": 0.2,
-              "plastic": 0.1
+              "fluid-system": 1.0
             }
           }
         ],

@@ -28,9 +28,15 @@ public class NpcKitRoleTests
     Game _game = null!;
     Entity _amc = null!;
 
+    /// <summary>Set by a test that changes the game: the next test then gets a new one. The others share it.</summary>
+    bool _changed = true;
+
     [SetUp]
     public void SetUp()
     {
+        if (!_changed)
+            return;
+        _changed = false;
         ModsState.RefreshModsList("Data");
         var paths = ModsState.AvailableMods.Where(m => m.Mod.ModName == "Pulsar4x").Select(m => m.Path).ToList();
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), WarpTechStart);
@@ -39,7 +45,7 @@ public class NpcKitRoleTests
         _game = result!.Value.game;
         _game.Settings.EnforceSingleThread = true;
         _amc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
+            .Single(c => (c.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact");
     }
 
     [TestCase("default-design-iron-mine", KitInstallationRole.Mine)]
@@ -60,6 +66,7 @@ public class NpcKitRoleTests
     [Test]
     public void ARenamedDesign_KeepsItsRole()
     {
+        _changed = true;
         var data = _game.StartingGameData;
         var farm = data.ComponentDesigns["default-design-farm-site"];
         data.ComponentDesigns["hydroponics-bay"] = new ComponentDesignBlueprint { UniqueID = "hydroponics-bay", TemplateId = farm.TemplateId };
@@ -74,8 +81,9 @@ public class NpcKitRoleTests
     public void FarmKitEstimate_CountsTheSponsorsFarms_AndNotTheFuelFarm()
     {
         var kit = _game.StartingGameData.NpcCompanyKits["npc-kit-farm"];
-        var info = _amc.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-        var body = _amc.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_amc.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!_amc.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
         Assert.That(kit.Installations.Select(i => i.Id), Does.Contain("default-design-fuel-farm-5000k"), "the kit has a fuel farm");
 
         double withFuelFarm = EstimateKitOutputPerDay(_game, info, body, CoreIds.Food, kit);
@@ -96,6 +104,7 @@ public class NpcKitRoleTests
     [Test]
     public void AKitWithAnUnknownCategory_IsNamedAtLoad()
     {
+        _changed = true;
         var data = _game.StartingGameData;
         data.NpcCompanyKits["npc-kit-farm"].Category = "fishing";
 

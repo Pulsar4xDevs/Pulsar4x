@@ -1,5 +1,6 @@
 using Newtonsoft.Json;
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
@@ -27,20 +28,23 @@ namespace Pulsar4X.Storage
             get
             {
                 if (OwningEntity.HasDataBlob<DesignInfoDB>())
-                    return this.OwningEntity.GetDataBlob<DesignInfoDB>().DesignEntity.Id.ToString();
+                {
+                    if (!this.OwningEntity.TryGetDataBlob<DesignInfoDB>(out var designInfoDB)) throw new KeyNotFoundException(nameof(DesignInfoDB));
+                    return designInfoDB.DesignEntity.Id.ToString();
+                }
                 else
                     return this.OwningEntity.Id.ToString();
             }
         }
 
         [JsonIgnore]
-        public long MassPerUnit => (long)Math.Ceiling(OwningEntity.GetDataBlob<MassVolumeDB>().MassDry);
+        public long MassPerUnit => (long)Math.Ceiling((OwningEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry);
 
         [JsonIgnore]
-        public double VolumePerUnit => OwningEntity.GetDataBlob<MassVolumeDB>().Volume_m3;
+        public double VolumePerUnit => (OwningEntity.TryGetDataBlob<MassVolumeDB>(out var owningEntityMassVolumeDB) ? owningEntityMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).Volume_m3;
 
         [JsonIgnore]
-        public double Density => OwningEntity.GetDataBlob<MassVolumeDB>().DensityDry_kgm;
+        public double Density => (OwningEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).DensityDry_kgm;
 
         private static string UNKNOWN = "Unknown Object";
         /// <summary>

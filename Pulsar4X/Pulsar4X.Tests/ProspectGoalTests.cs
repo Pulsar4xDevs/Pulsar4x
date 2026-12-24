@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Components;
@@ -44,8 +45,10 @@ public class ProspectGoalTests
         _game = FactionAiTests.NewGame(12345678);
         FactionAi.Tick(_game, Now);
         _luna = FactionAiTests.Faction(_game, "Luna Concord");
-        _info = _luna.GetDataBlob<FactionInfoDB>();
-        _db = _luna.GetDataBlob<FactionAiDB>();
+        if (!_luna.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
+        if (!_luna.TryGetDataBlob<FactionAiDB>(out var factionAiDB)) throw new KeyNotFoundException(nameof(FactionAiDB));
+        _db = factionAiDB;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
     }
 
@@ -61,11 +64,13 @@ public class ProspectGoalTests
     Entity Miner(ShipDesign design, string name)
     {
         var body = NameLookup.GetFirstEntityWithName(_sol, "Luna");
-        double r = body.GetDataBlob<MassVolumeDB>().RadiusInM * 4;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = massVolumeDB.RadiusInM * 4;
         var ship = ShipFactory.CreateShip(design, _luna, new Vector3(r, 0, 0), body, name);
-        CargoTransferProcessor.AddRemoveCargoMass(ship, _info.Data.CargoGoods.GetAny("methalox"), 1_000_000);
+        CargoTransferProcessor.AddRemoveCargoMass(ship, _info.Data.CargoGoods.GetAny("methalox")!, 1_000_000);
         var captain = CommanderFactory.Create(_sol, _luna.Id, CommanderFactory.CreateShipCaptain(_game));
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = captain.Id;
         return ship;
     }
 
@@ -99,7 +104,8 @@ public class ProspectGoalTests
         var line = FactionAiTools.LineFor(Colony, design);
         Assert.That(line, Is.Not.Null, "the yard builds the Prospector");
         FactionAi.RunPass(_game, _luna, Now.AddDays(10));
-        var jobs = Colony.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.SelectMany(l => l.Jobs).ToList();
+        if (!Colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var jobs = industryAbilityDB.ProductionLines.Values.SelectMany(l => l.Jobs).ToList();
         Assert.That(jobs.Any(j => j.ItemGuid == design.UniqueID), Is.True, Log);
         Assert.That(_db.Log.Any(d => d.Goal == FactionGoalType.Prospect && d.Action == nameof(QueueIndustryJobCommand) && d.Accepted), Is.True, Log);
 
@@ -122,7 +128,7 @@ public class ProspectGoalTests
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         // 4.5 years out the rock is near its second-to-last aphelion, about 3.1 AU from the Sun: in the belt, on its confirming pass.
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(_sol, earth, 4.5);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(ProspectPlanner.SunDistanceAU(rock), Is.GreaterThan(ProspectPlanner.BeltInnerAU));
         Assert.That(Now, Is.GreaterThanOrEqualTo(DoomAsteroidComms.PublicSightingFrom(doom)));
 
@@ -142,7 +148,8 @@ public class ProspectGoalTests
 
         // A rock on an earlier pass (more than 4.75 years out) is only an odd rock: no close look yet.
         var early = DoomAsteroidBeltSightingTests.SolStartRock(_sol, earth, 7.25);
-        early.GetDataBlob<DoomsdayAsteroidDB>().DetectedBy[_luna.Id] = Now;
+        if (!early.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        doomsdayAsteroidDB.DetectedBy[_luna.Id] = Now;
         rock.Destroy();
         var third = Miner(design, "Third Look");
         FactionAi.RunPass(_game, _luna, Now.AddDays(2));

@@ -34,7 +34,7 @@ public class ColonyMarketOrderTests
         var plan = new RunMarketPlan().Plan(scene.Colony, new Goal(GoalType.RunMarket), scene.Colony.StarSysDateTime);
         Assert.That(MarketBook.TryGet(scene.Colony, "iron", out _), Is.False);
         Assert.That(plan.Actions, Has.Count.EqualTo(1));
-        Assert.That(plan.Actions[0].IsFinished(), Is.False);
+        Assert.That(plan.Actions[0].PollFinished(), Is.False);
 
         Assert.That(scene.Game.OrderHandler.HandleOrder(plan.Actions[0]), Is.True);
         AssertListing(scene.Colony, "iron", sell: 150, ask: 11, buy: 0, bid: 7, reserve: 100);

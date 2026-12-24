@@ -280,17 +280,15 @@ namespace Pulsar4X.Client
             _ => kind.EndsWith("s", StringComparison.Ordinal) ? kind : kind + "s",
         };
 
-        private void GoodsTable(Place place, List<Good> goods)
+        /// <summary>The goods table and its columns. Pops CellPadding when it is not drawn; else the caller pops it after EndTable.</summary>
+        static bool BeginGoodsTable(Place place, bool wide)
         {
-            const float rowH = 34f;
-            var flags = ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoBordersInBody;
-            bool wide = ImGui.GetContentRegionAvail().X >= 720;
-            int columns = wide ? 6 : 4;
             ImGui.PushStyleVar(ImGuiStyleVar.CellPadding, new Vector2(8, 0));
-            if (!ImGui.BeginTable("##stock-goods", columns, flags))
+            if (!ImGui.BeginTable("##stock-goods", wide ? 6 : 4,
+                    ImGuiTableFlags.SizingStretchProp | ImGuiTableFlags.PadOuterX | ImGuiTableFlags.NoBordersInBody))
             {
                 ImGui.PopStyleVar();
-                return;
+                return false;
             }
             ImGui.TableSetupColumn("Good", ImGuiTableColumnFlags.None, 0.30f);
             ImGui.TableSetupColumn("Held", ImGuiTableColumnFlags.None, 0.13f);
@@ -300,6 +298,14 @@ namespace Pulsar4X.Client
             ImGui.TableSetupColumn(place.IsColony ? "Doing" : "", ImGuiTableColumnFlags.None, 0.22f);
             if (wide)
                 ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 84);
+            return true;
+        }
+
+        private void GoodsTable(Place place, List<Good> goods)
+        {
+            bool wide = ImGui.GetContentRegionAvail().X >= 720;
+            if (!BeginGoodsTable(place, wide))
+                return;
 
             // Column heads: small caps, numbers right-aligned.
             ImGui.TableNextRow(ImGuiTableRowFlags.None, 26);
@@ -322,6 +328,9 @@ namespace Pulsar4X.Client
 
                 foreach (var good in group.OrderBy(g => g.Name, StringComparer.CurrentCulture))
                 {
+                    // A blended good's row is taller: its badge, the mix in a line, sits under the name.
+                    var blend = good.Item?.Blend;
+                    float rowH = blend != null ? 48f : 34f;
                     ImGui.TableNextRow(ImGuiTableRowFlags.None, rowH);
                     ImGui.TableSetColumnIndex(0);
                     var rowStart = ImGui.GetCursorScreenPos();
@@ -353,7 +362,14 @@ namespace Pulsar4X.Client
 
                     // Good: a dot in the state's colour, then the name.
                     dl.AddCircleFilled(new Vector2(rowStart.X + 5, cy), 3.5f, Kit.U32(word.Length > 0 && word != "On target" ? colour : Kit.Line));
-                    Kit.TextFit(new Vector2(rowStart.X + 16, textY), good.Name, ImGui.GetColumnWidth() - 20, Kit.Text);
+                    ImGui.SetCursorScreenPos(new Vector2(rowStart.X + 16, blend != null ? textY - 9 : textY));
+                    GoodInspectorWindow.Link(good.CargoId, good.Name, place.Entity.Id, width: ImGui.GetColumnWidth() - 20);
+                    string pinKey = place.Entity.Id + ":" + good.CargoId;
+                    if (blend != null)
+                    {
+                        ImGui.SetCursorScreenPos(new Vector2(rowStart.X + 16, smallY + 10));
+                        BlendUi.Badge(pinKey, blend, ImGui.GetColumnWidth() - 20);
+                    }
 
                     // Held, right-aligned; yellow when under target.
                     ImGui.TableNextColumn();
@@ -403,10 +419,32 @@ namespace Pulsar4X.Client
                         else
                             Kit.DrawGlyph(dl, Kit.Glyph.ChevronRight, new Vector2(p.X + 70, cy), 11, Kit.U32(Kit.Faint));
                     }
+
+                    // A pinned mix opens under its row, across the card: the table stops for it and goes on below.
+                    if (blend != null && BlendUi.IsPinned(pinKey))
+                    {
+                        ImGui.EndTable();
+                        ImGui.PopStyleVar();
+                        ImGui.Indent(16);
+                        Mix(blend);
+                        ImGui.Unindent(16);
+                        if (!BeginGoodsTable(place, wide))
+                            return;
+                    }
                 }
             }
             ImGui.EndTable();
             ImGui.PopStyleVar();
+        }
+
+        /// <summary>A blended good's full breakdown: what it is made of or where it is from, its grade and value.</summary>
+        static void Mix(BlendView blend)
+        {
+            ImGui.PushID("mix-" + blend.CargoId);
+            Kit.PushInherited();
+            BlendUi.Breakdown(blend);
+            Kit.PopInherited();
+            ImGui.PopID();
         }
 
         static void HeadCell(string text, bool right = false)
@@ -453,7 +491,7 @@ namespace Pulsar4X.Client
             Kit.IconTile(Kit.Glyph.Box, word.Length > 0 && word != "On target" ? colour : Kit.Accent, 44);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
-            Kit.Title(good.Name, Kit.HeroPx);
+            GoodInspectorWindow.Link(good.CargoId, good.Name, id, px: Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
             string kind = good.Kind.Length > 0 ? good.Kind : "Good";
             Kit.Small($"{kind} at {place.Name}" + (good.Row.TypeName.Length > 0 ? $" · {good.Row.TypeName} store" : ""));
@@ -493,6 +531,13 @@ namespace Pulsar4X.Client
                 Kit.StatTile("good-doing", "Doing", headline, why.Length > 0 ? why : "set a rule below to keep it in stock",
                     word.Length > 0 && word != "On target" ? colour : Kit.Faint, Kit.Glyph.Clock, width);
                 Kit.Tip(why);
+            }
+
+            if (good.Item?.Blend is { } blend)
+            {
+                if (Kit.BeginCard("good-mix"))
+                    Mix(blend);
+                Kit.EndCard();
             }
 
             if (place.IsColony)

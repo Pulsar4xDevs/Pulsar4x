@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.JumpPoints;
 
@@ -10,7 +11,7 @@ namespace Pulsar4X.Movement
         private bool GravSurveyFilter(Entity entity)
         {
             return entity.HasDataBlob<JPSurveyableDB>()
-                && !entity.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(RequestingFactionGuid);
+                && !(entity.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB) ? jPSurveyableDB : throw new KeyNotFoundException(nameof(JPSurveyableDB))).IsSurveyComplete(RequestingFactionGuid);
         }
 
         public static MoveToNearestAnomalyAction CreateCommand(int factionId, Entity commandingEntity)

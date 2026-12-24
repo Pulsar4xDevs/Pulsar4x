@@ -23,6 +23,18 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -61,12 +73,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -82,6 +130,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -123,12 +183,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -144,6 +240,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -185,12 +293,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -206,6 +350,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -247,12 +403,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -268,6 +460,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -309,12 +513,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -330,6 +570,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -371,12 +623,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -392,6 +680,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -433,12 +733,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -454,6 +790,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -495,12 +843,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -516,6 +900,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -557,12 +953,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -578,6 +1010,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -619,12 +1063,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -640,6 +1120,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -681,12 +1173,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -702,6 +1230,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -743,12 +1283,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -767,6 +1343,18 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -805,12 +1393,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -829,6 +1453,18 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -867,12 +1503,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -888,6 +1560,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -929,12 +1613,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -950,6 +1670,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -991,12 +1723,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1020,12 +1788,32 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
         {
           "Id": "default-design-refinery-site",
           "Amount": 1
+        },
+        {
+          "Id": "default-design-atmosphere-processor",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-fluid-tank",
+          "Amount": 3
         },
         {
           "Id": "default-design-warehouse",
@@ -1058,12 +1846,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1082,6 +1906,10 @@
           "Amount": 1
         },
         {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
           "Id": "default-design-research-lab",
           "Amount": 1
         },
@@ -1092,6 +1920,10 @@
         {
           "Id": "default-design-farm-small",
           "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
         },
         {
           "Id": "default-design-warehouse",
@@ -1124,12 +1956,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }
@@ -1149,6 +2017,18 @@
       "Installations": [
         {
           "Id": "default-design-local-construction-site",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-waste-water-treatment-town",
+          "Amount": 1
+        },
+        {
+          "Id": "default-design-water-works-site",
+          "Amount": 2
+        },
+        {
+          "Id": "default-design-farm-site",
           "Amount": 1
         },
         {
@@ -1194,12 +2074,48 @@
       ],
       "Cargo": [
         {
+          "Id": "pressure-vessel",
+          "Amount": 6000
+        },
+        {
+          "Id": "precision-assembly",
+          "Amount": 3000
+        },
+        {
+          "Id": "structural-steel",
+          "Amount": 15000
+        },
+        {
+          "Id": "light-structure",
+          "Amount": 3000
+        },
+        {
+          "Id": "fluid-system",
+          "Amount": 6000
+        },
+        {
+          "Id": "electric-motor",
+          "Amount": 6000
+        },
+        {
+          "Id": "drop-pod-parts",
+          "Amount": 3000
+        },
+        {
+          "Id": "power-harness",
+          "Amount": 12000
+        },
+        {
+          "Id": "control-unit",
+          "Amount": 16000
+        },
+        {
           "Id": "food",
-          "Amount": 100000
+          "Amount": 225000
         },
         {
           "Id": "water",
-          "Amount": 200000
+          "Amount": 2700000
         }
       ]
     }

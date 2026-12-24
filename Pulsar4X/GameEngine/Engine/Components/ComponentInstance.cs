@@ -57,7 +57,8 @@ namespace Pulsar4X.Components
             internal set
             {
                 _parentEntity = value;
-                ParentInstances = ParentEntity.GetDataBlob<ComponentInstancesDB>();
+                if (!ParentEntity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                ParentInstances = componentInstancesDB;
             }
         }
         [JsonProperty]
