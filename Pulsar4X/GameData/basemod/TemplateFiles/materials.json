@@ -1043,7 +1043,9 @@
       },
       "IndustryPointCosts": 1500,
       "EnergyCost": 40000,
-      "IndustryTypeID": "zero-g",
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "ZeroG": "required",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045
