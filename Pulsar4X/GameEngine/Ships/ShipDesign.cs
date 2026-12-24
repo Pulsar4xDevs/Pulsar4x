@@ -364,8 +364,8 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Ship designer 1222b: lays the design out again after its parts list was reordered, so list order alone sets the order
-        /// along the spine: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
-        /// keep their pins. Returns the new layout.
+        /// along the ship: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
+        /// keep their pins, except (ship designer 1224) one pinned where the new order does not let it stand. Returns the new layout.
         /// </summary>
         public ShipLayout RelayoutInListOrder(ModDataStore? data)
         {
@@ -376,7 +376,12 @@ namespace Pulsar4X.Ships
                 var letGo = Layout.Slots.Where(s => s.Side == SlotSide.Inside || engines.Contains(s.ComponentDesignId)).Select(s => s.SlotId).ToList();
                 Layout = ShipDesignLayout.WithUnheld(ShipDesignLayout.WithUnpinned(Layout, letGo));
             }
-            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            var strays = LayoutRules.OutOfListOrder(Layout, slots).SelectMany(p => new[] { p.Before, p.After })
+                .Where(id => Layout.Find(id)!.Pinned).ToHashSet(StringComparer.Ordinal);
+            if (strays.Count > 0)
+                Layout = ShipDesignLayout.Solve(this, slots, ShipDesignLayout.WithUnpinned(Layout, strays));
             return Layout;
         }
 
@@ -451,10 +456,16 @@ namespace Pulsar4X.Ships
             return Layout;
         }
 
-        /// <summary>Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again.</summary>
+        /// <summary>
+        /// Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again. Ship
+        /// designer 1224: the parts list takes the style's order (<see cref="ShipDesignLayout.OrderRowsByStyle"/>), unless the player
+        /// pinned a part inside the hull; the list's order rules from then on.
+        /// </summary>
         public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
         {
             LayoutStyleId = styleId;
+            if (Layout == null || !Layout.Slots.Any(s => s.Pinned && s.Side == SlotSide.Inside))
+                ShipDesignLayout.OrderRowsByStyle(this, data);
             return Relayout(data);
         }
 

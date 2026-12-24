@@ -228,7 +228,7 @@ public static class ShipSceneBuilder
         hull = Mould(hull, layout, liveSlots, volumes, insideSlots, margin, layout.Ends, doorParts);
         hull = hull with { Openings = Openings(doors, lozenges, margin) };
         HangSpinePanels(volumes, layout, hull, style.ApplyTo(LayoutSettings.Default).ExternalStandoffM);
-        AddWarpRings(volumes, storedVolumes, hull, liveParts);
+        AddWarpRings(volumes, storedVolumes, hull, liveParts, layout.Slots.Where(s => s.Side == SlotSide.Outside).Select(s => s.SlotId).ToHashSet(StringComparer.Ordinal));
         if (support != null)
             volumes.AddRange(SupportVolumes(supports, volumes, depth, support.Key));
         var geometry = Geometry3D(slice, volumes, armor, t, doors);
@@ -1745,10 +1745,11 @@ public static class ShipSceneBuilder
     /// Each warp drive's ring, in 3D only: a ring of round beads round the ship's axis at the drive's station, its radius the hull's
     /// widest plus half the cube root of the drive's volume (a bigger drive, a bigger ring), holding <see cref="WarpRingShare"/> of the
     /// drive's solids' volume and mass; the drive's own solids shrink about their centres to hold the rest. A ring that would touch
-    /// one already placed moves aft clear of it, so copies at one station stand in a row. The plan and its blocks are unchanged.
+    /// one already placed moves aft clear of it, so copies at one station stand in a row. A spoke that would run through one of the
+    /// <paramref name="outer"/> parts, which stand outside the hull, is left out. The plan and its blocks are unchanged.
     /// </summary>
     static void AddWarpRings(List<ModuleVolume3D> volumes, ISet<ModuleVolume3D> storedVolumes, HullBody3D hull,
-        IReadOnlyDictionary<string, ComponentDesign> parts)
+        IReadOnlyDictionary<string, ComponentDesign> parts, ISet<string> outer)
     {
         var placed = new List<(double X, double HalfBreadth)>();
         double hullRadius = hull.Stations.Count > 0 ? hull.Stations.Max(st => HullSection.Reach(hull, st)) : hull.DiameterM / 2;
@@ -1828,6 +1829,14 @@ public static class ShipSceneBuilder
                     spokes.Add((new Vec3d(x, dy * (inner + radius) / 2, dz * (inner + radius) / 2), dy != 0, length));
             }
             double spokeDiameter = tube;
+            // Ship designer 1224: no spoke through a part standing on the hull (a solar panel, a dorsal scanner), so long as two are left
+            // to hold the ring.
+            var clear = spokes.Where(sp => !volumes.Any(v => v.SlotId != slotId && outer.Contains(v.SlotId)
+                && Math.Abs(v.CenterM.X - sp.Centre.X) < v.HalfExtentsM.X + spokeDiameter / 2
+                && Math.Abs(v.CenterM.Y - sp.Centre.Y) < v.HalfExtentsM.Y + (sp.Across ? sp.Length : spokeDiameter) / 2
+                && Math.Abs(v.CenterM.Z - sp.Centre.Z) < v.HalfExtentsM.Z + (sp.Across ? spokeDiameter : sp.Length) / 2)).ToList();
+            if (clear.Count >= 2)
+                spokes = clear;
             double spokesVolume = spokes.Sum(sp => Math.PI / 4 * spokeDiameter * spokeDiameter * sp.Length);
             if (spokesVolume > ringVolume / 2)
             {

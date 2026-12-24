@@ -638,6 +638,7 @@ namespace Pulsar4X.Client
             // Ship designer 1222b: the cargo holds' and fuel tanks' docking zones too (two side spots per hold or tank group).
             _bayZones.AddRange(ShuttleClearance.DockZones(design));
             _bayBlocking = ShuttleClearance.Blocking(layout, _bayZones);
+            _cones = ShipLayoutShapes.Cones(layout, ShipDesignLayout.SlotInputs(design, data), ShipDesignLayout.StyleFor(design), _check);
             _checkedLayout = design.Layout;
         }
 
@@ -698,7 +699,8 @@ namespace Pulsar4X.Client
             DesignerUiHooks.Item("snap-in");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump toward the centreline: our inner edge on a part's outer edge, our outer edge in line with\n" +
-                                 "a part's outer edge, the armour line the other parts give, touching the centreline, on it.");
+                                 "a part's outer edge, the armour line the other parts give, touching the centreline, on it.\n" +
+                                 "Copies side by side stand in decks again once they are as close in as they go.");
             ImGui.SameLine();
             if (ImGui.Button("Out##snap"))
             {
@@ -709,6 +711,7 @@ namespace Pulsar4X.Client
             DesignerUiHooks.Item("snap-out");
             if (ImGui.IsItemHovered())
                 ImGui.SetTooltip("Jump away from the centreline, to the next of the same spots as In.\n" +
+                                 "Copies in decks on the centreline split into a pair, port and starboard (Shift: the decks move as one).\n" +
                                  "An engine of a ring (Radial) widens the whole ring instead, and In tightens it: it stays even round its axis.");
             // Designer-fixes item 2: an engine cluster at the stern stands in a ring round it (the default) or side by side; the
             // button sets this design's layout rule and lays it out again.
@@ -774,6 +777,23 @@ namespace Pulsar4X.Client
                                      "face turned away from the hull. On the plan a dorsal one is a solid box with a D badge\n" +
                                      "just above the centreline, a ventral one a dashed box with a V badge just below it.\n" +
                                      "Click to step Face, Dorsal, Ventral; its mirror twin takes the other side of the hull (Shift: alone).");
+            }
+
+            // Ship designer 1224: copies of an inside part at one station stand in decks on the centreline or side by side.
+            if (ShipDesignLayout.IsSideBySide(design, slot.SlotId, data) is { } abreast)
+            {
+                ImGui.SameLine();
+                if (ImGui.Button("Arrangement: " + (abreast ? "Side-by-side" : "Deck-stacked") + "##arrangement"))
+                {
+                    bool done = ShipDesignLayout.SetSideBySide(design, slot.SlotId, !abreast, data, out message);
+                    moved |= done;
+                    SetStatus(message, done);
+                }
+                DesignerUiHooks.Item("arrangement");
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("How the copies of this part stand here: one above another on the centreline (Deck-stacked), or half of them\n" +
+                                     "each side of it (Side-by-side), mirrored, an odd one in the middle. Click to switch. In and Out then move\n" +
+                                     "the two sides together (Shift: one side alone).");
             }
 
             // Turning (designer overhaul point 5, Q5): quarter turns for every part; free angles for outer parts only.
@@ -855,7 +875,7 @@ namespace Pulsar4X.Client
         string? _status;
         bool _statusMoved;
 
-        void SetStatus(string text, bool moved)
+        internal void SetStatus(string text, bool moved)
         {
             _status = text;
             _statusMoved = moved;
@@ -1317,6 +1337,22 @@ namespace Pulsar4X.Client
                 }
             }
 
+            // Ship designer 1224: the exhaust or firing cone of the part under the mouse, the selected one, and those of the hovered list
+            // row (and the dragged part's twin): a faint tint when clear, red when a part or the hull stands in it.
+            foreach (var cone in _cones)
+            {
+                if (cone.SlotId != hoverId && cone.SlotId != twinId && cone.SlotId != _selectedSlotId && !ListHover.Contains(cone.SlotId))
+                    continue;
+                var colour = cone.Blocked ? Styles.BadColor : cone.Category == CoreCategory.Engines ? ExhaustConeColour : FiringConeColour;
+                var points = cone.RegionM.Vertices.Select(t.ToScreen).ToArray();
+                draw.AddConvexPolyFilled(ref points[0], points.Length, ImGui.GetColorU32(colour with { W = cone.Blocked ? 0.22f : 0.10f }));
+                draw.AddPolyline(ref points[0], points.Length, ImGui.GetColorU32(colour with { W = cone.Blocked ? 0.9f : 0.45f }), ImDrawFlags.Closed, 1.5f);
+                string label = (cone.Category switch { CoreCategory.Engines => "exhaust", CoreCategory.Weapons => "field of fire", _ => "field of view" })
+                               + (cone.Blocked ? " blocked" : "");
+                var middle = points.Aggregate(Vector2.Zero, (sum, p) => sum + p) / points.Length;
+                draw.AddText(middle - ImGui.CalcTextSize(label) / 2, ImGui.GetColorU32(colour with { W = 0.9f }), label);
+            }
+
             // ADA-341: the shuttle docking zones, see-through with a dashed edge, and the parts standing in them outlined in amber.
             if (_showBayZones)
             {
@@ -1369,6 +1405,13 @@ namespace Pulsar4X.Client
                 _selectedSlotId = value;
             }
         }
+
+        /// <summary>Ship designer 1224: the clear cones of the outer parts (<see cref="ShipLayoutShapes.Cones"/>), worked out with the layout check.</summary>
+        List<ClearCone> _cones = new();
+
+        static readonly Vector4 ExhaustConeColour = new(1f, 0.65f, 0.25f, 1f);
+
+        static readonly Vector4 FiringConeColour = new(0.75f, 0.85f, 1f, 1f);
 
         /// <summary>ADA-341: the colour of the shuttle docking zones on the plan.</summary>
         static readonly Vector4 BayZoneColour = new(0.3f, 0.85f, 1f, 1f);
@@ -1442,6 +1485,12 @@ namespace Pulsar4X.Client
             }
             bool outer = IsOuter(design, data, slot);
             bool mirror = !ImGui.GetIO().KeyShift;
+            if (ShipDesignLayout.IsSideBySide(design, slot.SlotId, data) is { } abreast && ImGui.MenuItem(abreast ? "Arrange deck-stacked" : "Arrange side by side"))
+            {
+                bool done = ShipDesignLayout.SetSideBySide(design, slot.SlotId, !abreast, data, out string arranged);
+                SetStatus(arranged, done);
+                edited |= done;
+            }
             if (ImGui.MenuItem("Turn left 90°"))
             {
                 ShipDesignLayout.TurnSlot(design, slot.SlotId, (outer ? slot.AngleDeg : slot.RotationDeg) + 90, data, mirror);

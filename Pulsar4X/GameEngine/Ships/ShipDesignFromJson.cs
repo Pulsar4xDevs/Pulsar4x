@@ -63,6 +63,9 @@ public static class ShipDesignFromJson
             }
             design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
         }
+        // A blueprint lists its parts in no order that matters: the style gives the stock design's list its order.
+        ShipDesignLayout.OrderRowsByStyle(design, ShipDesignLayout.DataFor(factionInfoDB));
+        design.Layout = null;
         design.Initialise(factionInfoDB);
         return design;
     }

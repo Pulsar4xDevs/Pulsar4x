@@ -349,12 +349,16 @@ public static class LayoutSnap
         if (own == LayoutMountKind.Straddle)
         {
             double f = style.ApplyTo(LayoutSettings.Default).StraddleInsideFraction;
-            var parts = others.Select(o =>
+            var armour = HullContour.Outline(HullContour.PartsOf(layout with { Slots = others }, inputs), clear, Math.Max(0, armorM), f, 0, layout.Ends);
+            // Ship designer 1224: an engine let go beside the hull stands off it as a nacelle, near enough for its plume to pass clear.
+            var ownInput = inputs.First(i => string.Equals(i.SlotId, slotId, StringComparison.Ordinal));
+            var side = LayoutRules.FaceOf(slot.RectM, armour);
+            if (LayoutRules.HasPlume(ownInput) && side is LayoutFace.Port or LayoutFace.Starboard)
             {
-                var kind = kinds.TryGetValue(o.SlotId, out var k) ? k : LayoutMountKind.External;
-                return new HullPart(o.RectM, kind, kind == LayoutMountKind.Straddle ? LayoutRules.FaceOf(o.RectM, layout.ArmorOutlineM) : LayoutFace.None, o.Pinned);
-            }).ToList();
-            var armour = HullContour.Outline(parts, clear, Math.Max(0, armorM), f, 0, layout.Ends);
+                var beside = OntoArmour(slot.RectM, obstacles, armour, 0) ?? slot.RectM;
+                double off = LayoutRules.PlumeStandoffM(ownInput, beside, side, armour, style.ApplyTo(LayoutSettings.Default));
+                return beside with { Centre = beside.Centre + LayoutRules.Direction(side) * off };
+            }
             var onArmour = OntoArmour(slot.RectM, obstacles, armour, f);
             if (onArmour != null)
                 return onArmour;

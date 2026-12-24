@@ -75,6 +75,41 @@ public class ShipDesignSaveLayoutTests : ApiTestBase
         Assert.That(design.Layout!.Slots.Any(s => s.Pinned), Is.False, "an empty pin list unpins every slot");
     }
 
+    /// <summary>Ship designer 1224: the side-by-side choice goes with the design's pins, through a game save and a save that sends none.</summary>
+    [Test]
+    public void Save_KeepsCopiesSideBySide()
+    {
+        var session = Connect();
+        var (_, armorId) = SetUpDesignData(session);
+        var info = Info(session);
+        foreach (var templateId in info.Data.ComponentTemplates.Keys.ToList())
+            _server.SubmitCommand(session, new CreateComponentDesignCommand(session.FactionId, templateId, "Part " + templateId, Array.Empty<DesignerInput>()));
+        // Two of the first part that a ship may carry inside its hull.
+        var component = info.ComponentDesigns.Values.OrderBy(d => d.UniqueID, StringComparer.Ordinal).First(d =>
+            LayoutRules.ClassifyKind(ShipDesignLayout.SlotInput("x", d, _game.StartingGameData)) == LayoutMountKind.Internal
+            && _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, null, "Of " + d.UniqueID, new[] { new ShipComponentCount(d.UniqueID, 2) }, armorId, 3, false)).Accepted);
+        var parts = new[] { new ShipComponentCount(component.UniqueID, 2) };
+        var design = info.ShipDesigns.Values.Single(d => d.Name == "Of " + component.UniqueID);
+
+        // As the designer sends them: one to port, one to starboard, marked side by side.
+        var pins = design.Layout!.Slots.Select((s, n) => new ShipLayoutPin(s.SlotId, 0, (n == 0 ? 1 : -1) * (s.RectM.Width / 2 + 0.25), s.RotationDeg, SideBySide: true)).ToList();
+        var save = _server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, design.Name, parts, armorId, 3, false, LayoutPins: pins));
+        Assert.That(save.Accepted, Is.True, save.RejectionReason);
+
+        void AssertAbreast(ShipDesign saved, string label)
+        {
+            Assert.That(saved.Layout!.Slots.Select(s => s.SideBySide), Is.All.True, label);
+            Assert.That(saved.Layout.Slots.Sum(s => s.RectM.Centre.Y), Is.EqualTo(0).Within(1e-9), label);
+            Assert.That(saved.Layout.Slots.Select(s => Math.Abs(s.RectM.Centre.Y)), Is.All.GreaterThan(0.01), label);
+        }
+        AssertAbreast(design, "saved");
+        Assert.That(_server.SubmitCommand(session, new SaveShipDesignCommand(session.FactionId, design.UniqueID, design.Name, parts, armorId, 3, false)).Accepted, Is.True);
+        AssertAbreast(design, "null pins keep it");
+        var loaded = Game.Load(Game.Save(_game));
+        Assert.That(loaded.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var loadedInfo), Is.True);
+        AssertAbreast(loadedInfo!.ShipDesigns[design.UniqueID], "after a game save");
+    }
+
     [Test]
     public void Save_RefusesPinsOnUnknownSlots_OddRotations_OrNonFinitePoints()
     {
