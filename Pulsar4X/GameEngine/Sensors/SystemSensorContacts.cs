@@ -102,6 +102,12 @@ namespace Pulsar4X.Engine.Sensors
                 return;
             string text = $"New contact: {KindOf(entity)} {contact.Name}.";
             manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id));
+            if (MissileTargeting.IsHostileShip(manager.Game, FactionId, entity) && entity.FactionOwnerID != Game.NeutralFactionId
+                && manager.Game.Factions.TryGetValue(FactionId, out var faction))
+            {
+                GameEngine.Engine.Orders.CombatIntel.NoteSighting(faction, entity, at);
+                Pulsar4X.GeoSurveys.FleetSurveySystemPlan.WakeFleets(manager, FactionId);
+            }
         }
 
         /// <summary>Keeps when a lost contact was last seen; entries older than <see cref="ReacquireLogGap"/> are dropped once there are many.</summary>

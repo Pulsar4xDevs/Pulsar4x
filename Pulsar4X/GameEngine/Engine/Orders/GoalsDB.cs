@@ -287,6 +287,12 @@ public class Goal
     /// </summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public List<int>? KnownContacts;
+    /// <summary>System survey. The bodies a warship has looked over and found clear, so an exposed surveyor may go there.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? Swept;
+    /// <summary>Scout. The bodies to pass after <see cref="TargetEntityID"/>, in order. Shrinks as they become the target.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public List<int>? SweepRoute;
     /// <summary>
     /// The ship's captain chose this job (<see cref="GoalsDB.CaptainsInitiative"/>). It is one trip, and any order replaces it.
     /// </summary>

@@ -10,6 +10,7 @@ using Pulsar4X.JumpPoints;
 using Pulsar4X.Movement;
 using Pulsar4X.People;
 using Pulsar4X.Salvage;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Weapons;
 
@@ -38,6 +39,15 @@ public static class SurveyDoctrine
     /// <summary>A body with a hostile contact this near waits, unless the officer is bold.</summary>
     public const double KeepClear_m = 1e10;
 
+    /// <summary>Command quality at which an officer sends warships ahead to look a body over before an exposed surveyor goes.</summary>
+    public const float SweepCommandQuality = 1.25f;
+    /// <summary>Nav quality at which a sweep passes several bodies in one run, warping on from each pass.</summary>
+    public const float ChainNavQuality = 1.25f;
+    public const int ChainLength = 4;
+
+    /// <summary>A ship that lit one of ours up this lately counts as a contact, seen or not.</summary>
+    public static readonly TimeSpan PaintedMemory = TimeSpan.FromHours(6);
+
     /// <summary>The Flag Officer who runs the fleet, else its flagship's captain. Null when there is neither.</summary>
     public static CommanderDB? OfficerOf(Entity fleet)
     {
@@ -53,15 +63,24 @@ public static class SurveyDoctrine
     /// <summary>How many warships <see cref="ShareEscorts"/> gives this demand when there are enough of them.</summary>
     public static int WarshipsFor(double demand) => (int)Math.Floor(demand - EscortThreshold) + 1;
 
-    /// <summary>The ships the faction sees in the fleet's system now and holds to be hostile, in id order. No stance is hostile.</summary>
-    public static List<Entity> HostileContacts(Entity fleet)
+    /// <summary>
+    /// The hostile ships the faction sees in the unit's system now, and the ones painting it or a ship below it, in id order.
+    /// No stance is hostile.
+    /// </summary>
+    public static List<Entity> HostileContacts(Entity unit, DateTime now)
     {
-        var manager = fleet.Manager!;
+        var manager = unit.Manager!;
+        var seen = new HashSet<int>(manager.GetSensorContacts(unit.FactionOwnerID).GetAllContactIds());
+        foreach (var ship in FleetChildDuty.Descendants(unit).Append(unit))
+        {
+            if (ship.TryGetDataBlob<EmconDB>(out var emcon) && emcon.LastPaintedBy >= 0 && now - emcon.LastPaintedAt <= PaintedMemory)
+                seen.Add(emcon.LastPaintedBy);
+        }
         var hostile = new List<Entity>();
-        foreach (int id in manager.GetSensorContacts(fleet.FactionOwnerID).GetAllContactIds())
+        foreach (int id in seen)
         {
             if (manager.TryGetEntityById(id, out var ship) && ship.FactionOwnerID != Game.NeutralFactionId
-                && MissileTargeting.IsHostileShip(manager.Game, fleet.FactionOwnerID, ship) && !Wrecks.IsWreck(ship) && ship.HasDataBlob<PositionDB>())
+                && MissileTargeting.IsHostileShip(manager.Game, unit.FactionOwnerID, ship) && !Wrecks.IsWreck(ship) && ship.HasDataBlob<PositionDB>())
                 hostile.Add(ship);
         }
         return hostile.OrderBy(ship => ship.Id).ToList();

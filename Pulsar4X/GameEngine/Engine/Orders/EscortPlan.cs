@@ -23,12 +23,14 @@ public class EscortPlan : IGoalPlanner
             return PlanResult.Fail("ship only", FailCause.Unit);
         if (!ship.TryGetDataBlob<ActionQueueDB>(out var queue))
             return PlanResult.Fail("no action queue", FailCause.Unit);
+        if (goal.TargetEntityID < 0)
+            return PlanResult.Fail("nothing named to guard");
         if (!ship.Manager.TryGetGlobalEntityById(goal.TargetEntityID, out var ward) || !ward.IsValid || ward.Manager != ship.Manager)
             return PlanResult.Done("nothing left to guard");
-        if (OrderIsOver(ship, goal))
-            return PlanResult.Done("relieved");
         if (queue.ActionsFor(goal).Exists(a => !a.IsFinished))
             return PlanResult.Continue();
+        if (OrderIsOver(ship, goal))
+            return Relieve(ship, goal, atDateTime);
 
         var place = PlaceOf(ward);
         if (place == null)
@@ -41,6 +43,17 @@ public class EscortPlan : IGoalPlanner
         if (ship.GetSOIParentEntity() is { } well && !well.HasDataBlob<StarInfoDB>() && (well == place || well == place.GetSOIParentEntity()))
             return PlanResult.Continue(new List<EntityAction>(), "On station near " + place.GetName(ship.FactionOwnerID));
         return PlanResult.Fail(reason, FailCause.Unreachable);
+    }
+
+    /// <summary>
+    /// The order is over. A ship that has just left warp still has its old speed, so it parks where it is before it stands down.
+    /// </summary>
+    internal static PlanResult Relieve(Entity ship, Goal goal, DateTime now)
+    {
+        if (ship.GetSOIParentEntity() is { } place && !place.HasDataBlob<StarInfoDB>()
+            && MovePlanner.TryBuildMoveActions(ship, place, out var actions, out _, now, goal) && actions.Count > 0)
+            return PlanResult.Continue(actions, "Parking at " + place.GetName(ship.FactionOwnerID));
+        return PlanResult.Done("relieved");
     }
 
     /// <summary>The body the ward was last sent to, else the one it is flying to or sits at. A ward that is no ship is the place itself.</summary>
@@ -60,7 +73,8 @@ public class EscortPlan : IGoalPlanner
         return parent == null || parent.HasDataBlob<StarInfoDB>() ? null : parent;
     }
 
-    static bool OrderIsOver(Entity ship, Goal goal)
+    /// <summary>The fleet order that handed this goal down has ended or was replaced. False for a goal no fleet handed down.</summary>
+    internal static bool OrderIsOver(Entity ship, Goal goal)
     {
         if (goal.IssuerEntityId < 0)
             return false;

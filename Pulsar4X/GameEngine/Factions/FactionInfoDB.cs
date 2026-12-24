@@ -209,6 +209,10 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
 
+        /// <summary>Where hostile ships were seen, and what they shot with (<see cref="GameEngine.Engine.Orders.CombatIntel"/>).</summary>
+        [JsonProperty]
+        public GameEngine.Engine.Orders.MemoryBook Intel { get; internal set; } = new();
+
         /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
         [JsonIgnore]
         internal DateTime LastContactForgetDay;
@@ -280,6 +284,7 @@ namespace Pulsar4X.Factions
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
             ShipLivery = factionDB.ShipLivery;
+            Intel = factionDB.Intel.Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

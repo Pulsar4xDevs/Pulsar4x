@@ -56,6 +56,10 @@ namespace Pulsar4X.People
         [JsonProperty]
         public OfficerDoctrine? Doctrine { get; internal set; }
 
+        /// <summary>The fights this person has been in, the ships they lost and the enemies they beat (<see cref="CombatIntel"/>).</summary>
+        [JsonProperty]
+        public MemoryBook CombatMemory { get; internal set; } = new();
+
         public CommanderDB() { }
 
         public CommanderDB(string name, int rank, CommanderTypes type)
@@ -81,6 +85,7 @@ namespace Pulsar4X.People
             PortraitSeed = commanderDB.PortraitSeed;
             SpeciesId = commanderDB.SpeciesId;
             Doctrine = commanderDB.Doctrine?.Clone();
+            CombatMemory = commanderDB.CombatMemory.Clone();
         }
 
         public override object Clone()

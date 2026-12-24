@@ -174,7 +174,7 @@ public class FleetSurveyDoctrineTests : FleetSurveyTestBase
             Add(Surveyor("Vigilant"));
             Take(PlanOnce());
             Assert.That(Notes(), Is.EqualTo(new[]
-                { "Detaching Sentinel to escort Vigilant; Resolute surveying independently; holding the rest at Gate." }));
+                { "Detaching Sentinel to escort Vigilant; Resolute surveying independently." }));
             Assert.That(FactionComms.Of(_faction).Messages[0].SpeakerTitle, Does.StartWith("Flag Officer"));
 
             FlagOfficer().Doctrine = Cautious;
@@ -183,7 +183,7 @@ public class FleetSurveyDoctrineTests : FleetSurveyTestBase
             PlanOnce();
             var notes = Notes();
             Assert.That(notes, Has.Length.EqualTo(2));
-            Assert.That(notes[1], Does.Match("^Unexpected contact on bearing \\d{3}: pulling the unarmed surveyors back to Gate, screening with Sentinel\\.$"));
+            Assert.That(notes[1], Does.Match("^Unexpected contact on bearing \\d{3}: pulling Vigilant back to Gate, screening with Sentinel\\.$"));
         }
         finally
         {

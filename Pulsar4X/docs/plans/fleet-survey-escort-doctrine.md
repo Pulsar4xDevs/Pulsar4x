@@ -1,6 +1,6 @@
 # Fleet Survey Escort & Officer Doctrine
 
-**Status:** Proposal / design sketch  
+**Status:** All three slices built (24 Dec 2026). Section 9 says where the build differs from the sketch.  
 **Area:** Fleet goals (`GoalType.SurveySystem`), escort delegation, officer skills & personality
 
 ---
@@ -117,3 +117,16 @@ Because `OfficerCommsWindow` already exists, the Flag Officer should post concis
 3. **Flyby pre-sweep (with high-`Nav` slingshot chaining):** A vanguard sweep clears a body with a flyby sensor pass (no unknown/hostile contacts inside the safety radius) rather than holding a long orbit. With high `Nav` skill, the patrol can use the flyby as a slingshot maneuver and time its next warp straight toward the following target body.
 
 4. **Combat & enemy-intel memory weights expectations:** Both faction-level intel (observed enemy strength, weapon types, prior sightings in the area) and the officer's own combat history feed into expected threat, escort sizing, and comms rationale.
+
+---
+
+## 9. As Built
+
+Code: `FleetSurveySystemPlan`, `SurveyDoctrine`, `SurveyNotes` (GeoSurveys), `EscortPlan`, `SweepPlan`, `CombatIntel` (Engine/Orders), `OfficerDoctrine` (People). Tests: `FleetSurvey*Tests`.
+
+Where we took a simpler route than the sketch:
+- A sweep needs `Command` 25 or more, and chaining passes needs `Nav` 25 or more. A ship at rest (off a jump point) has no speed for a flyby, so it parks at the first body and passes the ones after. It also parks at the last one.
+- Low `Command` does not hold the fleet in one slow group; it only goes without the sweep.
+- Surveyors take the nearest body first. The `Survey` skill does not reorder targets by value yet.
+- Bold officers press on past a contact, but do not send warships to intercept it.
+- Intel remembers faction, system and weapon class, not tonnage or engagement ranges.

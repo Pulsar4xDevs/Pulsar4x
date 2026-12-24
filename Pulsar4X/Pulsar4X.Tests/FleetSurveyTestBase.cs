@@ -28,7 +28,8 @@ namespace Pulsar4X.Tests;
 /// <summary>A star with three planets and a jump point, and a fleet that has just come through it.</summary>
 public abstract class FleetSurveyTestBase
 {
-    protected static readonly Game Game = InitializeGame();
+    static readonly ModDataStore ModData = LoadMods();
+    protected static Game Game = null!;
     protected StarSystem _sys = null!;
     protected DateTime _epoch;
     protected Entity _star = null!;
@@ -40,23 +41,22 @@ public abstract class FleetSurveyTestBase
     protected Entity _fleet = null!;
     protected Goal _order = null!;
 
-    static Game InitializeGame()
+    static ModDataStore LoadMods()
     {
         var modLoader = new ModLoader();
         var modDataStore = new ModDataStore();
         modLoader.LoadModManifest("Data/basemod/modInfo.json", modDataStore);
         modLoader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", modDataStore);
-        var game = new Game(new NewGameSettings(), modDataStore);
-        game.Settings.EnforceSingleThread = true;
-        game.Settings.StrictNewtonion = true;
-        return game;
+        return modDataStore;
     }
 
     [SetUp]
     public void SetUpSystem()
     {
-        foreach (var sys in Game.Systems)
-            sys.SetActivityStateInternal(SystemActivityState.Stasis);
+        // A game each: one game holds no more than 32 factions.
+        Game = new Game(new NewGameSettings(), ModData);
+        Game.Settings.EnforceSingleThread = true;
+        Game.Settings.StrictNewtonion = true;
         _sys = new StarSystem();
         _sys.Initialize(Game, "Zubenelgenubi", -1);
         _sys.IncrementExternalObserver(priority: true);
