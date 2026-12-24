@@ -13,7 +13,8 @@ public enum PersonJob { Any, Captain, FlagOfficer, Administrator, IndustryHead, 
 
 /// <summary>
 /// Shared person-assignment chooser (docs/design/ui-person-chooser.md). The post and who holds it now; the candidates on
-/// the left, best fit for the post first, each row showing the skills the post uses; the chosen person's card on the right
+/// the left, the person seated now first and then the rest best fit for the post first, each row showing the skills the post
+/// uses; the chosen person's card on the right
 /// with those skills first and what they do; Seat, Empty the seat and Cancel along the bottom. Double-click seats at once.
 /// </summary>
 public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignmentWindow>
@@ -73,7 +74,8 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
         if (newly)
         {
             _filter = "";
-            _selectedId = -1;
+            // Open on the person seated now, so clicking a seated officer shows that officer.
+            _selectedId = currentId >= 0 ? currentId : -1;
             _byName = false;
             _sessionOpen = true;
             IsActive = true;
@@ -177,16 +179,18 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             Kit.Small(why, Kit.Muted);
         }
 
-        var people = PersonAssignmentUi.FilterByName(PersonAssignmentUi.ExcludeCurrent(all, _currentId), FilterText()).ToList();
+        // The person seated now stays in the list (marked as seated here), so their card can be read and they can be replaced.
+        var people = PersonAssignmentUi.FilterByName(all, FilterText()).ToList();
         people = _byName
-            ? people.OrderBy(p => p.Name, StringComparer.CurrentCulture).ToList()
-            : people.OrderByDescending(p => Fit(p, _job)).ThenBy(p => p.IsAssigned).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
-        // The best fit is chosen when the chooser opens, so Seat is one click.
-        if (_selectedId < 0 && people.Count > 0 && FilterText().Length == 0)
+            ? people.OrderByDescending(p => p.Id == _currentId).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList()
+            : people.OrderByDescending(p => p.Id == _currentId).ThenByDescending(p => Fit(p, _job)).ThenBy(p => p.IsAssigned).ThenBy(p => p.Name, StringComparer.CurrentCulture).ToList();
+        // An empty seat opens on the best fit, so Seat is one click. A seated person who is not among the candidates falls back too.
+        if ((_selectedId < 0 || all.All(p => p.Id != _selectedId)) && people.Count > 0 && FilterText().Length == 0)
             _selectedId = people[0].Id;
         // "Best fit" only when someone actually stands out: a tie (a new game's all-zero skills) names nobody.
-        int bestId = people.Count > 0 && !_byName && (people.Count == 1 ? Fit(people[0], _job) >= 1
-            : Fit(people[0], _job) >= Fit(people[1], _job) + 1) ? people[0].Id : -1;
+        var ranked = people.Where(p => p.Id != _currentId).OrderByDescending(p => Fit(p, _job)).ToList();
+        int bestId = ranked.Count > 0 && !_byName && (ranked.Count == 1 ? Fit(ranked[0], _job) >= 1
+            : Fit(ranked[0], _job) >= Fit(ranked[1], _job) + 1) ? ranked[0].Id : -1;
         var picked = people.FirstOrDefault(p => p.Id == _selectedId);
 
         var avail = ImGui.GetContentRegionAvail();
@@ -294,16 +298,20 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
                 float textW = size.X - 64 - statsW;
                 string name0 = _rowLabel != null ? person.Name : person.Name;
                 Kit.TextFit(min + new Vector2(62, 8), name0, textW, Kit.Text, Kit.BodyPx);
+                bool seatedHere = person.Id == _currentId;
                 string sub = (person.RankName ?? $"Rank {person.Rank}") + " · "
-                    + (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName) ? "now " + person.AssignmentName : "free");
-                Kit.TextFit(min + new Vector2(62, 30), sub, textW, person.IsAssigned ? Kit.Muted : Kit.Accent, Kit.SmallPx);
+                    + (seatedHere ? "seated here now"
+                    : person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName) ? "now " + person.AssignmentName : "free");
+                if (seatedHere)
+                    Kit.Tip("Seated here now. Pick someone else to replace them, or use Empty the seat.");
+                Kit.TextFit(min + new Vector2(62, 30), sub, textW, seatedHere ? Kit.Success : person.IsAssigned ? Kit.Muted : Kit.Accent, Kit.SmallPx);
                 if (person.Id == bestId)
                     Kit.TextAt(min + new Vector2(62 + MathF.Min(Kit.Measure(name0, Kit.BodyPx).X, textW) + 8, 10), "best fit", Kit.Success, Kit.SmallPx - 1);
                 Kit.EndTile(min, size);
                 if (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
                     Kit.Tip($"Now {person.AssignmentName}. Choosing them moves them here.");
                 ImGui.PopID();
-                if (twice)
+                if (twice && person.Id != _currentId)
                 {
                     _selectedId = person.Id;
                     ConfirmAssign();
@@ -335,7 +343,9 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
         Kit.Title(person.Name, Kit.TitlePx + 4);
         ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
         Kit.Small((person.RankName ?? $"Rank {person.Rank}") + " · " + KindWord(person.Kind), Kit.Muted);
-        if (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
+        if (person.Id == _currentId)
+            Kit.Pill("Seated here now", Kit.Success, glyph: Kit.Glyph.Flag);
+        else if (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
             Kit.Pill("Now " + person.AssignmentName, Kit.Muted, glyph: Kit.Glyph.Flag);
         else
             Kit.Pill("Free", Kit.Accent, glyph: Kit.Glyph.Check);
@@ -346,8 +356,10 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
         }
         ImGui.EndGroup();
 
-        if (person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
+        if (person.Id != _currentId && person.IsAssigned && !string.IsNullOrEmpty(person.AssignmentName))
             Kit.Small($"Seating them here leaves {person.AssignmentName} empty.", Kit.Warning);
+        if (person.Id == _currentId)
+            Kit.Small("Holds this post now. Pick someone else on the left to replace them, or empty the seat.", Kit.Muted);
 
         if (domains.Length > 0)
         {
@@ -380,6 +392,19 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 4);
             foreach (var d in others)
                 DomainRow(person, d.Name, false);
+        }
+        if (person.Doctrine.Count > 0)
+        {
+            Kit.Small("DOCTRINE", Kit.Faint);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 4);
+            foreach (var axis in person.Doctrine)
+            {
+                Kit.Label(axis.Axis, Kit.Text, Kit.SmallPx + 1);
+                ImGui.SameLine(0, 8);
+                Kit.Small(axis.Label, Kit.Accent);
+                if (!string.IsNullOrEmpty(axis.Line))
+                    Kit.Tip(axis.Line);
+            }
         }
         if (person.Skills.Count > 0)
         {
@@ -436,9 +461,16 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
     /// <summary>Seat the chosen person, empty the seat, or close.</summary>
     void Footer(CommanderSnapshot? picked)
     {
-        bool canAssign = picked != null;
-        if (Kit.Button(picked != null ? $"Seat {picked.Name}##pa-seat" : "Seat##pa-seat", Kit.Tone.Primary, Kit.Glyph.Check, enabled: canAssign))
+        bool pickedCurrent = picked != null && picked.Id == _currentId;
+        bool canAssign = picked != null && !pickedCurrent;
+        string seatLabel = picked == null ? "Seat"
+            : pickedCurrent ? $"{picked.Name} is seated"
+            : _currentId >= 0 ? $"Replace with {picked.Name}"
+            : $"Seat {picked.Name}";
+        if (Kit.Button(seatLabel + "##pa-seat", Kit.Tone.Primary, Kit.Glyph.Check, enabled: canAssign))
             ConfirmAssign();
+        if (pickedCurrent)
+            Kit.Tip("Already seated here. Pick someone else on the left to replace them.");
         TutorialHighlight.Item("assign-confirm");
         bool canUnseat = _currentId >= 0 && _onUnseat != null;
         if (canUnseat)

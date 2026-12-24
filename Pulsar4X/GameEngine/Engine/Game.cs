@@ -600,6 +600,9 @@ namespace Pulsar4X.Engine
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 
+            // The Thrumbrood expedition save: captain skills, a seated Flag Officer and a free officer of the opposite Caution.
+            Pulsar4X.People.ThrumbroodExpeditionOfficers.AfterLoad(loadedGame);
+
             // A save from before captains counted as crew boards each seated captain once; a bridgeless ship is automated and carries no crew.
             foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>())
