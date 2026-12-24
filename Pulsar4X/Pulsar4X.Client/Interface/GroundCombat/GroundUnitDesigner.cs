@@ -15,11 +15,19 @@ namespace Pulsar4X.Client;
 /// </summary>
 internal sealed class GroundUnitDesigner
 {
-    /// <summary>
-    /// Draws the design in 3D: the design, the other one of the test fire, and whether it can be shot at. Set by the executable that has the
-    /// damage engine; null: no picture.
-    /// </summary>
-    internal static Action<GroundDesignSpec, string, bool>? DrawPreview;
+    /// <summary>The design in 3D, and the shots of the test fire in it.</summary>
+    internal interface IPicture
+    {
+        /// <param name="against">The other design of the test fire.</param>
+        void Draw(GroundDesignSpec spec, string against);
+        /// <summary>Fires a shot of the test fire, and shows it in the picture.</summary>
+        void Fire();
+        /// <summary>Who fires what from where in the picture, and what the shot did.</summary>
+        void DrawShot();
+    }
+
+    /// <summary>Set by the executable that has the damage engine; null: no picture.</summary>
+    internal static IPicture? Picture;
 
     static readonly (GroundPartKind Kind, string Title)[] _soldierParts =
     {
@@ -193,7 +201,9 @@ internal sealed class GroundUnitDesigner
     {
         if (forces.Designs.All(d => d.Id != _against))
             _against = (forces.Designs.FirstOrDefault(d => d.Species == "") ?? forces.Designs[0]).Id;
-        DrawPreview?.Invoke(_shown!, _against, _stats.Problem.Length == 0);
+        Picture?.Draw(_shown!, _against);
+        // Right under the picture, or a shot would be fired out of sight.
+        TestFire(client, forces);
         ImGui.Dummy(new Vector2(0, 2));
         Kit.BeginCard("designer-save", padding: 12);
         ImGui.SetNextItemWidth(MathF.Min(260, ImGui.GetContentRegionAvail().X));
@@ -230,7 +240,6 @@ internal sealed class GroundUnitDesigner
 
         foreach (var section in _stats.Stats.GroupBy(s => s.Section))
             Section(section.Key, section);
-        TestFire(client, forces);
         ImGui.Dummy(new Vector2(0, 6));
     }
 
@@ -259,11 +268,16 @@ internal sealed class GroundUnitDesigner
         }
         ImGui.SameLine();
         var spec = _shown! with { TestAgainst = _against };
-        bool testing = _test is { Result.IsCompleted: false };
-        if (Kit.Button(testing ? "Firing...##designer-test" : "Fire##designer-test", Kit.Tone.Secondary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx, enabled: !testing && _stats.Problem.Length == 0))
+        bool testing = _test is { Result.IsCompleted: false }, ready = _stats.Problem.Length == 0;
+        if (Kit.Button(testing ? "Firing...##designer-test" : "Fire##designer-test", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx, enabled: !testing && ready))
+        {
             // Some thousand shots in 3D the first time: not in this frame.
             _test = (spec, Task.Run(() => client.PreviewGroundDesign(spec)));
-        Kit.Tip("Both shoot at each other from close by, a good many times with each round. It shows how often one hit puts the target out of the fight.");
+            Picture?.Fire();
+        }
+        Kit.Tip("Both shoot at each other from close by, a good many times with each round. One of the shots is shown in the picture, and the shares say how often one hit puts the target out of the fight.");
+        if (ready)
+            Picture?.DrawShot();
         if (_test is not { } test)
             return;
         if (test.Result.IsFaulted)

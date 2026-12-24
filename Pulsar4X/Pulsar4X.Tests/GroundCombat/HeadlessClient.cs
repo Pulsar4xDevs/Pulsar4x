@@ -1,0 +1,107 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using ImGuiNET;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
+using SDL3;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+/// <summary>The client's own windows drawn without a display, by SDL's software renderer, as a player of one faction sees them.</summary>
+sealed class HeadlessClient : IDisposable
+{
+    public const BindingFlags Any = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+
+    readonly GlobalUIState _stateBefore = UpdateWindowState._uiState;
+    readonly GameLifecycle _lifecycleBefore = GameLifecycle.Instance;
+    readonly ImFontPtr _fontBefore = Styles.MediumFont;
+    readonly IntPtr _mainBefore = SDL3Window.MainRenderer, _window, _renderer, _context;
+    readonly ImGuiSDL3Renderer _imgui;
+    readonly GlobalUIState _state;
+
+    public IGameClient Client { get; }
+
+    public HeadlessClient(Game game, int factionId)
+    {
+        Client = ClientFactory.CreateLocalClient(new EngineGameServer(game));
+        Assert.That(Client.ConnectAsync(new ConnectRequest { PlayerName = "Tester", FactionId = factionId }).Result.Success, Is.True);
+        SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
+        SDL.SetHint("SDL_RENDER_DRIVER", "software");
+        Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
+        Assert.That(SDL.CreateWindowAndRenderer("ground", 1360, 860, 0, out _window, out _renderer), Is.True, SDL.GetError());
+        _context = ImGui.CreateContext();
+        ImGui.SetCurrentContext(_context);
+        var io = ImGui.GetIO();
+        io.DisplaySize = new Vector2(1360, 860);
+        io.DeltaTime = 1f / 60;
+        _imgui = new ImGuiSDL3Renderer(_renderer);
+        Styles.MediumFont = io.Fonts.AddFontFromFileTTF(Path.Combine(TestContext.CurrentContext.TestDirectory, "Resources", "Roboto-Medium.ttf"), 14);
+
+        var viewport = (SDL3Window)RuntimeHelpers.GetUninitializedObject(typeof(PulsarMainWindow));
+        // It was never opened, so it cannot be closed.
+        GC.SuppressFinalize(viewport);
+        typeof(SDL3Window).GetField("Renderer", Any)!.SetValue(viewport, _renderer);
+        typeof(SDL3Window).GetProperty("MainRenderer")!.SetValue(null, _renderer);
+        _state = (GlobalUIState)RuntimeHelpers.GetUninitializedObject(typeof(GlobalUIState));
+        foreach (var (name, value) in new (string, object)[] { ("ViewPort", viewport), ("GameClient", Client), ("WindowManager", new WindowManager()), ("GameSettings", new Pulsar4X.Client.GameSettings()) })
+            typeof(GlobalUIState).GetProperty(name, Any)!.SetValue(_state, value);
+        typeof(GlobalUIState).GetField("DevTools", Any)!.SetValue(_state, new List<DevToolRegistration>
+        {
+            new(GroundForcesWindow.FreeArmiesTool, "", () => game.Settings.FreeArmies = !game.Settings.FreeArmies, () => game.Settings.FreeArmies, DevToolPlacement.SMToolbar),
+        });
+        _state.SMenabled = true;
+        ImGui.StyleColorsDark();
+        ImGui.GetStyle().WindowRounding = 10;
+        UpdateWindowState._uiState = _state;
+        // The 3D viewers read the game itself.
+        var lifecycle = RuntimeHelpers.GetUninitializedObject(typeof(GameLifecycle));
+        typeof(GameLifecycle).GetField("_game", Any)!.SetValue(lifecycle, game);
+        typeof(GameLifecycle).GetProperty("Instance")!.SetValue(null, lifecycle);
+    }
+
+    public void Frame(int times = 1)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            SDL.SetRenderDrawColor(_renderer, 0, 0, 0, 255);
+            SDL.RenderClear(_renderer);
+            _imgui.NewFrame();
+            ImGui.NewFrame();
+            _state.WindowManager.RenderActiveWindows();
+            ImGui.Render();
+            _imgui.RenderDrawData(ImGui.GetDrawData());
+        }
+    }
+
+    public void Click(float x, float y)
+    {
+        var io = ImGui.GetIO();
+        io.AddMousePosEvent(x, y);
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        io.AddMouseButtonEvent(0, false);
+        Frame();
+    }
+
+    public void Dispose()
+    {
+        Styles.MediumFont = _fontBefore;
+        UpdateWindowState._uiState = _stateBefore;
+        typeof(SDL3Window).GetProperty("MainRenderer")!.SetValue(null, _mainBefore);
+        typeof(GameLifecycle).GetProperty("Instance")!.SetValue(null, _lifecycleBefore);
+        ImGui.DestroyContext(_context);
+        SDL.DestroyRenderer(_renderer);
+        SDL.DestroyWindow(_window);
+        SDL.Quit();
+        Client.DisconnectAsync();
+    }
+}

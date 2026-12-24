@@ -18,9 +18,9 @@ namespace Pulsar4X.Client;
 /// <summary>
 /// The 3D view in the ground unit designer: the model that the damage engine shoots at (<see cref="GroundDesignPreview"/>), from outside,
 /// cut open or see-through, and single shots of the test fire going into it. It needs the game itself, so it lives in this executable and
-/// hooks into the designer (<see cref="GroundUnitDesigner.DrawPreview"/>).
+/// hooks into the designer (<see cref="GroundUnitDesigner.Picture"/>).
 /// </summary>
-public sealed class GroundDesignViewer
+public sealed class GroundDesignViewer : GroundUnitDesigner.IPicture
 {
     public enum Look { Outside, Cutaway, SeeThrough }
     /// <summary>What the colour of the armour says: its thickness, the thickness that a shot from the camera meets, or where it is.</summary>
@@ -76,9 +76,9 @@ public sealed class GroundDesignViewer
     public GroundTestShot? Shot => _shot;
     public GroundDesignPreview? Shown => _shot?.Target ?? _preview;
 
-    /// <summary>Draws it, over the width there is. <paramref name="ready"/>: the design has nothing wrong with it, so it can be shot at.</summary>
+    /// <summary>Draws it, over the width there is.</summary>
     /// <param name="against">The other design of the test fire.</param>
-    public void Draw(GroundDesignSpec spec, string against, bool ready)
+    public void Draw(GroundDesignSpec spec, string against)
     {
         if (GameLifecycle.Instance?.Game is not { } game)
             return;
@@ -121,8 +121,6 @@ public sealed class GroundDesignViewer
             Kit.Wrapped("Not in the picture: " + shown.Missing, Kit.Warning, Kit.SmallPx);
         if (!shown.Exact)
             Kit.Wrapped("Only its shape: the damage engine in use fights on a flat plan and has no 3D armour to show.", Kit.Warning, Kit.SmallPx);
-        if (ready)
-            Shots(game, spec);
     }
 
     void ClearShot() => (_shot, _firing, _shotProblem, _playing) = (null, null, "", false);
@@ -401,21 +399,43 @@ public sealed class GroundDesignViewer
 
     string OtherName() => _game!.StartingGameData.GroundDesigns.GetValueOrDefault(_against)?.Name ?? "";
 
-    void Shots(Game game, GroundDesignSpec spec)
+    /// <summary>What is fired at, and the rounds it can be fired at with, or null when there is no other design.</summary>
+    (GroundDesignBlueprint Target, List<GroundRoundBlueprint> Rounds)? Duel()
     {
-        if (!game.StartingGameData.GroundDesigns.TryGetValue(_against, out var other))
-            return;
-        Kit.Eyebrow("One shot in the picture");
-        bool changed = Kit.Segmented("preview-way", ref _way, new[] { $"{other.Name} at this", $"This at {other.Name}" });
-        Kit.Tip("The other design is the one picked for the test fire below.");
-        var mine = game.GroundCombat.Draft(spec);
+        if (_game == null || !_game.StartingGameData.GroundDesigns.TryGetValue(_against, out var other))
+            return null;
+        var mine = _game.GroundCombat.Draft(new GroundDesignSpec("", _species, _parts, 1));
         var (shooter, target) = _way == 0 ? (other, mine) : (mine, other);
-        var rounds = game.GroundCombat.RoundsOf(shooter);
-        if (changed)
-            ClearShot();
+        return (target, _game.GroundCombat.RoundsOf(shooter));
+    }
+
+    public void Fire() => Fire(0);
+
+    void Fire(int number)
+    {
+        ClearShot();
+        if (Duel() is not var (target, rounds) || rounds.Count == 0)
+            return;
+        var (game, aspect, round) = (_game!, (GroundAspect)_aspect, rounds.FirstOrDefault(r => r.UniqueID == _round) ?? rounds[0]);
+        // The first time some hundred shots are fired, to have one to show: not in this frame.
+        _firing = Task.Run(() => (game.GroundCombat.TestShot(round, target, aspect, number, out string problem), problem));
+    }
+
+    public void DrawShot()
+    {
+        if (Duel() is not var (_, rounds))
+            return;
+        // Once a shot was fired, another choice fires another.
+        bool fired = _shot != null || _firing != null;
+        bool changed = Kit.Segmented("preview-way", ref _way, new[] { $"{OtherName()} at this", $"This at {OtherName()}" });
+        Kit.Tip("Which of the two is shot at in the picture.");
+        if (changed && Duel() is var (_, others))
+            rounds = others;
         if (rounds.Count == 0)
         {
-            Kit.Small($"{(_way == 0 ? other.Name : "It")} has nothing to fire.");
+            if (changed)
+                ClearShot();
+            Kit.Small($"{(_way == 0 ? OtherName() : "It")} has nothing to fire.");
             return;
         }
         var round = rounds.FirstOrDefault(r => r.UniqueID == _round) ?? rounds[0];
@@ -424,30 +444,19 @@ public sealed class GroundDesignViewer
         {
             foreach (var choice in rounds)
                 if (ImGui.Selectable($"{choice.Name}##{choice.UniqueID}", choice == round) && choice != round)
-                {
-                    round = choice;
-                    ClearShot();
-                }
+                    (round, changed) = (choice, true);
             ImGui.EndCombo();
         }
         _round = round.UniqueID;
         Kit.SameLineIfFits(210);
-        if (Kit.Segmented("preview-aspect", ref _aspect, _aspects))
-            ClearShot();
-
-        void Fire(int number)
-        {
-            ClearShot();
-            var aspect = (GroundAspect)_aspect;
-            // The first time some hundred shots are fired, to have one to show: not in this frame.
-            _firing = Task.Run(() => (game.GroundCombat.TestShot(round, target, aspect, number, out string problem), problem));
-        }
-        bool busy = _firing != null;
+        changed |= Kit.Segmented("preview-aspect", ref _aspect, _aspects);
+        Kit.Tip("The side of the target that the shot comes at.");
+        if (changed && fired)
+            Fire(0);
         if (_shot is not { } shot)
         {
-            if (Kit.Button(busy ? "Firing...##preview-fire" : "Fire one##preview-fire", Kit.Tone.Primary, Kit.Glyph.Play, height: 28, px: Kit.SmallPx, enabled: !busy))
-                Fire(0);
-            Kit.Tip("Fires one of the shots that the test fire's shares are counted from, and shows its way through.");
+            if (_firing != null)
+                Kit.Small("Firing...");
             if (_shotProblem.Length > 0)
                 Kit.Wrapped(_shotProblem, Kit.Danger, Kit.SmallPx);
             return;
