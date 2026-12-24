@@ -58,7 +58,7 @@ internal sealed class ClashState
         public Vec2d? GoTo, FaceTo;
         public double ToGoM;
         public readonly List<GroupFired> Shots = new();
-        public readonly List<(int Target, int Member, string Round, GroundCondition Hit)> Hits = new();
+        public readonly List<(int Target, int Member, string Round, HitShot Shot)> Hits = new();
 
         /// <summary>Whole levels, with room for the rounding of the parts that add up to one.</summary>
         public int DugInLevel => (int)(DugIn + 1e-6);
@@ -149,6 +149,8 @@ internal sealed class ClashState
         => _duels[shell.Index, defender.Index] ??= _runner.DuelOf(shell, defender);
 
     static Vec2d Direction(double deg) => new(Math.Cos(deg * Math.PI / 180), Math.Sin(deg * Math.PI / 180));
+    /// <summary>A facing as a clash gives it back: the same direction, from -180 to 180.</summary>
+    internal static double Normal(double deg) => Degrees(Direction(deg));
     static double Degrees(Vec2d direction) => Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;
     static double Dot(Vec2d a, Vec2d b) => a.X * b.X + a.Y * b.Y;
     static Vec2d Towards(Vec2d from, Vec2d to)
@@ -229,6 +231,7 @@ internal sealed class ClashState
     public ClashReport Run()
     {
         Enter();
+        var offMap = _groups.Where(g => !g.OnMap).Select(g => g.Start.Id).ToList();
         for (int side = 0; side < 2; side++)
             _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && g.Force.Plan != ClashPlan.Withdraw && !g.Withdrawn && g.Alive.Count > 0).ToList();
         Look(everyone: true);
@@ -268,7 +271,7 @@ internal sealed class ClashState
 
         return new ClashReport(_setup.BattleSeed, _setup.ClashIndex, _rules.BeatMinutes, _setup.Sides.Select((s, i) => new ClashSideResult(s.Name,
             _groups.Where(g => g.Side == i).Select(g => g.Start).ToList(), _groups.Where(g => g.Side == i).Select(Closing).ToList(),
-            _objectiveBeat[i], _withdrewBeat[i])).ToList(), _events, _coarse);
+            _objectiveBeat[i], _withdrewBeat[i])).ToList(), _events, _coarse) { ObjectiveM = _setup.ObjectiveM, OffMapAtStart = offMap };
     }
 
     static GroupState Closing(Group g) => g.Start with
@@ -371,12 +374,12 @@ internal sealed class ClashState
     }
 
     /// <summary>One more hit on a member, and what it counts for in the losses of the beat.</summary>
-    void Hurt(Group g, int member, GroundCondition effect, int by, string round, double[] lost)
+    void Hurt(Group g, int member, GroundCondition effect, int by, string round, double[] lost, HitShot? shot = null)
     {
         var before = g.Conditions[member];
         var after = GroundConditions.Add(before, effect);
         g.Conditions[member] = after;
-        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after));
+        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
         if ((after & ~before & GroundCondition.Out) != 0)
             lost[g.Index] += before == GroundCondition.NoEffect ? 1 : 1 - _rules.HurtLossShare;
         else if (before == GroundCondition.NoEffect && after != before)
@@ -666,8 +669,9 @@ internal sealed class ClashState
             if (given <= 0)
                 continue;
             needy.Ammo[round.UniqueID] = needy.Ammo.GetValueOrDefault(round.UniqueID) + given;
-            truck.Ammo[ClashRunner.Supplies] = Math.Max(0, truck.Ammo[ClashRunner.Supplies] - (int)Math.Ceiling(given * round.CartridgeKg));
-            _events.Add(new GroupResupplied(_beat, needy.Start.Id, truck.Start.Id, round.UniqueID, given));
+            int taken = Math.Min(truck.Ammo[ClashRunner.Supplies], (int)Math.Ceiling(given * round.CartridgeKg));
+            truck.Ammo[ClashRunner.Supplies] -= taken;
+            _events.Add(new GroupResupplied(_beat, needy.Start.Id, truck.Start.Id, round.UniqueID, given) { SuppliesKg = taken });
         }
     }
 
@@ -741,7 +745,9 @@ internal sealed class ClashState
             int member = target.Alive[g.Random.Next(target.Alive.Count)];
             var duel = DuelOf(with, target.Pieces[member]);
             _coarse |= duel.Coarse;
-            g.Hits.Add((target.Index, member, round.UniqueID, duel.Rows[view, band].Draw(g.Random.NextDouble())));
+            var row = duel.Rows[view, band];
+            var (effect, shot) = row.DrawShot(g.Random.NextDouble());
+            g.Hits.Add((target.Index, member, round.UniqueID, new HitShot(with.Round.UniqueID, row.Aspect, row.Exposure, band, shot, effect)));
         }
         int hits = Binomial(rounds, at.HitChance, g.Random.NextDouble());
         for (int i = 0; i < hits; i++)
@@ -853,8 +859,8 @@ internal sealed class ClashState
                 else if (shot.Aspect == GroundAspect.Rear)
                     fromBehind[target] += shot.Suppression;
             }
-            foreach (var (target, member, round, effect) in g.Hits)
-                Hurt(_groups[target], member, effect, g.Start.Id, round, lost);
+            foreach (var (target, member, round, shot) in g.Hits)
+                Hurt(_groups[target], member, shot.Effect, g.Start.Id, round, lost, shot);
         }
         for (int i = 0; i < _groups.Length; i++)
         {

@@ -93,6 +93,9 @@ public sealed class GroundBattle
     public IEnumerable<BattleArmy> Present(int side) => Armies.Where(a => a.Side == side && !a.Gone);
     public DateTime WindowCloses(ClashRunner runner) => WindowOpens.AddMinutes(runner.Clash.Beats * runner.Clash.BeatMinutes);
 
+    /// <summary>When the window of a clash that has been fought opened: so many days before the one that comes next.</summary>
+    public DateTime Opened(int clash, GroundBattleRulesBlueprint rules) => WindowOpens.AddHours(-(Reports.Count - clash) * rules.HoursBetweenClashes);
+
     static GroundBattleRulesBlueprint RulesOf(ClashRunner runner)
         => runner.Rules.Battle ?? throw new InvalidOperationException($"the ground combat rules have no {nameof(GroundCombatRulesBlueprint.Battle)}, so there are no battles");
 

@@ -78,6 +78,29 @@ public sealed class ClashRunner
 
     public ClashReport Run(ClashSetup setup) => new ClashState(this, setup).Run();
 
+    /// <summary>
+    /// Fires a hit of a clash again (<see cref="DuelTableSampler.Replay"/>). Null, with the reason, for a strike, and when the data or the
+    /// engine are no longer those of the clash.
+    /// </summary>
+    /// <param name="tables">Those of its battle.</param>
+    public DuelReplay? Replay(MemberHit hit, IEnumerable<DuelTable> tables, out string problem)
+    {
+        if (hit.Shot is not { } shot)
+        {
+            problem = hit.ByGroupId < 0 ? "A strike from orbit was not a shot at one target." : "This battle began before battles kept their shots.";
+            return null;
+        }
+        if (_data.GroundRounds.TryGetValue(shot.RoundId, out var round) && _data.GroundDesigns.TryGetValue(hit.DesignId, out var design))
+        {
+            var target = GroundSceneBuilder.Build(design, _data);
+            string key = _sampler.KeyOf(round, target);
+            if (tables.FirstOrDefault(t => t.Key == key) is { } table)
+                return _sampler.Replay(table, round, target, shot, out problem);
+        }
+        problem = "The game data or the damage engine have changed since this battle, so the same shot cannot be fired again.";
+        return null;
+    }
+
     /// <summary>What members carry when fresh: rounds by round id, and a truck's <see cref="Supplies"/>.</summary>
     public IReadOnlyDictionary<string, int> FullAmmo(IReadOnlyDictionary<string, int> members)
     {

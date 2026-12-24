@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using Newtonsoft.Json.Linq;
 using Pulsar4X.Api;
@@ -97,14 +98,82 @@ public sealed class DuelTableSampler
             note = $"{_info.DisplayName} does not take ground targets";
         }
 
-        double wreck = target.IsPerson ? _rules.SimpleWreckEnergyOfPersonJPerKg : _rules.SimpleWreckEnergyOfVehicleJPerKg;
-        var simple = new SimpleDamageEngine(new DamageEngineContext(new Dictionary<string, string>
-        {
-            [SimpleDamageEngine.WreckEnergyOption] = wreck.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-        }));
+        var simple = SimpleFor(target);
         var coarse = Rows(simple, target.SimpleScene, round, target, key, out string? failure, cancel)
             ?? throw new InvalidOperationException($"no table of {round.UniqueID} against {target.DesignId}: {failure}");
         return new DuelTable(key, round.UniqueID, target.DesignId, simple.Info.Id, simple.Info.Version, true, note, coarse);
+    }
+
+    SimpleDamageEngine SimpleFor(GroundTarget target)
+    {
+        double wreck = target.IsPerson ? _rules.SimpleWreckEnergyOfPersonJPerKg : _rules.SimpleWreckEnergyOfVehicleJPerKg;
+        return new SimpleDamageEngine(new DamageEngineContext(new Dictionary<string, string>
+        {
+            [SimpleDamageEngine.WreckEnergyOption] = wreck.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
+        }));
+    }
+
+    /// <summary>The scene with the round's material, which is not the target's, and so under a hash of its own.</summary>
+    ShipScene SceneFor(ShipScene scene, GroundRoundBlueprint round, string key)
+    {
+        var material = MaterialOf(round);
+        if (scene.Materials.All(m => m.Key != material.Key))
+            scene = scene with { Materials = scene.Materials.Append(material).ToList() };
+        return scene with { SceneHash = key };
+    }
+
+    List<GroundAimLine> LinesOf(GroundTarget target, GroundAspect aspect, GroundExposure exposure, SceneKind kind)
+        => GroundAim.Lines(target, aspect, exposure, _rules, _rules.ShotsPerCell, level: kind != SceneKind.GroundUnit);
+
+    /// <summary>The seed of the shots of a cell from number <paramref name="first"/> on, which are fired together.</summary>
+    static ulong SeedOf(string key, GroundAspect aspect, GroundExposure exposure, int band, int first)
+        => SeedTree.Derive(SeedTree.Derive(SeedTree.Hash(key), $"{aspect} {exposure}", band), "shots", first);
+
+    /// <summary>
+    /// DamageSim3D seeds the hits of a batch and the shots of a sample by one SplitMix64 stream: hit i with the number i + 1 steps after
+    /// the seed it is given. So a batch whose seed is i steps on has shot i of the sample as its first hit.
+    /// </summary>
+    const ulong SampleSeedStep = 0x9E3779B97F4A7C15UL;
+
+    /// <summary>
+    /// Fires one shot of a table again, at the same scene, along the same line and with the same seed, and has the engine record it.
+    /// <see cref="DuelReplay.Effect"/> is what it did this time. Null, with the reason, when it cannot be fired.
+    /// </summary>
+    /// <param name="table">The table of the round against the target with this sampler's own key (<see cref="KeyOf"/>).</param>
+    public DuelReplay? Replay(DuelTable table, GroundRoundBlueprint round, GroundTarget target, HitShot hit, out string problem)
+    {
+        problem = "";
+        var row = table.Rows.FirstOrDefault(r => (r.Aspect, r.Exposure, r.SpeedBand) == (hit.Aspect, hit.Exposure, hit.SpeedBand));
+        if (row == null || hit.Shot < 0 || hit.Shot >= row.Results.Length)
+        {
+            problem = "This battle began before battles kept their shots.";
+            return null;
+        }
+
+        var engine = table.Coarse ? SimpleFor(target) : _registry.Create(_engineId, _context);
+        if (engine.Info.Id != table.EngineId)
+        {
+            problem = $"The damage engine '{table.EngineId}' did not start.";
+            return null;
+        }
+        var scene = SceneFor(table.Coarse ? target.SimpleScene : target.Scene, round, table.Key);
+        var line = LinesOf(target, hit.Aspect, hit.Exposure, scene.Kind)[hit.Shot];
+        var shot = Shot(round, target, scene.Kind, line, row.ImpactSpeedMs);
+        // The first shots were fired together, and the rest after them.
+        int first = hit.Shot < _rules.EarlyStopShots ? 0 : _rules.EarlyStopShots, number = hit.Shot - first;
+        ulong together = SeedOf(table.Key, hit.Aspect, hit.Exposure, hit.SpeedBand, first);
+        ulong seed = engine is IDamageSampler ? together + (ulong)number * SampleSeedStep : SeedTree.Derive(together, "shot", number);
+        using var prepared = engine.PrepareScene(scene, null);
+        var result = engine.Resolve(prepared, new DamageBatch("duel", seed, new[] { shot }, DateTime.UnixEpoch), new DamageBudget(Replay: new ReplayBudget(ReplayDetail.Full)));
+        if (result.Status != DamageStatus.Completed)
+        {
+            problem = result.Message ?? $"The damage engine gave no result ({result.Status}).";
+            return null;
+        }
+        var (ahead, up) = GroundAim.Upright(target);
+        double bearing = Math.Atan2(line.From.Dot(new Vec3d(0, 1, 0)), line.From.Dot(ahead)) * 180 / Math.PI;
+        double elevation = Math.Asin(Math.Clamp(line.From.Dot(up), -1, 1)) * 180 / Math.PI;
+        return new DuelReplay(scene, shot, result, GroundConditions.Classify(target, result.Components, _rules), row.ImpactSpeedMs, bearing, elevation, seed);
     }
 
     /// <summary>Every cell's row, or null with the reason when the engine fails on one.</summary>
@@ -112,30 +181,24 @@ public sealed class DuelTableSampler
         CancellationToken cancel)
     {
         failure = null;
-        // The round's material is not the target's, so it joins the scene only here, under a hash of its own.
-        var material = MaterialOf(round);
-        if (scene.Materials.All(m => m.Key != material.Key))
-            scene = scene with { Materials = scene.Materials.Append(material).ToList() };
-        scene = scene with { SceneHash = key };
-
-        ulong seed = SeedTree.Hash(key);
+        scene = SceneFor(scene, round, key);
         var rows = new List<DuelRow>();
         foreach (var (aspect, exposure) in Views)
         {
-            var lines = GroundAim.Lines(target, aspect, exposure, _rules, _rules.ShotsPerCell, level: scene.Kind != SceneKind.GroundUnit);
+            var lines = LinesOf(target, aspect, exposure, scene.Kind);
             for (int band = 0; band < _rules.SpeedBands.Count; band++)
             {
                 double speed = round.MuzzleSpeedMs * _rules.SpeedBands[band].SampledShare;
                 var shots = lines.Select(l => Shot(round, target, scene.Kind, l, speed)).ToList();
-                ulong cell = SeedTree.Derive(seed, $"{aspect} {exposure}", band);
                 var counts = new int[GroundConditions.Combinations];
+                var done = new StringBuilder();
                 int fired = 0;
                 // The first shots alone decide whether the rest are fired, so stopping early does not depend on threads or time.
                 foreach (int upTo in new[] { Math.Min(_rules.EarlyStopShots, shots.Count), shots.Count })
                 {
                     if (upTo == fired || (fired > 0 && counts[0] == fired))
                         continue;
-                    var results = Fire(engine, scene, shots.GetRange(fired, upTo - fired), SeedTree.Derive(cell, "shots", fired), cancel);
+                    var results = Fire(engine, scene, shots.GetRange(fired, upTo - fired), SeedOf(key, aspect, exposure, band, fired), cancel);
                     if (results.Status != DamageStatus.Completed)
                     {
                         cancel.ThrowIfCancellationRequested();
@@ -143,10 +206,14 @@ public sealed class DuelTableSampler
                         return null;
                     }
                     foreach (var shot in results.Shots)
-                        counts[(int)GroundConditions.Classify(target, shot.Components, _rules)]++;
+                    {
+                        var effect = GroundConditions.Classify(target, shot.Components, _rules);
+                        counts[(int)effect]++;
+                        done.Append(DuelRow.ResultOf(effect));
+                    }
                     fired = upTo;
                 }
-                rows.Add(new DuelRow(aspect, exposure, band, speed, fired, counts));
+                rows.Add(new DuelRow(aspect, exposure, band, speed, fired, counts) { Results = done.ToString() });
             }
         }
         return rows;
@@ -182,12 +249,23 @@ public sealed class DuelTableSampler
     }
 }
 
+/// <summary>One shot of a duel table, fired again (<see cref="DuelTableSampler.Replay"/>).</summary>
+/// <param name="Shot">The hit, in the frame of <paramref name="Scene"/>.</param>
+/// <param name="Effect">What it did this time.</param>
+/// <param name="BearingDeg">Where it came from as the target faces: 0 is ahead, 90 its left.</param>
+/// <param name="ElevationDeg">How far above the level it came from.</param>
+public sealed record DuelReplay(ShipScene Scene, DamageEvent Shot, DamageResult Result, GroundCondition Effect, double SpeedMs, double BearingDeg, double ElevationDeg, ulong Seed);
+
 /// <summary>A shot's line in the frame of <see cref="GroundTarget.Scene"/>: a point on it, and the unit vector to where it comes from.</summary>
 internal readonly record struct GroundAimLine(Vec3d Through, Vec3d From);
 
 /// <summary>Where shots land on a target as seen from one side.</summary>
 internal static class GroundAim
 {
+    /// <summary>Which way a target faces in its scene, and which way is up: a person lies in it, chest up.</summary>
+    internal static (Vec3d Ahead, Vec3d Up) Upright(GroundTarget target)
+        => target.IsPerson ? (new Vec3d(0, 0, 1), new Vec3d(1, 0, 0)) : (new Vec3d(1, 0, 0), new Vec3d(0, 0, 1));
+
     /// <summary>
     /// <paramref name="count"/> lines spread evenly over the bearings and elevations round <paramref name="aspect"/> (the rules'
     /// spreads) and, for each direction, over the outline seen from there: a tank shot at from ahead and to one side also shows its
@@ -197,7 +275,7 @@ internal static class GroundAim
     /// <param name="level">No elevation, for the flat Simple engine.</param>
     public static List<GroundAimLine> Lines(GroundTarget target, GroundAspect aspect, GroundExposure exposure, GroundCombatRulesBlueprint rules, int count, bool level)
     {
-        var (ahead, up) = target.IsPerson ? (new Vec3d(0, 0, 1), new Vec3d(1, 0, 0)) : (new Vec3d(1, 0, 0), new Vec3d(0, 0, 1));
+        var (ahead, up) = Upright(target);
         var left = new Vec3d(0, 1, 0);
         double shown = exposure == GroundExposure.Open ? 1 : target.IsPerson ? rules.HullDownShareOfPerson : rules.HullDownShareOfVehicle;
         var rings = target.Scene.Hull!.Stations.Select(s => Corners.Select(c => new Vec3d(s.XM, c.Y * s.HalfWidthM, c.Z * s.HalfHeightM)).ToArray()).ToList();

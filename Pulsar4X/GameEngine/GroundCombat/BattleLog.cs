@@ -17,15 +17,15 @@ public static class BattleLog
         var text = new StringBuilder();
         text.Append(culture, $"{battle.SideNames[0]} against {battle.SideNames[1]}\n");
 
-        // Clash n was fought so many days before the one that comes next.
-        var clashes = battle.Reports.Select((r, i) => (At: battle.WindowOpens.AddHours(-(battle.Reports.Count - i) * battleRules.HoursBetweenClashes), Text: Summary(r, data)));
+        var clashes = battle.Reports.Select((r, i) => (At: battle.Opened(i, battleRules), Text: Summary(r, data)));
         // Notes of the same moment were made before the window opened.
         foreach (var (at, _, line) in battle.Notes.Select(n => (n.At, Order: 0, n.Text)).Concat(clashes.Select(c => (c.At, Order: 1, c.Text))).OrderBy(l => l.At).ThenBy(l => l.Order))
             text.Append(culture, $"{at:yyyy-MM-dd HH:mm}  {line}\n");
         return text.ToString();
     }
 
-    static string Summary(ClashReport report, ModDataStore data)
+    /// <summary>What came of a clash: a heading, and a line for each side.</summary>
+    internal static string Summary(ClashReport report, ModDataStore data)
     {
         var culture = CultureInfo.InvariantCulture;
         var text = new StringBuilder();

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Pulsar4X.Damage.Abstractions;
 
@@ -25,14 +26,29 @@ public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, d
 public sealed record GroupFired(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, GroundAspect Aspect, GroundExposure Exposure,
     double ImpactSpeedMs, double Suppression) : GroupEvent(Beat, GroupId);
 
+/// <summary>The shot of a duel table that a hit was drawn as. With the table's data it can be fired again (<see cref="DuelTableSampler.Replay"/>).</summary>
+/// <param name="RoundId">What hit: the round that was fired, or, from a shell that burst, its fragment.</param>
+/// <param name="SpeedBand">Index in the rules' speed bands.</param>
+/// <param name="Shot">Its number in the table's row, or -1 when the table is of a save from before rows kept their shots.</param>
+/// <param name="Effect">What it does to an undamaged target.</param>
+public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure Exposure, int SpeedBand, int Shot, GroundCondition Effect);
+
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
 /// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; its <paramref name="RoundId"/> is empty.</param>
-public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId);
+public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>The shot it was, or null for a strike.</summary>
+    public HitShot? Shot { get; init; }
+}
 
 /// <summary>The group's state of mind and its digging after the beat, given only when one changed.</summary>
 public sealed record GroupPressed(int Beat, int GroupId, double Suppression, double Morale, double DugIn, GroupMood Mood) : GroupEvent(Beat, GroupId);
 
-public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, string RoundId, int Rounds) : GroupEvent(Beat, GroupId);
+public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, string RoundId, int Rounds) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>What it took of the truck's <see cref="ClashRunner.Supplies"/>.</summary>
+    public int SuppliesKg { get; init; }
+}
 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);
@@ -52,4 +68,9 @@ public sealed record ClashSideResult(string Name, IReadOnlyList<GroupState> Star
 
 /// <summary>What happened in a clash, for the log, for playing it back, and for the next clash to go on from.</summary>
 /// <param name="Coarse">A duel table it used was made by the Simple engine.</param>
-public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMinutes, IReadOnlyList<ClashSideResult> Sides, IReadOnlyList<ClashEvent> Events, bool Coarse);
+public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMinutes, IReadOnlyList<ClashSideResult> Sides, IReadOnlyList<ClashEvent> Events, bool Coarse)
+{
+    public Vec2d ObjectiveM { get; init; }
+    /// <summary>Groups that were not on the map at the start: they came later, or never.</summary>
+    public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
+}
