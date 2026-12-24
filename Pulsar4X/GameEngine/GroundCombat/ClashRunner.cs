@@ -19,6 +19,9 @@ public sealed class ClashRunner
     /// <summary>Key in <see cref="GroupState.Ammo"/> of what a truck carries for others, in kilograms.</summary>
     public const string Supplies = "supplies";
 
+    /// <summary>Key in <see cref="GroupState.Ammo"/> of the fuel in its vehicles, in kilograms. Without any they stand still.</summary>
+    public const string Fuel = "fuel";
+
     /// <summary>One round as the clash needs it.</summary>
     /// <param name="Index">Its place among the rounds this runner has met.</param>
     /// <param name="Fragment">For a shell that bursts, what stands for one of its fragments.</param>
@@ -31,8 +34,9 @@ public sealed class ClashRunner
     /// <param name="Index">Its place among the designs this runner has met.</param>
     /// <param name="Magazine">Rounds one of it carries when full, by round id.</param>
     /// <param name="SuppliesKg">What it carries for others.</param>
-    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double SpeedMs, IReadOnlyList<Weapon> Weapons,
-        IReadOnlyDictionary<string, int> Magazine, double SuppliesKg);
+    /// <param name="TopM2">What it shows to something that comes down from above.</param>
+    internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double SpeedMs,
+        IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm);
 
     /// <summary>One duel table by view (front, front hull-down, side, rear) and speed band.</summary>
     /// <param name="Worth">What a hit is worth to the shooter: 1 for one that takes the target out, half for one that only hurts or damages it.</param>
@@ -45,6 +49,16 @@ public sealed class ClashRunner
     readonly Dictionary<string, Shell> _shells = new();
     readonly Dictionary<(string Round, string Design), Duel> _duels = new();
 
+    readonly SortedDictionary<string, DuelTable> _used = new(StringComparer.Ordinal);
+
+    /// <summary>The duel tables its clashes have drawn from against one of these designs, by key.</summary>
+    internal List<DuelTable> TablesAgainst(IReadOnlySet<string> designs)
+    {
+        lock (_duels)
+            return _used.Values.Where(t => designs.Contains(t.DefenderId)).ToList();
+    }
+
+    internal ModDataStore Data => _data;
     internal GroundCombatRulesBlueprint Rules { get; }
     internal GroundClashRulesBlueprint Clash { get; }
 
@@ -58,7 +72,7 @@ public sealed class ClashRunner
         _sampler = sampler;
         Rules = data.GroundCombatRules[CoreIds.GroundCombatRules];
         Clash = Rules.Clash ?? throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' has no {nameof(GroundCombatRulesBlueprint.Clash)}, so there are no clashes");
-        if (Clash.DugInExposure.Count != 4 || Clash.DugInSuppression.Count != 4)
+        if (Clash.DugInExposure.Count != 4 || Clash.DugInSuppression.Count != 4 || Clash.Strike.DugInExposure.Count != 4)
             throw new InvalidOperationException($"'{CoreIds.GroundCombatRules}' needs a value for each dug-in level, 0 to 3");
     }
 
@@ -75,6 +89,8 @@ public sealed class ClashRunner
                 ammo[round] = ammo.GetValueOrDefault(round) + count * rounds;
             if (piece.SuppliesKg > 0)
                 ammo[Supplies] = ammo.GetValueOrDefault(Supplies) + (int)(count * piece.SuppliesKg);
+            if (piece.FuelKg > 0)
+                ammo[Fuel] = ammo.GetValueOrDefault(Fuel) + (int)(count * piece.FuelKg);
         }
         return ammo;
     }
@@ -102,7 +118,8 @@ public sealed class ClashRunner
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson,
                 target.IsPerson ? stations[^1].XM : 2 * stations.Max(s => s.HalfHeightM),
                 target.IsPerson ? Along(s => s.HalfWidthM) : stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM),
-                Along(s => s.HalfHeightM), speed, weapons, magazine, ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg));
+                Along(s => s.HalfHeightM), target.IsPerson ? stations.Max(s => 4 * s.HalfWidthM * s.HalfHeightM) : Along(s => s.HalfWidthM), speed, weapons, magazine,
+                ammunition.Where(c => c.Rounds == 0).Sum(c => c.MassKg), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
         }
     }
 
@@ -135,6 +152,7 @@ public sealed class ClashRunner
             if (_duels.TryGetValue(key, out var known))
                 return known;
             var table = _tables.Get(shell.Round, _data.GroundDesigns[defender.Id], _data, _sampler);
+            _used[table.Key] = table;
             var rows = new DuelRow[4, Rules.SpeedBands.Count];
             var worth = new double[4, Rules.SpeedBands.Count];
             foreach (var row in table.Rows)

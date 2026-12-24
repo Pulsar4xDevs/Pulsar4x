@@ -19,6 +19,9 @@ public sealed class DuelTables
 
     public int Count => _tables.Count;
 
+    /// <summary>Puts back a table that a saved battle used, so that it goes on with the very same one.</summary>
+    public void Add(DuelTable table) => _tables[table.Key] = table;
+
     /// <summary>
     /// The table of the attacker's round (that of its first gun) against the defender, or null when the attacker has no gun.
     /// </summary>

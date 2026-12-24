@@ -31,6 +31,11 @@ internal sealed class ClashState
         /// <summary>The design most of them are: what the group looks like to an enemy.</summary>
         public ClashRunner.Piece Looks = null!;
         public int EntersAt;
+        public bool Entered;
+        /// <summary>The army it came with, and where that leaves the map.</summary>
+        public required ClashForce Force;
+        /// <summary>The circle its members are spread over.</summary>
+        public double FootprintM;
 
         public Vec2d At, Facing;
         public double Suppression, Morale, DugIn;
@@ -75,6 +80,10 @@ internal sealed class ClashState
     /// <summary>By side, the groups with guns that came to this clash able to fight. The army's morale is theirs.</summary>
     readonly List<Group>[] _fighting = new List<Group>[2];
     readonly int?[] _objectiveBeat = new int?[2], _withdrewBeat = new int?[2];
+    /// <summary>What strikes did to each group in this beat, for the end of it.</summary>
+    readonly double[] _struckSuppression, _struckLost;
+    /// <summary>By side, whether strikes have landed on it, so that it spreads out.</summary>
+    readonly bool[] _shelled = new bool[2];
     readonly ClashRunner.Duel?[,] _duels;
     readonly double[] _chances;
     /// <summary>By speed band, the most <see cref="Aim.Slowing"/> in it: endless for the last, whose share is 0.</summary>
@@ -99,6 +108,7 @@ internal sealed class ClashState
         _cosDugIn = Math.Cos(_rules.DugInArcDeg / 2 * Math.PI / 180);
         _cosFire = Math.Cos(_rules.FireArcDeg / 2 * Math.PI / 180);
 
+        var whole = setup.Sides.Select(side => new ClashForce(side.HomeM, side.Plan, Array.Empty<int>())).ToArray();
         _groups = setup.Sides.SelectMany((side, i) => side.Groups.Select(g => (Side: i, State: g))).OrderBy(g => g.State.Id).Select((g, index) =>
         {
             var pieces = g.State.Members.SelectMany(m => Enumerable.Repeat((Piece: runner.PieceOf(m.DesignId), m.Condition), m.Count)).ToList();
@@ -106,7 +116,8 @@ internal sealed class ClashState
             {
                 Start = g.State, Index = index, Side = g.Side, Task = Task.Hold,
                 Pieces = pieces.Select(p => p.Piece).ToArray(), Conditions = pieces.Select(p => p.Condition).ToArray(),
-                EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id),
+                EntersAt = setup.Sides[g.Side].EntersAtBeat.GetValueOrDefault(g.State.Id), FootprintM = _rules.Strike.FootprintM,
+                Force = setup.Sides[g.Side].Forces.FirstOrDefault(f => f.GroupIds.Contains(g.State.Id)) ?? whole[g.Side],
                 At = g.State.PositionM, Facing = Direction(g.State.FacingDeg), Suppression = g.State.Suppression, Morale = g.State.Morale,
                 Mood = g.State.Mood, DugIn = g.State.DugIn, Action = g.State.Action, Withdrawn = g.State.Withdrawn,
             };
@@ -123,9 +134,12 @@ internal sealed class ClashState
                 throw new ArgumentException($"two groups have the id {_groups[i].Start.Id}");
         _shown = new float[_groups.Length, _groups.Length];
         _chances = new double[_groups.Length];
+        _struckSuppression = new double[_groups.Length];
+        _struckLost = new double[_groups.Length];
         _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Max(p => p.Index) + 1];
         for (int side = 0; side < 2; side++)
-            Plan(side);
+            foreach (var (force, i) in setup.Sides[side].Forces.Append(whole[side]).Select((f, i) => (f, i)))
+                Plan(side, i, force);
     }
 
     /// <summary>The groups in the order this run goes through them.</summary>
@@ -157,15 +171,15 @@ internal sealed class ClashState
             g.Looks = g.Alive.GroupBy(m => g.Pieces[m]).OrderByDescending(p => p.Count()).First().Key;
     }
 
-    /// <summary>Gives each group of a side its task and the way there.</summary>
-    void Plan(int side)
+    /// <summary>Gives each group of an army its task and the way there.</summary>
+    void Plan(int side, int number, ClashForce force)
     {
-        var plan = _setup.Sides[side].Plan;
-        var groups = _groups.Where(g => g.Side == side).ToList();
+        var plan = force.Plan;
+        var groups = _groups.Where(g => g.Side == side && g.Force == force).ToList();
         foreach (var g in groups.Where(g => g.Guns.Count == 0))
             g.Task = Task.Supply;
         var armed = groups.Where(g => g.Guns.Count > 0).ToList();
-        if (plan == ClashPlan.Hold || armed.Count == 0)
+        if (plan is ClashPlan.Hold or ClashPlan.Withdraw || armed.Count == 0)
             return;
 
         var middle = armed.Aggregate(Vec2d.Zero, (sum, g) => sum + g.At) * (1.0 / armed.Count);
@@ -175,7 +189,7 @@ internal sealed class ClashState
         double Aside(Group g) => Dot(g.At - middle, left);
         if (plan == ClashPlan.PinAndFlank)
         {
-            double way = new Pcg32Random(SeedTree.Derive(ClashSeed, "flank", side)).Next(2) == 0 ? 1 : -1;
+            double way = new Pcg32Random(SeedTree.Derive(ClashSeed, "flank", side + 2 * number)).Next(2) == 0 ? 1 : -1;
             // Those already nearest that side go. Guns without an engine never do.
             var flankers = armed.Where(g => g.Looks.SpeedMs > _rules.PushedSpeedMs).GroupBy(g => g.Looks.IsPerson)
                 .SelectMany(kind => kind.OrderByDescending(g => way * Aside(g)).Take((int)Math.Ceiling(kind.Count() * _rules.FlankShare))).ToHashSet();
@@ -208,17 +222,19 @@ internal sealed class ClashState
 
     double PinFrom(Group g) => g.Looks.IsPerson ? _rules.PinFromM : _rules.VehiclePinFromM;
 
-    Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, _terrain.LengthM), Math.Clamp(p.Y, 0, _terrain.WidthM));
+    Vec2d OnMap(Vec2d p) => _terrain.OnMap(p);
 
     ulong ClashSeed => SeedTree.Derive(_setup.BattleSeed, "clash", _setup.ClashIndex);
 
     public ClashReport Run()
     {
-        foreach (var g in _groups)
-            g.OnMap = g.EntersAt <= 0 && !g.Withdrawn && g.Alive.Count > 0;
+        Enter();
         for (int side = 0; side < 2; side++)
-            _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && !g.Withdrawn && g.Alive.Count > 0).ToList();
+            _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && g.Force.Plan != ClashPlan.Withdraw && !g.Withdrawn && g.Alive.Count > 0).ToList();
         Look(everyone: true);
+        foreach (var g in _groups)
+            if (g.OnMap && g.Force.Plan == ClashPlan.Withdraw)
+                GiveUp(g, "it has orders to leave");
 
         ulong clash = ClashSeed;
         for (_beat = 0; _beat < _rules.Beats; _beat++)
@@ -227,7 +243,9 @@ internal sealed class ClashState
             foreach (var g in _groups)
                 g.Random = new Pcg32Random(SeedTree.Derive(beat, "group", g.Start.Id));
 
-            ArriveAndStrike();
+            if (_beat > 0)
+                Enter();
+            Strike(beat);
             for (int i = 0; i < _groups.Length; i++)
                 Decide(InTurn(i));
             Spot();
@@ -263,22 +281,106 @@ internal sealed class ClashState
 
     // ----- 1. arrivals and strikes -----
 
-    void ArriveAndStrike()
+    /// <summary>Those whose time has come, as far as there is room on the map; the rest wait. Those who had to wait come up from home.</summary>
+    void Enter()
     {
-        foreach (var g in _groups)
-            if (g.EntersAt == _beat && _beat > 0 && !g.Withdrawn && g.Alive.Count > 0)
+        for (int side = 0; side < 2; side++)
+        {
+            int room = _rules.MostGroupsPerSide - _groups.Count(g => g.Side == side && g.InFight);
+            foreach (var g in _groups.Where(g => g.Side == side && !g.Entered && g.EntersAt <= _beat && !g.Withdrawn && g.Alive.Count > 0)
+                .OrderBy(g => g.EntersAt).ThenByDescending(g => g.Morale).ThenBy(g => g.Index).Take(Math.Max(0, room)).OrderBy(g => g.Index).ToList())
             {
-                g.OnMap = true;
+                g.OnMap = g.Entered = true;
+                if (_beat == 0)
+                    continue;
                 g.Moved = true;
+                if (g.EntersAt < _beat)
+                    g.At = g.Force.HomeM;
+                g.ToldPlace = (g.At, g.Facing);
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
+        }
+    }
+
+    /// <summary>What comes down in this beat, on friend and enemy alike, and what the spotters call for in the next.</summary>
+    void Strike(ulong beatSeed)
+    {
         if (_setup.Strikes == null)
             return;
-        // What a landing does to the groups near it comes with slice 3.
+        var rules = _rules.Strike;
+        Array.Clear(_struckSuppression);
+        Array.Clear(_struckLost);
+        foreach (var g in _groups)
+            g.FootprintM = _shelled[g.Side] && g.DugInLevel == 0 ? rules.SpreadFootprintM : rules.FootprintM;
+        int number = 0;
         foreach (var landing in _setup.Strikes(_beat, _calledFor))
+        {
+            var random = new Pcg32Random(SeedTree.Derive(beatSeed, "strike", number++));
             _events.Add(new StrikeLanded(_beat, landing));
+            foreach (var g in _groups)
+                if (g.OnMap && g.Alive.Count > 0)
+                    Struck(g, landing, random);
+            _shelled[1 - landing.BySide] = true;
+        }
         for (int side = 0; side < 2; side++)
-            _calledFor[side] = _groups.Where(g => g.Side != side && g.InFight && g.Spotted).OrderByDescending(g => g.Alive.Count).FirstOrDefault()?.At;
+            _calledFor[side] = _groups.Where(g => g.Side != side && g.InFight && g.Spotted
+                    && !_groups.Any(own => own.Side == side && own.OnMap && (own.At - g.At).Length < rules.DangerCloseM))
+                .OrderByDescending(g => g.Alive.Count).FirstOrDefault()?.At;
+    }
+
+    /// <summary>
+    /// Members are anywhere in the circle the group is spread over, so each is hit as often as the circle is covered. A blast kills people
+    /// and stops vehicles; a vehicle that the round itself falls on is gone.
+    /// </summary>
+    void Struck(Group g, StrikeLanding landing, Pcg32Random random)
+    {
+        var rules = _rules.Strike;
+        double distance = (g.At - landing.AtM).Length, exposure = g.DugInLevel == 0 && Pinned(g) ? rules.PinnedExposure : rules.DugInExposure[g.DugInLevel];
+        double inReach = Covered(distance, landing.SuppressionRadiusM, g.FootprintM);
+        if (inReach <= 0)
+            return;
+        _struckSuppression[g.Index] += rules.Suppression * inReach * (g.Looks.IsPerson ? 1 : _rules.VehicleSuppressionShare) * _rules.DugInSuppression[g.DugInLevel];
+        double onPeople = Covered(distance, landing.LethalRadiusM, g.FootprintM) * exposure;
+        double onVehicles = Covered(distance, landing.LethalRadiusM * rules.VehicleRadiusShare, g.FootprintM) * exposure;
+        foreach (int m in g.Alive)
+        {
+            var piece = g.Pieces[m];
+            double roll = random.NextDouble();
+            double direct = piece.IsPerson || landing.LethalRadiusM <= 0 ? 0 : Covered(distance, Math.Sqrt(piece.TopM2 / Math.PI), g.FootprintM);
+            var hit = piece.IsPerson ? roll < onPeople ? GroundCondition.Out : GroundCondition.NoEffect
+                : roll < direct ? GroundCondition.Out | GroundCondition.Catastrophic
+                : roll < direct + onVehicles ? GroundCondition.MobilityOut : GroundCondition.NoEffect;
+            if (hit != GroundCondition.NoEffect)
+                Hurt(g, m, hit, -1 - landing.BySide, "", _struckLost);
+        }
+        CountMembers(g);
+    }
+
+    /// <summary>The share of a circle of radius <paramref name="footprint"/> that one of radius <paramref name="r"/>, so far from its middle, covers.</summary>
+    internal static double Covered(double distance, double r, double footprint)
+    {
+        if (r <= 0 || distance >= r + footprint)
+            return 0;
+        double least = Math.Min(r, footprint);
+        if (distance <= Math.Abs(r - footprint))
+            return least * least / (footprint * footprint);
+        double angleR = 2 * Math.Acos((distance * distance + r * r - footprint * footprint) / (2 * distance * r));
+        double angleF = 2 * Math.Acos((distance * distance + footprint * footprint - r * r) / (2 * distance * footprint));
+        double lens = (r * r * (angleR - Math.Sin(angleR)) + footprint * footprint * (angleF - Math.Sin(angleF))) / 2;
+        return lens / (Math.PI * footprint * footprint);
+    }
+
+    /// <summary>One more hit on a member, and what it counts for in the losses of the beat.</summary>
+    void Hurt(Group g, int member, GroundCondition effect, int by, string round, double[] lost)
+    {
+        var before = g.Conditions[member];
+        var after = GroundConditions.Add(before, effect);
+        g.Conditions[member] = after;
+        _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after));
+        if ((after & ~before & GroundCondition.Out) != 0)
+            lost[g.Index] += before == GroundCondition.NoEffect ? 1 : 1 - _rules.HurtLossShare;
+        else if (before == GroundCondition.NoEffect && after != before)
+            lost[g.Index] += _rules.HurtLossShare;
     }
 
     // ----- 2. what each group does -----
@@ -297,7 +399,7 @@ internal sealed class ClashState
         if (g.Mood == GroupMood.Routing)
         {
             // Once it is out of the fire it stops, and may pull itself together.
-            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : _setup.Sides[g.Side].HomeM);
+            Act(g, GroupAction.Rout, Pinned(g) || g.QuietBeats >= _rules.RallyQuietBeats ? null : g.Force.HomeM);
             return;
         }
         if (Pinned(g))
@@ -402,7 +504,7 @@ internal sealed class ClashState
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o != g && o.Side == g.Side && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o))
+            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o))
             {
                 sum += Remaining(o);
                 count++;
@@ -507,7 +609,7 @@ internal sealed class ClashState
         int cell = _terrain.CellAt(g.At);
         double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double speed = stuck == g.Alive.Count ? 0 : g.Alive.Min(m => g.Pieces[m].SpeedMs) * (1 - 0.5 * stuck / g.Alive.Count);
+        double speed = stuck == g.Alive.Count || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0) ? 0 : g.Alive.Min(m => g.Pieces[m].SpeedMs) * (1 - 0.5 * stuck / g.Alive.Count);
         return speed * _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[cell], 1) / (1 + _rules.ClimbSlowdown * Math.Max(0, climb))
             * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
@@ -610,7 +712,7 @@ internal sealed class ClashState
         double sum = 0;
         foreach (var e in _groups)
         {
-            if (e.Side != g.Side && e.OnMap && e.Spotted && _shown[g.Index, e.Index] > 0)
+            if (e.Side != g.Side && e.OnMap && e.Alive.Count > 0 && e.Spotted && _shown[g.Index, e.Index] > 0)
             {
                 var way = e.At - g.At;
                 double distance = way.Length;
@@ -752,17 +854,13 @@ internal sealed class ClashState
                     fromBehind[target] += shot.Suppression;
             }
             foreach (var (target, member, round, effect) in g.Hits)
-            {
-                var e = _groups[target];
-                var before = e.Conditions[member];
-                var after = GroundConditions.Add(before, effect);
-                e.Conditions[member] = after;
-                _events.Add(new MemberHit(_beat, e.Start.Id, g.Start.Id, round, e.Pieces[member].Id, before, after));
-                if ((after & ~before & GroundCondition.Out) != 0)
-                    lost[target] += before == GroundCondition.NoEffect ? 1 : 1 - _rules.HurtLossShare;
-                else if (before == GroundCondition.NoEffect && after != before)
-                    lost[target] += _rules.HurtLossShare;
-            }
+                Hurt(_groups[target], member, effect, g.Start.Id, round, lost);
+        }
+        for (int i = 0; i < _groups.Length; i++)
+        {
+            incoming[i] += _struckSuppression[i];
+            lost[i] += _struckLost[i];
+            hit[i] |= _struckSuppression[i] > 0 || _struckLost[i] > 0;
         }
 
         // Neighbours are read as they were before any of them changes.
@@ -790,7 +888,10 @@ internal sealed class ClashState
             g.Morale = Math.Clamp(g.Morale + morale, 0, 100);
 
             if (g.Action == GroupAction.DigIn && !Suppressed(g))
-                g.DugIn = Math.Min(3, g.DugIn + 1 / _rules.DigBeatsPerLevel * (_terrain.RegolithM[_terrain.CellAt(g.At)] < _rules.DigDepthM ? 0.5 : 1));
+            {
+                int cell = _terrain.CellAt(g.At);
+                g.DugIn = Math.Min(3, g.DugIn + 1 / _rules.DigBeatsPerLevel * (_terrain.Trench[cell] > g.DugIn ? _rules.TrenchDigFactor : _terrain.RegolithM[cell] < _rules.DigDepthM ? 0.5 : 1));
+            }
             if (lost[g.Index] > 0)
                 CountMembers(g);
             g.Mood = MoodOf(g);
@@ -814,7 +915,7 @@ internal sealed class ClashState
             }
             else if (g.Mood == GroupMood.Broken)
                 GiveUp(g, "it is broken");
-            else if (g.Mood == GroupMood.Routing && (g.At - _setup.Sides[g.Side].HomeM).Length < _terrain.CellM)
+            else if (g.Mood == GroupMood.Routing && (g.At - g.Force.HomeM).Length < _terrain.CellM)
             {
                 GiveUp(g, "it has run from the field");
                 g.OnMap = false;
@@ -886,7 +987,7 @@ internal sealed class ClashState
     void GiveUp(Group g, string reason)
     {
         g.Withdrawn = true;
-        g.Route = g.Route.Take(g.Leg).Reverse().Append(_setup.Sides[g.Side].HomeM).ToArray();
+        g.Route = g.Route.Take(g.Leg).Reverse().Append(g.Force.HomeM).ToArray();
         g.Leg = 0;
         _events.Add(new GroupWithdrew(_beat, g.Start.Id, reason));
     }

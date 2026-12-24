@@ -181,6 +181,9 @@ namespace Pulsar4X.Blueprints
         public double SuppressionPerRound { get; set; }
         /// <summary>Ammunition only: how many of its <see cref="Round"/>. A crate of supplies has none and counts by its mass.</summary>
         public int Rounds { get; set; }
+        /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
+        public double FuelKg { get; set; }
+        public double FuelKgPerKm { get; set; }
     }
 
     /// <summary>
@@ -212,6 +215,8 @@ namespace Pulsar4X.Blueprints
         public double BeatMinutes { get; set; }
         /// <summary>An attacker has the objective with a group within this distance of it that can fight, and no defender there who can.</summary>
         public double ObjectiveRadiusM { get; set; }
+        /// <summary>No more groups of a side are on the map at once; the rest wait as reserves and enter when there is room, the steadiest first.</summary>
+        public int MostGroupsPerSide { get; set; }
 
         // ----- suppression, 0 to 100 -----
         /// <summary>Multiplies every gun's suppression; 0 switches suppression off.</summary>
@@ -292,6 +297,8 @@ namespace Pulsar4X.Blueprints
         public double DigBeatsPerLevel { get; set; }
         /// <summary>Digging takes twice as long where the regolith or soil is thinner than this.</summary>
         public double DigDepthM { get; set; }
+        /// <summary>Digging goes this many times faster where somebody has dug before, up to the level they left.</summary>
+        public double TrenchDigFactor { get; set; }
         /// <summary>The arc in front in which digging in helps.</summary>
         public double DugInArcDeg { get; set; }
         /// <summary>By level, 0 to 3: how much can still be hit from the front, against the same group not dug in.</summary>
@@ -348,8 +355,105 @@ namespace Pulsar4X.Blueprints
         public double ResupplyBelow { get; set; }
         public double ResupplyWithinM { get; set; }
 
+        /// <summary>What comes down on the battlefield from orbit.</summary>
+        public BattleStrikeRulesBlueprint Strike { get; set; } = new();
+
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
+    }
+
+    /// <summary>
+    /// What a strike does on a battlefield. Strikes on colonies have their own numbers (<see cref="Pulsar4X.Weapons.GroundStrike"/>).
+    /// </summary>
+    public class BattleStrikeRulesBlueprint
+    {
+        /// <summary>Of the energy a slug brings down, the share that acts as blast. The rest digs the crater.</summary>
+        public double SlugBlastShare { get; set; }
+        /// <summary>Times the cube root of the blast in kilograms of TNT.</summary>
+        public double LethalMPerCubeRootKg { get; set; }
+        public double SuppressionMPerCubeRootKg { get; set; }
+        /// <summary>Suppression added to a group that lies wholly inside the suppression radius; one partly in it, part of this.</summary>
+        public double Suppression { get; set; }
+        /// <summary>By dug-in level, 0 to 3: the share of the people inside the lethal radius who are hit.</summary>
+        public List<double> DugInExposure { get; set; } = new();
+        /// <summary>The same for a pinned group in the open.</summary>
+        public double PinnedExposure { get; set; }
+        /// <summary>The lethal radius against vehicles, on that against people. It stops them; only a direct hit destroys one.</summary>
+        public double VehicleRadiusShare { get; set; }
+        /// <summary>The circle a group is spread over.</summary>
+        public double FootprintM { get; set; }
+        /// <summary>And once strikes have begun to land on its side, in the open.</summary>
+        public double SpreadFootprintM { get; set; }
+        /// <summary>Spotters do not call for a strike this near their own groups.</summary>
+        public double DangerCloseM { get; set; }
+    }
+
+    /// <summary>What happens between the clashes of a battle (<see cref="Pulsar4X.GroundCombat.GroundBattle"/>), and on the march to it.</summary>
+    public class GroundBattleRulesBlueprint
+    {
+        // ----- time -----
+        /// <summary>From the opening of one clash to that of the next.</summary>
+        public double HoursBetweenClashes { get; set; }
+        /// <summary>So many clashes in a row without a shot end the battle.</summary>
+        public int QuietClashesToEnd { get; set; }
+
+        // ----- the commander -----
+        /// <summary>How far from the objective an army forms up.</summary>
+        public double StartLineM { get; set; }
+        /// <summary>How far in front of the objective a defender does.</summary>
+        public double PostedM { get; set; }
+        public double GroupSpacingM { get; set; }
+        /// <summary>An army with orders to attack does so on days when its strength is at least this share of the enemy's.</summary>
+        public double AttackAtStrength { get; set; }
+        /// <summary>
+        /// An army leaves the battle when, after the night, the average morale of the groups with guns it came with is less than this. Those
+        /// still broken count as 0.
+        /// </summary>
+        public double GivesUpBelowMorale { get; set; }
+
+        // ----- the night -----
+        /// <summary>Groups in contact that are not dug in pull back by this much.</summary>
+        public double PullBackM { get; set; }
+        /// <summary>What is left of a group's suppression in the morning.</summary>
+        public double SuppressionKept { get; set; }
+        /// <summary>Morale gained in a night by a group whose army has its supply route.</summary>
+        public double MoralePerNight { get; set; }
+        /// <summary>And by one whose army is cut off.</summary>
+        public double MoralePerNightCutOff { get; set; }
+        /// <summary>The most morale a group can get back is 100 less this times the share of its members that are gone.</summary>
+        public double MoraleCapPerLoss { get; set; }
+        /// <summary>And less this for each clash its army has been in: nobody goes on for ever.</summary>
+        public double MoraleCapPerClash { get; set; }
+        /// <summary>The level a group that stays in place is dug in by the morning, half that where the soil is thin.</summary>
+        public double DugInByMorning { get; set; }
+        /// <summary>The chance for each lost gun or track of a vehicle still in the fight to be put right in a night, with supplies.</summary>
+        public double RepairChance { get; set; }
+        /// <summary>Supplies one such repair takes.</summary>
+        public double RepairKg { get; set; }
+        /// <summary>Share of the wounded taken from the field who come back when the battle is over.</summary>
+        public double WoundedReturnShare { get; set; }
+
+        // ----- supply -----
+        /// <summary>
+        /// How far a supply truck drives in a day. What an army's trucks bring up in a night is their load times the round trips this makes to
+        /// the head of its route, when that is open.
+        /// </summary>
+        public double TruckKmPerDay { get; set; }
+        /// <summary>Share of its fuel that a vehicle burns in a day at the front, on top of what it drives in a clash.</summary>
+        public double FuelShareADay { get; set; }
+
+        // ----- what stays on the map -----
+        /// <summary>Cover that a wreck and a crater add to their cell, and the most they can bring it to.</summary>
+        public double WreckCover { get; set; }
+        public double CraterCover { get; set; }
+        public double MostMadeCover { get; set; }
+
+        // ----- the march -----
+        public double MarchKmPerDay { get; set; }
+        /// <summary>The grid on which a way round seas and lava is looked for.</summary>
+        public double RouteGridDeg { get; set; }
+        /// <summary>Hostile armies this near each other fight.</summary>
+        public double ContactKm { get; set; }
     }
 
     /// <summary>How a battlefield is laid out over the ground at its site.</summary>
@@ -421,5 +525,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>The clash's numbers. Not part of a duel table's key.</summary>
         public GroundClashRulesBlueprint? Clash { get; set; }
+
+        /// <summary>The numbers of the days between clashes. Not part of a duel table's key.</summary>
+        public GroundBattleRulesBlueprint? Battle { get; set; }
     }
 }

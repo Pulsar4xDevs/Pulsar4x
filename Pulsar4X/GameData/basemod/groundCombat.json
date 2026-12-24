@@ -31,6 +31,7 @@
         "Beats": 48,
         "BeatMinutes": 5,
         "ObjectiveRadiusM": 250,
+        "MostGroupsPerSide": 60,
 
         "SuppressionScale": 1,
         "SuppressedAt": 35,
@@ -74,6 +75,7 @@
 
         "DigBeatsPerLevel": 6,
         "DigDepthM": 0.5,
+        "TrenchDigFactor": 3,
         "DugInArcDeg": 90,
         "DugInExposure": [ 1, 0.5, 0.2, 0.1 ],
         "DugInSuppression": [ 1, 0.8, 0.6, 0.45 ],
@@ -103,6 +105,19 @@
         "ResupplyBelow": 0.4,
         "ResupplyWithinM": 100,
 
+        "Strike": {
+          "SlugBlastShare": 0.1,
+          "LethalMPerCubeRootKg": 3,
+          "SuppressionMPerCubeRootKg": 15,
+          "Suppression": 60,
+          "DugInExposure": [ 1, 0.5, 0.3, 0.15 ],
+          "PinnedExposure": 0.6,
+          "VehicleRadiusShare": 0.3,
+          "FootprintM": 30,
+          "SpreadFootprintM": 60,
+          "DangerCloseM": 200
+        },
+
         "Terrain": {
           "LengthM": 6000,
           "WidthM": 4000,
@@ -118,6 +133,38 @@
           "CoverHeightM": 3,
           "OpenGroundM": 700
         }
+      },
+      "Battle": {
+        "HoursBetweenClashes": 24,
+        "QuietClashesToEnd": 2,
+
+        "StartLineM": 2000,
+        "PostedM": 150,
+        "GroupSpacingM": 160,
+        "AttackAtStrength": 0.7,
+        "GivesUpBelowMorale": 30,
+
+        "PullBackM": 500,
+        "SuppressionKept": 0.25,
+        "MoralePerNight": 35,
+        "MoralePerNightCutOff": 10,
+        "MoraleCapPerLoss": 80,
+        "MoraleCapPerClash": 4,
+        "DugInByMorning": 2,
+        "RepairChance": 0.5,
+        "RepairKg": 100,
+        "WoundedReturnShare": 0.5,
+
+        "TruckKmPerDay": 400,
+        "FuelShareADay": 0.15,
+
+        "WreckCover": 0.1,
+        "CraterCover": 0.05,
+        "MostMadeCover": 0.6,
+
+        "MarchKmPerDay": 300,
+        "RouteGridDeg": 1,
+        "ContactKm": 5
       }
     }
   },
@@ -356,6 +403,8 @@
       "UniqueID": "tank-engine",
       "Name": "Tank engine",
       "Kind": "Engine",
+      "FuelKg": 500,
+      "FuelKgPerKm": 3,
       "MassKg": 1300,
       "HitPoints": 70,
       "SizeM": [1.5, 1.1, 0.9],
@@ -592,6 +641,8 @@
       "UniqueID": "truck-engine",
       "Name": "Truck engine",
       "Kind": "Engine",
+      "FuelKg": 150,
+      "FuelKgPerKm": 0.5,
       "MassKg": 600,
       "HitPoints": 40,
       "SizeM": [1.0, 0.8, 0.8],

@@ -97,5 +97,33 @@ sealed class ClashTestField
         });
     }
 
+    public static readonly DateTime Contact = new(2100, 3, 1, 6, 0, 0);
+
+    /// <summary>Two equal armies that meet at the ridge, one from the west and one from the east, both with orders to attack.</summary>
+    public GroundBattle Battle(int seed, int side0Groups = GroupsPerForce)
+    {
+        var terrain = Terrain(seed);
+        var battle = new GroundBattle
+        {
+            Seed = SeedTree.Root(seed), AirDensityKgM3 = AirDensityKgM3, Terrain = terrain, ObjectiveM = terrain.CrestM, SideNames = new[] { "Red", "Blue" }, WindowOpens = Contact,
+        };
+        battle.Join(Runner, 0, "Red army", Force(1, terrain.CrestM, true, 0).Take(side0Groups).ToList(), ArmyPosture.Attack, 180, Contact, 250);
+        battle.Join(Runner, 1, "Blue army", Force(1, terrain.CrestM, false, 0), ArmyPosture.Attack, 0, Contact, 250);
+        return battle;
+    }
+
+    /// <summary>Fights on until somebody has the field, or for <paramref name="most"/> clashes. Each day begins with <paramref name="before"/>.</summary>
+    public GroundBattle Fight(GroundBattle battle, Action<GroundBattle>? before = null, int most = 30)
+    {
+        while (!battle.Over && battle.ClashIndex < most)
+        {
+            before?.Invoke(battle);
+            battle.OpenWindow(Runner);
+            if (!battle.Over)
+                battle.CloseWindow(Runner);
+        }
+        return battle;
+    }
+
     public static int Out(ClashSideResult side) => side.End.Sum(g => g.CountWithAny(GroundCondition.Out));
 }

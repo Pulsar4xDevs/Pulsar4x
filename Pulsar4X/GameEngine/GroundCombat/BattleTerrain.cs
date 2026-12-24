@@ -25,6 +25,11 @@ public sealed class BattleTerrain
     public float[] Cover { get; init; } = Array.Empty<float>();
     /// <summary>What stands in the way of a view over the cell, above its ground.</summary>
     public float[] ObstacleM { get; init; } = Array.Empty<float>();
+    /// <summary>The deepest dug-in level that anybody has dug in the cell, 0..3. It stays when they leave, and speeds up whoever digs there next.</summary>
+    public float[] Trench { get; init; } = Array.Empty<float>();
+    /// <summary>Burnt-out vehicles, and craters of strikes. Both also add to <see cref="Cover"/>.</summary>
+    public int[] Wrecks { get; init; } = Array.Empty<int>();
+    public int[] Craters { get; init; } = Array.Empty<int>();
     /// <summary>The top of the ridge.</summary>
     public Vec2d CrestM { get; init; }
 
@@ -59,6 +64,7 @@ public sealed class BattleTerrain
         {
             CellM = rules.CellM, Columns = columns, Rows = rows, HeightM = new float[cells], Ground = new SurfaceKind[cells],
             RegolithM = new float[cells], Cover = new float[cells], ObstacleM = new float[cells], CrestM = crest,
+            Trench = new float[cells], Wrecks = new int[cells], Craters = new int[cells],
         };
         double degreesPerMetre = 180 / Math.PI / surface.Params.RadiusM;
         double eastDegreesPerMetre = degreesPerMetre / Math.Max(0.01, Math.Cos(latitudeDeg * Math.PI / 180));
@@ -90,6 +96,18 @@ public sealed class BattleTerrain
                 terrain.ObstacleM[cell] = cover >= rules.BlockingCoverShare ? (float)rules.CoverHeightM : 0;
             }
         return terrain;
+    }
+
+    public Vec2d OnMap(Vec2d p) => new(Math.Clamp(p.X, 0, LengthM), Math.Clamp(p.Y, 0, WidthM));
+
+    /// <summary>Where a line from a point leaves the map, in a direction: 0 is east, 90 north.</summary>
+    public Vec2d Edge(Vec2d from, double towardsDeg)
+    {
+        double x = Math.Cos(towardsDeg * Math.PI / 180), y = Math.Sin(towardsDeg * Math.PI / 180);
+        double AlongX() => x > 0 ? (LengthM - from.X) / x : -from.X / x;
+        double AlongY() => y > 0 ? (WidthM - from.Y) / y : -from.Y / y;
+        double far = Math.Min(Math.Abs(x) < 1e-9 ? double.PositiveInfinity : AlongX(), Math.Abs(y) < 1e-9 ? double.PositiveInfinity : AlongY());
+        return OnMap(from + new Vec2d(x, y) * far);
     }
 
     /// <summary>The cell a point is in, or the nearest one to a point off the map.</summary>

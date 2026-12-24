@@ -51,7 +51,7 @@ public class ShellTests
     {
         var field = new ClashTestField();
         var start = Range(field, 1, "rifle-section", 2);
-        Assert.That(start.Sides[0].Groups[0].Ammo, Is.EquivalentTo(new Dictionary<string, int> { [Sabot] = 90, [Explosive] = 45, [Fragments] = 45, [MachineGun] = 3600 }));
+        Assert.That(start.Sides[0].Groups[0].Ammo, Is.EquivalentTo(new Dictionary<string, int> { [Sabot] = 90, [Explosive] = 45, [Fragments] = 45, [MachineGun] = 3600, [ClashRunner.Fuel] = 1500 }));
 
         // With high explosive only: when it is gone they have no shell left for people but the sabot.
         var few = start.Sides[0].Groups.Select(g => g with { Ammo = new Dictionary<string, int> { [Sabot] = 90, [Explosive] = 20, [MachineGun] = 0 } }).ToList();

@@ -26,6 +26,7 @@ public sealed record GroupFired(int Beat, int GroupId, int TargetId, string Roun
     double ImpactSpeedMs, double Suppression) : GroupEvent(Beat, GroupId);
 
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
+/// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; its <paramref name="RoundId"/> is empty.</param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId);
 
 /// <summary>The group's state of mind and its digging after the beat, given only when one changed.</summary>

@@ -28,7 +28,7 @@ public enum GroupMood
     Shaken,
     /// <summary>Runs. It can rally when nobody has shot at it for some beats.</summary>
     Routing,
-    /// <summary>Shattered: it never comes back to this battle.</summary>
+    /// <summary>It never comes back to this clash. A night in the rear can bring it back to the battle, unless its losses shattered it.</summary>
     Broken,
 }
 
@@ -65,22 +65,35 @@ public enum ClashPlan
     Frontal,
     /// <summary>Guns and part of the infantry fire from the front; the vehicles and the rest go round one side and take the objective from behind.</summary>
     PinAndFlank,
+    /// <summary>Everyone leaves the field.</summary>
+    Withdraw,
 }
+
+/// <summary>Part of a side with its own way home and its own plan: an army that came by its own road.</summary>
+public sealed record ClashForce(Vec2d HomeM, ClashPlan Plan, IReadOnlyCollection<int> GroupIds);
 
 /// <param name="HomeM">Where its withdrawing groups leave the map.</param>
 /// <param name="Groups">All its groups, those that enter later included.</param>
 public sealed record ClashSide(string Name, ClashPlan Plan, Vec2d HomeM, IReadOnlyList<GroupState> Groups)
 {
-    /// <summary>The beat in which a group enters at its position, by group id; one that is not here is on the map from the start.</summary>
+    /// <summary>
+    /// The beat in which a group enters at its position, by group id; one that is not here is on the map from the start. A group for which
+    /// there is no room yet (<see cref="GroundClashRulesBlueprint.MostGroupsPerSide"/>) waits, and enters from home when there is.
+    /// </summary>
     public IReadOnlyDictionary<int, int> EntersAtBeat { get; init; } = new Dictionary<int, int>();
+
+    /// <summary>Its armies, when there are several. A group in none has the side's own plan and home.</summary>
+    public IReadOnlyList<ClashForce> Forces { get; init; } = Array.Empty<ClashForce>();
 }
 
 /// <summary>Something from outside that comes down on the battlefield in a beat.</summary>
-public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What);
+/// <param name="LethalRadiusM">Within this of it, people in the open die.</param>
+/// <param name="SuppressionRadiusM">And within this they keep their heads down.</param>
+public readonly record struct StrikeLanding(int BySide, Vec2d AtM, string What, double LethalRadiusM = 0, double SuppressionRadiusM = 0);
 
 /// <summary>
 /// What supports a side from outside, asked once at the start of each beat with the point that each side's spotters call for (null when
-/// they see nothing worth it). Slice 3 fills this from the battle's strike ledger. A landing is reported but does nothing yet.
+/// they see nothing worth it). A battle fills this from its strike ledger.
 /// </summary>
 public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<Vec2d?> calledFor);
 

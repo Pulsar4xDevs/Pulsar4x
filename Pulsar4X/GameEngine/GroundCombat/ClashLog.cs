@@ -92,6 +92,8 @@ public static class ClashLog
                         lines.Add(string.Create(culture, $"{x.Landing.What} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}."));
                         break;
                 }
+            foreach (var struck in beat.OfType<MemberHit>().Where(h => h.ByGroupId < 0).GroupBy(h => h.GroupId))
+                lines.Add($"Strikes hit {names[struck.Key]}: {Results(struck, data)}.");
             if (lines.Count == 0)
                 continue;
             var time = TimeSpan.FromMinutes(beat.Key * report.BeatMinutes);
@@ -105,7 +107,7 @@ public static class ClashLog
         {
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
-                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => $"{a.Value} x {(a.Key == ClashRunner.Supplies ? "kg supplies" : Round(a.Key))}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+                text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} kg supplies" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
         }
         return text.ToString();
     }

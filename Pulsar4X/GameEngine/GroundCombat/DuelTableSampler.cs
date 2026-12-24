@@ -70,11 +70,12 @@ public sealed class DuelTableSampler
         Options = _context.Options.OrderBy(o => o.Key, StringComparer.Ordinal).Select(o => $"{o.Key}={o.Value}"),
     });
 
-    /// <summary>All the rules but the clash's, which change no table. A rule added later is in the key without a change here.</summary>
+    /// <summary>All the rules but the clash's and the battle's, which change no table. A rule added later is in the key without a change here.</summary>
     JObject TableRules()
     {
         var rules = JObject.FromObject(_rules);
         rules.Remove(nameof(GroundCombatRulesBlueprint.Clash));
+        rules.Remove(nameof(GroundCombatRulesBlueprint.Battle));
         return rules;
     }
 
