@@ -75,6 +75,9 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The most ships' damage marks kept per model (a megabyte or so each for a wreck).</summary>
         const int MaxDamageKept = 64;
 
+        /// <summary>The most liveries kept per model: the designer's preview tries a new one with every move of a colour picker.</summary>
+        const int MaxLiveriesKept = 32;
+
         public Mesh3D Mesh { get; }
         /// <summary>The hull laid out flat; null for a model with no hull.</summary>
         public ShipHullFrame? Hull { get; }
@@ -169,6 +172,8 @@ namespace Pulsar4X.Client.Rendering
         {
             if (_liveries.TryGetValue(livery, out var layer))
                 return layer;
+            if (_liveries.Count >= MaxLiveriesKept)
+                _liveries.Clear();
             var regions = Hull == null ? new List<PaintRegion>() : livery.Regions(Hull);
             return _liveries[livery] = SkinLayer.Build(TriangleCount, (t, pieces) =>
             {

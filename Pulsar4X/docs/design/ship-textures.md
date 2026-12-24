@@ -30,13 +30,14 @@ The painting runs on a background task the first time a ship is near enough to b
 
 `ShipLivery.Of(factionId)`: accent, second colour, one of six patterns, one of eight emblems, and a three-character code. It is a pure function of the id, and 1,728 ids in a row all differ. The paint is cut from the hull's pieces as shapes, not drawn as a picture: the plates show through it and its edges are sharp at any zoom. The emblem and code go on the roomiest even stretch of the hull (`Billboard`). The hull's lean toward the relation colour (own, friendly, hostile) is unchanged. A foreign contact has no livery until it is identified.
 
+A player can choose any part of it (`ShipLiverySpec`): hull colour, accent, secondary, pattern, emblem, and what the code starts with. `FactionInfoDB.ShipLivery` holds the faction's choice (`SetFactionLiveryCommand`), `ShipDesign.Livery` a class's (sent with `SaveShipDesignCommand`). A part left null comes from the next one down: class, faction, id. Null everywhere, as in older saves, is `ShipLivery.Of(factionId)`. `ShipView.Livery` carries the two put together to the map. A chosen hull colour does not lean toward the relation colour. The editor is under the Ship Designer's 3D Preview (`ShipLiveryPreview`, `ShipLiveryPanel`).
+
 ## Damage
 
 `ShipDamage` takes the ship's id (the seed), its damaged armour plates and its average component health. General wear is the first so many of one fixed list of marks, so worse damage adds to what is there and darkens it. Each damaged plate gets scorches, pits and, when bad, soot blown aft, on the ship's side where the plate is; the notch itself is still drawn over that by `ArmorBreachMesh`. Another faction's component health is not known to us, so its ships are marked by their visible armour damage only.
 
 ## If we want more
 
-- A palette or emblem chosen by the player or in faction data: give `ShipLivery` a second way in beside `Of`.
 - Lost outside parts are still drawn, only sooted.
 - The breach notch lies in the plan, so under a steep tilt it sits a little off the hull's side. Moving it onto the skin would be a new kind of `DamageDecal`.
 

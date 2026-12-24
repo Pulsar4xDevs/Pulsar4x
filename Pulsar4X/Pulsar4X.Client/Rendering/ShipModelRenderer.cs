@@ -43,7 +43,7 @@ namespace Pulsar4X.Client.Rendering
         /// Works out the screen triangles of <paramref name="mesh"/> for a ship at (<paramref name="cx"/>, <paramref name="cy"/>)
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
-        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
+        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is; parts their
         /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
@@ -93,9 +93,12 @@ namespace Pulsar4X.Client.Rendering
             // The camera's direction in the world (toward the viewer): view +Z.
             var (ex, ey, ez) = MapFrames.ViewToWorld(0, 0, 1, viewTilt);
 
-            float hr = (hull.r + (tint.r - hull.r) * TintShare) / 255f;
-            float hg = (hull.g + (tint.g - hull.g) * TintShare) / 255f;
-            float hb = (hull.b + (tint.b - hull.b) * TintShare) / 255f;
+            // A hull colour its owner chose is shown as chosen, with no lean toward the tint.
+            float lean = livery?.Primary == null ? TintShare : 0;
+            hull = livery?.Primary ?? hull;
+            float hr = (hull.r + (tint.r - hull.r) * lean) / 255f;
+            float hg = (hull.g + (tint.g - hull.g) * lean) / 255f;
+            float hb = (hull.b + (tint.b - hull.b) * lean) / 255f;
 
             int kept = 0;
             for (int k = 0; k < tris; k++)

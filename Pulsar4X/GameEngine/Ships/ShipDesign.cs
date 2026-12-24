@@ -241,6 +241,12 @@ namespace Pulsar4X.Ships
         public LayoutStyle? LayoutStyleOverrides { get; set; }
 
         /// <summary>
+        /// The class's own livery, part by part over the faction's (<see cref="FactionInfoDB.ShipLivery"/>). Null, as in saves from
+        /// before it: the faction's.
+        /// </summary>
+        public ShipLiverySpec? Livery { get; set; }
+
+        /// <summary>
         /// The faction whose house styles <see cref="LayoutStyleId"/> may name. Not saved: set when the design is made or
         /// recalculated, and by the faction after a load.
         /// </summary>
@@ -651,6 +657,7 @@ namespace Pulsar4X.Ships
                 LayoutStyleOverrides = LayoutStyleOverrides,
                 HullDiameterM = HullDiameterM,
                 SupportMaterialId = SupportMaterialId,
+                Livery = Livery,
             };
 
             return newDesign;

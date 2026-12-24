@@ -856,7 +856,9 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="SpineMountSlots"/> (job dorsal-ventral-sensors-1219): the sensors and scanners mounted on the hull's spine,
 /// each on top of the hull (dorsal) or under it (ventral); every other one keeps its usual mount (the default). Null keeps the
 /// design's mounts, else replaces them (empty puts every one back at its usual mount). A slot that is not a sensor or scanner
-/// outside the armour, or is named twice, is refused.</para></summary>
+/// outside the armour, or is named twice, is refused.</para>
+/// <para><see cref="Livery"/>: the class's own livery; null keeps it, one with nothing chosen clears it (the class wears the faction's).
+/// A livery-only change is applied in place, so ships already built wear it.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -871,7 +873,8 @@ public sealed record SaveShipDesignCommand(
     ShipLayoutRules? LayoutOverrides = null,
     string? SupportMaterialId = null,
     IReadOnlyList<string>? SideMountSlots = null,
-    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null) : GameCommand(TargetEntityId);
+    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null,
+    ShipLiverySpec? Livery = null) : GameCommand(TargetEntityId);
 
 /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
 public sealed record ShipSpineMount(string SlotId, bool Ventral);

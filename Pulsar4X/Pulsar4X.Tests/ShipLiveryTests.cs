@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
 
 namespace Pulsar4X.Tests;
@@ -27,6 +28,22 @@ public class ShipLiveryTests
         for (int id = 0; id + 1 < 200; id++)
             Assert.That(all[id].Accent, Is.Not.EqualTo(all[id + 1].Accent), $"factions {id} and {id + 1} at a glance");
         Assert.That(all.Select(l => l.Pattern).Distinct().Count(), Is.EqualTo(Enum.GetValues<LiveryPattern>().Length));
+    }
+
+    [Test]
+    public void AChosenHullColour_IsDrawnAsChosen_NotLeanedToTheOwnersTint()
+    {
+        var mesh = ShipTextureTests.Ship();
+        float[] Drawn(ShipLivery livery, (byte, byte, byte) tint)
+        {
+            var renderer = new ShipModelRenderer();
+            renderer.Build(mesh, 0.3, 2, 500, 400, 0.6, 0, 0, (160, 160, 160), tint, 1, livery: livery);
+            return renderer.Vertices.ToArray().SelectMany(v => new[] { v.Color.R, v.Color.G, v.Color.B }).ToArray();
+        }
+        var own = ShipLivery.Of(3);
+        var chosen = own with { Primary = (120, 20, 20) };
+        Assert.That(Drawn(chosen, (90, 175, 255)), Is.EqualTo(Drawn(chosen, (255, 60, 40))));
+        Assert.That(Drawn(own, (90, 175, 255)), Is.Not.EqualTo(Drawn(own, (255, 60, 40))), "the armour's colour still leans");
     }
 
     [Test]
@@ -62,6 +79,53 @@ public class ShipLiveryTests
             }
             Assert.That(painted / hull, Is.InRange(0.03, 0.6), $"faction {id}: {ShipLivery.Of(id).Pattern}");
         }
+    }
+
+    [Test]
+    public void ChosenParts_ReplaceTheFactionsOwn_AndTheRestStay()
+    {
+        var own = ShipLivery.Of(3);
+        Assert.That(ShipLivery.Of(3, null), Is.EqualTo(own), "nothing chosen: as before");
+        Assert.That(ShipLivery.Of(3, new ShipLiverySpec()), Is.EqualTo(own));
+
+        var part = ShipLivery.Of(3, new ShipLiverySpec(Accent: "#102030", CodePrefix: "TC-"));
+        Assert.That(part.AccentColour, Is.EqualTo(((byte)0x10, (byte)0x20, (byte)0x30)));
+        Assert.That(part.Code, Is.EqualTo("TC-22"), "the prefix takes the letter's place");
+        Assert.That((part.Primary, part.SecondColour, part.Pattern, part.Emblem), Is.EqualTo(((ValueTuple<byte, byte, byte>?)null, own.SecondColour, own.Pattern, own.Emblem)));
+
+        var all = ShipLivery.Of(3, new ShipLiverySpec("#FFFFFF", "#102030", "#405060", LiveryPattern.Flanks, 0, "Z"));
+        Assert.That((all.Primary, all.SecondColour, all.Pattern, all.Emblem, all.Code),
+            Is.EqualTo((((byte, byte, byte)?)(255, 255, 255), ((byte)0x40, (byte)0x50, (byte)0x60), LiveryPattern.Flanks, 0, "Z22")));
+
+        Assert.That(ShipLivery.Of(3, new ShipLiverySpec("red", "#12", "", (LiveryPattern)99, 8, "too long")), Is.EqualTo(own), "what cannot be painted is left out");
+    }
+
+    [Test]
+    public void ChosenColoursAndPattern_AreThePaintOnTheHull()
+    {
+        var hull = ShipHullFrame.Of(ShipTextureTests.Ship())!;
+        var regions = ShipLivery.Of(3, new ShipLiverySpec(Accent: "#FF0000", Secondary: "#0000FF", Pattern: LiveryPattern.Spine)).Regions(hull);
+        Assert.That(regions[0].Colour, Is.EqualTo(new Vector4(1, 0, 0, 1)));
+        Assert.That(regions[1].Colour, Is.EqualTo(new Vector4(0, 0, 1, 1)));
+        Assert.That(regions[0].Max.X - regions[0].Min.X, Is.GreaterThan(0.9f * hull.Length), "a stripe down the back");
+    }
+
+    [Test]
+    public void ALongCode_StaysOffTheEmblem_InTheRoomOfAShortOne()
+    {
+        var hull = ShipHullFrame.Of(ShipTextureTests.Ship())!;
+        // The code's plate: the last region that is not one of its strokes, at the code's aft end.
+        float Aft(string? prefix) => ShipLivery.Of(3, new ShipLiverySpec(Pattern: LiveryPattern.Spine, CodePrefix: prefix)).Regions(hull).Skip(4).Min(r => r.Min.X);
+        Assert.That(Aft("WXYZ"), Is.EqualTo(Aft(null)).Within(0.05f * hull.Length));
+    }
+
+    [Test]
+    public void EveryCodeCharacter_HasStrokesOfItsOwn()
+    {
+        var hull = ShipHullFrame.Of(ShipTextureTests.Ship())!;
+        var drawn = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-".Select(c => string.Join(";", ShipLivery.Of(3, new ShipLiverySpec(CodePrefix: c.ToString()))
+            .Regions(hull).Select(r => $"{r.Min}{r.Max}"))).ToList();
+        Assert.That(drawn, Is.Unique);
     }
 
     [Test]

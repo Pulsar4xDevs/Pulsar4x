@@ -2,26 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Pulsar4X.Api;
 
 namespace Pulsar4X.Client.Rendering
 {
-    /// <summary>How a faction lays its paint out on a hull.</summary>
-    public enum LiveryPattern : byte
-    {
-        /// <summary>Collars round the hull forward of the middle.</summary>
-        Collars,
-        /// <summary>A stripe down the back with a pinstripe each side.</summary>
-        Spine,
-        /// <summary>Three chevrons over the back, pointing to the nose.</summary>
-        Chevrons,
-        /// <summary>The nose painted, and a band at the tail.</summary>
-        Nose,
-        /// <summary>Three slanted bars over the back.</summary>
-        Slashes,
-        /// <summary>A long stripe down each side.</summary>
-        Flanks,
-    }
-
     /// <summary>
     /// A patch of paint on a hull: a convex outline counter-clockwise in the hull's flat frame (<see cref="ShipHullFrame"/>, X and S),
     /// its colour, and its narrowest width, metres.
@@ -52,9 +36,9 @@ namespace Pulsar4X.Client.Rendering
     }
 
     /// <summary>
-    /// A faction's livery: an accent and a second colour, a pattern, an emblem and a three-character code, all from the faction's id
-    /// alone, so every ship of a faction wears the same one in every session, and no two of any 1,728 factions with ids in a row
-    /// match. The paint is cut from the hull's own plates (<see cref="ShipSkin.Livery"/>): seams and wear show through it and its
+    /// A ship's livery: an accent and a second colour, a pattern, an emblem and a short code. Unless a player has chosen otherwise
+    /// (<see cref="Of(int, ShipLiverySpec?)"/>) all of it comes from the faction's id alone, so every ship of a faction wears the
+    /// same one in every session, and no two of any 1,728 factions with ids in a row match. The paint is cut from the hull's own plates (<see cref="ShipSkin.Livery"/>): seams and wear show through it and its
     /// edges stay sharp however close the view.
     /// </summary>
     public sealed record ShipLivery(int Accent, int Second, LiveryPattern Pattern, int Emblem, string Code)
@@ -69,14 +53,24 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The second colours: white, charcoal, sand.</summary>
         public static readonly (byte r, byte g, byte b)[] Seconds = { (236, 238, 240), (34, 36, 42), (212, 190, 146) };
 
-        public const int Emblems = 8;
+        public const int Emblems = ShipLiverySpec.Emblems;
+
+        /// <summary>The hull's own colour when a player chose one; null: the armour's.</summary>
+        public (byte r, byte g, byte b)? Primary { get; init; }
+
+        /// <summary>A player's own colours, in place of the <see cref="Accents"/> and <see cref="Seconds"/> entry.</summary>
+        public (byte r, byte g, byte b)? OwnAccent { get; init; }
+        public (byte r, byte g, byte b)? OwnSecond { get; init; }
+
+        public (byte r, byte g, byte b) AccentColour => OwnAccent ?? Accents[Accent];
+        public (byte r, byte g, byte b) SecondColour => OwnSecond ?? Seconds[Second];
 
         /// <summary>What the emblem and code stand on, of <see cref="Seconds"/>: white under a dark accent, charcoal under a light one, so they read.</summary>
         int Ground
         {
             get
             {
-                var (r, g, b) = Accents[Accent];
+                var (r, g, b) = AccentColour;
                 return 0.3 * r + 0.59 * g + 0.11 * b > 118 ? 1 : 0;
             }
         }
@@ -101,13 +95,33 @@ namespace Pulsar4X.Client.Rendering
             return new ShipLivery(Take(Accents.Length), Second: Take(Seconds.Length), Pattern: (LiveryPattern)Take(6), Emblem: Take(Emblems), Code: code);
         }
 
+        /// <summary>The faction's livery with what a player chose (<see cref="ShipLiverySpec.Resolve"/>) in place of its own parts.
+        /// A part that cannot be painted (a hand-edited save) is left as it was.</summary>
+        public static ShipLivery Of(int factionId, ShipLiverySpec? chosen)
+        {
+            var own = Of(factionId);
+            if (chosen == null)
+                return own;
+            string? prefix = chosen.CodePrefix;
+            return own with
+            {
+                Primary = ShipLiverySpec.ColourOf(chosen.Primary),
+                OwnAccent = ShipLiverySpec.ColourOf(chosen.Accent),
+                OwnSecond = ShipLiverySpec.ColourOf(chosen.Secondary),
+                Pattern = chosen.Pattern is { } p && Enum.IsDefined(p) ? p : own.Pattern,
+                Emblem = chosen.Emblem is >= 0 and < Emblems ? chosen.Emblem.Value : own.Emblem,
+                // The faction's two figures stay behind the prefix.
+                Code = prefix is { Length: > 0 and <= ShipLiverySpec.MaxPrefix } && prefix.All(ShipLiverySpec.IsCodeCharacter) ? prefix + own.Code[1..] : own.Code,
+            };
+        }
+
         static Vector4 Paint((byte r, byte g, byte b) c) => new(c.r / 255f, c.g / 255f, c.b / 255f, 1);
 
         /// <summary>The paint on a hull, bottom coat first: the pattern, then the emblem and code on its back, sized by the hull.</summary>
         public List<PaintRegion> Regions(ShipHullFrame hull)
         {
             var regions = new List<PaintRegion>();
-            Vector4 accent = Paint(Accents[Accent]), second = Paint(Seconds[Second]), ground = Paint(Seconds[Ground]);
+            Vector4 accent = Paint(AccentColour), second = Paint(SecondColour), ground = Paint(Seconds[Ground]);
             float w = hull.Girth, half = w / 2;
             float X(float share) => hull.MinX + share * hull.Length;
             // Off both ends, so paint that runs to the tip leaves no edge.
@@ -170,10 +184,12 @@ namespace Pulsar4X.Client.Rendering
                 Add(accent, 0.25f * radius, shape.Select(p => (at + 0.78f * radius * p.X, 0.78f * radius * stretch * p.Y)).ToArray());
 
             // The code, read with the nose to the right.
-            float cell = 0.2f * radius, x = at - 1.5f * radius - 11 * cell;
+            // A longer code is written smaller, in the room of three characters.
+            int across = 4 * Code.Length - 1;
+            float cell = 0.2f * radius * 11 / Math.Max(11, across), x = at - 1.5f * radius - across * cell;
             float up = 1 / hull.Taper(x);
             // On a painted stripe the code would be lost: a plate under it.
-            Add(ground, 7 * cell, (x - cell, -3.5f * cell * up), (x + 12 * cell, -3.5f * cell * up), (x + 12 * cell, 3.5f * cell * up), (x - cell, 3.5f * cell * up));
+            Add(ground, 7 * cell, (x - cell, -3.5f * cell * up), (x + (across + 1) * cell, -3.5f * cell * up), (x + (across + 1) * cell, 3.5f * cell * up), (x - cell, 3.5f * cell * up));
             foreach (char c in Code)
             {
                 foreach (var (cx, cy, cw, ch) in Strokes(c))
@@ -230,7 +246,11 @@ namespace Pulsar4X.Client.Rendering
                 'T' => "xxx.x..x..x..x.", 'U' => "x.xx.xx.xx.xxxx", 'X' => "x.xx.x.x.x.xx.x",
                 '0' => "xxxx.xx.xx.xxxx", '1' => ".x.xx..x..x.xxx", '2' => "xxx..xxxxx..xxx", '3' => "xxx..x.xx..xxxx",
                 '4' => "x.xx.xxxx..x..x", '5' => "xxxx..xxx..xxxx", '6' => "xxxx..xxxx.xxxx", '7' => "xxx..x..x..x..x",
-                '8' => "xxxx.xxxxx.xxxx", _ => "xxxx.xxxx..xxxx",
+                '8' => "xxxx.xxxxx.xxxx", '9' => "xxxx.xxxx..xxxx",
+                'B' => "xx.x.xxx.x.xxx.", 'D' => "xx.x.xx.xx.xxx.", 'G' => "xxxx..x.xx.xxxx", 'I' => "xxx.x..x..x.xxx",
+                'K' => "x.xx.xxx.x.xx.x", 'M' => "x.xxxxxxxx.xx.x", 'N' => "xx.x.xx.xx.xx.x", 'O' => ".x.x.xx.xx.x.x.",
+                'Q' => "xxxx.xx.xxxx..x", 'R' => "xx.x.xxx.x.xx.x", 'S' => ".xxx...x...xxx.", 'V' => "x.xx.xx.xx.x.x.",
+                'W' => "x.xx.xxxxxxxx.x", 'Y' => "x.xx.x.x..x..x.", 'Z' => "xxx..x.x.x..xxx", _ => "......xxx......",
             };
             for (int row = 0; row < 5; row++)
                 for (int x = 0; x < 3;)

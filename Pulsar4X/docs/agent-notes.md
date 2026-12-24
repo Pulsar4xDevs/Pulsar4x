@@ -201,6 +201,10 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### The drawn nose of a coasting ship is not the one a hit is worked out for
+
+2026-12-24, job ada-ship-visuals-attitude-1224. The map now holds a coasting ship's nose fixed in space (`MapHeading.CommandedOf`, `ShipAttitude`), but `ShipFacing.GetFacing` (damage) still takes prograde for a ship with no burn or warp, so the side that is hit can differ from the side drawn toward the shot. The drawn heading is the client's alone and is not saved. To make them agree the ship needs an attitude of its own in the engine.
+
 ### A solar panel takes all of a star's light if the bands touch at all
 
 2026-12-24, job star-types-1224. `EnergyGenHotloopProcessor.AbsorbedPower` works out `overlapFraction`, the share of the star's band that the panel covers, and never uses it: a panel tuned to a sliver of the spectrum gets the whole flux at the efficiency of that sliver. Using it would cut every panel's output, the Sun's included, so it needs a balance pass. Black holes, neutron stars and brown dwarfs give the test panel in `StarTypeTests.ASolarPanelsOutput_FollowsTheStar` (400 to 700 nm) nothing either way.

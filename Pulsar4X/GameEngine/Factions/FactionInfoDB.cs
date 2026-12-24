@@ -176,6 +176,13 @@ namespace Pulsar4X.Factions
         public Pulsar4X.Naming.NamingRules NamingRules { get; internal set; } = new ();
 
         /// <summary>
+        /// The livery the player chose for the faction's ships (<see cref="Pulsar4X.Api.SetFactionLiveryCommand"/>). Null, as in saves
+        /// from before it: the one the faction's id gives it.
+        /// </summary>
+        [JsonProperty]
+        public Pulsar4X.Api.ShipLiverySpec? ShipLivery { get; internal set; }
+
+        /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
         /// </summary>
@@ -272,6 +279,7 @@ namespace Pulsar4X.Factions
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
+            ShipLivery = factionDB.ShipLivery;
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

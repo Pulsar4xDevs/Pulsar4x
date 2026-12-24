@@ -569,6 +569,123 @@ public class Designer3DTests
     }
 
     /// <summary>
+    /// Ship visuals 1224: the livery editor under the designer's 3D Preview, headless as above: ticking a colour gives the class a
+    /// livery of its own (shown in the preview's livery at once); under "Whole faction" the class is left alone and saving sends the command.
+    /// </summary>
+    [Test, NonParallelizable]
+    public void TheLiveryEditor_PaintsTheClass_OrSavesTheFaction()
+    {
+        var design = Copy("Cargo Courier");
+        design.GetOrCreateLayout(_store);
+        var panel = new ShipLiveryPanel();
+        var preview = new ShipLiveryPreview();
+        var mainRenderer = typeof(SDL3Window).GetProperty(nameof(SDL3Window.MainRenderer))!;
+        int faction = _faction.Id;
+        var before = panel.Shown(design, _info, faction);
+        Assert.That(before, Is.EqualTo(Pulsar4X.Client.Rendering.ShipLivery.Of(faction)));
+        SDL3.SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
+        SDL3.SDL.SetHint("SDL_RENDER_DRIVER", "software");
+        Assume.That(SDL3.SDL.Init(SDL3.SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL3.SDL.GetError());
+        IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, context = IntPtr.Zero;
+        try
+        {
+            Assert.That(SDL3.SDL.CreateWindowAndRenderer("livery", 800, 600, 0, out window, out renderer), Is.True, SDL3.SDL.GetError());
+            context = ImGuiNET.ImGui.CreateContext();
+            ImGuiNET.ImGui.SetCurrentContext(context);
+            var io = ImGuiNET.ImGui.GetIO();
+            io.DisplaySize = new System.Numerics.Vector2(800, 600);
+            io.DeltaTime = 1f / 60;
+            var imgui = new ImGuiSDL3Renderer(renderer);
+            Pulsar4X.Api.GameCommand? sent = null;
+            bool dirty = false;
+            const float top = 420;
+            void Frame()
+            {
+                imgui.NewFrame();
+                ImGuiNET.ImGui.NewFrame();
+                ImGuiNET.ImGui.SetNextWindowPos(System.Numerics.Vector2.Zero);
+                ImGuiNET.ImGui.SetNextWindowSize(io.DisplaySize);
+                ImGuiNET.ImGui.Begin("livery", ImGuiNET.ImGuiWindowFlags.NoDecoration);
+                preview.Display(design, _store, panel.Shown(design, _info, faction), new System.Numerics.Vector2(780, 400));
+                ImGuiNET.ImGui.SetCursorPosY(top);
+                dirty |= panel.Display(design, _info, faction, (command, onResult) => sent = command);
+                ImGuiNET.ImGui.End();
+                ImGuiNET.ImGui.Render();
+                imgui.RenderDrawData(ImGuiNET.ImGui.GetDrawData());
+            }
+            void Click(float x, float y)
+            {
+                io.AddMousePosEvent(x, y);
+                Frame();
+                io.AddMouseButtonEvent(0, true);
+                Frame();
+                io.AddMouseButtonEvent(0, false);
+                Frame();
+            }
+            Frame();
+            Frame();
+            Assert.That((design.Livery, dirty), Is.EqualTo(((Pulsar4X.Api.ShipLiverySpec?)null, false)), "drawing it chooses nothing");
+
+            // Along the first row of parts until its tick box is met.
+            float row = top + 1.5f * ImGuiNET.ImGui.GetFrameHeightWithSpacing(), tick = 0;
+            for (float x = 60; x < 400 && design.Livery == null; x += 10)
+                Click(tick = x, row);
+            Assert.That(dirty, Is.True);
+            Assert.That(design.Livery?.Primary, Is.Not.Null, "the hull has a colour of its own");
+            Assert.That(panel.Shown(design, _info, faction).Primary, Is.EqualTo(ShipMapModels.HullColourOf(design.Armor.type)), "starting from the armour's");
+            Click(tick, row);
+            Assert.That(design.Livery, Is.Null, "unticked: the faction's again");
+
+            // The other radio button, then the same tick box and Save.
+            dirty = false;
+            float radio = top + 0.5f * ImGuiNET.ImGui.GetFrameHeight();
+            Click(ImGuiNET.ImGui.CalcTextSize("This class").X + 3 * ImGuiNET.ImGui.GetFrameHeight(), radio);
+            Click(tick, row);
+            Assert.That((design.Livery, dirty), Is.EqualTo(((Pulsar4X.Api.ShipLiverySpec?)null, false)), "the class is left alone");
+            Assert.That(panel.Shown(design, _info, faction).Primary, Is.Not.Null, "the preview shows the draft");
+            Assert.That(_info.ShipLivery, Is.Null, "which is not saved yet");
+            for (float y = row; y < 600 && sent == null; y += 10)
+                for (float x = 170; x < 330 && sent == null; x += 40)
+                    if (panel.Shown(design, _info, faction).Primary != null)
+                        Click(x, y);
+            Assert.That(sent, Is.TypeOf<Pulsar4X.Api.SetFactionLiveryCommand>());
+
+            // The picture itself, painted with the main window's renderer: red once the class is red.
+            mainRenderer.SetValue(null, renderer);
+            Pulsar4X.Client.Rendering.ShipTextureAtlas.Shared.Pixels(0);
+            int RedPixels()
+            {
+                Frame();
+                var surface = SDL3.SDL.RenderReadPixels(renderer, new SDL3.SDL.Rect { X = 10, Y = 40, W = 760, H = 360 });
+                Assert.That(surface, Is.Not.EqualTo(IntPtr.Zero), SDL3.SDL.GetError());
+                int red = 0;
+                for (int y = 0; y < 360; y += 2)
+                    for (int x = 0; x < 760; x += 2)
+                        if (SDL3.SDL.ReadSurfacePixel(surface, x, y, out byte r, out byte g, out byte b, out _) && r > 40 && r > 3 * g && r > 3 * b)
+                            red++;
+                SDL3.SDL.DestroySurface(surface);
+                return red;
+            }
+            int plain = RedPixels();
+            design.Livery = new Pulsar4X.Api.ShipLiverySpec { Primary = "#C01010" };
+            Assert.That(RedPixels(), Is.GreaterThan(plain + 500), "the preview is painted again in the class's colour");
+        }
+        finally
+        {
+            mainRenderer.SetValue(null, IntPtr.Zero);
+            Pulsar4X.Client.Rendering.ShipTextureAtlas.Shared.Release();
+            preview.Dispose();
+            if (context != IntPtr.Zero)
+                ImGuiNET.ImGui.DestroyContext(context);
+            if (renderer != IntPtr.Zero)
+                SDL3.SDL.DestroyRenderer(renderer);
+            if (window != IntPtr.Zero)
+                SDL3.SDL.DestroyWindow(window);
+            SDL3.SDL.Quit();
+        }
+    }
+
+    /// <summary>
     /// designer-fixes: the Ob'enn Dropship's four warp drives once hung the scene build (a ring placed aft of another was, by
     /// rounding, still "touching" it, for ever). It builds, each drive's ring in its own place.
     /// </summary>

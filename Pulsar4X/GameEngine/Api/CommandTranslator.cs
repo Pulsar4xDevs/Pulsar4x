@@ -144,6 +144,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SaveShipDesignCommand)] = TranslateSaveShipDesign,
                 [typeof(DeleteShipDesignCommand)] = TranslateDeleteShipDesign,
                 [typeof(SaveLayoutStyleCommand)] = TranslateSaveLayoutStyle,
+                [typeof(SetFactionLiveryCommand)] = TranslateSetFactionLivery,
                 [typeof(DeleteLayoutStyleCommand)] = TranslateDeleteLayoutStyle,
                 [typeof(SaveNamingRuleCommand)] = TranslateSaveNamingRule,
                 [typeof(SetShipDesignObsoleteCommand)] = TranslateSetShipDesignObsolete,
@@ -3131,6 +3132,9 @@ namespace Pulsar4X.Engine.Api
             if (save.SupportMaterialId != null && !factionInfo.Data.Armor.ContainsKey(save.SupportMaterialId))
                 return CommandResult.Reject($"Support material {save.SupportMaterialId} not found.");
 
+            if (save.Livery?.Problems() is { Count: > 0 } liveryProblems)
+                return CommandResult.Reject($"Livery: {string.Join(" ", liveryProblems)}");
+
             // Resolve the component stacks against the faction's own designs — referencing another
             // faction's (or an unknown) component rejects here at the boundary.
             var components = new List<(ComponentDesign design, int count)>(save.Components?.Count ?? 0);
@@ -3257,6 +3261,8 @@ namespace Pulsar4X.Engine.Api
                     design.LayoutStyleOverrides = overrides.IsEmpty ? null : overrides;
                 if (save.SupportMaterialId != null)
                     design.SupportMaterialId = save.SupportMaterialId;
+                if (save.Livery != null)
+                    design.Livery = save.Livery.IsEmpty() ? null : save.Livery;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
                 if (save.SideMountSlots != null)
@@ -3321,6 +3327,19 @@ namespace Pulsar4X.Engine.Api
             // It stays in IndustryDesigns for hulls and jobs already under way, but no new one is started.
             deleted.IsObsolete = true;
 
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSetFactionLivery(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetFactionLiveryCommand)command;
+            if (commanded != faction)
+                return CommandResult.Reject("A faction's livery can only be set by commanding the faction itself.");
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo))
+                return CommandResult.Reject("The faction has no data store.");
+            if (set.Livery?.Problems() is { Count: > 0 } problems)
+                return CommandResult.Reject($"Livery: {string.Join(" ", problems)}");
+            factionInfo.ShipLivery = set.Livery == null || set.Livery.IsEmpty() ? null : set.Livery;
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 

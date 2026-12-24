@@ -1424,6 +1424,10 @@ public sealed record ShipView(
     /// </summary>
     public ArmorBreachSegment[]? ArmorBreaches { get; init; }
 
+    /// <summary>What its owner chose of its livery, its class's choices over its faction's. Null when nothing is chosen, or its colours
+    /// are not known to the viewer (a contact not identified).</summary>
+    public ShipLiverySpec? Livery { get; init; }
+
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }
 

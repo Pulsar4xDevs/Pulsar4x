@@ -65,6 +65,19 @@ public class ShipTexturePreviews
             for (int i = 0; i < 6; i++)
                 Ship(r, hero, $"faction {i + 1}: {ShipLivery.Of(i + 1).Pattern} {ShipLivery.Of(i + 1).Code}", 750 * (i % 2), 460 * (i / 2), 750, 460, i + 1);
         });
+        // As the Ship Designer's 3D Preview draws a ship, in liveries a player chose.
+        var chosen = new[]
+        {
+            new ShipLiverySpec("#2B2F38", "#F2B01E", "#ECEEF0", LiveryPattern.Chevrons, 4, "WXYZ"),
+            new ShipLiverySpec("#7A1F1F", "#F4F1E6", "#22242A", LiveryPattern.Spine, 0, "NCC-"),
+        };
+        for (int i = 0; i < chosen.Length; i++)
+        {
+            var (_, model, design) = shown[2 * i];
+            var livery = ShipLivery.Of(3, chosen[i]);
+            Sheet(folder, $"designer-preview-{i + 1}.png", 900, 520, r => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), model, livery,
+                ShipMapModels.HullColourOf(design.Armor.type), 0.32, Tilt, 1, default, 900, 520, true));
+        }
         var light = Hurt(outline, 1, 0.9);
         var heavy = Hurt(outline, 3, 0.45);
         Sheet(folder, "damage.png", 1500, 1560, r =>
