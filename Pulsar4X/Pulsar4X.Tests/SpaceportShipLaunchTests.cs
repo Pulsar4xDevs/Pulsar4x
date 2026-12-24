@@ -28,7 +28,7 @@ namespace Pulsar4X.Tests;
 /// <summary>
 /// Launch Pad merged into Spaceport (1219): the standalone Launch Complex is gone. A site-built Spaceport's launch pads
 /// launch the colony's finished shipyard hulls (and its launch queue) as well as flying cargo: one ship pad per Launch
-/// Pad, each lifting up to twice a launch's rated payload (100 t, what the old Launch Complex took),
+/// Pad, each lifting by the cargo rockets' own curve (100 t with the stock design, what the old Launch Complex took),
 /// burning the design's Launch Fuel. The Prefab Spaceport stays cargo-only.
 /// </summary>
 [TestFixture]
@@ -93,14 +93,14 @@ public class SpaceportShipLaunchTests
 
     // ---- the Spaceport design ----
 
-    [TestCase(10_000)]
-    [TestCase(14_000)]
-    [TestCase(18_000)]
-    public void SiteSpaceport_LaunchesShips_TwiceTheVehiclePayload_OnePadPerLaunchPad(int ratedDv)
+    [TestCase(10_000, 64_600)]
+    [TestCase(14_000, 100_000)]
+    [TestCase(18_000, 100_000)]
+    public void SiteSpaceport_LaunchesShips_ByItsRatedDeltaV_OnePadPerLaunchPad(int ratedDv, double tonnage)
     {
         var port = Design("spaceport", ("Launch Pads", 4), ("Rated Delta-v", ratedDv));
         Assert.That(port.TryGetAttribute<LaunchComplexAtb>(out var launch), Is.True, "a site-built Spaceport launches ships");
-        Assert.That(launch!.MaxTonnage, Is.EqualTo(100_000));
+        Assert.That(launch!.MaxTonnage, Is.EqualTo(tonnage).Within(100));
         Assert.That(launch.PadCount, Is.EqualTo(4));
         Assert.That(launch.LaunchFuel, Is.EqualTo("rp-1"), "the template's default launch fuel");
         Assert.That(port.TryGetAttribute<CargoTransferAtb>(out _), Is.True, "and still moves cargo");
@@ -142,7 +142,7 @@ public class SpaceportShipLaunchTests
     [Test]
     public void InstallingAndRemovingASpaceport_AddsAndTakesAwayItsPads()
     {
-        var port = new ComponentInstance(Design("spaceport", ("Launch Pads", 2), ("Rated Delta-v", 10_000)));
+        var port = new ComponentInstance(Design("spaceport", ("Launch Pads", 2), ("Rated Delta-v", 14_000)));
         _earth.AddComponent(port);
         Assert.That(Launch.Pads, Has.Count.EqualTo(6));
         Assert.That(Launch.Pads.Where(kv => kv.Key.StartsWith(port.UniqueID)).Select(kv => kv.Value.MaxTonnage), Is.EqualTo(new long[] { 100_000, 100_000 }));

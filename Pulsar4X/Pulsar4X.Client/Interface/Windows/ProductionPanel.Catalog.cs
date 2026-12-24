@@ -56,6 +56,8 @@ namespace Pulsar4X.Client
             }
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small($"{place.Name} · {LineRate(line):N0} industry pts/day · {line.Jobs.Count} job(s) already queued");
+            if (YardLimit(place, line) is { } yardLimit)
+                LaunchLimitUi.Draw(yardLimit);
             ImGui.EndGroup();
 
             if (line.Constructibles.Count == 0)

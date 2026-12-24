@@ -50,13 +50,18 @@ namespace Pulsar4X.Ships
         public const string OutOfReach = "Low orbit is out of the Spaceport's reach";
 
         /// <summary>
-        /// False when the colony's working Spaceports are all rated too low for the climb to low orbit. A colony with no working
-        /// transfer bay is not judged here.
+        /// False when the colony's Spaceports are all rated too low for the climb to low orbit: no pad reaches it
+        /// (<see cref="SurfaceLimits.Reaches"/>), or no working transfer bay does. A colony with no working transfer bay is judged by its pads alone.
         /// </summary>
         internal static bool ReachesOrbit(Entity colony)
-            => !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null
-               || !colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
-               || store.RateAt(SpaceportFuel.LowOrbitDv_mps(info.PlanetEntity).Up_mps) > 0;
+        {
+            if (colony.TryGetDataBlob<LaunchComplexDB>(out var launch) && launch.Pads.Count > 0
+                && !launch.Pads.Values.Any(pad => SurfaceLimits.Reaches(colony, pad.RatedDv_mps)))
+                return false;
+            return !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null
+                   || !colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+                   || store.RateAt(SpaceportFuel.LowOrbitDv_mps(info.PlanetEntity).Up_mps) > 0;
+        }
 
         /// <summary>
         /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel. A hull in an

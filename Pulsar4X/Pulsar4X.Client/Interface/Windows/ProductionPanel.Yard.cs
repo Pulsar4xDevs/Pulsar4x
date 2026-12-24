@@ -70,6 +70,8 @@ namespace Pulsar4X.Client
             Kit.Title($"Refit a ship at {line.Name}", Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small($"The yard takes parts off and mounts new ones from the warehouse at {line.RefitPointsPerDay:N0} refit pts/day.");
+            if (YardLimit(place, line) is { } yardLimit)
+                LaunchLimitUi.Draw(yardLimit);
             ImGui.EndGroup();
 
             if (line.RefitPointsPerDay <= 0)
@@ -317,6 +319,8 @@ namespace Pulsar4X.Client
             Kit.Title($"Upgrade {line.Name}", Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small("Replace the facility with another design of its kind. It goes on the installation queue; the line keeps working until it is done.");
+            if (YardLimit(place, line) is { } yardLimit)
+                LaunchLimitUi.Draw(yardLimit);
             ImGui.EndGroup();
             _upgradeNotice.Draw(entityId);
 

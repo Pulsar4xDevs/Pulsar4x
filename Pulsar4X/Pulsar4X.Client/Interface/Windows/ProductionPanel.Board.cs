@@ -79,13 +79,16 @@ namespace Pulsar4X.Client
             }
             double rate = LineRate(line);
             string facts = rate > 0 ? $"{rate:N0} industry pts/day" : "no rate";
-            if (line.IsShipyard)
+            var yardLimit = YardLimit(place, line);
+            if (line.IsShipyard && yardLimit == null)
                 facts += double.IsPositiveInfinity(line.SlipSize) ? " · any hull" : $" · hulls up to {Mass(line.SlipSize)}";
             if (line.FacilityDesignName.Length > 0 && line.FacilityDesignName != line.Name)
                 facts += " · " + line.FacilityDesignName;
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small(facts);
             Kit.Tip(PointsHelp);
+            if (yardLimit != null)
+                LaunchLimitUi.Draw(yardLimit);
             ImGui.EndGroup();
 
             // Actions on the right of the header.
@@ -381,6 +384,10 @@ namespace Pulsar4X.Client
             Kit.EndCard();
         }
 
+        /// <summary>A ground shipyard's slip beside the colony's launch pads; null for any other line.</summary>
+        private static LaunchLimitView? YardLimit(Place place, ProductionLineView line)
+            => line.IsShipyard && !line.IsOrbital && place.Industry?.LaunchLimit is { OnSurface: true } limit ? LaunchLimitUi.ForSlip(limit, line.SlipSize) : null;
+
         private void FacilityStrip(Place place, IndustryView industry)
         {
             var yards = industry.ProductionLines.Where(l => l.IsShipyard).ToList();
@@ -392,15 +399,22 @@ namespace Pulsar4X.Client
 
             string limitTip = industry.LaunchLimit is { } limit && (yards.Count > 0 || industry.Pads.Count > 0) ? LaunchLimitUi.Tip(limit) : "";
             bool inOrbit = industry.LaunchLimit is { OnSurface: false };
-            string lifts = industry.Pads.Count == 0 ? "" : $"lifts {LaunchLimitUi.Tonnes(industry.Pads.Max(p => p.MaxTonnage))} · ";
+            var cap = industry.LaunchLimit is { HasGroundYard: true } both ? LaunchLimitUi.Limiting(both) : LaunchLimitUi.Cap.None;
+            bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
+            string holds = industry.LaunchLimit is { OnSurface: true, HasGroundYard: true } slips
+                ? $"slip {LaunchLimitUi.Slip(slips)}{(slipCaps ? " limits ships" : "")} · " : "";
+            string lifts = industry.Pads.Count > 0 && industry.LaunchLimit is { OnSurface: true } pads
+                ? $"pads {LaunchLimitUi.Pads(pads)}{(padsCap ? " limit ships" : "")} · " : "";
             if (Kit.StatTile("fac-yard", "Shipyards", yards.Count == 0 ? "none" : yards.Count == 1 ? Mass(yards[0].SlipSize) + " slip" : $"{yards.Count} yards",
-                    hulls > 0 ? $"{hulls} hull(s) waiting to launch" : "no hull waiting", hulls > 0 ? Kit.Warning : Kit.Violet, Kit.Glyph.Rocket, width, clickable: true))
+                    holds + (hulls > 0 ? $"{hulls} hull(s) waiting" : "no hull waiting"), hulls > 0 || slipCaps ? Kit.Warning : Kit.Violet, Kit.Glyph.Rocket, width, clickable: true,
+                    valueColour: slipCaps ? Kit.Warning : null))
                 Go(Page.Facilities);
             Kit.Tip(limitTip);
             ImGui.SameLine(0, 10);
             if (Kit.StatTile("fac-pads", "Launch pads", industry.Pads.Count == 0 ? "none" : $"{freePads} of {industry.Pads.Count} free",
                     inOrbit ? "hulls go straight into orbit" : industry.Pads.Count == 0 ? "hulls cannot leave the yard" : lifts + (industry.Pads.Any(p => p.Reason.Length > 0) ? "a launch is held" : "ready"),
-                    !inOrbit && (industry.Pads.Count == 0 || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true))
+                    !inOrbit && (industry.Pads.Count == 0 || padsCap || industry.Pads.Any(p => p.Reason.Length > 0)) ? Kit.Warning : Kit.Teal, Kit.Glyph.Rocket, width, clickable: true,
+                    valueColour: padsCap ? Kit.Warning : null))
                 Go(Page.Facilities);
             Kit.Tip(limitTip);
             ImGui.SameLine(0, 10);

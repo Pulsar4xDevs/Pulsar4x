@@ -1277,6 +1277,9 @@ public sealed record InstallationGroup(
     /// <summary>The heaviest ship its launch pads lift from this colony, kg. 0 when it has no ship pads.</summary>
     public double PadLimit_kg { get; init; }
 
+    /// <summary>False when its launch pads are rated too low for low orbit here, so they launch no ships.</summary>
+    public bool PadReachesOrbit { get; init; } = true;
+
     /// <summary>The heaviest hull its slip holds at this place, kg (infinite with no limit). 0 when it is no shipyard.</summary>
     public double SlipLimit_kg { get; init; }
 
@@ -1316,7 +1319,7 @@ public sealed record LaunchLimitView(bool OnSurface)
     /// <summary>The largest slip of a shipyard in orbit, kg. 0 with none.</summary>
     public double OrbitalSlip_kg { get; init; }
 
-    /// <summary>The heaviest ship the best launch pad lifts, kg. 0 with no pad.</summary>
+    /// <summary>The heaviest ship the best launch pad that reaches orbit lifts, kg (the best rating when none does, see <see cref="ReachesOrbit"/>). 0 with no pad.</summary>
     public double Pad_kg { get; init; }
 
     /// <summary>False when the Spaceports here are all rated too low for low orbit, so nothing launches.</summary>
@@ -2628,6 +2631,9 @@ public sealed record SpaceportFuelOption(string FuelId, string Name, double Exha
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
 {
+    /// <summary>False when the pad is rated too low for low orbit here; its <see cref="MaxTonnage"/> is then 0.</summary>
+    public bool ReachesOrbit { get; init; } = true;
+
     /// <summary>The ship on the pad. Empty when the pad is free.</summary>
     public string ShipName { get; init; } = "";
 

@@ -10,6 +10,10 @@ namespace Pulsar4X.Ships
         [JsonProperty]
         public long MaxTonnage { get; set; }
 
+        /// <summary>The delta-v its Spaceport is rated for, m/s (<see cref="SurfaceLimits.Reaches"/>). 0 for no limit.</summary>
+        [JsonProperty]
+        public double RatedDv_mps { get; set; }
+
         [JsonProperty]
         public string? ShipDesignId { get; set; }
 

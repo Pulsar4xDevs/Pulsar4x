@@ -98,6 +98,58 @@ public class LaunchLimitViewTests
         Assert.That(LaunchLimitUi.Largest(limit), Is.EqualTo("none"));
     }
 
+    [TestCase("Earth", 220, 1)]
+    [TestCase("Mars", 380, 8)]
+    [TestCase("Luna", 820, 20)]
+    public void A220TonnePad_LaunchesMoreWhereTheClimbIsEasier(string name, double tonnes, double within)
+    {
+        var body = Body(name);
+        var pad = new LaunchPad { MaxTonnage = 220_000, RatedDv_mps = 14_000 };
+        var limit = Limit(Colony(body, new ColonyInfoDB { PlanetEntity = body }, new IndustryAbilityDB("ground", Line(85_000, false)), new LaunchComplexDB("pad", pad)));
+        Assert.That(limit.Pad_kg / 1000, Is.EqualTo(tonnes).Within(within));
+        Assert.That(LaunchLimitUi.SideBySide(limit), Does.EndWith("<- slip limits"));
+    }
+
+    [TestCase(85, 64.6, true, LaunchLimitUi.Cap.Pads, "Slip 85 t | Pads 64.6 t  <- pads limit")]
+    [TestCase(85, 100, true, LaunchLimitUi.Cap.Slip, "Slip 85 t | Pads 100 t  <- slip limits")]
+    [TestCase(100, 100, true, LaunchLimitUi.Cap.None, "Slip 100 t | Pads 100 t")]
+    [TestCase(85, 0, true, LaunchLimitUi.Cap.Pads, "Slip 85 t | Pads none  <- pads limit")]
+    [TestCase(85, 100, false, LaunchLimitUi.Cap.Pads, "Slip 85 t | Pads out of reach  <- pads limit")]
+    public void SlipAndPads_AreShownSideBySide_WithTheLimitingOneMarked(double slip, double pads, bool reaches, LaunchLimitUi.Cap cap, string text)
+    {
+        var limit = new LaunchLimitView(true) { BodyName = "Earth", HasGroundYard = true, Slip_kg = slip * 1000, Pad_kg = pads * 1000, ReachesOrbit = reaches };
+        Assert.That(LaunchLimitUi.Limiting(limit), Is.EqualTo(cap));
+        Assert.That(LaunchLimitUi.SideBySide(limit), Is.EqualTo(text));
+        Assert.That(LaunchLimitUi.Tip(limit), Does.Contain(text));
+        var smallYard = LaunchLimitUi.ForSlip(limit, 20_000);
+        Assert.That(LaunchLimitUi.SideBySide(smallYard), Does.StartWith("Slip 20 t | "), "a yard's own slip in its header");
+    }
+
+    /// <summary>A big payload class on a pad that does not reach orbit adds nothing, though a better Spaceport beside it does reach.</summary>
+    [Test]
+    public void APadRatedBelowTheClimb_LaunchesNoShips()
+    {
+        var earth = Body("Earth");
+        var launch = new LaunchComplexDB("short", new LaunchPad { MaxTonnage = 220_000, RatedDv_mps = 2_500 });
+        var colony = Colony(earth, new ColonyInfoDB { PlanetEntity = earth }, new IndustryAbilityDB("ground", Line(150_000, false)), launch);
+        var limit = Limit(colony);
+        Assert.That(limit.ReachesOrbit, Is.False);
+        Assert.That(limit.Largest_kg, Is.Zero);
+        Assert.That(LaunchComplexProcessor.HoldReason(colony, 60_000), Is.EqualTo(LaunchComplexProcessor.OutOfReach));
+
+        launch.Pads["far"] = new LaunchPad { MaxTonnage = 64_600, RatedDv_mps = 10_000 };
+        limit = Limit(colony);
+        Assert.That(limit.ReachesOrbit);
+        Assert.That(limit.Pad_kg, Is.EqualTo(64_600).Within(1), "the pad that reaches orbit, not the larger one");
+        Assert.That(LaunchComplexProcessor.HoldReason(colony, 100_000), Is.EqualTo(LaunchComplexProcessor.OverTonnage));
+
+        var luna = Body("Luna");
+        var small = new LaunchComplexDB("cheap", new LaunchPad { MaxTonnage = 50_000, RatedDv_mps = 2_500 });
+        limit = Limit(Colony(luna, new ColonyInfoDB { PlanetEntity = luna }, new IndustryAbilityDB("ground", Line(85_000, false)), small));
+        Assert.That(limit.ReachesOrbit);
+        Assert.That(limit.Pad_kg, Is.EqualTo(50_000 * limit.Factor).Within(1), "the same rating counts on Luna");
+    }
+
     [Test]
     public void APlaceWithNoSurface_HasNoSurfaceCap()
     {

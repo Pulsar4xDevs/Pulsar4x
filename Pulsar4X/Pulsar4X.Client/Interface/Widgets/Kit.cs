@@ -941,7 +941,7 @@ public static class Kit
     }
 
     /// <summary>A tile for a number that matters: a small label over a large value, with a line under it (no line, and a shorter tile, when the note is empty).</summary>
-    public static bool StatTile(string id, string label, string value, string note, Vector4 colour, Glyph glyph, float width, bool clickable = false)
+    public static bool StatTile(string id, string label, string value, string note, Vector4 colour, Glyph glyph, float width, bool clickable = false, Vector4? valueColour = null)
     {
         var size = new Vector2(width, note.Length == 0 ? 70 : 92);
         bool clicked = BeginTile(id, size, out var min, out bool hovered, fill: clickable ? null : Surface);
@@ -950,7 +950,7 @@ public static class Kit
         dl.AddCircleFilled(min + new Vector2(width - 26, 26), 15, U32(Alpha(colour, 0.14f)));
         DrawGlyph(dl, glyph, min + new Vector2(width - 26, 26), 15, U32(colour));
         TextAt(min + new Vector2(16, 13), label.ToUpperInvariant(), Faint, SmallPx);
-        TextFit(min + new Vector2(16, 31), value, width - 56, Text, HeroPx);
+        TextFit(min + new Vector2(16, 31), value, width - 56, valueColour ?? Text, HeroPx);
         if (note.Length > 0)
             TextFit(min + new Vector2(16, 64), note, width - 30, colour, SmallPx);
         EndTile(min, size);
