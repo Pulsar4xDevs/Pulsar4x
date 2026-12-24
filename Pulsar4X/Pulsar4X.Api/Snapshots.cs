@@ -1467,6 +1467,9 @@ public sealed record ShipView(
     /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
     public string CommanderPortraitSpecies { get; init; } = "";
 
+    /// <summary>The seated captain's entity id, or null when the chair is empty (same as <see cref="ShipSnapshot.CommanderId"/>). Owner only.</summary>
+    public int? CommanderId { get; init; }
+
     /// <summary>
     /// Owner only: where <see cref="CrewRequired"/> comes from, one row per component design with crew
     /// (crew per copy x copies). The rows add up to CrewRequired.

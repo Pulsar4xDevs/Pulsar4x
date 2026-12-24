@@ -612,8 +612,11 @@ namespace Pulsar4X.Client
             var facts = new List<Fact>();
             if (ship != null && !ship.Automated)
             {
-                bool noCaptain = string.IsNullOrEmpty(ship.CommanderName);
-                facts.Add(new("Captain", noCaptain ? "none" : ship.CommanderName!, noCaptain && own ? Kit.Warning : Kit.Text,
+                // Same test as Fleets & Orders (a seated captain id), so the card never says "none" for a ship whose captain
+                // the fleet list shows. The name can be missing only if the person is gone; then say "Unknown" as the list does.
+                bool noCaptain = ship.CommanderId == null && string.IsNullOrEmpty(ship.CommanderName);
+                string captain = noCaptain ? "none" : string.IsNullOrEmpty(ship.CommanderName) ? "Unknown" : ship.CommanderName!;
+                facts.Add(new("Captain", captain, noCaptain && own ? Kit.Warning : Kit.Text,
                     noCaptain && own ? "Without a captain every trip is plotted by hand. Seat one in Fleets & Orders." : ""));
                 if (own)
                 {

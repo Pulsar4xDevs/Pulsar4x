@@ -1894,11 +1894,19 @@ namespace Pulsar4X.Engine.Api
 
         private static ShipView ToShipView(ShipInfoDB shipInfo, Entity ship, int factionId)
         {
+            // The captain is looked up across the whole game: people are not moved between systems with their ship, so a
+            // captain can sit in another system's (or the global) manager. This matches the portrait lookup below.
             string? commander = null;
-            if (shipInfo.CommanderID >= 0 && ship.Manager != null
-                && ship.Manager.TryGetEntityById(shipInfo.CommanderID, out var commanderEntity))
+            int? commanderId = null;
+            if (shipInfo.CommanderID >= 0)
             {
-                commander = commanderEntity.GetName(factionId);
+                commanderId = shipInfo.CommanderID;
+                if (ship.Manager != null
+                    && ship.Manager.TryGetGlobalEntityById(shipInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
+                {
+                    commander = commanderEntity.GetName(factionId);
+                }
             }
             var captainPortrait = ShipCaptainPortrait(ship, shipInfo.CommanderID);
 
@@ -1958,6 +1966,7 @@ namespace Pulsar4X.Engine.Api
             {
                 DesignId = shipInfo.Design?.UniqueID ?? "",
                 CrewByComponent = crewRows,
+                CommanderId = commanderId,
                 CommanderPortraitSeed = captainPortrait.seed,
                 CommanderPortraitRole = captainPortrait.role,
                 CommanderPortraitSpecies = captainPortrait.species,
@@ -4433,7 +4442,8 @@ namespace Pulsar4X.Engine.Api
             {
                 commanderId = flagInfo.CommanderID;
                 if (flagship.Manager != null
-                    && flagship.Manager.TryGetEntityById(flagInfo.CommanderID, out var commanderEntity))
+                    && flagship.Manager.TryGetGlobalEntityById(flagInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
                 {
                     commander = commanderEntity.GetName(factionId);
                 }
@@ -4555,7 +4565,8 @@ namespace Pulsar4X.Engine.Api
             {
                 commanderId = shipInfo.CommanderID;
                 if (ship.Manager != null
-                    && ship.Manager.TryGetEntityById(shipInfo.CommanderID, out var commanderEntity))
+                    && ship.Manager.TryGetGlobalEntityById(shipInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
                 {
                     commander = commanderEntity.GetName(factionId);
                 }
