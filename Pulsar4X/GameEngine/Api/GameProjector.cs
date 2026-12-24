@@ -425,7 +425,7 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
             // A jump point is only part of a faction's world once that faction has discovered it.
-            (e, f) => e.TryGetDataBlob<JumpPointDB>(out var jp) && jp.IsDiscovered.Contains(f) ? new JumpPointView { IsStabilized = jp.IsStabilized } : null,
+            (e, f) => e.TryGetDataBlob<JumpPointDB>(out var jp) && jp.IsDiscovered.Contains(f) ? ToJumpPointView(jp, e, f) : null,
             // The views below expose an entity's internals (cargo, installations, mining economics),
             // so they are only projected for the owning faction.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<CargoStorageDB>(out var cs) ? ToCargoStorageView(cs, e) : null,
@@ -1206,6 +1206,24 @@ namespace Pulsar4X.Engine.Api
                 SensorElements = record.BestElements,
                 SensorQuality = record.BestQuality,
                 SensorKnown = Pulsar4X.Sensors.PlanetScan.KnownText(record),
+            };
+        }
+
+        /// <summary>A discovered jump point. Where it leads is left out unless the faction knows the system there.</summary>
+        private static JumpPointView ToJumpPointView(JumpPointDB jump, Entity e, int factionId)
+        {
+            var view = new JumpPointView { IsStabilized = jump.IsStabilized };
+            var game = e.Manager.Game;
+            if (jump.DestinationId <= 0
+                || !game.GlobalManager.TryGetGlobalEntityById(jump.DestinationId, out var destination) || destination.Manager is not StarSystem system
+                || !game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || !info.KnownSystems.Contains(system.ManagerID))
+                return view;
+            bool farSideFound = destination.TryGetDataBlob<JumpPointDB>(out var farSide) && farSide.IsDiscovered.Contains(factionId);
+            return view with
+            {
+                DestinationSystemId = system.ManagerID,
+                DestinationJumpPointId = farSideFound ? destination.Id : null,
             };
         }
 

@@ -93,6 +93,15 @@ public static class JumpPointReveal
         if (jump.OwningEntity != null)
             JumpPointNames.NameForFaction(game, factionId, jump.OwningEntity);
         JumpPointNames.NameForFaction(game, factionId, destination);
+        // The near end was shown before its destination was known, and a rename message carries no system id, so clients
+        // drop it: send the near end again.
+        if (jump.OwningEntity != null)
+            _ = game.Messages.Publish(
+                Message.Create(
+                    MessageTypes.EntityChanged,
+                    jump.OwningEntity.Id,
+                    jump.OwningEntity.Manager.ManagerID,
+                    factionId));
         game.Events.Publish(
             Event.Create(
                 EventType.JumpPointFound,

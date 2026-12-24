@@ -1890,6 +1890,12 @@ public sealed record JumpPointView : IComponentView
 {
     /// <summary>Whether the point has been stabilized (it has a gate on it).</summary>
     public bool IsStabilized { get; init; }
+
+    /// <summary>The system the point leads to; null while the faction does not know that system.</summary>
+    public string? DestinationSystemId { get; init; }
+
+    /// <summary>The paired jump point in <see cref="DestinationSystemId"/>; null while the faction has not discovered it.</summary>
+    public int? DestinationJumpPointId { get; init; }
 }
 
 /// <summary>An entity's cargo storage: capacity and contents per cargo type. Only projected for the

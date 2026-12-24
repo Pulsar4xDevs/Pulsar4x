@@ -1022,6 +1022,12 @@ namespace Pulsar4X.Client
                     Kit.Tip("The colony's site in 3D, over the map (Esc to come back).");
                     any = true;
                 }
+                if (e.GetView<JumpPointView>() is { } jump)
+                {
+                    if (any) ImGui.SameLine(0, 8);
+                    JumpDestinationButton(jump);
+                    any = true;
+                }
             }
             if (LogOwner() != null)
             {
@@ -1036,6 +1042,27 @@ namespace Pulsar4X.Client
                 // Nothing to open: the pad keeps the card's bottom edge off the last line.
                 ImGui.Dummy(new Vector2(0, 0));
             }
+        }
+
+        /// <summary>Shows the system on the other side of the jump point, on the paired jump point when we know it. Disabled,
+        /// and naming nothing, while we do not know where the point leads.</summary>
+        private void JumpDestinationButton(JumpPointView jump)
+        {
+            var destination = jump.DestinationSystemId is { } id ? _uiState.GameClient?.Galaxy.GetSystem(id) : null;
+            if (destination == null)
+            {
+                Kit.Button("Destination unknown##card-jump", Kit.Tone.Secondary, Kit.Glyph.Galaxy, enabled: false);
+                Kit.Tip("We do not know yet where this jump point leads.");
+                return;
+            }
+            if (Kit.Button($"View {destination.Name}##card-jump", Kit.Tone.Primary, Kit.Glyph.Galaxy))
+            {
+                if (jump.DestinationJumpPointId is { } farSide)
+                    Navigation.Focus(farSide, destination.SystemId);
+                else
+                    _uiState.SetActiveSystem(destination.SystemId);
+            }
+            Kit.Tip("Show the system on the other side of this jump point on the map.");
         }
 
         public static float MaxLaidOutHeight(float minHeight, float workHeight, float margin = 8f)

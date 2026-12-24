@@ -23,7 +23,8 @@ Every card, top to bottom:
 - **Figures**: three to a row, a small label over the value. One that names a place (Orbits) selects it on click.
 - **Kind parts**, below.
 - **Verbs**: the button that opens the full window, then Site layout and Log where they exist. Log swaps the card's body
-  for the ship's or colony's log, with Back to overview.
+  for the ship's or colony's log, with Back to overview. A jump point has "View (system)", which shows the system on the
+  other side with the paired jump point selected; "Destination unknown", disabled, while we do not know that system.
 
 By kind:
 
