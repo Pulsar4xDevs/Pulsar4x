@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -149,6 +150,7 @@ public class AgentProcessor : IInstanceProcessor
 
         if (!managedEntity.TryGetDataBlob<GoalsDB>(out var goalsDB))
             return; // nothing tasked
+        goalsDB.AgentPasses++;
 
         // Orient: AgentDB is optional (personality defaults inside GoalWeighting).
         agentHost.TryGetDataBlob<AgentDB>(out var agentDB);
@@ -216,7 +218,7 @@ public class AgentProcessor : IInstanceProcessor
                 if (isShip && FinishingReplacedOrder(managedEntity, goal))
                 {
                     goal.Message = "waiting for the current manoeuvre to finish";
-                    ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                    ScheduleRecheck(agentHost, managedEntity, atDateTime);
                     break;
                 }
 
@@ -237,7 +239,7 @@ public class AgentProcessor : IInstanceProcessor
                 SubmitActions(managedEntity, goal, plan.Actions, atDateTime);
 
                 goal.Status = GoalStatus.Active;
-                ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                ScheduleRecheck(agentHost, managedEntity, atDateTime);
                 break;
             }
 
@@ -276,7 +278,7 @@ public class AgentProcessor : IInstanceProcessor
                     else if (!standing && mine.Any(Fatal))
                         Fail(goal, "a subordinate's goal failed", FailCause.Unit);
                     else
-                        ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                        ScheduleRecheck(agentHost, managedEntity, atDateTime);
                     break;
                 }
 
@@ -394,12 +396,12 @@ public class AgentProcessor : IInstanceProcessor
                                 else
                                     ActionQueueProcessor.HaltOnOneShot(ticked, atDateTime, null);
                             }
-                            ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                            ScheduleRecheck(agentHost, managedEntity, atDateTime);
                         }
                         else if (!queue.ActionsFor(goal).Any())
                             goal.Status = GoalStatus.Completed;
                         else
-                            ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                            ScheduleRecheck(agentHost, managedEntity, atDateTime);
                     }
                     break;
                 }
@@ -415,7 +417,7 @@ public class AgentProcessor : IInstanceProcessor
             GoalMemory.NoteOutcome(managedEntity, goal, atDateTime);
             // Nothing else wakes a ship whose work is over. A captain with initiative looks for the next job.
             if (isShip && goalsDB.CaptainsInitiative)
-                ScheduleAgent(agentHost, atDateTime + CommanderSkills.RecheckInterval(managedEntity));
+                ScheduleRecheck(agentHost, managedEntity, atDateTime);
         }
 
         if (goal.Status == GoalStatus.Completed)
@@ -531,21 +533,25 @@ public class AgentProcessor : IInstanceProcessor
             // A handed goal already has its From line. This is the player's order.
             if (goal.IssuerEntityId < 0)
                 ShipLogBook.NoteOrdered(unit, goal, unit.StarSysDateTime);
-            _loggedOrder.Add(goal.Id);
+            _loggedOrder.TryAdd(goal.Id, 0);
             try
             {
                 RunAgentNow(unit);
             }
             finally
             {
-                _loggedOrder.Remove(goal.Id);
+                _loggedOrder.TryRemove(goal.Id, out _);
             }
         }
         else
             ScheduleAgent(unit, when.Value);
     }
 
-    static readonly HashSet<string> _loggedOrder = new();
+    /// <summary>
+    /// Goals whose order line is being acknowledged right now. Systems run on several threads
+    /// (<see cref="GameSettings.EnableMultiThreading"/>), and a command comes in on the caller's.
+    /// </summary>
+    internal static readonly ConcurrentDictionary<string, byte> _loggedOrder = new();
 
     /// <summary>
     /// Cancel when convenient: a line that has started (a burn, a coast, a warp) finishes,
@@ -728,7 +734,7 @@ public class AgentProcessor : IInstanceProcessor
             return;
 
         // The player's order line already names this decision. A later commit still logs.
-        if (!_loggedOrder.Contains(goal.Id))
+        if (!_loggedOrder.ContainsKey(goal.Id))
             ShipLogBook.NoteRoute(managedEntity, goal, actions, atDateTime);
 
         foreach (var action in actions)
@@ -740,6 +746,37 @@ public class AgentProcessor : IInstanceProcessor
         managedEntity.Manager.Game.ProcessorManager
             .GetInstanceProcessor(nameof(ActionQueueProcessor))
             .ProcessEntity(managedEntity, atDateTime);
+    }
+
+    /// <summary>
+    /// How long a ship sleeps while <see cref="WaitsOnRunningLine"/>. The end of that line wakes it, and so does a new
+    /// order, so this wake only catches a line that was lost without either.
+    /// </summary>
+    internal static readonly TimeSpan BlockedBackstop = TimeSpan.FromDays(1);
+
+    /// <summary>The next look at a goal that is not over: <see cref="CommanderSkills.RecheckInterval"/>, or the backstop.</summary>
+    internal static void ScheduleRecheck(Entity agentHost, Entity managedEntity, DateTime at)
+    {
+        var wait = CommanderSkills.RecheckInterval(managedEntity);
+        if (wait < BlockedBackstop && WaitsOnRunningLine(managedEntity))
+            wait = BlockedBackstop;
+        ScheduleAgent(agentHost, at + wait);
+    }
+
+    /// <summary>
+    /// The ship is in the middle of a blocking line of a goal (a warp, a burn, a load). The ActionQueueProcessor wakes the
+    /// agent when a goal's line succeeds or fails, and until then a pass has nothing to do.
+    /// </summary>
+    static bool WaitsOnRunningLine(Entity unit)
+    {
+        if (!unit.HasDataBlob<ShipInfoDB>() || !unit.TryGetDataBlob<ActionQueueDB>(out var queue))
+            return false;
+        foreach (var action in queue.ActionList)
+        {
+            if (action.IsRunning && action.IsBlocking && !string.IsNullOrEmpty(action.ParentGoalId))
+                return true;
+        }
+        return false;
     }
 
     internal static void ScheduleAgent(Entity unit, DateTime when)

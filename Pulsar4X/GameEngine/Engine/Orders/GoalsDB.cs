@@ -76,6 +76,10 @@ public class GoalsDB : BaseDataBlob
     [JsonIgnore]
     public Dictionary<GoalType, Goal> EffectiveGoals { get; } = new();
 
+    /// <summary>Agent passes over this unit since it was made or loaded. A measure of polling: nothing reads it to decide.</summary>
+    [JsonIgnore]
+    internal int AgentPasses;
+
     public override object Clone()
     {
         // Shallow copy of the concrete goals is enough for now; the modifier
