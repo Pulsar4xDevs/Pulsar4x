@@ -8,7 +8,7 @@ How the 3D ships on the system map get their surface (job ship-textures-claude-1
 
 ## The atlas
 
-`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels a side, 60 texels to the metre on the repeating tiles:
+`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels across and 3072 down, 60 texels to the metre on the repeating tiles:
 
 | Tile | Metres | Used for |
 | --- | --- | --- |
@@ -17,6 +17,9 @@ How the 3D ships on the system map get their surface (job ship-textures-claude-1
 | Lattice, Craft | 4 | Antennas; the small moving craft (shuttles, pods, hoses, missiles), nearly plain on purpose |
 | White | | Everything self-lit |
 | ScorchA, ScorchB, Pits, Streak, Scar | | Damage marks, see-through round the mark |
+| Thermal, Skin | 8 | A Spaceport shuttle's heat shield and its hull; Skin also a colony's tanks and silos |
+| Concrete, Wall, Roof, Truss, Dome | 8 | Colony buildings by what they are (`ColonyPatchSkin.TilesOf`), laid 2 to 4 times bigger |
+| PadTop | one pad | A round landing pad: blast marks, rings, a striped rim |
 
 Every tile has a gutter that carries its pattern on (clear for a mark). SDL has no mipmaps, so we keep five sizes (2048 to 128) and take the one whose texels are nearest a pixel. Far off the lines average away instead of shimmering. Each tile has a `Gain` that makes up for its average darkness, so a textured ship is as light as a plain one; a test holds it within 10 %.
 
@@ -25,6 +28,12 @@ The painting runs on a background task the first time a ship is near enough to b
 ## Texture coordinates
 
 `ShipSkin` works them out from the model in metres, once per mesh. The hull is wrapped by `ShipHullFrame`: X along the ship, S round it from the middle of its back. Rows of plates are a whole number round the average section and run together toward narrow ends. Nose and tail caps are laid flat. A part takes a box projection from its own corner; an engine is wrapped round its axis from the lip in, so the heat bands sit at the lip. A triangle is cut where its tile repeats. A hull under 14 m or over 280 m has its plates scaled by a power of two.
+
+## Colonies and Spaceport shuttles
+
+`ColonyPatchSkin` covers a colony's ground patch the same way: each solid gets a tile for its walls and one for its top, laid out in metres and cut where it repeats, and `ColonyPatchRenderer` draws the lot in one call (plain below half a pixel a metre). A building's paint is pale with a hint of its kind's colour on the layout plan. `SpaceportShuttle`'s models are built anew into a ship's mesh each frame, so they carry their coordinates with them (`Mesh3D.Uvs`).
+
+A colony's `SpaceportStyle` (Production tab, looks only) picks the winged ferry with a runway, or the steel one with a launch and catch tower: the models, the patch and the way home (`SpaceportFerryFlight`) all go by it. A save without one has the runway.
 
 ## Liveries
 
@@ -40,4 +49,4 @@ The painting runs on a background task the first time a ship is near enough to b
 - Lost outside parts are still drawn, only sooted.
 - The breach notch lies in the plan, so under a steep tilt it sits a little off the hull's side. Moving it onto the skin would be a new kind of `DamageDecal`.
 
-Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.
+Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`, `ColonyGroundPatchTests`, `SpaceportShuttleTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.

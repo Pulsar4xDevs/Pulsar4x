@@ -77,6 +77,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetStaffTargetCommand)] = TranslateStaff,
                 [typeof(SetColonyWageLevelCommand)] = TranslateStaff,
                 [typeof(SetSpaceportFuelCommand)] = TranslateSpaceportFuel,
+                [typeof(SetSpaceportStyleCommand)] = TranslateSpaceportStyle,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
@@ -1031,6 +1032,20 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The colony is not yours.");
             string? refusal = Pulsar4X.Storage.SpaceportFuel.SetFuel(commanded, ((SetSpaceportFuelCommand)command).FuelId);
             return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
+        }
+
+        /// <summary>How the faction's own colony's Spaceport and its shuttles look.</summary>
+        private CommandResult TranslateSpaceportStyle(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.TryGetDataBlob<ColonyInfoDB>(out var info))
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            var style = ((SetSpaceportStyleCommand)command).Style;
+            if (!Enum.IsDefined(style))
+                return CommandResult.Reject("Not a Spaceport style.");
+            info.SpaceportStyle = style;
+            return CommandResult.Ok("");
         }
 
         /// <summary>Multi-faction phase 5: workforce commands on the faction's own colony.</summary>

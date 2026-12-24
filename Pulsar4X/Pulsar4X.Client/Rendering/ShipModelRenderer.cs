@@ -153,7 +153,8 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (skin == null || k >= skin.TriangleCount)
                 {
-                    AddWhole(k, part, new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
+                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha)
+                        : new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
                     continue;
                 }
                 foreach (ref readonly var piece in skin.Bare.On(k))
@@ -212,7 +213,7 @@ namespace Pulsar4X.Client.Rendering
                 var p = k < ownTris ? mesh.Points : with!.Points;
                 int less = k < ownTris ? 0 : ownCorners;
                 Vector3 At(int corner) => new(p[3 * (corner - less)], p[3 * (corner - less) + 1], p[3 * (corner - less) + 2]);
-                var (ua, ub, uc) = ShipSkin.Loose(part, At(a), At(b), At(c));
+                var (ua, ub, uc) = Uvs(k) ?? ShipSkin.Loose(part, At(a), At(b), At(c));
                 Put(0, _sx[a], _sy[a], ua, colour);
                 Put(1, _sx[b], _sy[b], ub, colour);
                 Put(2, _sx[c], _sy[c], uc, colour);
@@ -257,6 +258,13 @@ namespace Pulsar4X.Client.Rendering
 
             // Triangle k of the two meshes as one: the model's first, then the second's, its corners after the model's.
             byte PartOf(int k) => k < ownTris ? mesh.Parts[k] : with!.Parts[k - ownTris];
+            // The triangle's own texture coordinates (a Spaceport's ferry), or null.
+            (Vector2, Vector2, Vector2)? Uvs(int k)
+            {
+                var (uvs, at) = k < ownTris ? (mesh.Uvs, 6 * k) : (with!.Uvs, 6 * (k - ownTris));
+                return uvs == null || float.IsNaN(uvs[at]) ? null
+                    : (new Vector2(uvs[at], uvs[at + 1]), new Vector2(uvs[at + 2], uvs[at + 3]), new Vector2(uvs[at + 4], uvs[at + 5]));
+            }
             (int, int, int) CornersOf(int k)
             {
                 if (k < ownTris)

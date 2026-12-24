@@ -61,7 +61,7 @@ namespace Pulsar4X.Client
                 }
                 if (hulls.Count > 0)
                     Kit.EndCard();
-                LaunchFuel(place.Entity.Id, industry.SpaceportFuel);
+                LaunchFuel(place.Entity.Id, industry.SpaceportFuel, place.Entity.GetView<ColonyView>()?.SpaceportStyle ?? default);
             }
 
             Kit.Eyebrow("Recycling");
@@ -409,11 +409,17 @@ namespace Pulsar4X.Client
             }
         }
 
+        static readonly (SpaceportStyle Style, string Name, string Tip)[] SpaceportStyles =
+        {
+            (SpaceportStyle.Runway, "Runway", "Winged shuttles launch from the pad and glide home to a runway."),
+            (SpaceportStyle.CatchTower, "Catch tower", "Reusable rockets launch from the pad; shuttle and booster come back to the tower's arms."),
+        };
+
         /// <summary>
         /// The Spaceport's launch fuel (ADA-352): which propellant lifts cargo and ships to low orbit, and what it burns a tonne,
-        /// up and down. A faster exhaust burns less (the rocket equation).
+        /// up and down. A faster exhaust burns less (the rocket equation). And how the Spaceport looks on the map.
         /// </summary>
-        private void LaunchFuel(int colonyId, SpaceportFuelView? fuel)
+        private void LaunchFuel(int colonyId, SpaceportFuelView? fuel, SpaceportStyle style)
         {
             if (fuel == null)
                 return;
@@ -433,6 +439,14 @@ namespace Pulsar4X.Client
                 if (Kit.Chip($"{option.Name}##launch-fuel-{option.FuelId}", option.FuelId == fuel.FuelId) && option.FuelId != fuel.FuelId)
                     _uiState.GameClient?.SubmitCommandAsync(new SetSpaceportFuelCommand(colonyId, option.FuelId));
                 Kit.Tip($"Exhaust {option.ExhaustVelocity_mps:N0} m/s: burns {option.UpKgPerKg * 1000:N0} kg a tonne lifted to low orbit.");
+            }
+            Kit.Label("Spaceport look", Kit.Text, Kit.SmallPx + 1);
+            foreach (var (option, name, tip) in SpaceportStyles)
+            {
+                ImGui.SameLine(0, 6);
+                if (Kit.Chip($"{name}##spaceport-style-{option}", option == style) && option != style)
+                    _uiState.GameClient?.SubmitCommandAsync(new SetSpaceportStyleCommand(colonyId, option));
+                Kit.Tip(tip + " Looks only: cost, throughput, range and fuel are the same.");
             }
             float avail = ImGui.GetContentRegionAvail().X;
             float w = (avail - 20) / 3f;

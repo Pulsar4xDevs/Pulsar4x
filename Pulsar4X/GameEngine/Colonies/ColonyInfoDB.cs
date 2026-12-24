@@ -54,6 +54,9 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public string? SpaceportFuelId { get; internal set; }
 
+        /// <summary>How the colony's Spaceport and its shuttles look on the map, picked in the Production tab. Looks only.</summary>
+        public Pulsar4X.Api.SpaceportStyle SpaceportStyle { get; internal set; }
+
         /// <summary>
         /// Installation list for damage calculations. Colony installations are considered components.
         /// </summary>
@@ -90,6 +93,7 @@ namespace Pulsar4X.Colonies
             SiteLatitudeDeg = colonyInfoDB.SiteLatitudeDeg;
             SiteLongitudeDeg = colonyInfoDB.SiteLongitudeDeg;
             SpaceportFuelId = colonyInfoDB.SpaceportFuelId;
+            SpaceportStyle = colonyInfoDB.SpaceportStyle;
             ComponentStockpile = new Dictionary<string, int>(colonyInfoDB.ComponentStockpile);
             OrdinanceStockpile = new Dictionary<string, float>(colonyInfoDB.OrdinanceStockpile);
             FighterStockpile = new List<Entity>(colonyInfoDB.FighterStockpile);

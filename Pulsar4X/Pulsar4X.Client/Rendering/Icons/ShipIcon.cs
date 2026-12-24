@@ -92,6 +92,10 @@ namespace Pulsar4X.Client
         // True-scale hull outline: drawn instead of the generic icon once zoomed in far enough (see TrueScaleOutline).
         double[]? _hull;
         double _hullLengthM;
+
+        /// <summary>The hull's length, metres; 0 without an outline.</summary>
+        public double HullLengthM => _hullLengthM;
+
         (byte r, byte g, byte b) _tint;
         Func<double?>? _headingSource;
         double _lastHeading = Math.PI / 2;
@@ -509,13 +513,13 @@ namespace Pulsar4X.Client
             if (visitors && _ferriesFlown)
             {
                 // Stitched shuttle flight 1223: the Spaceport's ferries where UpdateFerries flew them, from the pad and back.
-                var ferry = SpaceportShuttle.ModelFor(ShuttleVariant.Spaceport);
                 foreach (var f in _ferries)
                 {
                     // On its climb or its way down the planetary layer draws it, with its plume and its booster.
                     if (f.Pose.ShipWeight < 1)
                         continue;
                     var route = f.Route;
+                    var ferry = SpaceportShuttle.ModelFor(route.Style);
                     if (f.Hold is { } hold)
                     {
                         var flown = SpaceportFerryFlight.Pose(f.Phase, route);
@@ -636,7 +640,9 @@ namespace Pulsar4X.Client
             var pad = ToShip(ground.PadM.X - ship.X, ground.PadM.Y - ship.Y, ground.PadM.Z);
             var up = ToShip(ground.Up.X, ground.Up.Y, ground.Up.Z);
             var north = ToShip(ground.North.X, ground.North.Y, ground.North.Z);
-            var velocity = ToShip(ground.ShipVelocityMps.X, ground.ShipVelocityMps.Y, 0);
+            var velocity = ToShip(ground.ShipVelocityMps.X, ground.ShipVelocityMps.Y, ground.ShipVelocityMps.Z);
+            var strip = ToShip(ground.StripM.X - ship.X, ground.StripM.Y - ship.Y, ground.StripM.Z);
+            var stripAlong = ToShip(ground.StripAlong.X, ground.StripAlong.Y, ground.StripAlong.Z);
             double length = SpaceportShuttle.LengthM;
 
             int count = CargoShuttle.VisitorCount(partnerRate);
@@ -649,7 +655,10 @@ namespace Pulsar4X.Client
                 if (CargoShuttle.Phase(progress, i, count, trips) is not { } phase)
                     continue;
                 var route = new FerryRoute(centre, ground.RadiusM, pad, up, north, _ferryDocks[i % _ferryDocks.Count],
-                    CargoShuttle.VisitorLaneShare * length, _envelope, length) { GravityMps2 = ground.GravityMps2, ShipVelocityMps = velocity };
+                    CargoShuttle.VisitorLaneShare * length, _envelope, length)
+                {
+                    GravityMps2 = ground.GravityMps2, ShipVelocityMps = velocity, Style = ground.Style, Strip = strip, StripAlong = stripAlong,
+                };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];
                 if (hold is { } h)

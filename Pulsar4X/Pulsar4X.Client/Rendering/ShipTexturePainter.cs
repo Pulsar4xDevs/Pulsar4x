@@ -24,8 +24,8 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The whole atlas, RGBA rows from the top, <see cref="ShipTextureAtlas.Size"/> across.</summary>
         public static byte[] Paint()
         {
-            var pixels = new byte[ShipTextureAtlas.Size * ShipTextureAtlas.Size * 4];
-            Panel[] hull = Panels(16, 2, 0x51A7u), plate = Panels(8, 1, 0x2C19u);
+            var pixels = new byte[ShipTextureAtlas.Size * ShipTextureAtlas.Height * 4];
+            Panel[] hull = Panels(16, 2, 0x51A7u), plate = Panels(8, 1, 0x2C19u), skin = Panels(8, 0.5f, 0x7E03u);
             Repeat(ShipTile.Hull, (x, y) => Plating(x, y, hull, 2, 16));
             Repeat(ShipTile.Plate, (x, y) => Plating(x, y, plate, 1, 8));
             Repeat(ShipTile.Radiator, Radiator);
@@ -36,6 +36,14 @@ namespace Pulsar4X.Client.Rendering
             Repeat(ShipTile.Machined, Machined);
             Repeat(ShipTile.Lattice, Lattice);
             Repeat(ShipTile.Craft, Craft);
+            Repeat(ShipTile.Thermal, Thermal);
+            Repeat(ShipTile.Skin, (x, y) => Plating(x, y, skin, 0.5f, 8));
+            Repeat(ShipTile.Concrete, Concrete);
+            Repeat(ShipTile.PadTop, PadTop);
+            Repeat(ShipTile.Wall, Wall);
+            Repeat(ShipTile.Roof, Roof);
+            Repeat(ShipTile.Truss, Truss);
+            Repeat(ShipTile.Dome, Dome);
             Repeat(ShipTile.White, (_, _) => Ink.Grey(1));
             var pits = Craters();
             Decal(ShipTile.ScorchA, (x, y) => Scorch(x, y, 11));
@@ -434,6 +442,141 @@ namespace Pulsar4X.Client.Rendering
 
         static Ink Craft(float x, float y)
             => Ink.Grey(0.95f + 0.05f * (Noise(x, y, 0.5f, 0.5f, 4, 71) - 0.5f) + 0.04f * (Noise(x, y, 0.1f, 0.1f, 4, 73) - 0.5f));
+
+        // ---- Shuttles and colony buildings ----
+
+        // Quarter-metre black tiles in staggered rows, dark gaps between, each a shade apart, one in twenty newer and blacker.
+        static Ink Thermal(float x, float y)
+        {
+            int row = (int)(y / 0.25f);
+            float along = Wrap(x + row % 2 * 0.125f, 8);
+            int column = (int)(along / 0.25f);
+            float edge = MathF.Min(MathF.Abs(Near(along, 0.25f)), MathF.Abs(Near(y, 0.25f)));
+            float v = 0.76f + 0.2f * (Hash(column, row, 81) - 0.5f);
+            if (Hash(column, row, 83) < 0.05f)
+                v -= 0.2f;
+            // Scorched in streaks along the flow, a chipped corner's bright edge.
+            v += 0.14f * (Noise(x, y, 1.2f, 0.12f, 8, 85) - 0.5f) + 0.1f * Line(edge - 0.022f, 0.006f);
+            v *= 1 - 0.6f * Line(edge, 0.009f);
+            return new Ink(0.97f * v, v, 1.05f * v);
+        }
+
+        // Bays of concrete 4 m a side: a tarred joint, a lit lip, broad stains, fine grit and a few hair cracks.
+        static Ink Concrete(float x, float y)
+        {
+            float joint = MathF.Min(MathF.Abs(Near(x, 4)), MathF.Abs(Near(y, 4)));
+            float v = 0.85f + 0.06f * (Hash((int)(x / 4), (int)(y / 4), 91) - 0.5f);
+            v += 0.16f * (Noise(x, y, 1.6f, 1.3f, 8, 93) - 0.5f) + 0.1f * (Noise(x, y, 0.3f, 0.3f, 8, 95) - 0.5f) + 0.07f * (Noise(x, y, 0.04f, 0.04f, 8, 97) - 0.5f);
+            float crack = MathF.Abs(Noise(x, y, 0.9f, 0.7f, 8, 99) - 0.5f);
+            v *= 1 - 0.3f * Step(0.55f, 0.75f, Noise(x, y, 2, 2, 8, 101)) * (1 - Step(0.004f, 0.012f, crack));
+            v += 0.05f * Line(joint - 0.045f, 0.01f);
+            v *= 1 - 0.55f * Line(joint, 0.022f);
+            return new Ink(1.01f * v, v, 0.96f * v);
+        }
+
+        // The whole of a landing pad, 8 m of texture across: burnt round the middle with soot thrown outward, two painted rings, a cross
+        // of touchdown marks and a hazard-striped rim.
+        static Ink PadTop(float x, float y)
+        {
+            float dx = (x - 4) / 4, dy = (y - 4) / 4, r = MathF.Sqrt(dx * dx + dy * dy);
+            float turn = MathF.Atan2(dy, dx) / (2 * MathF.PI) + 0.5f;
+            var ink = Concrete(x, y);
+            var white = new Ink(0.98f, 0.98f, 0.95f);
+            var yellow = new Ink(1, 0.76f, 0.16f);
+            float worn = 0.65f + 0.35f * Step(0.3f, 0.6f, Noise(x, y, 0.15f, 0.15f, 8, 111));
+            ink = Mix(ink, white, worn * Line(r - 0.74f, 0.022f));
+            ink = Mix(ink, yellow, worn * Line(r - 0.4f, 0.018f));
+            float across = MathF.Min(MathF.Abs(dx), MathF.Abs(dy));
+            if (r is > 0.5f and < 0.64f)
+                ink = Mix(ink, white, worn * Line(across, 0.016f));
+            if (r > 0.9f)
+            {
+                float stripe = MathF.Abs(Near(turn * 48, 1)) - 0.25f;
+                ink = Mix(yellow, new Ink(0.16f, 0.16f, 0.17f), Step(-0.05f, 0.05f, stripe)).Times(0.8f + 0.2f * worn);
+            }
+            float reach = 0.45f + 0.4f * NoiseTurn(turn, 29, 113);
+            float soot = 0.88f * (1 - Step(0.12f, 0.34f, r)) + 0.55f * NoiseTurn(turn, 61, 115) * (1 - Step(0.2f, reach, r));
+            return ink.Times(1 - Math.Clamp(soot, 0, 0.9f));
+        }
+
+        // Storeys a metre of texture high, ribbed cladding in panels a shade apart; two storeys in three have a band of windows, some lit.
+        static Ink Wall(float x, float y)
+        {
+            int storey = (int)y, panel = (int)x;
+            float up = y - storey, seam = MathF.Abs(Near(y, 1));
+            float v = 0.8f + 0.12f * (Hash(panel, storey, 121) - 0.5f) + 0.06f * MathF.Abs(Near(x, 0.0625f)) / 0.031f;
+            v -= 0.12f * Noise(x, y, 0.12f, 1.4f, 8, 123) * (1 - up);
+            var ink = Ink.Grey(v * (1 - 0.35f * Line(Near(x, 1), 0.008f)));
+            if (Hash(storey, 7, 125) < 0.67f && up is > 0.34f and < 0.76f)
+            {
+                float pane = MathF.Abs(Near(x, 0.25f));
+                float sill = MathF.Min(up - 0.34f, 0.76f - up);
+                if (pane < 0.022f || sill < 0.03f)
+                    ink = Ink.Grey(0.95f);
+                else
+                {
+                    int window = (int)(x / 0.25f);
+                    float lit = Hash(window, storey, 127), sheen = 0.12f * (up - 0.34f) / 0.42f;
+                    ink = lit < 0.22f ? new Ink(1, 0.86f, 0.55f) : new Ink(0.26f + sheen, 0.36f + sheen, 0.47f + sheen);
+                }
+            }
+            if (y < 0.16f)
+                ink = Ink.Grey(0.6f);
+            return ink.Times(1 - 0.5f * Line(seam, 0.014f));
+        }
+
+        // Metre-wide decking with raised seams, a duct run every 4 m with its flanges, and here and there a fan or a skylight.
+        static Ink Roof(float x, float y)
+        {
+            float v = 0.8f + 0.08f * (Hash((int)x, (int)(y / 2), 131) - 0.5f) + 0.1f * (Noise(x, y, 1, 1, 8, 133) - 0.5f);
+            v += 0.08f * Line(Near(y, 1) - 0.02f, 0.01f);
+            v *= 1 - 0.4f * Line(Near(y, 1), 0.01f);
+            var ink = Ink.Grey(v);
+            float cx = Near(x - 1, 2), cy = Near(y - 1, 2);
+            int kind = (int)(6 * Hash((int)(x / 2), (int)(y / 2), 135));
+            float box = RoundedBox(cx, cy, 0.42f, 0.3f, 0.04f), fan = MathF.Sqrt(cx * cx + cy * cy);
+            if (kind == 0 && box < 0)
+                ink = MathF.Abs(Near(cx, 0.28f)) < 0.02f ? Ink.Grey(0.95f) : new Ink(0.42f, 0.55f, 0.68f);
+            else if (kind == 1 && fan < 0.34f)
+                ink = Ink.Grey(fan < 0.07f ? 0.9f : 0.32f + 0.3f * MathF.Abs(MathF.Sin(3 * MathF.Atan2(cy, cx))));
+            if (kind == 0)
+                ink = ink.Times(1 - 0.5f * Line(box, 0.02f));
+            else if (kind == 1)
+                ink = ink.Times(1 - 0.5f * Line(fan - 0.34f, 0.02f));
+            float duct = MathF.Abs(Near(y, 4));
+            if (duct < 0.2f)
+                ink = Ink.Grey((0.68f + 0.3f * MathF.Sqrt(1 - duct * duct / 0.04f)) * (1 - 0.35f * Line(Near(x, 0.8f), 0.02f)));
+            return ink.Times(1 - 0.45f * Line(duct - 0.215f, 0.014f));
+        }
+
+        // Girders: chords round every square metre, crossed braces between, gusset plates where they meet, the dark inside showing through.
+        static Ink Truss(float x, float y)
+        {
+            float nx = MathF.Abs(Near(x, 1)), ny = MathF.Abs(Near(y, 1)), chord = MathF.Min(nx, ny);
+            float brace = MathF.Min(MathF.Abs(Near(x + y, 1)), MathF.Abs(Near(x - y, 1))) / MathF.Sqrt(2);
+            var ink = Ink.Grey(0.24f + 0.08f * Noise(x, y, 0.5f, 0.5f, 8, 141));
+            if (brace < 0.045f)
+                ink = Ink.Grey(0.86f - 4 * brace);
+            if (chord < 0.075f)
+                ink = Ink.Grey(1 - 3 * chord);
+            float gusset = MathF.Max(nx, ny) - 0.14f;
+            if (gusset < 0)
+                ink = Ink.Grey(0.95f * (1 - 0.5f * Dot(MathF.Sqrt((nx - 0.09f) * (nx - 0.09f) + (ny - 0.09f) * (ny - 0.09f)), 0.02f)));
+            return ink.Times(1 - 0.4f * Line(gusset, 0.012f));
+        }
+
+        // Triangular panes a metre a side in pale ribs, each tinted a little apart, the sky's sheen across them.
+        static Ink Dome(float x, float y)
+        {
+            float diagonal = MathF.Abs(Near(x - y, 1)) / MathF.Sqrt(2);
+            float rib = MathF.Min(MathF.Min(MathF.Abs(Near(x, 1)), MathF.Abs(Near(y, 1))), diagonal);
+            float px = x - (int)x, py = y - (int)y;
+            float v = 0.55f + 0.16f * (Hash((int)x + (px > py ? 16 : 0), (int)y, 151) - 0.5f) + 0.14f * (px + py) / 2;
+            var ink = new Ink(0.82f * v, 1.02f * v, 1.16f * v);
+            if (rib < 0.045f)
+                ink = new Ink(1, 1, 0.98f).Times(1 - 3 * rib);
+            return ink.Times(1 - 0.45f * Line(rib - 0.055f, 0.01f));
+        }
 
         // ---- Damage decals (x, y from -1 to 1) ----
 

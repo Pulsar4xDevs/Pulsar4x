@@ -54,7 +54,7 @@ public class ShipTextureTests
         {
             var a = ShipTextureAtlas.Tile(tile);
             Assert.That(a.Size, Is.GreaterThan(0), tile.ToString());
-            Assert.That(a.X >= 0 && a.Y >= 0 && a.X + a.Size <= ShipTextureAtlas.Size && a.Y + a.Size <= ShipTextureAtlas.Size, Is.True, tile.ToString());
+            Assert.That(a.X >= 0 && a.Y >= 0 && a.X + a.Size <= ShipTextureAtlas.Size && a.Y + a.Size <= ShipTextureAtlas.Height, Is.True, tile.ToString());
             Assert.That(a.Gutter >> (ShipTextureAtlas.Levels - 1), Is.GreaterThanOrEqualTo(tile is ShipTile.Lattice or ShipTile.Craft ? 0 : 1), $"{tile}: a texel of gutter at the smallest level");
             foreach (var other in Tiles.Where(o => o > tile))
             {
@@ -73,7 +73,7 @@ public class ShipTextureTests
             return Enumerable.Range(0, 200).SelectMany(i =>
             {
                 var uv = t.Uv(i * 37 % 200 / 200f, i / 200f);
-                int at = 4 * ((int)(uv.Y * ShipTextureAtlas.Size) * ShipTextureAtlas.Size + (int)(uv.X * ShipTextureAtlas.Size));
+                int at = 4 * ((int)(uv.Y * ShipTextureAtlas.Height) * ShipTextureAtlas.Size + (int)(uv.X * ShipTextureAtlas.Size));
                 return new[] { Atlas[at], Atlas[at + 1], Atlas[at + 2], Atlas[at + 3] };
             }).ToArray();
         }
@@ -177,9 +177,9 @@ public class ShipTextureTests
     {
         var atlas = new ShipTextureAtlas();
         for (int level = 0; level < ShipTextureAtlas.Levels; level++)
-            Assert.That(atlas.Pixels(level), Has.Length.EqualTo(4 * (ShipTextureAtlas.Size >> level) * (ShipTextureAtlas.Size >> level)));
+            Assert.That(atlas.Pixels(level), Has.Length.EqualTo(4 * (ShipTextureAtlas.Size >> level) * (ShipTextureAtlas.Height >> level)));
         int last = ShipTextureAtlas.Levels - 1, size = ShipTextureAtlas.Size >> last;
-        var (u, v) = ((int)(ShipTextureAtlas.WhiteUv.X * size), (int)(ShipTextureAtlas.WhiteUv.Y * size));
+        var (u, v) = ((int)(ShipTextureAtlas.WhiteUv.X * size), (int)(ShipTextureAtlas.WhiteUv.Y * (ShipTextureAtlas.Height >> last)));
         for (int y = v - 1; y <= v + 1; y++)
             for (int x = u - 1; x <= u + 1; x++)
                 Assert.That(atlas.Pixels(last).AsSpan(4 * (y * size + x), 4).ToArray(), Is.All.EqualTo(255), "white with room for filtering at the smallest level");
@@ -245,7 +245,7 @@ public class ShipTextureTests
                         float metres = Vector3.Distance(p.At, q.At);
                         if (metres < 0.5f)
                             continue;
-                        double texels = Vector2.Distance(p.Uv, q.Uv) * ShipTextureAtlas.Size;
+                        double texels = ((q.Uv - p.Uv) * new Vector2(ShipTextureAtlas.Size, ShipTextureAtlas.Height)).Length();
                         Assert.That(texels / metres, Is.EqualTo(ShipTextureAtlas.TexelsPerMetre).Within(20).Percent);
                         seen++;
                     }

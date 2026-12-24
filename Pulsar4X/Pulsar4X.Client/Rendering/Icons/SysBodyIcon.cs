@@ -577,7 +577,19 @@ namespace Pulsar4X.Client
             return ColonySurfaceFrame.InWorld(latDeg, lonDeg, Spin(lwx, lwy), _axialTiltRad, _poleAzimuthRad, WorldRadiusM);
         }
 
-        /// <summary>The ground colour of a colony patch on this body: the body's mean colour, a little toward dry regolith.</summary>
+        /// <summary>How the body turns, radians a second about its axis, system frame; zero with no day length.</summary>
+        internal Vector3 TurnRadPerS
+        {
+            get
+            {
+                if (_daySeconds <= 0)
+                    return Vector3.Zero;
+                var (x, y, z) = BodySpin.Pole(_axialTiltRad, _poleAzimuthRad);
+                return new Vector3(x, y, z) * (2 * Math.PI / _daySeconds);
+            }
+        }
+
+        /// <summary>The ground colour of a colony patch on this body:the body's mean colour, a little toward dry regolith.</summary>
         (byte r, byte g, byte b) PatchGround()
         {
             var (r, g, b) = MeanColour();
@@ -600,7 +612,7 @@ namespace Pulsar4X.Client
             double ppm = radiusM > 0 ? radius / radiusM : 0;
             foreach (var entity in system.Entities)
             {
-                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
+                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } colony || on != _entityId)
                     continue;
                 var frame = ColonySurfaceFrame.InView(axes, lat, lon, radiusM);
                 if (frame.Up.Z <= 0)
@@ -609,10 +621,10 @@ namespace Pulsar4X.Client
                 double patchAlpha = 0;
                 if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
                 {
-                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout);
-                    double spanPx = patch.SpanM * ppm;
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
+                    double spanPx = patch.SpanM * ppm, reachPx = patch.ReachM * ppm;
                     patchAlpha = ColonyGroundPatchFade.Alpha(spanPx, frame.Up.Z);
-                    if (patchAlpha > 0 && sx + spanPx > 0 && sy + spanPx > 0 && sx - spanPx < viewW && sy - spanPx < viewH)
+                    if (patchAlpha > 0 && sx + reachPx > 0 && sy + reachPx > 0 && sx - reachPx < viewW && sy - reachPx < viewH)
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();

@@ -40,6 +40,16 @@ namespace Pulsar4X.Client.Rendering
 
         /// <summary>The patch's longest side, metres (what its size on screen is judged by).</summary>
         public double SpanM => 2 * Math.Max(HalfLengthM, HalfWidthM);
+
+        /// <summary>The colony's runway, when its Spaceport has one (<see cref="SpaceportStyle.Runway"/>): its middle, on the ground. It runs east and west.</summary>
+        public ColonyPadAnchor? Strip { get; init; }
+
+        /// <summary>How far from the site anything of the patch lies, metres, its runway included.</summary>
+        public double ReachM => Strip is { } strip
+            ? Math.Max(SpanM, Math.Abs(strip.EastM) + strip.NorthM + ColonyGroundPatchBuilder.StripLengthM / 2) : SpanM;
+
+        /// <summary>The texture of each of the mesh's triangles (<see cref="ColonyPatchSkin"/>).</summary>
+        public required SkinLayer Skin { get; init; }
     }
 
     /// <summary>
@@ -75,13 +85,31 @@ namespace Pulsar4X.Client.Rendering
 
         static readonly (byte r, byte g, byte b) PitColour = (38, 34, 32);
         static readonly (byte r, byte g, byte b) PadColour = (214, 214, 200);
+        static readonly (byte r, byte g, byte b) TarmacColour = (104, 106, 110), PaintColour = (228, 228, 218), SteelColour = (150, 154, 160);
 
-        public static ColonyGroundPatch Build(ColonyLayoutView view)
+        /// <summary>A runway's length and width, and how far its middle line lies north of the patch's edge, metres.</summary>
+        public const double StripLengthM = 600, StripWidthM = 30, StripOffM = 45;
+
+        // How long each length of it is laid in, metres.
+        const double StripBayM = 30;
+
+        /// <summary>The launch and catch tower's height over the pad, how far its mast stands from the pad's middle, and how far either side
+        /// of that middle its arms lie, metres. The arms' tops are where a caught ferry's flaps and a caught booster's fins rest
+        /// (<see cref="SpaceportFerryFlight.CatchLengths"/>, <see cref="SpaceportFerryFlight.BoosterCatchLengths"/>).</summary>
+        public const double TowerHeightM = 3 * SpaceportShuttle.LengthM, TowerOffM = 9, ArmsApartM = 1.6, ArmsHeightM = 2.15 * SpaceportShuttle.LengthM;
+
+        /// <summary>
+        /// The patch of <paramref name="view"/>, with what its Spaceport's look adds: a runway north of it
+        /// (<see cref="SpaceportStyle.Runway"/>) or a launch and catch tower over its pad (<see cref="SpaceportStyle.CatchTower"/>).
+        /// Neither with no style given, or no Spaceport.
+        /// </summary>
+        public static ColonyGroundPatch Build(ColonyLayoutView view, SpaceportStyle? style = null)
         {
             var palette = new List<(byte r, byte g, byte b)>
             {
                 (255, 255, 255), (255, 255, 255), (255, 255, 255), PitColour, PadColour,
             };
+            var skin = new ColonyPatchSkin();
             var paletteIndex = new Dictionary<(byte, byte, byte), byte>();
             byte Colour((byte r, byte g, byte b) c)
             {
@@ -101,6 +129,7 @@ namespace Pulsar4X.Client.Rendering
             halfW += margin;
             var b = new ModelMeshBuilder();
             AddGround(b, halfL, halfW);
+            skin.Cover(b, ShipTile.White, ShipTile.White);
 
             bool simple = EstimateTriangles(view) > MaxDetailedTriangles;
             double top = BorderHeightM;
@@ -108,16 +137,18 @@ namespace Pulsar4X.Client.Rendering
             {
                 var lot = view.Lots[l];
                 AddFlat(b, lot.MinX, lot.MinY, lot.MinX + lot.LengthM, lot.MinY + lot.WidthM, ApronHeightM, ColonyGroundPatch.ApronPart);
+                skin.Cover(b, ShipTile.Concrete, ShipTile.Concrete);
                 var side = SideOf(view, l);
                 var kind = ColonyLayoutMath.KindColour(lot.Kind);
                 int pad = lot.Kind == "spaceport" ? PadZone(lot) : -1;
                 if (simple)
                 {
                     double h = Math.Max(MinPieceHeightM, side?.TopM > 0 ? side.TopM : lot.HeightM);
-                    byte part = Colour(ToBytes(kind.X, kind.Y, kind.Z));
+                    byte part = Colour(Tinted(kind.X, kind.Y, kind.Z));
                     foreach (var cell in lot.Cells)
                         AddPrism(b, cell.CentreX, cell.CentreY, lot.CellLengthM / 2, lot.CellWidthM / 2, ApronHeightM, ApronHeightM + h, 4, 1, part);
-                    top = Math.Max(top, ApronHeightM + h);
+                    skin.Cover(b, ShipTile.Wall, ShipTile.Roof);
+                    top =Math.Max(top, ApronHeightM + h);
                     continue;
                 }
                 for (int z = 0; z < lot.Zones.Count; z++)
@@ -134,19 +165,110 @@ namespace Pulsar4X.Client.Rendering
                         foreach (var cell in lot.Cells)
                             AddFlat(b, cell.CentreX + ox - rx, cell.CentreY + oy - ry, cell.CentreX + ox + rx, cell.CentreY + oy + ry,
                                 ApronHeightM + 0.02, ColonyGroundPatch.PitPart);
+                        skin.Cover(b, ShipTile.White, ShipTile.White);
                         continue;
                     }
                     double z0 = ApronHeightM + Math.Max(0, lo), z1 = ApronHeightM + Math.Max(hi, Math.Max(0, lo) + MinPieceHeightM);
                     top = Math.Max(top, z1);
+                    var (wall, roof) = ColonyPatchSkin.TilesOf(zone);
                     var c = ColonyLayoutMath.ZoneColour(zone, z, kind);
-                    byte part = z == pad ? ColonyGroundPatch.PadPart : Colour(ToBytes(c.X, c.Y, c.Z));
-                    int sides = zone.Op is "disc" or "bell" ? DiscSides : 4;
+                    byte part = z == pad ? ColonyGroundPatch.PadPart : Colour(wall == ShipTile.White ? ToBytes(c.X, c.Y, c.Z) : Tinted(c.X, c.Y, c.Z));
+                    bool round = zone.Op is "disc" or "bell";
+                    int sides = round ? DiscSides : 4;
                     double taper = zone.Op == "bell" ? 0.55 : 1;
                     foreach (var cell in lot.Cells)
-                        AddPrism(b, cell.CentreX + ox, cell.CentreY + oy, rx, ry, z0, z1, sides, taper, part);
+                    {
+                        double cx = cell.CentreX + ox, cy = cell.CentreY + oy;
+                        if (round && wall == ShipTile.Dome)
+                            AddDome(b, cx, cy, rx, ry, z0, z1, part);
+                        else
+                            AddPrism(b, cx, cy, rx, ry, z0, z1, sides, taper, part);
+                        skin.Cover(b, wall, z == pad && round ? ShipTile.PadTop : roof, cx, cy, rx, ry, round);
+                    }
                 }
             }
-            return new ColonyGroundPatch(b.ToMesh(), palette.ToArray(), halfL, halfW, top, PadOf(view), simple, Revision(view));
+            var landing = PadOf(view);
+            ColonyPadAnchor? strip = null;
+            if (landing.Source != ColonyPadSource.SiteCentre && style == SpaceportStyle.Runway)
+            {
+                strip = new ColonyPadAnchor(0, halfW + StripOffM, 0, landing.Source);
+                AddStrip(b, skin, halfW, Math.Clamp(landing.EastM, 8 - halfL, halfL - 8), Colour(TarmacColour), Colour(PaintColour));
+            }
+            else if (landing.Source != ColonyPadSource.SiteCentre && style == SpaceportStyle.CatchTower)
+            {
+                AddTower(b, skin, landing, landing.EastM <= CellMiddleOf(view) ? -1 : 1, Colour(SteelColour));
+                top = Math.Max(top, landing.UpM + TowerHeightM);
+            }
+            var mesh = b.ToMesh();
+            return new ColonyGroundPatch(mesh, palette.ToArray(), halfL, halfW, top, landing, simple, Revision(view)) { Strip = strip, Skin = skin.Build(mesh) };
+        }
+
+        // How far east the middle of the Spaceport's first cell is (PadOf's): the tower stands on the pad's other side.
+        static double CellMiddleOf(ColonyLayoutView view) => view.Lots.First(l => l.Kind == "spaceport" && l.Cells.Count > 0).Cells[0].CentreX;
+
+        // The runway along y = halfW + StripOffM, laid in bays that nowhere overlap: tarmac, white lines at its sides, dashes down the
+        // middle and bars at either end; and a taxiway to it from the patch at taxiX.
+        static void AddStrip(ModelMeshBuilder b, ColonyPatchSkin skin, double halfW, double taxiX, byte tarmac, byte paint)
+        {
+            const double half = StripWidthM / 2, line = 1;
+            double y = halfW + StripOffM;
+            void Lay(double x0, double y0, double x1, double y1, bool painted)
+            {
+                AddFlat(b, x0, y + y0, x1, y + y1, 0, painted ? paint : tarmac);
+                var tile = painted ? ShipTile.White : ShipTile.Concrete;
+                skin.Cover(b, tile, tile);
+            }
+            for (double x = -StripLengthM / 2; x < StripLengthM / 2 - 1; x += StripBayM)
+            {
+                double end = x + StripBayM;
+                Lay(x, -half, end, -half + line, true);
+                Lay(x, half - line, end, half, true);
+                bool first = x < -StripLengthM / 2 + 1, last = end > StripLengthM / 2 - 1;
+                if (first || last)
+                {
+                    // Bars along the runway over most of its last bay.
+                    double bars0 = first ? x + 4 : x, bars1 = first ? end : end - 4;
+                    Lay(first ? x : bars1, -half + line, first ? bars0 : end, half - line, false);
+                    const int bars = 13;
+                    for (int k = 0; k < bars; k++)
+                        Lay(bars0, -half + line + k * (StripWidthM - 2 * line) / bars, bars1, -half + line + (k + 1) * (StripWidthM - 2 * line) / bars, k % 2 == 1);
+                }
+                else if ((int)Math.Round((x + StripLengthM / 2) / StripBayM) % 2 == 0)
+                {
+                    Lay(x, -half + line, end, -line / 2, false);
+                    Lay(x, -line / 2, end, line / 2, true);
+                    Lay(x, line / 2, end, half - line, false);
+                }
+                else
+                    Lay(x, -half + line, end, half - line, false);
+            }
+            Lay(taxiX - 6, -StripOffM, taxiX + 6, -half, false);
+        }
+
+        // The tower beside the pad, on its west (side -1) or east: a lattice mast with a crane head, and two arms reaching past the pad's
+        // middle on either side of it.
+        static void AddTower(ModelMeshBuilder b, ColonyPatchSkin skin, ColonyPadAnchor pad, int side, byte steel)
+        {
+            double mast = pad.EastM + side * TowerOffM, y = pad.NorthM, z = pad.UpM;
+            const double half = 2.5;
+            AddPrism(b, mast, y, half + 1, half + 1, z, z + 2, 4, 1, steel);
+            skin.Cover(b, ShipTile.Concrete, ShipTile.Concrete);
+            // The mast under the carriage the arms ride on and over it: one through the other would not sort.
+            AddPrism(b, mast, y, half, half, z + 2, z + ArmsHeightM - 3, 4, 1, steel);
+            AddPrism(b, mast, y, half, half, z + ArmsHeightM, z + TowerHeightM, 4, 1, steel);
+            skin.Cover(b, ShipTile.Truss, ShipTile.Truss);
+            // The head's beam, over the pad's middle.
+            AddPrism(b, pad.EastM + side * TowerOffM / 2, y, TowerOffM / 2 + 1, 0.7, z + TowerHeightM, z + TowerHeightM + 1.5, 4, 1, steel);
+            skin.Cover(b, ShipTile.Truss, ShipTile.Truss);
+            // The carriage the arms ride on, and the arms.
+            AddPrism(b, mast, y, half + 0.6, half + 0.6, z + ArmsHeightM - 3, z + ArmsHeightM, 4, 1, steel);
+            skin.Cover(b, ShipTile.Machined, ShipTile.Machined);
+            double root = mast - side * half, tip = pad.EastM - side * 2.5;
+            foreach (int arm in new[] { -1, 1 })
+            {
+                AddPrism(b, (root + tip) / 2, y + arm * (ArmsApartM + 0.4), Math.Abs(tip - root) / 2, 0.4, z + ArmsHeightM - 1.6, z + ArmsHeightM, 4, 1, steel);
+                skin.Cover(b, ShipTile.Truss, ShipTile.Truss);
+            }
         }
 
         /// <summary>
@@ -208,7 +330,8 @@ namespace Pulsar4X.Client.Rendering
             {
                 int perCell = 0;
                 foreach (var zone in lot.Zones)
-                    perCell += zone.Op is "disc" or "bell" ? 3 * DiscSides - 2 : 10;
+                    perCell += zone.Op is not ("disc" or "bell") ? 10
+                        : ColonyPatchSkin.TilesOf(zone).Wall == ShipTile.Dome ? DomeTriangles : 3 * DiscSides - 2;
                 total += (long)perCell * lot.Cells.Count + 2;
             }
             return (int)Math.Min(total, int.MaxValue);
@@ -240,6 +363,9 @@ namespace Pulsar4X.Client.Rendering
                     }
             return hi > lo ? (lo, hi) : (0, Math.Max(lot.HeightM, MinPieceHeightM));
         }
+
+        // A building's paint: pale, with a hint of the colour its kind has on the layout plan (bare, that drowns the textures).
+        static (byte r, byte g, byte b) Tinted(float r, float g, float b) => ToBytes(0.6f + 0.25f * r, 0.6f + 0.25f * g, 0.6f + 0.25f * b);
 
         static (byte r, byte g, byte b) ToBytes(float r, float g, float b)
             => ((byte)Math.Clamp(r * 255, 0, 255), (byte)Math.Clamp(g * 255, 0, 255), (byte)Math.Clamp(b * 255, 0, 255));
@@ -305,6 +431,39 @@ namespace Pulsar4X.Client.Rendering
             for (int k = 1; k + 1 < sides; k++)
                 b.Tri(head[0], head[k], head[k + 1], part, cx, cy, z0);
         }
+
+        // How far up a dome each of its rings is, and how wide there.
+        static readonly (double Up, double Wide)[] DomeRings = { (0, 1), (0.35, 0.96), (0.7, 0.74), (0.92, 0.4) };
+
+        /// <summary>Triangles of a dome (<see cref="AddDome"/>).</summary>
+        const int DomeTriangles = 7 * DomeSides;
+        const int DomeSides = 14;
+
+        /// <summary>A dome on the plan <see cref="AddPrism"/> gives a round solid, up to <paramref name="z1"/> at its middle.</summary>
+        static void AddDome(ModelMeshBuilder b, double cx, double cy, double rx, double ry, double z0, double z1, byte part)
+        {
+            var below = new int[DomeSides];
+            for (int ring = 0; ring < DomeRings.Length; ring++)
+            {
+                var (up, wide) = DomeRings[ring];
+                var above = new int[DomeSides];
+                for (int k = 0; k < DomeSides; k++)
+                {
+                    double a = 2 * Math.PI * k / DomeSides;
+                    above[k] = b.Point(cx + Math.Cos(a) * rx * wide, cy + Math.Sin(a) * ry * wide, z0 + up * (z1 - z0));
+                }
+                for (int k = 0; ring > 0 && k < DomeSides; k++)
+                {
+                    int n = (k + 1) % DomeSides;
+                    b.Tri(below[k], below[n], above[n], part, cx, cy, z0);
+                    b.Tri(below[k], above[n], above[k], part, cx, cy, z0);
+                }
+                below = above;
+            }
+            int top = b.Point(cx, cy, z1);
+            for (int k = 0; k < DomeSides; k++)
+                b.Tri(below[k], below[(k + 1) % DomeSides], top, part, cx, cy, z0);
+        }
     }
 
     /// <summary>
@@ -350,6 +509,7 @@ namespace Pulsar4X.Client.Rendering
         {
             public ColonyLayoutView View = null!;
             public ColonyGroundPatch Patch = null!;
+            public SpaceportStyle? Style;
         }
 
         readonly Dictionary<int, Entry> _entries = new();
@@ -357,10 +517,10 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Patches built so far (for tests).</summary>
         public int Builds { get; private set; }
 
-        /// <summary>The patch of colony <paramref name="colonyId"/> for <paramref name="view"/>, built when the layout has changed.</summary>
-        public ColonyGroundPatch Get(int colonyId, ColonyLayoutView view)
+        /// <summary>The patch of colony <paramref name="colonyId"/> for <paramref name="view"/>, built when the layout or its Spaceport's look (<paramref name="style"/>) has changed.</summary>
+        public ColonyGroundPatch Get(int colonyId, ColonyLayoutView view, SpaceportStyle? style = null)
         {
-            if (_entries.TryGetValue(colonyId, out var entry))
+            if (_entries.TryGetValue(colonyId, out var entry) && entry.Style == style)
             {
                 if (ReferenceEquals(entry.View, view))
                     return entry.Patch;
@@ -370,9 +530,9 @@ namespace Pulsar4X.Client.Rendering
                     return entry.Patch;
                 }
             }
-            var patch = ColonyGroundPatchBuilder.Build(view);
+            var patch = ColonyGroundPatchBuilder.Build(view, style);
             Builds++;
-            _entries[colonyId] = new Entry { View = view, Patch = patch };
+            _entries[colonyId] = new Entry { View = view, Patch = patch, Style = style };
             return patch;
         }
 
@@ -380,7 +540,8 @@ namespace Pulsar4X.Client.Rendering
         /// The pad of colony <paramref name="colonyId"/> (<see cref="ColonyPadAnchor"/>), for Phase 2's shuttles: from its patch when
         /// its layout was sent to us (<paramref name="view"/>), else the site (<see cref="ColonyPadAnchor.SiteCentre"/>).
         /// </summary>
-        public ColonyPadAnchor PadOf(int colonyId, ColonyLayoutView? view) => view != null ? Get(colonyId, view).Pad : ColonyPadAnchor.SiteCentre;
+        public ColonyPadAnchor PadOf(int colonyId, ColonyLayoutView? view, SpaceportStyle? style = null)
+            => view != null ? Get(colonyId, view, style).Pad : ColonyPadAnchor.SiteCentre;
 
         /// <summary>Forgets every patch (a new game).</summary>
         public void Clear() => _entries.Clear();

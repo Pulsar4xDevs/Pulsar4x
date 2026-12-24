@@ -130,6 +130,68 @@ public class ColonyGroundPatchTests
     }
 
     [Test]
+    public void TheSpaceportsLook_AddsARunwayOrATower_AndMovesNothingElse()
+    {
+        var view = TwoLots();
+        var plain = ColonyGroundPatchBuilder.Build(view);
+        var runway = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway);
+        var tower = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.CatchTower);
+        foreach (var p in new[] { runway, tower })
+        {
+            Assert.That(p.Pad, Is.EqualTo(plain.Pad), "launched from the same pad");
+            Assert.That((p.HalfLengthM, p.HalfWidthM), Is.EqualTo((plain.HalfLengthM, plain.HalfWidthM)));
+            Assert.That(p.Mesh.TriangleCount, Is.GreaterThan(plain.Mesh.TriangleCount));
+        }
+
+        Assert.That(runway.Strip!.Value.NorthM, Is.EqualTo(plain.HalfWidthM + ColonyGroundPatchBuilder.StripOffM).Within(1e-9), "north of the colony");
+        Assert.That(runway.TopM, Is.EqualTo(plain.TopM), "flat on the ground");
+        Assert.That(runway.ReachM, Is.GreaterThan(ColonyGroundPatchBuilder.StripLengthM / 2));
+        Assert.That(Has(runway.Mesh, ColonyGroundPatchBuilder.StripLengthM / 2, runway.Strip.Value.NorthM + ColonyGroundPatchBuilder.StripWidthM / 2, 0), Is.True);
+
+        Assert.That(tower.Strip, Is.Null);
+        Assert.That(tower.TopM, Is.EqualTo(plain.Pad.UpM + ColonyGroundPatchBuilder.TowerHeightM).Within(1e-6));
+        // The arms: past the pad's middle on both sides of it, clear of a ferry between them, their tops at the catching height.
+        var arms = Points(tower.Mesh).Where(p => Math.Abs(p.Z - plain.Pad.UpM - ColonyGroundPatchBuilder.ArmsHeightM) < 1e-3
+            && Math.Abs(p.X - plain.Pad.EastM) < 3).ToList();
+        Assert.That(arms.Any(p => p.Y > plain.Pad.NorthM) && arms.Any(p => p.Y < plain.Pad.NorthM), Is.True);
+        Assert.That(arms.Min(p => Math.Abs(p.Y - plain.Pad.NorthM)), Is.GreaterThan(0.09 * SpaceportShuttle.LengthM));
+
+        var noPort = view with { Lots = view.Lots.Skip(1).ToList() };
+        Assert.That(ColonyGroundPatchBuilder.Build(noPort, SpaceportStyle.Runway).Strip, Is.Null, "no Spaceport, no runway");
+
+        var cache = new ColonyGroundPatchCache();
+        Assert.That(cache.Get(1, view, SpaceportStyle.Runway).Strip, Is.Not.Null);
+        Assert.That(cache.Get(1, view, SpaceportStyle.CatchTower).Strip, Is.Null, "built again when the look is changed");
+    }
+
+    [Test]
+    public void ThePatch_IsTextured_ByWhatEachFacilityIs()
+    {
+        foreach (var style in new SpaceportStyle?[] { null, SpaceportStyle.Runway, SpaceportStyle.CatchTower })
+        {
+            var patch = ColonyGroundPatchBuilder.Build(TwoLots(), style);
+            var tiles = new HashSet<ShipTile>();
+            for (int k = 0; k < patch.Mesh.TriangleCount; k++)
+            {
+                Assert.That(patch.Skin.On(k).Length, Is.GreaterThan(0), $"triangle {k} has its pieces");
+                foreach (var piece in patch.Skin.On(k))
+                {
+                    tiles.Add(piece.Tile);
+                    foreach (var uv in new[] { piece.A.Uv, piece.B.Uv, piece.C.Uv })
+                    {
+                        Assert.That(uv.X, Is.InRange(0f, 1f));
+                        Assert.That(uv.Y, Is.InRange(0f, 1f));
+                    }
+                }
+            }
+            Assert.That(tiles, Does.Contain(ShipTile.PadTop), "the pad's blast marks");
+            Assert.That(tiles, Does.Contain(ShipTile.Skin), "the tanks' plating");
+            Assert.That(tiles, Does.Contain(ShipTile.Truss), "the crane's lattice");
+            Assert.That(tiles, Does.Contain(ShipTile.Concrete), "the aprons");
+        }
+    }
+
+    [Test]
     public void ThePad_IsTheSpaceportsPadZone_ElseItsCell_ElseTheSite()
     {
         var pad = ColonyGroundPatchBuilder.PadOf(TwoLots());

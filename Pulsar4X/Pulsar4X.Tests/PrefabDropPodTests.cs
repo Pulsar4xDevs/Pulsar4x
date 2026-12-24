@@ -449,6 +449,21 @@ public class PrefabDropPodTests
         Assert.That(DropPodExits.DropsPodsOnly(ship, data, SurfaceLaunch.LegOf(ship, colony)));
     }
 
+    // Drop pods only fall: the same crate going up to the ship is flown by the shuttles, whichever end is the transfer's primary.
+    [Test]
+    public void DropPodCargo_IsThePodsOnlyWay_OnlyGoingDown([Values] bool shipIsPrimary)
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var crate = Load(ship, PrefabSpaceport());
+        var (primary, secondary) = shipIsPrimary ? (ship, colony) : (colony, ship);
+        long down = shipIsPrimary ? -1 : 1;
+        var leg = SurfaceLaunch.LegOf(ship, colony);
+        var dropping = new CargoTransferDataDB(primary, secondary, new List<(ICargoable, long)> { (crate, down) });
+        Assert.That(DropPodExits.DropsPodsOnly(ship, dropping, leg), Is.True, "down to the colony");
+        var loading = new CargoTransferDataDB(primary, secondary, new List<(ICargoable, long)> { (crate, -down) });
+        Assert.That(DropPodExits.DropsPodsOnly(ship, loading, leg), Is.False, "up to the ship");
+    }
+
     [Test]
     public void TheStream_LeavesOverTheDrop_AndEachPodFallsLonger()
     {

@@ -66,8 +66,7 @@ namespace Pulsar4X.Client.Rendering
             _light.Clear();
             _solid.Clear();
             _vehicles.Clear();
-            _modelsUsed = 0;
-            _boostersUsed = 0;
+            _drawnModels = 0;
             BoostersDropped = 0;
             LastDrawn = 0;
             double wall = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -146,9 +145,7 @@ namespace Pulsar4X.Client.Rendering
         public void Draw(IntPtr renderer)
         {
             _smoke.Draw(renderer, SDL.BlendMode.Blend);
-            for (int i = 0; i < _boostersUsed; i++)
-                _boosters[i].Renderer.Draw(renderer);
-            for (int i = 0; i < _modelsUsed; i++)
+            for (int i = 0; i < _drawnModels; i++)
                 _models[i].Renderer.Draw(renderer);
             _light.Draw(renderer, SDL.BlendMode.Add);
             _solid.Draw(renderer, SDL.BlendMode.Blend);
@@ -270,10 +267,10 @@ namespace Pulsar4X.Client.Rendering
         static Vector3? PadInFrame(IClientSystem system, Camera camera, int colonyId, SysBodyIcon body)
         {
             var colony = system.GetEntity(colonyId);
-            if (colony?.GetView<ColonyView>() is not { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon })
+            if (colony?.GetView<ColonyView>() is not { SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } site)
                 return null;
             var bodyAt = body.WorldPosition_m;
-            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>());
+            var pad = ColonyGroundPatchCache.Shared.PadOf(colonyId, colony.GetView<ColonyLayoutView>(), site.SpaceportStyle);
             var ground = FerryGround.Of(bodyAt, body.SurfaceInWorld(lat, lon), pad);
             return InFrame(camera, ground.PadM - ground.CentreM, body.WorldRadiusM);
         }
@@ -408,12 +405,10 @@ namespace Pulsar4X.Client.Rendering
         /// zoom's rocket): 0 under <see cref="FerryModelMinPx"/>, 1 from twice it.</summary>
         public static double FerryModelShare(double lengthPx) => PlanetaryTraffic.Smooth((lengthPx - FerryModelMinPx) / FerryModelMinPx);
 
-        // The 3D ferries drawn on their own this frame: a renderer and a turned copy of the ferry's model each, kept from frame to frame.
-        readonly List<(ShipModelRenderer Renderer, Mesh3D Mesh)> _models = new();
-        int _modelsUsed;
-        // And their boosters.
-        readonly List<(ShipModelRenderer Renderer, Mesh3D Mesh)> _boosters = new();
-        int _boostersUsed;
+        // The 3D ferries, boosters and plumes drawn on their own this frame, in the order they are drawn: a renderer each, and for a
+        // ferry or booster the model it shows and a turned copy of it, kept from frame to frame.
+        readonly List<(ShipModelRenderer Renderer, Mesh3D? Model, Mesh3D? Mesh)> _models = new();
+        int _drawnModels;
 
         /// <summary>Boosters falling away on their own drawn by the last <see cref="Update"/>.</summary>
         public int BoostersDropped { get; private set; }
@@ -492,7 +487,7 @@ namespace Pulsar4X.Client.Rendering
                     planetShown || shipShown || followed, view.PartnerId, view.PartnerPositionId,
                     TrafficFollowController.FerryZoom(f.Route.LengthM, camera.ZoomLevel))
                 {
-                    ShipInView = TrafficFollowController.ShipInViewZoom((f.AtM - shipAt).Length(), f.Route.LengthM, camera.ViewPortSize.Y),
+                    ShipInView = TrafficFollowController.ShipInViewZoom((f.AtM - shipAt).Length() + ship.HullLengthM / 2, f.Route.LengthM, camera.ViewPortSize.Y),
                 });
 
                 // What flies behind the planet fades out past its edge; the followed one is always seen.
@@ -503,7 +498,7 @@ namespace Pulsar4X.Client.Rendering
                 double model = FerryModelShare(lengthPx);
                 double px = rocketPx + (Math.Max(rocketPx, lengthPx) - rocketPx) * model;
                 if (f.Pose.Booster is { Attached: false } dropped)
-                    DrawDropped(camera, f, dropped, ship, frame, centre, radiusM, shipAt, shipScreen, shipPpm, atmosphere, rocketPx,
+                    DrawDropped(camera, f, dropped, ship, frame, centre, radiusM, shipAt, shipScreen, shipPpm, at, ppm, atmosphere, rocketPx,
                         own, fade, wall + f.Index * 0.53, light, followed);
                 if (!OnScreen(at, camera, 6 * px + 0.1 * Math.Min(frame.RadiusPx, 1e5)))
                     continue;
@@ -528,22 +523,38 @@ namespace Pulsar4X.Client.Rendering
                 own *= seen;
                 var h = ScreenDir(frame, v, InFrame(camera, f.Heading, 1));
                 // On its booster, the stack burns at the booster's tail.
-                double tail = f.Pose.Booster is { Attached: true } ? SpaceportFerryFlight.BoosterOffset + SpaceportShuttle.BoosterLengths / 2 : 0.5;
-                DrawPlume(Behind(camera, at, f.Heading, h, tail, lengthPx, px), h, f.Pose.Thrust, air, px, own * Math.Max(fade, model), wall + f.Index * 0.53,
-                    f.Pose.AltitudeM / f.Route.LengthM - tail);
-                if (f.Pose.Booster is { Attached: true })
-                {
-                    var under = Behind(camera, at, f.Heading, h, SpaceportFerryFlight.BoosterOffset, lengthPx, px);
-                    if (model < 1)
-                        DrawBoosterBody(under, h, px, own * fade * (1 - model));
-                    if (model > 0)
-                        DrawFerryModel(camera, SpaceportShuttle.Booster, _boosters, ref _boostersUsed, f.AtM, f.Heading, f.Up, f.Route.LengthM, under, ppm,
-                            (float)(own * model), light);
-                }
+                bool stacked = f.Pose.Booster is { Attached: true };
+                double tail = stacked ? SpaceportFerryFlight.BoosterOffset + SpaceportShuttle.BoosterLengths / 2 : 0.5;
+                double toGround = f.Pose.AltitudeM / f.Route.LengthM - tail, burning = wall + f.Index * 0.53;
+                var under = Behind(camera, at, f.Heading, h, SpaceportFerryFlight.BoosterOffset, lengthPx, px);
                 if (model < 1)
-                    DrawRocketBody(at, h, px, own * fade * (1 - model));
+                {
+                    DrawPlume(Behind(camera, at, f.Heading, h, tail, lengthPx, px), h, f.Pose.Thrust, air, px, own * fade * (1 - model), burning, toGround,
+                        Foreshortened(camera, f.Heading));
+                    if (stacked)
+                        DrawBoosterBody(under, h, px, own * fade * (1 - model), f.Route.Style);
+                    DrawRocketBody(at, h, px, own * fade * (1 - model), f.Route.Style);
+                }
                 if (model > 0)
-                    DrawFerryModel(camera, SpaceportShuttle.Model, _models, ref _modelsUsed, f.AtM, f.Heading, f.Up, f.Route.LengthM, at, ppm, (float)(own * model), light);
+                {
+                    // Far to near: with its nose toward the viewer the plume is the farthest of it.
+                    float solid = (float)(own * model);
+                    bool noseOn = InFrame(camera, f.Heading, 1).Z > 0;
+                    for (int k = 0; k < 3; k++)
+                        switch (noseOn ? k : 2 - k)
+                        {
+                            case 0:
+                                AddPlumeModel(camera, f.Heading, tail, stacked ? BoosterNozzles : FerryNozzles, f.Pose.Thrust, air, toGround, f.Route.LengthM,
+                                    at, ppm, solid, burning);
+                                break;
+                            case 1 when stacked:
+                                AddModel(camera, SpaceportShuttle.BoosterFor(f.Route.Style), f.AtM, f.Heading, f.Up, f.Route.LengthM, under, ppm, solid, light);
+                                break;
+                            case 2:
+                                AddModel(camera, SpaceportShuttle.ModelFor(f.Route.Style), f.AtM, f.Heading, f.Up, f.Route.LengthM, at, ppm, solid, light);
+                                break;
+                        }
+                }
                 LastDrawn++;
             }
         }
@@ -561,15 +572,35 @@ namespace Pulsar4X.Client.Rendering
             return new Vector2(at.X - lengths * (seen.X * lengthPx + h.X * cheat), at.Y - lengths * (-seen.Y * lengthPx + h.Y * cheat));
         }
 
-        // A ferry's booster on its own, falling back to the planet with its plume dying.
+        /// <summary>How far a dropped booster is from its ferry, ferry lengths, when it starts to be drawn at its own depth instead of the
+        /// ferry's, and when it wholly is.</summary>
+        const double BesideLengths = 40, ApartLengths = 400;
+
+        /// <summary>
+        /// Where a dropped booster at <paramref name="atM"/> is drawn, given where it would be on its own (<paramref name="alone"/>,
+        /// <see cref="FerryOnScreen"/>) and how its ferry is (at <paramref name="ferryM"/>, drawn at <paramref name="ferryScreen"/> with
+        /// <paramref name="ferryPpm"/>): right by the ferry to the ferry's own scale, so it lets go without a jump, then by degrees on its own.
+        /// </summary>
+        public static (Vector2 Screen, double Ppm) BesideFerry(Camera camera, Vector3 atM, (Vector2 Screen, double Ppm) alone, Vector3 ferryM,
+            Vector2 ferryScreen, double ferryPpm, double lengthM)
+        {
+            var apart = atM - ferryM;
+            double w = PlanetaryTraffic.Smooth((apart.Length() / lengthM - BesideLengths) / (ApartLengths - BesideLengths));
+            var off = InFrame(camera, apart, 1) * ferryPpm;
+            double x = ferryScreen.X + off.X, y = ferryScreen.Y - off.Y;
+            return (new Vector2(x + w * (alone.Screen.X - x), y + w * (alone.Screen.Y - y)), ferryPpm + w * (alone.Ppm - ferryPpm));
+        }
+
+        // A ferry's booster on its own: falling back to the planet with its plume dying, or flying back to its tower.
         void DrawDropped(Camera camera, in SpaceportFerry f, in FerryBooster booster, ShipIcon ship, PlanetFrame frame, Vector3 centre, double radiusM,
-            Vector3 shipAt, Vector2 shipScreen, double shipPpm, bool atmosphere, double rocketPx, double own, double fade, double wall,
-            MapLight? light, bool followed)
+            Vector3 shipAt, Vector2 shipScreen, double shipPpm, Vector2 ferryScreen, double ferryPpm, bool atmosphere, double rocketPx, double own,
+            double fade, double wall, MapLight? light, bool followed)
         {
             var atM = ship.FerryToWorld(booster.At);
             var origin = ship.FerryToWorld((0, 0, 0));
             var heading = ship.FerryToWorld(booster.Heading) - origin;
-            var (at, ppm, v) = FerryOnScreen(camera, frame, centre, radiusM, atM, shipAt, shipScreen, shipPpm);
+            var (alone, alonePpm, v) = FerryOnScreen(camera, frame, centre, radiusM, atM, shipAt, shipScreen, shipPpm);
+            var (at, ppm) = BesideFerry(camera, atM, (alone, alonePpm), f.AtM, ferryScreen, ferryPpm, f.Route.LengthM);
             double seen = followed ? 1 : PlanetaryTraffic.Seen(v);
             if (seen <= 0)
                 return;
@@ -583,15 +614,34 @@ namespace Pulsar4X.Client.Rendering
             if (!OnScreen(at, camera, 6 * px))
                 return;
             double vis = own * seen * booster.Alpha;
-            double altitude = (atM - centre).Length() - radiusM;
-            DrawPlume(Behind(camera, at, heading, h, SpaceportShuttle.BoosterLengths / 2, lengthPx, px), h, booster.Thrust,
-                AirAt(altitude, atmosphere, radiusM), px, vis * Math.Max(fade, model), wall, double.MaxValue);
+            double altitude = (atM - centre).Length() - radiusM, air = AirAt(altitude, atmosphere, radiusM);
+            const double tail = SpaceportShuttle.BoosterLengths / 2;
+            double toGround = altitude / f.Route.LengthM - tail;
             if (model < 1)
-                DrawBoosterBody(at, h, px, vis * fade * (1 - model));
+            {
+                DrawPlume(Behind(camera, at, heading, h, tail, lengthPx, px), h, booster.Thrust, air, px, vis * fade * (1 - model), wall, toGround,
+                    Foreshortened(camera, heading));
+                DrawBoosterBody(at, h, px, vis * fade * (1 - model), f.Route.Style);
+            }
             if (model > 0)
-                DrawFerryModel(camera, SpaceportShuttle.Booster, _boosters, ref _boostersUsed, atM, heading, ship.FerryToWorld(booster.Up) - origin,
-                    f.Route.LengthM, at, ppm, (float)(vis * model), light);
+            {
+                float solid = (float)(vis * model);
+                bool noseOn = InFrame(camera, heading, 1).Z > 0;
+                if (noseOn)
+                    AddPlumeModel(camera, heading, tail, BoosterNozzles, booster.Thrust, air, toGround, f.Route.LengthM, at, ppm, solid, wall);
+                AddModel(camera, SpaceportShuttle.BoosterFor(f.Route.Style), atM, heading, ship.FerryToWorld(booster.Up) - origin, f.Route.LengthM, at, ppm,
+                    solid, light);
+                if (!noseOn)
+                    AddPlumeModel(camera, heading, tail, BoosterNozzles, booster.Thrust, air, toGround, f.Route.LengthM, at, ppm, solid, wall);
+            }
             BoostersDropped++;
+        }
+
+        // How long a thing pointing along heading looks, as a share of its length.
+        static double Foreshortened(Camera camera, Vector3 heading)
+        {
+            var seen = InFrame(camera, heading, 1);
+            return Math.Sqrt(seen.X * seen.X + seen.Y * seen.Y);
         }
 
         static (double X, double Y, double Z) ToVector(Vector3 v) => (v.X, v.Y, v.Z);
@@ -629,15 +679,49 @@ namespace Pulsar4X.Client.Rendering
         public const double AirScaleShare = 0.018;
 
         // A ferry's or a booster's 3D model at its place on screen, world-turned (its nose and top in the world), lit by the star.
-        static void DrawFerryModel(Camera camera, Mesh3D model, List<(ShipModelRenderer Renderer, Mesh3D Mesh)> pool, ref int used, Vector3 atM,
-            Vector3 heading, Vector3 up, double lengthM, Vector2 at, double ppm, float alpha, MapLight? light)
+        void AddModel(Camera camera, Mesh3D model, Vector3 atM, Vector3 heading, Vector3 up, double lengthM, Vector2 at, double ppm, float alpha,
+            MapLight? light)
         {
-            if (used == pool.Count)
-                pool.Add((new ShipModelRenderer(), SpaceportFerryFlight.Copy(model)));
-            var (renderer, mesh) = pool[used++];
+            if (_drawnModels == _models.Count)
+                _models.Add((new ShipModelRenderer(), null, null));
+            var (renderer, kept, mesh) = _models[_drawnModels];
+            if (kept != model || mesh == null)
+                _models[_drawnModels] = (renderer, model, mesh = SpaceportFerryFlight.Copy(model));
+            _drawnModels++;
             SpaceportFerryFlight.Orient(model, mesh, ToVector(heading), ToVector(up), lengthM);
             var (lx, ly) = camera.TurnByAzimuth(light?.DirectionFrom(atM) ?? (0, 0));
             renderer.Build(mesh, camera.Azimuth, ppm, at.X, at.Y, camera.TiltRad, lx, ly, (200, 200, 200), (200, 200, 200), alpha);
+        }
+
+        /// <summary>How wide a ferry's and a booster's engines are together, from the middle, ferry lengths: what their plumes start as.</summary>
+        const double FerryNozzles = 0.06, BoosterNozzles = 0.085;
+
+        // The 3D plume of a vehicle drawn at `at`, out of its nozzles `tail` ferry lengths behind that and straight astern: a solid of
+        // revolution to the model's own scale, the orange flame of thick air passing over into a vacuum's wide pale veil as the air
+        // thins; no longer than the way down to the ground. Nothing with the engines off.
+        void AddPlumeModel(Camera camera, Vector3 heading, double tail, double nozzles, double thrust, double air, double toGround, double lengthM,
+            Vector2 at, double ppm, float alpha, double wall)
+        {
+            if (thrust <= 0.01)
+                return;
+            double burn = Math.Sqrt(thrust), radius = nozzles * lengthM;
+            var from = heading * (-tail * lengthM);
+            foreach (bool vacuum in new[] { true, false })
+            {
+                double glow = thrust * (vacuum ? 1 - air : air);
+                if (glow <= 0.01)
+                    continue;
+                double reach = Math.Min((vacuum ? 26 : 17) * nozzles * burn, Math.Max(0.35, toGround)) * lengthM;
+                var b = new ModelMeshBuilder();
+                if (vacuum)
+                    EnginePlume.AddVacuum(b, from.X, from.Y, from.Z, -heading.X, -heading.Y, -heading.Z, radius, reach);
+                else
+                    EnginePlume.Add(b, from.X, from.Y, from.Z, -heading.X, -heading.Y, -heading.Z, radius, reach * (1 + 0.06 * Math.Sin(wall * 47)));
+                if (_drawnModels == _models.Count)
+                    _models.Add((new ShipModelRenderer(), null, null));
+                _models[_drawnModels++].Renderer.Build(b.ToMesh(), camera.Azimuth, ppm, at.X, at.Y, camera.TiltRad, 0, 0, (200, 200, 200), (200, 200, 200),
+                    alpha, plumeGlow: (float)glow, plumeTimeSeconds: wall, propellant: EnginePlume.Propellant.Methalox);
+            }
         }
 
         void DrawPadCloud(PlanetFrame frame, Vector3 pad, in SpaceportFerry f, bool atmosphere, double px, double vis)
@@ -677,7 +761,7 @@ namespace Pulsar4X.Client.Rendering
             {
                 double age = (double)k / TrailSteps;
                 // Followed, the camera is right behind the ferry: the near end of the trail needs the points.
-                var s = SpaceportFerryFlight.Pose(Math.Max(first, f.Phase - span * (followed ? age * age * age : age)), f.Route);
+                var s = SpaceportFerryFlight.Pose(Math.Max(first, f.Phase - span * (followed ? age * age * age : age)), f.Phase, f.Route);
                 var trailAt = ship.FerryToWorld(s.At);
                 var (p, ppm, v) = FerryOnScreen(camera, frame, centre, radiusM, trailAt, shipAt, shipScreen, shipPpm);
                 double px = drawnM * ppm;
@@ -709,9 +793,10 @@ namespace Pulsar4X.Client.Rendering
                 _light.Ribbon(_trailPoints, _trailWidths, _trailColours, _trailSkip);
         }
 
-        // The plume of a ferry L px long out of its tail at `tail`, nose along screen direction h: narrow and fierce low in the air, ballooning wide
-        // and pale as the air thins (a vacuum plume). No longer than the way down to the ground, toGround ferry lengths.
-        void DrawPlume(Vector2 tail, Vector2 h, double thrust, double air, double L, double vis, double wall, double toGround)
+        // The planet zoom's plume of a ferry L px long out of its tail at `tail`, nose along screen direction h: narrow and fierce low in the
+        // air, wider and paler as the air thins (a vacuum plume). No longer than the way down to the ground, toGround ferry lengths, and
+        // shorter the more it points along the view (`seen` of its length shows).
+        void DrawPlume(Vector2 tail, Vector2 h, double thrust, double air, double L, double vis, double wall, double toGround, double seen)
         {
             if (thrust <= 0.01 || L < 0.5)
                 return;
@@ -719,8 +804,8 @@ namespace Pulsar4X.Client.Rendering
             double flicker = 0.85 + 0.15 * Math.Sin(wall * 53) * Math.Sin(wall * 29 + 0.7);
             double t = thrust * flicker, thin = 1 - air;
             double tx = tail.X, ty = tail.Y;
-            double length = L * Math.Min((1.1 + 2.2 * t) * (1 + 0.7 * thin), Math.Max(0.35, toGround));
-            double width = L * (0.18 + 0.12 * t) * (1 + 2.2 * thin);
+            double length = L * Math.Min((1.1 + 2.2 * t) * (1 + 0.7 * thin), Math.Max(0.35, toGround)) * Math.Max(0.15, seen);
+            double width = L * (0.1 + 0.05 * t) * (1 + thin);
             // Outer: orange in air, pale blue-violet in vacuum.
             double r = 1 - 0.35 * thin, g = 0.55 + 0.2 * thin, b = 0.18 + 0.8 * thin;
             _light.Plume(tx, ty, back, length, width, TrafficGeometry.Colour(r, g, b, (0.55 - 0.15 * thin) * t * vis), TrafficGeometry.Colour(r, g * 0.7, b, 0));
@@ -741,12 +826,22 @@ namespace Pulsar4X.Client.Rendering
         }
 
         // The planet zoom's ferry: the 3D model's shape in little, L px long, a white body with a dark nose and its blue-tipped delta
-        // wings, so the upper stage is the same winged ferry at every size.
-        void DrawRocketBody(Vector2 at, Vector2 h, double L, double vis)
+        // wings (a tower's: a steel cylinder with stub flaps), so the upper stage is the same ferry at every size.
+        void DrawRocketBody(Vector2 at, Vector2 h, double L, double vis, SpaceportStyle style)
         {
             if (L < 0.5 || vis <= 0)
                 return;
             var n = new Vector2(-h.Y, h.X);
+            if (style == SpaceportStyle.CatchTower)
+            {
+                var steel = TrafficGeometry.Colour(0.74, 0.76, 0.79, vis);
+                var tiles = TrafficGeometry.Colour(0.24, 0.25, 0.27, vis);
+                Quad(at, h, n, L, (0.3, 0.14), (0.18, 0.18), tiles);
+                Quad(at, h, n, L, (-0.24, 0.13), (-0.48, 0.21), tiles);
+                Quad(at, h, n, L, (0.3, 0.085), (-0.5, 0.085), steel);
+                Quad(at, h, n, L, (0.5, 0.01), (0.3, 0.085), steel);
+                return;
+            }
             var body = TrafficGeometry.Colour(0.93, 0.93, 0.9, vis);
             var nose = TrafficGeometry.Colour(0.22, 0.24, 0.28, vis);
             var fin = TrafficGeometry.Colour(0.16, 0.38, 0.82, vis);
@@ -766,13 +861,21 @@ namespace Pulsar4X.Client.Rendering
             }
         }
 
-        // The planet zoom's booster, for a ferry L px long: a white tank with a dark open top and blue fins.
-        void DrawBoosterBody(Vector2 at, Vector2 h, double L, double vis)
+        // The planet zoom's booster, for a ferry L px long: a white tank with a dark open top and blue fins (a tower's: steel, its fins dark).
+        void DrawBoosterBody(Vector2 at, Vector2 h, double L, double vis, SpaceportStyle style)
         {
             if (L < 0.5 || vis <= 0)
                 return;
             var n = new Vector2(-h.Y, h.X);
             const double half = SpaceportShuttle.BoosterLengths / 2;
+            if (style == SpaceportStyle.CatchTower)
+            {
+                var dark = TrafficGeometry.Colour(0.36, 0.35, 0.36, vis);
+                Quad(at, h, n, L, (0.58, 0.17), (0.5, 0.17), dark);
+                Quad(at, h, n, L, (half - 0.12, 0.085), (-half, 0.09), TrafficGeometry.Colour(0.74, 0.76, 0.79, vis));
+                Quad(at, h, n, L, (half, 0.085), (half - 0.12, 0.085), dark);
+                return;
+            }
             Quad(at, h, n, L, (half - 0.12, 0.11), (-half, 0.11), TrafficGeometry.Colour(0.86, 0.86, 0.84, vis));
             Quad(at, h, n, L, (half, 0.09), (half - 0.12, 0.11), TrafficGeometry.Colour(0.22, 0.24, 0.28, vis));
             for (int side = -1; side <= 1; side += 2)

@@ -2156,6 +2156,7 @@ namespace Pulsar4X.Engine.Api
             {
                 SiteLatitudeDeg = c.SiteLatitudeDeg,
                 SiteLongitudeDeg = c.SiteLongitudeDeg,
+                SpaceportStyle = c.SpaceportStyle,
                 IndustryHeadId = industryHeadId,
                 IndustryHeadName = industryHeadName,
                 MarketHeadId = marketHeadId,

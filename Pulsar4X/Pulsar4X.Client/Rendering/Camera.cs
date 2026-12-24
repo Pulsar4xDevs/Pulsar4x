@@ -134,8 +134,12 @@ namespace Pulsar4X.Client
         public double ViewBlend => AutoTilt ? _ease : 0;
 
         /// <summary>The 3D look's tilt before easing: <see cref="MaxTiltDegrees"/> plus the player's change, radians. Negative (the top of
-        /// the map tipped toward the viewer) only while <see cref="SteerOverGround"/> holds the ground at the bottom of the screen.</summary>
-        public double FullTiltRad => Math.Clamp(MaxTiltDegrees * Math.PI / 180 + _userTilt, MinSteeredTiltDegrees * Math.PI / 180, MaxUserTiltDegrees * Math.PI / 180);
+        /// the map tipped toward the viewer) only while the view goes by the ground under what it looks at (<see cref="SteerOverGround"/>,
+        /// <see cref="KeepOverGround"/>).</summary>
+        public double FullTiltRad => Math.Clamp(MaxTiltDegrees * Math.PI / 180 + _userTilt, MinOrbitTiltDegrees * Math.PI / 180, MaxUserTiltDegrees * Math.PI / 180);
+
+        /// <summary>The least tilt of all, a whole turn under the most: <see cref="KeepOverGround"/> may need any.</summary>
+        public const double MinOrbitTiltDegrees = MaxUserTiltDegrees - 360;
 
         /// <summary>The least tilt <see cref="SteerOverGround"/> needs: a site at the south pole, seen from <see cref="SteerElevationDegrees"/> up.</summary>
         public const double MinSteeredTiltDegrees = -90 - SteerElevationDegrees;
@@ -190,10 +194,73 @@ namespace Pulsar4X.Client
                 return false;
             _azimuth = Math.IEEERemainder(_azimuth + dxPixels * OrbitRadiansPerPixel, 2 * Math.PI);
             double full = MaxTiltDegrees * Math.PI / 180;
-            // From a steered view (SteerOverGround) that is tipped past the map's own least tilt, the drag goes on from there.
-            _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, Math.Min(-full, _userTilt), MaxUserTiltDegrees * Math.PI / 180 - full);
+            if (_focus_m != null && _groundRadius > 0)
+            {
+                // Over a planet it is the ground there that stops the view, not the map's plane.
+                _userTilt -= dyPixels * OrbitRadiansPerPixel;
+                KeepOverGround();
+            }
+            else
+                // From a steered view (SteerOverGround) that is tipped past the map's own least tilt, the drag goes on from there.
+                _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, Math.Min(-full, _userTilt), MaxUserTiltDegrees * Math.PI / 180 - full);
             PanOccured?.Invoke(this, _camWorldPos_m);
             return true;
+        }
+
+        /// <summary>How far above the ground at the horizon the viewer stays when the player turns the view about a followed shuttle or
+        /// pod, degrees (<see cref="KeepOverGround"/>).</summary>
+        public const double LeastElevationDegrees = 3;
+
+        // How close to straight across the screen the ground's up may be turned: its part along the view's turn, at least.
+        const double LeastUpright = 0.35;
+
+        /// <summary>
+        /// Holds the player's view of a followed shuttle or pod above the ground under it: anywhere from low over the horizon on the
+        /// near side (<see cref="LeastElevationDegrees"/>; lower with height, as the horizon sinks) up over the top and down to the same on
+        /// the far side. The view's tilt stands the viewer asin(A·cos(tilt + φ)) above the horizontal, where the local up, turned by the
+        /// azimuth, is A cos φ out of the map and A sin φ up the screen; the turn too is held where A leaves room to look down from.
+        /// Nothing with no focus or no ground.
+        /// </summary>
+        public void KeepOverGround()
+        {
+            if (_focus_m == null || !(_groundRadius > 0))
+                return;
+            var up = FocusM - _groundCentre;
+            double r = up.Length();
+            if (!(r > 0))
+                return;
+            up /= r;
+            const double Deg = Math.PI / 180;
+            double least = LeastElevationDegrees * Deg - Math.Acos(Math.Min(1, _groundRadius / r));
+            double flat = Math.Sqrt(up.X * up.X + up.Y * up.Y);
+            double upright = LeastUpright * Math.Clamp(least / (LeastElevationDegrees * Deg), 0, 1);
+            if (upright > Math.Abs(up.Z) && flat > 0)
+            {
+                // Off the turn at which up points up the screen (or, for a viewer over the top, down it) by no more than this.
+                double most = Math.Acos(Math.Min(1, Math.Sqrt(upright * upright - up.Z * up.Z) / flat));
+                double straight = Math.PI / 2 - Math.Atan2(up.Y, up.X), off = Math.IEEERemainder(_azimuth - straight, 2 * Math.PI);
+                if (Math.Abs(off) > Math.PI / 2)
+                {
+                    straight += Math.PI;
+                    off = Math.IEEERemainder(_azimuth - straight, 2 * Math.PI);
+                }
+                _azimuth = Math.IEEERemainder(straight + Math.Clamp(off, -most, most), 2 * Math.PI);
+            }
+            double toward = up.X * Math.Sin(_azimuth) + up.Y * Math.Cos(_azimuth);
+            double a = Math.Sqrt(up.Z * up.Z + toward * toward), phi = Math.Atan2(toward, up.Z);
+            if (!(a > 0))
+                return;
+            double reach = Math.Acos(Math.Clamp(Math.Sin(least) / a, -1, 1)), full = MaxTiltDegrees * Deg;
+            double lean = Math.IEEERemainder(full + _userTilt + phi, 2 * Math.PI);
+            double held = Math.Clamp(lean, -reach, reach);
+            // The same view, whole turns apart, within what FullTiltRad gives.
+            double tilt = held - phi;
+            if (tilt < MinOrbitTiltDegrees * Deg)
+                tilt += 2 * Math.PI;
+            else if (tilt > MaxUserTiltDegrees * Deg)
+                tilt -= 2 * Math.PI;
+            if (Math.Abs(tilt - full - _userTilt) > 1e-9)
+                _userTilt = tilt - full;
         }
 
         /// <summary>
@@ -506,6 +573,20 @@ namespace Pulsar4X.Client
             // Right behind the viewer: no side is nearer than another.
             if (z >= 0 && Math.Abs(x) + Math.Abs(y) < 1e-9 * distance)
                 y = distance;
+            // Over a planet, one that is up but behind the viewer goes to the side the sky is on, not in front of the ground.
+            if (z >= 0 && _focus_m != null && _groundRadius > 0)
+            {
+                var up = FocusM - _groundCentre;
+                double r = up.Length();
+                var (ux, uy, uz) = Rendering.MapFrames.WorldToView(up.X / r, up.Y / r, up.Z / r, TiltRad, Azimuth);
+                double rises = (x * ux + y * uy + z * uz) / distance, dip = Math.Sqrt(Math.Max(0, 1 - _groundRadius * _groundRadius / (r * r)));
+                double below = x * ux + y * uy, across2 = ux * ux + uy * uy;
+                if (rises > -dip && below < 0 && across2 > 1e-6)
+                {
+                    x -= 2 * below / across2 * ux;
+                    y -= 2 * below / across2 * uy;
+                }
+            }
             double toEdge = Math.Min(Math.Max(1, c.X - SkyMarginPx) / Math.Abs(x), Math.Max(1, c.Y - SkyMarginPx) / Math.Abs(y));
             double k = z < 0 ? Math.Min(eyePx / -z, toEdge) : toEdge;
             return (new Orbital.Vector2(c.X + x * k, c.Y - y * k), distance > 0 ? eye / distance : 1);

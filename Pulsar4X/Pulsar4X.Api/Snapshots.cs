@@ -684,6 +684,9 @@ public static class PortraitRoles
 
 public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
 {
+    /// <summary>How the colony's Spaceport and its shuttles are drawn.</summary>
+    public SpaceportStyle SpaceportStyle { get; init; }
+
     /// <summary>
     /// Where the colony stands on its body, degrees: latitude, and longitude from the body's longitude 0 (the surface's own
     /// coordinates, which the map's globe turns with the body's spin and tilt). Null when the colony has no site.

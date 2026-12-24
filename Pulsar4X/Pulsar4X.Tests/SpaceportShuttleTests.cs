@@ -37,7 +37,7 @@ public class SpaceportShuttleTests
         var fleet = new ModelMeshBuilder();
         Assert.That(CargoShuttle.AddFleet(fleet, Bay, 0.5, 2, 1, (0, 500, 0), false), Is.EqualTo(2));
         var f = fleet.ToMesh();
-        Assert.That(f.TriangleCount, Is.EqualTo(2 * CargoShuttle.Model.TriangleCount));
+        Assert.That(f.Parts.Count(p => p != CargoShuttle.Glow), Is.EqualTo(2 * CargoShuttle.Stopped.TriangleCount));
         Assert.That(f.Parts.Any(SpaceportShuttle.IsPart), Is.False, "a ship's own shuttles keep the orbital model");
     }
 
@@ -55,8 +55,8 @@ public class SpaceportShuttleTests
         var (oMin, oMax) = Bounds(CargoShuttle.Model, p => p != CargoShuttle.Glow);
         Assert.That(max.Y - min.Y, Is.GreaterThan(1.4 * (oMax.Y - oMin.Y)), "wings wider than the orbital shuttle");
 
-        var glow = Bounds(m, p => p == CargoShuttle.Glow);
-        Assert.That(glow.Max.X, Is.LessThan(min.X + 0.05), "the engine glow at the rear");
+        var bells = Bounds(m, p => p == SpaceportShuttle.Nozzle);
+        Assert.That(bells.Max.X, Is.LessThan(min.X + 0.06), "the engine bells at the rear");
 
         // The heat shield is the underside: its triangles face down.
         var shield = Enumerable.Range(0, m.TriangleCount).Where(k => m.Parts[k] == SpaceportShuttle.HeatShield).ToList();
@@ -122,6 +122,60 @@ public class SpaceportShuttleTests
         Assert.That(CargoShuttle.Colour(SpaceportShuttle.HeatShield), Is.EqualTo(SpaceportShuttle.Colour(SpaceportShuttle.HeatShield)));
         Assert.That(CargoShuttle.Colour(SpaceportShuttle.Stripe), Is.Not.EqualTo(CargoShuttle.Colour(CargoShuttle.Trim)));
         Assert.That(CargoShuttle.Colour(CargoShuttle.Body), Is.EqualTo((0.80f, 0.80f, 0.76f)), "orbital shuttles keep their colours");
+    }
+
+    static IEnumerable<Mesh3D> SpaceportModels() => new[]
+        { SpaceportShuttle.Model, SpaceportShuttle.Booster, SpaceportShuttle.TowerModel, SpaceportShuttle.TowerBooster };
+
+    // The playtest's docked engines: nothing on a ferry glows by itself, only the plume of an engine that burns.
+    [Test]
+    public void NoSpaceportModel_GlowsOfItself()
+    {
+        foreach (var m in SpaceportModels())
+            Assert.That(m.Parts, Has.None.EqualTo(CargoShuttle.Glow));
+    }
+
+    [Test]
+    public void EverySpaceportModel_IsTextured_EachTriangleInsideItsPartsTile()
+    {
+        foreach (var m in SpaceportModels())
+        {
+            Assert.That(m.Uvs, Is.Not.Null);
+            Assert.That(m.Uvs!.Length, Is.EqualTo(6 * m.TriangleCount));
+            for (int k = 0; k < m.TriangleCount; k++)
+            {
+                var tile = ShipTextureAtlas.Tile(SpaceportShuttle.TileOf(m.Parts[k]));
+                double u0 = (double)tile.X / ShipTextureAtlas.Size, u1 = (double)(tile.X + tile.Size) / ShipTextureAtlas.Size;
+                double v0 = (double)tile.Y / ShipTextureAtlas.Height, v1 = (double)(tile.Y + tile.Size) / ShipTextureAtlas.Height;
+                for (int c = 0; c < 3; c++)
+                {
+                    Assert.That(m.Uvs[6 * k + 2 * c], Is.InRange(u0, u1), $"triangle {k}");
+                    Assert.That(m.Uvs[6 * k + 2 * c + 1], Is.InRange(v0, v1), $"triangle {k}");
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void TheTowersFerry_IsASteelCylinder_OnABoosterAsWide_NotTheWingedOne()
+    {
+        Assert.That(SpaceportShuttle.ModelFor(SpaceportStyle.Runway), Is.SameAs(SpaceportShuttle.Model));
+        Assert.That(SpaceportShuttle.ModelFor(SpaceportStyle.CatchTower), Is.SameAs(SpaceportShuttle.TowerModel));
+        Assert.That(SpaceportShuttle.BoosterFor(SpaceportStyle.Runway), Is.SameAs(SpaceportShuttle.Booster));
+        Assert.That(SpaceportShuttle.BoosterFor(SpaceportStyle.CatchTower), Is.SameAs(SpaceportShuttle.TowerBooster));
+
+        var (min, max) = Bounds(SpaceportShuttle.TowerModel, _ => true);
+        var (wingedMin, wingedMax) = Bounds(SpaceportShuttle.Model, _ => true);
+        Assert.That(max.X, Is.EqualTo(0.5).Within(1e-6));
+        Assert.That(max.Y - min.Y, Is.LessThan(0.6 * (wingedMax.Y - wingedMin.Y)), "flaps, not wings");
+        Assert.That(max.Z, Is.LessThan(0.5 * wingedMax.Z), "no tail fin");
+        Assert.That(SpaceportShuttle.TowerModel.Parts, Has.Some.EqualTo(SpaceportShuttle.Steel).And.Some.EqualTo(SpaceportShuttle.HeatShield));
+
+        var body = Bounds(SpaceportShuttle.TowerModel, p => p == SpaceportShuttle.Steel);
+        var tank = Bounds(SpaceportShuttle.TowerBooster, p => p == SpaceportShuttle.Steel);
+        Assert.That(tank.Max.Z, Is.EqualTo(body.Max.Z).Within(0.01), "one width all the way up the stack");
+        var (boosterMin, boosterMax) = Bounds(SpaceportShuttle.TowerBooster, _ => true);
+        Assert.That(boosterMax.X - boosterMin.X, Is.EqualTo(SpaceportShuttle.BoosterLengths).Within(0.02));
     }
 
     static ((double X, double Y, double Z) Min, (double X, double Y, double Z) Max) Bounds(Mesh3D m, Func<byte, bool> parts)

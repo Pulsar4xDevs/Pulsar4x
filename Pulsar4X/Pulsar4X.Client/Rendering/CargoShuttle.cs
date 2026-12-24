@@ -253,14 +253,15 @@ namespace Pulsar4X.Client.Rendering
                 var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length);
                 if (!visible)
                     continue;
+                var model = phase >= Arrive && phase < Leave ? Stopped : Model;
                 placed?.Add(new PlacedShuttle(i, at, phase));
                 if (refuel is { } hold)
                 {
                     var arriving = Pose(Arrive - 1e-6, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length).Heading;
-                    RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, arriving, hold);
+                    RefuelHose.AddHeld(b, model, length, phase, Arrive, Leave, at, heading, arriving, hold);
                 }
                 else
-                    b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                    b.AddPlaced(model, at.X, at.Y, at.Z, heading, length);
                 added++;
             }
             return added;
@@ -640,9 +641,12 @@ namespace Pulsar4X.Client.Rendering
         /// a blunt nose with a windscreen wrapped round its top, a yellow band round the tail, two stubby engine pods beside the tail
         /// with a glow behind each. Small and fairly blocky; the chamfers and the sloped nose keep it from being a box.
         /// </summary>
-        public static readonly Mesh3D Model = BuildModel();
+        public static readonly Mesh3D Model = BuildModel(true);
 
-        static Mesh3D BuildModel()
+        /// <summary><see cref="Model"/> with its engines off: a shuttle held at the ship or the ground it serves.</summary>
+        public static readonly Mesh3D Stopped = BuildModel(false);
+
+        static Mesh3D BuildModel(bool lit)
         {
             var b = new ModelMeshBuilder();
             // Body: x, half width, half height, middle's height, chamfer share.
@@ -668,7 +672,8 @@ namespace Pulsar4X.Client.Rendering
                 var (px, py, pz) = Sections(pod, side * 0.22);
                 b.Loft(px, py, pz, (k, j) => Trim, Body);
                 // The engine's glow behind the pod.
-                b.RevolveAlong(-0.52, side * 0.22, -0.03, -1, 0, 0, new[] { 0, 0.05, 0.12 }, new[] { 0.035, 0.03, 0 }, Glow);
+                if (lit)
+                    b.RevolveAlong(-0.52, side * 0.22, -0.03, -1, 0, 0, new[] { 0, 0.05, 0.12 }, new[] { 0.035, 0.03, 0 }, Glow);
             }
             return b.ToMesh();
         }

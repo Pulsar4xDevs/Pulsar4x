@@ -92,6 +92,47 @@ public class StarIconSkyTests
         Assert.That(last.X, Is.EqualTo(Camera.SkyMarginPx).Within(1e-6).Or.EqualTo(W - Camera.SkyMarginPx).Within(1e-6));
     }
 
+    // Zoomed out it is the star itself, a round body in its glow, not a sign with spikes.
+    [Test]
+    public void ZoomedOut_TheStarIsARoundBody()
+    {
+        var surface = SDL.CreateSurface(W, H, SDL.PixelFormat.ARGB8888);
+        var renderer = SDL.CreateSoftwareRenderer(surface);
+        Assume.That(renderer, Is.Not.EqualTo(IntPtr.Zero), "no software renderer: " + SDL.GetError());
+        try
+        {
+            var camera = new Camera(() => new Vector2(W, H));
+            camera.SetZoomLevel(200);
+            var sun = Sun();
+            sun.OnFrameUpdate(camera.GetZoomMatrix(), camera);
+            Assert.That(sun.TrueRadiusPx, Is.LessThan(1), "its true size would not show");
+            Assert.That(sun.Shapes, Is.Empty);
+            SDL.SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL.RenderClear(renderer);
+            sun.Draw(renderer, camera);
+            SDL.RenderPresent(renderer);
+            double r = sun.ShownRadiusPx;
+            Assert.That(r, Is.GreaterThan(2));
+            for (int i = 0; i < 16; i++)
+            {
+                double a = 2 * Math.PI * i / 16;
+                Assert.That(Light(0.7 * r, a), Is.GreaterThan(300), $"filled at {i}");
+                Assert.That(Light(3 * r, a), Is.LessThan(30), $"nothing beyond the glow at {i}");
+            }
+
+            int Light(double off, double a)
+            {
+                SDL.ReadSurfacePixel(surface, (int)(W / 2 + off * Math.Cos(a)), (int)(H / 2 + off * Math.Sin(a)), out byte red, out byte g, out byte b, out _);
+                return red + g + b;
+            }
+        }
+        finally
+        {
+            SDL.DestroyRenderer(renderer);
+            SDL.DestroySurface(surface);
+        }
+    }
+
     // Drawn for real, off screen: light where the star stands, close up on a colony, where the plain place is billions of pixels off.
     [Test]
     public void OnAColony_TheStarIsDrawn_WhereBeforeNothingWas()
