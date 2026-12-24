@@ -59,11 +59,21 @@ public static class ClashLog
         var rules = data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!;
         string State(double suppression) => suppression >= rules.PinnedAt ? "is pinned" : suppression >= rules.SuppressedAt ? "is suppressed" : "is steady again";
 
+        var frames = ClashPlayback.Frames(report, 0);
+        var motions = ClashPlayback.Motions(frames);
+        var places = frames[0].Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
+        var pursuing = new HashSet<int>();
+
         var lines = new List<ClashLine>();
         foreach (var beat in report.Events.Select((e, i) => (Event: e, Index: i)).GroupBy(e => e.Event.Beat))
         {
             var hits = beat.Where(e => e.Event is MemberHit { ByGroupId: >= 0 }).Select(e => (Hit: (MemberHit)e.Event, e.Index))
                 .GroupBy(h => (h.Hit.ByGroupId, h.Hit.GroupId, h.Hit.RoundId)).ToDictionary(h => h.Key, h => new Queue<int>(h.Select(x => x.Index)));
+            // Which way each went, for those who go forwards or back: the two sides' retreats go opposite ways.
+            var ways = beat.Select(e => e.Event).OfType<GroupMoved>().Where(m => m.FromM != m.ToM)
+                .ToDictionary(m => m.GroupId, m => $" to the {Api.GroundCompass.Name(m.ToM.X - m.FromM.X, m.ToM.Y - m.FromM.Y)}");
+            string Way(int group) => ways.GetValueOrDefault(group, "");
+            bool Pursues(int group) => motions[beat.Key][places[group]] == Api.GroundMotion.Pursuing;
             string Results(IEnumerable<int> which) => ClashLog.Results(which.Select(i => (MemberHit)report.Events[i]), data);
             foreach (var (e, index) in beat)
             {
@@ -76,15 +86,23 @@ public static class ClashLog
                     case GroupActed x:
                         Tell($"{names[x.GroupId]} " + x.Action switch
                         {
-                            GroupAction.Advance => "advances.",
+                            GroupAction.Advance => Pursues(x.GroupId) ? $"pursues the enemy{Way(x.GroupId)}." : $"advances{Way(x.GroupId)}.",
                             GroupAction.Flank => "marches round the flank.",
                             GroupAction.DigIn => "holds and digs in.",
-                            GroupAction.Withdraw => "falls back.",
+                            GroupAction.Withdraw => $"falls back{Way(x.GroupId)}.",
                             GroupAction.Resupply => "brings up supplies.",
-                            GroupAction.Rout => "runs.",
+                            GroupAction.Rout => $"runs{Way(x.GroupId)}.",
                             _ => actions[x.GroupId] is GroupAction.Advance or GroupAction.Flank ? "stops." : "holds.",
                         });
                         actions[x.GroupId] = x.Action;
+                        if (x.Action == GroupAction.Advance && Pursues(x.GroupId))
+                            pursuing.Add(x.GroupId);
+                        else
+                            pursuing.Remove(x.GroupId);
+                        break;
+                    // Already advancing when the enemy before it gave way.
+                    case GroupMoved x when Pursues(x.GroupId) && pursuing.Add(x.GroupId):
+                        Tell($"{names[x.GroupId]} pursues the enemy{Way(x.GroupId)}.");
                         break;
                     case GroupSpotted { Seen: true } x:
                         Tell($"{names[x.GroupId]} is spotted.");

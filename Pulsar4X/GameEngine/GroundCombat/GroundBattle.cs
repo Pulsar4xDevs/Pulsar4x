@@ -122,13 +122,11 @@ public sealed class GroundBattle
         };
         FormUp(army, army.Groups.Select(g => g.Id).ToHashSet(), runner);
         Armies.Add(army);
-        Notes.Add(new BattleNote(at, FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Compass(fromDeg)} with {groups.Count} groups.")));
+        Notes.Add(new BattleNote(at, FormattableString.Invariant($"{name} of {SideNames[side]} arrives from the {Api.GroundCompass.Name(fromDeg)} with {groups.Count} groups.")));
         if (WindowOpen)
             army.Plan = ClashPlan.Frontal;
         return army;
     }
-
-    static string Compass(double deg) => new[] { "east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east" }[(int)Math.Round((deg % 360 + 360) % 360 / 45) % 8];
 
     /// <summary>
     /// Puts some of an army's groups in line across its way to the objective: guns and people in front, vehicles 100 m behind them, trucks

@@ -45,6 +45,8 @@ internal sealed class ClashState
         public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
         public GroupAction Action;
         public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
+        /// <summary>In its last beat it stopped before an enemy who is close.</summary>
+        public bool Blocked;
         // As the events so far tell it.
         public (Vec2d At, Vec2d Facing) ToldPlace;
         public GroupAction ToldAction;
@@ -501,13 +503,16 @@ internal sealed class ClashState
         return left;
     }
 
-    /// <summary>How far the others with the same task still have to go, those who cannot go on left out.</summary>
+    /// <summary>
+    /// How far the others with the same task still have to go. Those who cannot go on, pinned, broken down or stopped before an enemy, are left
+    /// out: whoever waited for them would wait for ever.
+    /// </summary>
     double MeanRemaining(Group g)
     {
         double sum = 0;
         int count = 0;
         foreach (var o in _groups)
-            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o))
+            if (o != g && o.Side == g.Side && o.Force == g.Force && o.Task == g.Task && o.InFight && o.Mood == GroupMood.Steady && !Pinned(o) && !Stuck(o) && !o.Blocked)
             {
                 sum += Remaining(o);
                 count++;
@@ -586,7 +591,7 @@ internal sealed class ClashState
         for (int i = 0; i < _groups.Length; i++)
         {
             var g = InTurn(i);
-            g.Moved = false;
+            g.Moved = g.Blocked = false;
             g.ToGoM = g.OnMap && g.GoTo is { } goal ? SpeedOf(g, goal) * _beatS : 0;
             if (g.OnMap && g.FaceTo is { } threat)
             {
@@ -607,12 +612,15 @@ internal sealed class ClashState
         }
     }
 
+    /// <summary>It cannot move: nobody in it can, or it is out of fuel.</summary>
+    static bool Stuck(Group g) => g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
+
     double SpeedOf(Group g, Vec2d goal)
     {
         int cell = _terrain.CellAt(g.At);
         double climb = (_terrain.HeightM[_terrain.CellAt(g.At + Towards(g.At, goal) * _terrain.CellM)] - _terrain.HeightM[cell]) / _terrain.CellM;
         int stuck = g.Alive.Count(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0);
-        double speed = stuck == g.Alive.Count || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0) ? 0 : g.Alive.Min(m => g.Pieces[m].SpeedMs) * (1 - 0.5 * stuck / g.Alive.Count);
+        double speed = Stuck(g) ? 0 : g.Alive.Min(m => g.Pieces[m].SpeedMs) * (1 - 0.5 * stuck / g.Alive.Count);
         return speed * _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[cell], 1) / (1 + _rules.ClimbSlowdown * Math.Max(0, climb))
             * (Suppressed(g) ? _rules.SuppressedMoveShare : 1);
     }
@@ -638,6 +646,7 @@ internal sealed class ClashState
         if (g.FaceTo is { } enemy)
         {
             g.Facing = Towards(g.At, enemy);
+            g.Blocked = true;
             g.ToGoM = 0;
             return;
         }
@@ -989,11 +998,23 @@ internal sealed class ClashState
         return g.Morale < _rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
     }
 
-    /// <summary>The group goes home, back the way it came.</summary>
+    /// <summary>
+    /// The group goes home, back the way it came, but never towards the enemy's edge: points of its way that are further from home than it is
+    /// now are left out. One that has gone round the enemy or has already run some of the way would turn back for them.
+    /// </summary>
     void GiveUp(Group g, string reason)
     {
         g.Withdrawn = true;
-        g.Route = g.Route.Take(g.Leg).Reverse().Append(g.Force.HomeM).ToArray();
+        var outwards = Towards(g.Force.HomeM, _setup.ObjectiveM);
+        double reached = Dot(g.At, outwards);
+        var back = new List<Vec2d>();
+        foreach (var point in g.Route.Take(g.Leg).Reverse())
+            if (Dot(point, outwards) < reached)
+            {
+                back.Add(point);
+                reached = Dot(point, outwards);
+            }
+        g.Route = back.Append(g.Force.HomeM).ToArray();
         g.Leg = 0;
         _events.Add(new GroupWithdrew(_beat, g.Start.Id, reason));
     }

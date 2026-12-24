@@ -102,6 +102,36 @@ public sealed class GroundClashPlayer
     /// <summary>The state of a group at the last whole beat, or when it was last seen; null when it had not been seen yet.</summary>
     public GroundGroupFrame? State(int group) => KnownFrame(group, (int)At) is { } frame ? Clash.Frames[frame][group] : null;
 
+    /// <summary>Whether a group goes forwards or back in the beat under the playhead, or did when it was last seen.</summary>
+    public GroundMotion Motion(int group)
+    {
+        int frame = (int)At;
+        return KnownFrame(group, frame) is not { } known ? GroundMotion.None
+            : Clash.Frames[known < frame ? known : Math.Min(frame + 1, Clash.Beats)][group].Motion;
+    }
+
+    /// <summary>
+    /// The way a group has come in the last beats, up to where it is shown now: the end of each stretch, and what it was doing on it. An enemy's
+    /// is only that of the beats in which it was in sight.
+    /// </summary>
+    public List<(double XM, double YM, GroundMotion Motion)> Trail(ShownGroup shown, int beats = 6)
+    {
+        var trail = new List<(double, double, GroundMotion)>();
+        if (shown.LastSeen)
+            return trail;
+        for (int frame = Math.Max(0, (int)At - beats); frame <= (int)At; frame++)
+        {
+            var g = Clash.Frames[frame][shown.Index];
+            if (g.OnMap && (g.Spotted || !IsEnemy(shown.Index)))
+                trail.Add((g.XM, g.YM, g.Motion));
+            else
+                trail.Clear();
+        }
+        if (trail.Count > 0)
+            trail.Add((shown.XM, shown.YM, Motion(shown.Index)));
+        return trail;
+    }
+
     /// <summary>The groups on the map now.</summary>
     public List<ShownGroup> Shown()
     {

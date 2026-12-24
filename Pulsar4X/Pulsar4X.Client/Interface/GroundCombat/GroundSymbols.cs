@@ -64,6 +64,66 @@ internal static class GroundSymbols
         }
     }
 
+    /// <summary>What a group that moves is about, or nothing for one that holds.</summary>
+    public static string MotionName(GroundMotion motion) => motion == GroundMotion.None ? "" : motion.ToString();
+
+    public static bool GoesBack(GroundMotion motion) => motion is GroundMotion.Withdrawing or GroundMotion.Routing;
+
+    /// <summary>Forwards is the side's colour, back is pale, and running amber: neither is a colour of a side.</summary>
+    public static Vector4 MotionColour(GroundMotion motion, Vector4 side) => motion switch
+    {
+        GroundMotion.Withdrawing => new Vector4(0.93f, 0.93f, 0.88f, 1),
+        GroundMotion.Routing => new Vector4(1f, 0.72f, 0.15f, 1),
+        _ => side,
+    };
+
+    /// <summary>A stretch of a group's way: whole for one that went forwards, broken for one that went back.</summary>
+    public static void DrawTrail(ImDrawListPtr dl, Vector2 from, Vector2 to, GroundMotion motion, Vector4 side, float alpha)
+    {
+        float length = Vector2.Distance(from, to);
+        if (length < 0.5f)
+            return;
+        uint colour = Kit.U32(Kit.Alpha(MotionColour(motion, side), alpha));
+        if (!GoesBack(motion))
+        {
+            dl.AddLine(from, to, colour, 2);
+            return;
+        }
+        var along = (to - from) / length;
+        for (float at = 0; at < length; at += 8)
+            dl.AddLine(from + along * at, from + along * MathF.Min(length, at + 4), colour, 2);
+    }
+
+    /// <summary>
+    /// Arrowheads on the way it goes, beyond the point that shows where it faces: one for an advance, two for a pursuit, and open ones with a
+    /// broken shaft for a group that goes back.
+    /// </summary>
+    /// <param name="way">Its direction on the screen, of length 1.</param>
+    public static void DrawMotion(ImDrawListPtr dl, Vector2 c, Vector2 way, GroundMotion motion, Vector4 side, float alpha)
+    {
+        var across = new Vector2(-way.Y, way.X);
+        uint colour = Kit.U32(Kit.Alpha(MotionColour(motion, side), alpha)), rim = Kit.U32(new Vector4(0, 0, 0, 0.75f * alpha));
+        void Head(float tip)
+        {
+            Vector2 point = c + way * tip, left = c + way * (tip - 8) + across * 7, right = c + way * (tip - 8) - across * 7;
+            foreach (var (paint, width) in new[] { (rim, 5f), (colour, 2.5f) })
+            {
+                dl.AddLine(left, point, paint, width);
+                dl.AddLine(right, point, paint, width);
+            }
+        }
+        if (GoesBack(motion))
+        {
+            for (float at = 29; at < 44; at += 6)
+                dl.AddLine(c + way * at, c + way * (at + 3), colour, 2.5f);
+            Head(50);
+            return;
+        }
+        Head(36);
+        if (motion == GroundMotion.Pursuing)
+            Head(45);
+    }
+
     /// <summary>The letters beside a symbol that tell of trouble.</summary>
     public static List<(string Letter, string Means, Vector4 Colour)> Badges(GroundGroupFrame g, GroundClashView clash)
     {

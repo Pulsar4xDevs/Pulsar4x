@@ -132,6 +132,36 @@ public sealed record GroundClashView(int BattleId, int Clash, DateTime Opened, d
 
     /// <summary>How many beats it has.</summary>
     public int Beats => Math.Max(0, Frames.Count - 1);
+
+    /// <summary>Where each army in it came onto the map, and leaves it when it falls back.</summary>
+    public IReadOnlyList<GroundHomeView> Homes { get; init; } = Array.Empty<GroundHomeView>();
+}
+
+/// <summary>The place on the map's edge that an army has its rear at.</summary>
+public sealed record GroundHomeView(int Side, string Army, double XM, double YM);
+
+/// <summary>Directions in words, for angles counted from the east: 90 is north.</summary>
+public static class GroundCompass
+{
+    static readonly string[] _names = { "east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east" };
+
+    public static string Name(double deg) => _names[(int)Math.Round((deg % 360 + 360) % 360 / 45) % 8];
+
+    public static string Name(double eastM, double northM) => Name(Math.Atan2(northM, eastM) * 180 / Math.PI);
+}
+
+/// <summary>Where a group is going, forwards or back.</summary>
+public enum GroundMotion
+{
+    /// <summary>It holds, or brings up supplies.</summary>
+    None,
+    Advancing,
+    /// <summary>It advances, and the nearest enemy that its side sees is falling back or running.</summary>
+    Pursuing,
+    /// <summary>In order, to its own edge.</summary>
+    Withdrawing,
+    /// <summary>It runs, to its own edge.</summary>
+    Routing,
 }
 
 /// <summary>The ground, in square cells by row from the south, west to east. X is east and Y north, in metres from the south-west corner.</summary>
@@ -152,7 +182,11 @@ public enum GroundUnitKind
     Supply,
 }
 
-public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members);
+public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
+{
+    /// <summary>Its army's place in <see cref="GroundClashView.Homes"/>, or -1.</summary>
+    public int Home { get; init; } = -1;
+}
 
 /// <summary>A group at one moment.</summary>
 /// <param name="FacingDeg">0 is east, 90 north.</param>
@@ -161,7 +195,11 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
 /// <param name="Members">By design and condition.</param>
 /// <param name="Ammo">Rounds by name, supplies and fuel in kilograms.</param>
 public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bool OnMap, bool Spotted, bool Withdrawn, int Fit, double Suppression, double Morale, double DugIn,
-    string Mood, string Action, IReadOnlyList<GroundCountView> Members, IReadOnlyList<GroundCountView> Ammo);
+    string Mood, string Action, IReadOnlyList<GroundCountView> Members, IReadOnlyList<GroundCountView> Ammo)
+{
+    /// <summary>What it did in the beat that ends with this frame.</summary>
+    public GroundMotion Motion { get; init; }
+}
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>
 public sealed record GroundFireView(int Beat, int From, int To, int Rounds, int Hits);

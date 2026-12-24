@@ -167,6 +167,10 @@ internal sealed class GroundCombatProjector
         bool Person(string design) => data.GroundDesigns[design].Species != "";
         string Condition(GroupMembers m) => m.Condition == GroundCondition.NoEffect ? "fit" : ClashLog.Words(m.Condition, Person(m.DesignId));
         string Ammo(string what) => what == ClashRunner.Supplies ? "kg of supplies" : what == ClashRunner.Fuel ? "kg of fuel" : data.GroundRounds[what].Name;
+        var motions = ClashPlayback.Motions(frames);
+        // Those who were in it, each with the edge it came over.
+        var armies = battle.Armies.Where(a => places.Keys.Any(id => id / 1000 == a.Number)).ToList();
+        var homes = armies.Select(a => (a.Side, a.Name, At: battle.Terrain.Edge(battle.ObjectiveM, a.FromDeg))).Select(h => new GroundHomeView(h.Side, h.Name, h.At.X, h.At.Y)).ToList();
         GroundGroupFrame Frame(PlaybackGroup g) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
             g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
             Doing(g.State.Action), g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
@@ -183,11 +187,12 @@ internal sealed class GroundCombatProjector
             new GroundMapView(ground.Columns, ground.Rows, ground.CellM, (float[])ground.HeightM.Clone(), (float[])ground.Cover.Clone(), (Pulsar4X.Api.Surfaces.SurfaceKind[])ground.Ground.Clone(),
                 (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()),
             report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
-            frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))).ToList(),
-            frames.Select(f => (IReadOnlyList<GroundGroupFrame>)f.Select(Frame).ToList()).ToList(),
+            frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
+                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000) }).ToList(),
+            frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)).ToList(),
-            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] is GroupFired f ? places[f.TargetId] : -1, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "");
+            ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] is GroupFired f ? places[f.TargetId] : -1, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "") { Homes = homes };
     }
 
     static string Doing(GroupAction action) => action switch

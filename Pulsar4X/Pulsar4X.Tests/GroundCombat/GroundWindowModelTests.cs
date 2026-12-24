@@ -148,6 +148,34 @@ public class GroundWindowModelTests
     }
 
     [Test]
+    public void AGroupsMotion_IsThatOfTheBeatUnderThePlayhead_AndItsTrailTellsForwardsFromBack()
+    {
+        GroundMotion[] motions = { GroundMotion.None, GroundMotion.Advancing, GroundMotion.Pursuing, GroundMotion.Withdrawing, GroundMotion.Routing };
+        var frames = motions.Select((m, i) => new[] { Group(100 * i, 0) with { Motion = m }, Group(100 * i, 0) with { Motion = m, Spotted = i == 2 } }).ToArray();
+        var groups = Enumerable.Range(0, 2).Select(i => new GroundGroupView(i, "", "", i, GroundUnitKind.Infantry, 5)).ToArray();
+        var player = new GroundClashPlayer(GroundClashView.None(1, 0, "") with { BeatMinutes = 5, Groups = groups, Frames = frames });
+        for (int beat = 0; beat < 4; beat++)
+        {
+            player.Seek(beat + 0.5);
+            Assert.That(player.Motion(0), Is.EqualTo(motions[beat + 1]));
+        }
+        player.Seek(4);
+        Assert.That(player.Motion(0), Is.EqualTo(GroundMotion.Routing), "the last beat's, at the end");
+        player.Seek(2.5);
+        Assert.That(player.Trail(player.Shown()[0]), Is.EqualTo(new[]
+        {
+            (0.0, 0.0, GroundMotion.None), (100.0, 200.0, GroundMotion.Advancing), (200.0, 400.0, GroundMotion.Pursuing), (250.0, 500.0, GroundMotion.Withdrawing),
+        }));
+
+        player.SeenBy = 0;
+        Assert.That(player.Trail(player.Shown()[1]).Select(t => t.XM), Is.EqualTo(new[] { 200.0, 250.0 }), "an enemy's from where it came into sight");
+        player.Seek(4);
+        Assert.That((player.Motion(1), player.Trail(player.Shown()[1]).Count), Is.EqualTo((GroundMotion.Pursuing, 0)), "and what it did when it was last seen");
+        player.Seek(0);
+        Assert.That(player.Motion(1), Is.EqualTo(GroundMotion.None));
+    }
+
+    [Test]
     public void SymbolsOnOneAnother_AreMovedApart_AndTheOthersStay()
     {
         System.Numerics.Vector2 box = new(36, 34), alone = new(400, 400);

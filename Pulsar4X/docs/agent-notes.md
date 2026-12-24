@@ -207,7 +207,11 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ### One ship in support hardly matters in a ground battle
 
-2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Needs Jon: accept it, or change what strikes are for.
+2026-12-24, job ground-combat-slice3. Acceptance test D4 wanted a ship with 100 mm slugs to move an even battle by 5 to 20 points; it moves it by about none. Why, with numbers, is in [ground-combat-battle.md](design/ground-combat-battle.md). Jon's decision (slice 6): leave it as it is.
+
+### Two in a thousand even ground battles never end
+
+2026-12-24, job ground-combat-slice6. `ClashTestField.Battle` with seeds 315 and 622 is still going after 30 clashes: what is left of both armies keeps firing without hurting anybody, and any fire sets `GroundBattle.QuietClashes` back to 0. (It was four in a thousand; two came from groups that waited for ever for one that could not go on, fixed in `ClashState.MeanRemaining`.) A clash in which nobody is hurt could count as quiet, as it already does for strikes, but that changes the rule in [ground-combat-battle.md](design/ground-combat-battle.md).
 
 ### A solar panel takes all of a star's light if the bands touch at all
 

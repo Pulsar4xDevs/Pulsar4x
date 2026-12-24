@@ -115,6 +115,11 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
   in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
+- **Forwards or back.** Each army falls back to the edge it came over, so the two sides retreat opposite ways. An advance after a retreating
+  enemy goes the same way on the map as he does, which looked as if both sides fled together. So the edges have a band in the side's colour
+  with the armies' names, and each group shows what it does in the beat: a solid trail with one arrowhead for an advance and two for a
+  pursuit, a broken pale one for a withdrawal, a broken amber one for a rout. The inspector and the log give the direction too. A group
+  pursues when it advances and the nearest enemy that its side sees is going back (`ClashPlayback.Motions`); it is no order of its own.
 - **For the Space Master**, on the SM toolbar: a test enemy (`TestGroundWar`), who founds a camp some 500 km from the player's largest colony
   and sends an army against it, and the Free armies switch, which is also in the Ground Forces panel.
 

@@ -82,6 +82,29 @@ public static class ClashPlayback
         return frames;
     }
 
+    /// <summary>By beat and group, whether it went forwards or back in it. Who advances on an enemy that is going back pursues them.</summary>
+    internal static List<Api.GroundMotion[]> Motions(IReadOnlyList<IReadOnlyList<PlaybackGroup>> frames)
+    {
+        static bool GoesBack(PlaybackGroup g) => g.State.Action is GroupAction.Withdraw or GroupAction.Rout;
+        var motions = new List<Api.GroundMotion[]>();
+        for (int beat = 0; beat + 1 < frames.Count; beat++)
+        {
+            var after = frames[beat + 1];
+            motions.Add(after.Select((g, i) =>
+            {
+                if (!g.OnMap && !frames[beat][i].OnMap)
+                    return Api.GroundMotion.None;
+                if (GoesBack(g))
+                    return g.State.Action == GroupAction.Rout ? Api.GroundMotion.Routing : Api.GroundMotion.Withdrawing;
+                if (g.State.Action is not (GroupAction.Advance or GroupAction.Flank))
+                    return Api.GroundMotion.None;
+                var nearest = after.Where(e => e.Side != g.Side && e.OnMap && e.Spotted).MinBy(e => (e.State.PositionM - g.State.PositionM).Length);
+                return nearest != null && GoesBack(nearest) ? Api.GroundMotion.Pursuing : Api.GroundMotion.Advancing;
+            }).ToArray());
+        }
+        return motions;
+    }
+
     /// <summary>In the order in which a clash gives its closing groups' members back.</summary>
     static List<GroupMembers> Sorted(IEnumerable<GroupMembers> members)
         => members.GroupBy(m => (m.DesignId, m.Condition)).Select(m => new GroupMembers(m.Key.DesignId, m.Key.Condition, m.Sum(x => x.Count))).Where(m => m.Count != 0)

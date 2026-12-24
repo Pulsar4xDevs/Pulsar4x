@@ -255,6 +255,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.DrawGlyph(dl, Kit.Glyph.Cross, c, 2 * r + 2, Kit.U32(new Vector4(0.05f, 0.05f, 0.05f, 0.9f)));
         }
 
+        HomeEdges(dl, clash, battle, At, scale);
         var objective = At(clash.ObjectiveXM, clash.ObjectiveYM);
         dl.AddCircle(objective, (float)clash.ObjectiveRadiusM * scale, Kit.U32(Kit.Alpha(Kit.Warning, 0.9f)), 48, 2);
         Kit.DrawGlyph(dl, Kit.Glyph.Flag, objective, 20, Kit.U32(Kit.Warning));
@@ -275,6 +276,19 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 dl.AddCircleFilled(really, 3, line);
             }
         }
+        // The way each has come, and where it is going.
+        var ways = new Dictionary<int, Vector2>();
+        foreach (var g in shown)
+        {
+            var trail = player.Trail(g).Select(t => (At: At(t.XM, t.YM), t.Motion)).ToList();
+            var side = GroundSymbols.Side(clash.Groups[g.Index].Side, battle.YourSide);
+            for (int i = 1; i < trail.Count; i++)
+                GroundSymbols.DrawTrail(dl, trail[i - 1].At, trail[i].At, trail[i].Motion, side, g.Alpha * (0.35f + 0.5f * i / trail.Count));
+            // On a whole beat too it is the way of the beat that begins.
+            var next = clash.Frames[Math.Min((int)player.At + 1, clash.Beats)][g.Index];
+            if (!g.LastSeen && (next.XM - g.Frame.XM, next.YM - g.Frame.YM) is var (east, north) && Math.Abs(east) + Math.Abs(north) > 1)
+                ways[g.Index] = Vector2.Normalize(new Vector2((float)east, -(float)north));
+        }
         Strikes(dl, player, At, scale);
         Tracers(dl, player, battle, places);
 
@@ -294,6 +308,20 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (hovered && Vector2.Distance(io.MousePos, c) < nearest)
                 (over, nearest) = (g.Index, Vector2.Distance(io.MousePos, c));
         }
+        // Over all the symbols, or those close by would hide them.
+        foreach (var g in shown)
+        {
+            var motion = player.Motion(g.Index);
+            if (motion == GroundMotion.None || g.LastSeen)
+                continue;
+            var c = places[g.Index];
+            var colour = GroundSymbols.Side(clash.Groups[g.Index].Side, battle.YourSide);
+            if (ways.TryGetValue(g.Index, out var way))
+                GroundSymbols.DrawMotion(dl, c, way, motion, colour, g.Alpha);
+            // In words too, where there is room for them.
+            if (_zoom >= 2.5f || g.Index == _group)
+                Kit.TextAt(c + new Vector2(-GroundSymbols.Half.X, GroundSymbols.Half.Y + 10), GroundSymbols.MotionName(motion), Kit.Alpha(GroundSymbols.MotionColour(motion, colour), g.Alpha), Kit.SmallPx);
+        }
         ScaleBar(dl, origin + new Vector2(12, size.Y - 14), scale);
         Kit.TextAt(origin + new Vector2(10, 8), player.Clock, Kit.Text, 20);
         dl.PopClipRect();
@@ -303,7 +331,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         {
             var group = clash.Groups[over];
             var (_, frame, _, _, _, _, lastSeen) = shown.First(g => g.Index == over);
-            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{frame.Action}"
+            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, over)}"
                 + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means)));
         }
         else if (hovered && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
@@ -320,6 +348,58 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         // A click, not the end of a drag.
         if (hovered && ImGui.IsMouseReleased(ImGuiMouseButton.Left) && ImGui.GetMouseDragDelta(ImGuiMouseButton.Left).Length() < 4)
             _group = over;
+    }
+
+    /// <summary>
+    /// A band along the map's edge where each side came from and falls back to, with the names of its armies there, so that one can tell a
+    /// retreat from a pursuit that goes the same way on the map.
+    /// </summary>
+    static void HomeEdges(ImDrawListPtr dl, GroundClashView clash, GroundBattleView battle, Func<double, double, Vector2> at, float scale)
+    {
+        const double halfM = 700;
+        double length = clash.Map.LengthM, width = clash.Map.WidthM;
+        // Those of one side that came by the same way share a band.
+        foreach (var place in clash.Homes.GroupBy(h => (h.Side, X: Math.Round(h.XM / halfM), Y: Math.Round(h.YM / halfM))))
+        {
+            var (x, y) = (place.Average(h => h.XM), place.Average(h => h.YM));
+            double[] off = { x, length - x, y, width - y };
+            int edge = Array.IndexOf(off, off.Min());
+            bool upright = edge < 2;
+            Vector2 a = upright ? at(edge == 0 ? 0 : length, Math.Min(width, y + halfM)) : at(Math.Max(0, x - halfM), edge == 2 ? 0 : width);
+            Vector2 b = upright ? at(edge == 0 ? 0 : length, Math.Max(0, y - halfM)) : at(Math.Min(length, x + halfM), edge == 2 ? 0 : width);
+            Vector2 inwards = edge switch { 0 => new(1, 0), 1 => new(-1, 0), 2 => new(0, -1), _ => new(0, 1) };
+            var colour = GroundSymbols.Side(place.Key.Side, battle.YourSide);
+            uint strong = Kit.U32(Kit.Alpha(colour, 0.55f)), gone = Kit.U32(Kit.Alpha(colour, 0));
+            var (min, max) = (Vector2.Min(Vector2.Min(a, b), Vector2.Min(a, b) + inwards * 26), Vector2.Max(Vector2.Max(a, b), Vector2.Max(a, b) + inwards * 26));
+            // West, east, south and north; the corners are upper left, upper right, lower right and lower left.
+            dl.AddRectFilledMultiColor(min, max, edge is 0 or 3 ? strong : gone, edge is 1 or 3 ? strong : gone, edge is 1 or 2 ? strong : gone, edge is 0 or 2 ? strong : gone);
+            dl.AddLine(a + inwards, b + inwards, Kit.U32(colour), 3);
+            string text = string.Join(", ", place.Select(h => h.Army).Distinct()) + ": home edge";
+            var size = Kit.Measure(text, Kit.SmallPx);
+            var middle = (a + b) / 2 + inwards * (upright ? 8 + size.X / 2 : 6 + size.Y / 2);
+            dl.AddRectFilled(middle - size / 2 - new Vector2(4, 2), middle + size / 2 + new Vector2(4, 2), Kit.U32(new Vector4(0.05f, 0.06f, 0.08f, 0.75f)), 3);
+            Kit.TextAt(middle - size / 2, text, colour, Kit.SmallPx);
+        }
+    }
+
+    /// <summary>What a group is doing, in a line: also which way it goes, and for one that goes back how far its own edge is.</summary>
+    static string MotionText(GroundClashPlayer player, int group)
+    {
+        var clash = player.Clash;
+        var motion = player.Motion(group);
+        if (player.State(group) is not { } now || motion == GroundMotion.None)
+            return player.State(group)?.Action ?? "";
+        var next = clash.Frames[Math.Min((int)player.At + 1, clash.Beats)][group];
+        double east = next.XM - now.XM, north = next.YM - now.YM;
+        bool inSight = !player.Unseen(group, player.Beat);
+        string text = GroundSymbols.MotionName(motion) + (!inSight || player.AtEnd ? "" : Math.Abs(east) + Math.Abs(north) > 1 ? $" to the {GroundCompass.Name(east, north)}"
+            : now.Suppression >= clash.PinnedAt ? ", but pinned where it is" : ", but not moving");
+        if (GroundSymbols.GoesBack(motion) && clash.Groups[group].Home is >= 0 and var home)
+        {
+            var edge = clash.Homes[home];
+            text += $"; its own edge is {Math.Sqrt(Math.Pow(edge.XM - now.XM, 2) + Math.Pow(edge.YM - now.YM, 2)) / 1000:0.0} km to the {GroundCompass.Name(edge.XM - now.XM, edge.YM - now.YM)}";
+        }
+        return text;
     }
 
     static IntPtr GroundTexture(GroundMapView map)
@@ -455,6 +535,23 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 }
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
                     + "Green is its strength and blue its morale. S: suppressed, P: pinned, M: shaken, R: routing or broken, W: has given up the fight.", Kit.Muted, Kit.SmallPx);
+                foreach (var motion in Enum.GetValues<GroundMotion>().Where(m => m != GroundMotion.None))
+                {
+                    var p = ImGui.GetCursorScreenPos() + new Vector2(2, 9);
+                    var draws = ImGui.GetWindowDrawList();
+                    GroundSymbols.DrawTrail(draws, p, p + new Vector2(28, 0), motion, GroundSymbols.Side(0, 0), 1);
+                    GroundSymbols.DrawMotion(draws, p, new Vector2(1, 0), motion, GroundSymbols.Side(0, 0), 1);
+                    ImGui.Dummy(new Vector2(58, 18));
+                    ImGui.SameLine();
+                    Kit.Small(motion switch
+                    {
+                        GroundMotion.Advancing => "Advancing",
+                        GroundMotion.Pursuing => "Pursuing an enemy that goes back",
+                        GroundMotion.Withdrawing => "Withdrawing in order, to its own edge",
+                        _ => "Routing, to its own edge",
+                    }, GroundSymbols.MotionColour(motion, Kit.Text));
+                }
+                Kit.Wrapped("The band on the map's edge is where a side came from, and where it falls back to.", Kit.Muted, Kit.SmallPx);
                 if (player.SeenBy != null)
                     Kit.Wrapped("A faint enemy is out of sight, and shown where it was last seen.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("The yellow ring is the objective. Click a symbol to see how the group is.", Kit.Muted, Kit.SmallPx);
@@ -469,7 +566,10 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 ImGui.Dummy(new Vector2(38, 24));
                 ImGui.SameLine();
                 Kit.Label(group.Name);
-                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}. At {player.TimeText(Math.Floor(player.At))} it {(frame.OnMap ? frame.Action : "is not on the map")}.");
+                Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
+                var motion = player.Motion(_group);
+                string doing = frame.OnMap ? MotionText(player, _group) : "not on the map";
+                Kit.Wrapped($"At {player.TimeText(Math.Floor(player.At))}: {doing}.", motion == GroundMotion.None ? Kit.Muted : GroundSymbols.MotionColour(motion, Kit.Text), Kit.SmallPx);
                 Measure("Strength", (double)frame.Fit / Math.Max(1, group.Members), $"{frame.Fit} of {group.Members} fit", Kit.Success);
                 Measure("Morale", frame.Morale / 100, $"{frame.Morale:0}, {frame.Mood}", Kit.Accent);
                 Measure("Suppression", frame.Suppression / 100, $"{frame.Suppression:0}" + (frame.Suppression >= clash.PinnedAt ? ", pinned" : frame.Suppression >= clash.SuppressedAt ? ", suppressed" : ""), Kit.Warning);

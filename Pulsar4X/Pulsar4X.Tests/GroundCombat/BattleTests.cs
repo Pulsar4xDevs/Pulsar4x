@@ -60,7 +60,8 @@ public class BattleTests
         Assert.That(Won(even), Is.InRange(40, 60), "neither side has an edge");
         Assert.That(Won(cut), Is.LessThanOrEqualTo(Won(even) - 15), "D2");
 
-        var longest = cut.MaxBy(b => b.ClashIndex)!;
+        // Of those whose trucks came through the first day: a column that was lost in it has nothing to run down.
+        var longest = cut.Where(b => b.ClashIndex > 3 && Stock(b, field, 0) > 0).MaxBy(b => b.ClashIndex)!;
         TestContext.Out.WriteLine(BattleLog.Write(longest, field.Data));
         Assert.That(BattleLog.Write(longest, field.Data), Does.Contain("SUPPLY ROUTE CUT"));
         Assert.That(Stock(longest, field, 0), Is.LessThan(9600), "a full column of 4 trucks");

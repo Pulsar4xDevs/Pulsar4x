@@ -79,6 +79,9 @@ What changes it in a beat:
 - **Up:** a steady neighbour 0.3, each dug-in level 0.2, being steady 0.2, a beat without fire 0.5. A routing group gets 6 a beat once
   nobody has shot at it for two beats.
 
+A group that gives up goes back the way it came, but skips the points of its way that lie further from its own edge than it is itself. So no
+group ever retreats towards the enemy's edge, not even one that had marched round behind the enemy (`RetreatTests`).
+
 An army withdraws when the average morale of the groups that came able to fight is below 30. Those that rout, are broken or have left
 count as 0. This replaces slice 2's fixed limit of half the groups.
 

@@ -43,6 +43,18 @@ public class GroundCombatTestStartTests
         TestContext.Out.WriteLine($"{battle.Name} on {battle.BodyName}: {battle.Clashes[0].Text}");
         foreach (int side in new[] { 0, 1 })
             Assert.That(clash.Groups.Where(g => g.Side == side).Select(g => g.Kind), Is.SupersetOf(new[] { GroundUnitKind.Infantry, GroundUnitKind.Armour }), "infantry and tanks on both sides");
+        // Each side falls back to where it came from, and these lie opposite one another.
+        var (ours, theirs) = (clash.Homes.First(h => h.Side == 0), clash.Homes.First(h => h.Side == 1));
+        double awayX = ours.XM - clash.ObjectiveXM, awayY = ours.YM - clash.ObjectiveYM;
+        Assert.That(awayX * (theirs.XM - clash.ObjectiveXM) + awayY * (theirs.YM - clash.ObjectiveYM), Is.Negative);
+        var back = Enumerable.Range(1, clash.Beats).SelectMany(n => clash.Groups.Select((g, i) => (g.Side, Before: clash.Frames[n - 1][i], After: clash.Frames[n][i])))
+            .Where(g => g.After.Motion is GroundMotion.Withdrawing or GroundMotion.Routing)
+            .Select(g => (g.Side, East: g.After.XM - g.Before.XM, North: g.After.YM - g.Before.YM)).Where(g => g.East != 0 || g.North != 0).ToList();
+        var motions = clash.Frames.SelectMany(f => f.Zip(clash.Groups)).GroupBy(g => (g.Second.Side, g.First.Motion)).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}");
+        TestContext.Out.WriteLine($"homes {string.Join("; ", clash.Homes)}; group-beats {string.Join(", ", motions)}");
+        foreach (var side in back.GroupBy(g => g.Side))
+            TestContext.Out.WriteLine($"side {side.Key} goes back {side.Count()} times, to the {string.Join(", ", side.GroupBy(g => GroundCompass.Name(g.East, g.North)).Select(g => $"{g.Key} ({g.Count()})"))}");
+        Assert.That(back.Select(g => (g.East * awayX + g.North * awayY) * (g.Side == 0 ? 1 : -1)), Has.All.Positive);
         var hits = clash.Log.SelectMany(l => l.Hits).Where(h => h.CanReplay).ToList();
         Assert.That(hits, Has.Count.GreaterThan(10));
         var hit = server.ReplayGroundHit(session, battle.Id, 0, hits[0].Event);
