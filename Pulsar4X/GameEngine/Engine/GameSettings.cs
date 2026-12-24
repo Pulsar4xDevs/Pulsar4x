@@ -33,6 +33,7 @@ namespace Pulsar4X.Engine
             { EventType.PlantOutOfFuel, true },
             { EventType.PowerShortage, false },
             { EventType.WarpExited, true },
+            { EventType.JumpExited, true },
             { EventType.OrdersCompleted, false },
             { EventType.LifeSupportFailing, true },
         };

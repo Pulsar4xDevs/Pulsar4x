@@ -187,5 +187,10 @@ namespace Pulsar4X.Events
         /// <summary>A pirate faction appeared (<see cref="Pulsar4X.Factions.Ai.PirateSpawner"/>).</summary>
         PirateSighted,
         #endregion
+
+        #region Jump transit (appended so saved ordinals stay put)
+        /// <summary>A ship finished its transit through a jump gate and arrived in the destination system (<see cref="Pulsar4X.JumpPoints.ShipJumpAction"/>). The jump-point counterpart of <see cref="WarpExited"/>.</summary>
+        JumpExited,
+        #endregion
     }
 }

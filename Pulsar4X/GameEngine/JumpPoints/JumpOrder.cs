@@ -4,6 +4,8 @@ using Newtonsoft.Json;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Pulsar4X.Engine;
+using Pulsar4X.Events;
+using Pulsar4X.Names;
 using Pulsar4X.Engine.Orders;
 using Pulsar4X.Fleets;
 using Pulsar4X.Movement;
@@ -278,9 +280,10 @@ public class ShipJumpAction : EntityAction
                 if (!_entityCommanding.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
                 positionDB.MoveType = PositionDB.MoveTypes.None;
                 positionDB.Velocity = Vector2.Zero;
-                if (!destinationEntity.TryGetDataBlob<PositionDB>(out var destinationEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
-                positionDB.AbsolutePosition = destinationEntityPositionDB.AbsolutePosition;
+                // Arrive sitting on the far gate, as a warp exit parks on its target: parent first, then the offset.
                 positionDB.SetParent(destinationEntity);
+                positionDB.RelativePosition = Vector3.Zero;
+                PublishJumpExited(ship, destinationEntity);
                 Succeed();
             },
             stillWanted: () => StillQueued(ship, this),
@@ -306,5 +309,26 @@ public class ShipJumpAction : EntityAction
     public override EntityAction Clone()
     {
         throw new NotImplementedException();
+    }
+
+    /// <summary>A ship finished its transit through a jump gate: <see cref="EventType.JumpExited"/> for its faction,
+    /// in the destination system, naming the ship and the system it arrived in.</summary>
+    static void PublishJumpExited(Entity ship, Entity destinationGate)
+    {
+        string name = ship.TryGetDataBlob<NameDB>(out var names)
+            ? names.GetName(ship.FactionOwnerID)
+            : "Ship";
+        var destination = destinationGate.Manager as StarSystem;
+        string message = destination != null
+            ? $"{name} jumped to {destination.NameDB.GetName(ship.FactionOwnerID)}"
+            : $"{name} jumped through a jump gate";
+        var ev = Event.Create(
+            EventType.JumpExited,
+            ship.Manager?.ManagerSubpulses?.StarSysDateTime ?? ship.StarSysDateTime,
+            message,
+            ship.FactionOwnerID,
+            destinationGate.Manager?.ManagerID,
+            ship.Id);
+        ship.Manager?.Game.Events.Publish(ev);
     }
 }

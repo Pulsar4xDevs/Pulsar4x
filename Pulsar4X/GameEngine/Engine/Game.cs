@@ -519,7 +519,16 @@ namespace Pulsar4X.Engine
                 if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 FactionStanceRules.MigrateGrants(info);
                 if (info.EventLog is FactionEventLog factionLog)
+                {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
+                    // A save from before JumpExited existed has no setting for it: take the default (pause), as a new game does.
+                    if (!factionLog.HaltSettings.ContainsKey(EventType.JumpExited))
+                    {
+                        // The saved settings of an old game may not list it either; then it pauses, as a new game does.
+                        bool jumpHalt = !loadedGame.Settings.DefaultHaltOnEvents.TryGetValue(EventType.JumpExited, out var saved) || saved;
+                        factionLog.SetHaltsOn(EventType.JumpExited, jumpHalt);
+                    }
+                }
                 info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
                 info.EventLog.Subscribe(loadedGame.Events);
             }

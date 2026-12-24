@@ -46,6 +46,7 @@ namespace Pulsar4X.Client
             ("Orders and movement", new[]
             {
                 ("WarpExited", "Warp exited"),
+                ("JumpExited", "Jump gate exited"),
                 ("OrdersCompleted", "Orders completed"),
             }),
             ("Economy", new[]
@@ -142,7 +143,7 @@ namespace Pulsar4X.Client
             _ when type.StartsWith("Technology", StringComparison.Ordinal) || type.StartsWith("Scientist", StringComparison.Ordinal) => Topic.Research,
             "GeoSurveyCompleted" or "JumpPointSurveyCompleted" or "JumpPointFound" or "NewSystemDiscovered" or "MineralsLocated"
                 or "SensorScanCompleted" or "DoomAsteroidDetected" => Topic.Surveys,
-            "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
+            "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "JumpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
                 or "ShipRefitUnloaded" or "ShipUnderCrewed" or "LifeSupportFailing" or "SOIChanged" or "CrewTransferred"
                 or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" => Topic.Ships,
             "ProductionCompleted" or "PopulationChanged" or "ColonyCreated" or "PowerShortage" or "PlantOutOfFuel" or "PowerRestored"
