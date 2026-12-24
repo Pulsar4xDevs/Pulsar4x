@@ -535,3 +535,7 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 ### Shuttle follow, staged launch and ground detail: to see in the GUI
 
 2026-12-24, job shuttle-ground-1224. Checked with tests and offscreen pictures only. In the game, look at: Follow Shuttle from pad to ship and back; the booster dropping off an Earth launch (`SpaceportFerryFlight.StageShare`); the ground on a pad (`GroundDetail.Strength` sets how strong each family is); and clouds going as the camera drops below 150 km of view (`SysBodyIcon.CloudShow`). The map has no perspective over one body's ground, so the clouds' shift over it (`SpherePatch.CloudHeightRadii`) is small.
+
+### Agent orders and planners reach into other systems without a lock
+
+A threaded step (`EnableMultiThreading`) runs each system on its own thread, but `AgentProcessor.HandDown`/`AssignGoal`/`ScheduleAgent` write the `GoalsDB`, action queue and interrupt queue of a subordinate that may be in another system, and `MarketRun`, `SupplyLocalPlan`, `PassengerPlan` and `FleetParcel` read other systems' colonies live. `EngineGameServer` projects the whole fleet tree on whichever thread published `OrdersChanged`. Found by reading, not by a failing run. A fix would defer cross-system hand-downs, and the projection, to the end of the step, as transfers already are.

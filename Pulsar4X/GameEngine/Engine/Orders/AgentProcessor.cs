@@ -154,10 +154,11 @@ public class AgentProcessor : IInstanceProcessor
 
         // Orient: AgentDB is optional (personality defaults inside GoalWeighting).
         agentHost.TryGetDataBlob<AgentDB>(out var agentDB);
-        GoalWeighting.Recalculate(goalsDB, managedEntity, agentDB);
-
         Goal? goal = goalsDB.ActiveGoal;
         bool idle = goal == null || goal.Status is GoalStatus.Completed or GoalStatus.Failed;
+        // Only a choice reads the weights: an idle unit's, or a captain's who may drop its own job for a better one.
+        if (idle || goal!.SelfChosen)
+            GoalWeighting.Recalculate(goalsDB, managedEntity, agentDB);
         bool isFleet = managedEntity.HasDataBlob<FleetDB>();
         bool isShip = managedEntity.HasDataBlob<ShipInfoDB>();
         if (idle && isShip)
@@ -591,6 +592,8 @@ public class AgentProcessor : IInstanceProcessor
     {
         if (subGoals == null || subGoals.Count == 0)
             return;
+        if (parent.TryGetDataBlob<GoalsDB>(out var parentGoals))
+            parentGoals.HandedDown++;
 
         foreach (var (subordinate, subGoal) in subGoals)
         {
@@ -834,12 +837,15 @@ public class AgentProcessor : IInstanceProcessor
                 _agentFollowUp?.Remove(unit.Id);
                 ProcessEntityStatic(unit, atDateTime);
                 passes++;
-                _ = game.Messages.Publish(
-                    Message.Create(
-                        MessageTypes.OrdersChanged,
-                        unit.Id,
-                        unit.Manager.ManagerID,
-                        unit.FactionOwnerID));
+                if (OrdersMark.Changed(unit))
+                {
+                    _ = game.Messages.Publish(
+                        Message.Create(
+                            MessageTypes.OrdersChanged,
+                            unit.Id,
+                            unit.Manager.ManagerID,
+                            unit.FactionOwnerID));
+                }
 
                 if (_agentFollowUp == null || !_agentFollowUp.Contains(unit.Id))
                     break;
@@ -885,10 +891,27 @@ public class AgentProcessor : IInstanceProcessor
 
     public static void PruneImpossibleGoals(GoalsDB goalsDB, Entity entity)
     {
-        // Populate CapabilityModifiers with -1 where impossible
-        goalsDB.CapabilityModifiers.Clear();
+        ApplyCapabilities(goalsDB, CapabilitiesOf(entity));
+    }
 
-        foreach (var type in GoalsDB.BaseWeights.Keys)
+    /// <summary>Populates CapabilityModifiers with -1 where impossible.</summary>
+    internal static void ApplyCapabilities(GoalsDB goalsDB, ulong capabilities)
+    {
+        goalsDB.CapabilityModifiers.Clear();
+        foreach (var type in _weighedTypes)
+        {
+            if ((capabilities & (1UL << (int)type)) == 0)
+                goalsDB.CapabilityModifiers[type] = -1f;
+        }
+    }
+
+    static readonly GoalType[] _weighedTypes = GoalsDB.BaseWeights.Keys.ToArray();
+
+    /// <summary>One bit for each type in <see cref="GoalsDB.BaseWeights"/> this unit can do at all.</summary>
+    internal static ulong CapabilitiesOf(Entity entity)
+    {
+        ulong capabilities = 0;
+        foreach (var type in _weighedTypes)
         {
             bool canDo = type switch
             {
@@ -917,9 +940,10 @@ public class AgentProcessor : IInstanceProcessor
                 _ => false
             };
 
-            if (!canDo)
-                goalsDB.CapabilityModifiers[type] = -1f;
+            if (canDo)
+                capabilities |= 1UL << (int)type;
         }
+        return capabilities;
     }
 
     // Example commander assignment

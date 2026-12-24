@@ -41,7 +41,7 @@ public class GoalsDB : BaseDataBlob
         [GoalType.Stealth]           = 0.0f,
     };
 
-    // The order itself. The modifier dictionaries below are rebuilt each agent pass and are not saved.
+    // The order itself. The modifier dictionaries below are worked out by the agent and are not saved.
     public Goal? ActiveGoal { get; set; }
     public Goal? GivenGoal { get; set; }
 
@@ -80,10 +80,22 @@ public class GoalsDB : BaseDataBlob
     [JsonIgnore]
     internal int AgentPasses;
 
+    /// <summary>What the last OrdersChanged from the agent showed. Null: somebody else published since, or nobody has.</summary>
+    [JsonIgnore]
+    internal OrdersMark? Published;
+
+    /// <summary>Counts goals handed to subordinates, so a pass that hands one down shows as a change.</summary>
+    [JsonIgnore]
+    internal int HandedDown;
+
+    /// <summary>What <see cref="EffectiveGoals"/> was last worked out from (<see cref="GoalWeighting.Recalculate"/>).</summary>
+    [JsonIgnore]
+    internal WeightInputs? WeighedFrom;
+
     public override object Clone()
     {
         // Shallow copy of the concrete goals is enough for now; the modifier
-        // dictionaries are rebuilt each pass by the AgentProcessor.
+        // dictionaries are worked out again on the copy's first pass.
         return new GoalsDB
         {
             ActiveGoal = ActiveGoal,

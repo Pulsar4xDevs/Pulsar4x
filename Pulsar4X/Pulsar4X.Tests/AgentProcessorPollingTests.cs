@@ -175,6 +175,133 @@ public class AgentProcessorPollingTests
         Assert.That(perCall, Is.LessThan(1000), "a copy of the queue is over 8,000 bytes");
     }
 
+    // ------------------------------------------------------------------ OrdersChanged
+
+    [Test]
+    public void APassThatChangesNothing_IsSilent_AndARealChangeIsNot()
+    {
+        var (ship, goal, line) = ShipOnALine();
+        var heard = Listen(ship);
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.EqualTo(1), "nothing was published for this unit yet");
+
+        for (int i = 0; i < 5; i++)
+            AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.Zero);
+
+        goal.Message = "something new";
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.EqualTo(1), "a goal message");
+
+        ship.Blob<ActionQueueDB>().Enqueue(new HeldLine(ship) { ParentGoalId = goal.Id });
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.EqualTo(1), "a new line");
+
+        ShipLogBook.Append(ship, ship.StarSysDateTime, Pulsar4X.Api.ShipLogKind.Own, "a log line");
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.EqualTo(1), "a log line");
+
+        line.Break();
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
+        Assert.That(heard(), Is.EqualTo(1), "a failed goal");
+
+        AgentProcessor.AssignGoal(ship, new Goal(GoalType.MoveTo) { TargetEntityID = _planet.Id });
+        Assert.That(heard(), Is.GreaterThan(0), "a new order");
+    }
+
+    [Test]
+    public void AfterSomebodyElsePublishes_TheNextPassSpeaksUpAgain()
+    {
+        var (ship, _, _) = ShipOnALine();
+        AgentProcessor.RunAgentNow(ship);
+        var heard = Listen(ship);
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.Zero);
+
+        // The client was sent the orders as they were at that moment, which may have been in the middle of a pass.
+        OrdersMark.Forget(ship);
+        AgentProcessor.RunAgentNow(ship);
+        Assert.That(heard(), Is.EqualTo(1));
+    }
+
+    // ------------------------------------------------------------------ weights
+
+    [Test]
+    public void Weights_AreKept_UntilWhatTheyComeFromChanges()
+    {
+        var ship = AddShip(_sys, _sol, 0);
+        var goals = new GoalsDB();
+        ship.SetDataBlob(goals);
+        var captain = new AgentDB();
+        GoalWeighting.Recalculate(goals, ship, captain);
+
+        // True when the weights were built again.
+        bool Rebuilt()
+        {
+            var kept = goals.EffectiveGoals[GoalType.StayAlive];
+            GoalWeighting.Recalculate(goals, ship, captain);
+            return !ReferenceEquals(kept, goals.EffectiveGoals[GoalType.StayAlive]);
+        }
+
+        Assert.That(Rebuilt(), Is.False);
+
+        Assert.That(goals.EffectiveGoals[GoalType.Scout].Weight, Is.LessThan(0));
+        ship.SetDataBlob(new Pulsar4X.Sensors.SensorAbilityDB());
+        Assert.That(Rebuilt(), Is.True, "a component gave a new ability");
+        Assert.That(goals.EffectiveGoals[GoalType.Scout].Weight, Is.GreaterThan(0));
+        Assert.That(Rebuilt(), Is.False);
+
+        ship.RemoveDataBlob<Pulsar4X.Sensors.SensorAbilityDB>();
+        Assert.That(Rebuilt(), Is.True, "the component was lost");
+        Assert.That(goals.EffectiveGoals[GoalType.Scout].Weight, Is.LessThan(0));
+
+        captain.Caution = 2;
+        Assert.That(Rebuilt(), Is.True, "another temper");
+
+        goals.OrdersModifiers[GoalType.StayAlive] = 3;
+        Assert.That(Rebuilt(), Is.True, "a superior's word");
+        goals.OrdersModifiers[GoalType.StayAlive] = 4;
+        Assert.That(Rebuilt(), Is.True, "and a stronger one");
+        goals.OrdersModifiers.Clear();
+        Assert.That(Rebuilt(), Is.True, "taken back");
+        Assert.That(Rebuilt(), Is.False);
+    }
+
+    [Test]
+    public void AnUnchangedUnit_WeighsWithoutBuildingGoals()
+    {
+        var ship = AddShip(_sys, _sol, 0);
+        var goals = new GoalsDB();
+        GoalWeighting.Recalculate(goals, ship, null);
+        GoalWeighting.Recalculate(goals, ship, null);
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 100; i++)
+            GoalWeighting.Recalculate(goals, ship, null);
+        long perCall = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        TestContext.Out.WriteLine("bytes per unchanged Recalculate: " + perCall);
+        Assert.That(perCall, Is.LessThan(1000), "building them is over 10,000 bytes");
+    }
+
+    [Test]
+    public void APickedTask_IsNotTheKeptWeight()
+    {
+        var ship = AddShip(_sys, _sol, 0);
+        ship.SetDataBlob(new Pulsar4X.Sensors.SensorAbilityDB());
+        var goals = new GoalsDB();
+        GoalWeighting.Recalculate(goals, ship, null);
+        var first = GoalWeighting.PickAutonomousTask(goals)!;
+        var kept = goals.EffectiveGoals[first.Type];
+        Assert.That(first, Is.Not.SameAs(kept));
+        Assert.That(first.Choice, Is.Not.SameAs(kept.Choice));
+        first.Status = GoalStatus.Failed;
+
+        var second = GoalWeighting.PickAutonomousTask(goals)!;
+        Assert.That(second.Id, Is.Not.EqualTo(first.Id), "each pick is an order of its own");
+        Assert.That(second.Status, Is.EqualTo(GoalStatus.Planning));
+    }
+
     // ------------------------------------------------------------------ threads
 
     /// <summary>
@@ -227,12 +354,37 @@ public class AgentProcessorPollingTests
         AgentProcessor._loggedOrder.Clear();
     }
 
+    [Test]
+    public void TheFactionsGoodsList_TakesNewGoods_WhileOtherThreadsLookThemUp()
+    {
+        var goods = new Pulsar4X.Storage.CargoDefinitionsLibrary();
+        Parallel.For(0, 4_000, i =>
+        {
+            goods.Add(new Good(i));
+            Assert.That(goods.Contains("good " + i), Is.True);
+        });
+        Assert.That(goods.GetAll().Count, Is.EqualTo(4_000));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     void Advance(TimeSpan span)
     {
         _game.TimePulse.TimeStep(_game.TimePulse.GameGlobalDateTime + span);
         Assert.That(_game.TimePulse.LastFault, Is.Null);
+    }
+
+    /// <summary>Returns how many OrdersChanged there were for the unit since it was last asked.</summary>
+    Func<int> Listen(Entity unit)
+    {
+        int count = 0;
+        _game.Messages.Subscribe(Pulsar4X.Messaging.MessageTypes.OrdersChanged, message =>
+        {
+            if (message.EntityId == unit.Id)
+                System.Threading.Interlocked.Increment(ref count);
+            return Task.CompletedTask;
+        });
+        return () => System.Threading.Interlocked.Exchange(ref count, 0);
     }
 
     static List<DateTime> AgentWakes(Entity entity)
@@ -330,6 +482,16 @@ public class AgentProcessorPollingTests
         internal override bool IsValidCommand(Game game) => true;
         internal override void Execute(DateTime atDateTime) { }
         public override EntityAction Clone() => new HeldLine(_ship);
+    }
+
+    sealed class Good(int id) : Pulsar4X.Storage.ICargoable
+    {
+        public int ID => id;
+        public string UniqueID => "good " + id;
+        public string CargoTypeID => "general-storage";
+        public string Name => UniqueID;
+        public long MassPerUnit => 1;
+        public double VolumePerUnit => 1;
     }
 
     sealed class Electricity : Pulsar4X.Storage.ICargoable
