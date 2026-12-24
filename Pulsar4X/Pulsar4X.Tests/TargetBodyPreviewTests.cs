@@ -229,6 +229,26 @@ public class TargetBodyPreviewTests
         Assert.That(Row(rows, "Spaceport needed").Value, Is.EqualTo(needed));
     }
 
+    /// <summary>The rate shown is the bay's own at the world's default low orbit, beside its 1 kg range; the world picked never changes the design.</summary>
+    [Test]
+    public void Spaceport_ShowsItsRateAtTheWorldsLowOrbit_AndItsOneKgRange_LeavingTheDesignAlone()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var designer = Designer("spaceport");
+        designer.ComponentDesignProperties["Rated Delta-v"].SetValueFromInput(9000);
+        foreach (var name in new[] { "Earth", "Mars", "Luna" })
+        {
+            var body = Body(name);
+            var rows = TargetBodyPreview.Rows(designer, body, _factionId);
+            var transfer = TargetBodyPreview.Live<CargoTransferAtb>(designer)!;
+            double rate = transfer.Bay.RateAt(SpaceportFuel.LowOrbitDv_mps(body).Up_mps);
+            Assert.That(Row(rows, "Transfer rate").Value, Is.EqualTo(rate.ToString("0.###", inv) + " kg/s"), name);
+            Assert.That(rate, name == "Earth" ? Is.LessThan(transfer.TransferRate_kgs) : Is.GreaterThan(transfer.TransferRate_kgs), name);
+            Assert.That(Row(rows, "Max range (1 kg)").Value, Is.EqualTo(transfer.TransferRange_ms.ToString("0", inv) + " m/s"), name);
+            Assert.That(designer.ComponentDesignProperties["Rated Delta-v"].Value, Is.EqualTo(9000), name);
+        }
+    }
+
     /// <summary>Cargo drop pods 1219: a shuttlebay's last row says whether cargo packed in drop pods lands there, its shuttles' reach aside; no drop shuttles.</summary>
     [TestCase("Earth", PreviewVerdict.Yes, "lands, chutes")]
     [TestCase("Mars", PreviewVerdict.Yes, "lands, chutes")]

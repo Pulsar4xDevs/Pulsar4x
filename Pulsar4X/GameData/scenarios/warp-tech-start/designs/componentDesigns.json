@@ -208,7 +208,7 @@
       "TemplateId": "spaceport",
       "Properties": [
         { "Key": "Launch Pads", "Value": 4 },
-        { "Key": "Launch Vehicle", "Value": 2 }
+        { "Key": "Rated Delta-v", "Value": 14000 }
       ]
     }
   },

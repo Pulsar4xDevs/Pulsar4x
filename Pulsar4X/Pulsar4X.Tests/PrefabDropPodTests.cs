@@ -116,7 +116,7 @@ public class PrefabDropPodTests
 
         var ship = Entity.Create();
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { StandardBay() });
+        hold.SetTransferBays(new List<TransferBay> { new(StandardBay().Rate, StandardBay().Range) });
         sol.AddEntity(ship, new BaseDataBlob[]
         {
             hold, new PositionDB(new Vector3(radius + altitude_m, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),

@@ -34,6 +34,8 @@ namespace Pulsar4X.Ships
             // Crew plan phase 5: launches are held while the player's balance is negative.
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(entity))
                 return;
+            if (!ReachesOrbit(entity))
+                return;
             ProcessPadLaunches(launchDB, entity);
             LaunchYardHulls(launchDB, entity);
         }
@@ -45,6 +47,16 @@ namespace Pulsar4X.Ships
         /// <summary>"Not enough RP-1": the hold reason naming the pad's launch fuel.</summary>
         public static string NotEnoughOf(string fuelName) => $"{NotEnoughFuel} {fuelName}";
         public const string OverTonnage = "Tonnage over the pad";
+        public const string OutOfReach = "Low orbit is out of the Spaceport's reach";
+
+        /// <summary>
+        /// False when the colony's working Spaceports are all rated too low for the climb to low orbit. A colony with no working
+        /// transfer bay is not judged here.
+        /// </summary>
+        static bool ReachesOrbit(Entity colony)
+            => !colony.TryGetDataBlob<CargoStorageDB>(out var store) || store.TransferBays == null
+               || !colony.TryGetDataBlob<ColonyInfoDB>(out var info) || info.PlanetEntity == null
+               || store.RateAt(SpaceportFuel.LowOrbitDv_mps(info.PlanetEntity).Up_mps) > 0;
 
         /// <summary>
         /// Why a hull is still on the yard. Empty when a free pad can lift it and the colony has the fuel. A hull in an
@@ -56,6 +68,8 @@ namespace Pulsar4X.Ships
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
             if (!colony.TryGetDataBlob<LaunchComplexDB>(out var launch) || launch.Pads.Count == 0)
                 return NoFreePad;
+            if (!ReachesOrbit(colony))
+                return OutOfReach;
             if (orbital)
                 return PadToOrbit(colony, launch, mass) != null ? "" : NotEnoughOf(FuelName(colony, launch.Pads.Values.First().LaunchFuel));
 
@@ -90,6 +104,8 @@ namespace Pulsar4X.Ships
                 return "";
             if (Pulsar4X.Factions.FactionSpending.IsBlocked(colony))
                 return Pulsar4X.Api.FundsText.PausedFundsNegative;
+            if (!ReachesOrbit(colony))
+                return OutOfReach;
             return HasFuel(colony, pad.ShipMass, pad, pad.TargetOrbitRadius) ? "" : NotEnoughOf(FuelName(colony, pad.LaunchFuel));
         }
 
@@ -166,6 +182,9 @@ namespace Pulsar4X.Ships
                 return false;
 
             if (!colonyEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo))
+                return false;
+
+            if (!ReachesOrbit(colonyEntity))
                 return false;
 
             var planet = colonyInfo.PlanetEntity;
