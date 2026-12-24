@@ -128,7 +128,7 @@ namespace Pulsar4X.Client
                         {
                             DisplayHelpers.DescriptiveTooltipRaw(
                                     s.Name,
-                                    s.BodyType.ToString(),
+                                    s.TypeName,
                                     "",
                                     TooltipCallback(s.EntityId),
                                     hideDescriptionColor: true);
@@ -164,7 +164,7 @@ namespace Pulsar4X.Client
                 // Display the tooltip
                 DisplayHelpers.DescriptiveTooltipRaw(
                         _name,
-                        BodyType.ToString(),
+                        TypeName,
                         "",
                         TooltipCallback(EntityId),
                         hideDescriptionColor: true);

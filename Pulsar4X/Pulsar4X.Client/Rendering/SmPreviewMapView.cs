@@ -159,7 +159,7 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// A jump point marker for the preview map: a small diamond, green when the far end is built and linked, orange for a
-    /// stub. The main map has no jump point icon (it only labels them), so this one is new.
+    /// stub. The main map's own icon (<see cref="JumpPointIcon"/>) shows stabilized or not instead, which the preview does not need.
     /// </summary>
     internal sealed class SmJumpPointIcon : Icon
     {

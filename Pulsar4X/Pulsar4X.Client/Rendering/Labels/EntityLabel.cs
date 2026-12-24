@@ -15,12 +15,16 @@ namespace Pulsar4X.Client
         public string SystemId { get; }
         internal UserOrbitSettings.OrbitBodyType BodyType { get; }
         public string Name => _name;
+        /// <summary>What the tooltip says the entity is.</summary>
+        internal string TypeName { get; }
 
         public byte Priority { get { return 120; } }
 
         protected readonly GlobalUIState _state;
         private readonly IPosition _position;
         private readonly double _radiusAU;
+        // The least radius the leader keeps clear of, pixels: a jump point's flat icon.
+        private readonly float _leastRadiusPx;
 
         protected virtual void DrawExt(IntPtr rendererPtr, Camera camera) {}
         protected virtual void OnFrameUpdateExt(Matrix matrix, Camera camera) {}
@@ -82,8 +86,13 @@ namespace Pulsar4X.Client
             // A doom body or debris cloud carries its chance of hitting (the snapshot, and so the label, is remade as it changes).
             _name = (entity.GetView<NameView>()?.Name ?? "Unknown") + DoomAsteroidDisplay.LabelSuffix(entity);
             _position = new SnapshotPosition(state, systemId, entity.Id);
-            _radiusAU = entity.GetView<MassVolumeView>() is { } massVolume
-                ? Distance.MToAU(massVolume.RadiusMetres)
+            var jumpPoint = entity.GetView<JumpPointView>();
+            TypeName = jumpPoint == null ? BodyType.ToString() : jumpPoint.IsStabilized ? "Stabilized jump point" : "Unstabilized jump point";
+            if (jumpPoint != null)
+                _leastRadiusPx = 1.4f * (float)Rendering.JumpPointLook.IconMinPx;
+            // A jump point has no size of its own: the label keeps clear of its drawn rift.
+            _radiusAU = jumpPoint != null ? Distance.MToAU(Rendering.MapLod.JumpPointRadiusM * Rendering.JumpPointLook.Reach(jumpPoint.IsStabilized))
+                : entity.GetView<MassVolumeView>() is { } massVolume ? Distance.MToAU(massVolume.RadiusMetres)
                 : 0;
 
             _color = entity.Relation switch
@@ -201,7 +210,7 @@ namespace Pulsar4X.Client
             // Diagonal distance from body center to the elbow must clear the
             // body's on-screen radius. The leader rises by `offset` in both X
             // and Y, so its length along the diagonal is offset*sqrt(2).
-            float viewRadius = (float)(_radiusAU * camera.ZoomLevel * scale);
+            float viewRadius = MathF.Max(_leastRadiusPx, (float)(_radiusAU * camera.ZoomLevel * scale));
             const float invSqrt2 = 0.70710678f;
             float offset = MathF.Max(MinLeaderOffset, (viewRadius + BodyEdgeGap) * invSqrt2);
 

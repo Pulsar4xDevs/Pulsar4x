@@ -20,6 +20,10 @@ namespace Pulsar4X.Client.Rendering
         public static bool CanIcon(EntitySnapshot entity)
             => entity.Views is { Count: > 0 };
 
+        /// <summary>True for a jump point the faction has discovered (only then is it projected) that has a place on the map.</summary>
+        public static bool IsJumpPoint(EntitySnapshot entity)
+            => entity.HasView<JumpPointView>() && entity.HasView<PositionView>();
+
         /// <summary>
         /// Body icons stay clickable when the name is hidden at this zoom.
         /// Labels are only enabled when the type is shown and the layout has chosen
@@ -87,7 +91,8 @@ namespace Pulsar4X.Client.Rendering
         // bodies (moons, ships, asteroids, comets) only show labels once you've
         // zoomed in enough that they aren't just visual clutter. Stars, planets,
         // dwarf planets and colonies are always shown (subject to view prefs).
-        static readonly Dictionary<UserOrbitSettings.OrbitBodyType, float> _minZoomForLabel = new ()
+        // Unknown is the gravitational anomalies and the jump points.
+        internal static readonly Dictionary<UserOrbitSettings.OrbitBodyType, float> _minZoomForLabel = new ()
         {
             { UserOrbitSettings.OrbitBodyType.Star,         0f },
             { UserOrbitSettings.OrbitBodyType.Planet,       0f },
@@ -265,7 +270,9 @@ namespace Pulsar4X.Client.Rendering
 
             _interactable.TryAdd(
                     entity.Id,
-                    new[] { new InteractableState(l) });
+                    icon is IInteractable clickable
+                        ? new[] { new InteractableState(clickable), new InteractableState(l) }
+                        : new[] { new InteractableState(l) });
             _entityIcons.TryAdd(entity.Id, icon);
             _allLabels.Add(l);
         }
@@ -480,6 +487,14 @@ namespace Pulsar4X.Client.Rendering
                 _entityIcons.TryAdd(entity.Id, new CargoPlaneIcon(position, planes,
                     id => new SnapshotPosition(_state, systemId, id),
                     () => _state.GameClient?.Galaxy.Time is { } t ? MapDisplayClock.Shared.Now(t) : null));
+            }
+
+            if (SystemMapIcons.IsJumpPoint(entity))
+            {
+                var jumpIcon = new JumpPointIcon(entity, _systemId, position,
+                    () => _state.GameClient?.Galaxy.Time is { } t ? JumpPointClock.Shared.Seconds(MapDisplayClock.Shared.Now(t)) : 0, _light);
+                jumpIcon.AttachState(_state);
+                AddEntityIcon(entity, jumpIcon);
             }
 
             if (entity.HasView<GravSurveyView>() && entity.HasView<PositionView>())
@@ -977,6 +992,10 @@ namespace Pulsar4X.Client.Rendering
                     if (item is StarIcon)
                         item.Draw(_window.Renderer, _camera);
                 DrawIcons(_bodyIcons.Values);
+                // Jump points under the ships waiting at them.
+                foreach (var item in _entityIcons.Values)
+                    if (item is JumpPointIcon)
+                        item.Draw(_window.Renderer, _camera);
                 s_PerfMarkDrawBody.End();
 
                 s_PerfMarkDrawMoveIcons.Begin();
@@ -985,7 +1004,7 @@ namespace Pulsar4X.Client.Rendering
 
                 s_PerfMarkDrawEntity.Begin();
                 foreach (var item in _entityIcons.Values)
-                    if (item is not StarIcon)
+                    if (item is not (StarIcon or JumpPointIcon))
                         item.Draw(_window.Renderer, _camera);
                 s_PerfMarkDrawEntity.End();
             }
@@ -1056,8 +1075,8 @@ namespace Pulsar4X.Client.Rendering
 
         readonly List<(double depth, int kind, Icon icon)> _depthOrder = new();
 
-        /// <summary>The draw key of an icon under a tilt: its view depth, then kind (stars, bodies, the rest) for ties.</summary>
-        static int KindOrder(Icon icon) => icon switch { StarIcon => 0, SysBodyIcon => 1, _ => 2 };
+        /// <summary>The draw key of an icon under a tilt: its view depth, then kind (stars, bodies and jump points, the rest) for ties.</summary>
+        static int KindOrder(Icon icon) => icon switch { StarIcon => 0, SysBodyIcon or JumpPointIcon => 1, _ => 2 };
 
         void DrawByDepth()
         {
