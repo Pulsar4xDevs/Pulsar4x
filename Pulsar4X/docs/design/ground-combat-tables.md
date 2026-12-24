@@ -19,9 +19,10 @@ A battle then draws one result from the table for each hit, which costs almost n
 |---|---|
 | `BodyPlan` | A species' body: shape, skin, parts with hit points, and the areas that armour can be worn on. It names its species; a species no body plan names cannot raise infantry |
 | `GroundRound` | Calibre, mass, speed and material of what flies |
-| `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo |
+| `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo, Sensor |
 | `GroundDesign` | The list of components |
-| `GroundGroup` | How many of each design fight as one group (for the clash) |
+| `GroundGroup` | How many of each design fight as one group (for the clash). The designs may differ |
+| `GroundFormation` | How many of which groups, and of which other formations: a company, a battalion, an army |
 | `GroundCombatRules` | Every tunable number. There are no values for them in code: without this entry ground combat stops with an error |
 
 The body plan is its own type, not a field of the species, because the species are scenario data and the body belongs in the base mod.
@@ -38,21 +39,29 @@ The player picks components; Pulsar places them. The rules are all in `GroundPla
 A new vehicle is a new Hull component with its bays, and needs no code. Worn armour goes over a soldier's skin in the order selected, the
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
-The five first pieces are `rifle-soldier`, `rifle-soldier-armoured`, `tank`, `anti-tank-gun` and `supply-truck`.
+The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
+`anti-tank-gun` and `supply-truck`.
 
 ## Designing a unit
 
-The player makes designs of his own from the same components (`GroundDesigner`; the *Unit designer* in the Ground Forces panel). A design is
-saved with a group of so many of it, and that group can be raised in an army.
+The player makes designs of their own from the same components (`GroundDesigner`; the *Designer* in the Ground Forces panel). A saved design
+goes into [groups and formations](#groups-and-formations), and those into an army.
 
-- Both go into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
+- It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
   them from other factions.
 - A saved design never changes and cannot be deleted, because battles and old reports name it.
 - The parts of a vehicle are placed gun first, then crew, engine, tracks and ammunition, whatever order they were picked in. A soldier's
   armour goes on in the order picked, the last one outermost.
 - `GroundDesigner.Problem` says in a sentence what is wrong with a design. A vehicle has one hull, a crew, and one main gun and one machine gun
-  at most; every gun has ammunition. A soldier has one weapon. A component without a size is one for soldiers.
-- The stats come from the data. The test fire reads the duel tables, and makes them when they are new.
+  at most. A soldier has one weapon. A component without a size is one for soldiers.
+- **Ammunition comes with the gun.** The player picks no rounds. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
+  go in as there is room for (`GroundDesigner.Draft`). A design in the mod data that lists ammunition for a gun keeps just that.
+- **Supplies.** A design without a gun can carry supply crates. Their load is shown as supply points, one for each kilogram, and a round
+  or fuel handed over takes a point for each kilogram it weighs.
+- **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
+  the [clash](ground-combat-clash.md#spotting).
+- The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under
+  the picture, also shows a shot in the picture.
 
 Every component is there for everyone; nothing needs research yet. To add one, write a `GroundComponent` in the mod data. There are three tank
 hulls, tank guns of 30, 75 and 105 mm, and for soldiers a rifle, a light machine gun, and armour by where it is worn: two helmets, a vest
@@ -71,6 +80,18 @@ One hit of a rifle from ahead, share of the hits, each over the uniform:
 | Chest plates | 4 % | 30 % | 43 % |
 | Limb plates | 16 % | 1 % | 53 % |
 | Rifle plates (whole front and back) | 4 % | 0 % | 7 % |
+
+### Groups and formations
+
+*Formations* in the Ground Forces panel (`GroundFormationBuilder`; the rules are in `GroundFormations`).
+
+- A **group** has up to 12 people on foot and 4 vehicles or guns (`Raising`), of any designs. It stays together in a battle.
+- A **formation** has groups, other formations, or both, to any depth. It is a list for raising armies: `RaiseArmyCommand` takes formations
+  and groups, and `GroundFormations.Expand` turns them into the groups the army gets, at most 60.
+- **No formation can hold itself**, directly or by way of another. Saving one that would is refused, and a mod whose formations do so gets
+  a sentence that says which way it goes round.
+- Both are saved with the game, like designs. The player can change their own, which does nothing to armies that stand, and delete them,
+  except what a formation holds and groups that an army or a battle still has.
 
 ### The 3D view
 
@@ -97,7 +118,12 @@ A unit of another shape, such as a walker, needs a body or hull and its parts in
   a helmet Bow. A zone runs most of the body's length. Armour on an area is sent as plates that begin and end somewhere along X
   (`ArmorPlate3D.FromXM`, `ToXM`). The cut corners of the body over the arms count as front and back, so torso armour also guards the arms a
   little from ahead.
-- **Vehicles** face +X. The shell is one tube with cut corners, turret included. The gun barrel outside it is not in the scene.
+- **Vehicles** face +X. The hull's shape is a list of `Blocks`: each a stack of flat rectangles, one above the other, that may differ in
+  length, width and place. So a hull, a turret on it, a gun shield, or a cab and a bed, all with flat, sloped sides. `GroundHullShape` makes
+  the faces and sends each with its zone (`HullBody3D.Faces`). **A face has the armour of the side it faces, however far it leans**: front,
+  side, rear, roof or belly. The gun barrel is not in the scene.
+- A hull without `Blocks` is a tube with cut corners, as before (`Stations`). There a corner that leans enough counts as roof or belly.
+- **Walkers** are not built. Their legs could be blocks beside one another (`CentreYM`), with bays for the parts in them.
 - **Simple** gets a flat scene instead: a level cut through a standing torso, or the vehicle's plan. Head and legs are not in the cut,
   so a coarse table never has a soldier who cannot walk.
 
@@ -118,8 +144,8 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 - **Speed.** The bands are shares of the muzzle speed. A battle works out the speed at impact from range and air, so one table serves
   every world.
 - **Which engine.** The selected one, if it has `DamageCaps.GroundTargets` (DamageSim3D 0.10.0 or later; 0.10.1 for
-  weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0). Any other engine, or one that
-  fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
+  weak splinters that do little to vehicles). A soldier with armour on one area also needs `DamageCaps.ArmorStretches` (0.11.0), and a hull of
+  `Blocks` needs `DamageCaps.HullFaces` (0.12.0). Any other engine, or one that fails on the scene, gives way to Simple. The table is then marked `Coarse`, and `Note` says why.
 - **Key.** A SHA-256 of the round, the target's scene and every material in it, the rules (without the clash's, the battle's and what an army costs), the engine with its
   version and options, and the sampler version. A changed material asks for a new table by itself.
 - **Repeatable.** Aim points are fixed and all chance comes from the key. A table is the same byte for byte on any thread count.
@@ -127,9 +153,6 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 ## Known limits
 
-- Which zone a slanted side belongs to depends on its tilt alone (DamageSim3D: roof or belly when its normal is more than 0.7 up or
-  down). The heavy tank's slanted corners are just past that, at 0.702, and so have the thin armour of its roof and belly, not the 80 mm of
-  its sides. The other tanks' are just short of it, at 0.696.
 - What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - Not built yet: the disk cache, roof hits (the rules hold a roof multiplier for Simple that nothing reads), and starting the sampling on a background thread.

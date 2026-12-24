@@ -11,7 +11,7 @@ on the components there. What a hit does comes from the [duel tables](ground-com
 | Type | What it is |
 |---|---|
 | `BattleTerrain` | 6 x 4 km in cells of 50 m: height, kind of ground, regolith depth, cover |
-| `GroundGroup` (mod data) | What moves: a rifle section of 10, a tank squad of 3, a gun, a column of 4 trucks |
+| `GroundGroup` (mod data) | What moves: a rifle section of 10, a tank squad of 3, a gun, a column of 4 trucks, or a mix such as a scout tank with two heavy ones |
 | `GroupState` | A group before and after a clash: members and their conditions, place, suppression, morale and mood, digging, ammunition |
 | `ClashSetup` | The seed, the clash's number in the battle, terrain, air density, objective and two sides |
 | `ClashReport` | Both sides at the start and end, and every event between. The events applied to the start give the end |
@@ -28,7 +28,7 @@ does not alter a battle under way.
    after the first one those in the open spread out.
 2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
    nearest a flank march turn on it, unless they are suppressed.
-3. **Spotting.** By range, cover, movement and firing, along a line of sight over the terrain.
+3. **Spotting.** By range, size, optics, cover, movement and firing, along a line of sight over the terrain. See [below](#spotting).
 4. **Movement.** All at once, a cell's length at a time.
 5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
    from the duel table for the side it met and its speed there.
@@ -36,6 +36,24 @@ does not alter a battle under way.
    movement and a quarter of the fire. It falls by 10 in a beat without incoming fire. Then morale, below.
 
 Digging in goes from level 0 to 3 while a group holds still, helps only in the 90° arc in front, and is lost by moving or turning.
+
+## Spotting
+
+A group is seen with a chance of 1 minus its distance over a range. That range is `SpotRangeM` (1200 m) times:
+
+- **its visibility.** A soldier is 1. A vehicle is its area, front and side averaged, over `SpotAreaM2`, to the power `SpotAreaPower`, times the
+  `SpottedShare` of its components: less than 1 for a low hull, more for a tall one. So the anti-tank gun is at 1.5, the light scout tank
+  1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
+- **the observer's sight.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25 and scout optics 1.7 (`SpotsShare`).
+- 0.5 for standing still, 2.5 for having fired, and less in cover.
+
+A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
+
+## Mixed groups
+
+A group of several designs moves as fast as its slowest. An enemy aims at one of the designs in it, by what its round is worth against that
+one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
+people. A group with guns and supplies of its own fills its own magazines from them, and does not go to others.
 
 ## Shells and machine guns
 
@@ -97,11 +115,11 @@ Seeds 1 to 200, tables from DamageSim3D, forces of 6 rifle sections, 3 tank squa
 
 | Test | Target | Result |
 |---|---|---|
-| C1 flanking | objective taken at least 1.5 times as often as from in front | 62.5 % against 2.0 % |
-| C2 pinning | without suppression that advantage at least halves | 2.0 % against 0 % |
-| C3 losses | under 15 % out in the median even fight | 13.3 % |
+| C1 flanking | objective taken at least 1.5 times as often as from in front | 52.0 % against 3.5 % |
+| C2 pinning | without suppression that advantage at least halves | 3.0 % against 0 % |
+| C3 losses | under 15 % out in the median even fight | 14.0 % |
 | C4 digging | level 2 cuts losses from in front by a third, none from behind | four fifths in the first hour; from behind the same |
-| C5 time | 120 groups in under 50 ms | 27 ms |
+| C5 time | 120 groups in under 50 ms | 29 ms |
 
 These are first values, set by trying them out. What was learnt on the way:
 

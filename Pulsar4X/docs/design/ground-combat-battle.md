@@ -75,7 +75,7 @@ not land.
 ### One ship does little
 
 Acceptance test D4 wanted one ship with 100 mm slugs to cause less than 20 % of the enemy's losses, and to move an even battle by 5 to 20
-points. The first holds (0.5 %). The second does not: 49.5 % against 48.5 %. The reasons, measured in game at 637 km with 80 MW of plant:
+points. The first holds (0.8 %). The second does not: 48.5 % against 48.0 %. The reasons, measured in game at 637 km with 80 MW of plant:
 
 - The ship flies at 7.5 km/s and the gun fires at 5 km/s, so no round comes straight down. The best came in at 47° with 4.8 kg of blast,
   not the 8 kg of the plan's example.
@@ -97,19 +97,21 @@ its battle began before shots were kept, or when the mod data have changed since
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
 `ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
-`SetArmyPostureCommand`, `SupportGroundBattleCommand` and `SaveGroundDesignCommand`. The snapshot of a clash has both sides in full, also what
+`SetArmyPostureCommand`, `SupportGroundBattleCommand`, `SaveGroundDesignCommand`, `SaveGroundGroupCommand`,
+`SaveGroundFormationCommand` and `DeleteGroundFormationCommand`. The snapshot of a clash has both sides in full, also what
 the enemy never saw; the window leaves that out. The colonies of a body are known to everyone who stands on it.
 
 ## The windows
 
 Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
 
-- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has three views:
+- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has four views:
   - *Overview*: battles and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
     that has been fought opens in the playback window.
-  - *Raise an army*: its groups (60 at most), where it goes, and what it costs against what the colony has.
-  - *Unit designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
-    It takes the whole map area, as the ship designer does.
+  - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
+  - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations).
+  - *Designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
+    This and *Formations* take the whole map area, as the ship designer does.
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
@@ -145,10 +147,10 @@ Seeds 1 to 200, the same forces as for one clash:
 
 | Test | Target | Result |
 |---|---|---|
-| D1 length | an even battle lasts 3 to 6 clashes in the median | 3 |
-| D2 supply cut on day 1 | wins at least 15 points less | 30.0 % against 48.5 % |
-| D3 a second army on day 2 | from its own edge, in its beat, at least 10 points more | north edge, beat 12, 95.0 % against 48.5 % |
-| D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.5 %; 1 point, **not met** |
+| D1 length | an even battle lasts 3 to 6 clashes in the median | 4 |
+| D2 supply cut on day 1 | wins at least 15 points less | 26.5 % against 48.0 % |
+| D3 a second army on day 2 | from its own edge, in its beat, at least 10 points more | north edge, beat 12, 95.0 % against 48.0 % |
+| D4 one ship in support | under 20 % of losses; 5 to 20 points | 0.8 %; 0.5 points, **not met** |
 | D5 saving | the same reports | the same |
 | D6 one ten-day step or ten of a day | the same | the same |
 | E1 playback to the end | the positions and member counts saved | the same |
