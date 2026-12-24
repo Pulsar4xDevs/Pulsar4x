@@ -74,7 +74,23 @@ A small set of 2–3 traits on `CommanderDB` (generated deterministically in `Co
 
 ---
 
-## 5. Threat Reaction & Officer Comms
+## 5. Combat & Enemy Intel Memory
+
+An officer's expectations shouldn't reset to zero on every system. Both faction-level intel and the commander's own combat history should weight how much threat they expect and what escort strength they demand:
+
+### Two Layers of Memory
+- **Faction / theatre intel:** Previously observed hostile ship strength, tonnage, weapon profiles (e.g. long-range missiles vs. short-range beams), engagement ranges, and recent hostile sightings in this system or neighbouring systems (building on `GoalMemory` and sensor/combat records).
+- **Officer combat memory:** Engagements this specific commander has personally fought — enemy strength faced, weapons encountered, and outcomes (clean win vs. heavy losses or forced retreat), decaying gradually over time unless reinforced.
+
+### How Memory Weights Planning
+- **Expected threat level:** An unknown system in a quiet region starts near baseline; a system bordering known hostiles or with prior ambush history raises expected threat and tightens escort rules.
+- **Escort sizing & composition:** Scales the escort demand multiplier and prefers matching counters (e.g. heavier screen or point-defense coverage if prior combat saw missile-armed enemies, rather than sending a single light gunboat).
+- **Personality interaction:** A *Cautious* officer who took heavy losses in a past ambush will over-insure with heavier escorts and vanguard flyby sweeps; a *Bold* officer with easy prior wins may commit faster with lighter cover until new intel proves them wrong.
+- **Readable in Officer Comms:** Lets the Flag Officer explain *why* they're bringing extra muscle (*"Last contact in this sector carried long-range missiles — keeping Guardian and Sentinel on close screen before we leave the gate."*).
+
+---
+
+## 6. Threat Reaction & Officer Comms
 
 Because `OfficerCommsWindow` already exists, the Flag Officer should post concise one-line doctrine notes at key moments so the player can *read* why the fleet is behaving the way it is:
 - Forming task groups: *"Detaching Sentinel to escort Vigilant; Resolute surveying independently; Guardian holding the Zubenelgenubi gate."*
@@ -83,19 +99,21 @@ Because `OfficerCommsWindow` already exists, the Flag Officer should post concis
 
 ---
 
-## 6. Suggested Phased Implementation
+## 7. Suggested Phased Implementation
 
 - **Slice 1 — Core Fleet `SurveySystem` + Escort Weighting:**
   Implement `FleetSurveySystemPlan` for `GoalType.SurveySystem`, ship-role partitioning, surveyor self-armament escort demand weighting, and basic close-escort (`Defend` surveyor) child goal. Uses existing `Command` / `Nav` / `Survey` skills only.
 - **Slice 2 — Officer Personality Traits & Comms:**
   Add the 2–3 personality axes to `CommanderDB` / `CommanderFactory` / `CommanderWindow`, wire them into `FleetSurveySystemPlan` doctrine choices, and emit concise `OfficerCommsWindow` notes.
 - **Slice 3 — Experienced Officer Pre-Sweep & Leapfrog:**
-  Add the high-`Command` vanguard patrol pre-sweep (clear target before surveyor commits, leapfrog patrol to next target), jump-gate picket assignment, and `ContactGained` / `BeingPainted` reaction policies.
+  Add the high-`Command` vanguard patrol pre-sweep (clear target before surveyor commits, leapfrog patrol to next target), jump-gate picket assignment, `ContactGained` / `BeingPainted` reaction policies, and combat/enemy-intel memory weighting on threat expectations.
 
 ---
 
-## 7. Decisions (Agreed 24 Dec 2026)
+## 8. Decisions (Agreed 24 Dec 2026)
 
 1. **Personality traits on every `CommanderDB`:** Personality axes live on every commander record (not Navy-only) so the data model stays clean and we can expand them to combat fleets, patrols, and colony/market heads later.
 2. **Flag Officer is the main lever:** No per-fleet doctrine override toggle — choosing the right Flag Officer for the mission is how we steer how cautious, fast, or stealthy a fleet operates.
 3. **Flyby pre-sweep (with high-`Nav` slingshot chaining):** A vanguard sweep clears a body with a flyby sensor pass (no unknown/hostile contacts inside the safety radius) rather than holding a long orbit. With high `Nav` skill, the patrol can use the flyby as a slingshot maneuver and time its next warp straight toward the following target body.
+
+4. **Combat & enemy-intel memory weights expectations:** Both faction-level intel (observed enemy strength, weapon types, prior sightings in the area) and the officer's own combat history feed into expected threat, escort sizing, and comms rationale.
