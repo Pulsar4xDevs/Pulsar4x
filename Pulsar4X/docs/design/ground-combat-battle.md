@@ -66,7 +66,8 @@ beams or missiles. The lock needs no torch, because the army marks the place, bu
 The clash is fought when its window closes, after the rounds have landed. So a landing goes into the battle's ledger: when, with what energy
 and direction, and how far from its mark. The clash looks up what the spotters called for in that beat and adds the scatter. With nothing
 spotted, the last mark stands. Landings outside a window hit resting groups at the start of the next clash. Nobody calls for fire within
-200 m of their own troops.
+200 m of their own troops. A [forward observer](ground-combat-clash.md#artillery-and-forward-observers) who sees an enemy gets the strikes
+first, with 35 % of their scatter.
 
 Flight and air are those of strikes on colonies (`GroundStrike`), whose constants are untouched. A tenth of a slug's energy counts as blast:
 lethal to 3 m and suppressing to 15 m, per cube root of a kilogram of TNT. A round that comes in so flat that it leaves the air again does
@@ -92,8 +93,8 @@ rolled or fought again. Its last frame is the state the battle saved (test E1).
 
 Each hit in a report keeps which shot of the duel table it was (`HitShot`). `ClashRunner.Replay` fires that shot again, with its own seed,
 line and speed, at an undamaged target, and gives the result the log has (test E2). The shot flies at the speed of its band in the table,
-which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it came from orbit, when
-its battle began before shots were kept, or when the mod data have changed since. The window then says which.
+which is not quite the speed the round had in the clash; the window shows both. A hit cannot be fired again when it came from orbit or from the
+burst of an artillery shell, when its battle began before shots were kept, or when the mod data have changed since. The window then says which.
 
 The client gets all this as snapshots (`GroundCombatViews.cs`, made by `GroundCombatProjector`): `GetGroundForces`, `GetGroundClash` and
 `ReplayGroundHit`, and `PreviewGroundDesign` for the unit designer. The orders are `RaiseArmyCommand`, `MarchArmyCommand`,
@@ -115,6 +116,9 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
+- **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
+  observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
+  "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
   in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,
   and calls one who fires unseen "an unseen enemy". Who has no side in the battle, as the Space Master, always sees all.
@@ -130,7 +134,9 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 
 `GameData/scenarios/ground-combat-test`, and *Ground combat test* on the title screen, which starts it in one click. `GroundCombatTestStart`
 sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
-both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start.
+both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
+battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers.
+A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
 
 The code is in `Pulsar4X.Client/Interface/GroundCombat/`. `GroundClashPlayer` has the playhead and what is on the map under it, and needs no
 window to be tested.

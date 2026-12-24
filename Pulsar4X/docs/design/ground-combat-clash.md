@@ -24,14 +24,14 @@ does not alter a battle under way.
 ## A beat
 
 1. **Arrivals and strikes.** Groups enter in their beat. `ClashSetup.Strikes` is asked for landings, and told where each side's spotters
-   call for one. A landing suppresses who is near, kills people and stops vehicles close by, friend and enemy alike. Digging in helps, and
-   after the first one those in the open spread out.
+   call for one, first on what a [forward observer](#artillery-and-forward-observers) sees. A landing suppresses who is near, kills people
+   and stops vehicles close by, friend and enemy alike. Digging in helps, and after the first one those in the open spread out.
 2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
    nearest a flank march turn on it, unless they are suppressed.
 3. **Spotting.** By range, size, optics, cover, movement and firing, along a line of sight over the terrain. See [below](#spotting).
 4. **Movement.** All at once, a cell's length at a time.
 5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
-   from the duel table for the side it met and its speed there.
+   from the duel table for the side it met and its speed there. Artillery lobs its shells at what others see instead.
 6. **Suppression, then morale.** Every round adds suppression, hit or miss. Suppressed at 35: half speed and half fire. Pinned at 70: no
    movement and a quarter of the fire. It falls by 10 in a beat without incoming fire. Then morale, below.
 
@@ -44,16 +44,58 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
 - **its visibility.** A soldier is 1. A vehicle is its area, front and side averaged, over `SpotAreaM2`, to the power `SpotAreaPower`, times the
   `SpottedShare` of its components: less than 1 for a low hull, more for a tall one. So the anti-tank gun is at 1.5, the light scout tank
   1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
-- **the observer's sight.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25 and scout optics 1.7 (`SpotsShare`).
+- **the sight of who looks.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25, scout optics 1.7, a forward observer
+  kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts.
 - 0.5 for standing still, 2.5 for having fired, and less in cover.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
+
+## Artillery and forward observers
+
+A gun with `Indirect` lobs its shells over hills. A group in which at least half of the armed members have one for a main gun is artillery.
+The numbers are on the gun and in `Clash.IndirectFire`.
+
+- **It stays in the rear.** It starts `BehindLineM` (800 m) behind its army's line. In an attack it fires from its own side of the
+  objective, never nearer to it than `StandOffM` (1500 m). It neither assaults nor flanks, and digs in where it stands.
+- **It shells any enemy its side has spotted**, in sight of it or not, from `MinRangeM` to `RangeM` (600 to 8000 m for the howitzer), and only when it
+  has not moved in the beat.
+- **Each shell comes down by itself**, `ScatterM` (100 m) off in each direction by a normal spread, and does what a strike from orbit with
+  its `Burst.BlastKg` does, to friend and enemy alike. It is no duel of round and armour, so such a hit cannot be fired again in 3D.
+- **It is never called down near friends.** No target is nearer than `Strike.DangerCloseM` (200 m) plus the scatter to a group of its own side.
+- **Overrun, it fires straight** at an enemy that it sees within `DirectRangeM` (1000 m), like any other gun and by the duel tables.
+
+A **forward observer** is a group with a member still in the fight whose equipment has `Observer`. It directs fire at an enemy as long as it sees that enemy
+itself and is not pinned, running or gone. What it directs:
+
+| | With an observer | Without |
+|---|---|---|
+| Who is shelled | enemies an observer sees go first | any that is spotted |
+| Artillery scatter | 35 % (`ObservedScatterShare`) | 100 % |
+| Artillery rate of fire | full | half (`UnobservedFireShare`) |
+| Strikes from orbit | 35 % of the scatter, aimed where the enemy is now | the usual scatter, aimed where it was a beat ago |
+
+A group that is mostly observers never marches round a flank. In an attack it goes forward only until it sees an enemy within `ObserveFromM`
+(900 m), and on to the high ground of the objective when it sees none.
+
+What it is worth, in 200 even battles with these groups added:
+
+| Extra groups | Red wins | Shellings directed | Blue's losses to artillery |
+|---|---|---|---|
+| none | 48.0 % | | |
+| Red 1 battery | 57.5 % | 0 % | 12.0 % |
+| Red 1 battery, 1 observer team | 77.5 % | 34 % | 27.6 % |
+| Red 2 batteries | 64.5 % | 0 % | 23.6 % |
+| Red 2 batteries, 2 teams | 96.5 % | 57 % | 31.6 % |
+| Red 2 teams | 67.5 % | | |
+| Red 1 tank squad | 73.0 % | | |
+| both 2 batteries, 2 teams | 46.5 % | 63 % | 46.1 % |
 
 ## Mixed groups
 
 A group of several designs moves as fast as its slowest. An enemy aims at one of the designs in it, by what its round is worth against that
 one, and the hits fall on members of that design. Fragments fly at everyone. How much suppression counts goes by how many of them are
-people. A group with guns and supplies of its own fills its own magazines from them, and does not go to others.
+people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
+`ResupplyWithinM`. It does not go to others: only groups without guns do.
 
 ## Shells and machine guns
 
@@ -136,7 +178,10 @@ These are first values, set by trying them out. What was learnt on the way:
 ## Known limits
 
 - With Simple's coarse tables flanking brings nothing (50 % against 51 %): they hardly tell a tank's front from its side.
-- Sections have only rifles, and anti-tank guns only solid shot. No mortars yet.
+- Sections have only rifles, and anti-tank guns only solid shot. There is no mortar, but a gun with `Indirect` for soldiers would be one.
+- The howitzer's shell does nothing to a tank from in front, so a battery that tanks overrun does not fire at them.
+- Nobody shells the enemy's artillery for having fired. It is shelled once somebody sees it.
+- Artillery leaves no craters, and no smoke.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel is counted by the day, not by the distance driven.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.

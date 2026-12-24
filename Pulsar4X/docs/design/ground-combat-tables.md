@@ -19,7 +19,7 @@ A battle then draws one result from the table for each hit, which costs almost n
 |---|---|
 | `BodyPlan` | A species' body: shape, skin, parts with hit points, and the areas that armour can be worn on. It names its species; a species no body plan names cannot raise infantry |
 | `GroundRound` | Calibre, mass, speed and material of what flies |
-| `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo, Sensor |
+| `GroundComponent` | Something to select: Hull, WornArmour, Engine, RunningGear, Gun, Ammunition, Crew, Cargo, Equipment (and Sensor, from before there was Equipment) |
 | `GroundDesign` | The list of components |
 | `GroundGroup` | How many of each design fight as one group (for the clash). The designs may differ |
 | `GroundFormation` | How many of which groups, and of which other formations: a company, a battalion, an army |
@@ -40,7 +40,7 @@ A new vehicle is a new Hull component with its bays, and needs no code. Worn arm
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
 The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun` and `supply-truck`.
+`anti-tank-gun`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer` and `supply-truck`.
 
 ## Designing a unit
 
@@ -56,8 +56,23 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   at most. A soldier has one weapon. A component without a size is one for soldiers.
 - **Ammunition comes with the gun.** The player picks no rounds. A gun's `StandardLoad` lists its boxes in the order they go in, and as many
   go in as there is room for (`GroundDesigner.Draft`). A design in the mod data that lists ammunition for a gun keeps just that.
-- **Supplies.** A design without a gun can carry supply crates. Their load is shown as supply points, one for each kilogram, and a round
-  or fuel handed over takes a point for each kilogram it weighs.
+- **Equipment** is one list of items that any unit can take along, whatever its chassis. What an item does is in its data, and one can do several:
+
+  | Item | For | Spots (`SpotsShare`) | Directs fire (`Observer`) | Supply points (`SupplyPoints`) | Weight |
+  |---|---|---|---|---|---|
+  | Field glasses | soldier | 130 % | | | 1 kg |
+  | Forward observer kit | soldier | 140 % | yes | | 9 kg |
+  | Supply pack | soldier | | | 20 | 20 kg |
+  | Commander's periscope | vehicle | 125 % | | | 30 kg |
+  | Scout optics | vehicle | 170 % | | | 120 kg |
+  | Fire-direction suite | vehicle | 150 % | yes | | 200 kg |
+  | Supply rack | vehicle | | | 150 | 150 kg |
+  | Supply crate | vehicle | | | 400 | 400 kg |
+
+  A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
+  a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
+- **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
+  needs them, as the truck does.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under
