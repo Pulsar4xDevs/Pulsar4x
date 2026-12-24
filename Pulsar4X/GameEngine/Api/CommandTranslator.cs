@@ -131,6 +131,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetStandingOrdersCommand)] = TranslateSetStandingOrders,
                 [typeof(MoveToBodyCommand)] = TranslateMoveToBody,
                 [typeof(Pulsar4X.Api.GeoSurveyCommand)] = TranslateGeoSurvey,
+                [typeof(SurveySystemCommand)] = TranslateSurveySystem,
                 [typeof(MineAsteroidsCommand)] = TranslateMineAsteroids,
                 [typeof(GravSurveyCommand)] = TranslateGravSurvey,
                 [typeof(Pulsar4X.Api.JumpCommand)] = TranslateJump,
@@ -1729,6 +1730,23 @@ namespace Pulsar4X.Engine.Api
             };
             AgentProcessor.AssignGoal(commanded, goal);
             if(goal.Status == GoalStatus.Failed)
+                return RejectGoal(faction, goal);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        private CommandResult TranslateSurveySystem(Entity faction, Entity commanded, GameCommand command)
+        {
+            int bodyId = ((SurveySystemCommand)command).BodyId;
+            if (bodyId < 0)
+            {
+                var stars = commanded.Manager.GetAllEntitiesWithDataBlob<StarInfoDB>();
+                if (stars.Count == 0)
+                    return CommandResult.Reject("The fleet is not in a star system.");
+                bodyId = stars.Min(star => star.Id);
+            }
+            var goal = new Goal(GoalType.SurveySystem) { TargetEntityID = bodyId };
+            AgentProcessor.AssignGoal(commanded, goal);
+            if (goal.Status == GoalStatus.Failed)
                 return RejectGoal(faction, goal);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }

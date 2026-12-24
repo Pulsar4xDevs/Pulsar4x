@@ -265,7 +265,7 @@ public class AgentProcessor : IInstanceProcessor
                     // Fleet bootstrap and a fleet shipment are multi-trip: the planner decides when it is done or failed, one ship's
                     // finished or failed trip does not end the order.
                     bool standing = goal.Type is GoalType.SurveyStanding or GoalType.MineStanding or GoalType.FleetBootstrap
-                        or GoalType.FleetDeliverShipment or GoalType.FleetPassengers;
+                        or GoalType.FleetDeliverShipment or GoalType.FleetPassengers or GoalType.SurveySystem;
                     var mine = SubGoalsOf(managedEntity, goal);
                     // A body one ship could not survey does not end the order: the planner tries the others and
                     // says what it skipped. A ship that cannot survey at all still does.
@@ -343,7 +343,9 @@ public class AgentProcessor : IInstanceProcessor
                     }
                     else
                     {
-                        bool boundary = actions.Any(a => a.Status == ActionStatus.Succeeded);
+                        // An escort on station has nothing queued. It looks where its ward is going, and its planner ends it.
+                        bool boundary = actions.Any(a => a.Status == ActionStatus.Succeeded)
+                            || (goal.Type == GoalType.Defend && actions.Count == 0);
                         // A Pause box on a line that ended before the ActionQueueProcessor saw it fires here.
                         foreach (var done in actions)
                         {
@@ -518,6 +520,15 @@ public class AgentProcessor : IInstanceProcessor
             && unit.HasDataBlob<ShipInfoDB>()
             && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
             Replace(unit, previous, unit.StarSysDateTime, "replaced by a new order");
+        else if (goal.Recall && previous != null && previous.Status is not (GoalStatus.Completed or GoalStatus.Failed))
+        {
+            if (unit.HasDataBlob<WarpMovingDB>())
+                new MoveToPlan().Cancel(unit, previous, unit.StarSysDateTime, CancelTiming.WhenConvenient);
+            else
+                GoalCancel.Apply(unit, previous, unit.StarSysDateTime, CancelTiming.Now);
+            Fail(previous, "recalled by the fleet");
+            ShipLogBook.NoteOutcome(unit, previous, unit.StarSysDateTime);
+        }
 
         // Ordered intent + current work. Interrupt later can change Active only.
         goals.GivenGoal = goal;

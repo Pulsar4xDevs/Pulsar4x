@@ -289,6 +289,12 @@ public class Goal
     /// <summary>Why the unit chose this job itself. Null for a goal it was given.</summary>
     [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
     public GoalChoice? Choice;
+    /// <summary>
+    /// A fleet's hand-down that replaces the share of the same order the ship holds now (an escort sent to another ship, a
+    /// surveyor called back). The old share stops at once, except a warp that is already up.
+    /// </summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool Recall;
     /// <summary>The player cancelled this order. The agent does not plan it again.</summary>
     public bool PlayerCancelled;
     /// <summary>The entity that handed this goal down. -1 when the player gave it.</summary>

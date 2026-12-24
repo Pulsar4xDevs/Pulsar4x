@@ -325,7 +325,7 @@ public class ServeyBodyPlanner : IGoalPlanner
 
     const string SkippedMark = " skipped: could not reach ";
 
-    static string SkippedText(int bodies)
+    internal static string SkippedText(int bodies)
         => bodies == 1 ? "1 body" + SkippedMark + "it" : bodies + " bodies" + SkippedMark + "them";
 
     /// <summary>The finished survey left bodies out, and its message says how many.</summary>
@@ -462,7 +462,7 @@ public class ServeyBodyPlanner : IGoalPlanner
         return double.MaxValue;
     }
 
-    static bool CanScan(Entity targetEntity, int factionID, int tier)
+    internal static bool CanScan(Entity targetEntity, int factionID, int tier)
     {
         if (IsStar(targetEntity))
             return false;
