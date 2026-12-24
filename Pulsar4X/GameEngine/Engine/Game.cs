@@ -608,6 +608,12 @@ namespace Pulsar4X.Engine
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>())
                     Pulsar4X.Ships.ShipCrew.AfterLoad(ship);
 
+            // A station extended in place has a design of its own that no faction lists.
+            foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
+                foreach (var station in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.SurfaceLinkDB>())
+                    if (station.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var shipInfo) && station.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner))
+                        shipInfo.Design.LayoutFaction ??= owner;
+
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
 

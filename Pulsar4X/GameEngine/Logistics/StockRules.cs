@@ -9,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Logistics;
@@ -22,6 +23,7 @@ namespace Pulsar4X.Logistics;
 /// not held back from sale: the market sells above its own Max even when Make is higher.
 /// Max (Sell above): sell if above. A sale threshold, not a cap: mines and factories do not stop at it. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
 /// stock above it for sale (<see cref="RunMarketPlan"/>).
+/// On a station both belong to its surface link (<see cref="SurfaceLink"/>): it brings up to Min and sends down what is above Max.
 /// </summary>
 public static class StockRules
 {
@@ -32,8 +34,8 @@ public static class StockRules
     /// <summary>Why this rule cannot be set, or null when it can. Both bounds null is a clear and is fine.</summary>
     public static string? Refusal(Entity colony, string? cargoId, long? min, long? max)
     {
-        if (!colony.HasDataBlob<ColonyInfoDB>())
-            return "Stock rules belong to a colony.";
+        if (!colony.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(colony))
+            return "Stock rules belong to a colony or a station.";
         if (string.IsNullOrEmpty(cargoId))
             return "Cargo id is required.";
         if (min < 0 || max < 0)
@@ -52,8 +54,8 @@ public static class StockRules
     /// </summary>
     public static string? RangeRefusal(Entity colony, string? cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
     {
-        if (!colony.HasDataBlob<ColonyInfoDB>())
-            return "Stock rules belong to a colony.";
+        if (!colony.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(colony))
+            return "Stock rules belong to a colony or a station.";
         if (string.IsNullOrEmpty(cargoId))
             return "Cargo id is required.";
         if (marketMin < 0 || industryMin < 0 || industryMax < 0 || marketMax < 0)

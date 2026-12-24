@@ -689,6 +689,9 @@ public static class GeoSurveyLevels
     {
         if (design == null || colony == null)
             return null;
+        // A station builds onto itself: other rules, and nothing to lift.
+        if (Pulsar4X.Ships.Stations.IsStation(colony))
+            return Pulsar4X.Ships.Stations.InPlaceRefusal(design);
         if (Pulsar4X.Industry.OrbitalAtb.InstallRefusal(design, colony) is { } orbital)
             return orbital;
         string? layerKey = null;

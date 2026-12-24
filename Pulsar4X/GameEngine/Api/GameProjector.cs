@@ -465,6 +465,7 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToRecruitmentView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<IndustryAbilityDB>(out var ind) ? ToIndustryView(ind, e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<LocalConstructionDB>(out var lc) ? ToConstructionView(lc, e, f) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<SurfaceLinkDB>(out var link) ? ToSurfaceLinkView(link, e, f) : null,
             // A lab's queue/economics are internal to its owner; other factions just see the entity.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ResearcherDB>(out var r) ? ToResearcherView(r, e, f) : null,
             (e, f) => e.FactionOwnerID == f && (e.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>() || e.HasDataBlob<Pulsar4X.Weapons.PointDefenceDB>())
@@ -1965,6 +1966,7 @@ namespace Pulsar4X.Engine.Api
                 armorThickness)
             {
                 DesignId = shipInfo.Design?.UniqueID ?? "",
+                IsStation = Stations.IsStation(ship),
                 CrewByComponent = crewRows,
                 CommanderId = commanderId,
                 CommanderPortraitSeed = captainPortrait.seed,
@@ -3766,6 +3768,7 @@ namespace Pulsar4X.Engine.Api
             entity.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             bool isShip = !entity.HasDataBlob<ColonyInfoDB>();
+            bool isStation = Stations.IsStation(entity);
             var colonies = isShip && construction.PointsPerDay > 0
                 ? LocalConstructionProcessor.ColoniesInRange(entity)
                 : new List<Entity>();
@@ -3775,6 +3778,7 @@ namespace Pulsar4X.Engine.Api
             {
                 string targetName = "";
                 var site = entity;
+                var shortOf = isStation && job.TargetEntityId == 0 ? Missing(job.ResourcesRemaining) : new List<string>();
                 if (job.TargetEntityId != 0
                     && entity.Manager != null
                     && entity.Manager.TryGetEntityById(job.TargetEntityId, out var target))
@@ -3787,44 +3791,16 @@ namespace Pulsar4X.Engine.Api
                     job.Design.Name, job.Kind, job.PointCost, job.PointsAccumulated, job.CurrentItemProgress)
                 {
                     TargetName = targetName,
-                    WaitReason = OrbitalAtb.LiftWait(job, site),
+                    WaitReason = shortOf.Count > 0 ? "Needs " + string.Join(", ", shortOf) : OrbitalAtb.LiftWait(job, site),
                     DesignId = job.Design.UniqueID,
                     ComponentId = job.Instance?.ID,
                 });
             }
 
-            var crates = new List<ConstructionCrateView>();
-            if (storage != null)
+            List<string> Missing(IEnumerable<KeyValuePair<string, long>> costs)
             {
-                foreach (var pair in storage.TypeStores)
-                {
-                    foreach (var cargoable in pair.Value.GetCargoables().Values)
-                    {
-                        if (cargoable is not ComponentInstance instance)
-                            continue;
-                        if (!LocalConstructionJob.IsCrate(instance.Design))
-                            continue;
-                        crates.Add(new ConstructionCrateView(
-                            instance.ID, instance.Design.UniqueID, instance.Name,
-                            LocalConstructionJob.MountCost(instance.MassPerUnit),
-                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
-                    }
-                }
-            }
-            crates.Sort((a, b) =>
-            {
-                int byName = string.Compare(a.Name, b.Name, StringComparison.Ordinal);
-                return byName != 0 ? byName : a.ComponentId.CompareTo(b.ComponentId);
-            });
-
-            var sites = new List<ConstructionSiteView>();
-            foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
-            {
-                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design) || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
-                    continue;
-
                 var missing = new List<string>();
-                foreach (var (resourceId, amount) in design.ResourceCosts)
+                foreach (var (resourceId, amount) in costs)
                 {
                     if (amount <= 0)
                         continue;
@@ -3834,6 +3810,55 @@ namespace Pulsar4X.Engine.Api
                     if (available < amount)
                         missing.Add(ResolveItemName(factionInfo, resourceId));
                 }
+                return missing;
+            }
+
+            var crates = new List<ConstructionCrateView>();
+            var ownParts = new List<ConstructionCrateView>();
+            if (storage != null)
+            {
+                foreach (var pair in storage.TypeStores)
+                {
+                    foreach (var cargoable in pair.Value.GetCargoables().Values)
+                    {
+                        if (cargoable is not ComponentInstance instance)
+                            continue;
+                        if (isStation && Stations.InPlaceRefusal(instance.Design) == null)
+                            ownParts.Add(new ConstructionCrateView(instance.ID, instance.Design.UniqueID, instance.Name,
+                                LocalConstructionJob.MountCost(instance.MassPerUnit)));
+                        if (!LocalConstructionJob.IsCrate(instance.Design))
+                            continue;
+                        crates.Add(new ConstructionCrateView(
+                            instance.ID, instance.Design.UniqueID, instance.Name,
+                            LocalConstructionJob.MountCost(instance.MassPerUnit),
+                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
+                    }
+                }
+            }
+            static int ByName(ConstructionCrateView a, ConstructionCrateView b)
+            {
+                int byName = string.Compare(a.Name, b.Name, StringComparison.Ordinal);
+                return byName != 0 ? byName : a.ComponentId.CompareTo(b.ComponentId);
+            }
+            crates.Sort(ByName);
+            ownParts.Sort(ByName);
+
+            var sites = new List<ConstructionSiteView>();
+            var ownDesigns = new List<ConstructionSiteView>();
+            foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
+            {
+                if (!design.IsValid || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
+                    continue;
+                if (isStation && Stations.InPlaceRefusal(design) == null)
+                    ownDesigns.Add(new ConstructionSiteView(design.UniqueID, design.Name, Math.Max(1, design.IndustryPointCosts))
+                    {
+                        MissingResources = Missing(Stations.InPlaceJob(factionInfo, design, null).ResourcesRemaining),
+                        IsObsolete = design.IsObsolete,
+                    });
+                if (!LocalConstructionJob.IsSiteOnly(design))
+                    continue;
+
+                var missing = Missing(design.ResourceCosts);
                 if (!isShip && OrbitalAtb.LiftFuel(design, entity) is { Kg: > 0 } lift && SpaceportFuel.Available_kg(entity, lift.FuelId) < lift.Kg)
                     missing.Add(ResolveItemName(factionInfo, lift.FuelId));
 
@@ -3869,13 +3894,65 @@ namespace Pulsar4X.Engine.Api
                 MadeToOrder = madeToOrder,
                 SiteDesigns = sites,
                 IsShip = isShip,
+                IsStation = isStation,
+                OwnParts = ownParts,
+                OwnDesigns = ownDesigns,
                 ColoniesInRange = colonies.Select(colony => new ConstructionColonyView(colony.Id, colony.GetName(factionId))).ToList(),
                 ColoniesBlocked = isShip && construction.PointsPerDay > 0
                     ? LocalConstructionProcessor.ColoniesBlocked(entity).Select(b => new ConstructionColonyView(b.Colony.Id, b.Colony.GetName(factionId), b.Reason)).ToList()
                     : Array.Empty<ConstructionColonyView>(),
-                EffectivePointsPerDay = isShip ? construction.PointsPerDay
+                EffectivePointsPerDay = isStation ? (long)Math.Floor(construction.PointsPerDay * ShipCrew.WorkRate(entity) + 1e-9)
+                    : isShip ? construction.PointsPerDay
                     : (long)Math.Floor(construction.PointsPerDay * LocalConstructionProcessor.ColonyRate(entity) + 1e-9),
                 RateNote = isShip ? null : LocalConstructionProcessor.ColonyRateNote(entity),
+            };
+        }
+
+        private static SurfaceLinkView ToSurfaceLinkView(SurfaceLinkDB link, Entity station, int factionId)
+        {
+            var goods = new List<SurfaceLinkGoodView>();
+            var colony = SurfaceLink.ColonyOf(station);
+            var ground = colony != null && colony.TryGetDataBlob<CargoStorageDB>(out var store) ? store : null;
+            if (station.TryGetDataBlob<CargoStorageDB>(out var hold))
+            {
+                var wanted = SurfaceLink.Wanted(station);
+                var ids = new HashSet<string>(wanted.Keys.Concat(link.Products), StringComparer.Ordinal);
+                if (station.TryGetDataBlob<ColonyStockRulesDB>(out var rules))
+                    ids.UnionWith(rules.Rules.Keys);
+                foreach (var cargo in hold.TypeStores.Values.SelectMany(s => s.GetCargoables().Values))
+                    ids.Add(cargo is ComponentInstance part ? part.Design.UniqueID : cargo.UniqueID);
+                foreach (var id in ids)
+                {
+                    if (StockRules.Item(station, id) is not { } item)
+                        continue;
+                    var rule = StockRules.Get(station, id);
+                    goods.Add(new SurfaceLinkGoodView(id, item.Name, hold.GetUnitsStoredByDesign(item, false), wanted.GetValueOrDefault(id),
+                        ground?.GetUnitsStoredByDesign(item, false) ?? 0, rule?.Min, rule?.Max, link.Products.Contains(id)));
+                }
+            }
+            var view = new SurfaceLinkView(link.Enabled) { Goods = goods.OrderBy(g => g.Name, StringComparer.Ordinal).ToList() };
+            if (colony == null || ground == null)
+                return view;
+
+            // The tally rolls over on the link's own pass, so a day with none (the link is off, or it is too early) reads as empty.
+            var today = station.StarSysDateTime.Date;
+            SurfaceLinkDayView Day(DateTime day) => (link.Day == day ? link.Today : link.Day == day.AddDays(1) ? link.Yesterday : null) is { } tally
+                ? new SurfaceLinkDayView(tally.Lifted_kg, tally.Landed_kg, tally.Fuel_kg) : new SurfaceLinkDayView(0, 0, 0);
+            var terms = SurfaceLink.TermsOf(station, colony);
+            return view with
+            {
+                ColonyId = colony.Id,
+                ColonyName = colony.GetName(factionId),
+                UpRate_kgs = terms.UpRate_kgs,
+                DownRate_kgs = terms.DownRate_kgs,
+                FuelName = LaunchComplexProcessor.FuelName(colony, terms.FuelId),
+                FuelAvailable_kg = SpaceportFuel.Available_kg(colony, terms.FuelId),
+                UpFuelPerKg = terms.UpFuelPerKg,
+                DownFuelPerKg = terms.DownFuelPerKg,
+                UpBlocker = SurfaceLink.LiftBlocker(station, colony),
+                DownBlocker = SurfaceLink.LandBlocker(station, colony),
+                Today = Day(today),
+                Yesterday = Day(today.AddDays(-1)),
             };
         }
 

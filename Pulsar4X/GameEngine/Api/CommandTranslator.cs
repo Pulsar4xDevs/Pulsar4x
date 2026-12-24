@@ -120,6 +120,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetAdminManagesWarehouse)] = TranslateSetAdminManagesWarehouse,
                 [typeof(SetPowerPriorityCommand)] = TranslateSetPowerPriority,
                 [typeof(SetShipPowerPriorityCommand)] = TranslateSetShipPowerPriority,
+                [typeof(SetSurfaceLinkCommand)] = TranslateSetSurfaceLink,
                 [typeof(HireCandidateCommand)] = TranslateHireCandidate,
                 [typeof(TrainAcademyClassCommand)] = TranslateTrainAcademyClass,
                 [typeof(AcademyCommandCourseCommand)] = TranslateAcademyCommandCourse,
@@ -2780,6 +2781,16 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        // A direct write: the switch only says whether the link's next pass runs.
+        private CommandResult TranslateSetSurfaceLink(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (!commanded.TryGetDataBlob<SurfaceLinkDB>(out var link))
+                return CommandResult.Reject("Only a station has a surface link.");
+            link.Enabled = ((SetSurfaceLinkCommand)command).Enabled;
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         private CommandResult TranslateClearStockRule(Entity faction, Entity commanded, GameCommand command)
         {
             var clear = (ClearStockRuleCommand)command;
@@ -3584,6 +3595,8 @@ namespace Pulsar4X.Engine.Api
         {
             var install = (InstallComponentCommand)command;
             bool colony = commanded.HasDataBlob<ColonyInfoDB>();
+            // With no colony named, a station mounts it on itself.
+            bool onStation = install.ColonyId == null && Stations.IsStation(commanded);
             if (!commanded.TryGetDataBlob<LocalConstructionDB>(out var construction) || construction.PointsPerDay <= 0)
                 return CommandResult.Reject(colony
                     ? "This colony has no installation points."
@@ -3594,13 +3607,13 @@ namespace Pulsar4X.Engine.Api
                     ? "That component is not in the warehouse."
                     : "That component is not in the hold.");
 
-            if (!LocalConstructionJob.IsCrate(instance.Design))
+            if (!onStation && !LocalConstructionJob.IsCrate(instance.Design))
                 return CommandResult.Reject("That component is not a colony installation crate.");
 
             if (AlreadyQueued(construction, instance))
                 return CommandResult.Reject("That component is already in the construction queue.");
 
-            if (colony)
+            if (colony || onStation)
             {
                 if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } layerRefusal)
                     return CommandResult.Reject(layerRefusal);
@@ -3834,6 +3847,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject($"Design {add.DesignId} not found.");
 
             bool colony = commanded.HasDataBlob<ColonyInfoDB>();
+            // With no colony named, a station builds onto itself.
+            bool onStation = add.ColonyId == null && Stations.IsStation(commanded);
             if (!commanded.TryGetDataBlob<LocalConstructionDB>(out var construction) || construction.PointsPerDay <= 0)
                 return CommandResult.Reject(colony
                     ? "This colony has no installation points."
@@ -3847,12 +3862,12 @@ namespace Pulsar4X.Engine.Api
                         : "That component is not in the hold.");
                 if (instance.Design.UniqueID != design.UniqueID)
                     return CommandResult.Reject("That crate is a different design.");
-                if (!LocalConstructionJob.IsCrate(instance.Design))
+                if (!onStation && !LocalConstructionJob.IsCrate(instance.Design))
                     return CommandResult.Reject("That component is not a colony installation crate.");
                 if (AlreadyQueued(construction, instance))
                     return CommandResult.Reject("That component is already in the construction queue.");
 
-                if (colony)
+                if (colony || onStation)
                 {
                     if (GeoSurveyLevels.InstallRefusal(instance.Design, commanded) is { } mountLayerRefusal)
                         return CommandResult.Reject(mountLayerRefusal);
@@ -3870,7 +3885,7 @@ namespace Pulsar4X.Engine.Api
             if (colony && LocalConstructionJob.IsCrate(design))
                 return InstallCrateOf(faction, factionInfo, commanded, design);
 
-            if (!LocalConstructionJob.IsSiteOnly(design))
+            if (!onStation && !LocalConstructionJob.IsSiteOnly(design))
                 return CommandResult.Reject(colony
                     ? "That design is carried as cargo and cannot be installed on a colony."
                     : "That design is carried as cargo. Queue a crate from the hold.");
@@ -3881,7 +3896,7 @@ namespace Pulsar4X.Engine.Api
             if (LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
                 return CommandResult.Reject(unresearched);
 
-            if (colony)
+            if (colony || onStation)
             {
                 if (GeoSurveyLevels.InstallRefusal(design, commanded) is { } assembleLayerRefusal)
                     return CommandResult.Reject(assembleLayerRefusal);

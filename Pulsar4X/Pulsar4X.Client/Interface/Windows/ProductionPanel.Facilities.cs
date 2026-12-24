@@ -295,7 +295,7 @@ namespace Pulsar4X.Client
         {
             int entityId = place.Entity.Id;
             var construction = place.Construction!;
-            string where = construction.IsShip ? "hold" : "warehouse";
+            string where = construction.IsShip || construction.IsStation ? "hold" : "warehouse";
             Kit.IconTile(Kit.Glyph.Box, Kit.Warning, 44);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
@@ -307,20 +307,25 @@ namespace Pulsar4X.Client
             int colonyId = 0;
             if (construction.IsShip)
             {
-                var ids = construction.ColoniesInRange.Select(c => c.EntityId).ToList();
-                colonyId = ColonyConstructionDisplay.PickedColony(entityId, ids);
+                var targets = ColonyConstructionDisplay.Targets(entityId, construction);
+                colonyId = ColonyConstructionDisplay.PickedColony(entityId, targets.ConvertAll(c => c.EntityId));
                 Kit.Label("Install at", Kit.Muted, Kit.SmallPx + 1);
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(240f);
-                string label = construction.ColoniesInRange.FirstOrDefault(c => c.EntityId == colonyId)?.Name ?? "no colony in range";
+                string label = targets.FirstOrDefault(c => c.EntityId == colonyId)?.Name ?? "no colony in range";
                 if (ImGui.BeginCombo("##install-at", label))
                 {
-                    foreach (var colony in construction.ColoniesInRange)
+                    foreach (var colony in targets)
                         if (ImGui.Selectable(colony.Name + "##colony" + colony.EntityId, colony.EntityId == colonyId))
                             ColonyConstructionDisplay.PickColony(entityId, colony.EntityId);
                     ImGui.EndCombo();
                 }
+                construction = ColonyConstructionDisplay.AtTarget(entityId, construction);
             }
+            // A station building onto itself: parts from its hold, or made there from their materials, each on new structure of its own.
+            bool ownParts = construction.IsStation && !construction.IsShip;
+            if (ownParts)
+                Kit.Small("Parts are built onto the station. Each also takes structural steel for half its mass, from the hold.", Kit.Faint);
 
             Kit.Eyebrow($"In the queue · {construction.BuildQueue.Count}");
             _installEditNotice.Draw(entityId);
@@ -339,10 +344,10 @@ namespace Pulsar4X.Client
             }
 
             bool hasColony = !construction.IsShip || colonyId != 0;
-            Kit.Eyebrow($"Mount a crate from the {where} · {construction.Crates.Count}");
+            Kit.Eyebrow($"Mount a {(ownParts ? "part" : "crate")} from the {where} · {construction.Crates.Count}");
             if (construction.Crates.Count == 0)
-                Kit.Empty("crates-none", Kit.Glyph.Box, $"No installation crates in the {where}",
-                    construction.IsShip ? "Load crates into the hold to mount them at a colony." : "A factory makes them: the Prefab designs under Add a job.", height: 100);
+                Kit.Empty("crates-none", Kit.Glyph.Box, ownParts ? "No parts in the hold" : $"No installation crates in the {where}",
+                    ownParts ? "Bring ship parts up from the colony, or have them made here from the list below." : construction.IsShip ? "Load crates into the hold to mount them at a colony." : "A factory makes them: the Prefab designs under Add a job.", height: 100);
             else
                 InstallGrid(construction.Crates.Select(c => (Id: "crate" + c.ComponentId, c.Name, Points: c.MountCost, Note: "", Refusal: c.Refusal ?? "", Obsolete: false,
                     Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(construction.IsShip
@@ -360,7 +365,7 @@ namespace Pulsar4X.Client
                     "Have one built, then mount it here.");
             }
 
-            Kit.Eyebrow("Assemble on site");
+            Kit.Eyebrow(ownParts ? "Build a part from materials in the hold" : "Assemble on site");
             if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
             {
                 bool show = !_hideObsoleteSites;

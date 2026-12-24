@@ -36,7 +36,7 @@ namespace Pulsar4X.Tests;
 /// orbital facilities on its own crew, power and stores, trades cargo with the colony below, and releases hulls into its orbit.
 /// </summary>
 [TestFixture]
-public class StationTests
+public partial class StationTests
 {
     Game _game = null!;
     Entity _player = null!;

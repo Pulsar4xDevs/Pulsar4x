@@ -87,13 +87,11 @@ namespace Pulsar4X.Storage
 
         /// <summary>Concurrent transfers 1222: the share of an end's rate each of its moving lines gets (1 for one line).</summary>
         internal static double ShareOf(CargoTransferDB transferDB)
-        {
-            int moving = 0;
-            foreach (var line in transferDB.Lines)
-                if (StillMoving(line.TransferData))
-                    moving++;
-            return 1.0 / Math.Max(1, moving);
-        }
+            => 1.0 / Math.Max(1, transferDB.Lines.Count(line => StillMoving(line.TransferData)));
+
+        /// <summary>How many ordered transfers are moving cargo at this end now.</summary>
+        internal static int MovingLines(Entity end)
+            => end.TryGetDataBlob<CargoTransferDB>(out var transferDB) ? transferDB.Lines.Count(line => StillMoving(line.TransferData)) : 0;
 
         static bool StillMoving(CargoTransferDataDB data)
         {

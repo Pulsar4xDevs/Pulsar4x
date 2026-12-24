@@ -512,6 +512,9 @@ public sealed record SetPowerPriorityCommand(int TargetEntityId, IReadOnlyList<P
 /// </summary>
 public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyList<ShipPowerPriorityEntry> Order) : GameCommand(TargetEntityId);
 
+/// <summary>Turns the surface link (<see cref="SurfaceLinkView"/>) of the station <c>TargetEntityId</c> on or off.</summary>
+public sealed record SetSurfaceLinkCommand(int TargetEntityId, bool Enabled) : GameCommand(TargetEntityId);
+
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
 

@@ -150,6 +150,7 @@ namespace Pulsar4X.Client
         // The last refused submit from this window (cause and fix from the engine's CommandGate), for the unit it targeted.
         private readonly CommandRefusalNotice submitNotice = new();
         private ColonyConstructionDisplay? _shipConstruction;
+        private readonly SurfaceLinkDisplay _surfaceLink = new();
         private readonly ShipFireControlDisplay _fireControl = new();
         // Orders tab: while an order is being edited, the queue column folds into a drawer.
         private readonly OrdersLayoutUi ordersLayout = new();
@@ -558,6 +559,16 @@ namespace Pulsar4X.Client
                     _selectConstructionTab = false;
                     _shipConstruction ??= new ColonyConstructionDisplay();
                     _shipConstruction.Display(orderShip.Id, construction, _uiState);
+                    ImGui.EndTabItem();
+                }
+
+                // Owner-only, and only a station has one.
+                if (orderShip != null
+                    && SubjectEntity(galaxy) is { } linkSubject
+                    && linkSubject.GetView<SurfaceLinkView>() is { } surfaceLink
+                    && ImGui.BeginTabItem("Surface Link"))
+                {
+                    _surfaceLink.Display(linkSubject, surfaceLink, galaxy.GetSystem(SubjectSystemId() ?? ""), _uiState);
                     ImGui.EndTabItem();
                 }
 

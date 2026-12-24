@@ -136,13 +136,11 @@ namespace Pulsar4X.Ships
                     ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(shipDesign.Components, row, n) });
             }
 
-            // A station's lines are its work, not spare power: they run on the batteries before the batteries charge.
-            if (shipDesign.Station && ship.TryGetDataBlob<Pulsar4X.Energy.EnergyGenAbilityDB>(out var stationPower))
-                stationPower.PriorityOrder = new List<Pulsar4X.Energy.ShipPowerPriority>
-                {
-                    Pulsar4X.Energy.ShipPowerPriority.MustRun, Pulsar4X.Energy.ShipPowerPriority.BatteryDischarge,
-                    Pulsar4X.Energy.ShipPowerPriority.Loads, Pulsar4X.Energy.ShipPowerPriority.BatteryCharge,
-                };
+            if (shipDesign.Station)
+            {
+                Stations.WorkBeforeCharging(ship);
+                ship.SetDataBlob(new SurfaceLinkDB());
+            }
 
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
             {
@@ -171,8 +169,11 @@ namespace Pulsar4X.Ships
                 if (components[r].design.UniqueID == design.UniqueID)
                     k += components[r].count;
             }
-            return $"s{k}:{design.UniqueID}";
+            return SlotId(k, design);
         }
+
+        /// <summary>The slot id of copy number <paramref name="k"/> (from 0) of <paramref name="design"/> on a ship.</summary>
+        internal static string SlotId(int k, ComponentDesign design) => $"s{k}:{design.UniqueID}";
 
         public static void DestroyShip(Entity shipToDestroy)
         {
