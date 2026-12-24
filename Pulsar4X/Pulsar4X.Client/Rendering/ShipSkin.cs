@@ -300,8 +300,8 @@ namespace Pulsar4X.Client.Rendering
                 return ShipTile.Craft;
             return (ExternalPartKind)part switch
             {
-                // A warp ring is an engine too, but a hoop with no nozzle.
-                ExternalPartKind.Engine => group != null && group.Radius > 3 * (group.Max.X - group.Min.X) ? ShipTile.Machined : ShipTile.Engine,
+                // A warp ring is an engine too, but a hoop with no nozzle; so are the flat sides of its pylons.
+                ExternalPartKind.Engine => group != null && (!group.Round || group.Radius > 3 * (group.Max.X - group.Min.X)) ? ShipTile.Machined : ShipTile.Engine,
                 ExternalPartKind.Weapon or ExternalPartKind.Sensor => ShipTile.Machined,
                 ExternalPartKind.Radiator => ShipTile.Radiator,
                 ExternalPartKind.Solar => ShipTile.Solar,

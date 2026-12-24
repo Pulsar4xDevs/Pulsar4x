@@ -114,9 +114,11 @@ namespace Pulsar4X.Damage
                 if (internalSlots.Contains(module.SlotId) && !module.Solids.Any(s => s.Solid.Form == SolidForm.Torus))
                     continue;
                 solidTris.Clear();
+                // A warp ring's box would be a slab across the ship: the coarse model has the ring too, with fewer sides.
+                bool ring = module.Solids.Any(s => s.Solid.Form == SolidForm.Torus);
                 foreach (var solid in module.Solids)
                     if (!solid.IsContents)
-                        SolidMeshes.Tessellate(solid, 0, solidTris, rims, PartSegments);
+                        SolidMeshes.Tessellate(solid, 0, solidTris, rims, coarse && ring ? PartSegments / 2 : PartSegments);
                 // The part of a straddling component inside the hull is hidden by it: only what reaches outside is kept.
                 outside.Clear();
                 foreach (var t in solidTris)
@@ -124,7 +126,7 @@ namespace Pulsar4X.Damage
                         outside.Add(t);
                 if (outside.Count == 0)
                     continue;
-                if (coarse)
+                if (coarse && !ring)
                     AddBox(outside, kind, points, triangles, normals, parts);
                 else
                     foreach (var t in outside)

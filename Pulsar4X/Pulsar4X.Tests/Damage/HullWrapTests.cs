@@ -126,11 +126,12 @@ public class HullWrapTests
             {
                 // A plate is the one solid the model has beyond the scene's own for that part.
                 var volumes = scene.Geometry3D!.Modules.Where(v => v.SlotId == module.SlotId).ToList();
-                int own = volumes.Count(v => v.Solid != null && v.ZoneId != "warp-ring")
-                          + volumes.Where(v => v.ZoneId == "warp-ring").Select(v => Math.Round(v.CenterM.X, 3)).Distinct().Count();
+                int own = volumes.Count(v => v.Solid != null);
                 int extra = (module.Solids?.Count ?? 0) - own;
                 if (ShipSupports.IsSupportSlot(module.SlotId))
                     continue; // a support's truss (phase 6)
+                if (volumes.Any(v => v.ZoneId == "warp-ring"))
+                    continue; // a warp ring's band, coil housings and pylons (WarpRingModel)
                 if (mounts[module.SlotId] is ModuleMount.Surface or ModuleMount.Straddle)
                     plates += extra;
                 else

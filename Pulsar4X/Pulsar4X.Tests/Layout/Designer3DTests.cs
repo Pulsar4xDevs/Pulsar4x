@@ -432,10 +432,10 @@ public class Designer3DTests
 
     /// <summary>
     /// designer-fixes item 5: a warp ring has four spokes (port, top, starboard, bottom) from the ring in through the armour, and the
-    /// designers' 3D views draw its loop of beads as one solid torus.
+    /// designers' 3D views draw its loop of beads as one heavy machined band on four pylons (ship visuals 1224).
     /// </summary>
     [Test]
-    public void AWarpRing_HasSpokesThroughTheArmour_AndIsDrawnAsATorus()
+    public void AWarpRing_HasSpokesThroughTheArmour_AndIsDrawnAsAHeavyBandOnPylons()
     {
         var scene = ShipSceneBuilder.BuildForDesign(Stock("Cargo Courier"), _store)!;
         var drive = scene.Modules!.Single(m => m.Role == ModuleRole.WarpDrive);
@@ -459,21 +459,45 @@ public class Designer3DTests
         var model = DesignModel3D.From(scene);
         var drawn = model.Modules.Single(m => m.SlotId == drive.SlotId).Solids!;
         var torus = drawn.Single(x => x.Solid.Form == SolidForm.Torus).Solid;
-        Assert.That(torus.WidthM / 2 - torus.LengthM / 2, Is.EqualTo(radius).Within(1e-6), "the torus runs through the beads' centres");
+        double thick = torus.Section!.Max(p => p.X), broad = torus.LengthM / 2;
+        Assert.That(torus.WidthM / 2 - thick, Is.EqualTo(radius).Within(1e-6), "the band runs through the beads' centres");
+        Assert.That(thick / radius, Is.GreaterThanOrEqualTo(0.06), "heavy for its size");
+        Assert.That(broad, Is.GreaterThan(thick));
+        Assert.That(radius - thick, Is.GreaterThan(Math.Max(station.HalfWidthM, station.HalfHeightM)), "clear of the hull");
+        // Each pylon: fins as thick as the band or so, unbroken from inside the hull to over the ring, and braced fore and aft.
+        foreach (var (y, z) in ShipSceneBuilder.WarpSpokes)
+        {
+            var fins = drawn.Where(x => x.Solid.Form == SolidForm.Column && Math.Abs(x.Solid.AxisM.Y - y) < 1e-9 && Math.Abs(x.Solid.AxisM.Z - z) < 1e-9
+                                        && Math.Abs(x.Solid.CenterM.X - bead.CenterM.X) < 1e-9).Select(x => x.Solid).ToList();
+            double Out(ZoneSolid3D s) => s.CenterM.Y * y + s.CenterM.Z * z;
+            Assert.That(fins, Has.Count.EqualTo(3), $"pylon toward {y}, {z}: fin, root and saddle");
+            Assert.That(fins.Min(s => Out(s) - s.LengthM / 2), Is.LessThan(y != 0 ? station.HalfWidthM : station.HalfHeightM), "rooted in the hull");
+            Assert.That(fins.Max(s => Out(s) + s.LengthM / 2), Is.GreaterThan(radius + thick), "over the ring");
+            Assert.That(fins.Min(s => Math.Min(s.WidthM, s.HeightM)), Is.GreaterThan(0.8 * thick));
+            Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Cylinder && Math.Abs(x.Solid.AxisM.X) > 1e-3 && Math.Abs(x.Solid.AxisM.X) < 0.999 && Out(x.Solid) > 1e-6), Is.EqualTo(2), "braces");
+        }
         Assert.That(drawn.Count(x => x.Solid.Form == SolidForm.Sphere), Is.EqualTo(solids.Count(v => v.ZoneId != "warp-ring" && v.Solid!.Form == SolidForm.Sphere)),
             "no bead drawn");
         var tris = new System.Collections.Generic.List<SolidMeshes.SolidTri>();
         SolidMeshes.Tessellate(drawn.Single(x => x.Solid.Form == SolidForm.Torus), 0, tris, new());
-        Assert.That(tris, Has.Count.EqualTo(2 * SolidMeshes.TorusSegments * SolidMeshes.TorusTubeSegments));
-        // Every face looks out of the tube: away from the nearest point of the tube's middle circle.
-        bool Outward(SolidMeshes.SolidTri t)
+        Assert.That(tris, Has.Count.EqualTo(2 * SolidMeshes.TorusSegments * torus.Section!.Count));
+        // Closed and facing out: its triangles, wound by their normals, hold the volume of the section swept round the ring.
+        double held = tris.Sum(t =>
         {
-            var p = (t.A + t.B + t.C) / 3;
-            var radial = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3(0, p.Y, p.Z));
-            var middle = new System.Numerics.Vector3((float)torus.CenterM.X, 0, 0) + radial * (float)radius;
-            return System.Numerics.Vector3.Dot(t.Normal, p - middle) > 0;
+            double six = System.Numerics.Vector3.Dot(t.A, System.Numerics.Vector3.Cross(t.B, t.C));
+            return (System.Numerics.Vector3.Dot(System.Numerics.Vector3.Cross(t.B - t.A, t.C - t.A), t.Normal) < 0 ? -six : six) / 6;
+        });
+        double area = 0, moment = 0;
+        for (int k = 0; k < torus.Section!.Count; k++)
+        {
+            var p = torus.Section[k];
+            var q = torus.Section[(k + 1) % torus.Section.Count];
+            double cross = p.X * q.Y - q.X * p.Y;
+            area += cross / 2;
+            moment += cross * (p.X + q.X) / 6;
         }
-        Assert.That(tris.All(Outward), Is.True, "the torus's faces look out");
+        Assert.That(area, Is.GreaterThan(0), "counter-clockwise");
+        Assert.That(held, Is.EqualTo(2 * Math.PI * (radius * area + moment)).Within(1).Percent);
     }
 
     /// <summary>
