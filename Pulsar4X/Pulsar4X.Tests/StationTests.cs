@@ -72,7 +72,7 @@ public partial class StationTests
 
         _module = Design("zero-g-module", ("Size", 1000));
         _dock = Design("orbital-drydock", ("Slip Size", 60_000), ("Crew Size", 250));
-        _bridge = Design("ship-command", ("Flag Deck", 0), ("Console Space", 8));
+        _bridge = Design("ship-command", ("Flag Deck", 0));
         _quarters = Design("crew-quarters", ("Berths", 100));
         _reactor = Design("steam-turbine-reactor", ("Mass", 72_000));
         _battery = Design("battery-bank", ("Mass", 2000));

@@ -46,7 +46,7 @@ Defaults we took, to change if we want:
 ### Building onto itself
 
 - **Who can.** A station with a Construction Bay (`ship-construction`), at the bay's points a day times its crew's work rate. The Construction Yard and the construction offices are still ground buildings and stay off a station.
-- **What.** Every part a station design takes: ship parts, orbital facilities, sector workshops, a Flag Bridge / CIC. Engines, jump and warp drives are refused, and so is anything that stands on a colony's ground (`Stations.InPlaceRefusal`).
+- **What.** Every part a station design takes: ship parts, orbital facilities, sector workshops, a Command Room. Engines, jump and warp drives are refused, and so is anything that stands on a colony's ground (`Stations.InPlaceRefusal`).
 - **Two jobs.** *Mount* a part from the hold, for the points a colony pays to mount a crate. *Build* a researched part from its materials in the hold, for its industry points. Each also takes structural steel for half the part's mass (`Stations.StructureUnits`), the share a designed station has. Inputs are drawn as the points are spent, and a job that is short waits.
 - **The design grows with it** (`Stations.Extend`). The station gets a copy of its design with the part added, named "… (extended)". It is that station's own and not in the design list. Mass, volume, layout, damage profile and the 3D model come from it as for any design, and it is saved with the station. A part that fills the place of one we lost keeps the design as it is.
 - **The new part works at once**: a workshop is a zero-G line, a hold is room, bunks are bunks. It brings no crew: top up on the Crew tab.
@@ -64,7 +64,7 @@ Defaults we took, to change if we want:
 
 ### The flag
 
-- A Flag Bridge / CIC goes on in the designer or is built on in place. A station with one seats a Flag Officer and can be the headquarters of a fleet in its system. The engine allowed this already; the fleet's Summary now has a Headquarters picker.
+- A Command Room with a rated Flag Deck goes on in the designer or is built on in place. A station with one seats a Flag Officer and can be the headquarters of a fleet in its system. The engine allowed this already; the fleet's Summary now has a Headquarters picker.
 
 Defaults we took, to change if we want:
 - The link burns fuel for a shuttle's trips too, not only for a Spaceport's, so no station trades for free. An ordered transfer by a ship's own shuttles still burns none.

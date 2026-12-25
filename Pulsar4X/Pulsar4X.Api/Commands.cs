@@ -430,7 +430,7 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
-/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge, or clear the flag seat when
 /// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
 /// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
 /// </summary>

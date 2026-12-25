@@ -78,7 +78,7 @@ public partial class StationTests
     [TestCase("crew-quarters", true)]
     [TestCase("cargo-Shuttlebay", true)]
     [TestCase("ship-construction", true)]
-    [TestCase("flag-bridge", true)]
+    [TestCase("ship-command", true)]
     [TestCase("zero-g-module", true)]
     [TestCase("orbital-drydock", true)]
     [TestCase("electronics-fab", true)]
@@ -197,7 +197,7 @@ public partial class StationTests
     public void AFlagBridgeBuiltOn_MakesTheStationAFleetsHeadquarters()
     {
         var station = Builder();
-        var flag = Design("flag-bridge", ("Flag Reach", 2), ("Console Space", 8));
+        var flag = Design("ship-command", ("Flag Deck", 2), ("Seat 1", 0));
         ResearchProcessor.RegisterConstructableDesign(_info, flag);
         StockFor(station, flag);
         Assert.That(BuildOn(station, flag).Accepted);

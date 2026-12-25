@@ -99,9 +99,8 @@ namespace Pulsar4X.Tests
             var faction = FactionFactory.CreateFaction(Game, "span-bp-" + Guid.NewGuid().ToString("N"));
             if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var data = info.Data;
-            foreach (var template in new[] { "ship-command", "flag-bridge" })
-                if (data.LockedComponentTemplates.ContainsKey(template))
-                    data.Unlock(template);
+            if (data.LockedComponentTemplates.ContainsKey("ship-command"))
+                data.Unlock("ship-command");
             if (data.LockedArmor.ContainsKey("plastic-armor"))
                 data.Unlock("plastic-armor");
             foreach (var uniqueId in data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
@@ -110,16 +109,17 @@ namespace Pulsar4X.Tests
                 data.Unlock(id);
 
             var plain = ComponentDesignFromJson.Create(faction, data, Blueprint(
-                "test-ship-bridge", "Ship Command Bridge", "ship-command", "Flag Deck", 0, consoles: 8));
+                "test-ship-bridge", "Ship Command Bridge", flagDeck: 0));
             var combined = ComponentDesignFromJson.Create(faction, data, Blueprint(
-                "test-fleet-command", "Fleet Command Bridge", "ship-command", "Flag Deck", 2, consoles: 12));
+                "test-fleet-command", "Fleet Command Bridge", flagDeck: 2));
             var cic = ComponentDesignFromJson.Create(faction, data, Blueprint(
-                "test-cic", "Fleet CIC", "flag-bridge", "Flag Reach", 2, consoles: 8));
+                "test-cic", "Fleet CIC", flagDeck: 2, seat1: OfficerSeatRole.None));
 
-            Assert.That(ShipCrew.IsBridge(plain), Is.True);
-            Assert.That(CommandGate.IsFlagBridge(plain), Is.False, "Flag Deck None is a plain Ship Bridge");
-            Assert.That(ShipCrew.IsBridge(combined) && CommandGate.IsFlagBridge(combined), Is.True, "a rated Flag Deck is both");
-            Assert.That(ShipCrew.IsBridge(cic), Is.False, "a CIC is no Ship Bridge");
+            Assert.That(OfficerSeatsDB.HasCaptainSeat(plain), Is.True);
+            Assert.That(CommandGate.IsFlagBridge(plain), Is.False, "Flag Deck None is a plain Command Room");
+            Assert.That(OfficerSeatsDB.HasCaptainSeat(combined) && CommandGate.IsFlagBridge(combined), Is.True, "a rated Flag Deck is both");
+            Assert.That(ShipCrew.IsBridge(cic), Is.True, "a CIC is a Command Room");
+            Assert.That(OfficerSeatsDB.HasCaptainSeat(cic), Is.False, "but no captain runs the ship from it");
             Assert.That(CommandGate.IsFlagBridge(cic), Is.True);
 
             var sol = TestingUtilities.BasicSol(_sys);
@@ -201,7 +201,7 @@ namespace Pulsar4X.Tests
             captained.FactionOwnerID = faction.Id;
             BridgeTestKit.SeatCaptain(captained);
             Assert.That(CommandSpan.Fix(captained, CommandSpanKind.Body), Is.Null, "a captain already covers this body");
-            Assert.That(CommandSpan.Fix(captained, CommandSpanKind.Well), Does.Contain("Flag Bridge / CIC rated Well"));
+            Assert.That(CommandSpan.Fix(captained, CommandSpanKind.Well), Does.Contain("Command Room with a Flag Deck rated Well"));
             Assert.That(CommandSpan.Fix(captained, CommandSpanKind.System), Does.Contain("rank 6+"));
 
             var chairless = BareShip();
@@ -413,17 +413,17 @@ namespace Pulsar4X.Tests
             return ship;
         }
 
-        static ComponentDesignBlueprint Blueprint(string id, string name, string template, string flagKey, int flag, int consoles)
+        static ComponentDesignBlueprint Blueprint(string id, string name, int flagDeck, OfficerSeatRole seat1 = OfficerSeatRole.Captain)
         {
             return new ComponentDesignBlueprint
             {
                 UniqueID = id,
                 Name = name,
-                TemplateId = template,
+                TemplateId = "ship-command",
                 Properties = new List<ComponentDesignBlueprint.Property>
                 {
-                    new() { Key = flagKey, Value = new JValue(flag) },
-                    new() { Key = "Console Space", Value = new JValue(consoles) },
+                    new() { Key = "Flag Deck", Value = new JValue(flagDeck) },
+                    new() { Key = "Seat 1", Value = new JValue((int)seat1) },
                 },
             };
         }

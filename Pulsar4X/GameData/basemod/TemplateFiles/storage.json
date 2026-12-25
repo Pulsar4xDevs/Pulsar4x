@@ -1438,16 +1438,16 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "ship-command",
-      "Name": "Ship Bridge",
+      "Name": "Command Room",
       "Formulas": {
-        "Description": "Ship Bridge or Operations Room, by its officer seats. A Captain seat makes it a bridge that runs this ship; with no captain the ship is at Helm (plotted actions only). A room with only Sensors, Weapons or Engineering seats is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds a Flag Bridge for a Flag Officer.",
-        "Mass": "PropertyValue('Console Space') * 100 * PropertyValue('Seat Factor')",
+        "Description": "Command Room: the officer seats of a ship or station. A Captain seat makes it the bridge that runs the ship; with no captain the ship is at Helm (plotted actions only). A room with no Captain seat is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds the Flag Officer seat, for fleet command from a flagship or a station headquarters.",
+        "Mass": "500 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25) * PropertyValue('Seat Factor')",
+        "CrewReq": "1.25 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
         "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Console Space') / 5, 1.1) * PropertyValue('Seat Factor')",
-        "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
+        "CreditCost": "120 * PropertyValue('Seat Factor') * PropertyValue('Flag Deck Factor')",
+        "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
         "pressure-vessel": "[Mass] * 0.20",
@@ -1541,7 +1541,7 @@
       "Properties": [
         {
           "Name": "Flag Deck",
-          "DescriptionFormula": "'None is a plain Ship Bridge: a captain runs this ship. Well, System or Sector adds a Flag Bridge for a Flag Officer, who runs fleet goals over a well, a system, or a system and its neighbours (System needs a rank 6 officer, Sector rank 8).'",
+          "DescriptionFormula": "'None is a plain Command Room. Well, System or Sector makes it a Flag Bridge too: a seat for a Flag Officer, who runs fleet goals over a well, a system, or a system and its neighbours (System needs a rank 6 officer, Sector rank 8).'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName" : "GameEngine.People.FlagReach",
           "MaxFormula": "3",
@@ -1622,9 +1622,15 @@
         },
         {
           "Name": "Seat Factor",
-          "DescriptionFormula": "'The room against one with a single seat, in mass, volume, crew, cost and consoles: each seat after the first adds 35 %. A separate room for each seat costs 100 %, but one hit does not take them all.'",
+          "DescriptionFormula": "'The room against one with a single seat, in mass, volume, crew and cost: each seat after the first adds 35 %. A separate room for each seat costs 100 %, but one hit does not take them all.'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "1 + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "Flag Deck Factor",
+          "DescriptionFormula": "'The room against one with no Flag Deck, in mass, volume, crew and cost: 25 % more for Well, 50 % for System, 75 % for Sector.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.25 * PropertyValue('Flag Deck')"
         },
         {
           "Name": "DBargsOfficerSeats",
@@ -1633,31 +1639,22 @@
           "AttributeType": "GameEngine.People.OfficerSeatsAtb"
         },
         {
-          "Name": "Console Space",
-          "DescriptionFormula": "'Provides console space for bridge crew'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "20",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "5"
-        },
-        {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Console Space') * PropertyValue('Seat Factor'))",
+          "PropertyFormula": "AtbConstrArgs(0, 5 * PropertyValue('Seat Factor'))",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
         },
         {
           "Name": "DBargsFlag",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Deck'), PropertyValue('Console Space'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Deck'), 5)",
           "AttributeType": "GameEngine.People.FlagBridgeAtb"
         },
         {
           "Name": "Officer Slots",
-          "DescriptionFormula": "'Cabins in the room for officers: half the console space, at least 2 and at least one a seat. The operators are crew and sleep in crew quarters.'",
+          "DescriptionFormula": "'Cabins in the room for officers: one a seat and one for the Flag Officer of a rated Flag Deck, at least 2. The operators are crew and sleep in crew quarters.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Max(Max(2, Floor(PropertyValue('Console Space') / 2)), PropertyValue('Officer Seats'))"
+          "PropertyFormula": "Max(2, PropertyValue('Officer Seats') + if(PropertyValue('Flag Deck') > 0, 1, 0))"
         },
         {
           "Name": "Life Support at Full Officer Slots",
@@ -1671,139 +1668,6 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Officer Slots'))",
           "AttributeType": "Pulsar4X.Ships.OfficerSlotsAtb"
-        }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentTemplate",
-    "Payload": {
-      "UniqueID": "flag-bridge",
-      "Name": "Flag Bridge / CIC",
-      "Formulas": {
-        "Description": "Flag Bridge / CIC: plot tables and comms for a Flag Officer, who runs fleet goals (Well, System or Sector) and hub-and-spoke logistics for the fleet whose flagship or HQ carries it. It does not run the ship: the ship still needs its own Ship Bridge, and losing a Flag Bridge never wrecks a ship.",
-        "Mass": "PropertyValue('Console Space') * 100",
-        "Volume": "[Mass] * 0.1",
-        "HTK": "0.5",
-        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25)",
-        "ResearchCost": "0",
-        "CreditCost": "200 * Pow(PropertyValue('Console Space') / 5, 1.1) * (1 + PropertyValue('Flag Reach'))",
-        "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
-      },
-      "ResourceCost": {
-        "pressure-vessel": "[Mass] * 0.20",
-        "light-structure": "[Mass] * 0.30",
-        "fluid-system": "[Mass] * 0.10",
-        "power-harness": "[Mass] * 0.15",
-        "control-unit": "[Mass] * 0.25"
-      },
-      "Shape": {
-        "Envelope": {
-          "Aspect": 1.5
-        },
-        "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
-          "ClearArcDeg": 0
-        },
-        "Form": "Cylinder",
-        "Zones": [
-          {
-            "Id": "pressure-hull",
-            "Side": "Center",
-            "Op": "shell",
-            "X": 0.0,
-            "W": 1.0,
-            "H": 1.0,
-            "Thickness": 0.06,
-            "Resources": {
-              "pressure-vessel": 1.0,
-              "light-structure": 0.4
-            }
-          },
-          {
-            "Id": "bridge",
-            "Side": "Center",
-            "Op": "rect",
-            "X": 0.06,
-            "W": 0.5,
-            "H": 0.88,
-            "Resources": {
-              "light-structure": 0.6,
-              "control-unit": 0.5
-            },
-            "Contents": "crew"
-          },
-          {
-            "Id": "computer-core",
-            "Side": "Center",
-            "Op": "rect",
-            "X": 0.56,
-            "W": 0.2,
-            "H": 0.6,
-            "Resources": {
-              "control-unit": 0.5,
-              "power-harness": 1.0
-            }
-          },
-          {
-            "Id": "life-support",
-            "Side": "Fore",
-            "Op": "rect",
-            "X": 0.76,
-            "W": 0.18,
-            "H": 0.88,
-            "Resources": {
-              "fluid-system": 1.0
-            }
-          }
-        ],
-        "Hardpoints": [
-          {
-            "Id": "hatch",
-            "Kind": "mount",
-            "X": 0.0,
-            "Y": 0.5,
-            "Faces": "Aft"
-          },
-          {
-            "Id": "data",
-            "Kind": "data",
-            "X": 0.66,
-            "Y": 0.0,
-            "Faces": "Port"
-          }
-        ]
-      },
-      "ComponentType": "Admin",
-      "MountType": "ShipComponent, ShipCargo",
-      "CargoTypeID": "general-storage",
-      "IndustryTypeID": "installation-construction",
-      "Properties": [
-        {
-          "Name": "Flag Reach",
-          "DescriptionFormula": "'How far the Flag Officer can run the fleet. Well: a body and its moons (any rank). System: the star system (rank 6+). Sector: the system and its neighbours one known jump away (rank 8+). Trade reaches one step further.'",
-          "GuiHint": "GuiEnumSelectionList",
-          "EnumTypeName": "GameEngine.People.FlagReach",
-          "MaxFormula": "3",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "1"
-        },
-        {
-          "Name": "Console Space",
-          "DescriptionFormula": "'Provides console space for the flag staff'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "20",
-          "MinFormula": "1",
-          "StepFormula": "1",
-          "PropertyFormula": "5"
-        },
-        {
-          "Name": "DBargsFlag",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Flag Reach'), PropertyValue('Console Space'))",
-          "AttributeType": "GameEngine.People.FlagBridgeAtb"
         }
       ]
     }

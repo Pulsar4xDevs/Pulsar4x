@@ -560,15 +560,18 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 
 `Game.ArmHaltingInterupts` caps a step at a warp's `PredictedExitTime` only when the warp is already under way as the step starts (`WarpMovingDB.HasStarted`). Since the two-tier warp (24 Dec 2026) a stock ship charges, warps and drops in well inside a 5-day tick, so a checked Pause on the warp order (or a faction halting on WarpExited) stops the clock at the end of the tick, not at the drop-in instant. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` now steps hourly until the bubble opens to work around it. Fix: let a warp that opens mid-step cap the current step at its exit (or end the step at the bubble's opening when such a halt is wanted). Not fixed.
 
-### Five older tests fail beside the towing work
+### Four older tests fail beside the towing work
 
 2026-12-25, job ship-towing-1225. None has a tow in it. We read the code and history; we have not run them on a clean 36a23370e.
 
 - `ApiMovementOrderTests.GoToBody_emptyChair_queuesPlannerActions_withoutAGoal`: the planner queues a `Transfer` (`SoiTransferAction`), a name the test does not list.
-- `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions` (Warp Tech): the Cargo Courier needs 8 crew, the table says 9. Likely the warp retune `c13e2ecf6`.
 - `DoomCoreSalvageTests.OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch`: the bubble needs 2,500 MJ and 44.5 kW; the refit has 2,000 MJ and 36.9 kW. Likely the same retune. If so, the salvaged doom core no longer lets a Starship warp with one plant and one more battery, which was the point of it.
 - `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found.
 
-### The stock ship crew table in CrewBerthTests is out of date
+### The stock ship crew table in CrewBerthTests is out of date (fixed)
 
-2026-12-25. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("Pulsar4x.Scenario.WarpTechStart")` fails: Cargo Courier has 8 crew where the table says 9, and Freighter (17 for 15), Colony Ship (33 for 34) and Tanker (11 for 12) differ too. The two-tier warp change (c13e2ecf6) swapped those ships' drives and reactors and did not touch the table. Bridges are not the cause: `OfficerSeatsTests.AOneSeatBridge_CostsWhatABridgeAlwaysDid` pins their crew. Every ship still has a bunk for each of its crew. Fix: read the numbers again and update the table.
+2026-12-26, job ada-command-room-1225. Read again after the two-tier warp change (c13e2ecf6) and the Command Room change.
+
+### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
+
+2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.

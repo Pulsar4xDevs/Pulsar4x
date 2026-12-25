@@ -293,7 +293,7 @@ public class ShipTexturePreviews
         var dock = Part("orbital-drydock", ("Slip Size", 340_000), ("Crew Size", 250));
         var core = new List<(ComponentDesign, int)>
         {
-            (Part("ship-command", ("Flag Deck", 0), ("Console Space", 8)), 1), (quarters, 2), (Part("steam-turbine-reactor", ("Mass", 72_000)), 1),
+            (Part("ship-command", ("Flag Deck", 0)), 1), (quarters, 2), (Part("steam-turbine-reactor", ("Mass", 72_000)), 1),
             (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1),
             (Part("cargo-Shuttlebay", ("Shuttle Count", 4), ("Shuttle Class", 2)), 1), (module, 1),
         };

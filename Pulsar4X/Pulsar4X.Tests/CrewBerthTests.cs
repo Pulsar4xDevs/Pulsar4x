@@ -16,7 +16,7 @@ using Pulsar4X.Ships;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Crew plan phase 1 (crew rules phase 1): crew quarters give crew bunks, bridges give officer slots (2 / 4 / 6),
+/// Crew plan phase 1 (crew rules phase 1): crew quarters give crew bunks, Command Rooms give officer slots by their seats,
 /// the designer warns when a bridged design has fewer bunks than crew, and every stock design bunks its crew.
 /// </summary>
 [TestFixture]
@@ -63,15 +63,19 @@ public class CrewBerthTests
         Assert.That(Design("crew-quarters", ("Berths", 1000)).CrewReq, Is.EqualTo(2));
     }
 
-    [TestCase(0, 5, 2)]
-    [TestCase(1, 8, 4)]
-    [TestCase(2, 12, 6)]
-    [TestCase(0, 20, 10)]
+    [TestCase(0, 0, 2)]
+    [TestCase(3, 0, 2)]
     [TestCase(0, 1, 2)]
-    public void Bridges_GiveOfficerSlots_NotCrewBunks(int span, int console, int slots)
+    [TestCase(1, 1, 2)]
+    [TestCase(0, 2, 2)]
+    [TestCase(2, 2, 3)]
+    [TestCase(0, 6, 6)]
+    [TestCase(3, 6, 7)]
+    public void Bridges_GiveOfficerSlots_NotCrewBunks(int flagDeck, int seats, int slots)
     {
-        var bridge = Design("ship-command", ("Flag Deck", span), ("Console Space", console));
-        Assert.That(ShipCrew.SlotsPer(bridge), Is.EqualTo(slots), "officer slots: half the console space, at least 2");
+        var properties = Enumerable.Range(1, 6).Select(i => ("Seat " + i, i <= seats ? 1.0 : 0.0)).Append(("Flag Deck", flagDeck)).ToArray();
+        var bridge = Design("ship-command", properties);
+        Assert.That(ShipCrew.SlotsPer(bridge), Is.EqualTo(slots), "officer slots: one a seat, one for the Flag Officer, at least 2");
         Assert.That(ShipCrew.BerthsPer(bridge), Is.Zero, "a bridge sleeps no crew");
         Assert.That(bridge.HasAttribute<OfficerSlotsAtb>(), Is.True);
         Assert.That(bridge.HasAttribute<CrewQuartersAtb>(), Is.False, "the bridge no longer carries crew quarters");
@@ -81,19 +85,19 @@ public class CrewBerthTests
     public void Berths_SumEveryCopy_AndOtherPartsGiveNone()
     {
         var quarters = Design("crew-quarters", ("Berths", 10));
-        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1));
         var bay = Design("ship-construction", ("Size", 1));
         var parts = new List<(ComponentDesign, int)> { (quarters, 3), (bridge, 1), (bay, 2) };
         Assert.That(ShipCrew.BerthsPer(bay), Is.EqualTo(0));
-        Assert.That(ShipCrew.Berths(parts), Is.EqualTo(30), "crew quarters only; the bridge's 4 are officer slots");
-        Assert.That(ShipCrew.OfficerSlots(parts), Is.EqualTo(4));
+        Assert.That(ShipCrew.Berths(parts), Is.EqualTo(30), "crew quarters only; the bridge's 2 are officer slots");
+        Assert.That(ShipCrew.OfficerSlots(parts), Is.EqualTo(2));
         Assert.That(ShipCrew.CrewRequired(parts), Is.EqualTo(bridge.CrewReq + 2 * bay.CrewReq));
     }
 
     [Test]
     public void Designer_WarnsWhenBerthsAreShort_AndNotOtherwise()
     {
-        var bridge = Design("ship-command", ("Flag Deck", 1), ("Console Space", 8));
+        var bridge = Design("ship-command", ("Flag Deck", 1));
         var bay = Design("ship-construction", ("Size", 1));
         var quarters = Design("crew-quarters", ("Berths", 10));
         var shortParts = new List<(ComponentDesign, int)> { (bridge, 1), (bay, 1) };
@@ -109,7 +113,7 @@ public class CrewBerthTests
     [Test]
     public void ShipDesign_CarriesItsBerths()
     {
-        var bridge = Design("ship-command", ("Flag Deck", 0), ("Console Space", 5));
+        var bridge = Design("ship-command", ("Flag Deck", 0));
         var quarters = Design("crew-quarters", ("Berths", 10));
         Data.Unlock("plastic");
         Data.Unlock("plastic-armor");
@@ -174,7 +178,7 @@ public class CrewBerthTests
             Assert.That(design.CrewBerths, Is.GreaterThanOrEqualTo(design.CrewReq), design.Name);
             Assert.That(ShipCrew.DesignCrewWarnings(design.Components), Is.Empty, design.Name);
             if (design.NeedsCaptain)
-                Assert.That(design.OfficerSlots, Is.AnyOf(2, 4, 6), design.Name + ": officer slots 2 / 4 / 6");
+                Assert.That(design.OfficerSlots, Is.EqualTo(2), design.Name + ": one Command Room with a captain, with or without a Flag Officer");
             else
                 Assert.That((design.CrewReq, design.CrewBerths, design.OfficerSlots), Is.EqualTo((0, 0, 0)), design.Name + ": automated");
         }
@@ -197,20 +201,21 @@ public class CrewBerthTests
         if (scenario.EndsWith("WarpTechStart"))
         {
             Assert.That(stock.Keys, Does.Contain("Crust Surveyor").And.Contain("Prospector"), "the NPC factions' designs");
-            // The crew plan table (crew, crew bunks, officer slots), slots 2 / 4 / 6. Since the crew sanity pass (f10d8e1ea: reactors,
+            // The crew plan table (crew, crew bunks, officer slots). Since the crew sanity pass (f10d8e1ea: reactors,
             // warp drives and sensors need fewer crew) the quarters sized to the old part crew leave spare bunks. Re-read after the
-            // 19-20 Dec shuttlebay, spaceport and sensor reworks.
-            Assert.That(stock["Cargo Courier"], Is.EqualTo((9, 14, 2)));
-            Assert.That(stock["Freighter"], Is.EqualTo((15, 24, 4)));
-            Assert.That(stock["Colony Ship"], Is.EqualTo((34, 45, 4)));
-            Assert.That(stock["Tanker"], Is.EqualTo((12, 21, 4)));
-            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((16, 28, 4)));
-            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((39, 51, 6)));
-            Assert.That(stock["Starship"], Is.EqualTo((8, 8, 4)));
-            Assert.That(stock["Surveyor"], Is.EqualTo((33, 36, 6)));
-            Assert.That(stock["Miner"], Is.EqualTo((12, 16, 6)));
-            Assert.That(stock["Crust Surveyor"], Is.EqualTo((14, 17, 4)));
-            Assert.That(stock["Prospector"], Is.EqualTo((12, 15, 4)));
+            // 19-20 Dec shuttlebay, spaceport and sensor reworks, the 24 Dec warp tiers (c13e2ecf6) and the 25 Dec Command Room (no
+            // Console Space).
+            Assert.That(stock["Cargo Courier"], Is.EqualTo((8, 14, 2)));
+            Assert.That(stock["Freighter"], Is.EqualTo((17, 24, 2)));
+            Assert.That(stock["Colony Ship"], Is.EqualTo((33, 45, 2)));
+            Assert.That(stock["Tanker"], Is.EqualTo((11, 21, 2)));
+            Assert.That(stock["Sanctum Adroit Gunship"], Is.EqualTo((16, 28, 2)));
+            Assert.That(stock["Ob'enn Dropship"], Is.EqualTo((38, 51, 2)));
+            Assert.That(stock["Starship"], Is.EqualTo((8, 8, 2)));
+            Assert.That(stock["Surveyor"], Is.EqualTo((32, 36, 2)));
+            Assert.That(stock["Miner"], Is.EqualTo((11, 16, 2)));
+            Assert.That(stock["Crust Surveyor"], Is.EqualTo((14, 17, 2)));
+            Assert.That(stock["Prospector"], Is.EqualTo((12, 15, 2)));
             Assert.That(stock["Sensor Sat"], Is.EqualTo((0, 0, 0)), "automated: no bridge");
         }
         else

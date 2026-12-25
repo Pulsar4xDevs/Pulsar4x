@@ -11,13 +11,13 @@ public static class CrewText
 
     /// <summary>What would let it act: a fleet run by a Flag Bridge, or a Ship Bridge.</summary>
     public const string AutomatedFix =
-        "Put it in a fleet whose flagship or HQ has a working Flag Bridge with a Flag Officer (it follows that fleet and uses fire control), or refit a Ship Bridge.";
+        "Put it in a fleet whose flagship or HQ has a working Flag Bridge with a Flag Officer (it follows that fleet and uses fire control), or refit it with a Command Room.";
 
     /// <summary>The whole refusal: cause, then fix.</summary>
     public const string AutomatedNoOrders = AutomatedCause + " " + AutomatedFix;
 
     /// <summary>Why no captain can be seated on a ship whose rooms are all operations rooms.</summary>
-    public const string NoCaptainSeat = "No room on this ship has a Captain seat. Refit a bridge with one.";
+    public const string NoCaptainSeat = "No room on this ship has a Captain seat. Refit a Command Room with one.";
 
     /// <summary>The ship designer's warning for the same ship.</summary>
     public const string NoCaptainSeatDesign = "No room has a Captain seat: the ship can only fly plotted actions.";

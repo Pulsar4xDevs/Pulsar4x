@@ -2514,7 +2514,7 @@ namespace Pulsar4X.Engine.Api
             var assign = (AssignFlagOfficerCommand)command;
             var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
             if (!commanded.HasDataBlob<ShipInfoDB>() || mounted == FlagReach.None)
-                return CommandResult.Reject("A Flag Officer sits a Flag Bridge / CIC. Fit one on this ship or station first.");
+                return CommandResult.Reject("A Flag Officer sits a Flag Bridge. Fit a Command Room with a rated Flag Deck on this ship or station first.");
             if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
             {
                 flag = new FlagBridgeDB { Rated = mounted };
@@ -2651,7 +2651,7 @@ namespace Pulsar4X.Engine.Api
             var set = (SetFlagAutofillCommand)command;
             var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
             if (mounted == FlagReach.None)
-                return CommandResult.Reject("Only a Flag Bridge / CIC has a Flag Officer to fill captains.");
+                return CommandResult.Reject("Only a Flag Bridge has a Flag Officer to fill captains. Fit a Command Room with a rated Flag Deck first.");
             if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
             {
                 flag = new FlagBridgeDB { Rated = mounted };
@@ -2680,7 +2680,7 @@ namespace Pulsar4X.Engine.Api
             if (!TryResolve(set.HeadquartersId, out var hq) || hq.FactionOwnerID != faction.Id || !hq.HasDataBlob<ShipInfoDB>())
                 return CommandResult.Reject("The HQ must be one of your own ships or stations.");
             if (CommandGate.FlagBridgeOf(hq).mounted == FlagReach.None)
-                return CommandResult.Reject("The HQ needs a Flag Bridge / CIC. Fit one on that station first.");
+                return CommandResult.Reject("The HQ needs a Flag Bridge. Fit a Command Room with a rated Flag Deck on it first.");
             fleetDB.HeadquartersID = hq.Id;
             AutofillUnder(commanded);
             PublishOrdersChanged(commanded);

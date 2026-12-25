@@ -881,8 +881,7 @@
       "Name": "Ship Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -893,8 +892,7 @@
       "Name": "Ship Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -905,8 +903,7 @@
       "Name": "Fleet Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 2 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 2 }
       ]
     }
   },
@@ -915,10 +912,10 @@
     "Payload": {
       "UniqueId": "default-design-flag-bridge-well",
       "Name": "Flag Bridge",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 1 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 1 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -927,10 +924,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-system",
       "Name": "Fleet CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 2 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 2 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -939,10 +936,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-sector",
       "Name": "Sector CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 3 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 3 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
