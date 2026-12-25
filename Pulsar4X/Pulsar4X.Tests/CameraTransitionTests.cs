@@ -1,0 +1,542 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Rendering;
+using Pulsar4X.Orbital;
+
+namespace Pulsar4X.Tests;
+
+/// <summary>
+/// Zoom to this between things near each other: the camera moves there (<see cref="Camera.FlyTo(int, IPosition, float, bool)"/>,
+/// <see cref="CameraPath"/>) instead of jumping, which targets qualify (<see cref="MapZoomTo.MovesSmoothly"/>), and a colony's zoom, on
+/// its ground patch (<see cref="MapZoomTo.ColonyGroundZoom"/>). A UI state with no window over a fake galaxy; <see cref="Frame"/> does
+/// what the map does with the camera each frame.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class CameraTransitionTests
+{
+    const string Sol = "sol", Alpha = "alpha";
+    const double Au = 1.495978707e11, EarthR = 6.371e6, Dt = 1 / 60.0;
+    const int Star = 1, Earth = 2, Moon = 3, Mars = 4, City = 5, Town = 6, NoSite = 7, MoonBase = 8, Ship = 9, SunShip = 10, Foreign = 11;
+    const int AlphaStar = 21, AlphaPlanet = 22;
+
+    // ---- a colony's zoom ----
+
+    [Test]
+    public void AColony_IsZoomedToItsGroundPatch_WithAMargin()
+    {
+        var state = NewState();
+        var system = SystemOf(state);
+        var city = system.GetEntity(City)!;
+        MapZoomTo.ZoomAndPin(state, City, Sol);
+
+        double spanPx = ColonyGroundPatchBuilder.Build(Layout).SpanM * state.Camera.ZoomLevel / Au;
+        Assert.That(spanPx, Is.EqualTo(0.75 * 720).Within(1), "three quarters of the window's shorter side");
+        Assert.That(ColonyGroundPatchFade.Alpha(spanPx), Is.EqualTo(1), "the patch is drawn");
+        Assert.That(state.Camera.ZoomLevel, Is.LessThan(Camera.MaxZoomLevel));
+        Assert.That(state.Camera.PinnedOnSurface, Is.True);
+        Assert.That(state.Camera.PinnedEntityGuid, Is.EqualTo(City));
+        Assert.That(MapZoomTo.RenderZoomFor(city, system), Is.EqualTo(MapLod.RenderZoom(system.GetEntity(Earth)!)), "it still tilts from its body's render distance");
+    }
+
+    [Test]
+    public void AColonyWithNoSite_IsZoomedToItsBody_AndOneWithNoLayoutToItsGround()
+    {
+        var state = NewState();
+        var system = SystemOf(state);
+        MapZoomTo.ZoomAndPin(state, NoSite, Sol);
+        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)MapLod.RenderZoom(system.GetEntity(Earth)!)));
+        Assert.That(state.Camera.PinnedOnSurface, Is.False);
+        Assert.That(MapZoomTo.ColonyGroundZoom(system.GetEntity(NoSite)!, system, 720), Is.Null);
+        Assert.That(MapZoomTo.ColonyGroundZoom(system.GetEntity(Foreign)!, system, 720),
+            Is.EqualTo(0.75 * 720 / MapZoomTo.UnknownColonySpanM * Au).Within(0.01).Percent);
+    }
+
+    // ---- which targets it moves to ----
+
+    [TestCase(Earth, City, true)]
+    [TestCase(City, Earth, true)]
+    [TestCase(City, Town, true)]
+    [TestCase(Ship, Earth, true)]
+    [TestCase(Ship, City, true)]
+    [TestCase(Ship, MoonBase, true)]
+    [TestCase(Moon, Earth, true)]
+    [TestCase(Earth, Mars, false)]
+    [TestCase(City, Mars, false)]
+    [TestCase(Earth, Star, false)]
+    [TestCase(Star, Mars, false)]
+    [TestCase(SunShip, Earth, false)]
+    public void ItMovesWithinAnOrbitalWell_AndJumpsBetweenThem(int from, int to, bool smooth)
+    {
+        var state = NewState();
+        MapZoomTo.ZoomAndPin(state, from, Sol);
+        // Star: close up, not the whole system on screen.
+        if (from == Star)
+            state.Camera.SetZoomLevel(1e6f);
+        Frame(state);
+        MapZoomTo.ZoomAndPin(state, to, Sol);
+
+        Assert.That(state.Camera.InTransition, Is.EqualTo(smooth));
+        Assert.That(state.Camera.PinnedEntityGuid, Is.EqualTo(to), "pinned at once either way");
+    }
+
+    [Test]
+    public void TheStar_IsNoOrbitalWell()
+    {
+        var system = SystemOf(NewState());
+        int? Well(int id) => MapZoomTo.OrbitalWell(system.GetEntity(id)!, system);
+        foreach (int id in new[] { Earth, Moon, City, Town, NoSite, MoonBase, Ship })
+            Assert.That(Well(id), Is.EqualTo(Earth), $"{id}");
+        Assert.That(Well(Mars), Is.EqualTo(Mars));
+        Assert.That(Well(SunShip), Is.EqualTo(SunShip));
+        Assert.That(Well(Star), Is.Null);
+    }
+
+    [Test]
+    public void ItMovesToWhatIsNearOnScreen_WithNothingPinned()
+    {
+        var state = NewState();
+        state.Camera.CenterOnPosition(1.45 * Au, 0, 0);
+        state.Camera.SetZoomLevel(1e4f);
+        Frame(state);
+        // 0.05 AU off, in a window 0.128 AU wide.
+        MapZoomTo.ZoomAndPin(state, Mars, Sol);
+        Assert.That(state.Camera.InTransition, Is.True);
+
+        state.Camera.Unpin();
+        state.Camera.CenterOnPosition(1.2 * Au, 0, 0);
+        state.Camera.SetZoomLevel(1e4f);
+        MapZoomTo.ZoomAndPin(state, Mars, Sol);
+        Assert.That(state.Camera.InTransition, Is.False, "0.3 AU off");
+    }
+
+    [Test]
+    public void ItJumps_ToAnotherSystem_AndBeforeAnyFrameIsDrawn()
+    {
+        var state = NewState();
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        MapZoomTo.ZoomAndPin(state, City, Sol);
+        Assert.That(state.Camera.InTransition, Is.False, "no frame drawn yet");
+
+        Frame(state);
+        MapZoomTo.ZoomAndPin(state, AlphaPlanet, Alpha);
+        Assert.That(state.SelectedStarSystemId, Is.EqualTo(Alpha));
+        Assert.That(state.Camera.InTransition, Is.False, "another system");
+
+        // The caller may have switched systems itself (the Navigator).
+        Frame(state);
+        state.SetActiveSystem(Sol);
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        Assert.That(state.Camera.InTransition, Is.False);
+    }
+
+    // ---- the way there ----
+
+    [Test]
+    public void ThePath_ZoomsEvenlyInItsLogarithm_AndTheTargetComesInSteadily()
+    {
+        // Earth 48 px in radius down to a colony at its edge, 1 px a metre and more.
+        double from = 48 * Au / EarthR, to = 2 * Au;
+        var path = new CameraPath(from, to, 1.75 * EarthR, 720);
+        Assert.That(path.ZoomAt(0), Is.EqualTo(from).Within(1e-6).Percent);
+        Assert.That(path.ZoomAt(0.5), Is.EqualTo(Math.Sqrt(from * to)).Within(1e-6).Percent);
+        Assert.That(path.ZoomAt(1), Is.EqualTo(to).Within(1e-6).Percent);
+        Assert.That(path.Seconds, Is.EqualTo(CameraPath.MaxSeconds));
+        Assert.That(path.Ease(path.Seconds / 2), Is.EqualTo(0.5).Within(1e-12));
+
+        double last = double.PositiveInfinity;
+        for (double e = 0; e <= 1; e += 0.01)
+        {
+            double px = (1 - path.MoveShareAt(e)) * EarthR * path.ZoomAt(e) / Au;
+            Assert.That(px, Is.LessThanOrEqualTo(last), $"{e}");
+            last = px;
+        }
+        // Orthographic before the planet is much bigger than the window.
+        for (double e = 0; e <= 1; e += 0.01)
+            if (path.HandoffAt(e) < 1)
+                Assert.That(path.ZoomAt(e) * EarthR / Au, Is.LessThan(720), $"{e}");
+        Assert.That(new CameraPath(1e6, 1.1e6, 1000, 720).Seconds, Is.LessThan(0.5), "a tiny hop is brisk");
+    }
+
+    [Test]
+    public void BetweenTwoThingsCloseUp_ItPullsBackToSeeBoth()
+    {
+        double zoom = 1.3 * Au, apartM = 1.0e7;
+        var path = new CameraPath(zoom, 2 * zoom, apartM, 720);
+        double low = Enumerable.Range(0, 1001).Min(i => path.ZoomAt(i / 1000.0));
+        Assert.That(apartM * low / Au, Is.EqualTo(CameraPath.PathShare * 720).Within(1));
+        Assert.That(path.ZoomAt(1), Is.EqualTo(2 * zoom).Within(1e-6).Percent);
+        double last = 0;
+        for (double e = 0; e <= 1; e += 0.001)
+        {
+            Assert.That(path.MoveShareAt(e), Is.InRange(last - 1e-12, 1));
+            last = path.MoveShareAt(e);
+        }
+        Assert.That(path.MoveShareAt(0), Is.EqualTo(0).Within(1e-12));
+        Assert.That(path.MoveShareAt(1), Is.EqualTo(1).Within(1e-12));
+    }
+
+    [Test]
+    public void FromAPlanetToAColonyOnIt_NothingJumps_AndItLandsOnTheTurningSite()
+    {
+        var state = NewState();
+        var camera = state.Camera;
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(state);
+        MapZoomTo.ZoomAndPin(state, City, Sol);
+        float target = MapZoomTo.TargetZoom(SystemOf(state).GetEntity(City)!, SystemOf(state), camera)!.Value;
+        int labels = 0;
+        camera.ZoomOccured += (_, _) => labels++;
+
+        float zoom = camera.ZoomLevel;
+        double blend = camera.PerspectiveBlend;
+        Assert.That(blend, Is.EqualTo(1).Within(1e-9), "it starts from the planet's perspective view");
+        var planet = camera.SphereOnScreen(EarthAt);
+        int frames = 0;
+        while (camera.InTransition)
+        {
+            Frame(state, spin: 0.002 * ++frames);
+            Assert.That(frames, Is.LessThan(100));
+            Assert.That(camera.ZoomLevel, Is.GreaterThanOrEqualTo(zoom));
+            Assert.That(camera.IsBehindCamera(EarthAt, EarthR), Is.False, $"{frames}: the planet is never behind the eye");
+            var now = camera.SphereOnScreen(EarthAt);
+            // The planet's drawn scale against the zoom's changes little from frame to frame.
+            Assert.That(now.Scale / planet.Scale, Is.InRange(0.8, 1.25), $"{frames}");
+            Assert.That(SiteOffPx(camera, 0.002 * frames), Is.LessThan(200), $"{frames}: the site stays in sight");
+            (zoom, planet) = (camera.ZoomLevel, now);
+        }
+        Assert.That(frames * Dt, Is.EqualTo(CameraPath.MaxSeconds).Within(0.1));
+        Assert.That(labels, Is.EqualTo(frames), "the labels go with the zoom");
+        Assert.That(camera.ZoomLevel, Is.EqualTo(target));
+        Assert.That(camera.PerspectiveBlend, Is.EqualTo(0));
+        Assert.That(camera.PinnedEntityGuid, Is.EqualTo(City));
+        Assert.That(SiteOffPx(camera, 0.002 * frames), Is.LessThan(0.01));
+
+        // No pop on the frame after either.
+        Frame(state, spin: 0.002 * frames);
+        Assert.That(SiteOffPx(camera, 0.002 * frames), Is.LessThan(0.01));
+
+        // A jump ends the same.
+        var snap = NewState();
+        MapZoomTo.ZoomAndPin(snap, City, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(snap, spin: 0.002 * frames);
+        Assert.That(snap.Camera.ZoomLevel, Is.EqualTo(camera.ZoomLevel));
+        Assert.That(snap.Camera.PinnedOnSurface, Is.True);
+        Assert.That(SiteOffPx(snap.Camera, 0.002 * frames), Is.LessThan(0.01));
+    }
+
+    [Test]
+    public void BackFromTheColony_ItEndsInThePlanetsPerspectiveView()
+    {
+        var state = NewState();
+        var camera = state.Camera;
+        MapZoomTo.ZoomAndPin(state, City, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(state);
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        Assert.That(camera.PinnedOnSurface, Is.False);
+        Assert.That(camera.PerspectiveBlend, Is.EqualTo(0).Within(1e-9), "still the colony's view");
+        var planet = camera.SphereOnScreen(EarthAt);
+        for (int i = 0; i < 60; i++)
+        {
+            Frame(state);
+            Assert.That(camera.IsBehindCamera(EarthAt, EarthR), Is.False);
+            var now = camera.SphereOnScreen(EarthAt);
+            Assert.That(now.Scale / planet.Scale, Is.InRange(0.8, 1.25), $"{i}");
+            planet = now;
+        }
+        Assert.That(camera.InTransition, Is.False);
+        Assert.That(camera.PerspectiveBlend, Is.EqualTo(1).Within(1e-9));
+        Assert.That(camera.CameraWorldPosition, Is.EqualTo(EarthAt));
+    }
+
+    [Test]
+    public void ItLandsOnATargetThatMoves()
+    {
+        var camera = NewCamera();
+        var start = new MovingPosition(new Vector3(1 * Au, 0, 0));
+        var ship = new MovingPosition(new Vector3(1 * Au + 7e6, 0, 0));
+        camera.PinToPositionForTest(1, start);
+        camera.SetZoomLevel(1e8f);
+        camera.AdvanceView(Dt);
+        camera.FlyTo(2, ship, 2e10f, onSurface: false);
+        Assert.That((camera.CameraWorldPosition - start.AbsolutePosition).Length(), Is.LessThan(1e-3), "it sets off from where it was");
+
+        double last = double.PositiveInfinity;
+        for (int i = 0; camera.InTransition; i++)
+        {
+            Assert.That(i, Is.LessThan(100));
+            // Both go round the star together, and the ship round the planet.
+            start.AbsolutePosition += new Vector3(0, 5e5, 0);
+            ship.AbsolutePosition += new Vector3(0, 5e5 + 1e4, 0);
+            camera.AdvanceView(Dt);
+            camera.StepTransition(Dt, _ => null);
+            double off = (camera.CameraWorldPosition - ship.AbsolutePosition).Length();
+            Assert.That(off, Is.LessThanOrEqualTo(last));
+            last = off;
+        }
+        Assert.That(last, Is.EqualTo(0));
+        Assert.That(camera.ZoomLevel, Is.EqualTo(2e10f));
+        Assert.That(camera.IsPinnedToEntity, Is.True);
+        Assert.That(camera.PinnedEntityGuid, Is.EqualTo(2));
+        Assert.That(camera.PinnedOnSurface, Is.False);
+    }
+
+    [Test]
+    public void AColonyOnTheFarSide_IsTurnedToFaceTheViewer([Values(-85, -70, -45, 0, 45, 85)] double lat, [Values(0, 90, 180, 270)] double lon)
+    {
+        double la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
+        var up = new Vector3(Math.Cos(la) * Math.Cos(lo), Math.Cos(la) * Math.Sin(lo), Math.Sin(la));
+        var camera = NewCamera();
+        camera.PinToPositionForTest(City, new MovingPosition(EarthAt));
+        camera.PinnedOnSurface = true;
+        camera.RenderZoom = 1;
+        camera.SetZoomLevel((float)Au);
+        camera.SnapView();
+        camera.FaceSite();
+        camera.HoldSite(new SurfaceSite(EarthAt, EarthR, up));
+
+        var (x, y, z) = MapFrames.WorldToView(up.X, up.Y, up.Z, camera.TiltRad, camera.Azimuth);
+        Assert.That(z, Is.GreaterThan(Math.Sin(14 * Math.PI / 180)));
+        var body = camera.ViewCoordinateV2_m(EarthAt);
+        double rPx = EarthR * camera.ZoomLevel / Au;
+        Assert.That(body.X + x * rPx, Is.EqualTo(640).Within(0.01), "and in the middle of the screen");
+        Assert.That(body.Y - y * rPx, Is.EqualTo(360).Within(0.01));
+    }
+
+    // ---- the player takes over ----
+
+    static readonly (string Name, Action<Camera> Do)[] Inputs =
+    {
+        ("pan", c => c.WorldOffset_m(20, 10)),
+        ("wheel in", c => c.ZoomIn(640, 360)),
+        ("wheel out", c => c.ZoomOut(640, 360)),
+        ("turn", c => c.Orbit(5, 0)),
+        ("unpin", c => c.Unpin()),
+        ("set zoom", c => c.SetZoomLevel(c.ZoomLevel)),
+    };
+
+    [Test]
+    public void ThePlayersInput_EndsItAtOnce_WhereItIs([Range(0, 5)] int input, [Values(Town, Earth)] int target)
+    {
+        var state = NewState();
+        var camera = state.Camera;
+        MapZoomTo.ZoomAndPin(state, Ship, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(state);
+        MapZoomTo.ZoomAndPin(state, target, Sol);
+        for (int i = 0; i < 12; i++)
+            Frame(state);
+        Assert.That(camera.InTransition, Is.True);
+        var before = camera.CameraWorldPosition;
+        double pixelM = Au / camera.ZoomLevel;
+
+        var (name, act) = Inputs[input];
+        act(camera);
+        Assert.That(camera.InTransition, Is.False, name);
+        var after = camera.CameraWorldPosition;
+        Assert.That((after - before).Length() / pixelM, Is.LessThan(100), $"{name}: no jump");
+        float zoom = camera.ZoomLevel;
+        for (int i = 0; i < 30; i++)
+            Frame(state);
+        Assert.That(camera.ZoomLevel, Is.EqualTo(zoom), $"{name}: the zoom is the player's");
+        Assert.That((camera.CameraWorldPosition - after).Length() / pixelM, Is.LessThan(0.01), $"{name}: and so is the place");
+        Assert.That(camera.IsPinnedToEntity, Is.EqualTo(name != "unpin"));
+
+        if (name == "unpin")
+            return;
+        // A drag goes on from there.
+        camera.WorldOffset_m(50, 0);
+        Frame(state);
+        Assert.That((camera.CameraWorldPosition - after).Length() * camera.ZoomLevel / Au, Is.GreaterThan(40));
+    }
+
+    [Test]
+    public void ANewTarget_TakesOverFromWhereItIs_AndAPlainPinJumps()
+    {
+        var state = NewState();
+        var camera = state.Camera;
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(state);
+        MapZoomTo.ZoomAndPin(state, City, Sol);
+        for (int i = 0; i < 15; i++)
+            Frame(state);
+        var (at, zoom, share) = (camera.CameraWorldPosition, camera.ZoomLevel, camera.SurfaceShare);
+
+        MapZoomTo.ZoomAndPin(state, Moon, Sol);
+        Assert.That(camera.InTransition, Is.True);
+        Assert.That((camera.CameraWorldPosition - at).Length(), Is.LessThan(1e-3));
+        Assert.That(camera.ZoomLevel, Is.EqualTo(zoom));
+        Assert.That(camera.SurfaceShare, Is.EqualTo(share).Within(1e-9));
+        for (int i = 0; i < 60; i++)
+            Frame(state);
+        Assert.That(camera.InTransition, Is.False);
+        Assert.That(camera.PinnedEntityGuid, Is.EqualTo(Moon));
+        Assert.That(camera.SurfaceShare, Is.EqualTo(0));
+
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        Frame(state);
+        camera.PinToEntity(Ship, Sol, state);
+        Assert.That(camera.InTransition, Is.False);
+        Assert.That(camera._camWorldPos_m, Is.EqualTo(Vector3.Zero));
+    }
+
+    [Test]
+    public void SwitchingSystemOnTheWay_KeepsWhereItWasGoing()
+    {
+        var state = NewState();
+        MapZoomTo.ZoomAndPin(state, Moon, Sol);
+        Frame(state);
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        Frame(state);
+        state.SetActiveSystem(Alpha);
+        Assert.That(state.Camera.InTransition, Is.False);
+        state.SetActiveSystem(Sol);
+        Assert.That(state.Camera.PinnedEntityGuid, Is.EqualTo(Earth));
+        Assert.That(state.Camera.CameraWorldPosition, Is.EqualTo(EarthAt));
+        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)MapLod.RenderZoom(SystemOf(state).GetEntity(Earth)!)));
+    }
+
+    // ---- the fakes ----
+
+    static readonly Vector3 EarthAt = new(Au, 0, 0);
+
+    static readonly ColonyLayoutView Layout = new(600, 300, new List<ColonyLotView>());
+
+    // What SystemMapRendering does with the camera each frame, the body turned by spin (radians).
+    static void Frame(GlobalUIState state, double spin = 0)
+    {
+        var camera = state.Camera;
+        var system = SystemOf(state);
+        SurfaceSite? SiteOf(int id) => ColonyPin.Site(system.GetEntity(id)) is { } s ? SiteAt(system, s, spin) : null;
+        var pinned = camera.IsPinnedToEntity ? system.GetEntity(camera.PinnedEntityGuid) : null;
+        camera.RenderZoom = pinned == null ? 0 : MapZoomTo.RenderZoomFor(pinned, system) ?? 0;
+        camera.AdvanceView(Dt);
+        var site = pinned == null ? null : SiteOf(pinned.Id);
+        camera.PinnedOnSurface = site != null;
+        if (!camera.StepTransition(Dt, SiteOf) && site is { } at)
+            camera.HoldSite(at);
+    }
+
+    static SurfaceSite SiteAt(IClientSystem system, (int BodyId, double LatDeg, double LonDeg) s, double spin)
+    {
+        var body = system.GetEntity(s.BodyId)!;
+        var p = body.GetView<PositionView>()!.AbsolutePosition;
+        double r = body.GetView<MassVolumeView>()!.RadiusMetres;
+        return new SurfaceSite(new Vector3(p.X, p.Y, p.Z), r, ColonySurfaceFrame.InWorld(s.LatDeg, s.LonDeg, spin, 0.4, 0, r).Up);
+    }
+
+    // How far from the middle of the screen the city's site is drawn, pixels.
+    static double SiteOffPx(Camera camera, double spin)
+    {
+        var up = ColonySurfaceFrame.InWorld(CityLat, CityLon, spin, 0.4, 0, EarthR).Up;
+        var (x, y, _) = MapFrames.WorldToView(up.X, up.Y, up.Z, camera.TiltRad, camera.Azimuth);
+        var (centre, scale) = camera.SphereOnScreen(EarthAt);
+        double rPx = EarthR * camera.ZoomLevel / Au * scale;
+        return Math.Sqrt(Math.Pow(centre.X + x * rPx - 640, 2) + Math.Pow(centre.Y - y * rPx - 360, 2));
+    }
+
+    const double CityLat = 35, CityLon = 80;
+
+    sealed class MovingPosition(Vector3 at) : IPosition
+    {
+        public Vector3 AbsolutePosition { get; set; } = at;
+        public Vector3 RelativePosition => AbsolutePosition;
+    }
+
+    static Camera NewCamera() => new(() => new Vector2(1280, 720));
+
+    static IClientSystem SystemOf(GlobalUIState state) => state.GameClient!.Galaxy.GetSystem(state.SelectedStarSystemId)!;
+
+    static GlobalUIState NewState()
+    {
+        var state = (GlobalUIState)RuntimeHelpers.GetUninitializedObject(typeof(GlobalUIState));
+        const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+        typeof(GlobalUIState).GetField("_savedCameraStates", Hidden)!.SetValue(state, new Dictionary<string, CameraState>());
+        var galaxy = Fake<IClientGalaxy>.Of(new()
+        {
+            ["get_Time"] = _ => new TimeState(default, false, false, TimeSpan.FromHours(1), TimeSpan.FromSeconds(1)),
+            ["GetSystem"] = a => Systems.GetValueOrDefault((string)a![0]!),
+        });
+        typeof(GlobalUIState).GetProperty("GameClient", Hidden)!.SetValue(state, Fake<IGameClient>.Of(new()
+        {
+            ["get_Galaxy"] = _ => galaxy,
+            ["SetSystemFocusAsync"] = _ => System.Threading.Tasks.Task.CompletedTask,
+        }));
+        state.Camera = NewCamera();
+        state.SetActiveSystem(Sol);
+        return state;
+    }
+
+    static readonly Dictionary<string, IClientSystem> Systems = new()
+    {
+        [Sol] = new FakeSystem(Sol,
+            Entity(Star, BodyKind.Star, 0, 0, null, 7e8),
+            Entity(Earth, BodyKind.Planet, Au, 0, Star, EarthR),
+            Entity(Moon, BodyKind.Moon, Au + 3.84e8, 0, Earth, 1.737e6),
+            Entity(Mars, BodyKind.Planet, 1.5 * Au, 0, Star, 3.39e6),
+            Entity(City, BodyKind.Colony, Au, 0, Earth, 0, new ColonyView(1000, Earth) { SiteLatitudeDeg = CityLat, SiteLongitudeDeg = CityLon }, Layout),
+            Entity(Town, BodyKind.Colony, Au, 0, Earth, 0, new ColonyView(1000, Earth) { SiteLatitudeDeg = -10, SiteLongitudeDeg = 200 }, Layout),
+            Entity(NoSite, BodyKind.Colony, Au, 0, Earth, 0, new ColonyView(1000, Earth)),
+            Entity(Foreign, BodyKind.Colony, Au, 0, Earth, 0, new ColonyView(1000, Earth) { SiteLatitudeDeg = 5, SiteLongitudeDeg = 5 }),
+            Entity(MoonBase, BodyKind.Colony, Au + 3.84e8, 0, Moon, 0, new ColonyView(10, Moon) { SiteLatitudeDeg = 0, SiteLongitudeDeg = 0 }, Layout),
+            Entity(Ship, BodyKind.Ship, Au, 7e6, Earth, 0, ShipLook()),
+            Entity(SunShip, BodyKind.Ship, 0, 0.7 * Au, Star, 0)),
+        [Alpha] = new FakeSystem(Alpha,
+            Entity(AlphaStar, BodyKind.Star, 0, 0, null, 7e8),
+            Entity(AlphaPlanet, BodyKind.Planet, Au, 0, AlphaStar, 6e6)),
+    };
+
+    // A hull 50 m long.
+    static IComponentView ShipLook()
+    {
+        var ship = (ShipView)RuntimeHelpers.GetUninitializedObject(typeof(ShipView));
+        typeof(ShipView).GetProperty(nameof(ShipView.HullOutlineM))!.SetValue(ship, new double[] { -25, -5, 25, 0, -25, 5 });
+        return ship;
+    }
+
+    static EntitySnapshot Entity(int id, BodyKind kind, double x, double y, int? parentId, double radiusM, params IComponentView[] extra)
+    {
+        var views = new List<IComponentView> { new PositionView(new Vec3(x, y, 0), new Vec3(0, 0, 0), parentId) };
+        if (radiusM > 0)
+            views.Add(new MassVolumeView(1, radiusM, 1));
+        if (kind is BodyKind.Planet or BodyKind.Moon)
+            views.Add((IComponentView)RuntimeHelpers.GetUninitializedObject(typeof(BodyView)));
+        views.AddRange(extra);
+        return new EntitySnapshot { Id = id, Kind = kind, Views = views };
+    }
+
+    sealed class FakeSystem(string id, params EntitySnapshot[] entities) : IClientSystem
+    {
+        readonly Dictionary<int, EntitySnapshot> _entities = entities.ToDictionary(e => e.Id);
+        public string SystemId => id;
+        public string Name => id;
+        public DateTime DateTime => default;
+        public IReadOnlyCollection<EntitySnapshot> Entities => _entities.Values;
+        public EntitySnapshot? GetEntity(int entityId) => _entities.GetValueOrDefault(entityId);
+        public int Version => 1;
+    }
+
+    /// <summary>An interface with only the named members, the rest throwing.</summary>
+    public class Fake<T> : DispatchProxy where T : class
+    {
+        Dictionary<string, Func<object?[]?, object?>> _members = null!;
+        public static T Of(Dictionary<string, Func<object?[]?, object?>> members)
+        {
+            var fake = Create<T, Fake<T>>();
+            ((Fake<T>)(object)fake)._members = members;
+            return fake;
+        }
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+            => _members.TryGetValue(method!.Name, out var member) ? member(args) : throw new NotSupportedException(method.Name);
+    }
+}

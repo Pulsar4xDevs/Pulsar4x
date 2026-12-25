@@ -7,8 +7,8 @@ namespace Pulsar4X.Client
 {
     /// <summary>
     /// Chooses a map zoom level for "Zoom to this" and applies it together with the existing
-    /// camera pin/follow. Zoom is instant: the camera has no smooth-zoom animation
-    /// (only stepwise <see cref="Camera.ZoomIn"/> / <see cref="Camera.ZoomOut"/>).
+    /// camera pin/follow. The camera moves there smoothly when the target is near
+    /// (<see cref="MovesSmoothly"/>, <see cref="Camera.FlyTo(int, string, GlobalUIState, float, bool)"/>) and goes there at once otherwise.
     /// </summary>
     /// <remarks>
     /// ZoomLevel is pixels per AU, the same unit <see cref="Camera.ViewDistance"/> uses.
@@ -35,7 +35,8 @@ namespace Pulsar4X.Client
     /// jump points): the same local neighbourhood. Anomalies are stored with a 1 m
     /// mass-volume and no orbit; 8× that radius requests the camera's maximum zoom
     /// (~1 px/metre) and freezes the map.</item>
-    /// <item>Colony: the parent body's fit, so a colony on a planet keeps that planet's
+    /// <item>Colony with a site on its body: its ground patch (<see cref="ColonyGroundZoom"/>).
+    /// Without one: the parent body's fit, so a colony on a planet keeps that planet's
     /// moon-or-radius frame, and a colony on an asteroid or comet gets the same local
     /// neighbourhood as the rock.</item>
     /// </list>
@@ -78,20 +79,91 @@ namespace Pulsar4X.Client
             if (snapshot == null || system == null)
                 return;
 
-            // Map-zoom item 2: an object with a 3D look is zoomed to its render distance (where it turns 3D and the view tilts);
-            // a colony to its body's. Anything else is framed as before.
-            if (RenderZoomFor(snapshot, system) is { } renderZoom)
-                state.Camera.SetZoomLevel((float)renderZoom);
-            else
+            float zoom = TargetZoom(snapshot, system, state.Camera) ?? state.Camera.ZoomLevel;
+            bool onSurface = SiteBody(snapshot, system) != null;
+            if (systemId == state.SelectedStarSystemId && state.TrafficFollow is not { Active: true } && state.Camera.CanTransition
+                && MovesSmoothly(state.Camera, snapshot, system, new SnapshotPosition(state, systemId, snapshot.Id).AbsolutePosition))
             {
-                double fitRadiusM = FitRadiusMetres(snapshot, system.Entities);
-                float shortSide = ShortSide(state.Camera);
-                if (ZoomLevelForWorldRadiusM(fitRadiusM, shortSide) is float zoom)
-                    state.Camera.SetZoomLevel(zoom);
+                state.Camera.FlyTo(snapshot.Id, systemId, state, zoom, onSurface);
+                return;
             }
 
-            state.Camera.PinToEntity(entityState.Id, systemId, state);
+            state.Camera.SetZoomLevel(zoom);
+            state.Camera.PinToEntity(snapshot.Id, systemId, state);
+            state.Camera.PinnedOnSurface = onSurface;
+            if (onSurface)
+                state.Camera.FaceSite();
         }
+
+        /// <summary>
+        /// The zoom "Zoom to this" ends at. A colony with a site is zoomed to its ground patch. Map-zoom item 2: an object with a 3D look
+        /// is zoomed to its render distance (where it turns 3D and the view tilts), a colony with no site to its body's. Anything else
+        /// is framed by its fit radius.
+        /// </summary>
+        public static float? TargetZoom(EntitySnapshot snapshot, IClientSystem system, Camera camera)
+            => ColonyGroundZoom(snapshot, system, ShortSide(camera))
+                ?? (float?)RenderZoomFor(snapshot, system)
+                ?? ZoomLevelForWorldRadiusM(FitRadiusMetres(snapshot, system.Entities), ShortSide(camera));
+
+        /// <summary>The side of the ground framed for a colony whose layout we are not sent (another faction's), metres.</summary>
+        public const double UnknownColonySpanM = 1000;
+
+        /// <summary>
+        /// The zoom at which a colony's ground patch fills the usual share of the window (<see cref="ViewportRadiusFitFraction"/>: its
+        /// longest side three quarters of the window's shorter one); null when it has no site on a body in this system.
+        /// </summary>
+        public static float? ColonyGroundZoom(EntitySnapshot colony, IClientSystem system, float viewportShortSidePx)
+        {
+            if (SiteBody(colony, system) == null)
+                return null;
+            double spanM = colony.GetView<ColonyLayoutView>() is { } layout
+                ? Rendering.ColonyGroundPatchCache.Shared.Get(colony.Id, layout, colony.GetView<ColonyView>()!.SpaceportStyle).SpanM
+                : UnknownColonySpanM;
+            return ZoomLevelForWorldRadiusM(spanM / 2, viewportShortSidePx);
+        }
+
+        // The body a colony's site is on; null for anything else, and for a colony with no site.
+        static EntitySnapshot? SiteBody(EntitySnapshot colony, IClientSystem system)
+            => Rendering.ColonyPin.Site(colony) is { } site ? system.GetEntity(site.BodyId) : null;
+
+        /// <summary>How near the camera's point a target counts as near, in window widths at the zoom now.</summary>
+        public const double NearViewWidths = 2;
+
+        /// <summary>
+        /// Whether Zoom to this moves the camera smoothly to <paramref name="target"/>, at <paramref name="targetM"/> (world metres) in the
+        /// system on screen: it shares an orbital well (<see cref="OrbitalWell"/>) with what the camera is pinned to and still looks at,
+        /// or it is near the camera's point, within <see cref="NearViewWidths"/> or <see cref="LocalNeighborhoodDiameterM"/>.
+        /// </summary>
+        public static bool MovesSmoothly(Camera camera, EntitySnapshot target, IClientSystem system, Vector3 targetM)
+        {
+            double near = Math.Max(LocalNeighborhoodDiameterM, NearViewWidths * camera.WorldDistance_m((float)camera.ViewPortSize.X));
+            var cam = camera.CameraWorldPosition;
+            if (Math.Sqrt((targetM.X - cam.X) * (targetM.X - cam.X) + (targetM.Y - cam.Y) * (targetM.Y - cam.Y)) <= near)
+                return true;
+            // Panned far off what it is pinned to, the camera is not in that well.
+            return camera.IsPinnedToEntity && (camera.InTransition || camera._camWorldPos_m.Length() <= near)
+                && system.GetEntity(camera.PinnedEntityGuid) is { } pinned
+                && OrbitalWell(target, system) is { } well && well == OrbitalWell(pinned, system);
+        }
+
+        /// <summary>
+        /// The orbital well an entity is in, as an entity id: up its parents to the last one below the star, so a moon, its planet, a
+        /// colony on either and a ship round either are all in the planet's. What orbits the star itself is its own well, and a star
+        /// has none: a star does not make its system one well.
+        /// </summary>
+        public static int? OrbitalWell(EntitySnapshot entity, IClientSystem system)
+        {
+            if (IsStar(entity))
+                return null;
+            var visited = new HashSet<int>();
+            while (visited.Add(entity.Id)
+                && (entity.GetView<ColonyView>()?.PlanetEntityId ?? ParentId(entity)) is { } parentId
+                && system.GetEntity(parentId) is { } parent && !IsStar(parent))
+                entity = parent;
+            return entity.Id;
+        }
+
+        static bool IsStar(EntitySnapshot entity) => entity.Kind == BodyKind.Star || entity.HasView<StarView>();
 
         /// <summary>
         /// The right-hand entity list's zoom (<see cref="Selector"/>): shows the entity's system if another is on
@@ -259,13 +331,15 @@ namespace Pulsar4X.Client
                 || entity.GetView<NewtonSimpleMoveView>()?.SoiParentId == parentId;
         }
 
-        static EntitySnapshot? ParentBody(EntitySnapshot entity, IReadOnlyCollection<EntitySnapshot> systemEntities)
-        {
-            int? parentId = entity.GetView<OrbitView>()?.ParentId
+        static int? ParentId(EntitySnapshot entity)
+            => entity.GetView<OrbitView>()?.ParentId
                 ?? entity.GetView<PositionView>()?.ParentId
                 ?? entity.GetView<NewtonMoveView>()?.SoiParentId
                 ?? entity.GetView<NewtonSimpleMoveView>()?.SoiParentId;
-            if (parentId is not int id || id == entity.Id)
+
+        static EntitySnapshot? ParentBody(EntitySnapshot entity, IReadOnlyCollection<EntitySnapshot> systemEntities)
+        {
+            if (ParentId(entity) is not int id || id == entity.Id)
                 return null;
             foreach (var candidate in systemEntities)
             {

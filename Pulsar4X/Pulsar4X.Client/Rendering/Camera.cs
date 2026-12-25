@@ -53,6 +53,7 @@ namespace Pulsar4X.Client
             }
             set
             {
+                CancelTransition();
                 if (IsPinnedToEntity)
                 {
                     IsPinnedToEntity = false;
@@ -122,7 +123,7 @@ namespace Pulsar4X.Client
         public double RenderZoom { get; set; }
 
         /// <summary>True while the pinned object is within its render distance (drawn in 3D): the view tilts, and a right drag turns it.</summary>
-        public bool PinnedIs3D => (IsPinnedToEntity || HasFocus) && RenderZoom > 0 && ZoomLevel >= RenderZoom;
+        public bool PinnedIs3D => (IsPinnedToEntity || HasFocus) && RenderZoom > 0 && ZoomLevel >= (float)RenderZoom;
 
         // The tilt's ease: from _easeFrom to _easeTo (0: top-down, 1: the 3D view) over TiltEaseSeconds.
         double _easeFrom, _easeTo, _easeT = TiltEaseSeconds, _ease;
@@ -167,7 +168,13 @@ namespace Pulsar4X.Client
         /// </summary>
         public void AdvanceView(double dtSeconds)
         {
-            double target = PinnedIs3D ? 1 : 0;
+            _viewShown = true;
+            // In a transition the view goes straight to the one it ends in, whatever the zoom does on the way.
+            bool in3D = _flight is { } flight ? RenderZoom > 0 && flight.ToZoom >= (float)RenderZoom : PinnedIs3D;
+            // What a cancelled transition left between perspective and orthographic goes, once zoomed out to where that does not show.
+            if (_flight == null && _projectionLeft != 0 && ZoomLevel <= _handoffZoom)
+                _projectionLeft = Math.Sign(_projectionLeft) * Math.Max(0, Math.Abs(_projectionLeft) - Math.Max(0, dtSeconds) / TiltEaseSeconds);
+            double target = in3D ? 1 : 0;
             if (target != _easeTo)
             {
                 _easeFrom = _ease;
@@ -190,6 +197,8 @@ namespace Pulsar4X.Client
         /// drawn in 3D. Returns whether the view turned. Zoomed out (or not pinned) it does nothing.</summary>
         public bool Orbit(double dxPixels, double dyPixels)
         {
+            if (dxPixels != 0 || dyPixels != 0)
+                CancelTransition();
             if (!PinnedIs3D || !AutoTilt)
                 return false;
             _azimuth = Math.IEEERemainder(_azimuth + dxPixels * OrbitRadiansPerPixel, 2 * Math.PI);
@@ -347,7 +356,8 @@ namespace Pulsar4X.Client
             if (PerspectiveBlend == 0)
                 return false;
             var cam = CameraWorldPosition;
-            return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m());
+            // Part way to orthographic, depths count for less: the same as the eye standing farther off.
+            return SphereBehindEye(centreM.X - cam.X, centreM.Y - cam.Y, radius_m, TiltRad, Azimuth, EyeDistance_m() / (1 - SurfaceShare));
         }
 
         /// <summary>A map-plane direction turned by the view's <see cref="Azimuth"/> (as everything on the map is drawn).</summary>
@@ -388,6 +398,217 @@ namespace Pulsar4X.Client
         /// behind the eye (<see cref="IsBehindCamera"/>).
         /// </summary>
         public bool PinnedOnSurface { get; set; }
+
+        // How far the view is from the projection PinnedOnSurface asks for: only in a transition, and after one is cancelled.
+        double _projectionLeft;
+        // The zoom up to which that may change (CameraPath.HandoffZoom).
+        double _handoffZoom;
+
+        /// <summary>How far the view is a colony's orthographic one, 0..1: 1 while <see cref="PinnedOnSurface"/> and 0 otherwise, in
+        /// between only in a smooth transition from one to the other.</summary>
+        public double SurfaceShare => Math.Clamp((PinnedOnSurface ? 1 : 0) + _projectionLeft, 0, 1);
+
+        // ----- smooth transitions: Zoom to this, between things near each other -----
+
+        /// <summary>A transition under way (<see cref="FlyTo(int, string, GlobalUIState, float, bool)"/>). The camera is already pinned to
+        /// the target; this is where it comes from, which moves on too.</summary>
+        sealed class Flight
+        {
+            /// <summary>What the camera was pinned to (null: free), and its point from there.</summary>
+            public IPosition? From;
+            public int FromId;
+            /// <summary>From a colony's site, the camera's point from the site; null when it is still to be worked out.</summary>
+            public Orbital.Vector3? FromOffset;
+            public bool FromOnSurface;
+            /// <summary>The start's last known place, world metres.</summary>
+            public Orbital.Vector3 FromM;
+            public float FromZoom, ToZoom;
+            public double FromSurfaceShare;
+            public (double Azimuth, double Tilt) FromOrbit, ToOrbit;
+            /// <summary>Planned in the first frame, when the ends' places are known.</summary>
+            public Rendering.CameraPath? Path;
+            public double Seconds;
+        }
+
+        Flight? _flight;
+        // The camera's point from the pinned colony's site, after the player took over a transition to it (null: on the site).
+        Orbital.Vector3? _siteOffset;
+        // The next frame works _siteOffset out from where the camera is.
+        bool _holdPlace;
+        // The next frame turns the view so the pinned colony's site faces the viewer.
+        bool _faceSite;
+        // A frame of the map has been drawn from this camera since it was last put somewhere new.
+        bool _viewShown;
+
+        /// <summary>True while a smooth transition moves the camera.</summary>
+        internal bool InTransition => _flight != null;
+
+        /// <summary>Whether there is a view on screen to move from: the map has drawn a frame since the system was shown
+        /// (<see cref="ForgetView"/>) and the window has a size.</summary>
+        internal bool CanTransition
+        {
+            get
+            {
+                var size = ViewPortSize;
+                return _viewShown && !HasFocus && size.X > 1 && size.Y > 1 && ZoomLevel > 0;
+            }
+        }
+
+        /// <summary>Another system is shown: the next Zoom to this has nothing to move from until a frame of it is drawn.</summary>
+        internal void ForgetView() => _viewShown = false;
+
+        /// <summary>
+        /// Pins to an entity as <see cref="PinToEntity"/> does, but moves there from the view as it is, with the zoom, over
+        /// <see cref="Rendering.CameraPath.Seconds"/> (<see cref="StepTransition"/>, each frame). <paramref name="onSurface"/>: it is a
+        /// colony with a site. The player's pan, zoom or turn, or another pin, ends it at once (<see cref="CancelTransition"/>).
+        /// </summary>
+        internal void FlyTo(int entityId, string systemId, GlobalUIState state, float zoom, bool onSurface)
+            => FlyTo(entityId, new SnapshotPosition(state, systemId, entityId), zoom, onSurface);
+
+        /// <inheritdoc cref="FlyTo(int, string, GlobalUIState, float, bool)"/>
+        internal void FlyTo(int entityId, IPosition position, float zoom, bool onSurface)
+        {
+            CancelTransition();
+            bool fromSurface = IsPinnedToEntity && PinnedOnSurface;
+            var flight = new Flight
+            {
+                From = IsPinnedToEntity ? _entityPosDB : null,
+                FromId = PinnedEntityGuid,
+                FromOffset = !fromSurface ? _camWorldPos_m : _holdPlace ? null : _siteOffset ?? Orbital.Vector3.Zero,
+                FromOnSurface = fromSurface,
+                FromM = CameraWorldPosition,
+                FromZoom = ZoomLevel,
+                ToZoom = (float)Math.Clamp((double)zoom, MinZoomLevel, MaxZoomLevel),
+                FromSurfaceShare = SurfaceShare,
+            };
+            Pin(entityId, position);
+            PlaceAt(flight.FromM);
+            PinnedOnSurface = onSurface;
+            _projectionLeft = flight.FromSurfaceShare - (onSurface ? 1 : 0);
+            flight.FromOrbit = UserOrbit;
+            _flight = flight;
+        }
+
+        /// <summary>
+        /// One frame of a transition: the zoom, the turn, the projection and the camera's point, after <see cref="AdvanceView"/> and
+        /// before anything is placed on screen. Both ends are where they are now, so it lands on a target that moves.
+        /// <paramref name="siteAt"/> gives a colony's site (null for anything else). False when there is none to step.
+        /// </summary>
+        internal bool StepTransition(double dtSeconds, Func<int, Rendering.SurfaceSite?> siteAt)
+        {
+            if (_flight is not { } f)
+                return false;
+            var toSite = siteAt(PinnedEntityGuid);
+            var fromSite = f.FromOnSurface ? siteAt(f.FromId) : null;
+            PinnedOnSurface = toSite != null;
+
+            if (f.Path == null)
+            {
+                f.ToOrbit = toSite is { } site ? FacingOrbit(site.Up) : f.FromOrbit;
+                Orbital.Vector3 from = StartNow(f, fromSite), to = TargetNow(toSite);
+                double reach = (Flat(from) - Flat(to)).Length();
+                if ((toSite ?? fromSite) is { } ground && SurfaceShare != (PinnedOnSurface ? 1 : 0))
+                {
+                    // The body has to be in sight for the change of projection not to show; a tilted view reaches past its edge.
+                    var centre = Flat(ground.BodyCentreM);
+                    reach = Math.Max(Math.Max(reach, 1.75 * ground.RadiusM),
+                        Math.Max((Flat(from) - centre).Length(), (Flat(to) - centre).Length()));
+                }
+                var size = ViewPortSize;
+                f.Path = new Rendering.CameraPath(f.FromZoom, f.ToZoom, reach, Math.Min(size.X, size.Y));
+                _handoffZoom = f.Path.HandoffZoom;
+            }
+
+            f.Seconds += double.IsFinite(dtSeconds) ? Math.Clamp(dtSeconds, 0, 0.1) : 0;
+            bool done = f.Seconds >= f.Path.Seconds;
+            double e = done ? 1 : f.Path.Ease(f.Seconds);
+            ZoomLevel = done ? f.ToZoom : (float)Math.Clamp(f.Path.ZoomAt(e), MinZoomLevel, MaxZoomLevel);
+            _azimuth = Math.IEEERemainder(f.FromOrbit.Azimuth + Math.IEEERemainder(f.ToOrbit.Azimuth - f.FromOrbit.Azimuth, 2 * Math.PI) * e, 2 * Math.PI);
+            _userTilt = f.FromOrbit.Tilt + (f.ToOrbit.Tilt - f.FromOrbit.Tilt) * e;
+            _projectionLeft = done ? 0 : (f.FromSurfaceShare - (PinnedOnSurface ? 1 : 0)) * (1 - f.Path.HandoffAt(e));
+
+            // A site's place on the map's plane is by the view's turn and tilt, so after them.
+            var target = TargetNow(toSite);
+            f.FromM = StartNow(f, fromSite);
+            PlaceAt(done ? target : target + (f.FromM - target) * (1 - f.Path.MoveShareAt(e)));
+            if (done)
+                _flight = null;
+            ZoomOccured?.Invoke(this, ZoomLevel);
+            return true;
+        }
+
+        Orbital.Vector3 TargetNow(Rendering.SurfaceSite? site)
+            => site is { } s ? Rendering.ColonyPin.CameraPoint(this, s) : _entityPosDB!.AbsolutePosition;
+
+        // Where the transition's start is now; where it last was when a colony it started from is gone.
+        Orbital.Vector3 StartNow(Flight f, Rendering.SurfaceSite? site)
+        {
+            if (f.FromOnSurface)
+            {
+                if (site is not { } s)
+                    return f.FromM;
+                var at = Rendering.ColonyPin.CameraPoint(this, s);
+                f.FromOffset ??= f.FromM - at;
+                return at + f.FromOffset.Value;
+            }
+            return (f.From?.AbsolutePosition ?? Orbital.Vector3.Zero) + (f.FromOffset ?? Orbital.Vector3.Zero);
+        }
+
+        /// <summary>
+        /// Ends a transition where it is, for the player to take over: the zoom, the view and the camera's point stay, and the pin
+        /// stays on the target. On the way to a colony the camera then keeps its place over the ground instead of jumping to the site.
+        /// Nothing when there is none.
+        /// </summary>
+        internal void CancelTransition()
+        {
+            if (_flight == null)
+                return;
+            _flight = null;
+            _holdPlace = PinnedOnSurface;
+        }
+
+        /// <summary>The pinned colony's frame outside a transition: the camera's point on its site, or as far from it as the player
+        /// left it (<see cref="CancelTransition"/>).</summary>
+        internal void HoldSite(Rendering.SurfaceSite site)
+        {
+            if (_faceSite)
+                (_azimuth, _userTilt) = FacingOrbit(site.Up);
+            _faceSite = false;
+            var at = Rendering.ColonyPin.CameraPoint(this, site);
+            // Seen from far out, a place kept over the ground would swing round with the body's spin: it is kept from the body there.
+            if (_holdPlace || _siteOffset != null && ZoomLevel <= _handoffZoom)
+                _siteOffset = CameraWorldPosition - at;
+            _holdPlace = false;
+            PlaceAt(at + (_siteOffset ?? Orbital.Vector3.Zero));
+        }
+
+        /// <summary>Has the next frame turn the view to the pinned colony's site (<see cref="FacingOrbit"/>): Zoom to this without a transition.</summary>
+        internal void FaceSite() => _faceSite = true;
+
+        /// <summary>How high the viewer is to stand over a colony's site, at least, for Zoom to this to leave the view's turn alone, and
+        /// how high it is brought otherwise, degrees over the horizon there.</summary>
+        public const double LeastSiteElevationDegrees = 15, SiteElevationDegrees = 20;
+
+        /// <summary>
+        /// The turn and tilt change (<see cref="UserOrbit"/>) for a colony's site, whose ground's up in the world is
+        /// <paramref name="up"/>, to be on the side of its body facing the viewer: the ones now when it is, else turned about the body
+        /// to it, and tilted further only when it lies too far south for that. Else Zoom to this shows the bare far side half the time.
+        /// </summary>
+        internal (double Azimuth, double Tilt) FacingOrbit(Orbital.Vector3 up)
+        {
+            const double Deg = Math.PI / 180;
+            double tilt = FullTiltRad;
+            if (Rendering.MapFrames.WorldToView(up.X, up.Y, up.Z, tilt, _azimuth).z >= Math.Sin(LeastSiteElevationDegrees * Deg))
+                return UserOrbit;
+            // Turned with the site toward the bottom of the screen, it stands its latitude plus the tilt above the horizon.
+            double lat = Math.Asin(Math.Clamp(up.Z, -1, 1)), high = SiteElevationDegrees * Deg;
+            double facing = Math.Clamp(tilt, high - lat, Math.PI - high - lat);
+            // Close to edge-on the map's plane has no point under the site to put the camera on (ScreenToPlane).
+            if (facing != tilt && Math.Abs(Math.Cos(facing)) < 1.2 * MinPanScaleY)
+                facing = Math.PI / 2 + Math.Sign(facing - tilt) * Math.Asin(1.2 * MinPanScaleY);
+            facing = Math.Min(facing, MaxUserTiltDegrees * Deg);
+            return (Math.Atan2(-up.X, -up.Y), _userTilt + facing - tilt);
+        }
 
         // ----- the focus: a point in space the camera looks at (camera follow), off the map's plane -----
 
@@ -431,6 +652,7 @@ namespace Pulsar4X.Client
             }
             var pin = IsPinnedToEntity && _entityPosDB != null ? _entityPosDB.AbsolutePosition : Orbital.Vector3.Zero;
             _focus_m = worldM - Flat(pin);
+            _siteOffset = null;
             var (_, vy, _) = Rendering.MapFrames.WorldToView(0, 0, worldM.Z, TiltRad, Azimuth);
             var (x, y) = ScreenToPlane(0, -vy);
             PlaceAt(new Orbital.Vector3(worldM.X + x, worldM.Y + y, pin.Z));
@@ -609,7 +831,7 @@ namespace Pulsar4X.Client
         /// <summary>How far perspective projection is blended in, 0 (strictly orthographic top-down) to 1 (full perspective in 3D);
         /// 0 while pinned to a colony (<see cref="PinnedOnSurface"/>) or looking at a point in space (<see cref="HasFocus"/>, whose
         /// stars and bodies have their own: <see cref="SphereOnScreen"/>).</summary>
-        public double PerspectiveBlend => PinnedOnSurface || HasFocus ? 0 : ViewBlend;
+        public double PerspectiveBlend => HasFocus ? 0 : ViewBlend * (1 - SurfaceShare);
 
         /// <summary>Minimum |cos(tilt)| used when converting a pan drag to map-plane motion so edge-on (90°) never divides by zero.</summary>
         const double MinPanScaleY = 0.08715574274765817; // cos(85°)
@@ -776,39 +998,50 @@ namespace Pulsar4X.Client
 
         public void Unpin()
         {
+            // Part way through a transition the camera stays where it is on the map.
+            if (_flight != null)
+                _camWorldPos_m = CameraWorldPosition;
+            EndTransition();
             ClearFocus();
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
             PinnedOnSurface = false;
         }
 
+        // Drops a transition and all it left, for a new pin or none.
+        void EndTransition()
+        {
+            _flight = null;
+            _projectionLeft = 0;
+            _siteOffset = null;
+            _holdPlace = _faceSite = false;
+        }
+
         /// <summary>Marks the camera pinned (or not) without an entity to follow: tests of the pin-driven tilt.</summary>
         internal void SetPinnedForTest(bool pinned) => IsPinnedToEntity = pinned;
 
         /// <summary>Pins to <paramref name="position"/> as <see cref="PinToEntity"/> does to a snapshot's: tests without a galaxy.</summary>
-        internal void PinToPositionForTest(int entityId, IPosition position)
+        internal void PinToPositionForTest(int entityId, IPosition position) => Pin(entityId, position);
+
+        void Pin(int entityId, IPosition position)
         {
+            EndTransition();
             ClearFocus();
             _entityPosDB = position;
-            _camWorldPos_m = new Orbital.Vector3();
+            _camWorldPos_m = new Orbital.Vector3(); //zero on it.
             IsPinnedToEntity = true;
             PinnedEntityGuid = entityId;
         }
 
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
-        {
-            ClearFocus();
-            _entityPosDB = new SnapshotPosition(state, systemId, entityId);
-            _camWorldPos_m = new Orbital.Vector3(); //zero on it.
-            IsPinnedToEntity = true;
-            PinnedEntityGuid = entityId;
-        }
+            => Pin(entityId, new SnapshotPosition(state, systemId, entityId));
 
         /// <summary>Centres on an absolute world position (metres). Lets UI sourced from the API galaxy
         /// model centre the camera without an engine entity reference.</summary>
         public void CenterOnPosition(double xMetres, double yMetres, double zMetres)
         {
+            CancelTransition();
             ClearFocus();
             _camWorldPos_m = new Vector3(xMetres, yMetres, zMetres);
         }
@@ -826,22 +1059,23 @@ namespace Pulsar4X.Client
 
         /// <summary>Sets <see cref="ZoomLevel"/>, clamped to <see cref="MinZoomLevel"/> and
         /// <see cref="MaxZoomLevel"/>, and notifies listeners so map labels refresh.
-        /// There is no smooth-zoom animation; this is instant, matching <see cref="ZoomIn"/> /
-        /// <see cref="ZoomOut"/>.</summary>
+        /// This is instant, matching <see cref="ZoomIn"/> / <see cref="ZoomOut"/>, and ends a smooth transition.</summary>
         public void SetZoomLevel(float zoom)
         {
             if (float.IsNaN(zoom) || float.IsInfinity(zoom))
                 return;
+            CancelTransition();
             ZoomLevel = (float)Math.Clamp((double)zoom, MinZoomLevel, MaxZoomLevel);
             ZoomOccured?.Invoke(this, ZoomLevel);
         }
 
         public CameraState SaveState()
         {
+            // Part way through a transition: where it was going.
             return new CameraState
             {
-                Position = _camWorldPos_m,
-                ZoomLevel = ZoomLevel,
+                Position = _flight != null ? Orbital.Vector3.Zero : _camWorldPos_m,
+                ZoomLevel = _flight?.ToZoom ?? ZoomLevel,
                 IsPinnedToEntity = IsPinnedToEntity,
                 PinnedEntityGuid = PinnedEntityGuid
             };
@@ -849,6 +1083,7 @@ namespace Pulsar4X.Client
 
         public void RestoreState(CameraState state, string systemId, GlobalUIState uiState)
         {
+            EndTransition();
             ClearFocus();
             _camWorldPos_m = state.Position;
             ZoomLevel = state.ZoomLevel;
@@ -1070,6 +1305,8 @@ namespace Pulsar4X.Client
         /// </summary>
         public void WorldOffset_m(double xOffset, double yOffset)
         {
+            if (xOffset != 0 || yOffset != 0)
+                CancelTransition();
             ManualPans++;
             var (dx, dy) = ScreenToPlane(xOffset, yOffset);
             Shift(dx * UniversalConstants.Units.MetersPerAu / ZoomLevel, dy * UniversalConstants.Units.MetersPerAu / ZoomLevel);
@@ -1083,6 +1320,7 @@ namespace Pulsar4X.Client
         /// <param name="zoomCoords">The coordinates of the panel to zoom in</param>
         public void ZoomIn(int mouseX, int mouseY)
         {
+            CancelTransition();
             if (ZoomLevel < MaxZoomLevel)
             {
                 ZoomKeepingPixel(ZoomLevel * zoomSpeed, mouseX, mouseY);
@@ -1106,6 +1344,8 @@ namespace Pulsar4X.Client
         {
             _camWorldPos_m.X += dx;
             _camWorldPos_m.Y += dy;
+            if (_siteOffset is { } o)
+                _siteOffset = new Orbital.Vector3(o.X + dx, o.Y + dy, o.Z);
             if (_focus_m is { } f)
                 _focus_m = new Orbital.Vector3(f.X + dx, f.Y + dy, f.Z);
         }
@@ -1117,6 +1357,7 @@ namespace Pulsar4X.Client
         /// <param name="zoomCoords">The coordinates of the panel to soom out from</param>
         public void ZoomOut(int mouseX, int mouseY)
         {
+            CancelTransition();
             if (ZoomLevel > MinZoomLevel)
             {
                 ZoomKeepingPixel(ZoomLevel / zoomSpeed, mouseX, mouseY);
@@ -1168,6 +1409,7 @@ namespace Pulsar4X.Client
                 hash = hash * 23 + TiltRad.GetHashCode();
                 hash = hash * 23 + Azimuth.GetHashCode();
                 hash = hash * 23 + _focus_m.GetHashCode();
+                hash = hash * 23 + SurfaceShare.GetHashCode();
                 return hash;
             }
         }
