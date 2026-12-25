@@ -12,7 +12,9 @@ namespace GameEngine.People;
 /// Seating rules for a colony's market head, and what the seat allows. With a head seated the colony's market prices
 /// its own listings (auto-priced rows) and sells stock above the warehouse Max (<see cref="Pulsar4X.Logistics.StockRules"/>).
 /// Without one, only prices the player set are listed. The head is a hired civilian who holds no city-hall chair and no
-/// industry seat. All writes go through here.
+/// industry seat, and sits a Market seat (<see cref="OfficerSeatRole.Market"/>) in a Colony Admin: while none works the head
+/// does nothing, a backup takes over when a facility is lost, and with no seat left the head is unseated
+/// (<see cref="OfficerSeatsDB"/>). All writes go through here.
 /// </summary>
 public static class MarketSeat
 {
@@ -44,8 +46,15 @@ public static class MarketSeat
     /// <summary>True when the colony has a seated market head who still exists and works for the colony's faction.</summary>
     public static bool HasHead(Entity colony) => TryGetHead(colony, out _);
 
-    /// <summary>The seated head, when there is one. A dead or foreign id is an empty seat.</summary>
+    /// <summary>
+    /// The seated head, when there is one who can work: the colony needs a working Market seat
+    /// (<see cref="OfficerSeatRole.Market"/>) in a Colony Admin. A dead or foreign id is an empty seat.
+    /// </summary>
     public static bool TryGetHead(Entity colony, out Entity head)
+        => TryGetHolder(colony, out head) && OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Market) != null;
+
+    // Who holds the post, whether or not their Colony Admin works at the moment.
+    static bool TryGetHolder(Entity colony, out Entity head)
     {
         head = default!;
         int id = colony.TryGetDataBlob<MarketSeatDB>(out var seat) ? seat.HeadId : MarketSeatDB.Empty;
@@ -78,7 +87,7 @@ public static class MarketSeat
         colony = default!;
         if (!person.TryGetDataBlob<CommanderDB>(out var db) || db.AssignedTo < 0 || person.Manager == null)
             return false;
-        if (!person.Manager.TryGetGlobalEntityById(db.AssignedTo, out var post) || HeadId(post) != person.Id)
+        if (!person.Manager.TryGetGlobalEntityById(db.AssignedTo, out var post) || !TryGetHolder(post, out var holder) || holder.Id != person.Id)
             return false;
         colony = post;
         return true;
@@ -89,6 +98,8 @@ public static class MarketSeat
     {
         if (!colony.HasDataBlob<ColonyInfoDB>())
             return "A market head sits a colony.";
+        if (OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Market) is { } noSeat)
+            return noSeat;
         if (person == null || !person.IsValid
             || person.FactionOwnerID != colony.FactionOwnerID
             || !person.TryGetDataBlob<CommanderDB>(out var db))
@@ -153,11 +164,14 @@ public static class MarketSeat
 
     internal static bool ClearIfDangling(Entity colony)
     {
-        if (!colony.TryGetDataBlob<MarketSeatDB>(out var seat) || seat.HeadId < 0 || TryGetHead(colony, out _))
+        if (!colony.TryGetDataBlob<MarketSeatDB>(out var seat) || seat.HeadId < 0 || TryGetHolder(colony, out _))
             return false;
         seat.HeadId = MarketSeatDB.Empty;
         return true;
     }
+
+    /// <summary>The colony's last Market seat is gone, with no backup: the head is unseated.</summary>
+    internal static void SeatLost(Entity colony) => ClearSeat(colony, colony.StarSysDateTime);
 
     static void ClearSeat(Entity colony, DateTime atDateTime)
     {

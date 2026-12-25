@@ -24,7 +24,7 @@ Companion: [agents-and-goals.md](agents-and-goals.md). This note does not add go
 | **Reserve** | Units of stock that must stay. They are not offered. |
 | **Sellable** | `max(0, stock − reserve)`. The posted sell quantity can be higher; a trade moves `min(sell quantity, sellable, what the ship can hold)`. |
 | **Cargo id** | `ICargoable.UniqueID` (`"iron"`, `"sorium-fuel"`). Shared across factions. Not the runtime `Mineral.ID`, and not an `ICargoable` object reference. |
-| **Market** | An entity with `LogiBaseDB`. Installed by `LogiBaseAtb` (the logistics office). |
+| **Market** | An entity with `LogiBaseDB`. Installed by `LogiBaseAtb` (the logistics office: a Colony Admin with Logistic Capacity above 0). |
 
 `EntityFilter.Friendly` is not stance. In `EntityManager.GetFilteredEntities` that flag means "owner id equals the querying faction". Leave it alone. Trade does not read it.
 

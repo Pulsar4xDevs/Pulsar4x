@@ -29,7 +29,6 @@ public class DesignerSliderTemplateTests
         "spice-harvester/Area",
         "warehouse-site/Storage Volume",
         // Decimal log candidates that became whole-number sliders.
-        "admin-complex/Office Space",
         "automine/Size",
         "missile-warhead-aphe/Explosive Mass",
         "missile-warhead-he/Explosive Mass",
@@ -106,11 +105,10 @@ public class DesignerSliderTemplateTests
 
     static readonly string[] ConvertedToWholeNumber =
     {
-        "admin-complex/Office Space",
+        "admin-complex/Logistic Capacity",
+        "admin-complex-prefab/Logistic Capacity",
         "automine/Size",
         "farm-site/Size",
-        "logistics-office/Logistic Capacity",
-        "logistics-office-site/Logistic Capacity",
         "missile-warhead-aphe/Explosive Mass",
         "missile-warhead-he/Explosive Mass",
         "missile-warhead-he/Frag Count",

@@ -250,6 +250,7 @@ public class MarketHeadXpTests
             if (seatHead)
             {
                 head = CommanderFactory.Create(system, sellerFaction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
+                ColonyAdminTestKit.AddHeadSeats(seller);
                 Assert.That(MarketSeat.Seat(seller, head, seller.StarSysDateTime), Is.Null);
                 if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
                 headDb = commanderDB;

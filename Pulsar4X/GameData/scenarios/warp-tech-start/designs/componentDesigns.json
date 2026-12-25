@@ -349,19 +349,13 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office",
-      "Name": "Prefab Logistics Office",
-      "TemplateId": "logistics-office"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-logistics-office-trade",
-      "Name": "Prefab Trade Logistics Office",
-      "TemplateId": "logistics-office",
+      "UniqueId": "default-design-colony-admin-prefab",
+      "Name": "Prefab Colony Admin",
+      "TemplateId": "admin-complex-prefab",
       "Properties": [
-        { "Key": "Logistic Capacity", "Value": 5 }
+        { "Key": "Logistic Capacity", "Value": 2 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },
@@ -798,19 +792,52 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office-site",
-      "Name": "Logistics Office",
-      "TemplateId": "logistics-office-site"
+      "UniqueId": "default-design-city-hall",
+      "Name": "City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 20 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-city-hall",
-      "Name": "City Hall",
+      "UniqueId": "default-design-city-hall-bloc",
+      "Name": "Bloc City Hall",
       "TemplateId": "admin-complex",
       "Properties": [
-        { "Key": "Office Space", "Value": 1000 }
+        { "Key": "Logistic Capacity", "Value": 15 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-outpost",
+      "Name": "Outpost City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 10 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-company",
+      "Name": "Company City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 5 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },

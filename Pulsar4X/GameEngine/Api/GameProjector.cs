@@ -2257,10 +2257,17 @@ namespace Pulsar4X.Engine.Api
             {
                 if (!names.TryGetValue(seat.RoomId, out var roomName))
                     continue;
-                Entity? officer = seat.OfficerID >= 0 && holder.Manager != null && holder.Manager.TryGetGlobalEntityById(seat.OfficerID, out var found)
+                bool active = OfficerSeatsDB.ActiveSeat(holder, seat.Role) == seat;
+                // A colony's heads are held by the colony and shown in the seat in use.
+                int officerId = seat.Role switch
+                {
+                    OfficerSeatRole.Market => active ? MarketSeat.HeadId(holder) : -1,
+                    OfficerSeatRole.Industry => active ? IndustrySeat.HeadId(holder) : -1,
+                    _ => seat.OfficerID,
+                };
+                Entity? officer = officerId >= 0 && holder.Manager != null && holder.Manager.TryGetGlobalEntityById(officerId, out var found)
                     ? found : null;
-                seats.Add(new OfficerSeatView(seat.Id, seat.RoomId, roomName, OfficerSeatsDB.RoomWorks(holder, seat), seat.Role.ToString(),
-                    OfficerSeatsDB.ActiveSeat(holder, seat.Role) == seat)
+                seats.Add(new OfficerSeatView(seat.Id, seat.RoomId, roomName, OfficerSeatsDB.RoomWorks(holder, seat), seat.Role.ToString(), active)
                 {
                     OfficerId = officer?.Id,
                     OfficerName = officer?.GetName(factionId),
@@ -2344,6 +2351,8 @@ namespace Pulsar4X.Engine.Api
                 IndustryHeadName = industryHeadName,
                 MarketHeadId = marketHeadId,
                 MarketHeadName = marketHeadName,
+                IndustrySeatRefusal = colony.FactionOwnerID == factionId ? OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Industry) : null,
+                MarketSeatRefusal = colony.FactionOwnerID == factionId ? OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Market) : null,
                 IndustryHeadPortraitSeed = headPortrait.seed,
                 IndustryHeadPortraitRole = headPortrait.role,
                 IndustryHeadPortraitSpecies = headPortrait.species,

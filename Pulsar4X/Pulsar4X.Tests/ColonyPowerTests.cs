@@ -87,8 +87,8 @@ public class ColonyPowerTests
         var labs = Line(power, "default-design-research-lab");
         Assert.That(labs.Nameplate_kW, Is.EqualTo(1 * 1500).Within(1e-6), "1 lab, 1.5 MW");
         Assert.That(labs.Draw_kW, Is.EqualTo(0.2 * 1 * 1500).Within(1e-6), "no project yet: 20 % of it");
-        Assert.That(PerUnit("default-design-city-hall"), Is.EqualTo(125).Within(1e-6), "City Hall 125 kW");
-        Assert.That(PerUnit("default-design-logistics-office-site"), Is.EqualTo(20).Within(1e-6), "logistics site 20 kW");
+        Assert.That(PerUnit("default-design-city-hall"), Is.EqualTo(125 + 0.625 * 1.35 + 20).Within(1e-6),
+            "City Hall: 125 kW of offices, two head seats, and 20 kW for Logistic Capacity 20");
         Assert.That(PerUnit("default-design-spaceport"), Is.EqualTo(250).Within(1e-6), "spaceport 1e5 m2 x 2.5 W/m2 = 250 kW (it was 2 MW)");
         Assert.That(PerUnit("default-design-warehouse"), Is.EqualTo(500).Within(1e-6), "1e6 m3 warehouse x 0.5 W/m3 = 500 kW");
         Assert.That(PerUnit("default-design-passive-sensor"), Is.EqualTo(50).Within(1e-6), "planet scanner 50 kW");

@@ -1834,17 +1834,17 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "logistics-office",
-      "Name": "Prefab Logistics Office",
+      "UniqueID": "admin-complex-prefab",
+      "Name": "Prefab Colony Admin",
       "Formulas": {
-        "Description": "A freightable office for import and export; the site office handles more goods. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
-        "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
+        "Description": "A small, freightable Colony Admin: offices for an administrator, up to six seats for officers and the Market and Industry Heads, and a small logistics office for import and export if we give it Logistic Capacity; the site-built Colony Admin handles more goods. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "2000 + 500 * PropertyValue('Seat Factor') + 1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
+        "CrewReq": "5 + 1.25 * PropertyValue('Seat Factor') + 2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "60 * Pow(PropertyValue('Logistic Capacity') / 2, 1.1)",
-        "BuildPointCost": "[Mass] * Pow(PropertyValue('Logistic Capacity') / 2, 0.4)"
+        "CreditCost": "60 + 120 * PropertyValue('Seat Factor') + 60 * Pow(PropertyValue('Logistic Capacity') / 2, 1.1)",
+        "BuildPointCost": "1000 + 50 * PropertyValue('Seat Factor') + 1000 * Pow(PropertyValue('Logistic Capacity') / 2, 1.15)"
       },
       "ResourceCost": {
         "light-structure": "[Mass] * 0.60",
@@ -1861,7 +1861,7 @@
           "ClearArcDeg": 0
         },
         "Site": {
-          "Kind": "logistics",
+          "Kind": "admin",
           "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 8,
@@ -1940,7 +1940,7 @@
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.5 * 2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.85)"
+          "PropertyFormula": "2.5 + 0.625 * PropertyValue('Seat Factor') + 1 * Pow(PropertyValue('Logistic Capacity') / 2, 0.85)"
         },
         {
           "Name": "DBargsPower",
@@ -1950,167 +1950,117 @@
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(5, 1000)",
+          "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
           "Name": "Logistic Capacity",
-          "DescriptionFormula": "'How many different items this office can handle'",
+          "DescriptionFormula": "'How many different items this office can trade and haul. At 0 it has no logistics office, and logistics adds nothing to its size or cost.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "5",
-          "MinFormula": "2",
+          "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "2"
         },
         {
-          "Name": "db",
+          "Name": "DBargsLogistics",
           "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Logistic Capacity') > 0, true, false)",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
           "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Seats in this complex: Sensors, Weapons or Engineering for navy officers, Market and Industry for the colony heads. A colony needs a Market or Industry seat to seat that head. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this complex.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'What the officer seats add: the first is a small operations room (500 kg), each one after it 35 % of that.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Officer Seats')) + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
         },
         {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "300 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)"
-        }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentTemplate",
-    "Payload": {
-      "UniqueID": "logistics-office-site",
-      "Name": "Logistics Office",
-      "Formulas": {
-        "Description": "A site-built office for import and export. Assembled in place. It cannot be freighted.",
-        "Mass": "25000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
-        "Volume": "[Mass] / 300",
-        "HTK": "0.5",
-        "CrewReq": "40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
-        "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Logistic Capacity') / 20, 1.1)",
-        "BuildPointCost": "8000 * Pow(PropertyValue('Logistic Capacity') / 20, 1.15)"
-      },
-      "ResourceCost": {
-        "iron": "[Mass] * 0.30",
-        "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
-        "power-harness": "[Mass] * 0.10",
-        "control-unit": "[Mass] * 0.10"
-      },
-      "Shape": {
-        "Envelope": {
-          "Aspect": 1.6
-        },
-        "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
-          "ClearArcDeg": 0
-        },
-        "Site": {
-          "Kind": "logistics",
-          "Albedo": 0.4,
-          "Hardness": "Medium",
-          "HeightM": 14,
-          "AreaProperty": "Ground Area"
-        },
-        "Zones": [
-          {
-            "Id": "office",
-            "Side": "Port",
-            "Op": "rect",
-            "X": 0.04,
-            "W": 0.36,
-            "H": 0.55,
-            "Resources": {
-              "space-crete": 1.0,
-              "power-harness": 1.0,
-              "control-unit": 1.0
-            },
-            "Rise": { "Form": "Hall", "Top": 1 }
-          },
-          {
-            "Id": "vehicle-yard",
-            "Side": "Starboard",
-            "Op": "rect",
-            "X": 0.04,
-            "W": 0.36,
-            "H": 0.35,
-            "Resources": {
-              "iron": 0.3
-            },
-            "Rise": { "Form": "Block", "Top": 0.05 }
-          },
-          {
-            "Id": "depot-shed",
-            "Side": "Center",
-            "Op": "shell",
-            "X": 0.46,
-            "W": 0.5,
-            "H": 0.8,
-            "Thickness": 0.05,
-            "Resources": {
-              "iron": 1.0,
-              "structural-steel": 1.0
-            },
-            "Rise": { "Form": "Hall", "Top": 0.8 }
-          },
-          {
-            "Id": "dispatch-mast",
-            "Side": "Starboard",
-            "Op": "disc",
-            "X": 0.36,
-            "W": 0.06,
-            "H": 0.1,
-            "Resources": {
-              "power-harness": 0.2
-            },
-            "Rise": { "Form": "Mast", "Top": 1.5 }
-          }
-        ],
-        "Hardpoints": []
-      },
-      "ComponentType":"Facility",
-      "MountType": "PlanetInstallation",
-      "CargoTypeID": "None",
-      "IndustryTypeID": "installation-construction",
-      "Properties": [
-        {
-          "Name": "Power Draw",
-          "Better": "Lower",
-          "Units": "kW",
-          "DescriptionFormula": "'0.5 kW per crew.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.5 * 40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.85)"
-        },
-        {
-          "Name": "DBargsPower",
-          "DescriptionFormula": "''",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
-          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
-        },
-        {
-          "Name": "Logistic Capacity",
-          "DescriptionFormula": "'How many different items this office can handle'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "DataDict": {},
-          "MaxFormula": "80",
-          "MinFormula": "10",
-          "StepFormula": "5",
-          "PropertyFormula": "20"
-        },
-        {
-          "Name": "db",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
-          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
-        },
-        {
-          "Name": "Ground Area",
-          "Units": "m²",
-          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "5000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)"
+          "PropertyFormula": "400 + 10 * PropertyValue('Seat Factor') + 300 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)"
         }
       ]
     }
@@ -3471,16 +3421,16 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "admin-complex",
-      "Name": "Administrative Complex",
+      "Name": "Colony Admin",
       "Formulas": {
-        "Description": "Office space for bureaucracy",
-        "Mass": "PropertyValue('Office Space') * 100 + 500 * PropertyValue('Seat Factor')",
+        "Description": "The seat of government on a colony: offices for its administrator, up to six seats for officers and the Market and Industry Heads, and a logistics office for import and export if we give it Logistic Capacity. Assembled in place. It cannot be freighted.",
+        "Mass": "100000 * PropertyValue('Admin Level Factor') + 500 * PropertyValue('Seat Factor') + 25000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25) + 1.25 * PropertyValue('Seat Factor')",
+        "CrewReq": "250 * PropertyValue('Admin Level Factor') + 1.25 * PropertyValue('Seat Factor') + 40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1) + 120 * PropertyValue('Seat Factor')",
-        "BuildPointCost": "[Mass] * 0.1 * Pow(PropertyValue('Office Space') / 1000, 0.15)"
+        "CreditCost": "120 * PropertyValue('Admin Level Factor') + 120 * PropertyValue('Seat Factor') + 120 * Pow(PropertyValue('Logistic Capacity') / 20, 1.1)",
+        "BuildPointCost": "10000 * PropertyValue('Admin Level Factor') + 50 * PropertyValue('Seat Factor') + 8000 * Pow(PropertyValue('Logistic Capacity') / 20, 1.15)"
       },
       "ResourceCost": {
         "iron": "[Mass] * 0.30",
@@ -3577,7 +3527,7 @@
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(0.5 * PropertyValue('Office Space') * 0.25) * Pow(PropertyValue('Office Space') / 1000, -0.15)"
+          "PropertyFormula": "125 * PropertyValue('Admin Level Factor') + 0.625 * PropertyValue('Seat Factor') + 20 * Pow(PropertyValue('Logistic Capacity') / 20, 0.85)"
         },
         {
           "Name": "DBargsPower",
@@ -3597,27 +3547,40 @@
           "PropertyFormula": "5"
         },
         {
-          "Name": "Office Space",
-          "DescriptionFormula": "'Provides desk space for workers'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "10000",
-          "MinFormula": "10",
-          "StepFormula": "100",
-          "LogScale": true,
-          "PropertyFormula": "1000"
+          "Name": "Admin Level Factor",
+          "DescriptionFormula": "'Size of the offices: 1 for a Colony office, half as much again for each Admin Level above it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.5 * (PropertyValue('Admin Level') - 5)"
         },
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), PropertyValue('Office Space'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), 1000)",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
         },
         {
+          "Name": "Logistic Capacity",
+          "DescriptionFormula": "'How many different items this office can trade and haul. At 0 it has no logistics office, and logistics adds nothing to its size or cost.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "80",
+          "MinFormula": "0",
+          "StepFormula": "5",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "DBargsLogistics",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Logistic Capacity') > 0, true, false)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
+          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
           "Name": "Seat 1",
-          "DescriptionFormula": "'Navy officer seats in this complex: Sensors, Weapons or Engineering. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
+          "DescriptionFormula": "'Seats in this complex: Sensors, Weapons or Engineering for navy officers, Market and Industry for the colony heads. A colony needs a Market or Industry seat to seat that head. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
           "GuiHint": "GuiEnumSelectionList",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3628,7 +3591,7 @@
           "GuiHint": "GuiEnumSelectionList",
           "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3639,7 +3602,7 @@
           "GuiHint": "GuiEnumSelectionList",
           "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3650,7 +3613,7 @@
           "GuiHint": "GuiEnumSelectionList",
           "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3661,7 +3624,7 @@
           "GuiHint": "GuiEnumSelectionList",
           "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3672,7 +3635,7 @@
           "GuiHint": "GuiEnumSelectionList",
           "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
           "EnumTypeName": "GameEngine.People.OfficerSeatRole",
-          "MaxFormula": "4",
+          "MaxFormula": "6",
           "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "0"
@@ -3700,7 +3663,7 @@
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Office Space') * 2"
+          "PropertyFormula": "2000 * PropertyValue('Admin Level Factor') + 10 * PropertyValue('Seat Factor') + 5000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)"
         }
       ]
     }

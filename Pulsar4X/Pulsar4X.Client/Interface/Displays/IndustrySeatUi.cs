@@ -70,6 +70,14 @@ public static class IndustrySeatUi
             .ToList();
     }
 
+    /// <summary>
+    /// Why the seat button is off, or null when it is on: no Industry seat in a Colony Admin
+    /// (<see cref="ColonyView.IndustrySeatRefusal"/>) first, then nobody free to take it.
+    /// </summary>
+    public static string? CannotSeat(string? seatRefusal, bool anyCandidate)
+        => seatRefusal ?? (anyCandidate ? null
+            : "No unassigned civilians. Hire an administrator first. A city-hall chair holder cannot take this seat.");
+
     /// <summary>The message to show after a seat/unseat command, or null when it was accepted.</summary>
     public static string? RefusalMessage(CommandResult? result)
     {

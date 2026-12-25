@@ -282,13 +282,13 @@ public class IndustryFollowUpsTests
     static readonly string[] Parts = { "structural-steel", "light-structure", "fluid-system", "electric-motor", "power-harness", "control-unit" };
     static readonly string[] SiteBuilt =
     {
-        "dedicated-mine", "research-lab", "refinery-site", "factory-site", "shipyard", "logistics-office-site", "local-construction-site",
+        "dedicated-mine", "research-lab", "refinery-site", "factory-site", "shipyard", "local-construction-site",
         "farm-site", "water-works-site", "infrastructure-site", "warehouse-site", "spaceport", "admin-complex", "naval-academy",
         "crust-survey-station", "smelter-foundry", "chemical-plant", "electronics-fab",
     };
     static readonly string[] Prefabs =
     {
-        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "local-construction", "farm", "water-works",
+        "automine", "refinery", "factory", "admin-complex-prefab", "planetary-spaceport-crate", "local-construction", "farm", "water-works",
         "ice-harvester", "waste-water-treatment", "recycler", "atmosphere-processor", "warehouse-facility",
     };
 

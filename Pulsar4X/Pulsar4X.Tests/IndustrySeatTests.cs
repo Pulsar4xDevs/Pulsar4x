@@ -35,6 +35,7 @@ public class IndustrySeatTests : ApiTestBase
         system.AddEntity(species, new List<BaseDataBlob> { new NameDB("Human") });
         var colony = ColonyFactory.CreateColony(faction, species, planet, 1_000_000);
         Recruitment.Refresh(colony, colony.StarSysDateTime);
+        ColonyAdminTestKit.AddHeadSeats(colony);
         if (withChair)
         {
             if (!colony.TryGetDataBlob<AdminSpaceDB>(out var space))
