@@ -766,7 +766,7 @@ namespace Pulsar4X.Client.Rendering
         // The site of a colony on a body we draw, where it is this frame; null for anything else.
         SurfaceSite? SiteOf(EntitySnapshot? colony)
             => ColonyPin.Site(colony) is { } site && _bodyIcons.TryGetValue(site.BodyId, out var icon) && icon is SysBodyIcon body
-                ? new SurfaceSite(body.WorldPosition_m, body.WorldRadiusM, body.SurfaceInWorld(site.LatDeg, site.LonDeg).Up)
+                ? new SurfaceSite(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg))
                 : null;
 
         // ---- camera follow 1222 ----

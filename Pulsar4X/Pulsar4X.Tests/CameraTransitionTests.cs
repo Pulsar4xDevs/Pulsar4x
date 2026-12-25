@@ -291,25 +291,242 @@ public class CameraTransitionTests
     }
 
     [Test]
-    public void AColonyOnTheFarSide_IsTurnedToFaceTheViewer([Values(-85, -70, -45, 0, 45, 85)] double lat, [Values(0, 90, 180, 270)] double lon)
+    public void AColonyAnywhere_FacesTheViewer_AndStandsUpright([Values(-90, -85, -70, -60, -45, -20, 0, 20, 45, 85, 90)] double lat,
+        [Values(0, 90, 180, 270)] double lon, [Values(0, 0.4, 1.7)] double axialTilt)
     {
-        double la = lat * Math.PI / 180, lo = lon * Math.PI / 180;
-        var up = new Vector3(Math.Cos(la) * Math.Cos(lo), Math.Cos(la) * Math.Sin(lo), Math.Sin(la));
-        var camera = NewCamera();
-        camera.PinToPositionForTest(City, new MovingPosition(EarthAt));
-        camera.PinnedOnSurface = true;
-        camera.RenderZoom = 1;
-        camera.SetZoomLevel((float)Au);
-        camera.SnapView();
-        camera.FaceSite();
-        camera.HoldSite(new SurfaceSite(EarthAt, EarthR, up));
+        for (double spin = 0; spin < 2 * Math.PI; spin += 0.7)
+            foreach (var (turn, tip) in new[] { (0.0, 0.0), (400.0, 0.0), (-150.0, 90.0), (200.0, -150.0) })
+            {
+                var camera = NewCamera();
+                camera.PinToPositionForTest(City, new MovingPosition(EarthAt));
+                camera.RenderZoom = 1;
+                camera.SetZoomLevel((float)Au);
+                camera.SnapView();
+                camera.Orbit(turn, tip);
+                camera.PinnedOnSurface = true;
+                camera.FaceSite();
+                var frame = ColonySurfaceFrame.InWorld(lat, lon, spin, axialTilt, 0.3, EarthR);
+                camera.HoldSite(new SurfaceSite(EarthAt, frame));
+                // The map does this every frame: the view is not tipped back.
+                camera.ClearFocus();
 
-        var (x, y, z) = MapFrames.WorldToView(up.X, up.Y, up.Z, camera.TiltRad, camera.Azimuth);
-        Assert.That(z, Is.GreaterThan(Math.Sin(14 * Math.PI / 180)));
+                var up = AssertUpright(camera, frame);
+                Assert.That(Math.Abs(up.X), Is.LessThan(0.26), "near straight up the screen");
+                var body = camera.ViewCoordinateV2_m(EarthAt);
+                double rPx = EarthR * camera.ZoomLevel / Au;
+                Assert.That(body.X + up.X * rPx, Is.EqualTo(640).Within(0.01), "and in the middle of the screen");
+                Assert.That(body.Y - up.Y * rPx, Is.EqualTo(360).Within(0.01));
+
+                // The frame the patch is drawn in is this one, east, north and up right-handed.
+                var axes = MapFrames.BodyAxesInView(spin, axialTilt, camera.TiltRad, camera.Azimuth, 0.3);
+                var drawn = ColonySurfaceFrame.InView(axes, lat, lon, EarthR);
+                Assert.That((drawn.Up - up).Length(), Is.LessThan(1e-9));
+                Assert.That((Vector3.Cross(drawn.East, drawn.North) - drawn.Up).Length(), Is.LessThan(1e-9), "not mirrored");
+            }
+    }
+
+    [Test]
+    public void ZoomToAColony_SmoothlyOrAtOnce_EndsUpright([Values(City, Town)] int colony, [Values(0, 1, 2, 3, 4, 5, 6)] double spin, [Values] bool smooth)
+    {
+        var state = NewState();
+        if (smooth)
+        {
+            MapZoomTo.ZoomAndPin(state, Earth, Sol);
+            for (int i = 0; i < 60; i++)
+                Frame(state, spin);
+        }
+        MapZoomTo.ZoomAndPin(state, colony, Sol);
+        Frame(state, spin);
+        Assert.That(state.Camera.InTransition, Is.EqualTo(smooth));
+        for (int i = 0; i < 90; i++)
+            Frame(state, spin);
+        AssertUpright(state.Camera, FrameOf(state, colony, spin));
+
+        // Back at the planet the map has its own view again.
+        MapZoomTo.ZoomAndPin(state, Earth, Sol);
+        for (int i = 0; i < 90; i++)
+            Frame(state, spin);
+        Assert.That(state.Camera.UserOrbit.Azimuth, Is.EqualTo(0).Within(1e-9));
+        Assert.That(state.Camera.UserOrbit.Tilt, Is.EqualTo(0).Within(1e-9));
+    }
+
+    [Test]
+    public void OnTheWayToAColonyAnywhere_ItsSiteStaysInSight([Values(-89, -80, -72, -60, -10, 35, 80)] double lat, [Values(0, 90, 200)] double lon)
+    {
+        var camera = NewCamera();
+        camera.PinToPositionForTest(Earth, new MovingPosition(EarthAt));
+        camera.RenderZoom = 48 * Au / EarthR;
+        camera.SetZoomLevel((float)camera.RenderZoom);
+        camera.SnapView();
+        camera.AdvanceView(Dt);
+        var frame = ColonySurfaceFrame.InWorld(lat, lon, 0, 0, 0, EarthR);
+        camera.FlyTo(City, new MovingPosition(EarthAt), (float)Au, onSurface: true);
+        while (camera.InTransition)
+        {
+            camera.AdvanceView(Dt);
+            camera.StepTransition(Dt, id => id == City ? new SurfaceSite(EarthAt, frame) : null);
+            var (x, y, _) = MapFrames.WorldToView(frame.Up.X, frame.Up.Y, frame.Up.Z, camera.TiltRad, camera.Azimuth);
+            var (centre, scale) = camera.SphereOnScreen(EarthAt);
+            double rPx = EarthR * camera.ZoomLevel / Au * scale;
+            Assert.That(centre.X + x * rPx, Is.EqualTo(640).Within(100));
+            Assert.That(centre.Y - y * rPx, Is.EqualTo(360).Within(100));
+        }
+        AssertUpright(camera, frame);
+    }
+
+    // ---- pan, turn and unpin at a colony ----
+
+    [Test]
+    public void APanAtAColony_Stays_MovesWithTheDrag_AndHoldsTheGroundAsItTurns([Values(City, Town)] int colony, [Values(0, 2, 4)] double spin)
+    {
+        var state = At(colony, spin);
+        var camera = state.Camera;
+        var frame = FrameOf(state, colony, spin);
+        var corners = new[] { new Vector3(0, 0, 0), new Vector3(200, 0, 0), new Vector3(0, 150, 0), new Vector3(-90, 60, 40) };
+        var before = corners.Select(c => OnScreen(camera, frame, c)).ToArray();
+
+        // Dragged 30 right and 20 down, then 40 left, a frame between: everything goes with the mouse, pixel for pixel.
+        camera.WorldOffset_m(-30, -20);
+        Frame(state, spin);
+        camera.WorldOffset_m(40, 0);
+        for (int i = 0; i < 30; i++)
+            Frame(state, spin);
+        for (int i = 0; i < corners.Length; i++)
+        {
+            var now = OnScreen(camera, frame, corners[i]);
+            Assert.That(now.X - before[i].X, Is.EqualTo(-10).Within(0.05), $"{i}");
+            Assert.That(now.Y - before[i].Y, Is.EqualTo(20).Within(0.05), $"{i}");
+        }
+
+        // The body turns: the ground in the middle of the screen stays there.
+        var middle = GroundInMiddle(camera, frame);
+        double later = spin + 0.05;
+        for (int i = 0; i < 5; i++)
+            Frame(state, later);
+        frame = FrameOf(state, colony, later);
+        AssertInMiddle(camera, frame, middle);
+
+        // And a wheel turn keeps what is under the mouse.
+        var held = OnScreen(camera, frame, corners[1]);
+        camera.ZoomIn((int)held.X, (int)held.Y);
+        Frame(state, later);
+        var after = OnScreen(camera, frame, corners[1]);
+        Assert.That(after.X, Is.EqualTo(held.X).Within(1));
+        Assert.That(after.Y, Is.EqualTo(held.Y).Within(1));
+    }
+
+    [Test]
+    public void ATurnAtAColony_IsAboutTheGroundInTheMiddle_AndNeverTurnsItUpsideDown([Values(City, Town)] int colony,
+        [Values(-1, 0, 1)] int right, [Values(-1, 1)] int down)
+    {
+        var state = At(colony, 1);
+        var camera = state.Camera;
+        var frame = FrameOf(state, colony, 1);
+        camera.WorldOffset_m(120, -80);
+        Frame(state, 1);
+        var middle = GroundInMiddle(camera, frame);
+        var start = camera.UserOrbit;
+        for (int i = 0; i < 400; i++)
+        {
+            Assert.That(camera.Orbit(5 * right, 5 * down), Is.True);
+            Frame(state, 1);
+            AssertUpright(camera, frame);
+            AssertInMiddle(camera, frame, middle);
+        }
+        Assert.That(camera.UserOrbit, Is.Not.EqualTo(start), "it does turn");
+    }
+
+    [Test]
+    public void Unpin_LeavesTheCameraWhereItIs([Values(City, Town, Earth, Ship)] int from, [Values] bool panned)
+    {
+        var state = At(from, 1);
+        var camera = state.Camera;
+        if (panned)
+        {
+            camera.WorldOffset_m(100, 40);
+            Frame(state, 1);
+        }
+        bool onGround = camera.PinnedOnSurface;
+        var (at, tilt, azimuth, blend) = (camera.CameraWorldPosition, camera.TiltRad, camera.Azimuth, camera.PerspectiveBlend);
+        var earth = camera.ViewCoordinateV2_m(EarthAt);
+
+        camera.Unpin();
+        Assert.That(camera.IsPinnedToEntity, Is.False);
+        Assert.That((camera.CameraWorldPosition - at).Length(), Is.EqualTo(0));
+        Assert.That(camera.PerspectiveBlend, Is.EqualTo(blend).Within(1e-9), "no change of projection at once");
+        for (int i = 0; i < 60; i++)
+            Frame(state, 1);
+        Assert.That((camera.CameraWorldPosition - at).Length(), Is.EqualTo(0));
+        if (!onGround)
+        {
+            Assert.That(camera.TiltRad, Is.EqualTo(0), "off a ship or planet the map eases to straight down");
+            return;
+        }
+        Assert.That((camera.TiltRad, camera.Azimuth, camera.PerspectiveBlend), Is.EqualTo((tilt, azimuth, 0.0)), "the ground holds still");
+        Assert.That((camera.ViewCoordinateV2_m(EarthAt) - earth).Length(), Is.LessThan(0.01));
+
+        // Zoomed out, it is the map's own view.
+        while (camera.ZoomLevel > 1e5)
+        {
+            camera.ZoomOut(640, 360);
+            Frame(state, 1);
+            Assert.That(camera.IsBehindCamera(EarthAt, EarthR), Is.False);
+            Assert.That((camera.CameraWorldPosition - at).Length(), Is.LessThan(1));
+        }
+        for (int i = 0; i < 60; i++)
+            Frame(state, 1);
+        Assert.That((camera.TiltRad, camera.SurfaceShare), Is.EqualTo((0.0, 0.0)));
+        camera.SetZoomLevel(1e10f);
+        Frame(state, 1);
+        Assert.That(camera.TiltRad, Is.EqualTo(0), "it does not tilt again");
+    }
+
+    // The camera on what is zoomed to, at rest.
+    static GlobalUIState At(int id, double spin)
+    {
+        var state = NewState();
+        MapZoomTo.ZoomAndPin(state, id, Sol);
+        for (int i = 0; i < 60; i++)
+            Frame(state, spin);
+        return state;
+    }
+
+    static ColonySurfaceFrame FrameOf(GlobalUIState state, int colony, double spin)
+        => SiteAt(SystemOf(state), ColonyPin.Site(SystemOf(state).GetEntity(colony))!.Value, spin).Frame;
+
+    static Vector3 AssertUpright(Camera camera, ColonySurfaceFrame frame)
+    {
+        var (x, y, z) = MapFrames.WorldToView(frame.Up.X, frame.Up.Y, frame.Up.Z, camera.TiltRad, camera.Azimuth);
+        Assert.That(z, Is.GreaterThan(Math.Sin(14 * Math.PI / 180)), "the site faces the viewer");
+        Assert.That(y, Is.GreaterThanOrEqualTo(0), "and its up is up the screen");
+        return new Vector3(x, y, z);
+    }
+
+    static void AssertInMiddle(Camera camera, ColonySurfaceFrame frame, Vector3 localM)
+    {
+        var at = OnScreen(camera, frame, localM);
+        Assert.That(at.X, Is.EqualTo(640).Within(0.05));
+        Assert.That(at.Y, Is.EqualTo(360).Within(0.05));
+    }
+
+    // Where a point of an Earth colony's site is drawn: from the body's centre on screen, as the patch is.
+    static Vector2 OnScreen(Camera camera, ColonySurfaceFrame frame, Vector3 localM)
+    {
+        var at = frame.OffsetM(localM.X, localM.Y, localM.Z);
+        var (x, y, _) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth);
         var body = camera.ViewCoordinateV2_m(EarthAt);
-        double rPx = EarthR * camera.ZoomLevel / Au;
-        Assert.That(body.X + x * rPx, Is.EqualTo(640).Within(0.01), "and in the middle of the screen");
-        Assert.That(body.Y - y * rPx, Is.EqualTo(360).Within(0.01));
+        double ppm = camera.ZoomLevel / Au;
+        return new Vector2(body.X + x * ppm, body.Y - y * ppm);
+    }
+
+    // The point of the site's ground drawn in the middle of the screen.
+    static Vector3 GroundInMiddle(Camera camera, ColonySurfaceFrame frame)
+    {
+        var o = OnScreen(camera, frame, Vector3.Zero);
+        var e = OnScreen(camera, frame, new Vector3(100, 0, 0)) - o;
+        var n = OnScreen(camera, frame, new Vector3(0, 100, 0)) - o;
+        double dx = 640 - o.X, dy = 360 - o.Y, det = e.X * n.Y - e.Y * n.X;
+        return new Vector3(100 * (dx * n.Y - dy * n.X) / det, 100 * (e.X * dy - e.Y * dx) / det, 0);
     }
 
     // ---- the player takes over ----
@@ -432,7 +649,7 @@ public class CameraTransitionTests
         var body = system.GetEntity(s.BodyId)!;
         var p = body.GetView<PositionView>()!.AbsolutePosition;
         double r = body.GetView<MassVolumeView>()!.RadiusMetres;
-        return new SurfaceSite(new Vector3(p.X, p.Y, p.Z), r, ColonySurfaceFrame.InWorld(s.LatDeg, s.LonDeg, spin, 0.4, 0, r).Up);
+        return new SurfaceSite(new Vector3(p.X, p.Y, p.Z), ColonySurfaceFrame.InWorld(s.LatDeg, s.LonDeg, spin, 0.4, 0, r));
     }
 
     // How far from the middle of the screen the city's site is drawn, pixels.

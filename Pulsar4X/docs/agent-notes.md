@@ -572,6 +572,14 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 
 2026-12-26, job ada-command-room-1225. Read again after the two-tier warp change (c13e2ecf6) and the Command Room change.
 
+### Colony patch: a building's zones that pass through each other are drawn in the wrong order
+
+2026-12-26, job colony-view-fix-1226. `ColonyGroundPatchBuilder` stands every zone up as its own solid, and a facility's zones often overlap in plan (a tower inside its hall). `ColonyPatchRenderer` sorts whole faces, and no order is right for faces that cut each other. Against a depth buffer, 2 to 3% of the quickstart Earth colony's pixels show the wrong zone, at any turn of the view. Separate buildings, and a roof over its own walls, sort right. A fix would cut the hidden part of a zone away when the patch is built.
+
+### A pinned colony's view does not turn with its planet
+
+2026-12-26, job colony-view-fix-1226. Zoom to this ends with the site facing the viewer and its buildings upright (`Camera.FacingOrbit`), and the view is then left alone while the body turns under it. With the clock at hour steps the site tips over and goes round the far side within half a day. Turning the view with the site (`Camera.HoldSite`) would hold it upright, with the sun and sky going round instead; that is a change of behaviour to ask about.
+
 ### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
 
 2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.

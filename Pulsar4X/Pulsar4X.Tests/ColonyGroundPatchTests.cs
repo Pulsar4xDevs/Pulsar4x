@@ -327,6 +327,51 @@ public class ColonyGroundPatchTests
     }
 
     [Test]
+    public void SeenWithItsUpUpTheScreen_AFacilitysRoofIsOverItsNearWall_AndBothAreLit()
+    {
+        // The crane alone (a box 4 by 8 m, 12 high): seen from the south, 38° over the horizon (Camera.FacingOrbit).
+        var view = TwoLots();
+        var port = view.Lots[0];
+        var crane = new ColonyLayoutView(80, 22, new List<ColonyLotView> { port with { Zones = port.Zones.Skip(1).ToList() } });
+        var patch = ColonyGroundPatchBuilder.Build(crane);
+        double s = Math.Sin(38 * Math.PI / 180), c = Math.Cos(38 * Math.PI / 180);
+        var frame = new ColonySurfaceFrame(new Vector3(0, c, s), new Vector3(1, 0, 0), new Vector3(0, s, -c), 6.4e6);
+        var renderer = new ColonyPatchRenderer();
+        // Small enough to be drawn untextured; the site in the middle; the star behind the viewer.
+        const double Ppm = 0.4;
+        renderer.Build(patch, frame, 0, c * 6.4e6 * Ppm, Ppm, (0, 0, 1), (180, 120, 90), 1f);
+        var drawn = renderer.Vertices.ToArray();
+
+        double Screen(double north, double up) => -(north * s + up * c) * Ppm;
+        double top = patch.TopM, foot = ColonyGroundPatchBuilder.ApronHeightM;
+        double roofFar = Screen(4, top), roofNear = Screen(-4, top), wallFoot = Screen(-4, foot);
+        Assert.That(roofFar, Is.LessThan(roofNear), "up the screen: the roof's far edge, its near edge, the near wall's foot");
+        Assert.That(roofNear, Is.LessThan(wallFoot));
+
+        // What is drawn last over a point of the crane's (its middle is 15 m west of the site).
+        (double Lo, double Hi, float Light) LastAt(double y)
+        {
+            for (int t = drawn.Length - 3; t >= 0; t -= 3)
+            {
+                var (p, q, r) = (drawn[t].Position, drawn[t + 1].Position, drawn[t + 2].Position);
+                double Side(SDL3.SDL.FPoint a, SDL3.SDL.FPoint b) => (b.X - a.X) * (y - a.Y) - (b.Y - a.Y) * (-15.1 * Ppm - a.X);
+                double d1 = Side(p, q), d2 = Side(q, r), d3 = Side(r, p);
+                if (d1 >= 0 && d2 >= 0 && d3 >= 0 || d1 <= 0 && d2 <= 0 && d3 <= 0)
+                    return (Math.Min(p.Y, Math.Min(q.Y, r.Y)), Math.Max(p.Y, Math.Max(q.Y, r.Y)), drawn[t].Color.R);
+            }
+            return default;
+        }
+        var roof = LastAt((roofFar + roofNear) / 2);
+        Assert.That(roof.Lo, Is.EqualTo(roofFar).Within(0.02));
+        Assert.That(roof.Hi, Is.EqualTo(roofNear).Within(0.02), "the roof is over what stands behind it");
+        var wall = LastAt((roofNear + wallFoot) / 2);
+        Assert.That(wall.Lo, Is.EqualTo(roofNear).Within(0.02));
+        Assert.That(wall.Hi, Is.EqualTo(wallFoot).Within(0.02), "the wall toward the viewer is the one that shows");
+        Assert.That(roof.Light, Is.GreaterThan(0.2f));
+        Assert.That(wall.Light, Is.GreaterThan(0.2f));
+    }
+
+    [Test]
     public void OnASmallMoon_TheDrawnPatch_BendsDownWithTheGround()
     {
         var frame = new ColonySurfaceFrame(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0), 10_000);

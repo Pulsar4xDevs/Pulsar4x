@@ -125,6 +125,9 @@ namespace Pulsar4X.Client
         /// <summary>True while the pinned object is within its render distance (drawn in 3D): the view tilts, and a right drag turns it.</summary>
         public bool PinnedIs3D => (IsPinnedToEntity || HasFocus) && RenderZoom > 0 && ZoomLevel >= (float)RenderZoom;
 
+        // Unpinned on a colony's ground, the view stays as it is down to this zoom, its body's render distance (0: it does not).
+        double _heldRenderZoom;
+
         // The tilt's ease: from _easeFrom to _easeTo (0: top-down, 1: the 3D view) over TiltEaseSeconds.
         double _easeFrom, _easeTo, _easeT = TiltEaseSeconds, _ease;
         // The player's turn about the map's normal and their change to the tilt (right drag), radians.
@@ -169,8 +172,10 @@ namespace Pulsar4X.Client
         public void AdvanceView(double dtSeconds)
         {
             _viewShown = true;
+            if (ZoomLevel < (float)_heldRenderZoom)
+                _heldRenderZoom = 0;
             // In a transition the view goes straight to the one it ends in, whatever the zoom does on the way.
-            bool in3D = _flight is { } flight ? RenderZoom > 0 && flight.ToZoom >= (float)RenderZoom : PinnedIs3D;
+            bool in3D = _flight is { } flight ? RenderZoom > 0 && flight.ToZoom >= (float)RenderZoom : PinnedIs3D || _heldRenderZoom > 0;
             // What a cancelled transition left between perspective and orthographic goes, once zoomed out to where that does not show.
             if (_flight == null && _projectionLeft != 0 && ZoomLevel <= _handoffZoom)
                 _projectionLeft = Math.Sign(_projectionLeft) * Math.Max(0, Math.Abs(_projectionLeft) - Math.Max(0, dtSeconds) / TiltEaseSeconds);
@@ -201,6 +206,12 @@ namespace Pulsar4X.Client
                 CancelTransition();
             if (!PinnedIs3D || !AutoTilt)
                 return false;
+            if (PinnedOnSurface && _focus_m == null)
+            {
+                OrbitSite(dxPixels * OrbitRadiansPerPixel, -dyPixels * OrbitRadiansPerPixel);
+                PanOccured?.Invoke(this, _camWorldPos_m);
+                return true;
+            }
             _azimuth = Math.IEEERemainder(_azimuth + dxPixels * OrbitRadiansPerPixel, 2 * Math.PI);
             double full = MaxTiltDegrees * Math.PI / 180;
             if (_focus_m != null && _groundRadius > 0)
@@ -214,6 +225,30 @@ namespace Pulsar4X.Client
                 _userTilt = Math.Clamp(_userTilt - dyPixels * OrbitRadiansPerPixel, Math.Min(-full, _userTilt), MaxUserTiltDegrees * Math.PI / 180 - full);
             PanOccured?.Invoke(this, _camWorldPos_m);
             return true;
+        }
+
+        // The player's turn and tilt about a colony's site: each only as far as keeps the ground there facing the viewer with its up not
+        // down the screen (SiteUpright), and never through edge-on, where the map's plane has no point under the site.
+        void OrbitSite(double turn, double tilt)
+        {
+            double now = Math.Cos(FullTiltRad);
+            bool keep = _site is { } site && SiteUpright(site.Up, FullTiltRad, _azimuth);
+            bool Allowed(double tiltTo, double azimuthTo)
+                => Math.Cos(tiltTo) * Math.Sign(now) >= Math.Min(LeastSiteScaleY, Math.Abs(now))
+                    && (!keep || SiteUpright(_site!.Value.Up, tiltTo, azimuthTo));
+            double azimuth = Math.IEEERemainder(_azimuth + turn, 2 * Math.PI);
+            if (Allowed(FullTiltRad, azimuth))
+                _azimuth = azimuth;
+            double to = Math.Clamp(FullTiltRad + tilt, MinOrbitTiltDegrees * Math.PI / 180, MaxUserTiltDegrees * Math.PI / 180);
+            if (Allowed(to, _azimuth))
+                _userTilt = to - MaxTiltDegrees * Math.PI / 180;
+        }
+
+        // Whether ground whose up in the world is up faces the viewer, from LeastSiteElevationDegrees over it or more, its up not down the screen.
+        static bool SiteUpright(Orbital.Vector3 up, double tilt, double azimuth)
+        {
+            var (_, y, z) = Rendering.MapFrames.WorldToView(up.X, up.Y, up.Z, tilt, azimuth);
+            return z >= Math.Sin(LeastSiteElevationDegrees * Math.PI / 180) && y >= 0;
         }
 
         /// <summary>How far above the ground at the horizon the viewer stays when the player turns the view about a followed shuttle or
@@ -417,22 +452,28 @@ namespace Pulsar4X.Client
             /// <summary>What the camera was pinned to (null: free), and its point from there.</summary>
             public IPosition? From;
             public int FromId;
-            /// <summary>From a colony's site, the camera's point from the site; null when it is still to be worked out.</summary>
+            /// <summary>From a colony, the place looked at in its site's frame (<see cref="_siteOffset"/>); null when it is still to be worked out.</summary>
             public Orbital.Vector3? FromOffset;
             public bool FromOnSurface;
             /// <summary>The start's last known place, world metres.</summary>
             public Orbital.Vector3 FromM;
             public float FromZoom, ToZoom;
             public double FromSurfaceShare;
-            public (double Azimuth, double Tilt) FromOrbit, ToOrbit;
+            /// <summary>The view's turn and tilt at the start, at the end, and the map's own (<see cref="_mapOrbit"/>).</summary>
+            public (double Azimuth, double Tilt) FromOrbit, ToOrbit, MapOrbit;
             /// <summary>Planned in the first frame, when the ends' places are known.</summary>
             public Rendering.CameraPath? Path;
             public double Seconds;
         }
 
         Flight? _flight;
-        // The camera's point from the pinned colony's site, after the player took over a transition to it (null: on the site).
+        // The place the camera looks at in the pinned colony's site frame (metres east, north, up), once the player has panned or taken
+        // over a transition to it (null: the site). Kept there, it stays put as the body turns, and the view turns about it.
         Orbital.Vector3? _siteOffset;
+        // The pinned colony's site as the last frame had it.
+        Rendering.SurfaceSite? _site;
+        // The turn and tilt change the map had before the view was turned to a colony's site, for when it leaves the colony.
+        (double Azimuth, double Tilt)? _mapOrbit;
         // The next frame works _siteOffset out from where the camera is.
         bool _holdPlace;
         // The next frame turns the view so the pinned colony's site faces the viewer.
@@ -470,6 +511,7 @@ namespace Pulsar4X.Client
         {
             CancelTransition();
             bool fromSurface = IsPinnedToEntity && PinnedOnSurface;
+            var orbit = UserOrbit;
             var flight = new Flight
             {
                 From = IsPinnedToEntity ? _entityPosDB : null,
@@ -482,10 +524,11 @@ namespace Pulsar4X.Client
                 FromSurfaceShare = SurfaceShare,
             };
             Pin(entityId, position);
+            flight.MapOrbit = UserOrbit;
+            flight.FromOrbit = (_azimuth, _userTilt) = orbit;
             PlaceAt(flight.FromM);
             PinnedOnSurface = onSurface;
             _projectionLeft = flight.FromSurfaceShare - (onSurface ? 1 : 0);
-            flight.FromOrbit = UserOrbit;
             _flight = flight;
         }
 
@@ -504,7 +547,9 @@ namespace Pulsar4X.Client
 
             if (f.Path == null)
             {
-                f.ToOrbit = toSite is { } site ? FacingOrbit(site.Up) : f.FromOrbit;
+                f.ToOrbit = toSite is { } site ? FacingOrbit(site.Up) : f.MapOrbit;
+                if (toSite != null)
+                    _mapOrbit = f.MapOrbit;
                 Orbital.Vector3 from = StartNow(f, fromSite), to = TargetNow(toSite);
                 double reach = (Flat(from) - Flat(to)).Length();
                 if ((toSite ?? fromSite) is { } ground && SurfaceShare != (PinnedOnSurface ? 1 : 0))
@@ -547,9 +592,8 @@ namespace Pulsar4X.Client
             {
                 if (site is not { } s)
                     return f.FromM;
-                var at = Rendering.ColonyPin.CameraPoint(this, s);
-                f.FromOffset ??= f.FromM - at;
-                return at + f.FromOffset.Value;
+                f.FromOffset ??= OnGround(s, f.FromM - Rendering.ColonyPin.CameraPoint(this, s));
+                return Rendering.ColonyPin.CameraPoint(this, s, f.FromOffset.Value);
             }
             return (f.From?.AbsolutePosition ?? Orbital.Vector3.Zero) + (f.FromOffset ?? Orbital.Vector3.Zero);
         }
@@ -567,47 +611,75 @@ namespace Pulsar4X.Client
             _holdPlace = PinnedOnSurface;
         }
 
-        /// <summary>The pinned colony's frame outside a transition: the camera's point on its site, or as far from it as the player
-        /// left it (<see cref="CancelTransition"/>).</summary>
+        /// <summary>The pinned colony's frame outside a transition: the camera's point on its site, or on the ground the player
+        /// panned to or left it over (<see cref="CancelTransition"/>).</summary>
         internal void HoldSite(Rendering.SurfaceSite site)
         {
             if (_faceSite)
+            {
+                _mapOrbit = UserOrbit;
                 (_azimuth, _userTilt) = FacingOrbit(site.Up);
+            }
             _faceSite = false;
-            var at = Rendering.ColonyPin.CameraPoint(this, site);
+            _site = site;
+            // What a cancelled transition has left of its projection goes by that transition's own.
+            if (_projectionLeft == 0)
+            {
+                var size = ViewPortSize;
+                _handoffZoom = Rendering.CameraPath.PathShare * Math.Min(size.X, size.Y) / Distance.MToAU(1.75 * site.RadiusM);
+            }
             // Seen from far out, a place kept over the ground would swing round with the body's spin: it is kept from the body there.
             if (_holdPlace || _siteOffset != null && ZoomLevel <= _handoffZoom)
-                _siteOffset = CameraWorldPosition - at;
+                _siteOffset = OnGround(site, CameraWorldPosition - Rendering.ColonyPin.CameraPoint(this, site));
+            else
+                PlaceAt(Rendering.ColonyPin.CameraPoint(this, site, _siteOffset ?? Orbital.Vector3.Zero));
             _holdPlace = false;
-            PlaceAt(at + (_siteOffset ?? Orbital.Vector3.Zero));
         }
 
-        /// <summary>Has the next frame turn the view to the pinned colony's site (<see cref="FacingOrbit"/>): Zoom to this without a transition.</summary>
+        // A move of the camera's point over the map's plane (metres) as one over the ground at a site, in its frame: along the view onto
+        // the ground, so it is the same on screen. Linear. Ground seen all but edge-on is not quite reached.
+        Orbital.Vector3 OnGround(in Rendering.SurfaceSite site, Orbital.Vector3 planeM)
+        {
+            var (x, y, z) = Rendering.MapFrames.ViewToWorld(0, 0, 1, TiltRad, Azimuth);
+            var toViewer = new Orbital.Vector3(x, y, z);
+            var ground = site.Frame;
+            double facing = Orbital.Vector3.Dot(toViewer, ground.Up);
+            facing = facing < 0 ? Math.Min(facing, -0.1) : Math.Max(facing, 0.1);
+            var at = planeM - toViewer * (Orbital.Vector3.Dot(planeM, ground.Up) / facing);
+            return new Orbital.Vector3(Orbital.Vector3.Dot(at, ground.East), Orbital.Vector3.Dot(at, ground.North), Orbital.Vector3.Dot(at, ground.Up));
+        }
+
+        /// <summary>Has the next frame turn the view to the pinned colony's site (<see cref="FacingOrbit"/>): any pin without a transition.</summary>
         internal void FaceSite() => _faceSite = true;
 
-        /// <summary>How high the viewer is to stand over a colony's site, at least, for Zoom to this to leave the view's turn alone, and
-        /// how high it is brought otherwise, degrees over the horizon there.</summary>
-        public const double LeastSiteElevationDegrees = 15, SiteElevationDegrees = 20;
+        /// <summary>How high the viewer is to stand over a colony's site, at least, degrees over the horizon there: for Zoom to this to
+        /// leave the view alone, and when the player turns it.</summary>
+        public const double LeastSiteElevationDegrees = 15;
+
+        // The least the map's plane may be shortened by the tilt with the camera on a colony's site: closer to edge-on it has no point under
+        // the site to put the camera on (ScreenToPlane).
+        const double LeastSiteScaleY = 1.2 * MinPanScaleY;
 
         /// <summary>
         /// The turn and tilt change (<see cref="UserOrbit"/>) for a colony's site, whose ground's up in the world is
-        /// <paramref name="up"/>, to be on the side of its body facing the viewer: the ones now when it is, else turned about the body
-        /// to it, and tilted further only when it lies too far south for that. Else Zoom to this shows the bare far side half the time.
+        /// <paramref name="up"/>, to face the viewer with its up up the screen, so its buildings stand upright: the ones now when they
+        /// nearly do that, else the view <see cref="SteerOverGround"/> gives a followed ferry over it, with up straight up the screen
+        /// from <see cref="SteerElevationDegrees"/> over the horizon. The tilt may be negative, as there.
         /// </summary>
         internal (double Azimuth, double Tilt) FacingOrbit(Orbital.Vector3 up)
         {
             const double Deg = Math.PI / 180;
-            double tilt = FullTiltRad;
-            if (Rendering.MapFrames.WorldToView(up.X, up.Y, up.Z, tilt, _azimuth).z >= Math.Sin(LeastSiteElevationDegrees * Deg))
+            if (SiteUpright(up, FullTiltRad, _azimuth) && Math.Abs(Math.Cos(FullTiltRad)) >= LeastSiteScaleY
+                && Math.Abs(Rendering.MapFrames.WorldToView(up.X, up.Y, up.Z, FullTiltRad, _azimuth).x) <= Math.Sin(15 * Deg))
                 return UserOrbit;
-            // Turned with the site toward the bottom of the screen, it stands its latitude plus the tilt above the horizon.
-            double lat = Math.Asin(Math.Clamp(up.Z, -1, 1)), high = SiteElevationDegrees * Deg;
-            double facing = Math.Clamp(tilt, high - lat, Math.PI - high - lat);
-            // Close to edge-on the map's plane has no point under the site to put the camera on (ScreenToPlane).
-            if (facing != tilt && Math.Abs(Math.Cos(facing)) < 1.2 * MinPanScaleY)
-                facing = Math.PI / 2 + Math.Sign(facing - tilt) * Math.Asin(1.2 * MinPanScaleY);
-            facing = Math.Min(facing, MaxUserTiltDegrees * Deg);
-            return (Math.Atan2(-up.X, -up.Y), _userTilt + facing - tilt);
+            double lat = Math.Asin(Math.Clamp(up.Z, -1, 1)), tilt = lat - SteerElevationDegrees * Deg;
+            // Short of edge-on, from lower over the ground, as long as that is not too low.
+            double edge = -Math.Acos(1.01 * LeastSiteScaleY);
+            if (tilt < edge && lat - edge >= LeastSiteElevationDegrees * Deg)
+                tilt = edge;
+            // At a pole any turn does.
+            double turn = Math.Sqrt(up.X * up.X + up.Y * up.Y) > 1e-9 ? Math.PI / 2 - Math.Atan2(up.Y, up.X) : _azimuth;
+            return (Math.IEEERemainder(turn, 2 * Math.PI), tilt - MaxTiltDegrees * Deg);
         }
 
         // ----- the focus: a point in space the camera looks at (camera follow), off the map's plane -----
@@ -663,7 +735,13 @@ namespace Pulsar4X.Client
         {
             _focus_m = null;
             _groundRadius = 0;
-            // The map's own view is never tipped the other way (SteerOverGround): the same viewer, the map's far side up.
+            if (!PinnedOnSurface)
+                LevelMap();
+        }
+
+        // The map's own view is never tipped the other way (SteerOverGround, FacingOrbit): the same viewer, the map's far side up.
+        void LevelMap()
+        {
             double full = MaxTiltDegrees * Math.PI / 180;
             if (FullTiltRad < 0)
             {
@@ -929,13 +1007,14 @@ namespace Pulsar4X.Client
             return true;
         }
 
-        /// <summary>The inverse of <see cref="PlaneToScreen"/>: a screen offset back to a map-plane offset (guarded near 90° tilt).</summary>
-        public (double x, double y) ScreenToPlane(double sx, double sy)
+        /// <summary>The inverse of <see cref="PlaneToScreen"/>: a screen offset back to a map-plane offset, guarded near 90° tilt: the plane
+        /// is taken as shortened to no less than <paramref name="leastScaleY"/> (for a drag of the mouse, 5° short of edge-on).</summary>
+        public (double x, double y) ScreenToPlane(double sx, double sy, double leastScaleY = MinPanScaleY)
         {
             double a = Azimuth, ca = Math.Cos(a), sa = Math.Sin(a);
             double scaleY = TiltScaleY;
-            if (Math.Abs(scaleY) < MinPanScaleY)
-                scaleY = scaleY < 0 ? -MinPanScaleY : MinPanScaleY;
+            if (Math.Abs(scaleY) < leastScaleY)
+                scaleY = scaleY < 0 ? -leastScaleY : leastScaleY;
             double rx = sx, ry = -sy / scaleY;
             return (rx * ca + ry * sa, -rx * sa + ry * ca);
         }
@@ -996,16 +1075,21 @@ namespace Pulsar4X.Client
                    screenY < ViewPortSize.Y + margin;
         }
 
+        /// <summary>Lets go of the pinned entity: the camera's point stays where it is on the map. On a colony's ground the view stays as
+        /// it is too, orthographic, tilted and turned, until zoomed out to where the change to the map's own does not show
+        /// (<see cref="AdvanceView"/>).</summary>
         public void Unpin()
         {
-            // Part way through a transition the camera stays where it is on the map.
-            if (_flight != null)
-                _camWorldPos_m = CameraWorldPosition;
+            var at = CameraWorldPosition;
+            double share = SurfaceShare, held = PinnedOnSurface ? RenderZoom : _heldRenderZoom;
             EndTransition();
             ClearFocus();
+            _camWorldPos_m = at;
             IsPinnedToEntity = false;
             PinnedEntityGuid = -1;
             PinnedOnSurface = false;
+            _projectionLeft = share;
+            _heldRenderZoom = held;
         }
 
         // Drops a transition and all it left, for a new pin or none.
@@ -1014,6 +1098,8 @@ namespace Pulsar4X.Client
             _flight = null;
             _projectionLeft = 0;
             _siteOffset = null;
+            _site = null;
+            _heldRenderZoom = 0;
             _holdPlace = _faceSite = false;
         }
 
@@ -1027,6 +1113,11 @@ namespace Pulsar4X.Client
         {
             EndTransition();
             ClearFocus();
+            // Off a colony, the map's own view again; a colony pinned next turns it to its site from there.
+            if (_mapOrbit is { } map)
+                (_azimuth, _userTilt) = map;
+            _mapOrbit = null;
+            LevelMap();
             _entityPosDB = position;
             _camWorldPos_m = new Orbital.Vector3(); //zero on it.
             IsPinnedToEntity = true;
@@ -1035,7 +1126,10 @@ namespace Pulsar4X.Client
 
         /// <summary>Pin to an entity by id, tracking its position through the replicated galaxy.</summary>
         public void PinToEntity(int entityId, string systemId, GlobalUIState state)
-            => Pin(entityId, new SnapshotPosition(state, systemId, entityId));
+        {
+            Pin(entityId, new SnapshotPosition(state, systemId, entityId));
+            FaceSite();
+        }
 
         /// <summary>Centres on an absolute world position (metres). Lets UI sourced from the API galaxy
         /// model centre the camera without an engine entity reference.</summary>
@@ -1083,8 +1177,9 @@ namespace Pulsar4X.Client
 
         public void RestoreState(CameraState state, string systemId, GlobalUIState uiState)
         {
+            // Off what the other system had pinned first, with nothing left of its view.
+            Unpin();
             EndTransition();
-            ClearFocus();
             _camWorldPos_m = state.Position;
             ZoomLevel = state.ZoomLevel;
 
@@ -1092,10 +1187,6 @@ namespace Pulsar4X.Client
                 && uiState.GameClient?.Galaxy.GetSystem(systemId)?.GetEntity(state.PinnedEntityGuid) != null)
             {
                 PinToEntity(state.PinnedEntityGuid, systemId, uiState);
-            }
-            else
-            {
-                Unpin();
             }
         }
 
@@ -1344,8 +1435,9 @@ namespace Pulsar4X.Client
         {
             _camWorldPos_m.X += dx;
             _camWorldPos_m.Y += dy;
-            if (_siteOffset is { } o)
-                _siteOffset = new Orbital.Vector3(o.X + dx, o.Y + dy, o.Z);
+            // Pinned to a colony it moves over the ground there (a place still to be worked out, the next frame takes from the camera's point).
+            if (PinnedOnSurface && !_holdPlace && _site is { } site)
+                _siteOffset = (_siteOffset ?? Orbital.Vector3.Zero) + OnGround(site, new Orbital.Vector3(dx, dy, 0));
             if (_focus_m is { } f)
                 _focus_m = new Orbital.Vector3(f.X + dx, f.Y + dy, f.Z);
         }

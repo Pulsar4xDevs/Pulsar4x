@@ -3,9 +3,13 @@ using Pulsar4X.Orbital;
 
 namespace Pulsar4X.Client.Rendering
 {
-    /// <summary>A colony's site as it is now: its body's centre, world metres, the body's radius, and the ground's up there (a unit
-    /// vector in the world).</summary>
-    public readonly record struct SurfaceSite(Vector3 BodyCentreM, double RadiusM, Vector3 Up);
+    /// <summary>A colony's site as it is now: its body's centre, world metres, and the ground's frame there
+    /// (<see cref="ColonySurfaceFrame.InWorld"/>).</summary>
+    public readonly record struct SurfaceSite(Vector3 BodyCentreM, ColonySurfaceFrame Frame)
+    {
+        public double RadiusM => Frame.RadiusM;
+        public Vector3 Up => Frame.Up;
+    }
 
     /// <summary>
     /// Colony ground patch 1223: the camera pinned to a colony. The colony is pinned like a ship (<see cref="Camera.PinToEntity"/>, the
@@ -17,8 +21,9 @@ namespace Pulsar4X.Client.Rendering
     /// <para>While pinned to a colony the view is orthographic (<see cref="Camera.PinnedOnSurface"/>): the camera's point is up to a
     /// body radius from the body's centre in the map plane, and the eye of the tilted perspective view, a few hundred metres off at
     /// building scale, would otherwise blow the planet up or put it behind the eye. The planet itself is always drawn
-    /// orthographically, so the colony and its ground stay together. A pan or a zoom about the mouse is undone the next frame: the
-    /// colony stays in the middle (unpin to look about), unless the player took over on the way there (<see cref="Camera.CancelTransition"/>).</para>
+    /// orthographically, so the colony and its ground stay together. Zoom to this stands its buildings upright on screen
+    /// (<see cref="Camera.FacingOrbit"/>). A pan or a zoom about the mouse moves the camera over the ground, and it then keeps to that
+    /// place on the ground as the body turns (<see cref="Camera.HoldSite"/>).</para>
     /// </summary>
     public static class ColonyPin
     {
@@ -43,10 +48,15 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>Where to put the camera's point to have the site <paramref name="site"/> itself in the middle of the screen.</summary>
-        public static Vector3 CameraPoint(Camera camera, in SurfaceSite site)
+        public static Vector3 CameraPoint(Camera camera, in SurfaceSite site) => CameraPoint(camera, site, Vector3.Zero);
+
+        /// <summary>The same for the point <paramref name="localM"/> of the site's frame (metres east, north, up).</summary>
+        public static Vector3 CameraPoint(Camera camera, in SurfaceSite site, Vector3 localM)
         {
-            var (vx, vy, _) = MapFrames.WorldToView(site.Up.X, site.Up.Y, site.Up.Z, camera.TiltRad, camera.Azimuth);
-            var (x, y) = camera.ScreenToPlane(vx * site.RadiusM, -vy * site.RadiusM);
+            var at = site.Frame.OffsetM(localM.X, localM.Y, localM.Z);
+            var (vx, vy, _) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth);
+            // Exact as good as edge-on, which the way to a site far south passes through zoomed in: the guard for the mouse would throw it off screen.
+            var (x, y) = camera.ScreenToPlane(vx, -vy, 1e-6);
             return new Vector3(site.BodyCentreM.X + x, site.BodyCentreM.Y + y, site.BodyCentreM.Z);
         }
     }

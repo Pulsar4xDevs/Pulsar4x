@@ -91,8 +91,6 @@ namespace Pulsar4X.Client
             state.Camera.SetZoomLevel(zoom);
             state.Camera.PinToEntity(snapshot.Id, systemId, state);
             state.Camera.PinnedOnSurface = onSurface;
-            if (onSurface)
-                state.Camera.FaceSite();
         }
 
         /// <summary>
