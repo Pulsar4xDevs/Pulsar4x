@@ -49,6 +49,8 @@ namespace Pulsar4X.Ships
                     continue;
                 var kind = KindOf(input.Category);
                 var spec = ShipDesignLayout.ShapeOf(component, data);
+                if (slot.Pose != null && Hulls.SolarArrayModel.Of(component) is { } array)
+                    spec = array.Shape(spec);
                 var aft = ZonePlacement.Turn(slot, -1, 0);
                 // A dorsal sensor or scanner (job dorsal-ventral-sensors-1219) sits wholly on top of the hull: all of it shows.
                 if (mount == LayoutMountKind.Straddle && !slot.OnSpine)

@@ -80,6 +80,15 @@ namespace Pulsar4X.Client
             return true;
         }
 
+        /// <summary>Screen → world: the unit direction from <see cref="Eye"/> through a screen point, as of the last <see cref="Update"/>.</summary>
+        public Vector3 RayThrough(Vector2 screen)
+        {
+            float tan = MathF.Tan(FovDeg * MathF.PI / 360f);
+            float x = ((screen.X - _vpMin.X) / _vpSize.X * 2f - 1f) * tan * _vpSize.X / _vpSize.Y;
+            float y = (1f - (screen.Y - _vpMin.Y) / _vpSize.Y * 2f) * tan;
+            return Vector3.Normalize(Forward + Right * x + Up * y);
+        }
+
         /// <summary>Looks at the middle of <paramref name="model"/> from the viewer's opening angle, far enough to see all of it.</summary>
         public void Frame(ReplayModel3D model)
         {

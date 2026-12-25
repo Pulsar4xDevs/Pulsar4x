@@ -93,6 +93,8 @@ namespace Pulsar4X.Client
             }
             if (PackOf(designer, template) is { } pack)
                 return new ComponentFootprint(pack.LengthM, pack.WidthM, pack.HeightM);
+            if (ArrayOf(designer) is { } array)
+                return new ComponentFootprint(array.SizeM.X, array.SizeM.Y, array.SizeM.Z);
             if (template.Shape != null && template.Shape.Zones.Count > 0 && !template.MountType.HasFlag(ComponentMountType.Missile))
             {
                 // A missile part keeps the cube-ish footprint (a missile body still lays its parts into a capped slice). A ship
@@ -248,11 +250,17 @@ namespace Pulsar4X.Client
             }
         }
 
+        /// <summary>The unfolded solar array being designed (<see cref="Pulsar4X.Ships.Hulls.SolarArrayModel"/>); null for any other part.</summary>
+        public static Pulsar4X.Ships.Hulls.SolarArrayModel? ArrayOf(ComponentDesigner designer)
+            => designer.TryGetAttribute<Pulsar4X.Ships.Hulls.SolarArrayAtb>(out var array) ? Pulsar4X.Ships.Hulls.SolarArrayModel.Of(array, designer.VolumeM3Value) : null;
+
         public static ComponentShapeSpec ShapeFor(ComponentTemplateBlueprint template, ComponentDesigner designer, out bool ownShape)
         {
             ownShape = template.Shape != null;
             if (template.Shape != null && PackOf(designer, template) is { } pack)
                 return pack.Shape(template.Shape);
+            if (ArrayOf(designer) is { } array)
+                return array.Shape(template.Shape);
             if (template.Shape != null)
                 return ShapeDrives.Resolve(template.Shape, ShapeDrives.LookupOf(designer));
             if (designer.TryGetAttribute<CargoStorageAtb>(out var storage))

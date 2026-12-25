@@ -14,6 +14,7 @@ using Pulsar4X.Energy;
 using Pulsar4X.Factions;
 using Pulsar4X.Damage;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Hulls;
 using Pulsar4X.Storage;
 using Pulsar4X.Movement;
 using Pulsar4X.Modding;
@@ -59,6 +60,20 @@ namespace Pulsar4X.Client
 
         // The 3D Preview in the plan's place: the ship as the map draws it, textured and painted, over the livery editor.
         private bool _showLivery;
+
+        // The 3D assembly view of a design built on hull mounts (docs/plans/hull-mounts.md).
+        private readonly HullAssemblyEditor _hullEditor = new();
+        // The way the player last chose to build: a new design starts so.
+        private bool _newOnMounts;
+        // The hull of the open design when it was last taken off its mounts, to go back to.
+        private ShipHullSpec? _parkedHull;
+
+        /// <summary>The open design is put together by hand on hull mounts, not laid out by the rules.</summary>
+        bool OnMounts => _workingDesign?.Hull != null;
+
+        ComponentDesign? PartById(string id)
+            => SelectedComponents.Select(c => c.design).FirstOrDefault(d => d.UniqueID == id)
+                ?? (_factionInfoDB.ComponentDesigns.TryGetValue(id, out var design) ? design : null);
         private readonly ShipLiveryPreview _liveryPreview = new();
         private readonly ShipLiveryPanel _liveryPanel = new();
 
@@ -294,9 +309,10 @@ namespace Pulsar4X.Client
             ShipDesignLayout.HoldSavedPlan(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB));
             SelectedDesignObsolete = _workingDesign.IsObsolete;
             SelectedDesignTanker = _workingDesign.Tanker;
+            OpenHull();
             // The plan is a hull's: a station opens in 3D.
-            if (SelectedDesignStation != _workingDesign.Station)
-                _showLivery = _workingDesign.Station;
+            if (SelectedDesignStation != _workingDesign.Station || OnMounts)
+                _showLivery = _workingDesign.Station && !OnMounts;
             SelectedDesignStation = _workingDesign.Station;
             _armor = _workingDesign.Armor.type;
             _armorIndex = _armorSelection.IndexOf(_armor);
@@ -344,6 +360,8 @@ namespace Pulsar4X.Client
         internal ShipDesign? AutotestWorkingDesign => _workingDesign;
 
         internal ShipLayoutEditor AutotestLayoutEditor => _layoutEditor;
+
+        internal HullAssemblyEditor AutotestHullEditor => _hullEditor;
 
         /// <summary>Developer-only (layout autotest): opens <paramref name="design"/> for editing.</summary>
         internal void AutotestSelect(ShipDesign design) => Select(design);
@@ -478,13 +496,13 @@ namespace Pulsar4X.Client
 
             // The state, in words, with its colour.
             var reasons = InvalidReasons();
-            int issues = _layoutEditor.CheckCount;
+            int issues = OnMounts ? _hullEditor.Warnings.Count : _layoutEditor.CheckCount;
             var (state, colour, tip) = reasons.Count > 0
                 ? SelectedDesignStation
                     ? ($"Not ready: {reasons[0].TrimEnd('.')}", Kit.Danger, "No station can be built from it yet:\n" + string.Join("\n", reasons))
                     : ($"Can't fly: {reasons[0].TrimEnd('.')}", Kit.Danger, "No ship can be built from it until it can fly:\n" + string.Join("\n", reasons))
                 : _saveError != null ? ($"Not saved: {_saveError}", Kit.Danger, _saveError)
-                : issues > 0 ? (issues == 1 ? "1 layout issue: see Check" : $"{issues} layout issues: see Check", Kit.Warning, "The Check tab lists them, each with a fix.")
+                : issues > 0 ? (issues == 1 ? "1 layout issue: see Check" : $"{issues} layout issues: see Check", Kit.Warning, OnMounts ? "The Check tab lists them. The design can be built all the same." : "The Check tab lists them, each with a fix.")
                 : _dirty || _editingNewDesign ? ("Unsaved changes", Kit.Muted, "Save to keep them. Ships already built keep their design.")
                 : ("Saved, ready to build", Kit.Muted, SelectedDesignStation
                     ? "Build it under Production: at an Orbital Drydock, which releases it straight into orbit, or at a ground yard when the slip and the pad take its mass."
@@ -499,9 +517,10 @@ namespace Pulsar4X.Client
             Kit.TextFit(p + new Vector2(16, (h - Kit.BodyPx) * 0.5f), state, stateW - 16, colour);
 
             ImGui.SameLine(0, 10);
-            if (Kit.Button((_showLivery ? "Back to plan" : PreviewLabel) + "###ship-3d-preview", Kit.Tone.Secondary, null, previewW, h))
+            if (Kit.Button((_showLivery ? (OnMounts ? "Back to assembly" : "Back to plan") : PreviewLabel) + "###ship-3d-preview", Kit.Tone.Secondary, null, previewW, h))
                 _showLivery = !_showLivery;
-            Kit.Tip(_showLivery ? "Back to the layout plan." : "See the ship as the map draws it, and paint it: this class's livery, or your whole faction's.");
+            DesignerUiHooks.Item("ship-3d-preview");
+            Kit.Tip(_showLivery ? (OnMounts ? "Back to putting it together." : "Back to the layout plan.") : "See the ship as the map draws it, and paint it: this class's livery, or your whole faction's.");
             ImGui.SameLine(0, 8);
             bool canCopy = !_editingNewDesign && !SelectedExistingDesignID.IsNullOrEmpty() && _armor != null;
             if (Kit.Button("Copy##copy-ship-design", Kit.Tone.Secondary, null, copyW, h, enabled: canCopy))
@@ -579,7 +598,7 @@ namespace Pulsar4X.Client
             SelectedDesignStation = station;
             SelectedDesignTanker &= !station;
             _workingDesign.Station = station;
-            _showLivery = station;
+            _showLivery = station && !OnMounts;
             MarkEdited();
         }
 
@@ -588,10 +607,88 @@ namespace Pulsar4X.Client
         /// and every ship part but the ones that move a ship.
         /// </summary>
         bool Offers(ComponentDesign part)
-            => SelectedDesignStation
+            => (OnMounts || !MountPoints.IsMount(part)) && (SelectedDesignStation
                 ? !Stations.IsPropulsion(part) && Stations.MountRefusal(part, true) == null
                     && (part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent) || Stations.IsStationFacility(part))
-                : part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent);
+                : part.ComponentMountType.HasFlag(ComponentMountType.ShipComponent));
+
+        /// <summary>A design just opened: the assembly view starts afresh on it.</summary>
+        void OpenHull()
+        {
+            _parkedHull = null;
+            _hullEditor.Open();
+            LoadHull(false);
+        }
+
+        void LoadHull(bool undoable)
+        {
+            if (_workingDesign?.Hull is { } hull)
+                _hullEditor.Load(hull, PartById, ShipDesignLayout.DataFor(_factionInfoDB), undoable);
+        }
+
+        /// <summary>
+        /// Puts the open design on hull mounts, or gives it back to the layout rules. Parts already in it are stacked in one line, the
+        /// list's first at the bow, with a ring between each two; the mounts leave the list with the hull. Going back finds the hull as it was
+        /// left, unless other parts have come since.
+        /// </summary>
+        void SetOnMounts(bool onMounts)
+        {
+            if (_workingDesign == null || onMounts == OnMounts)
+                return;
+            var data = ShipDesignLayout.DataFor(_factionInfoDB);
+            _newOnMounts = onMounts;
+            _showLivery = SelectedDesignStation && !onMounts;
+            if (onMounts)
+            {
+                Dictionary<string, int> Counts(IEnumerable<(ComponentDesign design, int count)> rows)
+                    => rows.Where(r => !MountPoints.IsMount(r.design)).GroupBy(r => r.design.UniqueID).ToDictionary(g => g.Key, g => g.Sum(r => r.count));
+                bool Same(Dictionary<string, int> a, Dictionary<string, int> b) => a.Count == b.Count && a.All(kv => b.TryGetValue(kv.Key, out int n) && n == kv.Value);
+                var parked = _parkedHull == null ? null : HullAssembly.Build(_parkedHull, PartById, data, out _);
+                if (parked != null && Same(Counts(SelectedComponents), Counts(parked.Parts.Select(p => (p.Design, 1)))))
+                    _workingDesign.Hull = _parkedHull;
+                else
+                {
+                    var mounts = AllShipComponents.Where(p => MountPoints.IsMount(p) && !p.IsObsolete && !DesignerWidgetHelper.IsPrototype(_factionInfoDB.Data, p)).ToList();
+                    var aftToFore = SelectedComponents.SelectMany(c => Enumerable.Repeat(c.design, Math.Max(0, c.count))).Reverse();
+                    int thrusters = SelectedComponents.Where(c => MountPoints.IsThruster(c.design)).Sum(c => c.count);
+                    var cluster = mounts.Where(m => MountPoints.Of(m, data).Count(p => p.Normal.X < -0.9) >= thrusters).OrderBy(m => m.MassPerUnit).FirstOrDefault();
+                    _workingDesign.Hull = HullEdits.Stack(aftToFore, (a, b) => HullEdits.RingFor(a, b, mounts, data), data, cluster);
+                }
+                var assembly = HullAssembly.Build(_workingDesign.Hull!, PartById, data, out _);
+                // The parts the line has no room for stay in the list, and are put on where they fit (UpdateShipStats).
+                if (assembly != null)
+                {
+                    var mountRows = assembly.Parts.Where(p => MountPoints.IsMount(p.Design)).GroupBy(p => p.Design.UniqueID).Select(g => (g.First().Design, g.Count())).ToList();
+                    SelectedComponents.RemoveAll(c => MountPoints.IsMount(c.design));
+                    SelectedComponents.AddRange(mountRows);
+                }
+                _hullEditor.Open();
+            }
+            else
+            {
+                _parkedHull = _workingDesign.Hull;
+                _workingDesign.Hull = null;
+                SelectedComponents.RemoveAll(c => MountPoints.IsMount(c.design));
+            }
+            _workingDesign.Layout = null;
+            MarkEdited();
+        }
+
+        /// <summary>Keeps the hull and the parts list naming the same parts, after a change to the list.</summary>
+        void FitHullToList()
+        {
+            if (_workingDesign?.Hull is not { } hull)
+                return;
+            int looseBefore = _hullEditor.Problems.Count;
+            _workingDesign.Hull = HullEdits.Fitted(hull, SelectedComponents, ShipDesignLayout.DataFor(_factionInfoDB));
+            if (ReferenceEquals(hull, _workingDesign.Hull) && _hullEditor.Assembly != null)
+                return;
+            LoadHull(true);
+            if (_hullEditor.Problems.Count > looseBefore)
+                _hullEditor.SetStatus(_hullEditor.Assembly!.Roots.Skip(1).Any(p => MountPoints.IsThruster(p.Design))
+                    ? "A line of rings has one stern, so it holds one engine. The rest lie loose: take them out, or put them on a Cluster Plate (research Modular Trusses)."
+                    : "No free mount point takes it, so it lies loose beside the ship. Add a hull mount and drag it on.", true);
+        }
 
         /// <summary>
         /// ADA-339: every stat of one part. It shows the part last clicked in the parts list or the design's list, or selected on the
@@ -621,7 +718,7 @@ namespace Pulsar4X.Client
         /// <summary>ADA-339: a newly selected part on the plan becomes the inspected part.</summary>
         void FollowPlanSelection()
         {
-            string? slot = _layoutEditor.SelectedSlotId;
+            string? slot = OnMounts ? _hullEditor.SelectedSlotId : _layoutEditor.SelectedSlotId;
             if (slot == _inspectSlotSeen)
                 return;
             _inspectSlotSeen = slot;
@@ -651,8 +748,10 @@ namespace Pulsar4X.Client
                 DisplayStats(statSections);
                 ImGui.EndTabItem();
             }
-            bool rules = ImGui.BeginTabItem("Rules##tab-rules");
-            DesignerUiHooks.Item("tab-rules");
+            // The rules lay a ship out; one on hull mounts is laid out by hand.
+            bool rules = !OnMounts && ImGui.BeginTabItem("Rules##tab-rules");
+            if (!OnMounts)
+                DesignerUiHooks.Item("tab-rules");
             if (rules)
             {
                 if (_workingDesign != null && _layoutEditor.DisplayRules(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB), _factionInfoDB,
@@ -660,16 +759,28 @@ namespace Pulsar4X.Client
                     _dirty = true;
                 ImGui.EndTabItem();
             }
-            int issues = _layoutEditor.CheckCount;
+            int issues = OnMounts ? _hullEditor.Problems.Count + _hullEditor.Warnings.Count : _layoutEditor.CheckCount;
             bool check = ImGui.BeginTabItem((issues > 0 ? $"Check ({issues})" : "Check") + "###tab-check");
             DesignerUiHooks.Item("tab-check");
             if (check)
             {
-                if (_workingDesign != null && _layoutEditor.DisplayCheck(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB)))
+                if (OnMounts)
+                    DisplayHullCheck();
+                else if (_workingDesign != null && _layoutEditor.DisplayCheck(_workingDesign, ShipDesignLayout.DataFor(_factionInfoDB)))
                     _dirty = true;
                 ImGui.EndTabItem();
             }
             ImGui.EndTabBar();
+        }
+
+        void DisplayHullCheck()
+        {
+            foreach (string problem in _hullEditor.Problems)
+                Kit.Wrapped(problem, Kit.Danger);
+            foreach (string warning in _hullEditor.Warnings)
+                Kit.Wrapped(warning, Kit.Warning);
+            if (_hullEditor.Problems.Count + _hullEditor.Warnings.Count == 0)
+                ImGui.TextWrapped("Every part is attached, and none runs into another.");
         }
 
         /// <summary>The view's toolbar, the view, and under it a strip for the selected part.</summary>
@@ -678,9 +789,28 @@ namespace Pulsar4X.Client
             if (_workingDesign == null)
                 return;
             var data = ShipDesignLayout.DataFor(_factionInfoDB);
+            int way = OnMounts ? 1 : 0;
+            if (Kit.Segmented("designer-hull", ref way, new[] { "Auto layout", "Hull mounts" }))
+            {
+                SetOnMounts(way == 1);
+                UpdateShipStats();
+            }
+            DesignerUiHooks.Item("designer-hull");
+            Kit.Tip("Auto layout: the ship is laid out by rules from its parts list.\nHull mounts: put it together yourself in 3D, parts and mounts end to end.");
             if (_showLivery)
             {
                 PreviewWithLivery(data);
+                return;
+            }
+            if (OnMounts)
+            {
+                LoadHull(false);
+                if (_hullEditor.Display(ImGui.GetContentRegionAvail()))
+                {
+                    _workingDesign.Hull = _hullEditor.Spec;
+                    HullEdits.ListParts(_hullEditor.Assembly!, SelectedComponents);
+                    MarkEdited();
+                }
                 return;
             }
             if (_layoutEditor.DisplayToolbar(_workingDesign, data, _factionInfoDB, compact: true))
@@ -759,10 +889,11 @@ namespace Pulsar4X.Client
             bool savesAsCopy = !_editingNewDesign && _armor != null
                 && _factionInfoDB.ShipDesigns.TryGetValue(SelectedExistingDesignID, out stored)
                 && ShipDesignEdit.SavesAsCopy(stored, name, SelectedComponents,
-                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation);
+                    _armor, _armorThickness, SelectedDesignTanker, SelectedDesignStation, _workingDesign?.Hull);
             bool clicked = Kit.Button(ShipDesignSaveUi.Label(savesAsCopy) + "###save-ship-design", Kit.Tone.Primary, Kit.Glyph.Check,
                 enabled: Utils.StringFromBytes(SelectedDesignName).IsNotNullOrEmpty());
             TutorialHighlight.Item("shipdesign-save");
+            DesignerUiHooks.Item("save-ship-design");
             if (savesAsCopy && ImGui.IsItemHovered())
                 ImGui.SetTooltip(ShipDesignSaveUi.CopyTooltip(stored!.DesignVersion));
             if (clicked)
@@ -822,7 +953,9 @@ namespace Pulsar4X.Client
                         spineMounted,
                         // Always sent: one with nothing chosen clears the class's own livery.
                         _workingDesign?.Livery ?? new ShipLiverySpec(),
-                        SelectedDesignStation),
+                        SelectedDesignStation,
+                        // Always sent: an empty one takes the design off its hull mounts.
+                        _workingDesign?.Hull ?? HullEdits.Empty),
                         result =>
                         {
                             if (!result.Accepted)
@@ -973,8 +1106,10 @@ namespace Pulsar4X.Client
             // its real id then, so nothing is selected in the existing list yet.
             _workingDesign = new ShipDesign(_factionInfoDB, name, SelectedComponents, (_armor, _armorThickness))
             {
-                IsValid = false
+                IsValid = false,
+                Hull = _newOnMounts ? HullEdits.Empty : null,
             };
+            OpenHull();
             _supportIndex = Math.Max(0, _armorSelection.IndexOf(ShipSupports.MaterialOf(_workingDesign, _factionInfoDB.Data)!));
             SelectedDesignObsolete = false;
             SelectedDesignTanker = false;
@@ -1015,6 +1150,7 @@ namespace Pulsar4X.Client
                 HullDiameterM = source?.HullDiameterM,
                 SupportMaterialId = source?.SupportMaterialId,
                 Livery = source?.Livery,
+                Hull = source?.Hull,
             };
             SelectedDesignName = Utils.BytesFromString(name, Math.Max(ShipDesignUi.NameBufferSize, name.Length * 2));
             _autoName.KeepName();
@@ -1150,7 +1286,8 @@ namespace Pulsar4X.Client
                 // Designer overhaul point 2: the list and the plan are linked. The row of the part selected on the plan shows
                 // selected; clicking a row selects its first part on the plan; hovering a row outlines its parts there.
                 _layoutEditor.ListHover.Clear();
-                string? selectedSlot = _layoutEditor.SelectedSlotId;
+                var listHover = OnMounts ? _hullEditor.ListHover : _layoutEditor.ListHover;
+                string? selectedSlot = OnMounts ? _hullEditor.SelectedSlotId : _layoutEditor.SelectedSlotId;
                 int selectedRow = -1;
                 for (int row = 0; row < SelectedComponents.Count && selectedSlot != null && selectedRow < 0; row++)
                     for (int n = 0; n < SelectedComponents[row].count; n++)
@@ -1170,7 +1307,9 @@ namespace Pulsar4X.Client
                     if (ImGui.Selectable(PrototypeDesignUi.Label(design.Name, prototype) + "##componentRow" + i, i == selectedRow))
                     {
                         _inspectDesign = design;
-                        if (number > 0)
+                        if (number > 0 && OnMounts)
+                            _hullEditor.SelectSlot(ShipFactory.SlotIdFor(SelectedComponents, i, 0));
+                        else if (number > 0)
                             _layoutEditor.SelectedSlotId = ShipFactory.SlotIdFor(SelectedComponents, i, 0);
                     }
                     DesignerUiHooks.Item("row-name:" + i);
@@ -1180,7 +1319,7 @@ namespace Pulsar4X.Client
                     bool hovered = ImGui.IsItemHovered();
                     if (hovered)
                         for (int n = 0; n < number; n++)
-                            _layoutEditor.ListHover.Add(ShipFactory.SlotIdFor(SelectedComponents, i, n));
+                            listHover.Add(ShipFactory.SlotIdFor(SelectedComponents, i, n));
                     if (hovered && !ImGui.IsMouseDragging(ImGuiMouseButton.Left))
                     {
                         selectedItem = i;
@@ -1335,7 +1474,8 @@ namespace Pulsar4X.Client
                 ImGui.TableSetupColumn("", ImGuiTableColumnFlags.None, 0.2f);
                 ImGui.TableHeadersRow();
 
-                for (int i = 0; i < AvailableShipComponents.Count; i++)
+                // On hull mounts the mounts come first: nothing goes on without them.
+                foreach (int i in Enumerable.Range(0, AvailableShipComponents.Count).OrderBy(n => OnMounts && MountPoints.IsMount(AvailableShipComponents[n]) ? 0 : 1).ToList())
                 {
                     if (!Offers(AvailableShipComponents[i]))
                         continue;
@@ -1357,9 +1497,18 @@ namespace Pulsar4X.Client
                         ImGui.TextColored(Styles.DescriptiveColor, name);
                     else
                         ImGui.Text(name);
+                    DesignerUiHooks.Item("part:" + design.Name);
                     if (ImGui.IsItemClicked())
                         _inspectDesign = design;
-                    if(ImGui.IsItemHovered())
+                    // Onto the assembly view. A text has no id of its own, so it is given one for the drag.
+                    if (OnMounts && !_showLivery && ImGui.BeginDragDropSource(ImGuiDragDropFlags.SourceAllowNullID))
+                    {
+                        HullAssemblyEditor.DraggedPart = design;
+                        ImGui.SetDragDropPayload(HullAssemblyEditor.PartPayload, IntPtr.Zero, 0);
+                        ImGui.Text(design.Name);
+                        ImGui.EndDragDropSource();
+                    }
+                    else if(ImGui.IsItemHovered())
                     {
                         void TooltipExtension()
                         {
@@ -1380,7 +1529,7 @@ namespace Pulsar4X.Client
                                 ImGui.Text("Officer slots: " + slotsPerCopy);
                             if (ShipCrew.IsBridge(AvailableShipComponents[i]))
                                 ImGui.Text("Bridge");
-                            ImGui.TextDisabled("Click to see all its stats in the Inspect tab.");
+                            ImGui.TextDisabled(OnMounts ? "Drag it onto the ship. Click to see all its stats in the Inspect tab." : "Click to see all its stats in the Inspect tab.");
                         }
 
                         DisplayHelpers.DescriptiveTooltip(AvailableShipComponents[i].Name, AvailableShipComponents[i].TemplateName, AvailableShipComponents[i].Description, TooltipExtension);
@@ -1396,7 +1545,7 @@ namespace Pulsar4X.Client
                     if(ImGui.SmallButton("+ Add###add-component-" + i))
                     {
                         // Ship designer 1224: the layout style suggests its place in the list; the player may move it anywhere after.
-                        if (_workingDesign != null && ReferenceEquals(_workingDesign.Components, SelectedComponents))
+                        if (_workingDesign != null && !OnMounts && ReferenceEquals(_workingDesign.Components, SelectedComponents))
                             ShipDesignLayout.AddRowByStyle(_workingDesign, AvailableShipComponents[i], 1, ShipDesignLayout.DataFor(_factionInfoDB));
                         else
                             ShipDesignUi.AddRow(SelectedComponents, AvailableShipComponents[i]);
@@ -1845,6 +1994,9 @@ namespace Pulsar4X.Client
             {
                 _workingDesign.Components = SelectedComponents;
                 _workingDesign.Armor = (_armor, _armorThickness);
+                FitHullToList();
+                // The list's order places nothing on a ship put together by hand.
+                _listReordered &= !OnMounts;
                 // Designer overhaul phase 4 (list to plan, Q2): a reordered list lays the parts that are not pinned out again in
                 // its order (the parts held by earlier moves are let go). Ship designer 1222b: list order alone owns the spine, so the
                 // parts inside the hull and the engines are let go too; pins outside the hull stay where the new order lets them.
@@ -2206,6 +2358,8 @@ namespace Pulsar4X.Client
             reasons.AddRange(GetInvalidDesignReasons(_massDry, _tn, _ttwr, _egen, _estor, _solarArea, !SelectedDesignStation && _hasNewtonianEngine));
             if (SelectedDesignStation)
                 reasons.AddRange(Stations.Problems(SelectedComponents));
+            if (OnMounts)
+                reasons.AddRange(_hullEditor.Problems);
             return reasons;
         }
 

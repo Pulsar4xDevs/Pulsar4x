@@ -1214,13 +1214,31 @@
         {
           "Name": "Area",
           "Units": "m^2",
-          "DescriptionFormula": "'Panel surface area, scales power output'",
+          "DescriptionFormula": "'Panel surface area of the whole array, scales power output'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "10000",
           "MinFormula": "1",
           "StepFormula": "1",
           "LogScale": true,
           "PropertyFormula": "100"
+        },
+        {
+          "Name": "Panels",
+          "Units": "x panel",
+          "DescriptionFormula": "'How many panels share the area. On a ship built on hull mounts they unfold evenly round a central hub, which goes in line with the ship: one out to a side, two level, three, or four in a cross. More panels are shorter for the same area and power. The auto layout stands every array up as one panel.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "4",
+          "MinFormula": "1",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Panel Length",
+          "Better": "Lower",
+          "Units": "m",
+          "DescriptionFormula": "'How far each panel reaches out from the hub, unfolded: four times its width'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "2 * Pow(PropertyValue('Area') / PropertyValue('Panels'), 0.5)"
         },
         {
           "Name": "Ideal Absorption Wavelength",
@@ -1270,6 +1288,12 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Ideal Absorption Wavelength'), PropertyValue('Bandwidth'), PropertyValue('Best Efficiency'), PropertyValue('Worst Efficiency'), PropertyValue('Area'))",
           "AttributeType": "Pulsar4X.Energy.EnergySolarGenerationAtb"
+        },
+        {
+          "Name": "DBargsArray",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Panels'), PropertyValue('Panel Length'), PropertyValue('Panel Length') / 4)",
+          "AttributeType": "Pulsar4X.Ships.Hulls.SolarArrayAtb"
         }
       ]
     }

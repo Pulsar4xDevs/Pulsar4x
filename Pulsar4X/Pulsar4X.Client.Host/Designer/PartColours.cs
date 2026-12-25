@@ -25,6 +25,11 @@ namespace Pulsar4X.Client
             "Cargo" => new Vector3(0.60f, 0.45f, 0.28f),
             // Structural supports: bright, as they are thin.
             "Structure" => new Vector3(1.00f, 0.85f, 0.30f),
+            // Hull mounts, and a part being dragged onto one (HullAssemblyEditor).
+            "HullMount" => new Vector3(0.72f, 0.76f, 0.84f),
+            "GhostGood" => new Vector3(0.35f, 0.95f, 0.55f),
+            "GhostTight" => new Vector3(1.00f, 0.65f, 0.20f),
+            "GhostLoose" => new Vector3(0.65f, 0.70f, 0.80f),
             "Other" => new Vector3(0.58f, 0.60f, 0.66f),
             _ => null,
         };

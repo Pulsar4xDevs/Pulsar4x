@@ -91,6 +91,12 @@ public sealed record SlotPlacement
     /// <summary>Job mount-roll-thirds-1220: how far a spine part reaches out from its root: its <see cref="SpanM"/> at an angle, its height straight up or down.</summary>
     public double Span => RadialDeg != null ? SpanM : HeightM;
 
+    /// <summary>
+    /// On a ship built on hull mounts (<see cref="Pulsar4X.Ships.Hulls.HullAssembly"/>): where the part stands and which way it faces, exactly;
+    /// <see cref="RectM"/>, <see cref="ZM"/> and <see cref="HeightM"/> are then the box round it. Null for every other layout.
+    /// </summary>
+    public Pulsar4X.Api.ShipHullPose? Pose { get; init; }
+
     /// <summary>True when the two placements' Z ranges overlap (either height unknown counts as overlapping).</summary>
     public bool SharesHeightWith(SlotPlacement other, double toleranceM = 1e-6)
         => !(HeightM > 0 && other.HeightM > 0) || Math.Abs(ZM - other.ZM) < (HeightM + other.HeightM) / 2 - toleranceM;

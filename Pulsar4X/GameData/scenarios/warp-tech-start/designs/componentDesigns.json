@@ -136,6 +136,72 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
+      "UniqueId": "default-design-hull-ring-2",
+      "Name": "Ring Mount 2m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 2 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-ring-3",
+      "Name": "Ring Mount 3m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 3 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-ring-4",
+      "Name": "Ring Mount 4m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 4 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-ring-6",
+      "Name": "Ring Mount 6m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-ring-8",
+      "Name": "Ring Mount 8m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 8 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-hull-ring-12",
+      "Name": "Ring Mount 12m",
+      "TemplateId": "hull-ring",
+      "Properties": [
+        { "Key": "Diameter", "Value": 12 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
       "UniqueId": "default-design-crew-quarters-1",
       "Name": "Crew Bunk 1",
       "TemplateId": "crew-quarters",
@@ -835,6 +901,48 @@
       "TemplateId": "solarArray",
       "Properties": [
         { "Key": "Area", "Value": 50 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-2",
+      "Name": "Solar Array (2 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 2 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-3",
+      "Name": "Solar Array (3 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 3 },
+        { "Key": "Ideal Absorption Wavelength", "Value": 479 },
+        { "Key": "Bandwidth", "Value": 150 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design_solararray-4",
+      "Name": "Solar Array (4 Panels)",
+      "TemplateId": "solarArray",
+      "Properties": [
+        { "Key": "Area", "Value": 100 },
+        { "Key": "Panels", "Value": 4 },
         { "Key": "Ideal Absorption Wavelength", "Value": 479 },
         { "Key": "Bandwidth", "Value": 150 }
       ]

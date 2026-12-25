@@ -115,9 +115,9 @@ namespace Pulsar4X.Client
         static void Draw3D(ComponentDesigner designer, ComponentTemplateBlueprint template, ComponentShapeSpec spec, ComponentFootprint footprint, ModDataStore data)
         {
             var draft = designer.Draft;
-            // A shuttlebay's shape is made afresh each frame from its pack; its template's stands in for it in the key.
+            // A shuttlebay's shape is made afresh each frame from its pack, and a solar array's from its panels; its template's stands in for it in the key.
             var key = (designer, designer.VolumeM3Value, footprint.LengthM, footprint.WidthM, footprint.DepthM, draft.MassPerUnit,
-                ComponentDetailPreviewMath.PackOf(designer, template) != null ? template.Shape! : spec);
+                ComponentDetailPreviewMath.PackOf(designer, template) != null || ComponentDetailPreviewMath.ArrayOf(designer) != null ? template.Shape ?? spec : spec);
             bool reframe = _model3DKey?.Designer != designer;
             if (_model3D == null || _model3DKey != key)
             {
@@ -132,6 +132,11 @@ namespace Pulsar4X.Client
                 {
                     var (bayVolumes, bayModules) = ShuttlebayModel3D.Build(pack, name);
                     _model3D = DesignModel3D.FromParts(bayVolumes, bayModules);
+                }
+                // A hull mount or solar array is drawn as it is on a ship built on hull mounts.
+                else if (Pulsar4X.Ships.Hulls.HullShipModel.Alone(draft, name, data) is { } alone)
+                {
+                    _model3D = alone;
                 }
                 else
                 {

@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, cryogenic steel alloys, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, modular truss, industrial energy, composite materials, cryogenic steel alloys, academy and administration techs.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -52,6 +52,7 @@
           "tech-precision-manufacturing",
           "tech-munitions-production",
           "tech-orbital-industry",
+          "tech-hull-trusses",
           "tech-colony-automation",
           "tech-construction-yards"
         ]
@@ -1837,6 +1838,60 @@
       "Unlocks": {
         "1": [
           "construction-yard"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-trusses",
+      "Name": "Modular Trusses",
+      "Description": "Girders and thrust plates that hold parts beside a ship as well as fore and aft of it. Opens the Truss Mount and the Cluster Plate for ships built on hull mounts, and Hub Nodes. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "hull-truss",
+          "hull-cluster",
+          "tech-hull-hubs"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-hubs",
+      "Name": "Hub Nodes",
+      "Description": "Nodes that join parts on six sides, for cross-shaped ships and the first stations. Opens the Hub Mount and Wheel Structures. Needs Modular Trusses.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2500",
+      "Unlocks": {
+        "1": [
+          "hull-hub",
+          "tech-hull-wheels"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-hull-wheels",
+      "Name": "Wheel Structures",
+      "Description": "Great spoked wheels with parts round the rim. Opens the Wheel Mount for stations and wide ships. Needs Hub Nodes.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Unlocks": {
+        "1": [
+          "hull-wheel"
         ]
       }
     }

@@ -1,0 +1,596 @@
+[
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-ring",
+      "Name": "Ring Mount",
+      "Formulas": {
+        "Description": "A structural ring with an attachment on each side. Stack parts and rings in turn to build a ship in a straight line.",
+        "Mass": "12 * Pow(PropertyValue('Diameter'), 2)",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "joint",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.3,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "MountPoints": [
+        {
+          "Id": "fore",
+          "At": [1, 0, 0],
+          "Facing": [1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft",
+          "At": [-1, 0, 0],
+          "Facing": [-1, 0, 0],
+          "Group": ""
+        }
+      ],
+      "ComponentType": "Hull Mount",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide the mount is. Match it to the parts it joins.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('ring', Max(0.4, PropertyValue('Diameter') * 0.12), PropertyValue('Diameter'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullMountAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-truss",
+      "Name": "Truss Mount",
+      "Formulas": {
+        "Description": "An open girder with an attachment at each end and one on each of its four sides, for solar wings, tanks and weapons beside the hull.",
+        "Mass": "25 * PropertyValue('Length') * PropertyValue('Diameter')",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "joint",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.3,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "MountPoints": [
+        {
+          "Id": "fore",
+          "At": [1, 0, 0],
+          "Facing": [1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft",
+          "At": [-1, 0, 0],
+          "Facing": [-1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "port",
+          "At": [0, 1, 0],
+          "Facing": [0, 1, 0],
+          "Group": "side"
+        },
+        {
+          "Id": "starboard",
+          "At": [0, -1, 0],
+          "Facing": [0, -1, 0],
+          "Group": "side"
+        },
+        {
+          "Id": "dorsal",
+          "At": [0, 0, 1],
+          "Facing": [0, 0, 1],
+          "Group": "side"
+        },
+        {
+          "Id": "ventral",
+          "At": [0, 0, -1],
+          "Facing": [0, 0, -1],
+          "Group": "side"
+        }
+      ],
+      "ComponentType": "Hull Mount",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide the mount is. Match it to the parts it joins.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "3"
+        },
+        {
+          "Name": "Length",
+          "Units": "m",
+          "DescriptionFormula": "'How long the girder is. Parts on its sides need room to clear their neighbours.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "60",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "8"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('truss', PropertyValue('Length'), PropertyValue('Diameter'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullMountAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-cluster",
+      "Name": "Cluster Plate",
+      "Formulas": {
+        "Description": "A thrust plate: one attachment on its fore side and five on its aft side, for a cluster of engines or tanks.",
+        "Mass": "20 * Pow(PropertyValue('Diameter'), 2)",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "joint",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.3,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "MountPoints": [
+        {
+          "Id": "fore",
+          "At": [1, 0, 0],
+          "Facing": [1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft",
+          "At": [-1, 0, 0],
+          "Facing": [-1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft-port",
+          "At": [-1, 0.6, 0],
+          "Facing": [-1, 0, 0],
+          "Group": "ring"
+        },
+        {
+          "Id": "aft-starboard",
+          "At": [-1, -0.6, 0],
+          "Facing": [-1, 0, 0],
+          "Group": "ring"
+        },
+        {
+          "Id": "aft-dorsal",
+          "At": [-1, 0, 0.6],
+          "Facing": [-1, 0, 0],
+          "Group": "ring"
+        },
+        {
+          "Id": "aft-ventral",
+          "At": [-1, 0, -0.6],
+          "Facing": [-1, 0, 0],
+          "Group": "ring"
+        }
+      ],
+      "ComponentType": "Hull Mount",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide the mount is. Match it to the parts it joins.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "30",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "6"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('cluster', Max(0.5, PropertyValue('Diameter') * 0.15), PropertyValue('Diameter'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullMountAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-hub",
+      "Name": "Hub Mount",
+      "Formulas": {
+        "Description": "A node with an attachment on each of its six sides. The start of a cross-shaped ship, or of a station.",
+        "Mass": "40 * Pow(PropertyValue('Diameter'), 2)",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "joint",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.3,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "MountPoints": [
+        {
+          "Id": "fore",
+          "At": [1, 0, 0],
+          "Facing": [1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft",
+          "At": [-1, 0, 0],
+          "Facing": [-1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "port",
+          "At": [0, 1, 0],
+          "Facing": [0, 1, 0],
+          "Group": "side"
+        },
+        {
+          "Id": "starboard",
+          "At": [0, -1, 0],
+          "Facing": [0, -1, 0],
+          "Group": "side"
+        },
+        {
+          "Id": "dorsal",
+          "At": [0, 0, 1],
+          "Facing": [0, 0, 1],
+          "Group": "side"
+        },
+        {
+          "Id": "ventral",
+          "At": [0, 0, -1],
+          "Facing": [0, 0, -1],
+          "Group": "side"
+        }
+      ],
+      "ComponentType": "Hull Mount",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide the mount is. Match it to the parts it joins.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "20",
+          "MinFormula": "1",
+          "StepFormula": "0.5",
+          "PropertyFormula": "4"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('hub', PropertyValue('Diameter'), PropertyValue('Diameter'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullMountAtb"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
+      "UniqueID": "hull-wheel",
+      "Name": "Wheel Mount",
+      "Formulas": {
+        "Description": "A great spoked wheel: an attachment on each side of its hub and six round its rim, for stations and wide ships.",
+        "Mass": "8 * Pow(PropertyValue('Diameter'), 2)",
+        "Volume": "[Mass] * 0.004",
+        "HTK": "1",
+        "CrewReq": "0",
+        "ResearchCost": "0",
+        "CreditCost": "[Mass] * 0.05",
+        "BuildPointCost": "[Mass] * 0.2"
+      },
+      "ResourceCost": {
+        "structural-steel": "[Mass] * 0.70",
+        "light-structure": "[Mass] * 0.30"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 1.0
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Form": "Cylinder",
+        "Zones": [
+          {
+            "Id": "frame",
+            "Side": "Center",
+            "Op": "shell",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 1.0,
+            "Thickness": 0.1,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0
+            }
+          },
+          {
+            "Id": "joint",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.3,
+            "Resources": {
+              "structural-steel": 1.0
+            }
+          }
+        ]
+      },
+      "MountPoints": [
+        {
+          "Id": "fore",
+          "At": [1, 0, 0],
+          "Facing": [1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "aft",
+          "At": [-1, 0, 0],
+          "Facing": [-1, 0, 0],
+          "Group": ""
+        },
+        {
+          "Id": "rim-1",
+          "At": [0, 1.0, 0.0],
+          "Facing": [0, 1.0, 0.0],
+          "Group": "rim"
+        },
+        {
+          "Id": "rim-2",
+          "At": [0, 0.5, 0.866025],
+          "Facing": [0, 0.5, 0.866025],
+          "Group": "rim"
+        },
+        {
+          "Id": "rim-3",
+          "At": [0, -0.5, 0.866025],
+          "Facing": [0, -0.5, 0.866025],
+          "Group": "rim"
+        },
+        {
+          "Id": "rim-4",
+          "At": [0, -1.0, 0.0],
+          "Facing": [0, -1.0, 0.0],
+          "Group": "rim"
+        },
+        {
+          "Id": "rim-5",
+          "At": [0, -0.5, -0.866025],
+          "Facing": [0, -0.5, -0.866025],
+          "Group": "rim"
+        },
+        {
+          "Id": "rim-6",
+          "At": [0, 0.5, -0.866025],
+          "Facing": [0, 0.5, -0.866025],
+          "Group": "rim"
+        }
+      ],
+      "ComponentType": "Hull Mount",
+      "MountType": "ShipComponent, ShipCargo",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Diameter",
+          "Units": "m",
+          "DescriptionFormula": "'How wide the mount is. Match it to the parts it joins.'",
+          "GuiHint": "GuiSelectionMaxMin",
+          "DataDict": {},
+          "MaxFormula": "200",
+          "MinFormula": "10",
+          "StepFormula": "0.5",
+          "PropertyFormula": "30"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs('wheel', Max(1, PropertyValue('Diameter') * 0.1), PropertyValue('Diameter'))",
+          "AttributeType": "Pulsar4X.Ships.Hulls.HullMountAtb"
+        }
+      ]
+    }
+  }
+]

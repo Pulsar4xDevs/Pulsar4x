@@ -3333,6 +3333,14 @@ namespace Pulsar4X.Engine.Api
                 components.Add((componentDesign, entry.Count));
             }
 
+            // A ship built on hull mounts: the hull must hold together, and hold just the parts listed. Parts left loose are allowed (the
+            // design is saved as not buildable), so a half-built ship can be kept.
+            if (save.Hull is { Nodes.Count: > 0 } wantedHull
+                && Pulsar4X.Ships.Hulls.HullAssembly.Build(wantedHull, components, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo), out var hullError) == null)
+                return CommandResult.Reject($"Hull: {hullError}");
+            if (save.Hull is { Nodes: null })
+                return CommandResult.Reject("Hull: it has no list of parts.");
+
             // Pins name slots of the saved component list, so they are checked against it before anything changes.
             if (save.LayoutPins != null)
             {
@@ -3411,6 +3419,10 @@ namespace Pulsar4X.Engine.Api
             try
             {
                 Pulsar4X.Ships.ShipDesign design;
+                // The hull the design will have: null in the command keeps the stored one, an empty one takes it away.
+                var hull = save.Hull == null
+                    ? !string.IsNullOrEmpty(save.DesignId) && factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var before) ? before.Hull : null
+                    : save.Hull.Nodes.Count == 0 ? null : save.Hull;
                 if (!string.IsNullOrEmpty(save.DesignId))
                 {
                     if (!factionInfo.ShipDesigns.TryGetValue(save.DesignId, out var stored))
@@ -3420,7 +3432,7 @@ namespace Pulsar4X.Engine.Api
                     // been built is kept as it is and the edit becomes a new design, which starts at version 0.
                     // An obsolete-only change, or no change, stays in place.
                     if (Pulsar4X.Ships.ShipDesignEdit.SavesAsCopy(stored, save.Name, components,
-                            armor, save.ArmorThickness, save.Tanker, save.Station))
+                            armor, save.ArmorThickness, save.Tanker, save.Station, hull))
                     {
                         string copyName = Pulsar4X.Ships.ShipDesignEdit.CopyName(factionInfo.ShipDesigns.Values, stored, save.Name);
                         design = new Pulsar4X.Ships.ShipDesign(factionInfo, copyName, components, (armor, save.ArmorThickness));
@@ -3442,6 +3454,9 @@ namespace Pulsar4X.Engine.Api
                 design.IsObsolete = save.IsObsolete;
                 design.Tanker = save.Tanker;
                 design.Station = save.Station;
+                if (hull != null != (design.Hull != null))
+                    design.Layout = null; // a layout read off a hull is no start for a solved one, nor the other way round
+                design.Hull = hull;
                 if (save.LayoutStyleId != null)
                     design.LayoutStyleId = save.LayoutStyleId;
                 if (overrides != null)
@@ -3452,19 +3467,20 @@ namespace Pulsar4X.Engine.Api
                     design.Livery = save.Livery.IsEmpty() ? null : save.Livery;
                 // Recalculates the derived values and the layout, and (re-)registers the design on the faction.
                 design.Initialise(factionInfo);
-                if (save.SideMountSlots != null)
+                // A ship built on hull mounts stands as it was put together: no mounts or pins of a worked-out layout.
+                if (save.SideMountSlots != null && hull == null)
                 {
                     design.SetSideMountSlots(save.SideMountSlots, Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
-                if (save.SpineMountSlots != null)
+                if (save.SpineMountSlots != null && hull == null)
                 {
                     design.SetSpineMountSlots(save.SpineMountSlots.ToDictionary(m => m.SlotId,
                             m => m.Ventral ? Pulsar4X.Ships.Layout.SpineMount.Ventral : Pulsar4X.Ships.Layout.SpineMount.Dorsal, StringComparer.Ordinal),
                         Pulsar4X.Ships.ShipDesignLayout.DataFor(factionInfo));
                     design.Recalculate(factionInfo);
                 }
-                if (save.LayoutPins != null)
+                if (save.LayoutPins != null && hull == null)
                 {
                     design.UnpinAllSlots();
                     foreach (var pin in save.LayoutPins)
@@ -3506,6 +3522,10 @@ namespace Pulsar4X.Engine.Api
             }
 
             if (design.Station && Pulsar4X.Ships.Stations.Problems(design.Components).Count > 0)
+                return false;
+            // Every part must be attached to the ship.
+            if (design.Hull != null && design.LayoutFaction is { } owner
+                && (Pulsar4X.Ships.Hulls.HullAssembly.Of(design, Pulsar4X.Ships.ShipDesignLayout.DataFor(owner)) is not { } assembly || assembly.Problems().Count > 0))
                 return false;
             return design.MassPerUnit > 0 && hasEnergyStore
                 && (hasEnergyGen || Pulsar4X.Ships.ShipDesign.GetSolarCollectionArea(design.Components) > 0);

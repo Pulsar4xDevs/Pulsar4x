@@ -252,6 +252,13 @@ namespace Pulsar4X.Ships
         public LayoutStyle? LayoutStyleOverrides { get; set; }
 
         /// <summary>
+        /// How the ship goes together when it is built on hull mounts (docs/plans/hull-mounts.md): each part, and what holds it. It
+        /// counts the same parts as <see cref="Components"/> (<see cref="Recalculate"/> sees to it), and <see cref="Layout"/> is read
+        /// off it. Null, as in saves from before it: the layout is worked out from the parts list.
+        /// </summary>
+        public Pulsar4X.Api.ShipHullSpec? Hull { get; set; }
+
+        /// <summary>
         /// The class's own livery, part by part over the faction's (<see cref="FactionInfoDB.ShipLivery"/>). Null, as in saves from
         /// before it: the faction's.
         /// </summary>
@@ -548,6 +555,9 @@ namespace Pulsar4X.Ships
             var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
             LayoutFaction = faction;
+            // A parts list changed on its own (a station built onto) takes its hull with it.
+            if (Hull != null && data != null && Pulsar4X.Ships.Hulls.HullAssembly.Of(this, data) == null)
+                Hull = Pulsar4X.Ships.Hulls.HullEdits.Fitted(Hull, Components, data);
             RefreshLayout(data);
             // The structural supports follow the layout: their mass, and their material as a resource cost.
             SupportMassKg = ShipSupports.Of(this, Layout, faction.Data, data).Sum(s => s.MassKg);
@@ -706,6 +716,7 @@ namespace Pulsar4X.Ships
                 HullDiameterM = HullDiameterM,
                 SupportMaterialId = SupportMaterialId,
                 Livery = Livery,
+                Hull = Hull,
             };
 
             return newDesign;

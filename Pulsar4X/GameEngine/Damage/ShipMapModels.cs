@@ -46,6 +46,8 @@ namespace Pulsar4X.Damage
             var layout = design.Layout;
             if (layout == null)
                 return null;
+            if (layout.Slots.Any(s => s.Pose != null))
+                return (design.IsUnarmoured ? UnarmouredCache : Cache).GetValue(layout, _ => Pulsar4X.Ships.Hulls.HullShipModel.MapModel(design, layout, data) ?? Build(design, data));
             if (design.Station)
                 return StationCache.GetValue(layout, _ => StationModel.Build(design));
             return (design.IsUnarmoured ? UnarmouredCache : Cache).GetValue(layout, _ => Build(design, data));
@@ -154,7 +156,7 @@ namespace Pulsar4X.Damage
         }
 
         /// <summary>What a part is on a ship with no armour, where the parts a hull would hide show too.</summary>
-        static ExternalPartKind BareKindOf(CoreCategory category) => category switch
+        internal static ExternalPartKind BareKindOf(CoreCategory category) => category switch
         {
             CoreCategory.Fuel => ExternalPartKind.Tank,
             CoreCategory.Cargo => ExternalPartKind.Cargo,

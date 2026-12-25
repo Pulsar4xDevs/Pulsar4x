@@ -66,7 +66,9 @@ namespace Pulsar4X.Damage
                         Solids = (m.Solids ?? Array.Empty<ReplaySolid3D>()).Append(plate).ToList(),
                     };
                 }
-                if (unarmoured && SpineTruss.Of(modules, slot => mounts.GetValueOrDefault(slot) == ModuleMount.Internal,
+                // A ship built on hull mounts has those for its frame.
+                bool mounted = scene.Modules.Any(m => m.Role == ModuleRole.Structure && !ShipSupports.IsSupportSlot(m.SlotId));
+                if (unarmoured && !mounted && SpineTruss.Of(modules, slot => mounts.GetValueOrDefault(slot) == ModuleMount.Internal,
                         modules.Find(m => ShipSupports.IsSupportSlot(m.SlotId))?.Solids?[0].MaterialKey) is { } truss)
                     modules.Add(truss);
             }
