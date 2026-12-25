@@ -68,7 +68,7 @@ public class CrewAcademyTests
         if (!earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         int human = earthColonyInfoDB.Population.Keys.Single();
         Assert.That(pool.Trained.Keys, Is.EquivalentTo(new[] { human }), "seeded as Earth's own species");
-        Assert.That(pool.Total, Is.EqualTo(100));
+        Assert.That(pool.Total, Is.EqualTo(10));
     }
 
     [Test]
@@ -81,7 +81,7 @@ public class CrewAcademyTests
                 .First(c => body != "Earth" || (c.FactionOwnerID == _player.Id) == player);
             return colony.TryGetDataBlob<ColonyCrewPoolDB>(out var pool) ? pool.Total : 0;
         }
-        Assert.That(PoolAt("Earth"), Is.EqualTo(100));
+        Assert.That(PoolAt("Earth"), Is.EqualTo(10));
         // Multi-faction phase 0: each Earth bloc starts with a 200 trained-crew pool.
         foreach (var bloc in _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
                      .Where(c => c.FactionOwnerID != _player.Id
@@ -106,7 +106,7 @@ public class CrewAcademyTests
         var cohort = Academy.Cohorts.Single();
         Assert.That(cohort.Kind, Is.EqualTo(EngineCourse.Crew));
         Assert.That(cohort.GraduationDate, Is.EqualTo(_earth.StarSysDateTime.AddDays(90)));
-        Assert.That(Pool, Is.EqualTo(100), "trainees join the pool only when they graduate");
+        Assert.That(Pool, Is.EqualTo(10), "trainees join the pool only when they graduate");
 
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, Academy.ComponentId, 51), Is.EqualTo("This crew course needs 51 seats. 50 are free."));
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, Academy.ComponentId, 0), Is.EqualTo("Enrol at least one trainee."));
@@ -134,9 +134,9 @@ public class CrewAcademyTests
         Assert.That(NavalAcademyCourse.TryTrainCrew(_earth, Academy.ComponentId, 120), Is.Null);
         var grad = Academy.Cohorts.Single().GraduationDate;
         NavalAcademyCourse.Graduate(_earth, grad.AddDays(-1));
-        Assert.That(Pool, Is.EqualTo(100), "not yet");
+        Assert.That(Pool, Is.EqualTo(10), "not yet");
         NavalAcademyCourse.Graduate(_earth, grad);
-        Assert.That(Pool, Is.EqualTo(220));
+        Assert.That(Pool, Is.EqualTo(130));
         Assert.That(Academy.Cohorts, Is.Empty);
         Assert.That(NavalAcademyCourse.CrewSeatsUsed(Academy), Is.EqualTo(0));
     }
@@ -157,7 +157,7 @@ public class CrewAcademyTests
         int launched = _earth.Manager!.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>()
             .Where(s => !before.Contains(s.Id)).Sum(s => (s.TryGetDataBlob<Pulsar4X.Ships.ShipCrewDB>(out var shipCrewDB) ? shipCrewDB : throw new KeyNotFoundException(nameof(Pulsar4X.Ships.ShipCrewDB))).Aboard);
         Assert.That(Academy.Cohorts, Is.Empty);
-        Assert.That(Pool + launched, Is.EqualTo(110));
+        Assert.That(Pool + launched, Is.EqualTo(20));
     }
 
     [Test]
@@ -168,7 +168,7 @@ public class CrewAcademyTests
         int cohort = Academy.Cohorts.Single().CohortId;
         Assert.That(NavalAcademyCourse.TryCancel(_earth, Academy.ComponentId, cohort), Is.Null);
         Assert.That(People, Is.EqualTo(before));
-        Assert.That(Pool, Is.EqualTo(100));
+        Assert.That(Pool, Is.EqualTo(10));
     }
 
     [Test]
@@ -183,8 +183,8 @@ public class CrewAcademyTests
 
         var projected = new GameProjector(_game).ProjectEntity(_earth, _player.Id);
         var colony = projected.GetView<ColonyView>()!;
-        Assert.That(colony.CrewPool, Is.EqualTo(100));
-        Assert.That(colony.CrewPoolBySpecies.Single().Trained, Is.EqualTo(100));
+        Assert.That(colony.CrewPool, Is.EqualTo(10));
+        Assert.That(colony.CrewPoolBySpecies.Single().Trained, Is.EqualTo(10));
         var academy = projected.GetView<NavalAcademyView>()!.Academies.Single();
         Assert.That(academy.CrewSeats, Is.EqualTo(200));
         Assert.That(academy.CrewSeatsInUse, Is.EqualTo(100));
@@ -211,7 +211,7 @@ public class CrewAcademyTests
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(earthId, out var earth), Is.True);
         if (!earth.TryGetDataBlob<ColonyCrewPoolDB>(out var earthColonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
-        Assert.That(earthColonyCrewPoolDB.Total, Is.EqualTo(100));
+        Assert.That(earthColonyCrewPoolDB.Total, Is.EqualTo(10));
         if (!earth.TryGetDataBlob<NavalAcademyDB>(out var navalAcademyDB)) throw new KeyNotFoundException(nameof(NavalAcademyDB));
         var row = navalAcademyDB.Academies.Single();
         Assert.That(row.CrewSeats, Is.EqualTo(200));
@@ -222,6 +222,6 @@ public class CrewAcademyTests
 
         NavalAcademyCourse.Graduate(earth, cohort.GraduationDate);
         if (!earth.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
-        Assert.That(colonyCrewPoolDB.Total, Is.EqualTo(175));
+        Assert.That(colonyCrewPoolDB.Total, Is.EqualTo(85));
     }
 }

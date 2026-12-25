@@ -136,7 +136,7 @@ public class ScenarioDesignWriterTests
         var colony = ReadInstructions(Path.Combine(folder, "colonies.json")).Single()["Payload"]!;
         Assert.That((string?)colony["UniqueID"], Is.EqualTo("colony-earth"));
         Assert.That((double?)colony["LongitudeDeg"], Is.EqualTo(1.4));
-        Assert.That((long?)colony["StartingCrewPool"], Is.EqualTo(100));
+        Assert.That((long?)colony["StartingCrewPool"], Is.EqualTo(10));
         Assert.That(colony["ComponentDesigns"]!.Select(t => (string?)t), Does.Contain(BunkId).And.Contain("default-design-crew-quarters-7"));
         Assert.That(colony["ShipDesigns"]!.Select(t => (string?)t), Does.Contain(ShipId).And.Contain("default-ship-design-starship"));
         var freight = colony["Fleets"]!.Single(f => (string?)f["Name"] == "Freight Fleet");

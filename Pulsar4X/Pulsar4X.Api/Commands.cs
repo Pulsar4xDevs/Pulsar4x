@@ -196,6 +196,13 @@ public sealed record ListCrewCommand(int TargetEntityId, bool Listed, long Reser
 /// </summary>
 public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int SpeciesId, long Count) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Discharges <paramref name="Count"/> idle trained crew from this colony's crew pool back into its civilian
+/// population (each to their own species). -1 discharges the whole pool; a count above the pool discharges
+/// the whole pool. Discharged crew leave the faction's payroll.
+/// </summary>
+public sealed record DischargeCrewCommand(int TargetEntityId, long Count) : GameCommand(TargetEntityId);
+
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
 
