@@ -137,6 +137,8 @@ public static class Wrecks
     /// </summary>
     public static Entity? WreckAndDestroy(Entity ship, string reason, bool fire = false)
     {
+        // Whichever end of a tow it is, the other goes on without it: the wreck drifts on an orbit of its own.
+        Pulsar4X.Towing.Tow.Release(ship, ship.StarSysDateTime, "it was wrecked.");
         Entity? wreck = null;
         try
         {

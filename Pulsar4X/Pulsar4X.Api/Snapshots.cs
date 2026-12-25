@@ -576,6 +576,9 @@ public sealed record MassVolumeView(double MassKg, double RadiusMetres, double D
 {
     /// <summary>Mass without fuel/cargo (kg).</summary>
     public double DryMassKg { get; init; }
+
+    /// <summary>Mass of the hull this ship has in tow (kg), counted in <see cref="MassKg"/>: its engines push both. 0 with none.</summary>
+    public double TowedMassKg { get; init; }
 }
 
 public sealed record BodyView(
@@ -1667,6 +1670,8 @@ public enum JumpRefusalReason
     BatteriesTooSmall,
     /// <summary>The store could hold the jump energy but holds less now. A jump order waits for the charge.</summary>
     StillCharging,
+    /// <summary>The ship has a hull in tow: it has to let go before it jumps.</summary>
+    Towing,
 }
 
 /// <summary>Power generation/storage state (owner-only): the current load/output/demand and
@@ -3680,8 +3685,8 @@ public sealed record ShipSnapshot(
     public JumpDriveView? JumpDrive { get; init; }
 
     /// <summary>
-    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy and
-    /// BatteriesTooSmall make a jump order fail; StillCharging only makes it wait.
+    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy,
+    /// BatteriesTooSmall and Towing make a jump order fail; StillCharging only makes it wait.
     /// </summary>
     public JumpRefusalReason JumpRefusal { get; init; }
 

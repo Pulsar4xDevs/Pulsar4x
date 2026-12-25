@@ -73,8 +73,9 @@ public static class SurfaceLaunch
             return new Leg(double.PositiveInfinity, double.PositiveInfinity, null, null, false, false);
 
         double sgp = GeneralMath.StandardGravitationalParameter(parentMass.MassDry);
-        double rA = RangeFromParent(a);
-        double rB = RangeFromParent(b);
+        // A hull in tow is where its tug is.
+        double rA = RangeFromParent(Pulsar4X.Towing.Tow.TugOf(a) ?? a);
+        double rB = RangeFromParent(Pulsar4X.Towing.Tow.TugOf(b) ?? b);
         var hohmann = OrbitalMath.Hohmann(sgp, rA, rB);
         double dv = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
 

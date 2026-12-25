@@ -191,7 +191,8 @@ public static class Stations
     public static bool IsMovement(EntityAction action)
         => action is NewtonThrustAction or NewtonSimpleAction or ThrustToTargetCmd or Thrust90ToTargetCmd
             or LowThrustTransferAction or SoiTransferAction or CirculariseAction or ChangeOrbitalAltitudeAction or MatchOrbitAction
-            or ShedSpeedAction or WarpMoveAction or WarpFleetTowardsTargetOrder or MoveToNearestAction or JumpOrder or ShipJumpAction;
+            or ShedSpeedAction or WarpMoveAction or WarpFleetTowardsTargetOrder or MoveToNearestAction or JumpOrder or ShipJumpAction
+            or Pulsar4X.Towing.TowShipAction;
 
     /// <summary>
     /// Puts the hulls finished in the station's own yard into its orbit: no pad, no tonnage and no launch fuel, as they are up

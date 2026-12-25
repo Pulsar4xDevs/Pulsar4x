@@ -192,5 +192,10 @@ namespace Pulsar4X.Events
         /// <summary>A ship finished its transit through a jump gate and arrived in the destination system (<see cref="Pulsar4X.JumpPoints.ShipJumpAction"/>). The jump-point counterpart of <see cref="WarpExited"/>.</summary>
         JumpExited,
         #endregion
+
+        #region Towing (appended so saved ordinals stay put)
+        /// <summary>A ship took a hull in tow, let it go, or lost it (<see cref="Pulsar4X.Towing.Tow"/>).</summary>
+        TowReport,
+        #endregion
     }
 }

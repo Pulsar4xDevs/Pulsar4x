@@ -596,7 +596,16 @@ namespace Pulsar4X.Movement
             var here = new Vector3(moveDB._position.X, moveDB._position.Y, 0);
             var saved = moveDB.SavedNewtonionVector;
             PayCollapse(entity, at);
+            moveDB.IsAtTarget = true;
+            DropFromBubble(entity, here, saved, at);
+        }
 
+        /// <summary>
+        /// Leaves <paramref name="entity"/> at <paramref name="here"/> with the velocity it took into the bubble, round whichever
+        /// body holds that point: the ship whose bubble drops (<see cref="Abort"/>), or a hull its tug lost in warp.
+        /// </summary>
+        internal static void DropFromBubble(Entity entity, Vector3 here, Vector3 saved, DateTime at)
+        {
             if (entity.Manager is not StarSystem)
             {
                 ParkHere(entity);
@@ -625,7 +634,6 @@ namespace Pulsar4X.Movement
 
             try
             {
-                moveDB.IsAtTarget = true;
                 entity.SetDataBlob(OrbitDB.FromKeplerElements(soi, myMass, ke, at));
             }
             catch

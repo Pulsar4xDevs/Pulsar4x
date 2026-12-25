@@ -16,7 +16,9 @@ namespace GameEngine.Engine.Orders
 
         public bool HandleOrder(EntityAction entityAction)
         {
-            if (Pulsar4X.Ships.Stations.IsMovement(entityAction) && Pulsar4X.Ships.Stations.IsStation(entityAction.EntityCommanding))
+            // Neither a station nor a hull in tow goes anywhere by itself.
+            if (Pulsar4X.Ships.Stations.IsMovement(entityAction)
+                && (Pulsar4X.Ships.Stations.IsStation(entityAction.EntityCommanding) || Pulsar4X.Towing.Tow.TugOf(entityAction.EntityCommanding) != null))
                 return false;
             if (entityAction.IsValidCommand(Game))
             {

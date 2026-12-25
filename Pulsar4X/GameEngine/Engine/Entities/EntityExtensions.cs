@@ -46,6 +46,7 @@ namespace Pulsar4X.Extensions
         /// <summary>
         /// Gets the Sphere of influence parent (the entity this object is orbiting) for a given entity.
         /// *Does not check if the entity is infact within the sphere of influence, just the current position heirarchy.*
+        /// A hull in tow is round whatever its tug is round.
         /// </summary>
         /// <param name="entity"></param>
         /// <param name="positionDB">provide this to save looking it up</param>
@@ -56,7 +57,7 @@ namespace Pulsar4X.Extensions
             {
                 if(entity == null || entity.Manager == null || !entity.IsValid)
                     return null;
-                return entity.TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
+                return (Pulsar4X.Towing.Tow.TugOf(entity) ?? entity).TryGetDataBlob<PositionDB>(out positionDB) ? positionDB.Parent : null;
             }
 
             return positionDB.Parent;

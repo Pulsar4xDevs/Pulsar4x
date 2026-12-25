@@ -272,6 +272,8 @@ public static class SalvageOps
     {
         if (ClaimRefusal(ship, wreckEntity) != null)
             return null;
+        // A wreck in tow is let go first: the prize takes over its orbit.
+        Pulsar4X.Towing.Tow.Release(wreckEntity, ship.StarSysDateTime);
         var game = ship.Manager.Game;
         if (!wreckEntity.TryGetDataBlob<WreckDB>(out var wreck)) throw new KeyNotFoundException(nameof(WreckDB));
         var faction = game.Factions[ship.FactionOwnerID];

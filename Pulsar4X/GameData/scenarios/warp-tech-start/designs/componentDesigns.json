@@ -1787,5 +1787,19 @@
         }
       ]
     }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-towing-rig-5000",
+      "Name": "Towing Rig 5000 t",
+      "TemplateId": "towing-rig",
+      "Properties": [
+        {
+          "Key": "Tow Rating",
+          "Value": 5000
+        }
+      ]
+    }
   }
 ]

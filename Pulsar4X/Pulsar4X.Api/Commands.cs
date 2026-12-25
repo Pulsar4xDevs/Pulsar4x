@@ -707,6 +707,21 @@ public enum SalvageAction : byte
 /// the wreck or lifeboats, or the part to study; unused for <see cref="SalvageAction.StopSalvage"/>. A refused order says why.</summary>
 public sealed record SalvageCommand(int TargetEntityId, SalvageAction Action, int ObjectId) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// The ship <c>TargetEntityId</c> goes alongside <paramref name="ObjectId"/> (one of our ships or stations, or a wreck) and takes
+/// it in tow (docs/design/towing.md). Queued with the ship's other moves. Needs a towing rig rated for the hull's mass.
+/// </summary>
+public sealed record TowShipCommand(int TargetEntityId, int ObjectId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Let the tow go: the towed hull stays on the tug's path. <c>TargetEntityId</c> is either end of it. At once, or with
+/// <see cref="AfterOrders"/> as the last of the tug's queued moves (tow it there, then let go).
+/// </summary>
+public sealed record ReleaseTowCommand(int TargetEntityId) : GameCommand(TargetEntityId)
+{
+    public bool AfterOrders { get; init; }
+}
+
 #endregion
 
 // ----- order queue (commanded entity: the entity holding the order) -----

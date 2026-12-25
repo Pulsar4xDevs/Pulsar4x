@@ -29,6 +29,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Storage;
+using Pulsar4X.Towing;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Engine.Api
@@ -370,7 +371,7 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var p) ? ToPositionView(p) : null,
             (e, _) => e.TryGetDataBlob<OrbitDB>(out var o) ? ToOrbitView(o) : null,
             (e, _) => e.TryGetDataBlob<MassVolumeDB>(out var m)
-                ? new MassVolumeView(m.MassTotal, m.RadiusInM, m.DensityDry_gcm) { DryMassKg = m.MassDry } : null,
+                ? new MassVolumeView(m.MassTotal, m.RadiusInM, m.DensityDry_gcm) { DryMassKg = m.MassDry, TowedMassKg = m.TowedMass } : null,
             // Projected even when the queue is empty: its presence marks the entity as orderable,
             // which gates the order-queue UI. Owner only, so a revealed foreign ship keeps its goals.
             (e, f) => e.FactionOwnerID == f && (e.HasDataBlob<ActionQueueDB>() || e.HasDataBlob<GoalsDB>())
@@ -420,6 +421,7 @@ namespace Pulsar4X.Engine.Api
                 ? new CrateView(Pulsar4X.Salvage.Wrecks.CargoMassKg(e), crate.CreatedAt.AddDays(Pulsar4X.Salvage.WreckRules.CrateLifetimeDays)) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Salvage.SalvageJobDB>(out var job)
                 ? new SalvageJobView(job.WreckId, e.Manager.Game.GlobalManager.TryGetGlobalEntityById(job.WreckId, out var jw) ? jw.GetName(f) : "", job.WaitReason) : null,
+            (e, f) => ToTowView(e, f),
             (e, f) => e.FactionOwnerID == f ? ToForeignPartsView(e, f) : null,
             (e, f) => ToArtefactSiteView(e, f),
             (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
@@ -1023,6 +1025,20 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>The viewing faction's contact on a foreign entity (docs/plans/sensor-rework.md, identification ladder).</summary>
+        /// <summary>For the owner of the tug: a ship that can tow or is towing, and what it tows (a wreck is no one's).</summary>
+        private static TowView? ToTowView(Entity e, int factionId)
+        {
+            var tug = Tow.TugOf(e);
+            if ((tug ?? e).FactionOwnerID != factionId || !(tug ?? e).HasDataBlob<ShipInfoDB>())
+                return null;
+            var towed = Tow.TowedBy(e);
+            double rating = Tow.RatingOf(e);
+            if (tug == null && towed == null && rating <= 0)
+                return null;
+            return new TowView(towed?.Id, towed?.GetName(factionId) ?? "", tug?.Id, tug?.GetName(factionId) ?? "",
+                tug != null ? Tow.MassOf(e) : towed != null ? Tow.MassOf(towed) : 0, rating);
+        }
+
         private static ContactView? ToContactView(Entity e, int factionId)
         {
             var contact = ContactOf(e, factionId);
@@ -1041,7 +1057,7 @@ namespace Pulsar4X.Engine.Api
             };
             if (info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Size && e.TryGetDataBlob<MassVolumeDB>(out var mv))
             {
-                var (mass, massErr) = info.Estimate(mv.MassTotal);
+                var (mass, massErr) = info.Estimate(mv.MassTotal - mv.TowedMass);
                 view = view with { MassEstimateKg = mass, MassErrorKg = massErr };
             }
             if (e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var pos) && (e.HasDataBlob<Pulsar4X.Movement.NewtonMoveDB>() || e.HasDataBlob<OrbitDB>()))
