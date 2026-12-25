@@ -7,6 +7,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Client;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Movement;
@@ -34,8 +35,10 @@ public class ShipBoardingWindowTests
 
     static InteriorPlayer Player() => (InteriorPlayer)typeof(GroundSiegeWindow).GetField("_player", HeadlessClient.Any)!.GetValue(GroundSiegeWindow.GetInstance())!;
 
-    static void AssertClear(GroundInteriorView view, Vector2 size)
+    /// <param name="ways">Whether the ways between rooms have to lead round the others; in a picture too small for the ship they may not.</param>
+    static void AssertClear(GroundInteriorView view, Vector2 size, bool ways = true)
     {
+        AssertLikeTheDesign(view, size, ways);
         var layout = new InteriorLayout(view, default, size);
         for (int a = 0; a < layout.Rooms.Length; a++)
         {
@@ -53,6 +56,42 @@ public class ShipBoardingWindowTests
         foreach (var frame in view.Frames)
             foreach (var (at, group) in layout.Places(frame).Zip(frame.Groups))
                 Assert.That(group.Room < 0 ? layout.Rooms.All(r => !r.Contains(at)) : layout.Rooms[group.Room].Contains(at), Is.True, "everybody is drawn where they are");
+    }
+
+    /// <summary>Rooms keep the order that they have in the design, along the ship and across it, and are in its hull; no way between two leads over a third.</summary>
+    static void AssertLikeTheDesign(GroundInteriorView view, Vector2 size, bool ways)
+    {
+        var layout = new InteriorLayout(view, default, size);
+        double Width(int room) => view.Rooms[room].WidthM > 0 ? view.Rooms[room].WidthM : Math.Cbrt(view.Rooms[room].VolumeM3);
+        for (int a = 0; a < layout.Rooms.Length; a++)
+            for (int b = 0; b < layout.Rooms.Length; b++)
+            {
+                string both = $"{view.Rooms[a].Name} and {view.Rooms[b].Name}";
+                if (view.Rooms[a].XM > view.Rooms[b].XM + 0.2)
+                    Assert.That(layout.Rooms[a].Centre.X, Is.GreaterThan(layout.Rooms[b].Centre.X - 0.1f), $"{both}: the bow is to the right");
+                if (view.Rooms[a].YM > view.Rooms[b].YM + 0.2 + 0.25 * Math.Min(Width(a), Width(b)))
+                    Assert.That(layout.Rooms[a].Centre.Y, Is.LessThan(layout.Rooms[b].Centre.Y + 0.1f), $"{both}: port is at the top");
+                if (layout.DeckOf(a) > 0 && layout.DeckOf(b) < 0 && Math.Abs(view.Rooms[a].XM - view.Rooms[b].XM) < 0.1)
+                    Assert.That(layout.Rooms[a].Centre.Y, Is.LessThan(layout.Rooms[b].Centre.Y), $"{both}: the upper deck is above");
+            }
+        foreach (var p in view.Passages.Where(_ => ways))
+        {
+            var way = layout.Passages[p.Id];
+            var path = way.Round ?? new[] { way.From, way.To };
+            for (int r = 0; r < layout.Rooms.Length; r++)
+                if (r != p.RoomA && r != p.RoomB)
+                    Assert.That(path.Zip(path.Skip(1)).Any(s => layout.Rooms[r].Meets(s.First, s.Second)), Is.False, $"passage {p.Id} ({p.RoomA} to {p.RoomB}) leads over {view.Rooms[r].Name}");
+        }
+        if (view.Hull == null)
+            return;
+        var plan = new ShipPlan(view, default, size);
+        foreach (var r in view.Rooms)
+        {
+            var (centre, half) = (layout.Rooms[r.Id].Centre, r.Straddles ? Vector2.Zero : layout.Rooms[r.Id].Half);
+            foreach (var corner in new[] { -half, half, half with { X = -half.X }, half with { Y = -half.Y } })
+                Assert.That(r.Straddles || plan.InHull(centre + corner), Is.True, $"{r.Name} is in the hull");
+        }
+        Assert.That(plan.Hull.All(p => p.X >= 0 && p.X <= size.X && p.Y >= 0 && p.Y <= size.Y), Is.True, "all of the hull is in the picture");
     }
 
     [Test]
@@ -97,6 +136,7 @@ public class ShipBoardingWindowTests
         Assert.That((view.Over, view.Now), Is.EqualTo((true, (InteriorFrame?)null)));
         Assert.That(view.Beats, Is.GreaterThan(5), "there is something to watch");
         Assert.That(view.Charges, Is.Not.Empty);
+        Assert.That(view.Hull, Is.Not.Null, "the hull of its design is drawn");
         Assert.That(view.Log.Any(l => l.Text.Contains("building") || l.Text.Contains("colony")), Is.False);
         AssertClear(view, new Vector2(800, 600));
         Player().Play();
@@ -121,28 +161,124 @@ public class ShipBoardingWindowTests
         var faction = game.Factions[factionId];
         var rolling = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipTroopsDB>()).First(s => s.FactionOwnerID == factionId);
         int most = 0;
-        foreach (var design in faction.Blob<FactionInfoDB>().ShipDesigns.Values.ToList())
+        foreach (var design in faction.Blob<FactionInfoDB>().ShipDesigns.Values.Append(rolling.Blob<ShipInfoDB>().Design).ToList())
         {
             var ship = ShipFactory.CreateShip(design, faction, rolling.Blob<PositionDB>().Parent!, design.Name);
             if (ShipBoarding.MapOf(ship) is not { } map)
                 continue;
             most = Math.Max(most, map.Rooms.Count);
             TestContext.Out.WriteLine($"{design.UniqueID}: {map.Rooms.Count} rooms, {map.Passages.Count} passages");
-            AssertClear(ViewOf(map), new Vector2(790, 540));
+            var view = ViewOf(map, design);
+            Assert.That(view.Hull, Is.Not.Null);
+            foreach (var size in new[] { new Vector2(900, 540), new Vector2(1500, 900), new Vector2(790, 540), new Vector2(600, 460) })
+                AssertClear(view, size, map.Rooms.Count <= 10 || size.X >= 900);
+            // The design has changed since.
+            AssertClear(ViewOf(map, null), new Vector2(790, 540));
         }
         Assert.That(most, Is.GreaterThan(4));
 
         // A very long one: forty compartments in three rows.
         var rooms = Enumerable.Range(0, 40).Select(i => new InteriorRoomView(i, $"Compartment {i}", 40 + i * i, i / 3 * 6, i % 3 * 4 - 4, i == 39)).ToList();
-        var passages = rooms.Skip(1).Select(r => new InteriorPassageView(r.Id - 1, r.Id - 1, r.Id, true)).Append(new InteriorPassageView(39, 0, -1, true)).ToList();
-        AssertClear(GroundInteriorView.None(1, "") with { IsShip = true, Rooms = rooms, Passages = passages }, new Vector2(790, 540));
+        var passages = rooms.Skip(1).Select(r => new InteriorPassageView(r.Id - 1, r.Id % 3 == 0 ? r.Id - 3 : r.Id - 1, r.Id, true)).Append(new InteriorPassageView(39, 0, -1, true)).ToList();
+        AssertClear(GroundInteriorView.None(1, "") with { IsShip = true, Rooms = rooms.Select(r => r with { LengthM = 5.5, WidthM = 3.5 }).ToList(), Passages = passages }, new Vector2(1100, 540));
+        AssertClear(GroundInteriorView.None(1, "") with { IsShip = true, Rooms = rooms, Passages = passages }, new Vector2(790, 540), ways: false);
     }
 
-    static GroundInteriorView ViewOf(InteriorMap map) => GroundInteriorView.None(1, "") with
+    [Test]
+    public void TheGunship_LooksLikeItsDesign()
+    {
+        var (game, factionId) = Start();
+        var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>()).First(s => s.Blob<ShipInfoDB>().Design.UniqueID == "default-ship-design-gunship");
+        var view = ViewOf(ShipBoarding.MapOf(ship)!, ship.Blob<ShipInfoDB>().Design);
+        var layout = new InteriorLayout(view, default, new Vector2(790, 540));
+        RoomShape Room(string name) => layout.Rooms[view.Rooms.Single(r => r.Name.StartsWith(name)).Id];
+        var bridge = Room("Ship Command Bridge");
+        var engines = view.Rooms.Where(r => r.Name.StartsWith("NERVA")).ToList();
+        Assert.That(engines, Has.Count.EqualTo(4));
+        Assert.That(layout.Rooms.Max(r => r.Centre.X), Is.EqualTo(bridge.Centre.X), "the bridge is at the bow");
+        float stern = layout.Rooms.Where((_, i) => engines.All(e => e.Id != i)).Min(r => r.Centre.X - r.Half.X);
+        Assert.That(engines.Select(e => layout.Rooms[e.Id].Centre.X + layout.Rooms[e.Id].Half.X), Is.All.LessThan(stern), "the engines are at the stern");
+        // Of the ring of engines: port, the upper, the lower, starboard.
+        Assert.That(engines.OrderBy(e => layout.Rooms[e.Id].Centre.Y).Select(e => layout.DeckOf(e.Id)), Is.EqualTo(new[] { 0, 1, -1, 0 }));
+        Assert.That(engines.MinBy(e => layout.Rooms[e.Id].Centre.Y)!.YM, Is.GreaterThan(1));
+        var (hold, reactor) = (Room("Cargo Hold"), Room("1.58MW"));
+        Assert.That(hold.Half.Y, Is.GreaterThan(1.4f * reactor.Half.Y), "large rooms are large");
+    }
+
+    /// <summary>Domes, bunkers and hab blocks stand as in their plans, all to one scale and with north up, and have no hull.</summary>
+    [Test]
+    public void TheBuildingsOfColonies_StandAsInTheirPlans()
+    {
+        var (game, _) = Start();
+        Assert.That(game.StartingGameData.GroundStructures, Has.Count.EqualTo(3));
+        foreach (var plan in game.StartingGameData.GroundStructures.Values)
+        {
+            var view = Bare(InteriorMaps.Of(plan, default, game.GroundCombat.Rules.Interior!)) with { IsShip = false };
+            var layout = new InteriorLayout(view, default, new Vector2(800, 600));
+            Assert.That((layout.Hull.Length, layout.Fittings.Count), Is.EqualTo((0, 0)));
+            Vector2 Plan(int room) => new((float)view.Rooms[room].XM, -(float)view.Rooms[room].YM);
+            int far = Enumerable.Range(1, view.Rooms.Count - 1).MaxBy(r => Vector2.Distance(Plan(r), Plan(0)));
+            float scale = Vector2.Distance(layout.Rooms[far].Centre, layout.Rooms[0].Centre) / Vector2.Distance(Plan(far), Plan(0));
+            foreach (var room in view.Rooms)
+                Assert.That(Vector2.Distance(layout.Rooms[room.Id].Centre - layout.Rooms[0].Centre, (Plan(room.Id) - Plan(0)) * scale), Is.LessThan(0.5f), $"{plan.UniqueID}: {room.Name}");
+            Assert.That(layout.Passages.All(p => p.Round == null), Is.True);
+        }
+    }
+
+    /// <summary>Rooms without a design round them, and a picture that is too small for all of them: still none hides another.</summary>
+    [Test]
+    public void TooManyRooms_BecomeSmaller()
+    {
+        var rooms = Enumerable.Range(0, 80).Select(i => new InteriorRoomView(i, $"Compartment {i}", 60, i / 4 * 5, i % 4 * 5, i == 0)).ToList();
+        var layout = new InteriorLayout(GroundInteriorView.None(1, "") with { IsShip = true, Rooms = rooms }, default, new Vector2(500, 350));
+        for (int a = 0; a < rooms.Count; a++)
+            for (int b = a + 1; b < rooms.Count; b++)
+            {
+                var apart = Vector2.Abs(layout.Rooms[a].Centre - layout.Rooms[b].Centre) - layout.Rooms[a].Half - layout.Rooms[b].Half;
+                Assert.That(MathF.Max(apart.X, apart.Y), Is.GreaterThan(0), $"{a} and {b}");
+            }
+    }
+
+    static GroundInteriorView ViewOf(InteriorMap map, ShipDesign? design) =>
+        GroundInteriorProjector.DesignOf(map, design?.Layout) is { } drawn ? Bare(map) with { Rooms = drawn.Rooms, Hull = drawn.Hull } : Bare(map);
+
+    static GroundInteriorView Bare(InteriorMap map) => GroundInteriorView.None(1, "") with
     {
         IsShip = true, Rooms = map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective)).ToList(),
         Passages = map.Passages.Select(p => new InteriorPassageView(p.Id, p.RoomA, p.RoomB, p.Kind == Pulsar4X.Blueprints.PassageKind.Door)).ToList(),
     };
+
+    /// <summary>Pictures of ships of several designs at the start of a fight in them, in the folder for temporary files. It checks nothing, it is for looking at.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawDesigns()
+    {
+        var (game, factionId) = Start();
+        using var screen = new HeadlessClient(game, factionId);
+        var faction = game.Factions[factionId];
+        var rolling = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipTroopsDB>()).First(s => s.FactionOwnerID == factionId);
+        var designs = faction.Blob<FactionInfoDB>().ShipDesigns.Values.ToList();
+        var ships = new (string Name, Entity Ship)[] { ("rolling-thunder", rolling), ("sand-viper", null!), ("freighter", null!), ("dropship", null!), ("starship", null!) };
+        var runner = game.GroundCombat.Runner;
+        var clash = new InteriorClash(runner);
+        foreach (var (name, known) in ships)
+        {
+            var ship = known ?? ShipFactory.CreateShip(designs.Single(d => d.UniqueID == "default-ship-design-" + (name == "sand-viper" ? "gunship" : name)), faction, rolling.Blob<PositionDB>().Parent!, name);
+            if (ShipBoarding.MapOf(ship) is not { } map)
+                continue;
+            InteriorGroup Group(int id, int side, int room, string design) => clash.Group(side, room, GroupState.Fresh(id, game.StartingGameData.GroundGroups[design], 1, default, 0, 0, runner));
+            var fight = clash.Start(5, map, new[] { Group(1001, 0, InteriorMap.Outside, "assault-section"), Group(1002, 0, InteriorMap.Outside, "assault-section"), Group(2001, 1, map.Rooms.First(r => r.Objective).Id, "rifle-section") });
+            ship.SetDataBlob(new InteriorFightDB
+            {
+                Fight = fight, Started = ship.StarSysDateTime, Factions = new[] { factionId, factionId }, Frames = { fight },
+                Parties = new() { new AssaultParty(1, 0, -1, "Boarders"), new AssaultParty(2, 1, -1, "Crew") },
+            });
+            var window = GroundSiegeWindow.GetInstance();
+            window.Open(ship.Id);
+            screen.Frame(5);
+            screen.Save(Path.Combine(Path.GetTempPath(), $"ground-ship-layout-{name}.png"));
+            window.SetActive(false);
+        }
+    }
 
     /// <summary>Pictures of the boarding, in the folder for temporary files. It checks nothing, it is for looking at.</summary>
     [Test, Explicit, Category("Slow")]
@@ -150,7 +286,7 @@ public class ShipBoardingWindowTests
     {
         var (game, faction) = Start();
         using var screen = new HeadlessClient(game, faction);
-        void Save(string name) => screen.Save(Path.Combine(Path.GetTempPath(), $"ground-p2s3-{name}.png"));
+        void Save(string name) => screen.Save(Path.Combine(Path.GetTempPath(), $"ground-ship-layout-fight-{name}.png"));
         FunctionBar.GetInstance().SetActive();
         var forces = GroundForcesWindow.GetInstance();
         forces.Open("");

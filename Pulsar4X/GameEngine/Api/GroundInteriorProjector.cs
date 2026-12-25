@@ -9,6 +9,7 @@ using Pulsar4X.GroundCombat;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
 using Pulsar4X.Ships;
+using Pulsar4X.Ships.Layout;
 
 namespace Pulsar4X.Engine.Api;
 
@@ -138,16 +139,38 @@ internal sealed class GroundInteriorProjector
         var fight = db?.Fight;
         var groups = fight == null ? new List<InteriorGroupView>() : GroupsOf(db!);
         var places = groups.Select((g, i) => (g.Id, i)).ToDictionary(g => g.Id, g => g.i);
+        var design = colony.TryGetDataBlob<ShipInfoDB>(out var ship) ? DesignOf(map, ship.Design.Layout) : null;
         return new GroundInteriorView(colonyId, siege.ColonyName, siege.Building, siege.SideNames, siege.YourSide, db?.Started ?? ruins!.Since, _game.GroundCombat.Rules.Interior!.BeatSeconds, siege.Over, siege.State,
-            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective)).ToList(),
+            AirOf(map.OutsideAir), map.OutsideAir.PressureKPa, design?.Rooms ?? map.Rooms.Select(r => new InteriorRoomView(r.Id, r.Name, r.VolumeM3, r.CentreM.X, r.CentreM.Y, r.Objective)).ToList(),
             map.Passages.Select(p => new InteriorPassageView(p.Id, p.RoomA, p.RoomB, p.Kind == PassageKind.Door)).ToList(), groups,
             db?.Frames.ToArray().Select(f => Frame(f.Map, f.Groups)).ToList() ?? new(),
             fight?.Events.OfType<GroupFired>().Select(f => new InteriorShotView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits)).ToList() ?? new(),
             fight?.Events.OfType<ChargesWentOff>().Select(c => new InteriorChargeView(c.Beat, places[c.GroupId], c.PassageId, c.RoomId, c.TntKg, c.Breached)).ToList() ?? new(),
             fight == null ? new List<InteriorLogLine>() : Log(db!, groups, places), "")
         {
-            Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip,
+            Now = now == null ? null : Frame(now, Array.Empty<InteriorGroup>()), IsShip = siege.IsShip, Hull = design?.Hull,
         };
+    }
+
+    /// <summary>
+    /// The rooms and hull of a ship as its design lays them out. Null when a room is not in the design: it was built in later, or the
+    /// design has changed since.
+    /// </summary>
+    internal static (List<InteriorRoomView> Rooms, InteriorHullView Hull)? DesignOf(InteriorMap map, ShipLayout? layout)
+    {
+        if (layout == null || map.Rooms.Any(r => layout.Find(r.SlotId) == null))
+            return null;
+        var rooms = map.Rooms.Select(r =>
+        {
+            var slot = layout.Find(r.SlotId)!;
+            return new InteriorRoomView(r.Id, r.Name, r.VolumeM3, slot.RectM.Centre.X, slot.RectM.Centre.Y, r.Objective)
+            {
+                LengthM = slot.RectM.Length, WidthM = slot.RectM.Width, ZM = slot.ZM, Straddles = slot.Side != SlotSide.Inside,
+            };
+        }).ToList();
+        var fittings = layout.Slots.Where(s => s.Side != SlotSide.Inside && map.Rooms.All(r => r.SlotId != s.SlotId))
+            .Select(s => new InteriorFittingView(s.RectM.Centre.X, s.RectM.Centre.Y, s.RectM.Length, s.RectM.Width)).ToList();
+        return (rooms, new InteriorHullView(layout.ArmorOutlineM.Vertices.Select(v => new InteriorPoint(v.X, v.Y)).ToList(), fittings));
     }
 
     List<InteriorGroupView> GroupsOf(InteriorFightDB db)

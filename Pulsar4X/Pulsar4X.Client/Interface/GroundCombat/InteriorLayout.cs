@@ -21,6 +21,26 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
         return Centre + way * (Round ? Half.X : MathF.Min(Half.X / MathF.Max(1e-4f, MathF.Abs(way.X)), Half.Y / MathF.Max(1e-4f, MathF.Abs(way.Y))));
     }
 
+    /// <summary>Whether a line leads over it, more than along its edge.</summary>
+    public bool Meets(Vector2 from, Vector2 to)
+    {
+        // How much of the line is between its sides, and between its top and bottom.
+        float first = 0, last = 1;
+        foreach (var axis in new[] { Vector2.UnitX, Vector2.UnitY })
+        {
+            float start = Vector2.Dot(from - Centre, axis), way = Vector2.Dot(to - from, axis), half = Vector2.Dot(Half, axis) - 0.5f;
+            if (MathF.Abs(way) < 1e-4f)
+            {
+                if (MathF.Abs(start) >= half)
+                    return false;
+                continue;
+            }
+            float a = (-half - start) / way, b = (half - start) / way;
+            (first, last) = (MathF.Max(first, MathF.Min(a, b)), MathF.Min(last, MathF.Max(a, b)));
+        }
+        return first < last;
+    }
+
     public float DistanceTo(Vector2 p) => Round ? MathF.Max(0, Vector2.Distance(p, Centre) - Half.X)
         : Vector2.Max(Vector2.Zero, Vector2.Abs(p - Centre) - Half).Length();
 }
@@ -28,32 +48,47 @@ internal readonly record struct RoomShape(Vector2 Centre, Vector2 Half, bool Rou
 /// <summary>A door or wall as it is drawn.</summary>
 /// <param name="Way">From its first room to its second, of length one.</param>
 /// <param name="From">The two ends of what joins its rooms where they do not touch.</param>
-internal readonly record struct PassageShape(Vector2 At, Vector2 Way, Vector2 From, Vector2 To);
+internal readonly record struct PassageShape(Vector2 At, Vector2 Way, Vector2 From, Vector2 To)
+{
+    /// <summary>The corners of a way that goes round other rooms, from <see cref="From"/> to <see cref="To"/>; null for a straight one.</summary>
+    public Vector2[]? Round { get; init; }
+}
 
 /// <summary>
 /// Where the rooms, doors and groups of a building or ship go in a picture. The rooms of a building stand as in its plan, north up, and are
-/// as large as their floors, but none so small that nobody fits into it. Those of a ship stand in their order (<see cref="Decks"/>).
+/// as large as their floors, but none so small that nobody fits into it. Those of a ship stand as in its design (<see cref="ShipPlan"/>).
 /// </summary>
 internal sealed class InteriorLayout
 {
     public static readonly Vector2 Token = new(36, 20);
-    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34, DeckGapPx = 18;
-    /// <summary>The least that a room of a ship should be: a name, and a group under it.</summary>
-    static readonly Vector2 DeckPx = new(92, 72);
+    const float RoomHeightM = 3, OutsideMargin = 120, Margin = 34, LabelPx = 34;
 
     public RoomShape[] Rooms { get; }
     public PassageShape[] Passages { get; }
+    /// <summary>A ship's hull, closed; empty for a building.</summary>
+    public Vector2[] Hull => _plan?.Hull ?? Array.Empty<Vector2>();
+    /// <summary>What stands on a ship's hull and is no room.</summary>
+    public IReadOnlyList<(Vector2 Min, Vector2 Max)> Fittings => _plan?.Fittings ?? Array.Empty<(Vector2, Vector2)>();
+    /// <summary>1 for a ship's room above another, -1 for one below, 0 for the rest.</summary>
+    public int DeckOf(int room) => _plan?.Decks[room] ?? 0;
     readonly GroundInteriorView _view;
+    readonly ShipPlan? _plan;
     readonly Vector2 _origin, _size;
 
     public InteriorLayout(GroundInteriorView view, Vector2 origin, Vector2 size)
     {
         (_view, _origin, _size) = (view, origin, size);
-        Rooms = view.IsShip ? Decks() : Floors();
+        _plan = view.IsShip ? new ShipPlan(view, origin, size) : null;
+        Rooms = _plan?.Rooms ?? Floors();
 
         var passages = new PassageShape[view.Passages.Count];
         foreach (var p in view.Passages.Where(p => p.RoomA >= 0 && p.RoomB >= 0))
         {
+            if (_plan != null)
+            {
+                passages[p.Id] = Joined(p);
+                continue;
+            }
             RoomShape a = Rooms[p.RoomA], b = Rooms[p.RoomB];
             var way = Vector2.Normalize(b.Centre - a.Centre is var d && d.LengthSquared() > 1e-6f ? d : Vector2.UnitX);
             // The door of a room in the dome is in that room's own wall.
@@ -65,6 +100,11 @@ internal sealed class InteriorLayout
         float enough = 0.12f * size.Y;
         foreach (var p in view.Passages.Where(p => p.RoomA < 0 || p.RoomB < 0))
         {
+            if (Hull.Length > 0)
+            {
+                passages[p.Id] = Outer(p, placed);
+                continue;
+            }
             int room = Math.Max(p.RoomA, p.RoomB);
             var out_ = Enumerable.Range(0, 24).Select(i => new Vector2(MathF.Cos(i * MathF.PI / 12), MathF.Sin(i * MathF.PI / 12))).MaxBy(way =>
             {
@@ -79,72 +119,79 @@ internal sealed class InteriorLayout
         Passages = passages;
     }
 
+    public bool IsOf(GroundInteriorView view, Vector2 origin, Vector2 size) => (view, origin, size) == (_view, _origin, _size);
+
     /// <summary>
-    /// The rooms of a ship, its bow to the right. Its components lie too close to one another to be drawn to scale with people in them, so
-    /// they stand in columns from the stern to the bow, in each from port to starboard, as large as the picture has room for. None overlap.
+    /// The way between two rooms of a ship: straight across where they face each other. One that would lead over another room goes round it,
+    /// beside or above the rooms in its way.
     /// </summary>
-    RoomShape[] Decks()
+    PassageShape Joined(InteriorPassageView p)
     {
-        var space = _size - new Vector2(OutsideMargin + Margin, 2 * Margin);
-        int count = _view.Rooms.Count, rows = Math.Max(1, (int)(space.Y / DeckPx.Y));
-        int columns = Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(count * space.X * DeckPx.Y / (space.Y * DeckPx.X))), (count + rows - 1) / rows, count);
-        var fromStern = _view.Rooms.OrderBy(r => r.XM).ThenBy(r => r.Id).ToList();
-        double largest = fromStern.Max(r => r.VolumeM3);
-        var decks = Enumerable.Range(0, columns).Select(c => fromStern.Skip(count * c / columns).Take(count * (c + 1) / columns - count * c / columns).OrderByDescending(r => r.YM).ThenBy(r => r.Id).ToList()).ToList();
-
-        RoomShape[] Shapes()
+        RoomShape a = Rooms[p.RoomA], b = Rooms[p.RoomB];
+        Vector2 low = Vector2.Max(a.Centre - a.Half, b.Centre - b.Half), high = Vector2.Min(a.Centre + a.Half, b.Centre + b.Half);
+        var facing = high - low;
+        Vector2 from, to;
+        if (facing.Y > 12 || facing.X > 12)
         {
-            var shapes = new RoomShape[count];
-            for (int c = 0; c < columns; c++)
+            // The middle of the wall that both have, and the sides of the rooms there.
+            var middle = (low + high) / 2;
+            bool abreast = facing.Y <= 12;
+            Vector2 Side(RoomShape of, RoomShape other) => abreast ? new(middle.X, of.Centre.Y + MathF.CopySign(of.Half.Y, other.Centre.Y - of.Centre.Y))
+                : new(of.Centre.X + MathF.CopySign(of.Half.X, other.Centre.X - of.Centre.X), middle.Y);
+            (from, to) = (Side(a, b), Side(b, a));
+        }
+        else
+            (from, to) = (a.Edge(b.Centre - a.Centre), b.Edge(a.Centre - b.Centre));
+        var way = Vector2.Normalize(b.Centre - a.Centre);
+        if (Vector2.Distance(from, to) > 1)
+            way = Vector2.Normalize(to - from);
+        var straight = new PassageShape((from + to) / 2, way, from, to);
+        List<RoomShape> Crossed(params Vector2[] path) => Rooms.Where((r, i) => i != p.RoomA && i != p.RoomB && path.Zip(path.Skip(1)).Any(s => r.Meets(s.First, s.Second))).ToList();
+        var inTheWay = Crossed(from, to);
+        if (inTheWay.Count == 0)
+            return straight;
+
+        var past = inTheWay.Append(a).Append(b).ToList();
+        const float beside = 5;
+        var (best, crossed, length) = (straight, inTheWay.Count, 0f);
+        foreach (int side in new[] { -1, 1 })
+            foreach (bool upright in new[] { true, false })
             {
-                var cell = new Vector2(space.X / columns, space.Y / decks[c].Count);
-                for (int i = 0; i < decks[c].Count; i++)
-                {
-                    // Smaller rooms a little smaller, but with room for a name and a group.
-                    float share = 0.75f + 0.25f * MathF.Sqrt((float)(decks[c][i].VolumeM3 / largest));
-                    var half = Vector2.Min(Vector2.Max(cell * share, DeckPx), new Vector2(230, 170)) / 2;
-                    half = Vector2.Min(half, cell / 2 - new Vector2(DeckGapPx / 2));
-                    shapes[decks[c][i].Id] = new RoomShape(_origin + new Vector2(OutsideMargin, Margin) + cell * new Vector2(c + 0.5f, i + 0.5f), half, false);
-                }
+                var axis = upright ? Vector2.UnitX : Vector2.UnitY;
+                float line = past.Select(r => Vector2.Dot(r.Centre, axis) + side * (Vector2.Dot(r.Half, axis) + beside)).MaxBy(x => x * side);
+                Vector2 start = a.Centre + side * axis * a.Half, end = b.Centre + side * axis * b.Half;
+                Vector2 On(Vector2 at) => upright ? at with { X = line } : at with { Y = line };
+                Vector2 c = On(start), d = On(end);
+                if (Vector2.Distance(c, d) < 1)
+                    continue;
+                int over = Crossed(start, c, d, end).Count;
+                float far = Vector2.Distance(start, c) + Vector2.Distance(c, d) + Vector2.Distance(d, end);
+                if (over < crossed || over == crossed && far < length)
+                    (best, crossed, length) = (new PassageShape((c + d) / 2, Vector2.Normalize(d - c), start, end) { Round = new[] { start, c, d, end } }, over, far);
             }
-            return shapes;
-        }
-
-        // Rooms of a column change places while that keeps more of the doors, and then of the walls, from being drawn across other rooms.
-        var best = Shapes();
-        int crossed = Crossed(best);
-        for (bool better = true; better && crossed > 0;)
-        {
-            better = false;
-            foreach (var deck in decks)
-                for (int a = 0; a < deck.Count; a++)
-                    for (int b = a + 1; b < deck.Count; b++)
-                    {
-                        (deck[a], deck[b]) = (deck[b], deck[a]);
-                        var other = Shapes();
-                        if (Crossed(other) is var now && now < crossed)
-                            (best, crossed, better) = (other, now, true);
-                        else
-                            (deck[a], deck[b]) = (deck[b], deck[a]);
-                    }
-        }
         return best;
     }
 
-    public bool IsOf(GroundInteriorView view, Vector2 origin, Vector2 size) => (view, origin, size) == (_view, _origin, _size);
-
-    /// <summary>How many rooms the ways between others lead across; a door counts as many walls.</summary>
-    int Crossed(RoomShape[] shapes)
+    /// <summary>A door or wall in the hull of a ship: straight out from its room by the shortest way that is free, through no other room.</summary>
+    PassageShape Outer(InteriorPassageView p, List<Vector2> placed)
     {
-        int crossed = 0;
-        foreach (var p in _view.Passages.Where(p => p.RoomA >= 0 && p.RoomB >= 0))
+        int room = Math.Max(p.RoomA, p.RoomB);
+        PassageShape best = default;
+        float least = float.MaxValue;
+        var shape = Rooms[room];
+        foreach (var way in new[] { Vector2.UnitY, -Vector2.UnitY, -Vector2.UnitX, Vector2.UnitX })
+        foreach (float along in new[] { 0, -0.6f, 0.6f })
         {
-            Vector2 from = shapes[p.RoomA].Centre, to = shapes[p.RoomB].Centre;
-            for (int r = 0; r < shapes.Length; r++)
-                if (r != p.RoomA && r != p.RoomB && Enumerable.Range(1, 15).Any(i => shapes[r].Contains(Vector2.Lerp(from, to, i / 16f))))
-                    crossed += p.IsDoor ? 10 : 1;
+            Vector2 from = shape.Centre + shape.Half * (way + along * new Vector2(MathF.Abs(way.Y), MathF.Abs(way.X))), to = from;
+            for (int n = 0; n < 400 && _plan!.InHull(to + way); n++)
+                to += way * 3;
+            float cost = Vector2.Distance(from, to) + (Rooms.Where((_, r) => r != room).Any(r => r.Meets(from, to + way * 14)) ? 10000 : 0)
+                + placed.Sum(o => 4 * MathF.Max(0, 34 - Vector2.Distance(o, to))) + (along == 0 ? 0 : 3);
+            if (cost < least)
+                (least, best) = (cost, new PassageShape(to, p.RoomA < 0 ? -way : way, from, to));
         }
-        return crossed;
+        placed.Add(best.At);
+        return best;
     }
 
     RoomShape[] Floors()
@@ -187,13 +234,24 @@ internal sealed class InteriorLayout
             if (cells.Count == 0)
                 cells.Add(room.Key < 0 ? entry : Rooms[room.Key].Centre);
             int attackers = room.Count(g => _view.Groups[g.i].Side == 0), all = room.Count(), first = 0, last = 0;
+            if (_plan != null && cells.Count == 1 && room.Key >= 0 && attackers > 0 && attackers < all)
+            {
+                // Room for one, and both sides are there: at its two ends, so that both show.
+                var aside = new Vector2(Rooms[room.Key].Half.X - Token.X / 2 - 1, 0);
+                cells = new[] { cells[0] - aside, cells[0] + aside }.OrderBy(c => Vector2.Distance(c, entry)).ToList();
+            }
             // A full room is shared out, so that neither side hides the other.
             int theirs = all <= cells.Count ? attackers : attackers == 0 ? 0 : attackers == all ? cells.Count : Math.Clamp((int)Math.Round((double)cells.Count * attackers / all), Math.Min(1, cells.Count - 1), Math.Max(1, cells.Count - 1));
             foreach (var (_, i) in room)
             {
                 bool attacker = _view.Groups[i].Side == 0;
                 int n = attacker ? first++ : last++, share = Math.Max(1, attacker ? theirs : cells.Count - theirs);
-                places[i] = cells[attacker ? n % share : cells.Count - 1 - n % share] + new Vector2(n / share * 6, n / share * 5);
+                var cell = cells[attacker ? n % share : cells.Count - 1 - n % share];
+                // The pile stays in its room, which in a ship can be small.
+                int deep = ((attacker ? attackers : all - attackers) - 1) / share;
+                var step = _plan == null || room.Key < 0 || deep == 0 ? new Vector2(6, 5)
+                    : Vector2.Clamp((Rooms[room.Key].Centre + Rooms[room.Key].Half - new Vector2(4) - cell) / deep, Vector2.Zero, new Vector2(6, 5));
+                places[i] = cell + n / share * step;
             }
         }
         return places;
@@ -222,7 +280,7 @@ internal sealed class InteriorLayout
             {
                 var c = from + new Vector2(column, row) * step;
                 var corners = new[] { c - Token / 2, c + Token / 2, c + new Vector2(Token.X, -Token.Y) / 2, c + new Vector2(-Token.X, Token.Y) / 2 };
-                bool inside = room < 0 ? Rooms.All(r => corners.All(p => !r.Contains(p, 12)))
+                bool inside = room < 0 ? Rooms.All(r => corners.All(p => !r.Contains(p, 12))) && (Hull.Length == 0 || corners.All(p => !_plan!.InHull(p)))
                     : !Rooms[room].Round || corners.All(p => Rooms[room].Contains(p, -4)) && c.Y > Rooms[room].Centre.Y - Rooms[room].Half.Y + LabelPx + 14
                         && Rooms.Where((_, i) => i != room).All(r => corners.All(p => !r.Contains(p, 8)));
                 if (inside)
