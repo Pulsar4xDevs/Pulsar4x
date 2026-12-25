@@ -223,9 +223,6 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
 
         if (IsActive)
             DrawForm();
-        // After the form, which may have closed and freed the texture.
-        if (IsActive && _previewOpen && _thumbnail != IntPtr.Zero)
-            DrawPreview();
     }
 
     /// <summary>Toast overlay, drawn even when the form is closed. Call from the main render path.</summary>
@@ -238,6 +235,7 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         {
             if (_toast != null && DateTime.UtcNow > _toastUntil)
                 _toast = null;
+            DrawPreviewIfOpen();
             return;
         }
 
@@ -254,6 +252,17 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         if (ImGui.Begin("##feedback-toast", flags))
             ImGui.TextUnformatted(text);
         ImGui.End();
+        DrawPreviewIfOpen();
+    }
+
+    /// <summary>
+    /// Drawn from the overlay pass, after every registered window, so windows submitted later in the frame
+    /// cannot cover the expanded screenshot. Skipped once the form has closed and freed the texture.
+    /// </summary>
+    void DrawPreviewIfOpen()
+    {
+        if (IsActive && _previewOpen && _thumbnail != IntPtr.Zero)
+            DrawPreview();
     }
 
     /// <summary>
