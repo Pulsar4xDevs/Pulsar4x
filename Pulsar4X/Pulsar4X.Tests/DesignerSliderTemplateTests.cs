@@ -124,7 +124,6 @@ public class DesignerSliderTemplateTests
         "refinery/Size",
         "refinery-site/Size",
         "rtg/Mass",
-        "ship-command/Console Space",
         "solar-farm/Area",
         "solarArray/Area",
     };

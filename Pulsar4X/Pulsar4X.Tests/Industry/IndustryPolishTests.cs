@@ -301,7 +301,7 @@ public class IndustryPolishTests
                     { Key = p.Key, Value = new Newtonsoft.Json.Linq.JValue(p.Value) }).ToList(),
             });
         }
-        var parts = new[] { (fab, 1), (Part("ship-command", ("Flag Deck", 0), ("Console Space", 8)), 1), (Part("crew-quarters", ("Berths", 100)), 2),
+        var parts = new[] { (fab, 1), (Part("ship-command", ("Flag Deck", 0)), 1), (Part("crew-quarters", ("Berths", 100)), 2),
             (Part("steam-turbine-reactor", ("Mass", 72_000)), 1), (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1) };
         info.Data.Unlock("stainless-steel-armor");
         var saved = new Pulsar4X.Engine.Api.CommandTranslator(_game).Translate(faction, faction, new SaveShipDesignCommand(faction.Id, null, "Fab Station",

@@ -16,9 +16,13 @@ Each specialist role has its own `SkillDomain`. Any navy officer can take any se
 
 ## Rooms
 
-One template, `ship-command`, makes both a Ship Bridge and an operations room; its seats decide which. The designer shows one seat dropdown more than are filled, up to six. A new bridge starts with a Captain seat. Setting a seat to None removes it and the later ones move up.
+One template, `ship-command` ("Command Room"), makes a Ship Bridge, an operations room and a Flag Bridge; its seats and its Flag Deck decide which. The designer shows one seat dropdown more than are filled, up to six. A new room starts with a Captain seat. Setting a seat to None removes it and the later ones move up.
 
-The first seat costs what a bridge always did. Each further seat in the room adds 35 % to its mass, volume, crew, cost and consoles, where a separate room of the same console space adds 100 %. A shared room is cheaper; separate rooms survive a hit better.
+A room with one seat is 500 kg. Each further seat in the room adds 35 % to its mass, volume, crew and cost, where a separate room adds 100 %. A shared room is cheaper; separate rooms survive a hit better.
+
+A rated Flag Deck seats a Flag Officer for fleet command. It adds 25 % to the room for Well, 50 % for System and 75 % for Sector. There is no separate Flag Bridge / CIC part since 25 Dec 2026: the stock CICs are Command Rooms with a Flag Deck and no officer seats, so no captain runs a ship from one.
+
+Officer slots: one a seat and one for the Flag Officer, at least 2.
 
 Colonies get the same dropdowns on the Administrative Complex, all empty at first. A colony has no captain, so its Captain seats cannot be filled.
 

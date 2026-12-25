@@ -584,6 +584,7 @@
         "Id": "stainless-steel-armor",
         "Thickness": 12
       },
+      "Layout": { "NoseFineness": 0.25 },
       "Components": [
         {
           "Id": "default-design-bridge-well",

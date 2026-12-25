@@ -139,7 +139,7 @@ Quality is `1 + skill / 100`. Grants stop at `ExperienceCap`, or at 100 when the
 
 Skill does not decide **how wide** an order is. Ships and fleets follow the bridge levels in [bridge-levels-review.md](../plans/bridge-levels-review.md) (finalized 18 Dec 2026), read by one gate, `CommandGate` (`GameEngine/Engine/Orders/CommandGate.cs`), which the UI snapshot (`CommandView`), the `CommandTranslator` and the planners and NPC AI all ask:
 
-- Levels: **Automated** (no Ship Bridge: fire control and Flag Bridge hand-downs only), **Helm** (empty chair or disabled Ship Bridge: plotted actions only), **Ship** (a captain: ship goals), **Well**, **System**, **Sector** (a working Flag Bridge / CIC with a Flag Officer, on the flagship or a same-system HQ: fleet goals).
+- Levels: **Automated** (no Ship Bridge: fire control and Flag Bridge hand-downs only), **Helm** (empty chair or disabled Ship Bridge: plotted actions only), **Ship** (a captain: ship goals), **Well**, **System**, **Sector** (a working Flag Bridge with a Flag Officer, on the flagship or a same-system HQ: fleet goals).
 - The Flag Bridge's rating is capped by the Flag Officer's rank: any rank Well, rank 6 System, rank 8 Sector. A fleet above caps reach, never below Ship.
 - Survey reach: Ship Body, Well Well, System System, Sector one known jump. Trade reach is one step wider (`CommandGate.Wider`), up to two known jumps at Sector.
 - Every refusal is a `GateResult` with a cause and a fix. Thrumbrood creatures have mind levels (larva Ship, stage 8+ Well, queen System) and take no player orders.
@@ -156,7 +156,7 @@ Skill does not decide **how wide** an order is. Ships and fleets follow the brid
 
 An empty captain chair cannot take a goal. The fleet window plots actions instead: `GoToBodyCommand` queues `MovePlanner.TryBuildMoveActions` once (no `GoalsDB`, no replan). Named verbs `WarpToBodyCommand`, `CirculariseCommand`, `ChangeAltitudeCommand`, `MatchOrbitCommand`, and ship `JumpCommand` enqueue the same `EntityAction` types the planner uses. `GeoSurveyCommand` / `GravSurveyCommand` on an empty chair enqueue `GeoSurveyOrder` / `JPSurveyOrder` only when the ship is already at that unfinished site (parent for geo, parent or under 100 km for grav). A captain or fleet still gets the survey goal. Warp/Nav plotter windows remain as expert tools (`WarpMoveCommand` / `NewtonThrustCommand`).
 
-Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Bridge" / `-well` / `-system`; the last carries a System Flag Deck). The `flag-bridge` template ("Flag Bridge / CIC", stock Flag Bridge, Fleet CIC, Sector CIC) installs `FlagBridgeAtb` → `FlagBridgeDB` (rating, Flag Officer, autofill checkbox).
+Scenario hulls mount `ship-command` ("Command Room") designs (`default-design-Cockpit` "Ship Bridge" / `-well` / `-system`; the last carries a System Flag Deck). The stock Flag Bridge, Fleet CIC and Sector CIC are Command Rooms with a Flag Deck and no officer seats. A rated Flag Deck installs `FlagBridgeAtb` → `FlagBridgeDB` (rating, Flag Officer, autofill checkbox).
 
 ## Decisions (load-bearing)
 

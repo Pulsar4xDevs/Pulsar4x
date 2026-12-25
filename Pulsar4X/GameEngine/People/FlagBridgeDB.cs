@@ -6,7 +6,7 @@ using Pulsar4X.People;
 namespace GameEngine.People;
 
 /// <summary>
-/// The flag seat of a ship or station that carries a Flag Bridge / CIC (docs/plans/bridge-levels-review.md).
+/// The flag seat of a ship or station that carries a Flag Bridge, a Command Room with a rated Flag Deck (docs/plans/bridge-levels-review.md).
 /// <see cref="FlagOfficerID"/> is the Flag Officer (a second seat beside the ship's captain). <see cref="AutofillCaptains"/>
 /// is the "Flag Officer fills captains" checkbox. <see cref="Rated"/> is the widest Flag Bridge mounted; it is read from the
 /// parts when the entity has any, and only stands on its own for an entity with no parts (test ships).

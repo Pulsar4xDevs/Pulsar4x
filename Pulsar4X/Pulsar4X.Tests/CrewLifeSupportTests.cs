@@ -128,7 +128,7 @@ public class CrewLifeSupportTests
         Assert.That(ShipCrew.Split(design.Components).Required, Is.EqualTo(8), "3 crew, the reactor's 3, the T10's 1 and the shuttlebay's 1");
         Assert.That(ShipCrew.Split(design.Components).Capacity, Is.EqualTo(8), "every bunk filled");
         Assert.That(design.CrewBerths, Is.EqualTo(8), "a crew bunk for every crew member");
-        Assert.That(design.OfficerSlots, Is.EqualTo(4), "the captain's slot");
+        Assert.That(design.OfficerSlots, Is.EqualTo(2), "the captain's slot, and the one spare every Command Room has");
         Assert.That(ReactorOutput(design.Components), Is.EqualTo(15).Within(1e-9));
         Assert.That(ReactorOutput(design.Components), Is.GreaterThan(1.1 * 8), "carries its 8 crew at 1 kW each with headroom");
     }

@@ -4,6 +4,8 @@ Status: **finalized rules, 18 Dec 2026; built on `bridge-levels-1219`.** The fir
 
 Update, 25 Dec 2026: a Ship Bridge is now a room with a Captain seat, and a room with none is an operations room, which keeps the ship at Helm but takes no captain. See [officer seats](../design/officer-seats.md).
 
+Update, 25 Dec 2026 (2): the `ship-command` template is now named "Command Room" and has no Console Space, and the separate `flag-bridge` template ("Flag Bridge / CIC") is gone. A Flag Bridge is a Command Room with a rated Flag Deck, with or without a Captain seat. It counts as a room for the wreck rule: a ship that loses its captain's bridge but keeps a Flag Bridge drops to Helm and is not wrecked, which replaces the last paragraph of 3.6. Sections 3, 4 and 7 are left as they were built.
+
 Jon's ask: "not quite happy with the levels of bridge thing too we need to go over the rules and make it more.. solid, less arbitrary and confusing." The aim is **micro to macro**: the player earns delegation as the empire grows. Early on the player plots each ship by hand; later captains, and then flag officers, take goals and coordination.
 
 Paths are relative to `Pulsar4X/`. Section 1 line numbers are for commit `03d3f09b5` (DamageBranch, before this build). Related docs: `docs/design/agents-and-goals.md` ("Command span (the gate)", decisions 2–4), `docs/plans/damage-crew-requirements-notes.md`, `docs/plans/officer-comms.md`, `docs/plans/thrumbrood.md`, `docs/plans/wrecks-salvage-spec.md`.
