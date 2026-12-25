@@ -6,9 +6,13 @@ using Pulsar4X.Damage.Abstractions;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>A group at one moment of a clash.</summary>
-/// <param name="OnMap">False before it enters, and once it has left or nobody of it is left.</param>
+/// <param name="OnMap">False before it enters, while it rides in a transport, and once it has left or nobody of it is left.</param>
 /// <param name="Spotted">The enemy knows where it is.</param>
-public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool Spotted);
+public sealed record PlaybackGroup(int Side, GroupState State, bool OnMap, bool Spotted)
+{
+    /// <summary>The id of the transport it sits in, or -1.</summary>
+    public int RidesIn { get; init; } = -1;
+}
 
 /// <summary>
 /// A clash told again from its report alone: the starting groups with the events applied beat by beat. Nothing is rolled or fought again, so
@@ -29,6 +33,10 @@ public static class ClashPlayback
         var places = now.Select((g, i) => (g.State.Id, i)).ToDictionary(g => g.Id, g => g.i);
         void Change(int id, Func<GroupState, GroupState> to) => now[places[id]] = now[places[id]] with { State = to(now[places[id]].State) };
         void Put(int id, bool onMap) => now[places[id]] = now[places[id]] with { OnMap = onMap };
+        void Seat(int id, int transport) => now[places[id]] = now[places[id]] with { RidesIn = transport, OnMap = transport < 0 };
+        // Those who get in at the start sit in their transports from the first frame on.
+        foreach (var x in report.Events.TakeWhile(e => e.Beat == 0).OfType<GroupMounted>())
+            Seat(x.GroupId, x.TransportId);
 
         var frames = new List<IReadOnlyList<PlaybackGroup>> { now.ToArray() };
         var byBeat = report.Events.ToLookup(e => e.Beat);
@@ -73,8 +81,20 @@ public static class ClashPlayback
                     case GroupWithdrew x:
                         Change(x.GroupId, g => g with { Withdrawn = true });
                         break;
+                    case GroupMounted x:
+                        Change(x.GroupId, g => g with { DugIn = 0 });
+                        Seat(x.GroupId, x.TransportId);
+                        break;
+                    case GroupDismounted x:
+                        Change(x.GroupId, g => g with { PositionM = x.AtM });
+                        Seat(x.GroupId, -1);
+                        break;
+                    case GroupBailedOut x:
+                        Change(x.GroupId, g => g with { PositionM = x.AtM });
+                        Seat(x.GroupId, -1);
+                        break;
                     case GroupLeft x:
-                        Put(x.GroupId, false);
+                        now[places[x.GroupId]] = now[places[x.GroupId]] with { OnMap = false, RidesIn = -1 };
                         break;
                 }
             for (int i = 0; i < now.Length; i++)

@@ -153,6 +153,16 @@ public static class ClashLog
                     case GroupWithdrew x:
                         Tell($"{names[x.GroupId]} gives up the fight: {x.Reason}.");
                         break;
+                    case GroupMounted x:
+                        Tell($"{names[x.GroupId]} rides in {names[x.TransportId]}.");
+                        break;
+                    case GroupDismounted x:
+                        Tell($"{names[x.GroupId]} gets out of {names[x.TransportId]}: {x.Reason}.");
+                        break;
+                    case GroupBailedOut x:
+                        its = Enumerable.Range(index + 1, x.Hits).ToList();
+                        Tell($"{names[x.GroupId]} BAILS OUT of a knocked-out transport of {names[x.TransportId]}: {(x.Hits == 0 ? "nobody hurt" : Results(its))}.", its);
+                        break;
                     case GroupLeft x:
                         Tell($"{names[x.GroupId]} leaves the field.");
                         break;

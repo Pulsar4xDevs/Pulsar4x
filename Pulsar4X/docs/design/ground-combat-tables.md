@@ -41,7 +41,7 @@ A new vehicle is a new Hull component with its bays, and needs no code. Worn arm
 first outermost. A soldier's weapon and ammunition are not in the scene: an arm lost is the weapon lost.
 
 The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `machine-gunner`, `light-scout-tank`, `tank`, `heavy-tank`,
-`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper` and `supply-truck`.
+`anti-tank-gun`, `laser-trooper`, `missile-gunner`, `field-howitzer-smoke`, `field-howitzer`, `self-propelled-howitzer`, `forward-observer`, `assault-trooper`, `supply-truck`, `troop-carrier` and `troop-truck`.
 
 ## Designing a unit
 
@@ -75,6 +75,8 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.
 - **Supplies.** A round or fuel handed over takes a supply point for each kilogram it weighs. A unit without a gun that carries supplies goes to who
   needs them, as the truck does.
+- **Seats.** A `Cargo` component with `Seats` carries [soldiers](ground-combat-clash.md#transports): the bench of the game data has 5. It goes where a hull takes cargo. A vehicle needs a gun,
+  supplies or seats, and the stats count its passengers.
 - **Spotting.** The stats give how visible the unit is, from how far a plain eye sees it, and how far it sees itself, by the rules of
   the [clash](ground-combat-clash.md#spotting).
 - The stats come from the data. The test fire reads the duel tables, and makes them when they are new. Its one *Fire* button, right under

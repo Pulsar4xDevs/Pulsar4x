@@ -152,6 +152,27 @@ one, and the hits fall on members of that design. Fragments fly at everyone. How
 people. A group with guns and supplies of its own fills its own magazines from them first, and then those of whoever is within
 `ResupplyWithinM`. It does not go to others: only groups without guns do.
 
+## Transports
+
+A component with `Seats` (a bench of 5) gives its vehicle room for soldiers. The game data have an armoured troop carrier with a 30 mm gun and a troop truck, 10 seats each, in
+groups of two. `GroundTransports` says who rides in what, `ClashState.Mount`, `Ride` and `BailOut` what comes of it, and the numbers are in `Clash.Transport`.
+
+- **A group rides whole**, in one group of vehicles. The largest group takes a seat first, in the first transport with room for all of it. A group with a vehicle or gun in it never rides.
+- **They sit in it from the start** when their army attacks or has orders to leave, and the transport is within `MountWithinM` (1000 m) and no enemy within `DismountFromEnemyM`. Defenders
+  stay in their trenches. Nobody gets in again in the same clash.
+- **Riding**, they are not on the map: nobody sees them, shoots at them or is shot at by them. Only what happens to their vehicles counts. The transport takes over their task and way, goes at
+  its own speed and does not wait for those on foot.
+- **They get out** when a known enemy is within `DismountFromEnemyM` (900 m) or bars the way, in cover of `DismountInCover` with one within `CoverFromEnemyM` (1500 m), `DismountFromObjectiveM` (600 m) from the
+  objective, when the transport is damaged or its suppression reaches `DismountAtSuppression` (25), or when it cannot go on or gives way. The transport stops for that beat, and they
+  stand `DismountGapM` (30 m) beside it. On the way home they stay in it.
+- **Then** a transport with a gun stays `SupportBehindM` (150 m) behind those it brought and fires over them. One without goes back until it is `PullBackM` (1500 m) from the objective and from every enemy
+  it knows of.
+- **A vehicle knocked out with people in it** costs each of them a chance of `LossChance` (30 %) to be out as well and `HurtChance` (20 %) to be wounded; when it blows up, `BlownUpLossChance` (80 %) to be out. The whole group
+  gets out there, with `BailOutMorale` (10) less morale on top of that for its losses, and `BailOutSuppression` (40) more suppression. The hits on them follow their `GroupBailedOut` event. They cannot be
+  fired again in 3D: the shot was at the vehicle.
+
+A clash without transports has the same chances as before there were any.
+
 ## Shells and machine guns
 
 A gun has the round it is made for and others it `AlsoFires`. An ammunition component says which round it holds. A design can have several
@@ -237,6 +258,7 @@ These are first values, set by trying them out. What was learnt on the way:
 - The howitzer's shell does nothing to a tank from in front, so a battery that tanks overrun does not fire at them.
 - Nobody shells the enemy's artillery for having fired. It is shelled once somebody sees it.
 - Artillery leaves no craters.
+- Soldiers do not shoot out of a transport, and do not get into one again when the fight has moved on.
 - Smoke stays where it is: there is no wind.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel is counted by the day, not by the distance driven.

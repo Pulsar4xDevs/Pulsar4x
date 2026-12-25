@@ -145,6 +145,10 @@ public sealed record GroundArmyView(int Id, string Name, int BodyId, string Body
     public DateTime? ReadyAt { get; init; }
     /// <summary>The colony it is fighting in, or -1.</summary>
     public int AssaultId { get; init; } = -1;
+    /// <summary>How far it can march in a day, how many soldiers of it go on foot unless they ride, and the seats there are for them.</summary>
+    public double KmPerDay { get; init; }
+    public int OnFoot { get; init; }
+    public int Seats { get; init; }
     /// <summary>What it weighs with its vehicles, aboard a ship.</summary>
     public double BerthKg { get; init; }
     /// <summary>The faction's ships in orbit of the body it stands on.</summary>
@@ -282,6 +286,10 @@ public enum GroundUnitKind
     AntiTank,
     Supply,
     Artillery,
+    /// <summary>Vehicles with guns that carry soldiers.</summary>
+    Carrier,
+    /// <summary>Vehicles without, that carry soldiers.</summary>
+    TroopTruck,
 }
 
 public sealed record GroundGroupView(int Id, string Name, string Design, int Side, GroundUnitKind Kind, int Members)
@@ -290,6 +298,8 @@ public sealed record GroundGroupView(int Id, string Name, string Design, int Sid
     public int Home { get; init; } = -1;
     /// <summary>It has the gear of a forward observer.</summary>
     public bool Observer { get; init; }
+    /// <summary>Soldiers its vehicles have room for.</summary>
+    public int Seats { get; init; }
 }
 
 /// <summary>A group at one moment.</summary>
@@ -303,6 +313,10 @@ public sealed record GroundGroupFrame(double XM, double YM, double FacingDeg, bo
 {
     /// <summary>What it did in the beat that ends with this frame.</summary>
     public GroundMotion Motion { get; init; }
+    /// <summary>The transport it sits in, by its place in <see cref="GroundClashView.Groups"/>, or -1. It is not on the map then.</summary>
+    public int RidesIn { get; init; } = -1;
+    /// <summary>How many soldiers sit in it.</summary>
+    public int Passengers { get; init; }
 }
 
 /// <summary>Fire of one group at another in one beat; the groups by their place in <see cref="GroundClashView.Groups"/>.</summary>

@@ -60,6 +60,16 @@ internal sealed class ClashState
         public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
         /// <summary>In its last beat it stopped before an enemy who is close.</summary>
         public bool Blocked;
+        /// <summary>The transport it sits in, or null. It is not <see cref="OnMap"/> then: it goes where that goes, and only what that has decides.</summary>
+        public Group? Transport;
+        /// <summary>While it rides: by member, the vehicle of the transport it sits in.</summary>
+        public int[] Seat = Array.Empty<int>();
+        /// <summary>Why it gets out in this beat, or empty.</summary>
+        public string GetsOut = "";
+        /// <summary>For a transport, the groups that rode in it.</summary>
+        public readonly List<Group> Brought = new();
+        /// <summary>Something has hurt or damaged a member since it last decided what to do.</summary>
+        public bool Harmed;
         // As the events so far tell it.
         public (Vec2d At, Vec2d Facing) ToldPlace;
         public GroupAction ToldAction;
@@ -302,7 +312,7 @@ internal sealed class ClashState
             _fighting[side] = _groups.Where(g => g.Side == side && g.Task != Task.Supply && g.Force.Plan != ClashPlan.Withdraw && !g.Withdrawn && g.Alive.Count > 0).ToList();
         Look(everyone: true);
         foreach (var g in _groups)
-            if (g.OnMap && g.Force.Plan == ClashPlan.Withdraw)
+            if ((g.OnMap || g.Transport != null) && g.Force.Plan == ClashPlan.Withdraw)
                 GiveUp(g, "it has orders to leave");
 
         ulong clash = ClashSeed;
@@ -316,10 +326,14 @@ internal sealed class ClashState
                 Enter();
             Drift();
             Strike(beat);
+            BailOut(_struckLost);
             for (int i = 0; i < _groups.Length; i++)
                 Decide(InTurn(i));
+            foreach (var g in _groups)
+                g.Harmed = false;
             Spot();
             Move();
+            Ride();
             foreach (var g in _groups)
             {
                 if (g.Action != g.ToldAction)
@@ -355,13 +369,15 @@ internal sealed class ClashState
     /// <summary>Those whose time has come, as far as there is room on the map; the rest wait. Those who had to wait come up from home.</summary>
     void Enter()
     {
+        var came = new List<Group>();
         for (int side = 0; side < 2; side++)
         {
-            int room = _rules.MostGroupsPerSide - _groups.Count(g => g.Side == side && g.InFight);
+            int room = _rules.MostGroupsPerSide - _groups.Count(g => g.Side == side && (g.InFight || g.Transport != null));
             foreach (var g in _groups.Where(g => g.Side == side && !g.Entered && g.EntersAt <= _beat && !g.Withdrawn && g.Alive.Count > 0)
                 .OrderBy(g => g.EntersAt).ThenByDescending(g => g.Morale).ThenBy(g => g.Index).Take(Math.Max(0, room)).OrderBy(g => g.Index).ToList())
             {
                 g.OnMap = g.Entered = true;
+                came.Add(g);
                 if (_beat == 0)
                     continue;
                 g.Moved = true;
@@ -371,6 +387,134 @@ internal sealed class ClashState
                 _events.Add(new GroupEntered(_beat, g.Start.Id, g.At));
             }
         }
+        Mount(came);
+    }
+
+    // ----- transports -----
+
+    /// <summary>
+    /// Those who come onto the map to attack or to leave get into the transports of their army that are near them, unless an enemy is close.
+    /// The transport takes over their task and their way.
+    /// </summary>
+    void Mount(List<Group> came)
+    {
+        var rules = _rules.Transport;
+        var inContact = came.Where(g => _groups.Any(e => e.Side != g.Side && e.OnMap && (e.At - g.At).Length < rules.DismountFromEnemyM)).ToHashSet();
+        foreach (var force in came.Where(g => g.Force.Plan is ClashPlan.Frontal or ClashPlan.PinAndFlank || g.Force.Plan == ClashPlan.Withdraw && _beat == 0).GroupBy(g => g.Force))
+        {
+            var groups = force.Where(g => g.Task != Task.Artillery && g.Mood < GroupMood.Routing && !inContact.Contains(g)).ToDictionary(g => g.Start.Id);
+            foreach (var (id, transport) in GroundTransports.Pairs(groups.Values.Select(g => g.Start).ToList(), _runner.Data,
+                (g, t) => (force.Key.Plan == ClashPlan.Withdraw || groups[g.Id].Route.Length > 0) && (groups[g.Id].At - groups[t.Id].At).Length <= rules.MountWithinM && !Stuck(groups[t.Id])))
+            {
+                Group g = groups[id], by = groups[transport];
+                var seats = Enumerable.Range(0, by.Pieces.Length).Where(m => (by.Conditions[m] & (GroundCondition.Out | GroundCondition.MobilityOut)) == 0)
+                    .SelectMany(m => Enumerable.Repeat(m, by.Pieces[m].Seats)).Skip(by.Brought.Sum(b => b.Alive.Count)).ToList();
+                g.Seat = new int[g.Pieces.Length];
+                for (int i = 0; i < g.Alive.Count; i++)
+                    g.Seat[g.Alive[i]] = seats[i];
+                by.Brought.Add(g);
+                (g.Transport, g.OnMap, g.DugIn, g.ToldMind.DugIn) = (by, false, 0, 0);
+                if (by.Brought[0] == g)
+                    (by.Task, by.Route, by.Leg) = (by.Task == Task.Supply ? Task.Supply : g.Task, g.Route, g.Leg);
+                else if (g.Task != by.Brought[0].Task)
+                    (g.Task, g.Route) = (by.Brought[0].Task, by.Brought[0].Route);
+                (g.At, g.Facing) = (by.At, by.Facing);
+                _events.Add(new GroupMounted(_beat, g.Start.Id, by.Start.Id));
+            }
+        }
+    }
+
+    static bool Loaded(Group g) => g.Brought.Any(b => b.Transport == g);
+
+    /// <summary>Why those who sit in a transport get out of it now, or empty. It is the same for all in it, and it stops for them.</summary>
+    string WhyOut(Group g)
+    {
+        var by = g.Transport!;
+        var rules = _rules.Transport;
+        if (Stuck(by) || g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.MobilityOut) != 0))
+            return "the transport cannot go on";
+        // On the way home they stay in it.
+        if (g.Withdrawn && by.Withdrawn)
+            return "";
+        if (by.Withdrawn || by.Mood >= GroupMood.Routing)
+            return "the transport gives way";
+        if (by.Harmed || by.Suppression >= rules.DismountAtSuppression)
+            return "the transport is under fire";
+        double nearest = double.PositiveInfinity;
+        foreach (var e in _groups)
+            if (e.Side != g.Side && e.InFight && e.Spotted)
+                nearest = Math.Min(nearest, (e.At - by.At).Length);
+        return by.Blocked || nearest <= rules.DismountFromEnemyM ? "the enemy is near"
+            : nearest <= rules.CoverFromEnemyM && _terrain.Cover[_terrain.CellAt(by.At)] >= rules.DismountInCover ? "there is cover here"
+            : (by.At - _setup.ObjectiveM).Length <= rules.DismountFromObjectiveM || Remaining(by) < _terrain.CellM ? "the objective is near" : "";
+    }
+
+    /// <summary>After everyone has moved, those who ride are where their transports are, and those who get out stand beside them.</summary>
+    void Ride()
+    {
+        foreach (var g in _groups)
+        {
+            if (g.Transport is not { } by)
+                continue;
+            if (g.GetsOut == "")
+            {
+                (g.At, g.Facing) = (by.At, by.Facing);
+                if (!g.Withdrawn)
+                    g.Leg = by.Leg;
+                continue;
+            }
+            GetOut(g);
+            _events.Add(new GroupDismounted(_beat, g.Start.Id, by.Start.Id, g.GetsOut, g.At));
+        }
+    }
+
+    /// <summary>Beside the transport, one group to its left and the next to its right.</summary>
+    void GetOut(Group g)
+    {
+        var by = g.Transport!;
+        int place = by.Brought.IndexOf(g);
+        var at = OnMap(by.At + new Vec2d(-by.Facing.Y, by.Facing.X) * (_rules.Transport.DismountGapM * (place / 2 + 1) * (place % 2 == 0 ? 1 : -1)));
+        g.At = _rules.GroundSpeed.GetValueOrDefault(_terrain.Ground[_terrain.CellAt(at)], 1) > 0 ? at : by.At;
+        g.ToldPlace.At = g.At;
+        g.Facing = by.Facing;
+        (g.Transport, g.OnMap, g.Moved) = (null, true, true);
+        if (Loaded(by) || by.Withdrawn)
+            return;
+        // Its own way is over: from now on it follows them, or goes back.
+        if (by.Guns.Count == 0)
+            by.Route = new[] { by.Force.HomeM };
+        by.Leg = by.Route.Length - 1;
+    }
+
+    /// <summary>Those whose vehicle was knocked out with them in it: some are out with it, and the rest find themselves on the ground, shaken.</summary>
+    void BailOut(double[] lost)
+    {
+        var rules = _rules.Transport;
+        var hurt = _groups.Where(g => g.Transport is { } by && g.Alive.Any(m => (by.Conditions[g.Seat[m]] & GroundCondition.Out) != 0)).ToList();
+        foreach (var g in hurt)
+        {
+            var by = g.Transport!;
+            // A stream of its own, so that nobody else's chances hang on it.
+            var random = new Pcg32Random(SeedTree.Derive(SeedTree.Derive(ClashSeed, "beat", _beat), "bail-out", g.Start.Id));
+            GetOut(g);
+            int told = _events.Count;
+            _events.Add(new GroupBailedOut(_beat, g.Start.Id, by.Start.Id, 0, g.At));
+            foreach (int m in g.Alive)
+            {
+                var vehicle = by.Conditions[g.Seat[m]];
+                if ((vehicle & GroundCondition.Out) == 0)
+                    continue;
+                double roll = random.NextDouble(), loss = (vehicle & GroundCondition.Catastrophic) != 0 ? rules.BlownUpLossChance : rules.LossChance;
+                if (roll < loss + rules.HurtChance)
+                    Hurt(g, m, roll < loss ? GroundCondition.Out : GroundCondition.CrewHurt, by.Start.Id, "", lost);
+            }
+            _events[told] = new GroupBailedOut(_beat, g.Start.Id, by.Start.Id, _events.Count - told - 1, g.At);
+            CountMembers(g);
+            g.Morale = Math.Max(0, g.Morale - rules.BailOutMorale);
+            _struckSuppression[g.Index] += rules.BailOutSuppression;
+        }
+        if (hurt.Count > 0)
+            Look(everyone: false);
     }
 
     /// <summary>What comes down in this beat, on friend and enemy alike, and what the spotters call for in the next.</summary>
@@ -565,6 +709,7 @@ internal sealed class ClashState
         var before = g.Conditions[member];
         var after = GroundConditions.Add(before, effect);
         g.Conditions[member] = after;
+        g.Harmed |= after != before;
         _events.Add(new MemberHit(_beat, g.Start.Id, by, round, g.Pieces[member].Id, before, after) { Shot = shot });
         if ((after & ~before & GroundCondition.Out) != 0 && !g.Pieces[member].IsPerson && _smokeHangs)
             _burning.Add((_terrain.CellAt(g.At), _rules.Smoke.WreckBeats));
@@ -579,6 +724,7 @@ internal sealed class ClashState
     void Decide(Group g)
     {
         g.GoTo = g.FaceTo = null;
+        g.GetsOut = g.Transport != null ? WhyOut(g) : "";
         if (!g.OnMap)
             return;
         if (g.Withdrawn)
@@ -598,9 +744,21 @@ internal sealed class ClashState
             Act(g, GroupAction.Hold, null);
             return;
         }
+        if (Loaded(g))
+        {
+            bool stops = g.Brought.Any(b => b.Transport == g && WhyOut(b) != "");
+            Act(g, stops ? GroupAction.Hold : g.Leg < g.Route.Length - 1 ? GroupAction.Flank : GroupAction.Advance, stops ? null : g.Goal);
+            return;
+        }
         if (g.Task == Task.Supply)
         {
             var needy = Neediest(g);
+            if (needy == null && g.Brought.Count > 0)
+            {
+                bool near = (g.At - _setup.ObjectiveM).Length < _rules.Transport.PullBackM || _groups.Any(e => e.Side != g.Side && e.InFight && e.Spotted && (e.At - g.At).Length < _rules.Transport.PullBackM);
+                Act(g, near ? GroupAction.Withdraw : GroupAction.Hold, near ? g.Goal : null);
+                return;
+            }
             Act(g, needy == null ? GroupAction.Hold : GroupAction.Resupply, needy != null && (needy.At - g.At).Length > _rules.ResupplyWithinM / 2 ? needy.At : null);
             return;
         }
@@ -624,7 +782,14 @@ internal sealed class ClashState
 
         Vec2d? goTo = null;
         var action = GroupAction.DigIn;
-        if (g.Task != Task.Hold)
+        if (g.Brought.FirstOrDefault(b => b.Holds) is { } brought)
+        {
+            // It gives fire support from behind those it brought.
+            var post = OnMap(brought.At + Towards(threat ?? _setup.ObjectiveM, brought.At) * _rules.Transport.SupportBehindM);
+            if ((post - g.At).Length > 2 * _terrain.CellM && !Suppressed(g) && g.Mood == GroupMood.Steady)
+                (action, goTo) = (GroupAction.Advance, post);
+        }
+        else if (g.Task != Task.Hold)
         {
             double left = Remaining(g);
             bool there = g.Leg == g.Route.Length - 1 && (g.Task == Task.Artillery ? left < 50 : g.Task == Task.Pin ? left < 50 || inSight <= (g.Looks.Observer ? _rules.IndirectFire.ObserveFromM : PinFrom(g)) : left < _rules.ObjectiveRadiusM / 2);
@@ -822,7 +987,7 @@ internal sealed class ClashState
     /// <summary>Where an enemy stands who is close, in sight and not pinned: nobody attacking walks nearer to one.</summary>
     Vec2d? InTheWay(Group g)
     {
-        if (!g.Holds || g.Task == Task.Supply)
+        if (!g.Holds || g.Task == Task.Supply && !Loaded(g))
             return null;
         double nearest = _rules.StandOffM;
         Vec2d? found = null;
@@ -1156,6 +1321,7 @@ internal sealed class ClashState
                 _shelled[1 - g.Side] = true;
             }
         }
+        BailOut(_struckLost);
         for (int i = 0; i < _groups.Length; i++)
         {
             incoming[i] += _struckSuppression[i];
@@ -1208,18 +1374,14 @@ internal sealed class ClashState
             else if (g.Withdrawn)
             {
                 if ((g.At - g.Route[^1]).Length < _terrain.CellM)
-                {
-                    g.OnMap = false;
-                    _events.Add(new GroupLeft(_beat, g.Start.Id));
-                }
+                    Leave(g);
             }
             else if (g.Mood == GroupMood.Broken)
                 GiveUp(g, "it is broken");
             else if (g.Mood == GroupMood.Routing && (g.At - g.Force.HomeM).Length < _terrain.CellM)
             {
                 GiveUp(g, "it has run from the field");
-                g.OnMap = false;
-                _events.Add(new GroupLeft(_beat, g.Start.Id));
+                Leave(g);
             }
             else if (g.Task != Task.Supply && !CanFight(g))
                 GiveUp(g, "it has no weapon left");
@@ -1281,6 +1443,20 @@ internal sealed class ClashState
         if (morale < rules.RoutsBelow || (mood == GroupMood.Routing && morale < rules.RalliesAt))
             return GroupMood.Routing;
         return morale < rules.ShakenBelow ? GroupMood.Shaken : GroupMood.Steady;
+    }
+
+    /// <summary>It is off the map, with all who sit in it.</summary>
+    void Leave(Group g)
+    {
+        g.OnMap = false;
+        _events.Add(new GroupLeft(_beat, g.Start.Id));
+        foreach (var b in g.Brought.Where(b => b.Transport == g))
+        {
+            if (!b.Withdrawn)
+                GiveUp(b, "its transport has left the field");
+            b.Transport = null;
+            _events.Add(new GroupLeft(_beat, b.Start.Id));
+        }
     }
 
     /// <summary>

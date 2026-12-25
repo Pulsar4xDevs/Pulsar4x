@@ -336,6 +336,91 @@ public class GroundBattle3DTests
         window.SetActive(false);
     }
 
+    [Test]
+    public void SectionsInTransports_AreShownOnlyOnceTheyGetOut_AndComeOutBesideThem()
+    {
+        var (game, faction) = Start();
+        using var screen = new HeadlessClient(game, faction);
+        var window = GroundBattleWindow.GetInstance();
+        window.Open(screen.Client.GetGroundForces().Battles.Single().Id, 0);
+        screen.Frame(2);
+        var player = Field<GroundClashPlayer>(window, "_player");
+        var clash = player.Clash;
+        int carrier = Enumerable.Range(0, clash.Groups.Count).First(i => clash.Groups[i].Kind == GroundUnitKind.Carrier);
+        Assert.That(clash.Groups.Where((g, i) => clash.Frames[0][i].RidesIn >= 0).Select(g => g.Design), Has.Some.EqualTo("rifle section"));
+        var riders = Enumerable.Range(0, clash.Groups.Count).Where(i => clash.Frames[0][i].RidesIn == carrier).ToList();
+        Assert.That(riders, Has.Count.EqualTo(2));
+        Assert.That((clash.Groups[carrier].Seats, clash.Frames[0][carrier].Passengers), Is.EqualTo((20, 20)));
+        foreach (int view in new[] { 0, 1 })
+        {
+            Set(window, "_view", view);
+            player.Seek(0.5);
+            screen.Frame(2);
+            Assert.That(player.Shown().Select(g => g.Index), Does.Contain(carrier).And.Not.Contain(riders[0]).And.Not.Contain(riders[1]), "they sit in it");
+            Assert.That(player.Passengers(carrier), Is.EqualTo(20));
+            foreach (int rider in riders)
+            {
+                Set(window, "_group", rider);
+                screen.Frame();
+                int beat = Enumerable.Range(0, clash.Beats).First(b => clash.Frames[b + 1][rider].OnMap);
+                GroundGroupFrame from = clash.Frames[beat][carrier], to = clash.Frames[beat + 1][rider];
+                player.Seek(beat + 0.5);
+                screen.Frame();
+                Assert.That(player.Passengers(carrier), Is.EqualTo(clash.Frames[beat + 1][carrier].Passengers), "without those who get out");
+                var shown = player.Shown().Single(g => g.Index == rider);
+                Assert.That((shown.XM, shown.YM, shown.Alpha), Is.EqualTo(((from.XM + to.XM) / 2, (from.YM + to.YM) / 2, 1f)));
+                if (view == 1)
+                    Assert.That(Field<GroundField3D>(window, "_field").Scene.Groups[rider].Figures, Is.Not.Empty);
+                player.Seek(0.5);
+            }
+        }
+        // The other side does not know who sits in it.
+        player.SeenBy = 1 - clash.Groups[carrier].Side;
+        Assert.That(player.Passengers(carrier), Is.Zero);
+        window.SetActive(false);
+    }
+
+    /// <summary>Pictures of sections in their transports and getting out, in the folder for temporary files. It checks nothing.</summary>
+    [Test, Explicit, Category("Slow")]
+    public void DrawTransports()
+    {
+        var (game, faction) = Start();
+        using var screen = new HeadlessClient(game, faction);
+        var window = GroundBattleWindow.GetInstance();
+        window.Open(screen.Client.GetGroundForces().Battles.Single().Id, 0);
+        screen.Frame(2);
+        var player = Field<GroundClashPlayer>(window, "_player");
+        var clash = player.Clash;
+        // The rifle sections, not the lasers.
+        int rider = Enumerable.Range(0, clash.Groups.Count).First(i => clash.Frames[0][i].RidesIn >= 0 && clash.Groups[i].Design == "rifle section"), carrier = clash.Frames[0][rider].RidesIn;
+        int beat = Enumerable.Range(0, clash.Beats).First(b => clash.Frames[b + 1][rider].OnMap);
+        void Save(string name)
+        {
+            screen.Frame(3);
+            screen.Save(Path.Combine(Path.GetTempPath(), $"ground-p3-transports-{name}.png"));
+        }
+        Set(window, "_sight", 1);
+        Set(window, "_group", carrier);
+        player.Seek(1.5);
+        Save("2d");
+        Set(window, "_view", 1);
+        screen.Frame(2);
+        var field = Field<GroundField3D>(window, "_field");
+        field.Clock = 12.3;
+        void Closer(float pitch, float distance)
+        {
+            screen.Frame();
+            var foot = field.Scene.Groups[carrier].Foot;
+            field.Scene.Camera.Look(new Vector2(foot.X, foot.Y), 95, pitch, distance);
+        }
+        Closer(22, 110);
+        Save("3d-mounted");
+        player.Seek(beat + 0.85);
+        Closer(34, 190);
+        Save("3d-dismount");
+        window.SetActive(false);
+    }
+
     /// <summary>Pictures for looking at, in the folder for temporary files. It checks nothing.</summary>
     [Test, Explicit, Category("Slow")]
     public void Draw()

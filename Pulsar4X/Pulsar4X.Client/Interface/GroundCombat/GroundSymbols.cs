@@ -21,6 +21,8 @@ internal static class GroundSymbols
         GroundUnitKind.Armour => "armour",
         GroundUnitKind.AntiTank => "anti-tank",
         GroundUnitKind.Artillery => "artillery",
+        GroundUnitKind.Carrier => "armoured troop carriers",
+        GroundUnitKind.TroopTruck => "troop trucks",
         _ => "supply",
     };
 
@@ -47,6 +49,16 @@ internal static class GroundSymbols
             case GroundUnitKind.Artillery:
                 dl.AddCircleFilled(c, half.Y * 0.42f, line, 16);
                 break;
+            case GroundUnitKind.Carrier:
+                dl.AddLine(min, max, line, 1.2f * scale);
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.2f * scale);
+                dl.AddEllipse(c, half * new Vector2(0.62f, 0.5f), line, 0, 24, 1.8f * scale);
+                break;
+            case GroundUnitKind.TroopTruck:
+                dl.AddLine(min, max, line, 1.2f * scale);
+                dl.AddLine(new Vector2(min.X, max.Y), new Vector2(max.X, min.Y), line, 1.2f * scale);
+                dl.AddLine(new Vector2(c.X, min.Y), new Vector2(c.X, max.Y), line, 1.5f * scale);
+                break;
             case GroundUnitKind.Supply:
                 dl.AddLine(new Vector2(min.X, c.Y + half.Y * 0.4f), new Vector2(max.X, c.Y + half.Y * 0.4f), line, 1.5f * scale);
                 break;
@@ -60,6 +72,17 @@ internal static class GroundSymbols
         var eye = c - new Vector2(0, Half.Y + 6);
         dl.AddEllipse(eye, new Vector2(7, 3.5f), line, 0, 16, 1.5f);
         dl.AddCircleFilled(eye, 1.8f, line, 10);
+    }
+
+    /// <summary>The mark of a transport with soldiers in it: a row of heads over its symbol.</summary>
+    public static void DrawPassengers(ImDrawListPtr dl, Vector2 c, Vector4 colour, float alpha)
+    {
+        for (int i = -1; i <= 1; i++)
+        {
+            var head = c + new Vector2(7 * i, -Half.Y - 5);
+            dl.AddCircleFilled(head, 3.4f, Kit.U32(new Vector4(0, 0, 0, 0.7f * alpha)), 12);
+            dl.AddCircleFilled(head, 2.4f, Kit.U32(Kit.Alpha(colour, alpha)), 12);
+        }
     }
 
     /// <summary>The way it faces, and in front of it a line for each level it is dug in, across the arc in which that helps.</summary>

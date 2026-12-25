@@ -45,6 +45,8 @@ public static class BattleLog
                 .Append(culture, $"{side.End.Count(g => g.Withdrawn && g.Mood != GroupMood.Broken)} groups gave way and {side.End.Count(g => g.Mood == GroupMood.Broken)} broke; fired {(rounds.Count == 0 ? "nothing" : string.Join(", ", rounds))}.");
             if (shelled.Count > 0)
                 text.Append(culture, $" Of these its artillery lobbed {shelled.Sum(f => f.Rounds)}, {shelled.Where(f => f.ObserverId != null).Sum(f => f.Rounds)} directed by forward observers.");
+            if (report.Events.OfType<GroupMounted>().Count(e => ids.Contains(e.GroupId)) is > 0 and var rode)
+                text.Append(culture, $" {rode} groups rode in transports, and {report.Events.OfType<GroupBailedOut>().Count(e => ids.Contains(e.GroupId))} bailed out of knocked-out ones.");
             if (side.ObjectiveBeat is { } taken)
                 text.Append(culture, $" Took the objective at {When(taken)}.");
             if (side.WithdrewBeat is { } gave)

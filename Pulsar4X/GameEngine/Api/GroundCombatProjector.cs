@@ -98,6 +98,7 @@ internal sealed class GroundCombatProjector
                     Counts(groups),
                     groups.Sum(g => g.Members.Sum(m => m.Count) - g.CountWithAny(GroundCondition.Out)), groups.Sum(g => g.Members.Sum(m => m.Count)))
                 {
+                    KmPerDay = GroundTransports.KmPerDay(groups, data, rules), OnFoot = groups.Sum(g => GroundTransports.OnFoot(g, data)), Seats = groups.Sum(g => GroundTransports.SeatsOf(g, data)),
                     ReadyAt = army.ReadyAt, AssaultId = army.AssaultId, BerthKg = planetfall == null ? 0 : Planetfall.BerthKg(_game, groups),
                     Ships = ships.Where(s => s.FactionOwnerID == entity.FactionOwnerID && BodyOf(s) == body).Select(s => new GroundEmbarkView(s.Id, s.GetName(factionId), Planetfall.Refusal(entity, s) ?? "")).ToList(),
                 });
@@ -250,7 +251,8 @@ internal sealed class GroundCombatProjector
     static GroundUnitKind KindOf(IEnumerable<GroupMembers> members, ClashRunner runner)
     {
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
-        return ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry : most.Weapons.Count == 0 ? GroundUnitKind.Supply
+        return ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry
+            : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
             : most.SpeedMs >= runner.Clash.VehicleSpeedMs ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
 
@@ -272,10 +274,12 @@ internal sealed class GroundCombatProjector
         // Those who were in it, each with the edge it came over.
         var armies = battle.Armies.Where(a => places.Keys.Any(id => id / 1000 == a.Number)).ToList();
         var homes = armies.Select(a => (a.Side, a.Name, At: battle.Terrain.Edge(battle.ObjectiveM, a.FromDeg))).Select(h => new GroundHomeView(h.Side, h.Name, h.At.X, h.At.Y)).ToList();
-        GroundGroupFrame Frame(PlaybackGroup g) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
-            g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
-            Doing(g.State.Action), g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
-            g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList());
+        static int Fit(PlaybackGroup g) => g.State.Members.Sum(m => m.Count) - g.State.CountWithAny(GroundCondition.Out);
+        GroundGroupFrame Frame(PlaybackGroup g, IReadOnlyList<PlaybackGroup> all) => new(g.State.PositionM.X, g.State.PositionM.Y, g.State.FacingDeg, g.OnMap, g.Spotted, g.State.Withdrawn,
+            Fit(g), g.State.Suppression, g.State.Morale, g.State.DugIn, g.State.Mood.ToString().ToLowerInvariant(),
+            g.RidesIn < 0 ? Doing(g.State.Action) : "rides in " + names[g.RidesIn], g.State.Members.Select(m => new GroundCountView($"{data.GroundDesigns[m.DesignId].Name}, {Condition(m)}", m.Count)).ToList(),
+            g.State.Ammo.Select(a => new GroundCountView(Ammo(a.Key), a.Value)).ToList())
+            { RidesIn = g.RidesIn < 0 ? -1 : places[g.RidesIn], Passengers = all.Where(o => o.RidesIn == g.State.Id).Sum(Fit) };
 
         var events = report.Events;
         GroundLogHit Hit(int index)
@@ -289,8 +293,8 @@ internal sealed class GroundCombatProjector
                 (float[])ground.Trench.Clone(), (int[])ground.Wrecks.Clone(), (int[])ground.Craters.Clone()),
             report.ObjectiveM.X, report.ObjectiveM.Y, runner.Clash.ObjectiveRadiusM, runner.Clash.SuppressedAt, runner.Clash.PinnedAt, runner.Clash.DugInArcDeg,
             frames[0].Select(g => new GroundGroupView(g.State.Id, names[g.State.Id], data.GroundGroups[g.State.GroupDesignId].Name, g.Side, KindOf(g.State.Members, runner), g.State.Members.Sum(m => m.Count))
-                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer) }).ToList(),
-            frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
+                { Home = armies.FindIndex(a => a.Number == g.State.Id / 1000), Observer = g.State.Members.Any(m => runner.PieceOf(m.DesignId).Observer), Seats = GroundTransports.SeatsOf(g.State, data) }).ToList(),
+            frames.Select((f, n) => (IReadOnlyList<GroundGroupFrame>)f.Select((g, i) => Frame(g, f) with { Motion = n == 0 ? GroundMotion.None : motions[n - 1][i] }).ToList()).ToList(),
             events.OfType<GroupFired>().Select(f => new GroundFireView(f.Beat, places[f.GroupId], places[f.TargetId], f.Rounds, f.Hits) { BeamShare = f.BeamShare, FromAbove = f.Aspect == GroundAspect.Roof }).ToList(),
             events.OfType<StrikeLanded>().Select(s => new GroundStrikeView(s.Beat, s.Landing.AtM.X, s.Landing.AtM.Y, s.Landing.LethalRadiusM, s.Landing.SuppressionRadiusM)
                 { Observer = s.Landing.ObserverId is { } by ? places[by] : -1, Profile = s.Landing.Profile }).ToList(),

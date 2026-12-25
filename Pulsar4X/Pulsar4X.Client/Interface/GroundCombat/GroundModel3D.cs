@@ -24,7 +24,7 @@ internal sealed class GroundModel3D
     public float HeightM { get; private init; }
 
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
-        Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
+        Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
         MissileTeam = MakeMissileTeam(), LaserTeam = MakeLaserTeam();
 
     void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, GroundPaint paint, bool turns)
@@ -85,6 +85,16 @@ internal sealed class GroundModel3D
         .Box(new(-1.8f, -1.35f, 1.6f), new(1.5f, 1.35f, 2.5f), dark, true, 0.8f, 0.4f, 0.35f, body)
         .Box(new(-0.9f, 0.1f, 2.5f), new(-0.1f, 0.8f, 2.8f), dark, true)
         .Pole(new(1.2f, 0, 2.1f), new(5.6f, 0, 2.15f - droop), 0.13f, body == GroundPaint.Burnt ? body : GroundPaint.Metal, true);
+
+    /// <summary>A high box on tracks with a sloped nose, a small turret with a thin gun, and a ramp at the back.</summary>
+    static GroundModel3D MakeCarrier() => new GroundModel3D { Pivot = new(0.5f, 0.3f, 0), Muzzle = new(3.1f, 0.3f, 2.55f), HeightM = 2.8f }
+        .Box(new(-2.8f, -1.45f, 0.05f), new(2.8f, -0.95f, 1), GroundPaint.Dark, front: 0.6f, back: 0.4f)
+        .Box(new(-2.8f, 0.95f, 0.05f), new(2.8f, 1.45f, 1), GroundPaint.Dark, front: 0.6f, back: 0.4f)
+        .Box(new(-2.75f, -1.4f, 0.85f), new(3, 1.4f, 2.15f), GroundPaint.Side, front: 1.6f, back: 0.1f, sides: 0.15f)
+        .Box(new(-2.85f, -0.9f, 0.5f), new(-2.7f, 0.9f, 2), GroundPaint.SideDark)
+        .Box(new(-2.3f, -0.85f, 2.15f), new(-0.8f, 0.85f, 2.22f), GroundPaint.SideDark)
+        .Box(new(-0.2f, -0.35f, 2.15f), new(1.2f, 0.95f, 2.75f), GroundPaint.SideDark, true, 0.4f, 0.25f, 0.2f, GroundPaint.Side)
+        .Pole(new(1, 0.3f, 2.5f), new(3.1f, 0.3f, 2.55f), 0.06f, GroundPaint.Metal, true);
 
     static GroundModel3D MakeTruck() => new GroundModel3D { Muzzle = new(0, 0, 3), HeightM = 3 }
         .Box(new(-3.4f, -1.1f, 0.8f), new(3.2f, 1.1f, 1.05f), GroundPaint.Dark)
@@ -157,7 +167,7 @@ internal sealed class GroundModel3D
     /// <summary>Where the figures of a group stand, ahead and to the left of its middle, in figures' lengths: vehicles in a wedge, others in two loose lines.</summary>
     public static Vector2 Place(GroundUnitKind kind, int figure, int figures)
     {
-        if (kind == GroundUnitKind.Supply)
+        if (kind is GroundUnitKind.Supply or GroundUnitKind.TroopTruck)
             return new Vector2((figures - 1) / 2f - figure, 0);
         if (kind != GroundUnitKind.Infantry)
             return new Vector2(-0.6f * ((figure + 1) / 2) + 0.15f * (figures - 1), (figure % 2 == 0 ? -1 : 1) * ((figure + 1) / 2) * 0.85f);

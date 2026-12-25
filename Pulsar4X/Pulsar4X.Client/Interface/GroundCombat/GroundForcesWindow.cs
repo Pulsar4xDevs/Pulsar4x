@@ -411,6 +411,8 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
             army.BattleId >= 0 || army.AssaultId >= 0 ? Kit.Danger : army.ReadyAt != null ? Kit.Warning : Kit.Success);
         Kit.Wrapped($"On {army.BodyName}. It {(army.BattleId >= 0 ? "is " : "")}{army.Doing}.", Kit.Text, Kit.SmallPx);
         Kit.Wrapped(string.Join(", ", army.Groups.Select(g => $"{g.Count} x {g.Name}")), Kit.Muted, Kit.SmallPx);
+        Kit.Small($"Marches {army.KmPerDay:0} km a day." + (army.Seats > 0 ? $" Its transports have {army.Seats} seats for {army.OnFoot} on foot." : ""));
+        Kit.Tip("An army keeps together. When there is a transport with room for every group on foot, and a vehicle to tow each gun, they all ride; otherwise it goes at the pace of those who walk.");
         var bar = ImGui.GetCursorScreenPos() + new Vector2(0, 5);
         Kit.DrawBar(ImGui.GetWindowDrawList(), bar, new Vector2(140, 6), (float)army.Fit / Math.Max(1, army.Strength), army.Fit * 2 < army.Strength ? Kit.Warning : Kit.Success);
         ImGui.Dummy(new Vector2(140, 6));

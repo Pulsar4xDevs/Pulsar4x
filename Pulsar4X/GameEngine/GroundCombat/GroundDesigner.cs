@@ -113,8 +113,8 @@ public static class GroundDesigner
                 return "It needs a crew.";
             if (parts.Any(p => p.Kind == GroundComponentKind.Engine) && parts.All(p => p.Kind != GroundComponentKind.RunningGear))
                 return "It has an engine and no tracks or wheels.";
-            if (guns.Count == 0 && parts.All(p => ClashRunner.SuppliesOf(p) <= 0))
-                return "It needs a gun, or supplies to carry.";
+            if (guns.Count == 0 && parts.All(p => ClashRunner.SuppliesOf(p) <= 0 && p.Seats == 0))
+                return "It needs a gun, or supplies or soldiers to carry.";
             if (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1)
                 return "It has room for one main gun and one machine gun.";
         }
@@ -176,6 +176,8 @@ public static class GroundDesigner
         if (!person)
         {
             Add("Unit", "Crew", parts.Count(p => p.Kind == GroundComponentKind.Crew).ToString());
+            if (parts.Sum(p => p.Seats) is > 0 and var seats)
+                Add("Unit", "Passengers", $"{seats} soldiers");
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
             double fuel = parts.Sum(p => p.FuelKg), burns = parts.Sum(p => p.FuelKgPerKm);
             Add("Unit", "Speed in a fight", $"{(driven ? clash.VehicleSpeedMs : clash.PushedSpeedMs) * 3.6:0.0} km/h" + (driven ? "" : ", pushed by its crew"));
@@ -335,6 +337,7 @@ public static class GroundDesigner
             GroundComponentKind.WornArmour => (c.Sealed ? "keeps its own air; " : "") + string.Join("; ", c.Layers.Select(l => $"{l.ThicknessMm:0.#} mm {l.Material.Replace('-', ' ')}: " + string.Join(", ", l.Area == "" ? l.Zones.Select(SideName) : l.Zones.Select(SideName).Prepend(AreasOf(l, data).FirstOrDefault()?.Name.ToLowerInvariant() ?? l.Area)))),
             GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
+            GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
             GroundComponentKind.Engine => $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km",
             _ => "",
         };

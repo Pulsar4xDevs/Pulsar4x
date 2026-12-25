@@ -38,8 +38,9 @@ public sealed class ClashRunner
     /// <param name="Visibility">From how far it is spotted, against a person.</param>
     /// <param name="Sight">How far it spots, against plain eyes.</param>
     /// <param name="Observer">It has the gear of a forward observer.</param>
+    /// <param name="Seats">Soldiers it has room for besides its crew.</param>
     internal sealed record Piece(int Index, string Id, bool IsPerson, double TallM, double FrontM2, double SideM2, double TopM2, double Visibility, double Sight, bool Observer, double SpeedMs,
-        IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm)
+        IReadOnlyList<Weapon> Weapons, IReadOnlyDictionary<string, int> Magazine, double SuppliesKg, double FuelKg, double FuelKgPerKm, int Seats)
     {
         /// <summary>Its main gun lobs its shells.</summary>
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
@@ -95,7 +96,8 @@ public sealed class ClashRunner
     {
         if (hit.Shot is not { } shot)
         {
-            problem = hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
+            problem = _data.GroundDesigns.TryGetValue(hit.DesignId, out var hurt) && hurt.Species != "" && hit.ByGroupId >= 0 && hit.RoundId == "" ? "It happened inside a transport that was knocked out: the shot was at the vehicle."
+                : hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
                 : "It was the burst of an artillery shell, not a shot at one target, or the battle began before battles kept their shots.";
             return null;
         }
@@ -177,7 +179,7 @@ public sealed class ClashRunner
             var (tall, front, side, top) = SizeOf(target);
             double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
-                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm));
+                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats));
         }
     }
 

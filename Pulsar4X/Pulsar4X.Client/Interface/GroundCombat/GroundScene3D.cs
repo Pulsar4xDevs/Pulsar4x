@@ -188,7 +188,8 @@ internal sealed class GroundScene3D
         return view.Kind switch
         {
             GroundUnitKind.Armour => GroundModel3D.Tank,
-            GroundUnitKind.Supply => GroundModel3D.Truck,
+            GroundUnitKind.Carrier => GroundModel3D.Carrier,
+            GroundUnitKind.Supply or GroundUnitKind.TroopTruck => GroundModel3D.Truck,
             GroundUnitKind.AntiTank => GroundModel3D.AntiTankGun,
             GroundUnitKind.Artillery => GroundModel3D.Howitzer,
             _ => _lasers.Contains(group) ? GroundModel3D.LaserTeam : _missiles.Contains(group) ? GroundModel3D.MissileTeam : view.Observer ? GroundModel3D.Observer : GroundModel3D.Rifleman,
@@ -225,8 +226,9 @@ internal sealed class GroundScene3D
             double heading = now ? GroundClashPlayer.Turn(Heading(g.Index, frame - 1, g.Frame.FacingDeg), Heading(g.Index, frame, g.FacingDeg), blend) : g.FacingDeg;
             double aim = now ? GroundClashPlayer.Turn(Aim(g.Index, frame - 1) ?? heading, Aim(g.Index, frame) ?? heading, blend) : heading;
             // Only a vehicle's gun turns by itself.
-            float gun = view.Kind == GroundUnitKind.Armour ? (float)((aim - heading) * Math.PI / 180) : 0;
-            if (view.Kind != GroundUnitKind.Armour && view.Kind != GroundUnitKind.Supply)
+            bool turret = view.Kind is GroundUnitKind.Armour or GroundUnitKind.Carrier;
+            float gun = turret ? (float)((aim - heading) * Math.PI / 180) : 0;
+            if (!turret && view.Kind is not (GroundUnitKind.Supply or GroundUnitKind.TroopTruck))
                 heading = aim;
             var ahead = Way(heading);
             // Who falls in the beat falls half way through it.

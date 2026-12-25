@@ -24,6 +24,9 @@ public class ArmyDB : BaseDataBlob
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint> Route { get; internal set; } = new();
     [JsonProperty] public DateTime RouteStarted { get; internal set; }
 
+    /// <summary>How fast it goes along the route, fixed when it sets out (<see cref="GroundTransports.KmPerDay"/>); 0 for the pace on foot.</summary>
+    [JsonProperty] public double KmPerDay { get; internal set; }
+
     /// <summary>The road from its home to the battle it is in, or null when there is none.</summary>
     [JsonProperty, JsonConverter(typeof(GroundBattleJson))] public List<RoutePoint>? SupplyRoute { get; internal set; }
 
@@ -48,18 +51,20 @@ public class ArmyDB : BaseDataBlob
 
     [JsonIgnore] public bool Marching => Route.Count > 1;
 
+    internal double Pace(GroundBattleRulesBlueprint rules) => KmPerDay > 0 ? KmPerDay : rules.MarchKmPerDay;
+
     public RoutePoint PlaceAt(DateTime at, GroundBattleRulesBlueprint rules, double radiusM)
-        => LandRoutes.At(Route, Math.Max(0, (at - RouteStarted).TotalDays) * rules.MarchKmPerDay, radiusM);
+        => LandRoutes.At(Route, Math.Max(0, (at - RouteStarted).TotalDays) * Pace(rules), radiusM);
 
     /// <summary>The whole second in which it reaches the end of its route.</summary>
     internal DateTime ArrivesAt(GroundBattleRulesBlueprint rules, double radiusM)
-        => RouteStarted.AddSeconds(Math.Ceiling(LandRoutes.LengthKm(Route, radiusM) / rules.MarchKmPerDay * 86400));
+        => RouteStarted.AddSeconds(Math.Ceiling(LandRoutes.LengthKm(Route, radiusM) / Pace(rules) * 86400));
 
     public ArmyDB() { }
 
     public override object Clone() => new ArmyDB
     {
-        HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted,
+        HomeColonyId = HomeColonyId, Groups = new(Groups), Posture = Posture, Route = new(Route), RouteStarted = RouteStarted, KmPerDay = KmPerDay,
         SupplyRoute = SupplyRoute == null ? null : new(SupplyRoute), BattleId = BattleId, NumberInBattle = NumberInBattle, GoesOnTo = GoesOnTo,
         NoContactBefore = NoContactBefore, NextEvent = NextEvent, ReadyAt = ReadyAt, AssaultId = AssaultId,
     };

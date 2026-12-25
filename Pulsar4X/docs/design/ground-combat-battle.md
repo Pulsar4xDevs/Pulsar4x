@@ -20,7 +20,9 @@ Tests: `BattleTests` (no game round them), `ArmyTests` (in a game), `PlaybackTes
 
 ## Armies
 
-An army marches 300 km a day. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
+An army marches 300 km a day on foot, and 600 km (`MountedMarchKmPerDay`) when nobody has to walk: every group of soldiers has a
+[transport](ground-combat-clash.md#transports) with seats for all of it, and there is a vehicle with an engine to tow each gun without one. It keeps together, so with one section too many for
+the seats all go at the pace of those on foot. The pace is fixed when it sets out (`ArmyDB.KmPerDay`, saved), and worked out again for the way home after a battle. `LandRoutes.Find` goes straight where there is land all the way, and round the sea otherwise, on a grid of
 1°. With no way over land there is no route. Sea ice counts as land.
 
 Arrivals and contacts are worked out to the second and booked as interrupts, not polled. `NextEvent` holds the booked time, so an interrupt
@@ -141,6 +143,8 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
   observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
   "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
+- **Transports** with soldiers in them have a row of three heads over their symbol, also in 3D. The sections are not on the map until they get out: then they come out from the vehicles to
+  where they stand. The log says who rides in what, why they get out, and who bails out. Of the enemy's transports nobody knows who sits in them.
 - **Smoke** lies on the map as grey clouds, with its thickness under the pointer. A red line is a laser, fainter towards its target the less of it gets there. An arrow
   from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
@@ -161,7 +165,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 sets it up: on Earth the player's 1st Army has met the Dune Army and fought one clash. The next opens in ten minutes, and fresh armies of
 both sides arrive 20 minutes into it. A ship with a railgun stands by to support the battle. Armies are free in this start. The 1st Army has a
 battery of howitzers, the 2nd a self-propelled one, and each two forward observer teams. The Dune Army has howitzers without observers, but with smoke shells
-for the two laser sections that the 1st Army has beside a guided missile team.
+for the two laser sections that the 1st Army has beside a guided missile team. Two squads of armoured troop carriers bring up those two sections and two of rifles.
 A ship told to support the battle comes over about 50 minutes into the clash, when the observers have the enemy's fresh army in sight.
 
 On the Moon the player's Moon Company stands before the Dune Front's dome, and [storms it](ground-combat-interiors.md#assaults-on-colonies) in the first

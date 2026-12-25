@@ -92,6 +92,12 @@ public sealed class GroundClashPlayer
     public bool IsEnemy(int group) => SeenBy is { } side && Clash.Groups[group].Side != side;
 
     /// <summary>
+    /// How many soldiers sit in a group's vehicles, without those who get out in this beat, as far as the side that looks on can know: nobody sees
+    /// into the enemy's.
+    /// </summary>
+    public int Passengers(int group) => IsEnemy(group) ? 0 : Clash.Frames[(int)Math.Ceiling(At)][group].Passengers;
+
+    /// <summary>
     /// The frame a group is shown as in a beat: the beat's first, or for an enemy out of sight the one it was last seen in. Null for an
     /// enemy that had not been seen yet. One spotted during the beat is seen from its start, or it would be fired at before it is there.
     /// </summary>
@@ -159,6 +165,9 @@ public sealed class GroundClashPlayer
             }
             else if (a.OnMap)
                 shown.Add(new ShownGroup(i, a, a.XM + (b.XM - a.XM) * share, a.YM + (b.YM - a.YM) * share, Turn(a.FacingDeg, b.FacingDeg, share), b.OnMap ? 1 : (float)(1 - share)));
+            // Those who get out of a transport come out from where it is, and are all there soon.
+            else if (b.OnMap && share > 0 && a.RidesIn >= 0)
+                shown.Add(new ShownGroup(i, a, a.XM + (b.XM - a.XM) * share, a.YM + (b.YM - a.YM) * share, b.FacingDeg, (float)Math.Min(1, 3 * share)));
             else if (b.OnMap && share > 0)
                 shown.Add(new ShownGroup(i, a, b.XM, b.YM, b.FacingDeg, (float)share));
         }

@@ -307,6 +307,8 @@ namespace Pulsar4X.Blueprints
         public bool Sealed { get; set; }
         /// <summary>Equipment only: the breaching charges it holds, for fights inside ships and buildings.</summary>
         public GroundChargeBlueprint? Charge { get; set; }
+        /// <summary>Cargo only: soldiers it has room for besides the crew. A group on foot rides in a group of vehicles with seats for all of it (<see cref="Pulsar4X.GroundCombat.GroundTransports"/>).</summary>
+        public int Seats { get; set; }
     }
 
     /// <summary>Charges that soldiers set against a door, a bulkhead or an outer wall, or throw into the next room.</summary>
@@ -523,6 +525,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Guns that fire over hills, and those who direct them.</summary>
         public GroundIndirectFireRulesBlueprint IndirectFire { get; set; } = new();
+        /// <summary>Soldiers who ride in vehicles.</summary>
+        public GroundTransportRulesBlueprint Transport { get; set; } = new();
 
         // ----- the battlefield -----
         public BattleTerrainRulesBlueprint Terrain { get; set; } = new();
@@ -626,6 +630,45 @@ namespace Pulsar4X.Blueprints
         public double ObserveFromM { get; set; }
     }
 
+    /// <summary>
+    /// How soldiers ride into a clash in vehicles with <see cref="GroundComponentBlueprint.Seats"/>. Aboard they neither fire nor are fired at: what
+    /// hits the vehicle has to get through its armour first. All 0: nobody rides.
+    /// </summary>
+    public class GroundTransportRulesBlueprint
+    {
+        /// <summary>An attacking group gets in at the start of a clash when its transport is this near, and no enemy is within <see cref="DismountFromEnemyM"/>.</summary>
+        public double MountWithinM { get; set; }
+
+        // ----- getting out: whatever comes first -----
+        /// <summary>An enemy that its side knows of is this near.</summary>
+        public double DismountFromEnemyM { get; set; }
+        /// <summary>The objective is this near.</summary>
+        public double DismountFromObjectiveM { get; set; }
+        /// <summary>The transport is in cover of at least this share, with a known enemy within <see cref="CoverFromEnemyM"/>.</summary>
+        public double DismountInCover { get; set; }
+        public double CoverFromEnemyM { get; set; }
+        /// <summary>The transport has this much suppression. A hit that damages one of its vehicles is enough by itself.</summary>
+        public double DismountAtSuppression { get; set; }
+        /// <summary>How far from the middle of its transport a group gets out.</summary>
+        public double DismountGapM { get; set; }
+
+        // ----- a vehicle knocked out with soldiers in it -----
+        /// <summary>Chance for each of them to be out as well, and to be wounded.</summary>
+        public double LossChance { get; set; }
+        public double HurtChance { get; set; }
+        /// <summary>Chance to be out when the vehicle blew up.</summary>
+        public double BlownUpLossChance { get; set; }
+        /// <summary>Morale that it costs those who bail out, on top of that of their losses, and the suppression they start with.</summary>
+        public double BailOutMorale { get; set; }
+        public double BailOutSuppression { get; set; }
+
+        // ----- once they are out -----
+        /// <summary>A transport with a gun stays this far behind those it brought, on the side away from the enemy.</summary>
+        public double SupportBehindM { get; set; }
+        /// <summary>One without goes back until it is this far from the objective and from every enemy it knows of.</summary>
+        public double PullBackM { get; set; }
+    }
+
     /// <summary>What happens between the clashes of a battle (<see cref="Pulsar4X.GroundCombat.GroundBattle"/>), and on the march to it.</summary>
     public class GroundBattleRulesBlueprint
     {
@@ -687,7 +730,13 @@ namespace Pulsar4X.Blueprints
         public double MostMadeCover { get; set; }
 
         // ----- the march -----
+        /// <summary>The pace of an army on foot.</summary>
         public double MarchKmPerDay { get; set; }
+        /// <summary>
+        /// That of an army in which everybody rides or drives (<see cref="Pulsar4X.GroundCombat.GroundTransports.AllRide"/>). One group without seats
+        /// holds the whole army to the pace on foot. 0: there is no such march.
+        /// </summary>
+        public double MountedMarchKmPerDay { get; set; }
         /// <summary>The grid on which a way round seas and lava is looked for.</summary>
         public double RouteGridDeg { get; set; }
         /// <summary>Hostile armies this near each other fight.</summary>

@@ -171,9 +171,11 @@ internal sealed class GroundField3D : IDisposable
                 }
             if (view.Observer && wide >= 18)
                 GroundSymbols.DrawObserver(dl, at + new Vector2(0, GroundSymbols.Half.Y - 9), GroundSymbols.Side(view.Side, battle.YourSide), alpha);
+            if (player.Passengers(group.Shown.Index) > 0)
+                GroundSymbols.DrawPassengers(dl, at + new Vector2(0, GroundSymbols.Half.Y - 9), GroundSymbols.Side(view.Side, battle.YourSide), alpha);
         }
         if (_names || picked || over)
-            Words(dl, at - new Vector2(0, view.Observer ? 32 : 22), view.Name, Kit.Alpha(GroundSymbols.Side(view.Side, battle.YourSide), alpha));
+            Words(dl, at - new Vector2(0, view.Observer || player.Passengers(group.Shown.Index) > 0 ? 32 : 22), view.Name, Kit.Alpha(GroundSymbols.Side(view.Side, battle.YourSide), alpha));
     }
 
     /// <summary>A mark over each group that was hit in this beat, for every hit that can be looked at.</summary>

@@ -25,7 +25,7 @@ namespace Pulsar4X.Factions;
 /// ship of the player's coming up on the battle in low orbit. On the Moon a company of the player's goes into a dome of the enemy's as soon
 /// as the clock runs, to be watched from room to room. The ship in orbit has troops aboard, and a ship of the enemy's flies near it, to be
 /// boarded (<see cref="ShipBoarding"/>). The ship has missiles too, that can be aimed at roofs or at trenches, and in the battle lasers and an artillery that lays
-/// smoke meet. The troops aboard can as well land or drop on Earth, and the guard of the player's colony can go up to the ship
+/// smoke meet, and four sections of the player's ride up to the enemy in armoured carriers. The troops aboard can as well land or drop on Earth, and the guard of the player's colony can go up to the ship
 /// (<see cref="Planetfall"/>).
 /// </summary>
 public static class GroundCombatTestStart
@@ -54,8 +54,8 @@ public static class GroundCombatTestStart
     const string MissileId = "ground-test-missile";
     public const int Missiles = 12;
 
-    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 4, ["anti-tank-gun-team"] = 1, ["guided-missile-team"] = 1, ["laser-section"] = 2, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
-    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 3, ["smoke-howitzer-battery"] = 1, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _playerGroups = new() { ["rifle-section"] = 4, ["rifle-section-armoured"] = 4, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 1, ["guided-missile-team"] = 1, ["troop-carrier-squad"] = 2, ["laser-section"] = 2, ["field-howitzer-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
+    static readonly Dictionary<string, int> _enemyGroups = new() { ["rifle-section"] = 6, ["tank-squad"] = 3, ["anti-tank-gun-team"] = 3, ["smoke-howitzer-battery"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerRelief = new() { ["rifle-section"] = 2, ["rifle-section-armoured"] = 2, ["tank-squad"] = 3, ["self-propelled-battery"] = 1, ["forward-observer-team"] = 2, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _enemyRelief = new() { ["rifle-section"] = 5, ["tank-squad"] = 2, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
     static readonly Dictionary<string, int> _playerCompany = new() { ["assault-section"] = 4, ["rifle-section"] = 3 };

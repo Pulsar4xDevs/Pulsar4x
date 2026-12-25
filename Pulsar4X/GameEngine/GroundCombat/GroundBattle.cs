@@ -342,6 +342,8 @@ public sealed class GroundBattle
             {
                 case GroupEntered x: at[x.GroupId] = x.AtM; break;
                 case GroupMoved x: at[x.GroupId] = x.ToM; break;
+                case GroupDismounted x: at[x.GroupId] = x.AtM; break;
+                case GroupBailedOut x: at[x.GroupId] = x.AtM; break;
                 case GroupPressed x when x.DugIn >= 1:
                     int here = Terrain.CellAt(at[x.GroupId]);
                     Terrain.Trench[here] = Math.Max(Terrain.Trench[here], (int)(x.DugIn + 1e-6));

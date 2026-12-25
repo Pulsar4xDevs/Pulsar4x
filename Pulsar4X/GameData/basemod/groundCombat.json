@@ -154,6 +154,22 @@
           "BehindLineM": 800,
           "ObserveFromM": 900
         },
+        "Transport": {
+          "MountWithinM": 1000,
+          "DismountFromEnemyM": 900,
+          "DismountFromObjectiveM": 600,
+          "DismountInCover": 0.3,
+          "CoverFromEnemyM": 1500,
+          "DismountAtSuppression": 25,
+          "DismountGapM": 30,
+          "LossChance": 0.3,
+          "HurtChance": 0.2,
+          "BlownUpLossChance": 0.8,
+          "BailOutMorale": 10,
+          "BailOutSuppression": 40,
+          "SupportBehindM": 150,
+          "PullBackM": 1500
+        },
 
         "Terrain": {
           "LengthM": 6000,
@@ -200,6 +216,7 @@
         "MostMadeCover": 0.6,
 
         "MarchKmPerDay": 300,
+        "MountedMarchKmPerDay": 600,
         "RouteGridDeg": 1,
         "ContactKm": 5,
         "SupplyCutKm": 20,
@@ -1450,6 +1467,83 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "troop-carrier-hull",
+      "Name": "Troop carrier hull and turret",
+      "Kind": "Hull",
+      "MassKg": 9500,
+      "Hull": {
+        "Blocks": [
+          { "Name": "hull", "Levels": [
+            { "ZM": -1.0, "RearM": -2.75, "FrontM": 2.35, "HalfWidthM": 1.42 },
+            { "ZM": -0.45, "RearM": -2.95, "FrontM": 2.95, "HalfWidthM": 1.45 },
+            { "ZM": 0.35, "RearM": -2.95, "FrontM": 2.2, "HalfWidthM": 1.42 },
+            { "ZM": 0.95, "RearM": -2.85, "FrontM": 1.5, "HalfWidthM": 1.25 }
+          ] },
+          { "Name": "turret", "Levels": [
+            { "ZM": 0.95, "RearM": -0.5, "FrontM": 1.1, "HalfWidthM": 0.62 },
+            { "ZM": 1.4, "RearM": -0.45, "FrontM": 0.95, "HalfWidthM": 0.5 }
+          ] }
+        ],
+        "Layers": [
+          { "Zones": [ "Bow" ], "Material": "armour-steel", "ThicknessMm": 25 },
+          { "Zones": [ "Broadside" ], "Material": "armour-steel", "ThicknessMm": 16 },
+          { "Zones": [ "Stern" ], "Material": "armour-steel", "ThicknessMm": 14 },
+          { "Zones": [ "Dorsal", "Ventral" ], "Material": "armour-steel", "ThicknessMm": 10 }
+        ],
+        "Bays": [
+          { "Id": "driver", "Accepts": [ "Crew" ], "CentreM": [1.45, 0.55, 0.1], "SizeM": [0.6, 0.6, 0.9] },
+          { "Id": "turret-mount", "Accepts": [ "Gun" ], "CentreM": [0.25, 0, 1.15], "SizeM": [1.3, 0.3, 0.28] },
+          { "Id": "engine-room", "Accepts": [ "Engine" ], "CentreM": [1.55, -0.3, -0.35], "SizeM": [1.05, 1.0, 0.85] },
+          { "Id": "under-the-turret", "Accepts": [ "Crew", "Equipment", "Ammunition" ], "CentreM": [0.45, 0, 0], "SizeM": [1.0, 1.5, 1.6] },
+          { "Id": "left-track", "Accepts": [ "RunningGear" ], "CentreM": [-0.15, 1.17, -0.63], "SizeM": [4.6, 0.38, 0.62] },
+          { "Id": "right-track", "Accepts": [ "RunningGear" ], "CentreM": [-0.15, -1.17, -0.63], "SizeM": [4.6, 0.38, 0.62] },
+          { "Id": "troop-compartment", "Accepts": [ "Cargo", "Ammunition", "Equipment", "Crew" ], "CentreM": [-1.45, 0, -0.05], "SizeM": [2.6, 1.8, 1.6] }
+        ]
+      }
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "carrier-engine",
+      "Name": "Troop carrier engine",
+      "Kind": "Engine",
+      "FuelKg": 300,
+      "FuelKgPerKm": 1.2,
+      "MassKg": 800,
+      "HitPoints": 50,
+      "SizeM": [1.0, 0.95, 0.8],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "light-track",
+      "Name": "Light track and road wheels",
+      "Kind": "RunningGear",
+      "MassKg": 900,
+      "HitPoints": 50,
+      "SizeM": [4.6, 0.36, 0.62],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "troop-bench",
+      "Name": "Bench for 5 soldiers",
+      "Kind": "Cargo",
+      "Seats": 5,
+      "MassKg": 60,
+      "HitPoints": 10,
+      "SizeM": [2.4, 0.45, 0.9],
+      "Material": "steel"
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "truck-engine",
       "Name": "Truck engine",
       "Kind": "Engine",
@@ -1701,6 +1795,25 @@
     }
   },
   {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "troop-carrier",
+      "Name": "Armoured troop carrier",
+      "Components": [
+        "troop-carrier-hull", "autocannon-30mm", "crewman", "crewman", "carrier-engine", "light-track", "light-track",
+        "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench", "troop-bench"
+      ]
+    }
+  },
+  {
+    "Type": "GroundDesign",
+    "Payload": {
+      "UniqueID": "troop-truck",
+      "Name": "Troop truck",
+      "Components": [ "truck-body", "truck-engine", "truck-axle", "truck-axle", "crewman", "troop-bench", "troop-bench" ]
+    }
+  },
+  {
     "Type": "GroundGroup",
     "Payload": {
       "UniqueID": "rifle-section",
@@ -1813,6 +1926,22 @@
     }
   },
   {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "troop-carrier-squad",
+      "Name": "troop carrier squad",
+      "Members": { "troop-carrier": 2 }
+    }
+  },
+  {
+    "Type": "GroundGroup",
+    "Payload": {
+      "UniqueID": "troop-truck-group",
+      "Name": "troop truck group",
+      "Members": { "troop-truck": 2 }
+    }
+  },
+  {
     "Type": "GroundStructure",
     "Payload": {
       "UniqueID": "habitat-dome",
@@ -1898,6 +2027,22 @@
       "UniqueID": "rifle-company",
       "Name": "Rifle company",
       "Groups": { "rifle-section": 3, "supported-rifle-section": 1, "anti-tank-gun-team": 1 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "mechanised-company",
+      "Name": "Mechanised company",
+      "Groups": { "rifle-section-armoured": 3, "supported-rifle-section": 1, "troop-carrier-squad": 2 }
+    }
+  },
+  {
+    "Type": "GroundFormation",
+    "Payload": {
+      "UniqueID": "motorised-company",
+      "Name": "Motorised company",
+      "Groups": { "rifle-section": 3, "supported-rifle-section": 1, "troop-truck-group": 2 }
     }
   },
   {

@@ -338,6 +338,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             GroundSymbols.Draw(dl, c, group.Kind, colour, alpha);
             if (group.Observer)
                 GroundSymbols.DrawObserver(dl, c, colour, alpha);
+            if (player.Passengers(g.Index) > 0)
+                GroundSymbols.DrawPassengers(dl, c, colour, alpha);
             GroundSymbols.DrawState(dl, c, g.Frame, group.Members, clash, alpha);
             if (g.Index == _group)
                 dl.AddRect(c - GroundSymbols.Half - new Vector2(4), c + GroundSymbols.Half + new Vector2(4), Kit.U32(Kit.Text), 3, ImDrawFlags.None, 2);
@@ -419,7 +421,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         var group = clash.Groups[shown.Index];
         var frame = shown.Frame;
         return $"{group.Name} ({GroundSymbols.KindName(group.Kind)}{(group.Observer ? ", forward observer" : "")}){(shown.LastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, shown.Index)}"
-            + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means));
+            + (player.Passengers(shown.Index) is > 0 and var aboard ? $"\n{aboard} soldiers sit in it" : "") + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means));
     }
 
     /// <summary>What a group is doing, in a line: also which way it goes, and for one that goes back how far its own edge is.</summary>
@@ -655,6 +657,11 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 ImGui.Dummy(new Vector2(42, 18));
                 ImGui.SameLine();
                 Kit.Small("over a symbol: has a forward observer");
+                var heads = ImGui.GetCursorScreenPos();
+                GroundSymbols.DrawPassengers(ImGui.GetWindowDrawList(), heads + new Vector2(20, 9 + GroundSymbols.Half.Y + 5), GroundSymbols.Side(0, 0), 1);
+                ImGui.Dummy(new Vector2(42, 18));
+                ImGui.SameLine();
+                Kit.Small("over a symbol: soldiers ride in it");
                 Kit.Wrapped("An arc is artillery that lobs its shells, with a burst where each lands. A broken line goes from the forward observer who directs them, or a strike from orbit, to where they fall.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("An arrow from above is a missile that comes down on the roof. A red line is a laser, fainter the less of it gets through. Grey clouds are smoke, from shells, blasts and burning vehicles.", Kit.Muted, Kit.SmallPx);
                 Kit.Wrapped("The point shows which way a group faces, and the lines before it how well it is dug in and across what arc that helps. "
@@ -692,12 +699,14 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 Kit.Label(group.Name);
                 Kit.Small($"{group.Design}, {GroundSymbols.KindName(group.Kind)}{(group.Observer ? " with a forward observer" : "")}{(group.Home >= 0 ? " of " + clash.Homes[group.Home].Army : "")}.");
                 var motion = player.Motion(_group);
-                string doing = frame.OnMap ? MotionText(player, _group) : "not on the map";
+                string doing = frame.OnMap ? MotionText(player, _group) : frame.RidesIn >= 0 ? frame.Action : "not on the map";
                 Kit.Wrapped($"At {player.TimeText(Math.Floor(player.At))}: {doing}.", motion == GroundMotion.None ? Kit.Muted : GroundSymbols.MotionColour(motion, Kit.Text), Kit.SmallPx);
                 Measure("Strength", (double)frame.Fit / Math.Max(1, group.Members), $"{frame.Fit} of {group.Members} fit", Kit.Success);
                 Measure("Morale", frame.Morale / 100, $"{frame.Morale:0}, {frame.Mood}", Kit.Accent);
                 Measure("Suppression", frame.Suppression / 100, $"{frame.Suppression:0}" + (frame.Suppression >= clash.PinnedAt ? ", pinned" : frame.Suppression >= clash.SuppressedAt ? ", suppressed" : ""), Kit.Warning);
                 Measure("Dug in", frame.DugIn / 3, $"level {Math.Floor(frame.DugIn + 1e-6):0} of 3", new Vector4(0.95f, 0.80f, 0.45f, 1));
+                if (group.Seats > 0 && !player.IsEnemy(_group))
+                    Kit.Small($"{player.Passengers(_group)} soldiers ride in it. It had seats for {group.Seats} at the start.");
                 if (frame.Withdrawn)
                     Kit.Small("It has given up the fight.", Kit.Warning);
                 if (player.IsEnemy(_group))

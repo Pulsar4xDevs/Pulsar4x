@@ -52,7 +52,10 @@ public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string Ro
 public sealed record HitShot(string RoundId, GroundAspect Aspect, GroundExposure Exposure, int SpeedBand, int Shot, GroundCondition Effect);
 
 /// <summary>A hit on a member of the group, also when it did nothing.</summary>
-/// <param name="ByGroupId">The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty.</param>
+/// <param name="ByGroupId">
+/// The shooter, or -1 minus the side for a strike from outside; the <paramref name="RoundId"/> of its blast is empty. For one hurt in a transport
+/// that was knocked out, the transport, and the round is empty too.
+/// </param>
 public sealed record MemberHit(int Beat, int GroupId, int ByGroupId, string RoundId, string DesignId, GroundCondition Before, GroundCondition After) : GroupEvent(Beat, GroupId)
 {
     /// <summary>The shot it was, or null for the blast of a strike or of a lobbed shell.</summary>
@@ -70,6 +73,19 @@ public sealed record GroupResupplied(int Beat, int GroupId, int FromGroupId, str
 
 /// <summary>The group gives up the fight.</summary>
 public sealed record GroupWithdrew(int Beat, int GroupId, string Reason) : GroupEvent(Beat, GroupId);
+
+/// <summary>The group gets into a transport and goes with it from now on. Until it gets out it is not on the map, and has nothing dug.</summary>
+public sealed record GroupMounted(int Beat, int GroupId, int TransportId) : GroupEvent(Beat, GroupId);
+
+/// <summary>It gets out, in order, at <paramref name="AtM"/>.</summary>
+/// <param name="Reason">Such as "the enemy is near".</param>
+public sealed record GroupDismounted(int Beat, int GroupId, int TransportId, string Reason, Vec2d AtM) : GroupEvent(Beat, GroupId);
+
+/// <summary>
+/// A vehicle was knocked out with some of the group in it, and all who still can get out beside it. The <see cref="MemberHit"/> events of
+/// those who were hurt in it are the next <paramref name="Hits"/> events of the report.
+/// </summary>
+public sealed record GroupBailedOut(int Beat, int GroupId, int TransportId, int Hits, Vec2d AtM) : GroupEvent(Beat, GroupId);
 
 /// <summary>A withdrawing group is off the map.</summary>
 public sealed record GroupLeft(int Beat, int GroupId) : GroupEvent(Beat, GroupId);
@@ -92,6 +108,6 @@ public sealed record ClashSideResult(string Name, IReadOnlyList<GroupState> Star
 public sealed record ClashReport(ulong BattleSeed, int ClashIndex, double BeatMinutes, IReadOnlyList<ClashSideResult> Sides, IReadOnlyList<ClashEvent> Events, bool Coarse)
 {
     public Vec2d ObjectiveM { get; init; }
-    /// <summary>Groups that were not on the map at the start: they came later, or never.</summary>
+    /// <summary>Groups that were not on the map at the start: they came later, or never, or sat in a transport.</summary>
     public IReadOnlyList<int> OffMapAtStart { get; init; } = Array.Empty<int>();
 }

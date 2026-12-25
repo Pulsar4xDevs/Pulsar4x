@@ -107,11 +107,14 @@ public static class GroundArmies
             army.GoesOnTo = to;
             return true;
         }
-        army.Route = route;
-        army.RouteStarted = at;
+        SetOut(army, route, at, game);
         Plan(entity, at);
         return true;
     }
+
+    /// <summary>Puts an army on a route, at the pace that it can keep with the groups and seats it has now.</summary>
+    internal static void SetOut(ArmyDB army, List<RoutePoint> route, DateTime at, Game game)
+        => (army.Route, army.RouteStarted, army.KmPerDay) = (route, at, GroundTransports.KmPerDay(army.Groups, game.StartingGameData, RulesOf(game)));
 
     /// <summary>
     /// What it is to do. In a battle this counts from the next clash on: the plans of an open window are fixed. In an assault it counts when
@@ -148,7 +151,8 @@ public static class GroundArmies
     /// The second in which an army comes within reach of something, or null when it never does. No step is longer than the two need to close
     /// the gap between them, so none can pass a meeting by.
     /// </summary>
-    static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, DateTime from, DateTime until)
+    /// <param name="otherKmPerDay">How fast the other one goes, at most.</param>
+    static DateTime? Meets(Entity entity, ArmyDB army, Func<DateTime, RoutePoint> other, double otherKmPerDay, DateTime from, DateTime until)
     {
         var rules = RulesOf(entity.Manager.Game);
         double radius = RadiusM(BodyOf(entity));
@@ -159,7 +163,7 @@ public static class GroundArmies
                 return at;
             if (at >= until)
                 return null;
-            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / (2 * rules.MarchKmPerDay) * 86400)));
+            at = at.AddSeconds(Math.Max(60, Math.Ceiling((km - rules.ContactKm) / (army.Pace(rules) + otherKmPerDay) * 86400)));
             if (at > until)
                 at = until;
         }
@@ -179,11 +183,11 @@ public static class GroundArmies
         var arrives = army.ArrivesAt(rules, radius);
         if (army.Posture != ArmyPosture.Withdraw)
             foreach (var (battle, db) in Battles(body))
-                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, from, arrives) is { } then)
+                if (SideOf(game, db, entity.FactionOwnerID) != null && Meets(entity, army, _ => db.Site, army.Pace(rules), from, arrives) is { } then)
                     yield return (then, battle);
         foreach (var (other, theirs) in FreeArmies(body))
             if (other != entity && (Hostile(game, entity.FactionOwnerID, other.FactionOwnerID) || Hostile(game, other.FactionOwnerID, entity.FactionOwnerID))
-                && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
+                && Meets(entity, army, t => theirs.PlaceAt(t, rules, radius), theirs.Pace(rules), Later(from, theirs.NoContactBefore), Later(arrives, theirs.ArrivesAt(rules, radius))) is { } then)
                 yield return (then, other);
     }
 
@@ -320,7 +324,7 @@ public static class GroundArmies
         army.SupplyRoute = entity.Manager.TryGetEntityById(army.HomeColonyId, out var home) && SiteOf(home) is { } homeSite
             ? LandRoutes.Find(BodySurfaces.SurfaceFor(body), homeSite, db.Site, game.GroundCombat.Rules) : null;
         double fromDeg;
-        double marchedKm = (at - army.RouteStarted).TotalDays * rules.MarchKmPerDay;
+        double marchedKm = (at - army.RouteStarted).TotalDays * army.Pace(rules);
         if (army.Marching && marchedKm > rules.ContactKm)
             fromDeg = LandRoutes.DirectionDeg(db.Site, LandRoutes.At(army.Route, Math.Max(0, marchedKm - 5 * rules.ContactKm), radius));
         else
@@ -427,7 +431,7 @@ public static class GroundArmies
         army.SupplyRoute = null;
         army.RouteStarted = at;
         if (!stays && road != null)
-            army.Route = Enumerable.Reverse(road).ToList();
+            SetOut(army, Enumerable.Reverse(road).ToList(), at, game);
         else if (stays && army.GoesOnTo is { } goal && March(entity, goal, at))
             return;
         Plan(entity, at);
