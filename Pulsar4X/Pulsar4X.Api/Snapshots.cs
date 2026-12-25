@@ -56,6 +56,8 @@ public enum FactionGrants
     Geo = 4,
     Grav = 8,
     Research = 16,
+    /// <summary>The granter's sensor contacts and ghosts show on the receiver's map. A lock still needs a contact of its own.</summary>
+    Sensors = 32,
 }
 
 /// <summary>Broad classification of an entity for list grouping and icons. The client maps this to its
@@ -340,6 +342,13 @@ public sealed class SystemSnapshot
 public sealed record NameView(string Name) : IComponentView;
 
 public sealed record PositionView(Vec3 AbsolutePosition, Vec3 RelativePosition, int? ParentId) : IComponentView;
+
+/// <summary>
+/// A ghost contact predicted to move in a straight line (it was last seen in warp, or coasting): it was at
+/// <paramref name="RelativePosition"/> from its parent at <paramref name="Epoch"/>, moving at <paramref name="Velocity"/>, m/s.
+/// One on an orbit has an <see cref="OrbitView"/> instead.
+/// </summary>
+public sealed record LinearMotionView(Vec3 RelativePosition, Vec3 Velocity, int? ParentId, DateTime Epoch) : IComponentView;
 
 public sealed record OrbitView(
     double SemiMajorAxisKm,
@@ -2347,7 +2356,18 @@ public sealed record ContactView(ContactIdLevelView Level, string Label, double 
     public IReadOnlyList<SpectrumTriangle> Spectrum { get; init; } = Array.Empty<SpectrumTriangle>();
     /// <summary>That receiver's upside-down V: band min, ideal, max nm, best and worst sensitivity, W/m².</summary>
     public SensorV? BestSensor { get; init; }
+    /// <summary>Our sensors have lost it: the position is predicted from how it was moving at <see cref="LastDetection"/>.</summary>
+    public bool IsGhost { get; init; }
+    /// <summary>The faction whose sensors hold it, when it is another's that shares them; null for our own contact.</summary>
+    public string? SharedBy { get; init; }
+    /// <summary>The player tracks it (<see cref="SetContactTrackCommand"/>).</summary>
+    public bool Tracked { get; init; }
+    /// <summary>The tracked contact's range alert (<see cref="SetContactRangeAlertCommand"/>); null without one.</summary>
+    public ContactRangeAlertView? RangeAlert { get; init; }
 }
+
+/// <summary>Alert when a tracked contact comes within <paramref name="Range_m"/> of <paramref name="TargetId"/>. <paramref name="Inside"/>: it is there now.</summary>
+public sealed record ContactRangeAlertView(int TargetId, string TargetName, double Range_m, bool Inside);
 
 /// <summary>A signal triangle: zero at min and max, peak at the middle (an EMWaveForm and its magnitude).</summary>
 public sealed record SpectrumTriangle(double Min_nm, double Peak_nm, double Max_nm, double Magnitude);

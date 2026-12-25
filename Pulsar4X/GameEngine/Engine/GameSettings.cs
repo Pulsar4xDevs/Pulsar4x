@@ -38,6 +38,8 @@ namespace Pulsar4X.Engine
             { EventType.LifeSupportFailing, true },
             { EventType.ContactGained, true },
             { EventType.BeingPainted, true },
+            { EventType.TrackedContactAlert, true },
+            { EventType.ContactTrackLost, false },
         };
 
         public string CurrentTheme { get; set; } = "default-theme";

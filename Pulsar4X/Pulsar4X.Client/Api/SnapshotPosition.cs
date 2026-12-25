@@ -64,6 +64,10 @@ public class SnapshotPosition : IPosition
         {
             relative = orbit.RelativePositionM(now);
         }
+        else if (entity.GetView<LinearMotionView>() is { } line)
+        {
+            relative = line.RelativePositionM(now);
+        }
         else
         {
             var position = entity.GetView<PositionView>();

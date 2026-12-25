@@ -51,6 +51,20 @@ public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, b
 public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Trait, bool Pause)
     : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Track a ship contact (or its ghost), or stop: a tracked one logs <c>TrackedContactAlert</c> when it changes course, warps,
+/// is found off its predicted track or is lost. Targets the faction entity.
+/// </summary>
+public sealed record SetContactTrackCommand(int TargetEntityId, int ContactEntityId, bool Tracked)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Alert when a tracked contact comes within <see cref="Range_m"/> of <see cref="RangeTargetId"/> (a colony, body or ship in its
+/// system). One trigger each contact; a range of 0 clears it. Targets the faction entity.
+/// </summary>
+public sealed record SetContactRangeAlertCommand(int TargetEntityId, int ContactEntityId, int RangeTargetId, double Range_m)
+    : GameCommand(TargetEntityId);
+
 /// <summary>Mark one officer comms message read. Targets the faction entity.</summary>
 public sealed record MarkCommsReadCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
 

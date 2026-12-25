@@ -359,6 +359,21 @@ namespace Pulsar4X.Client.Rendering
             var bodyType = UserOrbitSettings.FromBodyKind(entity.Kind);
             var massVolume = entity.GetView<MassVolumeView>();
 
+            if (entity.GetView<ContactView>() is { IsGhost: true } ghost)
+            {
+                var (r, g, b) = TrueScaleOutline.Tint(entity.Relation);
+                var colour = new SDL.Color { R = r, G = g, B = b, A = GhostIcon.Alpha };
+                var course = entity.GetView<OrbitView>();
+                var line = entity.GetView<LinearMotionView>();
+                if (course != null || line != null)
+                    _orbitRings.TryAdd(entity.Id, new GhostTrackIcon(position,
+                        (course?.ParentId ?? line?.ParentId) is int courseParentId ? new SnapshotPosition(_state, _systemId, courseParentId) : null,
+                        course, line, ghost.LastDetection,
+                        () => _state.GameClient?.Galaxy.Time is { } clock ? MapDisplayClock.Shared.Now(clock) : null, colour));
+                AddEntityIcon(entity, new GhostIcon(position, colour));
+                return;
+            }
+
             // Thrust/warp trajectories own the ring while they are active. OrbitView is the
             // leftover Kepler from before the burn; TryAdd would keep that ellipse forever.
             bool thrusting = entity.HasView<NewtonMoveView>()

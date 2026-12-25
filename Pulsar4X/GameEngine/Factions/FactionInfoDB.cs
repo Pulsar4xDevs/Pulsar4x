@@ -209,6 +209,13 @@ namespace Pulsar4X.Factions
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
 
+        /// <summary>
+        /// The contacts the player tracks, by entity id (<see cref="ContactTracking"/>). A track outlives its contact and its ghost,
+        /// so a ship found again is still tracked.
+        /// </summary>
+        [JsonProperty]
+        internal Dictionary<int, ContactTrack> TrackedContacts = new ();
+
         /// <summary>Where hostile ships were seen, and what they shot with (<see cref="GameEngine.Engine.Orders.CombatIntel"/>).</summary>
         [JsonProperty]
         public GameEngine.Engine.Orders.MemoryBook Intel { get; internal set; } = new();

@@ -197,5 +197,12 @@ namespace Pulsar4X.Events
         /// <summary>A ship took a hull in tow, let it go, or lost it (<see cref="Pulsar4X.Towing.Tow"/>).</summary>
         TowReport,
         #endregion
+
+        #region Ghost and tracked contacts (appended so saved ordinals stay put)
+        /// <summary>A contact the player tracks burned, warped, was found off its predicted track, was lost, or came inside its range trigger (<see cref="Pulsar4X.Sensors.ContactTracking"/>).</summary>
+        TrackedContactAlert,
+        /// <summary>A hostile ship is not where its ghost said it would be, and the ghost was dropped (<see cref="Pulsar4X.Engine.Sensors.SystemSensorContacts.DropGhost"/>).</summary>
+        ContactTrackLost,
+        #endregion
     }
 }

@@ -743,3 +743,31 @@ Branch `sensor-rework-1220`. The six remaining plan items are built. The solutio
 1. Is a pointing floor of 2.5e-7 rad too generous? Earth's scanner sensor-scans the inner system on day one.
 2. Should the player also go dark automatically when painted? The default is no.
 3. Is a 60 s minimum fade hold right for slow scanners?
+
+## Ghost contacts, as built (2026-12-25)
+
+Branch `ada-ghost-contacts-1225`. Focused tests pass, **not played**. When our sensors lose a ship it leaves a **ghost** (`GhostContact`), which moves on as the ship was last seen to.
+
+- **What leaves one**: ships only. A missile or rock is dropped as before. A ship whose owner shares positions with us (the Ships grant) leaves none: it is on the map anyway.
+- **Kept apart from contacts** (`SystemSensorContacts.GetGhosts`). `HasSensorContact` is false for a ghost, so nothing can lock or fire at it, and nothing of where the ship really is reaches the client.
+- **Losing a contact**: a scan's contact is lost once nothing has seen it for its fade hold, whichever scanner made it. `ContactWatchProcessor` (every 5 minutes) also checks, so a contact is lost even when its only scanner is gone.
+- **Prediction** (`ContactMotion`), taken at the last detection: an orbit follows its orbit; a warping ship goes straight on at its warp velocity; one under newtonian movement goes straight on relative to its parent, ignoring gravity; anything else stays where it is beside its parent.
+- **Found again**: compared with the prediction at that moment. The tolerance is 1,000 km + 10 m/s × age. In warp we add 1 % of the distance flown; in orbit it is at most 10 % of the orbit's radius (but never under 1,000 km). Within it, the contact is the same one: no log entry, and what we knew of it is kept. Outside it, or after the ghost expired, it is a `ContactGained`.
+- **Disproved** (`GhostDisproof`): each scan works out the signal the ghost's last known hull heat, reactor heat and reflected light would give us where it is predicted to be. At a signal to noise of 2 or better, a miss drops the ghost at once. Drive plumes and torches do not count, so a ship that stopped burning is not taken for gone. A hostile or tracked one logs "Track lost".
+- **Expiry**: 7 days after the last detection. Silent unless it is tracked.
+- **A ship that is destroyed or jumps out of our sight** keeps its ghost. We did not see it go.
+- **Friendly silence**: a ship whose owner grants us Ships raises no `ContactGained`. Friendly stance alone does not silence it.
+- **Sensors grant** (`FactionGrants.Sensors`): the granter's contacts and ghosts show on our map, marked with who shares them. They log nothing for us and give no lock. A Friendly or Allied stance does not tick it.
+- **Client**: a ghost is dimmed, with a dashed track and "Ghost · 4h ago" on its label. The contact panel, entity card and contact lists say whether a contact is live or predicted, and how old it is.
+
+## Tracked contacts, as built (2026-12-25)
+
+We can **track** any ship contact or ghost from the contact panel (`SetContactTrackCommand`). Tracks are saved (`FactionInfoDB.TrackedContacts`) and outlive the contact, so a ship found again is still tracked.
+
+- **Alerts** (`TrackedContactAlert`; pauses by default, like other log events that can be set to pause): a change of course of more than 10 m/s (in warp, 1 % of the speed), going into or out of warp, being found off its predicted track or in another system, losing the track, and coming within a set range. One long burn alerts once.
+- **Range alert** (`SetContactRangeAlertCommand`): one for each contact, measured to a colony, body or ship we can see in the same system. It alerts once as the contact comes in, and again only after it has gone out to 1.1 × the range. A ghost's predicted position counts.
+- Alerts are judged from detections, never from where the ship really is.
+- **For the Sensor Officer's seat, later**: `Game.SensorWatch` (`ISensorWatchProvider`) decides how many contacts can be tracked, how long ghosts last, how far off still counts as the same track, and which alerts are raised. `DefaultSensorWatch` has no limit and raises them all. It is not saved.
+
+### Tests (ghosts and tracking)
+`GhostContactTests` and `ContactTrackingTests`.

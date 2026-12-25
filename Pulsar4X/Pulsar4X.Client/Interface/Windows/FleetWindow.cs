@@ -618,7 +618,7 @@ namespace Pulsar4X.Client
                     var contacts = new List<(int, string)>();
                     if (galaxy.GetSystem(SubjectSystemId() ?? "") is { } sensorSystem)
                         foreach (var e in sensorSystem.Entities)
-                            if (e.Relation != OwnerRelation.Owned && e.GetView<ContactView>() is { } c)
+                            if (e.Relation != OwnerRelation.Owned && e.GetView<ContactView>() is { IsGhost: false, SharedBy: null } c)
                                 contacts.Add((e.Id, c.Label));
                     SensorEmconDisplay.Display(emcon, sensorSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command), contacts);
                     ImGui.EndTabItem();
@@ -1205,7 +1205,8 @@ namespace Pulsar4X.Client
 
                 // Mirror the old EntityFilter.Friendly | EntityFilter.Neutral read: hostiles aren't targets. A detected doom body is,
                 // though the projector reports it Hostile (it has no owner faction), so the player can fly to it.
-                var candidates = system.Entities.Where(e => e.Relation != OwnerRelation.Hostile || e.HasView<DoomBodyView>());
+                var candidates = system.Entities.Where(e => (e.Relation != OwnerRelation.Hostile || e.HasView<DoomBodyView>())
+                    && e.GetView<ContactView>() is not { IsGhost: true });
 
                 if (!plot && !BandOpen(selectedBand))
                 {

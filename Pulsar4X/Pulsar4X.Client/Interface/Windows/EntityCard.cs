@@ -112,6 +112,7 @@ namespace Pulsar4X.Client
         private EntitySnapshot? _entity;
         private IClientSystem? _system;
         private UserOrbitSettings.OrbitBodyType _bodyType;
+        private readonly ContactTrackControls _trackControls = new();
         private CommanderSnapshot? _commander;
 
         private Vector4 _accentColor;
@@ -354,7 +355,9 @@ namespace Pulsar4X.Client
             if (e.GetView<ContactView>() is { } contact)
             {
                 Kit.PushInherited();
-                SensorContactPanel.Display(contact);
+                SensorContactPanel.Display(contact, _uiState.GameClient?.Galaxy?.Time.GameDateTime);
+                if (e.Kind == BodyKind.Ship && contact.SharedBy == null && _system != null)
+                    _trackControls.Display(_system, e, contact, _uiState.FactionId, command => _uiState.GameClient?.SubmitCommandAsync(command));
                 Kit.PopInherited();
             }
 
@@ -461,7 +464,9 @@ namespace Pulsar4X.Client
                 if (ship.IsStation)
                     bits.Add("Station");
                 bits.Add(string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName);
-                if (e.GetView<WarpMovingView>() is { } warp)
+                if (e.GetView<ContactView>() is { IsGhost: true } ghost)
+                    bits.Add(SensorContactPanel.GhostTag(ghost, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? ghost.LastDetection));
+                else if (e.GetView<WarpMovingView>() is { } warp)
                     bits.Add("warping at " + Stringify.Velocity(warp.SpeedMps));
                 else if (e.GetView<TowView>() is { TowedByEntityId: not null } tow)
                     bits.Add("in tow behind " + tow.TowedByName);

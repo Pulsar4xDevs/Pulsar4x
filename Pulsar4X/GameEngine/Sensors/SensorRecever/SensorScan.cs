@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GameEngine.People;
 using Pulsar4X.Datablobs;
+using Pulsar4X.Ships;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Colonies;
 using Pulsar4X.Energy;
@@ -75,11 +77,13 @@ namespace Pulsar4X.Sensors
                 double nextScanS = double.MaxValue;
                 var here = position.AbsolutePosition;
                 bool torchesAllowed = Emcon.AllowsSensorTorch(entity);
+                var looks = new List<SensorLook>();
                 for(int i = 0; i < sensorAbility.InstanceStates.Count; i++)
                 {
                     var sensorAbl = sensorAbility.InstanceStates[i];
                     var sensorAtb = sensorAbility.InstanceAtributes[i];
                     var sensorMgr = manager.GetSensorContacts(entity.FactionOwnerID);
+                    var heldUntil = atDateTime + ContactHold(sensorAtb.ScanTime);
                     // An active sensor's torch is on while its component is enabled and working and EMCON allows it
                     // (turning the component off, or EMCON passive or silent, is emission control): it lights targets for
                     // this scan and is heard by everyone else, at main-beam strength in its beam and the sidelobe share outside.
@@ -132,6 +136,10 @@ namespace Pulsar4X.Sensors
                                 if (sensorInfo.HighestDetectionQuality.SignalStrength_W < detectionValues.SignalStrength_W)
                                     sensorInfo.HighestDetectionQuality.SignalStrength_W = detectionValues.SignalStrength_W;
                                 sensorInfo.Observe(detectionValues, entity.Id, atDateTime);
+                                if (sensorInfo.HeldUntil != default && sensorInfo.HeldUntil < heldUntil)
+                                    sensorInfo.HeldUntil = heldUntil;
+                                if (sensorInfo.Track(detectableEntity, atDateTime))
+                                    ContactTracking.OnDetected(manager, sensorMgr.GetSensorContact(detectableEntity.Id), faction.Id, atDateTime);
                                 SensorEntityFactory.UpdateSensorContact(faction, sensorInfo);
                             }
                             else
@@ -140,13 +148,14 @@ namespace Pulsar4X.Sensors
                                 contact.SensorInfo.LatestDetectionQuality = detectionValues;
                                 contact.SensorInfo.HighestDetectionQuality = detectionValues;
                                 contact.SensorInfo.Observe(detectionValues, entity.Id, atDateTime);
+                                contact.SensorInfo.HeldUntil = heldUntil;
                                 // The faction's clients add a newly seen entity to the map now, as for a missile
-                                // contact (MissileContacts). A body seen by default or a granted ship is there already.
+                                // contact (MissileContacts). A body seen by default is there already.
                                 bool wasVisible = manager.IsEntityVisibleToFaction(detectableEntity, faction.Id);
                                 sensorMgr.AddContact(contact);
                                 OfficerSeatsDB.GrantWorkXp(entity, OfficerSeatRole.Sensors, atDateTime);
                                 sensorAbl.CurrentContacts[detectableEntity.Id] = detectionValues;
-                                if (!wasVisible)
+                                if (!wasVisible || detectableEntity.HasDataBlob<ShipInfoDB>())
                                     manager.PublishContactChange(faction.Id, detectableEntity.Id, true);
                             }
 
@@ -158,24 +167,22 @@ namespace Pulsar4X.Sensors
                                 Emcon.NotePainted(entity, detectableEntity, atDateTime);
                             }
                         }
-                        else if (sensorMgr.SensorContactExists(detectableEntity.Id) && sensorAbl.CurrentContacts.ContainsKey(detectableEntity.Id))
-                        {
-                            // Held through a missed scan (and kept while another sensor saw it this pass); dropped once
-                            // nothing has seen it for ContactHold.
-                            var held = sensorMgr.GetSensorContact(detectableEntity.Id).SensorInfo;
-                            if (held != null && atDateTime - held.LastDetection < ContactHold(sensorAtb.ScanTime))
-                                continue;
-                            sensorAbl.CurrentContacts.Remove(detectableEntity.Id);
-                            sensorAbl.OldContacts[detectableEntity.Id] = detectionValues;
-                            sensorMgr.RemoveContact(detectableEntity.Id);
-                            // The clients drop it only when nothing else still shows it (a default body, a grant).
-                            if (!manager.IsEntityVisibleToFaction(detectableEntity, faction.Id))
-                                manager.PublishContactChange(faction.Id, detectableEntity.Id, false);
-                        }
                     }
 
+                    looks.Add(new SensorLook(sensorAtb, torchOn, echoFilter, echoGain));
                     nextScanS = Math.Min(nextScanS, sensorAtb.ScanTime);
                 }
+
+                // Held through a missed scan, whichever scanner missed it; lost once nothing has seen it for its hold.
+                var contacts = manager.GetSensorContacts(entity.FactionOwnerID);
+                contacts.LoseUnrefreshed(manager, atDateTime);
+                GhostDisproof.Check(entity, contacts, looks, here, atDateTime);
+                foreach (var sensorAbl in sensorAbility.InstanceStates)
+                    foreach (var id in sensorAbl.CurrentContacts.Keys.Where(id => !contacts.SensorContactExists(id)).ToList())
+                    {
+                        sensorAbl.CurrentContacts.Remove(id, out var last);
+                        sensorAbl.OldContacts[id] = last;
+                    }
 
                 // The first planet scan (docs/plans/sensor-rework.md): bodies resolved to the gate open for colonies.
                 PlanetScan.ScanBodies(entity, sensorAbility, here, atDateTime);

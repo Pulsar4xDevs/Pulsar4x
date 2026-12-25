@@ -40,7 +40,14 @@ public static class SnapshotOrbits
     {
         return OrbitalMath.GetPosition(orbit.ToKeplerElements(), atTime);
     }
-        
+
+    /// <summary>Where a ghost on a straight line should be at the given time, relative to its parent, in metres.</summary>
+    public static Vector3 RelativePositionM(this LinearMotionView line, DateTime atTime)
+    {
+        double seconds = (atTime - line.Epoch).TotalSeconds;
+        return new Vector3(line.RelativePosition.X + line.Velocity.X * seconds, line.RelativePosition.Y + line.Velocity.Y * seconds,
+            line.RelativePosition.Z + line.Velocity.Z * seconds);
+    }
 
     /// <summary>The entity's absolute position at the given time, propagated up the orbit-parent
     /// chain; entities without an orbit use their last pushed position.</summary>
@@ -54,6 +61,10 @@ public static class SnapshotOrbits
                 return parent.AbsolutePositionM(system, atTime) + relative;
             return relative;
         }
+
+        if (entity.GetView<LinearMotionView>() is { } line)
+            return line.RelativePositionM(atTime)
+                + (line.ParentId is int lineParentId && system.GetEntity(lineParentId) is { } lineParent ? lineParent.AbsolutePositionM(system, atTime) : Vector3.Zero);
 
         var position = entity.GetView<PositionView>();
         // A hull in tow hangs off its tug, which moves between the snapshots.
