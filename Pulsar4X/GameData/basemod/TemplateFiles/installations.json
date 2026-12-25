@@ -3566,7 +3566,7 @@
           "MaxFormula": "80",
           "MinFormula": "0",
           "StepFormula": "5",
-          "PropertyFormula": "0"
+          "PropertyFormula": "10"
         },
         {
           "Name": "DBargsLogistics",
