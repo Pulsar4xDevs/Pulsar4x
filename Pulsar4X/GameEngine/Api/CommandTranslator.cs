@@ -107,6 +107,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFlagshipCommand)] = TranslateSetFlagship,
                 [typeof(AssignCaptainCommand)] = TranslateAssignCaptain,
                 [typeof(AssignFlagOfficerCommand)] = TranslateAssignFlagOfficer,
+                [typeof(AssignOfficerSeatCommand)] = TranslateAssignOfficerSeat,
                 [typeof(SetFlagAutofillCommand)] = TranslateSetFlagAutofill,
                 [typeof(SetFleetHeadquartersCommand)] = TranslateSetFleetHeadquarters,
                 [typeof(FleetHubAndSpokeCommand)] = TranslateFleetHubAndSpoke,
@@ -2438,6 +2439,8 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("This ship has no bridge: it is automated and has no captain.");
             if (commanded.TryGetDataBlob<ComponentInstancesDB>(out _) && ShipCrew.SplitOf(commanded).OfficerSlots < 1)
                 return CommandResult.Reject("This ship's bridge has no officer slot for a captain.");
+            if (!CommandGate.HasCaptainSeat(commanded))
+                return CommandResult.Reject(CrewText.NoCaptainSeat);
 
             if (!TryResolve(assign.CommanderId, out var officer)
                 || officer.FactionOwnerID != faction.Id
@@ -2450,12 +2453,8 @@ namespace Pulsar4X.Engine.Api
             if (NavalAcademyCourse.IsEnrolled(_game, officer.Id))
                 return CommandResult.Reject("This officer is already on a course.");
 
-            // A lab or admin post is not a ship. Leave that seat alone.
-            if (commanderDB.AssignedTo >= 0 && commanderDB.AssignedTo != commanded.Id)
-            {
-                if (!TryResolve(commanderDB.AssignedTo, out var post) || !post.HasDataBlob<ShipInfoDB>())
-                    return CommandResult.Reject("This officer already holds a post.");
-            }
+            if (HoldsOtherPost(officer, commanderDB, commanded))
+                return CommandResult.Reject("This officer already holds a post.");
 
             var vacated = new List<Entity>();
             if (commanderDB.AssignedTo >= 0 && commanderDB.AssignedTo != commanded.Id
@@ -2465,6 +2464,7 @@ namespace Pulsar4X.Engine.Api
             }
             ClearOfficerFromFleet(faction, officer.Id, commanded.Id, vacated);
             vacated.AddRange(CommandGate.ClearFlagSeatsOf(_game, officer.Id));
+            vacated.AddRange(OfficerSeatsDB.ClearSeatsOf(_game, officer.Id));
 
             int leaving = shipInfo.CommanderID;
             bool alreadySeated = leaving == officer.Id;
@@ -2523,8 +2523,7 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("Only a navy officer can be a Flag Officer.");
             if (NavalAcademyCourse.IsEnrolled(_game, officer.Id))
                 return CommandResult.Reject("This officer is already on a course.");
-            if (commanderDB.AssignedTo >= 0 && commanderDB.AssignedTo != commanded.Id
-                && (!TryResolve(commanderDB.AssignedTo, out var post) || !post.HasDataBlob<ShipInfoDB>()))
+            if (HoldsOtherPost(officer, commanderDB, commanded))
                 return CommandResult.Reject("This officer already holds a post.");
 
             // A captain's chair or another flag seat this officer holds is left empty; any rank may sit (a low rank caps reach).
@@ -2536,6 +2535,7 @@ namespace Pulsar4X.Engine.Api
                 info.CommanderID = -1;
                 vacated.Add(commanded);
             }
+            vacated.AddRange(OfficerSeatsDB.ClearSeatsOf(_game, officer.Id));
             int leaving = flag.FlagOfficerID;
             if (leaving >= 0 && leaving != officer.Id && TryResolve(leaving, out var bumped))
             {
@@ -2555,6 +2555,80 @@ namespace Pulsar4X.Engine.Api
                 if (ship.Id != commanded.Id)
                     PublishPersonnelChanged(ship);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        /// <summary>True when the officer sits somewhere an officer's order does not empty, like a lab: a post that is no ship and no officer seat.</summary>
+        private bool HoldsOtherPost(Entity officer, CommanderDB commanderDB, Entity commanded)
+            => commanderDB.AssignedTo >= 0 && commanderDB.AssignedTo != commanded.Id
+               && (!TryResolve(commanderDB.AssignedTo, out var post)
+                   || !post.HasDataBlob<ShipInfoDB>() && !OfficerSeatsDB.OfficersOn(post).Contains(officer.Id));
+
+        // One officer seat of a ship, station or colony (docs/design/officer-seats.md).
+        private CommandResult TranslateAssignOfficerSeat(Entity faction, Entity commanded, GameCommand command)
+        {
+            var assign = (AssignOfficerSeatCommand)command;
+            if (!commanded.TryGetDataBlob<OfficerSeatsDB>(out var db) || db.Seats.Find(s => s.Id == assign.SeatId) is not { } seat)
+                return CommandResult.Reject("That officer seat is gone.");
+            commanded.TryGetDataBlob<ShipInfoDB>(out var shipInfo);
+            if (seat.Role == OfficerSeatRole.Captain)
+            {
+                if (shipInfo == null)
+                    return CommandResult.Reject("A captain sits a ship.");
+                if (OfficerSeatsDB.CaptainSeat(commanded) == seat)
+                    return TranslateAssignCaptain(faction, commanded, new AssignCaptainCommand(commanded.Id, assign.CommanderId));
+            }
+
+            string post = "the " + seat.Role + " seat";
+            if (assign.CommanderId < 0)
+            {
+                Unseat();
+                PublishPersonnelChanged(commanded);
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+            }
+
+            if (!TryResolve(assign.CommanderId, out var officer)
+                || officer.FactionOwnerID != faction.Id
+                || !officer.TryGetDataBlob<CommanderDB>(out var commanderDB))
+                return CommandResult.Reject($"Officer {assign.CommanderId} not found.");
+            if (commanderDB.Type != DataStructures.CommanderTypes.Navy)
+                return CommandResult.Reject("Only a navy officer can take an officer seat.");
+            if (NavalAcademyCourse.IsEnrolled(_game, officer.Id))
+                return CommandResult.Reject("This officer is already on a course.");
+            if (HoldsOtherPost(officer, commanderDB, commanded))
+                return CommandResult.Reject("This officer already holds a post.");
+            if (seat.OfficerID == officer.Id)
+                return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+
+            // One officer, one seat: the captain's chair, flag seat or other officer seat they hold is left empty.
+            var vacated = new List<Entity>();
+            ClearOfficerFromFleet(faction, officer.Id, commanded.Id, vacated);
+            if (shipInfo != null && shipInfo.CommanderID == officer.Id)
+            {
+                ShipLogBook.NoteLeftPost(commanded, officer, commanded.StarSysDateTime, "command");
+                shipInfo.CommanderID = -1;
+            }
+            vacated.AddRange(CommandGate.ClearFlagSeatsOf(_game, officer.Id));
+            vacated.AddRange(OfficerSeatsDB.ClearSeatsOf(_game, officer.Id));
+            Unseat();
+            seat.OfficerID = officer.Id;
+            commanderDB.AssignedTo = commanded.Id;
+            ShipLogBook.NoteTookPost(commanded, officer, commanded.StarSysDateTime, post);
+
+            PublishPersonnelChanged(commanded);
+            foreach (var holder in vacated)
+                if (holder.Id != commanded.Id)
+                    PublishPersonnelChanged(holder);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+
+            void Unseat()
+            {
+                if (seat.OfficerID < 0)
+                    return;
+                if (TryResolve(seat.OfficerID, out var sitting))
+                    ShipLogBook.NoteLeftPost(commanded, sitting, commanded.StarSysDateTime, post);
+                OfficerSeatsDB.Release(commanded, seat.OfficerID);
+                seat.OfficerID = -1;
+            }
         }
 
         private CommandResult TranslateSetFlagAutofill(Entity faction, Entity commanded, GameCommand command)

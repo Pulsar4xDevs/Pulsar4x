@@ -1523,6 +1523,9 @@ namespace Pulsar4X.Client
             {
                 property.ListSelection = values[selection] - minValue;
                 property.SetValueFromInput(values[selection]);
+                // A seat set back to None closes up, so one empty dropdown follows the filled ones.
+                if (property.EnumType == typeof(GameEngine.People.OfficerSeatRole) && _componentDesigner != null)
+                    GameEngine.People.OfficerSeatsAtb.CloseGaps(_componentDesigner);
             }
 
             ImGui.NewLine();

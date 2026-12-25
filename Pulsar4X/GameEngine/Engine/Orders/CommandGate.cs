@@ -181,7 +181,8 @@ public static class CommandGate
     public static bool IsAutomated(Entity unit) => !IsCreature(unit) && ShipCrew.Automated(unit);
 
     /// <summary>
-    /// The Ship Bridge: whether there is one and whether any works. A ship with no parts at all (a test ship) has a working one.
+    /// The Ship Bridge: whether there is one (any command or operations room), and whether a captain can run the ship from one, a working
+    /// room with a Captain seat. A ship with no parts at all (a test ship) has a working one.
     /// </summary>
     public static (bool has, bool working) ShipBridgeOf(Entity ship)
     {
@@ -193,13 +194,18 @@ public static class CommandGate
                 if (part.Design == null || !IsShipBridge(part.Design))
                     continue;
                 has = true;
-                if (part.IsWorking)
+                if (part.IsWorking && OfficerSeatsDB.HasCaptainSeat(part.Design))
                     working = true;
             }
             return (has, working);
         }
         return (true, true);
     }
+
+    /// <summary>Whether any room aboard, working or not, has a Captain seat. True for a ship with no parts at all (a test ship).</summary>
+    public static bool HasCaptainSeat(Entity ship)
+        => !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0
+           || instances.AllComponents.Values.Any(part => part.Design != null && OfficerSeatsDB.HasCaptainSeat(part.Design));
 
     /// <summary>
     /// The widest working Flag Bridge on <paramref name="holder"/> and the widest mounted one. Read from the parts; an entity with no
@@ -486,6 +492,8 @@ public static class CommandGate
 
     static string HelmWhy(Entity ship)
     {
+        if (!HasCaptainSeat(ship))
+            return "No Captain seat";
         var (_, working) = ShipBridgeOf(ship);
         return working ? "Empty chair" : "Ship Bridge disabled";
     }
@@ -597,6 +605,9 @@ public static class CommandGate
                 if (isFleet)
                     return GateResult.Refuse("Helm: the flagship's chair is empty, so the fleet takes no goals.",
                         "Seat a captain on the flagship, or seat a Flag Officer on a Flag Bridge; until then plot actions.");
+                if (!HasCaptainSeat(unit))
+                    return GateResult.Refuse("Helm: no room on this ship has a Captain seat, so the ship takes no goals.",
+                        "Fit a bridge with a Captain seat; until then plot an action instead.");
                 if (!ShipBridgeOf(unit).working)
                     return GateResult.Refuse("Helm: the Ship Bridge is disabled, so the ship takes no goals.",
                         "Repair the Ship Bridge; until then plot an action instead.");
@@ -709,7 +720,7 @@ public static class CommandGate
     /// <summary>An empty chair on a working Ship Bridge with an officer slot.</summary>
     static bool CanTakeCaptain(Entity ship)
     {
-        if (IsCreature(ship) || IsAutomated(ship) || ShipCrew.HasCaptain(ship))
+        if (IsCreature(ship) || IsAutomated(ship) || ShipCrew.HasCaptain(ship) || !HasCaptainSeat(ship))
             return false;
         if (ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) && instances.AllComponents.Count > 0
             && ShipCrew.SplitOf(ship).OfficerSlots < 1)
@@ -758,7 +769,7 @@ public static class CommandGate
         return list.OrderByDescending(p => (p.TryGetDataBlob<CommanderDB>(out var pCommanderDB) ? pCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Rank).ThenBy(p => p.Id).ToList();
     }
 
-    /// <summary>Every captain and Flag Officer seated anywhere (factory captains may not record AssignedTo).</summary>
+    /// <summary>Every captain, Flag Officer and specialist seated anywhere (factory captains may not record AssignedTo).</summary>
     static HashSet<int> SeatedOfficerIds(Game game)
     {
         var seated = new HashSet<int>();
@@ -784,6 +795,8 @@ public static class CommandGate
                     seated.Add(holderFlagBridgeDB.FlagOfficerID);
                 }
             }
+            foreach (var holder in manager.GetAllEntitiesWithDataBlob<OfficerSeatsDB>())
+                seated.UnionWith(OfficerSeatsDB.OfficersOn(holder));
         }
         return seated;
     }

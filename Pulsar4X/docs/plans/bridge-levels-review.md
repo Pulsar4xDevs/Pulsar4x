@@ -2,6 +2,8 @@
 
 Status: **finalized rules, 18 Dec 2026; built on `bridge-levels-1219`.** The first draft (2026-12-18, branch `ai-goals-review-1218`) proposed one five-level ladder (Automated, Helm, Ship, Well, System) read from one bridge part's Command Span. Jon replaced it with the Ship Bridge / Flag Bridge split below. Where this doc and the draft differ, this doc wins. Build status is in section 7.
 
+Update, 25 Dec 2026: a Ship Bridge is now a room with a Captain seat, and a room with none is an operations room, which keeps the ship at Helm but takes no captain. See [officer seats](../design/officer-seats.md).
+
 Jon's ask: "not quite happy with the levels of bridge thing too we need to go over the rules and make it more.. solid, less arbitrary and confusing." The aim is **micro to macro**: the player earns delegation as the empire grows. Early on the player plots each ship by hand; later captains, and then flag officers, take goals and coordination.
 
 Paths are relative to `Pulsar4X/`. Section 1 line numbers are for commit `03d3f09b5` (DamageBranch, before this build). Related docs: `docs/design/agents-and-goals.md` ("Command span (the gate)", decisions 2–4), `docs/plans/damage-crew-requirements-notes.md`, `docs/plans/officer-comms.md`, `docs/plans/thrumbrood.md`, `docs/plans/wrecks-salvage-spec.md`.

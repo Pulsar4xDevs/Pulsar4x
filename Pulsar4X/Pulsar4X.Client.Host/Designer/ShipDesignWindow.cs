@@ -1974,7 +1974,8 @@ namespace Pulsar4X.Client
                     ShipCrew.BerthsPer(c.design),
                     ShipCrew.SlotsPer(c.design),
                     ShipCrew.IsBridge(c.design),
-                    c.count));
+                    c.count,
+                    GameEngine.People.OfficerSeatsDB.HasCaptainSeat(c.design)));
             var crewTotals = CrewRules.Totals(designParts);
             _designCrew = crewTotals.Crew;
             _crewBerths = crewTotals.Bunks;

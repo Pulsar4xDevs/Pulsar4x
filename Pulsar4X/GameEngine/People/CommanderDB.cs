@@ -17,7 +17,7 @@ namespace Pulsar4X.People
         public CommanderTypes Type { get; internal set; }
         public int Experience { get; internal set; } = 0;
         public int ExperienceCap { get; internal set; } = 0;
-        /// <summary>Per-domain XP (Command / Nav / Survey / Industry / Trade). <see cref="Experience"/> is the sum.</summary>
+        /// <summary>Per-domain XP, by <see cref="SkillDomain"/>. <see cref="Experience"/> is the sum.</summary>
         [JsonProperty]
         [JsonConverter(typeof(SkillPointsConverter))]
         public Dictionary<SkillDomain, int> Skills { get; internal set; } = new();

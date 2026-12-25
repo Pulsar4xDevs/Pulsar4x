@@ -479,6 +479,7 @@ namespace Pulsar4X.Client
 
                     DisplayCaptainChooser(galaxy);
                     DisplayFlagOfficerChooser(galaxy);
+                    OfficerSeatsDisplay.DrawChooser(galaxy, _uiState);
                     Kit.PopInherited();
                     ImGui.PopStyleVar(2);
                     Kit.PopFont();

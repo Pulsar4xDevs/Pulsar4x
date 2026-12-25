@@ -208,12 +208,12 @@ namespace Pulsar4X.Ships
             }
 
             // Kill any officers on board
-            // (currently just the commander)
-            // TODO: check for additional people on board (passengers, officers, scientists etc)
-            if(shipToDestroy.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)
-                && shipToDestroy.Manager.TryGetEntityById(shipInfoDB.CommanderID, out var commanderEntity))
+            // (the captain and the officers in the ship's other seats)
+            // TODO: check for additional people on board (passengers, scientists etc)
+            foreach (int officerId in GameEngine.People.OfficerSeatsDB.OfficersOn(shipToDestroy))
             {
-                CommanderFactory.DestroyCommander(commanderEntity);
+                if (shipToDestroy.Manager.TryGetGlobalEntityById(officerId, out var officer) && officer.IsValid)
+                    CommanderFactory.DestroyCommander(officer);
             }
 
 

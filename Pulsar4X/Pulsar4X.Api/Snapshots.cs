@@ -825,6 +825,23 @@ public sealed record CommandView
     public string? HeadquartersName { get; init; }
 }
 
+/// <summary>
+/// One officer seat. <paramref name="Role"/> is Captain, Sensors, Weapons or Engineering. A role is run from its one
+/// <paramref name="Active"/> seat; the others of that role are backups and give nothing until the active seat's room is lost.
+/// Seats with the same <paramref name="RoomId"/> are in the same component.
+/// </summary>
+public sealed record OfficerSeatView(int SeatId, string RoomId, string RoomName, bool RoomWorking, string Role, bool Active)
+{
+    /// <summary>Null for an empty seat.</summary>
+    public int? OfficerId { get; init; }
+    public string? OfficerName { get; init; }
+    /// <summary>The officer's points in the skill domain <see cref="Role"/> uses. 0 for an empty seat.</summary>
+    public int SkillPoints { get; init; }
+}
+
+/// <summary>Owner only: the officer seats of a ship, station or colony, room by room. Absent when it has none.</summary>
+public sealed record OfficerSeatsView(IReadOnlyList<OfficerSeatView> Seats) : IComponentView;
+
 public sealed record SpeciesPopulation(string SpeciesName, long Population);
 
 /// <summary>
@@ -3465,7 +3482,7 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     /// <summary>Officer slots one copy gives (a bridge), people.</summary>
     public int OfficerSlots { get; init; }
 
-    /// <summary>True for a bridge (AdminSpaceAtb): a design with one needs a captain, a design with none is automated.</summary>
+    /// <summary>True for a bridge or operations room: a design with one carries crew, a design with none is automated.</summary>
     public bool IsBridge { get; init; }
 
     public long MassPerUnit { get; init; }
@@ -3698,6 +3715,9 @@ public sealed record ShipSnapshot(
 
     /// <summary>The seated captain, or null when the chair is empty and the player plots actions.</summary>
     public int? CommanderId { get; init; }
+
+    /// <summary>False for a ship whose rooms are all operations rooms: no captain can be seated.</summary>
+    public bool HasCaptainSeat { get; init; } = true;
 
     /// <summary>This hull has a Construction Bay that can mount crates.</summary>
     public bool HasConstructionBay { get; init; }

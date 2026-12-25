@@ -216,9 +216,10 @@ namespace Pulsar4X.People
                     commanderToDestroy.Id
                 ));
 
-            // A dead commander leaves any industry seat they held.
+            // A dead commander leaves any industry, market or officer seat they held.
             GameEngine.People.IndustrySeat.ClearOnRemoval(commanderToDestroy);
             GameEngine.People.MarketSeat.ClearOnRemoval(commanderToDestroy);
+            GameEngine.People.OfficerSeatsDB.ClearSeatsOf(game, commanderToDestroy.Id);
 
             commanderToDestroy.Destroy();
         }

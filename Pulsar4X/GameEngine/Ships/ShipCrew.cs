@@ -113,6 +113,8 @@ namespace Pulsar4X.Ships
                 warnings.Add($"Crew {crew} but only {bunks} crew bunks: add crew quarters for {crew - bunks} more.");
             if (OfficerSlots(list) < 1)
                 warnings.Add("The bridge has no officer slot for a captain.");
+            if (!list.Any(c => c.design != null && c.count > 0 && OfficerSeatsDB.HasCaptainSeat(c.design)))
+                warnings.Add(Pulsar4X.Api.CrewText.NoCaptainSeatDesign);
             return warnings;
         }
 
@@ -121,7 +123,8 @@ namespace Pulsar4X.Ships
         /// <summary>Engines whose crew fill first and whose power scales by crew: warp drives only (reaction engines need no crew).</summary>
         public static bool IsEngine(ComponentDesign d) => d.HasAttribute<WarpDriveAtb>();
 
-        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
+        /// <summary>A command or operations room: while one is left the ship keeps its helm and is not wrecked. It may have no Captain seat.</summary>
+        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>() || d.HasAttribute<OfficerSeatsAtb>();
 
         /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules, a station's production lines.</summary>
         public static bool IsWorkPart(ComponentDesign d)
@@ -562,6 +565,14 @@ namespace Pulsar4X.Ships
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
                 return 0;
             db.CachedParts = -1; // a refit can swap parts one for one; recount
+            // Only operations rooms are left: with no Captain seat the captain is free for another ship.
+            if (ship.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID >= 0
+                && !Automated(ship) && !GameEngine.Engine.Orders.CommandGate.HasCaptainSeat(ship))
+            {
+                int captain = info.CommanderID;
+                info.CommanderID = -1;
+                OfficerSeatsDB.Release(ship, captain);
+            }
             SyncCaptain(ship);   // the new bridge may have no slot, or no bridge at all
             int cap = SplitOf(ship).Capacity;
             int excess = Math.Max(0, CrewAboard(ship) - cap);

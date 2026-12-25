@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>The post a chooser fills: it says which of a person's skills count for it, and how to rank the candidates.</summary>
-public enum PersonJob { Any, Captain, FlagOfficer, Administrator, IndustryHead, MarketHead, Scientist }
+public enum PersonJob { Any, Captain, FlagOfficer, Administrator, IndustryHead, MarketHead, Scientist, Sensors, Weapons, Engineering }
 
 /// <summary>
 /// Shared person-assignment chooser (docs/design/ui-person-chooser.md). The post and who holds it now; the candidates on
@@ -110,7 +110,10 @@ public sealed class PersonAssignmentWindow : UniquePulsarGuiWindow<PersonAssignm
             "Trade compares partners' prices once Price intel is known. Points grow with each sale."),
         PersonJob.Scientist => (Array.Empty<string>(), true,
             "A scientist's bonuses speed research in their field."),
-        _ => (new[] { "Command", "Nav", "Survey", "Industry", "Trade" }, true, ""),
+        PersonJob.Sensors => (new[] { "Sensors" }, false, "Sensors points grow with each new contact this ship finds."),
+        PersonJob.Weapons => (new[] { "Weapons" }, false, "Weapons points grow as this ship's weapons fire."),
+        PersonJob.Engineering => (new[] { "Engineering" }, false, "Engineering points grow with each hit the ship survives."),
+        _ => (new[] { "Command", "Nav", "Survey", "Industry", "Trade", "Sensors", "Weapons", "Engineering" }, true, ""),
     };
 
     /// <summary>How well the person fits the post: the post's domain points, its bonuses, rank for a flag officer, then experience.</summary>

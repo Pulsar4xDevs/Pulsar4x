@@ -568,3 +568,7 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 - `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions` (Warp Tech): the Cargo Courier needs 8 crew, the table says 9. Likely the warp retune `c13e2ecf6`.
 - `DoomCoreSalvageTests.OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch`: the bubble needs 2,500 MJ and 44.5 kW; the refit has 2,000 MJ and 36.9 kW. Likely the same retune. If so, the salvaged doom core no longer lets a Starship warp with one plant and one more battery, which was the point of it.
 - `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found.
+
+### The stock ship crew table in CrewBerthTests is out of date
+
+2026-12-25. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("Pulsar4x.Scenario.WarpTechStart")` fails: Cargo Courier has 8 crew where the table says 9, and Freighter (17 for 15), Colony Ship (33 for 34) and Tanker (11 for 12) differ too. The two-tier warp change (c13e2ecf6) swapped those ships' drives and reactors and did not touch the table. Bridges are not the cause: `OfficerSeatsTests.AOneSeatBridge_CostsWhatABridgeAlwaysDid` pins their crew. Every ship still has a bunk for each of its crew. Fix: read the numbers again and update the table.
