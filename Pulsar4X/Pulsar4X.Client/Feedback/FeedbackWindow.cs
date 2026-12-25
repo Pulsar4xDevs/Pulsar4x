@@ -15,6 +15,8 @@ namespace Pulsar4X.Client.Feedback;
 public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
 {
     const float ThumbMaxWidth = 160f;
+    const float ContentWidth = 440f;
+    const float PreviewScreenFraction = 0.85f;
     const double ToastSeconds = 4;
 
     FeedbackReport _report = new();
@@ -25,6 +27,7 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
     IntPtr _thumbnail;
     int _thumbW;
     int _thumbH;
+    bool _previewOpen;
     FeedbackWindowMode _mode = FeedbackWindowMode.InGame;
     bool _pendingCapture;
     FeedbackWindowMode _pendingMode;
@@ -68,6 +71,17 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
     {
         _pendingMode = FeedbackWindowMode.InGame;
         _pendingCapture = true;
+        // Closed before the frame that is captured, so the new screenshot is not of the old one.
+        _previewOpen = false;
+    }
+
+    /// <summary>Close the expanded screenshot, leaving the form open. False when it was not open.</summary>
+    public static bool TryClosePreview()
+    {
+        if (!_uiState.WindowManager.TryGetUniqueWindow<FeedbackWindow>(out var window) || !window.IsActive || !window._previewOpen)
+            return false;
+        window._previewOpen = false;
+        return true;
     }
 
     /// <summary>
@@ -84,6 +98,7 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         window._quitOffered = true;
         window._pendingMode = FeedbackWindowMode.Exit;
         window._pendingCapture = true;
+        window._previewOpen = false;
         return true;
     }
 
@@ -118,12 +133,14 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         _contact = "";
         _includeScreenshot = true;
         _wantSave = false;
+        _previewOpen = false;
         IsActive = true;
     }
 
     void CloseForm()
     {
         IsActive = false;
+        _previewOpen = false;
         FeedbackWindowCapture.DestroyThumbnail(ref _thumbnail);
         _capturedPng = null;
         _saveSubmitInFlight = false;
@@ -206,12 +223,17 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
 
         if (IsActive)
             DrawForm();
+        // After the form, which may have closed and freed the texture.
+        if (IsActive && _previewOpen && _thumbnail != IntPtr.Zero)
+            DrawPreview();
     }
 
     /// <summary>Toast overlay, drawn even when the form is closed. Call from the main render path.</summary>
     public void DrawOverlay()
     {
-        PollToast();
+        // An open form was polled in Display. Polling again here could close it and free the thumbnail this frame has drawn.
+        if (!IsActive)
+            PollToast();
         if (_toast == null || DateTime.UtcNow > _toastUntil)
         {
             if (_toast != null && DateTime.UtcNow > _toastUntil)
@@ -234,6 +256,50 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
         ImGui.End();
     }
 
+    /// <summary>
+    /// The screenshot at up to <see cref="PreviewScreenFraction"/> of the screen, on a dimmed window that covers the whole
+    /// viewport so nothing behind it can be clicked. A click anywhere closes it, and so does Escape (<see cref="TryClosePreview"/>).
+    /// </summary>
+    void DrawPreview()
+    {
+        var vp = ImGui.GetMainViewport();
+        if (vp.Size.X <= 0 || vp.Size.Y <= 0)
+            return;
+
+        ImGui.SetNextWindowPos(vp.Pos);
+        ImGui.SetNextWindowSize(vp.Size);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0f, 0f, 0f, 0.7f));
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoScrollWithMouse;
+        bool visible = ImGui.Begin("##feedback-screenshot-preview", flags);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(2);
+        if (visible)
+        {
+            // Room for the Close button under the image, and the same above so the image stays centred.
+            float buttonRow = ImGui.GetFrameHeight() + ImGui.GetStyle().ItemSpacing.Y * 2;
+            float maxW = vp.Size.X * PreviewScreenFraction;
+            float maxH = Math.Max(1f, Math.Min(vp.Size.Y * PreviewScreenFraction, vp.Size.Y - buttonRow * 2));
+            float scale = Math.Min(1f, Math.Min(maxW / _thumbW, maxH / _thumbH));
+            var size = new Vector2(_thumbW * scale, _thumbH * scale);
+            var pos = (vp.Size - size) * 0.5f;
+
+            ImGui.SetCursorPos(pos);
+            ImGui.Image(_thumbnail.ToTextureRef(), size);
+            if (ImGui.IsItemHovered())
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+
+            const float buttonWidth = 100f;
+            ImGui.SetCursorPos(new Vector2((vp.Size.X - buttonWidth) * 0.5f, pos.Y + size.Y + ImGui.GetStyle().ItemSpacing.Y));
+            bool close = ImGui.Button("Close", new Vector2(buttonWidth, 0));
+            if (close || (ImGui.IsWindowHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+                _previewOpen = false;
+        }
+        ImGui.End();
+    }
+
     void DrawForm()
     {
         var game = FeedbackGame.FromUiState(_uiState);
@@ -253,21 +319,37 @@ public sealed class FeedbackWindow : UniquePulsarGuiWindow<FeedbackWindow>
                 if (waiting)
                     ImGui.BeginDisabled();
 
-                ImGui.SetNextItemWidth(440);
-                ImGui.InputTextMultiline("##feedback-text", ref _report.Text, 8000, new Vector2(440, 140));
-                ImGui.SetNextItemWidth(440);
+                ImGui.SetNextItemWidth(ContentWidth);
+                ImGui.InputTextMultiline("##feedback-text", ref _report.Text, 8000, new Vector2(ContentWidth, 140));
+                ImGui.SetNextItemWidth(ContentWidth);
                 ImGui.InputTextWithHint("##feedback-contact", "Contact (optional)", ref _contact, 200);
 
                 ImGui.Checkbox("Screenshot", ref _includeScreenshot);
                 if (_includeScreenshot && _thumbnail != IntPtr.Zero && _thumbW > 0 && _thumbH > 0)
                 {
                     float scale = Math.Min(1f, ThumbMaxWidth / _thumbW);
-                    ImGui.Image(_thumbnail.ToTextureRef(), new Vector2(_thumbW * scale, _thumbH * scale));
+                    // A button, which acts on release: the press brings this form to the front, and would put it over the preview.
+                    if (ImGui.ImageButton("##feedback-thumbnail", _thumbnail.ToTextureRef(), new Vector2(_thumbW * scale, _thumbH * scale)))
+                        _previewOpen = true;
+                    if (ImGui.IsItemHovered())
+                    {
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                        ImGui.SetTooltip("Click to expand");
+                    }
                 }
                 else if (_includeScreenshot && _capturedPng == null)
                 {
                     ImGui.SameLine();
                     ImGui.TextDisabled("(none captured)");
+                }
+                if (_includeScreenshot)
+                {
+                    // A fixed wrap width, so the note cannot widen the auto-resizing window.
+                    ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + ContentWidth);
+                    ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                    ImGui.TextUnformatted(FeedbackWindowLogic.ScreenshotNote);
+                    ImGui.PopStyleColor();
+                    ImGui.PopTextWrapPos();
                 }
 
                 bool save = _wantSave && canSave;

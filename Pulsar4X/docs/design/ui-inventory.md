@@ -901,7 +901,7 @@ Civilians list plus a footer, "Or hire a candidate:". Each candidate shows a por
   - Recommend a separate pass.
 - **Dev only**: Blueprints, Comms Preview, Component Shape Editor, Mod Data, Debug GUI, Debug Window, Entity Inspector, Orbit Lines, Performance, SM, Sensor Display, Tech Tree Visualiser, ModFileEditor ("Editor"), Designer3DAutotest.
 - **Parked (not built)**: LogiShipWindow, OrdnanceDesignWindow.
-- `Pulsar4X.Client/Feedback/FeedbackWindow.cs`: report text, contact, Screenshot and Attach savegame checkboxes, Send/Skip/Cancel, "Don't ask again".
+- `Pulsar4X.Client/Feedback/FeedbackWindow.cs`: report text, contact, Screenshot and Attach savegame checkboxes, screenshot thumbnail (click to expand; click or Esc closes it), Send/Skip/Cancel, "Don't ask again".
 
 ---
 
