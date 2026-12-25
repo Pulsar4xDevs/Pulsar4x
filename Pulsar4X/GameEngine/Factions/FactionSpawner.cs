@@ -949,7 +949,7 @@ namespace Pulsar4X.Factions
             Refinery = 2,
             Factory = 4,
             Farm = 8,
-            /// <summary>A city hall or logistics office: one per company, whatever the kit's scale.</summary>
+            /// <summary>A Colony Admin (city hall), with or without logistics: one per company, whatever the kit's scale.</summary>
             ColonyOffice = 16,
         }
 

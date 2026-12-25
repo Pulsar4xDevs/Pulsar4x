@@ -109,11 +109,13 @@ namespace Pulsar4X.Client
             Kit.Small(seated
                 ? "Market head · prices the listings, bids for what the stock rules want, lists what is over"
                 : "Listings keep only the prices you type here, and the colony's Buy and Sell rules do nothing.");
-            bool canSeat = MarketSeatDisplay.AnyCandidate(galaxy);
+            if (colony.MarketSeatRefusal is { } noSeat)
+                Kit.Small(noSeat, Kit.Warning);
+            string? cannotSeat = MarketSeatUi.CannotSeat(colony.MarketSeatRefusal, MarketSeatDisplay.AnyCandidate(galaxy));
             bool appoint = Kit.Button((seated ? "Replace" : "Appoint a head") + $"##market-seat-{id}", seated ? Kit.Tone.Secondary : Kit.Tone.Primary,
-                Kit.Glyph.Person, enabled: canSeat);
+                Kit.Glyph.Person, enabled: cannotSeat == null);
             TutorialHighlight.Item("market-seat", id);
-            Kit.Tip(canSeat ? "Choose a free civilian for the seat." : "No unassigned civilians. Hire an administrator first. A city-hall chair or industry head cannot take this seat.");
+            Kit.Tip(cannotSeat ?? "Choose a free civilian for the seat.");
             if (appoint)
                 MarketSeatDisplay.OpenChooser(id);
             if (seated)

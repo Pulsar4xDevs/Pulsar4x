@@ -38,25 +38,40 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 8);
             Kit.Label(seat.Role);
             ImGui.SameLine(0, 10);
-            // Colonies have no captain; the engine refuses the seat (CommandTranslator).
-            bool refused = isColony && seat.Role == "Captain";
+            // Colonies have no captain, ships no market or industry head; the engine refuses the seat (CommandTranslator).
+            bool head = seat.Role is "Market" or "Industry";
+            string? refusal = head ? !isColony ? $"The {seat.Role} head sits a colony."
+                    : seat.Active ? null : $"The {seat.Role} head sits the seat in use, and moves here if it is lost."
+                : isColony && seat.Role == "Captain" ? "A captain sits a ship." : null;
             string officer = seat.OfficerId == null ? "Empty seat" : string.IsNullOrEmpty(seat.OfficerName) ? "Unknown" : seat.OfficerName!;
             if (Kit.Button(officer + "###officer-seat-" + holderId + "-" + seat.SeatId, Kit.Tone.Secondary, Kit.Glyph.Person,
-                    height: 26, enabled: !refused, px: Kit.SmallPx + 1))
+                    height: 26, enabled: refusal == null, px: Kit.SmallPx + 1))
             {
-                _holderId = holderId;
-                _systemId = systemId;
-                _seatId = seat.SeatId;
+                if (seat.Role == "Market")
+                    MarketSeatDisplay.OpenChooser(holderId);
+                else if (seat.Role == "Industry")
+                    IndustrySeatDisplay.OpenChooser(holderId);
+                else
+                {
+                    _holderId = holderId;
+                    _systemId = systemId;
+                    _seatId = seat.SeatId;
+                }
             }
-            Kit.Tip(refused ? "A captain sits a ship."
-                : seat.OfficerId == null ? $"Seat a navy officer in this {seat.Role} seat."
+            Kit.Tip(refusal != null ? refusal
+                : seat.OfficerId == null ? head ? $"Seat a civilian as the colony's {seat.Role.ToLowerInvariant()} head." : $"Seat a navy officer in this {seat.Role} seat."
                 : $"{officer}: {SkillName(seat.Role)} {seat.SkillPoints}. Click to replace them or empty the seat.");
         }
 
         /// <summary>A seat's state in a word or two.</summary>
         internal static string StateText(OfficerSeatView seat) => seat.Active ? "active" : seat.RoomWorking ? "backup" : "room disabled";
 
-        private static string SkillName(string role) => role == "Captain" ? "Command" : role;
+        private static string SkillName(string role) => role switch
+        {
+            "Captain" => "Command",
+            "Market" => "Trade",
+            _ => role,
+        };
 
         /// <summary>The open seat's chooser. Closes itself when the seat's room is gone.</summary>
         public static void DrawChooser(IClientGalaxy galaxy, GlobalUIState uiState)

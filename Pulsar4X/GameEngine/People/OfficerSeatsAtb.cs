@@ -16,6 +16,10 @@ public enum OfficerSeatRole
     Sensors = 2,
     Weapons = 3,
     Engineering = 4,
+    /// <summary>A colony's market head (<see cref="MarketSeat"/>), a civilian. Only the Colony Admin templates offer it; it does nothing on a ship.</summary>
+    Market = 5,
+    /// <summary>A colony's industry head (<see cref="IndustrySeat"/>), a civilian. Only the Colony Admin templates offer it; it does nothing on a ship.</summary>
+    Industry = 6,
 }
 
 /// <summary>

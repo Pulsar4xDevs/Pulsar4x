@@ -761,6 +761,15 @@ public sealed record ColonyView(long Population, int? PlanetEntityId) : ICompone
     /// <summary>Owning faction only. The market head's name. Null when the seat is empty.</summary>
     public string? MarketHeadName { get; init; }
 
+    /// <summary>
+    /// Owning faction only. Why nobody can be seated as industry head: the colony has no working Industry seat in a Colony Admin.
+    /// Null when it has one.
+    /// </summary>
+    public string? IndustrySeatRefusal { get; init; }
+
+    /// <summary>Owning faction only. As <see cref="IndustrySeatRefusal"/>, for the market head and a Market seat.</summary>
+    public string? MarketSeatRefusal { get; init; }
+
     /// <summary>The industry head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int IndustryHeadPortraitSeed { get; init; }
 
@@ -835,9 +844,10 @@ public sealed record CommandView
 }
 
 /// <summary>
-/// One officer seat. <paramref name="Role"/> is Captain, Sensors, Weapons or Engineering. A role is run from its one
-/// <paramref name="Active"/> seat; the others of that role are backups and give nothing until the active seat's room is lost.
-/// Seats with the same <paramref name="RoomId"/> are in the same component.
+/// One officer seat. <paramref name="Role"/> is Captain, Sensors, Weapons or Engineering, or on a colony Market or Industry (its
+/// civilian heads: seat them with <see cref="SeatMarketHeadCommand"/> and <see cref="SeatIndustryHeadCommand"/>). A role is run
+/// from its one <paramref name="Active"/> seat; the others of that role are backups and give nothing until the active seat's room
+/// is lost. Seats with the same <paramref name="RoomId"/> are in the same component.
 /// </summary>
 public sealed record OfficerSeatView(int SeatId, string RoomId, string RoomName, bool RoomWorking, string Role, bool Active)
 {

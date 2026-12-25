@@ -34,7 +34,7 @@ public class PrefabFacilitiesTests
         AssertSiteOnly(store, "factory-site");
         AssertSiteOnly(store, "refinery-site");
         AssertSiteOnly(store, "local-construction-site");
-        AssertSiteOnly(store, "logistics-office-site");
+        AssertSiteOnly(store, "admin-complex");
         AssertSiteOnly(store, "warehouse-site");
         AssertSiteOnly(store, "infrastructure-site");
         AssertSiteOnly(store, "spaceport");
@@ -42,6 +42,7 @@ public class PrefabFacilitiesTests
         AssertCrate(store, "factory");
         AssertCrate(store, "refinery");
         AssertCrate(store, "local-construction");
+        AssertCrate(store, "admin-complex-prefab");
         AssertCrate(store, "warehouse-facility");
         AssertCrate(store, "planetary-spaceport-crate");
         AssertCrate(store, "infrastructure");
@@ -141,7 +142,7 @@ public class PrefabFacilitiesTests
         // construction site (both site-built). City hall remains unique to these two outposts.
         var lunaAndCeresSites = new[]
         {
-            "default-design-city-hall",
+            "default-design-city-hall-outpost",
             "default-design-local-construction-site",
             "default-design-research-lab",
         };

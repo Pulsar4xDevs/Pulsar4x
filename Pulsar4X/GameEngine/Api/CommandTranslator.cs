@@ -2584,6 +2584,15 @@ namespace Pulsar4X.Engine.Api
             var assign = (AssignOfficerSeatCommand)command;
             if (!commanded.TryGetDataBlob<OfficerSeatsDB>(out var db) || db.Seats.Find(s => s.Id == assign.SeatId) is not { } seat)
                 return CommandResult.Reject("That officer seat is gone.");
+            // A colony's civilian heads have their own commands and rules (a ship refuses them there).
+            if (seat.Role == OfficerSeatRole.Market)
+                return assign.CommanderId < 0
+                    ? TranslateUnseatMarketHead(faction, commanded, new UnseatMarketHeadCommand(commanded.Id))
+                    : TranslateSeatMarketHead(faction, commanded, new SeatMarketHeadCommand(commanded.Id, assign.CommanderId));
+            if (seat.Role == OfficerSeatRole.Industry)
+                return assign.CommanderId < 0
+                    ? TranslateUnseatIndustryHead(faction, commanded, new UnseatIndustryHeadCommand(commanded.Id))
+                    : TranslateSeatIndustryHead(faction, commanded, new SeatIndustryHeadCommand(commanded.Id, assign.CommanderId));
             commanded.TryGetDataBlob<ShipInfoDB>(out var shipInfo);
             if (seat.Role == OfficerSeatRole.Captain)
             {

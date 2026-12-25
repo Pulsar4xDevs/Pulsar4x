@@ -70,7 +70,7 @@ public class PrefabAuditTests
         var named = templates.Where(t => t.Name.Contains("Prefab")).ToList();
         Assert.That(named.Select(t => t.UniqueID), Is.SupersetOf(new[]
         {
-            "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "infrastructure",
+            "automine", "refinery", "factory", "admin-complex-prefab", "planetary-spaceport-crate", "infrastructure",
             "local-construction", "warehouse-facility", "farm", "prefab-power", "water-works", "ice-harvester",
         }));
 

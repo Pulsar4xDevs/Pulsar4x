@@ -298,10 +298,12 @@ public class EarlyTechStartTests
         var byDesign = colonyComponentInstancesDB.ComponentsByDesign;
         Assert.That(byDesign["default-design-factory-site"], Has.Count.EqualTo(1), "one installed factory in a fresh Earth start");
         Assert.That(byDesign["default-design-refinery-site"], Has.Count.EqualTo(1), "one installed refinery in a fresh Earth start");
-        Assert.That(byDesign["default-design-logistics-office-site"], Has.Count.EqualTo(1), "one site logistics office");
+        Assert.That(byDesign["default-design-city-hall"], Has.Count.EqualTo(1), "one City Hall, with the logistics office in it");
+        if (!colony.TryGetDataBlob<Pulsar4X.Logistics.LogiBaseDB>(out var logistics)) throw new KeyNotFoundException(nameof(Pulsar4X.Logistics.LogiBaseDB));
+        Assert.That(logistics.Capacity, Is.EqualTo(20));
         Assert.That(byDesign["default-design-local-construction-site"], Has.Count.EqualTo(5), "five site construction offices");
         Assert.That(byDesign["default-design-research-lab"], Has.Count.EqualTo(1), "one installed research lab in a fresh Earth start");
-        Assert.That(installations, Does.Not.Contain("default-design-logistics-office"));
+        Assert.That(installations, Does.Not.Contain("default-design-colony-admin-prefab"));
         Assert.That(installations, Does.Not.Contain("default-design-local-construction"));
 
         Assert.That(installations, Does.Not.Contain("default-design-factory"));
@@ -323,7 +325,7 @@ public class EarlyTechStartTests
         Assert.That(cargo.TypeStores.ContainsKey("general-storage"), Is.False);
         var hold = new CargoStorageDB("general-storage", 1000);
 
-        foreach (var id in new[] { "factory", "refinery", "factory-site", "logistics-office", "planetary-spaceport-crate" })
+        foreach (var id in new[] { "factory", "refinery", "factory-site", "admin-complex-prefab", "planetary-spaceport-crate" })
         {
             var designer = new ComponentDesigner(info.Data.ComponentTemplates[id], info.Data, tech);
             if (designer.ComponentDesignProperties.TryGetValue("Size", out var size))
@@ -335,11 +337,12 @@ public class EarlyTechStartTests
             if (id == "factory-site") continue; // Site-built facilities are not freight.
 
             // Each design fits individually in an EMPTY bay, not all designs together.
-            foreach (var design in new[] { designer.CreateDesign(faction), info.ComponentDesigns["default-design-" + id] })
+            var stock = info.ComponentDesigns[id == "admin-complex-prefab" ? "default-design-colony-admin-prefab" : "default-design-" + id];
+            foreach (var design in new[] { designer.CreateDesign(faction), stock })
             {
                 Assert.That(design.VolumePerUnit, Is.GreaterThan(0).And.LessThanOrEqualTo(1000), id);
                 Assert.That(hold.GetFreeUnitSpace(design), Is.GreaterThanOrEqualTo(1), id);
-                if (id == "logistics-office")
+                if (id == "admin-complex-prefab")
                     Assert.That(design.GetAttribute<Pulsar4X.Logistics.LogiBaseAtb>().LogisicCapacity, Is.EqualTo(2));
                 if (id == "planetary-spaceport-crate")
                 {

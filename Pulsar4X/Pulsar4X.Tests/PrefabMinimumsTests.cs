@@ -70,7 +70,7 @@ public class PrefabMinimumsTests
 
     static (string, object)[] P(params (string, object)[] props) => props;
 
-    /// <summary>Each prefab with every slider at its minimum (each power source where there is a choice).</summary>
+    /// <summary>Each prefab with every slider at its minimum (each power source where there is a choice), and the Colony Admin at its largest too.</summary>
     static readonly object[] Minimums =
     {
         new object[] { "prefab-power", P(("Power Source", "Fold-out solar panels"), ("Power Output", 10.0)) },
@@ -80,7 +80,8 @@ public class PrefabMinimumsTests
         new object[] { "automine", P(("Size", 5.0)) },
         new object[] { "refinery", P(("Size", 1000.0)) },
         new object[] { "factory", P(("Size", 200.0)) },
-        new object[] { "logistics-office", P(("Logistic Capacity", 2.0)) },
+        new object[] { "admin-complex-prefab", P(("Logistic Capacity", 0.0)) },
+        new object[] { "admin-complex-prefab", P(("Logistic Capacity", 5.0), ("Seat 1", 2.0), ("Seat 2", 3.0), ("Seat 3", 4.0), ("Seat 4", 5.0), ("Seat 5", 6.0), ("Seat 6", 5.0)) },
         new object[] { "planetary-spaceport-crate", P(("Cargo Transfer Rate", 1.0), ("Transfer Range", 1000.0)) },
         new object[] { "infrastructure", P(("Power Source", "Fold-out solar panels"), ("Min Gravity", 8.829), ("Max Gravity", 8.829), ("Min Pressure", 0.0), ("Max Pressure", 0.0)) },
         new object[] { "infrastructure", P(("Power Source", "Fuel cell"), ("Min Gravity", 8.829), ("Max Gravity", 8.829), ("Min Pressure", 0.0), ("Max Pressure", 0.0)) },
@@ -119,7 +120,7 @@ public class PrefabMinimumsTests
         new object[] { "automine", new[] { P(("Size", 5.0)), P(("Size", 6.0)), P(("Size", 10.0)) } },
         new object[] { "refinery", new[] { P(("Size", 1000.0)), P(("Size", 1050.0)), P(("Size", 2000.0)) } },
         new object[] { "factory", new[] { P(("Size", 200.0)), P(("Size", 250.0)), P(("Size", 1000.0)) } },
-        new object[] { "logistics-office", new[] { P(("Logistic Capacity", 2.0)), P(("Logistic Capacity", 3.0)), P(("Logistic Capacity", 5.0)) } },
+        new object[] { "admin-complex-prefab", new[] { P(("Logistic Capacity", 0.0)), P(("Logistic Capacity", 2.0)), P(("Logistic Capacity", 5.0)), P(("Logistic Capacity", 5.0), ("Seat 1", 5.0)) } },
         new object[] { "planetary-spaceport-crate", new[]
         {
             P(("Cargo Transfer Rate", 1.0), ("Transfer Range", 1000.0)), P(("Cargo Transfer Rate", 2.0), ("Transfer Range", 1000.0)),

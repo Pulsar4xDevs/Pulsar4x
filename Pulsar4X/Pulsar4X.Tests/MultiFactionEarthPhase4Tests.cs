@@ -114,7 +114,7 @@ public class MultiFactionEarthPhase4Tests
         foreach (var bloc in new[] { amc, spc, ecn })
         {
             if (!bloc.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-            Assert.That(logiBaseDB.Capacity, Is.EqualTo(15), "three trade offices");
+            Assert.That(logiBaseDB.Capacity, Is.EqualTo(15), "the Bloc City Hall's logistics");
         }
 
         var iron = Row(spc, "iron");

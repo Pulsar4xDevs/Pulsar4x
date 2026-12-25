@@ -327,8 +327,10 @@ namespace Pulsar4X.People
                 }
             }
 
-            // An empty industry seat is filled next, with a separate hire: never the city-hall holder.
+            // An empty industry seat is filled next, with a separate hire: never the city-hall holder. A colony with no
+            // working seat for a head hires none.
             if (colony.TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out _) && !IndustrySeat.HasHead(colony)
+                && OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Industry) != null
                 && pool.Candidates.Count > 0
                 && Hire(faction, colony, pool.Candidates[0].Id, HireRole.Administrator, out var head, out _) == null
                 && head != null)
