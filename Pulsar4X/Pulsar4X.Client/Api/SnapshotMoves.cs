@@ -57,6 +57,9 @@ public static class SnapshotMoves
             return (state.position, new Vector3(state.velocity.X, state.velocity.Y, 0));
         }
 
+        if (entity.GetView<LinearMotionView>() is { } line)
+            return (line.RelativePositionM(atTime), new Vector3(line.Velocity.X, line.Velocity.Y, line.Velocity.Z));
+
         var position = entity.GetView<PositionView>();
         return position != null
             ? (new Vector3(position.RelativePosition.X, position.RelativePosition.Y, position.RelativePosition.Z), Vector3.Zero)
@@ -78,6 +81,9 @@ public static class SnapshotMoves
             }
             return (pos, vel);
         }
+
+        if (entity.HasView<LinearMotionView>())
+            return (entity.AbsolutePositionM(system, atTime), vel);
 
         var position = entity.GetView<PositionView>();
         return position != null

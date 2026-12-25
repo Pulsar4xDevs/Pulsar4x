@@ -85,6 +85,12 @@ namespace Pulsar4X.Client
             BodyType = UserOrbitSettings.FromBodyKind(entity.Kind);
             // A doom body or debris cloud carries its chance of hitting (the snapshot, and so the label, is remade as it changes).
             _name = (entity.GetView<NameView>()?.Name ?? "Unknown") + DoomAsteroidDisplay.LabelSuffix(entity);
+            if (entity.GetView<ContactView>() is { IsGhost: true } ghost)
+            {
+                _ghost = ghost;
+                _ghostName = _name;
+                TagGhost();
+            }
             _position = new SnapshotPosition(state, systemId, entity.Id);
             var jumpPoint = entity.GetView<JumpPointView>();
             TypeName = jumpPoint == null ? BodyType.ToString() : jumpPoint.IsStabilized ? "Stabilized jump point" : "Unstabilized jump point";
@@ -101,8 +107,26 @@ namespace Pulsar4X.Client
                 OwnerRelation.Owned or OwnerRelation.Friendly => Styles.Theme.Text.ToSDLColor(),
                 _ => Styles.BadColor.ToSDLColor(),
             };
+            if (_ghost != null)
+                _color = new SDL.Color { R = (byte)(_color.R * 0.6), G = (byte)(_color.G * 0.6), B = (byte)(_color.B * 0.6), A = _color.A };
 
             MeasureName();
+        }
+
+        // A ghost's label says how long ago it was last seen, which goes on changing with no word from the server.
+        private readonly ContactView? _ghost;
+        private readonly string _ghostName = "";
+
+        /// <summary>Puts the ghost's age after its name. True when the text changed.</summary>
+        private bool TagGhost()
+        {
+            if (_ghost == null || _state.GameClient?.Galaxy.Time is not { } time)
+                return false;
+            string name = _ghostName + " · " + SensorContactPanel.GhostTag(_ghost, time.GameDateTime);
+            if (name == _name)
+                return false;
+            _name = name;
+            return true;
         }
 
         // Label font generation the cached name texture and size were made for.
@@ -189,9 +213,9 @@ namespace Pulsar4X.Client
 
         public void OnFrameUpdate(Matrix matrix, Camera camera)
         {
-            if (_labelFontGeneration != Styles.LabelFontGeneration)
+            if (TagGhost() || _labelFontGeneration != Styles.LabelFontGeneration)
             {
-                // The UI scale changed the label font size: drop the old text image and re-measure.
+                // The text or (with the UI scale) the label font size changed: drop the old text image and re-measure.
                 DestroyName();
                 MeasureName();
             }
