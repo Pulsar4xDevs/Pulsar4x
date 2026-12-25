@@ -121,6 +121,15 @@ namespace Pulsar4X.Client
                         Kit.Tip("The Surface Link tab has the switch, the rates and the launch fuel burned.");
                     }
                 }
+                if (SubjectEntity(galaxy)?.GetView<TowView>() is { } tow && TowUi.InTow(tow))
+                {
+                    if (station)
+                        ImGui.SameLine(0, 6);
+                    Kit.Pill(TowUi.Status(tow)!, Kit.Accent);
+                    Kit.Tip(tow.TowingEntityId != null
+                        ? "Every burn and warp carries both. Release tow is under Plotted moves."
+                        : "It goes where its tug goes and takes no move orders until it is let go.");
+                }
                 if (!station || HasGoal(ship.Goal) || ship.Orders.Any(o => !o.IsFinished))
                     NowLine(ship.Goal, ship.Orders, ship.Automated);
                 ImGui.EndGroup();

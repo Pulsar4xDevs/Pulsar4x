@@ -17,9 +17,16 @@ namespace Pulsar4X.Galaxy
         public double MassDry { get; internal set; }
 
         /// <summary>
-        /// Mass in Kg of this entity including all cargo and fuel
+        /// Mass in Kg of this entity including all cargo and fuel, and the hull it has in tow (<see cref="TowedMass"/>)
         /// </summary>
         public double MassTotal {get; private set;}
+
+        /// <summary>
+        /// Mass in Kg of the hull this ship has in tow, cargo and fuel included; 0 with none (<see cref="Pulsar4X.Towing.Tow"/>).
+        /// In <see cref="MassTotal"/>, never in <see cref="MassDry"/>: whatever pushes the ship pushes both.
+        /// </summary>
+        [JsonProperty]
+        public double TowedMass { get; private set; }
 
         /// <summary>
         /// Volume_km3 of this entity in Km^3.
@@ -138,6 +145,7 @@ namespace Pulsar4X.Galaxy
         {
             MassDry = massVolumeDB.MassDry;
             MassTotal = massVolumeDB.MassTotal;
+            TowedMass = massVolumeDB.TowedMass;
             DensityDry_gcm = massVolumeDB.DensityDry_gcm;
             RadiusInAU = massVolumeDB.RadiusInAU;
             Volume_km3 = massVolumeDB.Volume_km3;
@@ -155,7 +163,7 @@ namespace Pulsar4X.Galaxy
         /// <param name="cargo">optional CargoStorageDB, saves time looking it up</param>
         public void UpdateMassTotal(CargoStorageDB cargo)
         {
-            MassTotal = MassDry + cargo.TotalStoredMass;
+            MassTotal = MassDry + cargo.TotalStoredMass + TowedMass;
         }
 
         /// <summary>
@@ -166,6 +174,13 @@ namespace Pulsar4X.Galaxy
         {
             if (!OwningEntity.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             UpdateMassTotal(cargoStorageDB);
+        }
+
+        /// <summary>The hull in tow now masses this much, kg (0: nothing in tow).</summary>
+        internal void SetTowed(double towedMass_kg)
+        {
+            MassTotal += towedMass_kg - TowedMass;
+            TowedMass = towedMass_kg;
         }
 
         /// <summary>A new dry mass and volume, as <see cref="NewFromMassAndVolume"/> makes them, with the cargo aboard on top.</summary>

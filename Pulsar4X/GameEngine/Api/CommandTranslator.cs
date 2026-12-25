@@ -26,6 +26,7 @@ using Pulsar4X.Names;
 using Pulsar4X.People;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Towing;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Engine.Api
@@ -158,6 +159,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(TransferCargoCommand)] = TranslateTransferCargo,
                 [typeof(CollectCargoCommand)] = TranslateCollectCargo,
                 [typeof(SalvageCommand)] = TranslateSalvage,
+                [typeof(TowShipCommand)] = TranslateTowShip,
+                [typeof(ReleaseTowCommand)] = TranslateReleaseTow,
                 [typeof(SetOrderPauseCommand)] = TranslateSetOrderPause,
                 [typeof(Pulsar4X.Api.CancelOrderCommand)] = TranslateCancelOrder,
                 [typeof(CancelGoalCommand)] = TranslateCancelGoal,
@@ -2063,6 +2066,34 @@ namespace Pulsar4X.Engine.Api
             var salvage = (SalvageCommand)command;
             string? refusal = Pulsar4X.Salvage.SalvageOrder.Give(_game, faction.Id, commanded, (Pulsar4X.Salvage.SalvageOrder.Kinds)salvage.Action, salvage.ObjectId);
             return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+        }
+
+        private CommandResult TranslateTowShip(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (RejectPlotOnCaptainOrFleet(commanded) is { } rejected)
+                return rejected;
+            var cmd = (TowShipCommand)command;
+            if (!TryResolve(cmd.ObjectId, out var target))
+                return CommandResult.Reject($"Entity {cmd.ObjectId} not found.");
+            if (RejectUnseen(faction, target) is { } unseen)
+                return unseen;
+            if (Tow.Refusal(commanded, target) is { } refusal)
+                return CommandResult.Reject(refusal);
+            var now = commanded.StarSysDateTime;
+            if (!Tow.Alongside(commanded, target, now)
+                && !MovePlanner.TryBuildMoveActions(commanded, target, out _, out var reason, now))
+                return CommandResult.Reject(MoveRefusalText.Readable(reason, target.GetName(faction.Id)));
+            return Dispatch(TowShipAction.Create(commanded, target));
+        }
+
+        private CommandResult TranslateReleaseTow(Entity faction, Entity commanded, GameCommand command)
+        {
+            var cmd = (ReleaseTowCommand)command;
+            var tug = Tow.TugOf(commanded) ?? commanded;
+            // Queued, it may follow the order that takes the hull in tow: the order itself says when there is nothing to let go.
+            if (!cmd.AfterOrders && Tow.ReleaseRefusal(tug) is { } refusal)
+                return CommandResult.Reject(refusal);
+            return Dispatch(ReleaseTowAction.Create(tug, now: !cmd.AfterOrders));
         }
 
         CommandResult DispatchActions(List<EntityAction> actions, string emptyReason)

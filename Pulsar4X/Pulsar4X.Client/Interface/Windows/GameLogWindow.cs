@@ -145,7 +145,7 @@ namespace Pulsar4X.Client
                 or "SensorScanCompleted" or "DoomAsteroidDetected" => Topic.Surveys,
             "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "JumpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
                 or "ShipRefitUnloaded" or "ShipUnderCrewed" or "LifeSupportFailing" or "SOIChanged" or "CrewTransferred"
-                or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" => Topic.Ships,
+                or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" or "TowReport" => Topic.Ships,
             "ProductionCompleted" or "PopulationChanged" or "ColonyCreated" or "PowerShortage" or "PlantOutOfFuel" or "PowerRestored"
                 or "MarketTradeSettled" or "MarketTradesSummary" or "SupplyWarning" or "SupplyShortage" or "PopulationStarved"
                 or "PopulationLeft" or "BudgetDay" or "NpcCompanySpawned" or "NpcCompanyFolded" or "ThrumbroodHarvest" => Topic.Economy,

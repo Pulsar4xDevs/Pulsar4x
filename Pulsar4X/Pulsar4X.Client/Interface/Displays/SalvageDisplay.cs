@@ -8,10 +8,12 @@ namespace Pulsar4X.Client;
 /// Salvage on the entity card (docs/plans/wrecks-salvage-spec.md). A wreck, lifeboats or a crate: what it is and holds, and orders
 /// for one of the player's ships in the system (collect cargo and fuel, salvage, claim the hull, rescue). The player's own ship or
 /// colony: its salvage job, and the foreign parts it holds, each with a Study button. A refused order shows why.
+/// Both also have towing (docs/design/towing.md): what the ship tows or what tows the hull, and the orders to take it in tow and let go.
 /// </summary>
 public static class SalvageDisplay
 {
     static int _actorId = -1;
+    static int _tugId = -1;
     static string? _message;
     static volatile bool _pendingReady;
     static string? _pendingMessage;
@@ -88,17 +90,19 @@ public static class SalvageDisplay
         if (boat != null && ImGui.IsItemHovered())
             ImGui.SetTooltip("Your own crew are rescued; anyone else's are taken prisoner.");
 
+        DrawTow(system, entity, uiState);
         DrawMessage();
     }
 
-    /// <summary>The player's ship's salvage job, and the foreign parts its hold (or a colony's warehouse) holds.</summary>
-    public static void DisplayOwn(EntitySnapshot entity, GlobalUIState uiState)
+    /// <summary>The player's ship's tow and salvage job, and the foreign parts its hold (or a colony's warehouse) holds.</summary>
+    public static void DisplayOwn(IClientSystem? system, EntitySnapshot entity, GlobalUIState uiState)
     {
         TakePending();
         var job = entity.GetView<SalvageJobView>();
         var parts = entity.GetView<ForeignPartsView>();
         var ruins = entity.GetView<ArtefactSiteView>();
-        if (job == null && parts == null && ruins == null)
+        bool towing = DrawTow(system, entity, uiState);
+        if (job == null && parts == null && ruins == null && !towing)
             return;
 
         if (job != null)
@@ -158,6 +162,57 @@ public static class SalvageDisplay
             }
         }
         DrawMessage();
+    }
+
+    /// <summary>The tow this hull is in, with its release, or the ships that can take it in tow. False when there is nothing to show.</summary>
+    static bool DrawTow(IClientSystem? system, EntitySnapshot entity, GlobalUIState uiState)
+    {
+        var tow = entity.GetView<TowView>();
+        string? status = TowUi.Status(tow);
+        var tugs = TowUi.Tugs(system, entity);
+        if (status == null && tugs.Count == 0)
+            return false;
+
+        ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+        ImGui.TextUnformatted("Tow");
+        ImGui.PopStyleColor();
+        ImGui.SameLine();
+        if (status != null)
+            ImGui.TextUnformatted(status);
+        if (TowUi.InTow(tow))
+        {
+            if (ImGui.SmallButton("Let go now##tow"))
+                Submit(uiState, new ReleaseTowCommand(entity.Id));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(TowUi.ReleaseTip);
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Let go after orders##tow"))
+                Submit(uiState, new ReleaseTowCommand(entity.Id) { AfterOrders = true });
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Queued behind the tug's other moves: tow it there, then let go.");
+            return true;
+        }
+        if (tugs.Count == 0)
+            return true;
+
+        var tug = tugs[0];
+        foreach (var ship in tugs)
+            if (ship.Id == _tugId)
+                tug = ship;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X * 0.6f);
+        if (ImGui.BeginCombo("##towTug", tug.GetView<NameView>()?.Name ?? tug.Id.ToString()))
+        {
+            foreach (var ship in tugs)
+                if (ImGui.Selectable((ship.GetView<NameView>()?.Name ?? ship.Id.ToString()) + "##" + ship.Id, ship.Id == tug.Id))
+                    _tugId = ship.Id;
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Take in tow##tow"))
+            Submit(uiState, new TowShipCommand(tug.Id, entity.Id));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The ship comes alongside and takes this in tow.");
+        return true;
     }
 
     static void DrawMessage()

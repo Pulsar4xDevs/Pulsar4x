@@ -5,6 +5,7 @@ using GameEngine.Engine.Orders;
 using Pulsar4X.Colonies;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Movement;
 using Pulsar4X.Names;
@@ -168,9 +169,9 @@ public static class CargoCrates
         manager = null!;
         if (!source.IsValid || source.Manager == null)
             return false;
-        if (source.HasDataBlob<ColonyInfoDB>() || !source.TryGetDataBlob<PositionDB>(out var pos))
+        if (source.HasDataBlob<ColonyInfoDB>() || !source.HasDataBlob<PositionDB>())
             return false;
-        var soi = pos.Parent;
+        var soi = source.GetSOIParentEntity();
         if (soi == null || !soi.IsValid || !soi.HasDataBlob<MassVolumeDB>() || soi.Manager != source.Manager)
             return false;
         parent = soi;
@@ -181,6 +182,8 @@ public static class CargoCrates
     /// <summary>Where the source is and how it moves, relative to its parent. False when that cannot be read as numbers.</summary>
     internal static bool TryGetFrame(Entity source, Entity parent, out Vector3 position, out Vector3 velocity)
     {
+        // A hull in tow is on its tug's path.
+        source = Pulsar4X.Towing.Tow.TugOf(source) ?? source;
         if (!source.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
         position = positionDB.RelativePosition;
         velocity = Vector3.Zero;

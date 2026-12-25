@@ -81,6 +81,7 @@ namespace Pulsar4X.Client
                 JumpRefusalReason.HullTooHeavy => "the hull is too heavy for its jump drive",
                 JumpRefusalReason.BatteriesTooSmall => "the ship cannot store the energy a jump takes",
                 JumpRefusalReason.StillCharging => "charging the jump drive",
+                JumpRefusalReason.Towing => "it has a hull in tow",
                 _ => "",
             };
         }

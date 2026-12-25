@@ -5,6 +5,7 @@ using Pulsar4X.JumpPoints;
 using Pulsar4X.Logistics;
 using Pulsar4X.Movement;
 using Pulsar4X.Storage;
+using Pulsar4X.Towing;
 
 namespace GameEngine.Engine.Orders;
 
@@ -35,6 +36,7 @@ public static class EntityActionProgress
             CirculariseAction circularise => circularise.TryGetProgress(),
             MatchOrbitAction match => match.TryGetProgress(),
             ChangeOrbitalAltitudeAction altitude => altitude.TryGetProgress(),
+            TowShipAction { Leg: { } leg } => TryGet(leg, now),
             _ => null,
         };
     }

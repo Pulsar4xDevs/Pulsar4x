@@ -5,6 +5,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Orbital;
 using Pulsar4X.Orbits;
+using Pulsar4X.Towing;
 
 namespace Pulsar4X.Movement;
 
@@ -130,6 +131,9 @@ public static class MoveMath
                 if (ColonySites.RelativePositionAt(entity, atDateTime) is { } site && (entity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity is { } body
                     && body.HasDataBlob<PositionDB>())
                     pos = GetAbsoluteFuturePosition(body, atDateTime) + (Vector2)site;
+                // A hull in tow: where its tug is by then.
+                else if (Tow.TugOf(entity) is { } tug)
+                    pos = GetAbsoluteFuturePosition(tug, atDateTime) + position.RelativePosition2;
                 else
                     pos = position.AbsolutePosition2;
                 break;
@@ -376,6 +380,9 @@ public static class MoveMath
             var vel = warpMovingDB.CurrentNonNewtonionVectorMS;
             return(pos,vel);
         }
+        // A hull in tow moves as its tug does.
+        if (Tow.TugOf(entity) is { } tug)
+            return (pos, GetAbsoluteState(tug).velocity);
         else
         {
             return(pos, Vector3.Zero);

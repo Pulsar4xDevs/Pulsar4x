@@ -35,6 +35,7 @@ namespace Pulsar4X.Client
             PlotCircularise,
             PlotChangeAltitude,
             PlotMatchOrbit,
+            PlotTow,
             Wait,
         }
 
@@ -945,6 +946,10 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.PlotChangeAltitude, plot: true);
             if (thrust && CrewBars.GatedSelectable("Match orbit ...", selectedIssueOrderType == IssueOrderType.PlotMatchOrbit, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.PlotMatchOrbit, plot: true);
+            var tow = entity?.GetView<TowView>();
+            if (tow is { RatingKg: > 0 } or { TowingEntityId: not null }
+                && CrewBars.GatedSelectable(tow!.TowingEntityId != null ? "Release tow ..." : "Tow ...", selectedIssueOrderType == IssueOrderType.PlotTow, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotTow, plot: true);
             var geoSite = CurrentGeoSurveySite(galaxy);
             if (geoSite != null && CrewBars.GatedSelectable("Geo survey " + NameOf(geoSite), plotGeo && !geoPlotList, CrewRules.OrderRefusal(orderShip)))
             {
@@ -1157,7 +1162,8 @@ namespace Pulsar4X.Client
                     bool shipPlot = plot && (selectedIssueOrderType == IssueOrderType.PlotWarpTo
                         || selectedIssueOrderType == IssueOrderType.PlotCircularise
                         || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
-                        || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit);
+                        || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit
+                        || selectedIssueOrderType == IssueOrderType.PlotTow);
                     bool shipGoods = selectedIssueOrderType == IssueOrderType.MoveGoods
                         || (plot && (selectedIssueOrderType == IssueOrderType.LoadGoods
                             || selectedIssueOrderType == IssueOrderType.UnloadGoods));
@@ -1188,7 +1194,8 @@ namespace Pulsar4X.Client
                     || selectedIssueOrderType == IssueOrderType.PlotWarpTo
                     || selectedIssueOrderType == IssueOrderType.PlotCircularise
                     || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
-                    || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit)
+                    || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit
+                    || selectedIssueOrderType == IssueOrderType.PlotTow)
                 {
                     plotting = false;
                     plot = false;
@@ -1251,6 +1258,24 @@ namespace Pulsar4X.Client
                             e => e.HasView<BodyView>() && e.HasView<PositionView>(),
                             "match-orbit-button",
                             id => SubmitFleetCommand(new MatchOrbitCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
+                        break;
+                    case IssueOrderType.PlotTow:
+                        if (system.GetEntity(commanded.Value)?.GetView<TowView>() is { TowingEntityId: not null } tow)
+                        {
+                            PlainText.Wrapped(TowUi.Status(tow)! + ". " + TowUi.ReleaseTip);
+                            if (ImGui.Button("Release now"))
+                                SubmitFleetCommand(new ReleaseTowCommand(commanded.Value));
+                            ImGui.SameLine();
+                            if (ImGui.Button("Release after queued moves"))
+                                SubmitFleetCommand(new ReleaseTowCommand(commanded.Value) { AfterOrders = true });
+                            break;
+                        }
+                        ImGui.TextWrapped("Goes alongside one of our ships or stations, or a wreck, and takes it in tow. Moves queued after this carry both.");
+                        DisplayTargetTree(candidates,
+                            e => e.Id != commanded.Value && TowUi.IsTowable(e),
+                            "tow-button",
+                            id => SubmitFleetCommand(new TowShipCommand(commanded.Value, id)),
                             starTargetsSystem: false);
                         break;
                     case IssueOrderType.GeoSurvey:
@@ -4760,6 +4785,8 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             var system = galaxy?.GetSystem(string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId);
             var entity = system?.GetEntity(ship.Id);
+            if (entity?.GetView<TowView>()?.TowedByEntityId is { } tugId && system!.GetEntity(tugId) is { } tug)
+                entity = tug; // in tow: wherever its tug is
             if (entity != null && Navigation.ParentOf(entity) is { } parentId && system!.GetEntity(parentId) is { } parent
                 && parent.Kind != BodyKind.Ship)
                 return parent.GetView<NameView>()?.Name ?? "";

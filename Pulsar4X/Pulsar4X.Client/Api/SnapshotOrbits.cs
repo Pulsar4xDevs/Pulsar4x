@@ -56,6 +56,10 @@ public static class SnapshotOrbits
         }
 
         var position = entity.GetView<PositionView>();
+        // A hull in tow hangs off its tug, which moves between the snapshots.
+        if (position?.ParentId is int tugId && system.GetEntity(tugId) is { Kind: BodyKind.Ship } tug)
+            return tug.AbsolutePositionM(system, atTime)
+                + new Vector3(position.RelativePosition.X, position.RelativePosition.Y, position.RelativePosition.Z);
         return position != null
             ? new Vector3(position.AbsolutePosition.X, position.AbsolutePosition.Y, position.AbsolutePosition.Z)
             : Vector3.Zero;

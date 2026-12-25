@@ -35,6 +35,13 @@ public sealed record CrateView(double CargoKg, DateTime ExpiresAt) : IComponentV
 /// <summary>The owner's ship's salvage job: the wreck it strips, and why it waits (empty while it works).</summary>
 public sealed record SalvageJobView(int WreckId, string WreckName, string WaitReason) : IComponentView;
 
+/// <summary>
+/// Towing (docs/design/towing.md), on the viewer's ship that has a towing rig, on any hull its ship has in tow, and on that tug.
+/// <see cref="TowingEntityId"/>: what it tows. <see cref="TowedByEntityId"/>: the ship towing it. <see cref="TowedMassKg"/>: what the
+/// tow masses, on either end. <see cref="RatingKg"/>: the heaviest hull its working rigs hold (0 without one).
+/// </summary>
+public sealed record TowView(int? TowingEntityId, string TowingName, int? TowedByEntityId, string TowedByName, double TowedMassKg, double RatingKg) : IComponentView;
+
 /// <summary>A foreign part in the owner's hold or warehouse. <see cref="Refusal"/> is why it cannot be studied, else null.</summary>
 public sealed record ForeignPartRow(int ComponentId, string Name, string? Refusal);
 

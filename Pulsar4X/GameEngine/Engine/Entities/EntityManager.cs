@@ -548,6 +548,8 @@ namespace Pulsar4X.Engine
             var dataBlobs = new List<BaseDataBlob>();
             if(entity.Manager != null)
             {
+                // Before its blobs are read: what it tows, or is towed by, stays behind.
+                Pulsar4X.Towing.Tow.Release(entity, entity.StarSysDateTime);
                 dataBlobs = entity.Manager.GetAllDataBlobsForEntity(entity.Id);
                 entity.Manager.TagEntityForRemoval(entity);
             }
@@ -596,6 +598,8 @@ namespace Pulsar4X.Engine
                 {
                     throw new ArgumentException("Provided Entity is not valid in this manager.");
                 }
+                // While it can still say where it is: a hull in tow is left on its tug's path.
+                Pulsar4X.Towing.Tow.Release(entity, entity.StarSysDateTime);
                 entity.IsValid = false;
                 ManagerSubpulses.RemoveEntity(entity);
                 _entitiesTaggedForRemoval.Add(entity);

@@ -9,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Fleets;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Extensions;
 using Pulsar4X.Ships;
 using Pulsar4X.Thrumbrood;
 
@@ -535,6 +536,7 @@ public static class CommandGate
             or Pulsar4X.Api.QueueMoveGoodsCommand or Pulsar4X.Api.LoadGoodsCommand or Pulsar4X.Api.UnloadGoodsCommand
             or Pulsar4X.Api.WaitUntilCommand or Pulsar4X.Api.WaitForDurationCommand or Pulsar4X.Api.WaitForStockCommand
             or Pulsar4X.Api.GeoSurveyCommand or Pulsar4X.Api.GravSurveyCommand or Pulsar4X.Api.JumpCommand
+            or Pulsar4X.Api.TowShipCommand
             => OrderKind.Plotted,
         Pulsar4X.Api.MoveToBodyCommand or Pulsar4X.Api.MineAsteroidsCommand or Pulsar4X.Api.RefuelAtCommand
             or Pulsar4X.Api.TradeCommand or Pulsar4X.Api.FreighterCommand or Pulsar4X.Api.MoveGoodsCommand
@@ -552,7 +554,17 @@ public static class CommandGate
     };
 
     /// <summary>The gate for one API command: <see cref="Check(Entity, OrderKind)"/> with <see cref="KindOf"/>.</summary>
-    public static GateResult Check(Entity unit, Pulsar4X.Api.GameCommand command) => Check(unit, KindOf(command));
+    public static GateResult Check(Entity unit, Pulsar4X.Api.GameCommand command)
+    {
+        // A hull in tow loads, surveys and fires as ever; it only goes nowhere by itself.
+        if (Pulsar4X.Towing.Tow.TugOf(unit) is { } tug
+            && command is Pulsar4X.Api.NewtonThrustCommand or Pulsar4X.Api.WarpMoveCommand or Pulsar4X.Api.GoToBodyCommand
+                or Pulsar4X.Api.WarpToBodyCommand or Pulsar4X.Api.CirculariseCommand or Pulsar4X.Api.ChangeAltitudeCommand
+                or Pulsar4X.Api.MatchOrbitCommand or Pulsar4X.Api.TransferFromWindowCommand or Pulsar4X.Api.JumpCommand
+                or Pulsar4X.Api.TowShipCommand or Pulsar4X.Api.MoveToBodyCommand)
+            return GateResult.Refuse($"In tow behind {tug.GetName(unit.FactionOwnerID)}: it goes where its tug goes.", "Release the tow first.");
+        return Check(unit, KindOf(command));
+    }
 
     /// <summary>Whether <paramref name="unit"/> can take an order of <paramref name="kind"/>, with the cause and the fix when it cannot.</summary>
     public static GateResult Check(Entity unit, OrderKind kind)
