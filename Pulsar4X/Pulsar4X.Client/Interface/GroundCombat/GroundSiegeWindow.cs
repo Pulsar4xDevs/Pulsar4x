@@ -74,7 +74,8 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         if (!IsActive || _client is not { } client)
             return;
         var work = ImGui.GetMainViewport();
-        var opens = Vector2.Min(new Vector2(1200, 780), work.WorkSize - new Vector2(40, 60));
+        // Ships are long.
+        var opens = Vector2.Min(new Vector2(_ship ? 1500 : 1200, 780), work.WorkSize - new Vector2(40, 60));
         ImGui.SetNextWindowSize(opens, ImGuiCond.FirstUseEver);
         ImGui.SetNextWindowPos(work.WorkPos + new Vector2(work.WorkSize.X - opens.X - 20, 50), ImGuiCond.FirstUseEver);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, Kit.Canvas);
@@ -227,9 +228,10 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             _layout = new InteriorLayout(view, origin, size);
         var layout = _layout;
 
+        Hull(dl, layout);
         // The largest first: others may stand in it.
         foreach (var room in view.Rooms.OrderByDescending(r => layout.Rooms[r.Id].Half.X))
-            Room(dl, layout.Rooms[room.Id], room, before.Rooms[room.Id], after.Rooms[room.Id], share, siege: view, time);
+            Room(dl, layout.Rooms[room.Id], room, before.Rooms[room.Id], after.Rooms[room.Id], share, siege: view, time, layout.DeckOf(room.Id));
         var places = now != null ? Array.Empty<Vector2>() : layout.Places(before).Zip(layout.Places(after)).Select((p, i) => layout.Between(p.First, before.Groups[i].Room, p.Second, after.Groups[i].Room, Math.Clamp(share * 1.6f - 0.4f, 0, 1))).ToArray();
         foreach (var p in view.Passages)
         {
@@ -276,7 +278,22 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             Tooltip(view, layout, places, share < 0.5f ? before : after, mouse);
     }
 
-    static void Room(ImDrawListPtr dl, RoomShape shape, InteriorRoomView room, InteriorRoomFrame before, InteriorRoomFrame after, float share, GroundInteriorView siege, float time)
+    /// <summary>The hull of a ship as its design has it, and what stands on it, behind the rooms.</summary>
+    static void Hull(ImDrawListPtr dl, InteriorLayout layout)
+    {
+        var hull = layout.Hull;
+        if (hull.Length == 0)
+            return;
+        foreach (var (min, max) in layout.Fittings)
+        {
+            dl.AddRectFilled(min, max, Kit.U32(new Vector4(0.42f, 0.46f, 0.54f, 0.35f)), 2);
+            dl.AddRect(min, max, Kit.U32(new Vector4(0.62f, 0.67f, 0.76f, 0.45f)), 2);
+        }
+        dl.AddConcavePolyFilled(ref hull[0], hull.Length, Kit.U32(new Vector4(0.13f, 0.15f, 0.19f, 1)));
+        dl.AddPolyline(ref hull[0], hull.Length, Kit.U32(new Vector4(0.80f, 0.84f, 0.90f, 0.9f)), ImDrawFlags.Closed, 2.5f);
+    }
+
+    static void Room(ImDrawListPtr dl, RoomShape shape, InteriorRoomView room, InteriorRoomFrame before, InteriorRoomFrame after, float share, GroundInteriorView siege, float time, int deck)
     {
         void Fill(Vector4 colour)
         {
@@ -318,22 +335,31 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
         var state = share < 0.5f ? before : after;
         string air = $"{Now(f => f.PressureKPa):0} kPa" + (state.Air == InteriorAir.Good ? "" : ", " + AirName(state.Air)) + (smoke >= 0.05f ? $", smoke {smoke:P0}" : "");
         var text = shape.Round ? new Vector2(shape.Centre.X - Kit.Measure(name, Kit.SmallPx).X / 2, min.Y + 12) : min + new Vector2(6, 4);
+        if (deck != 0)
+        {
+            // Points up for the upper deck and down for the lower one.
+            var tip = text + new Vector2(4, deck > 0 ? 3 : 12);
+            dl.AddTriangleFilled(tip, tip + new Vector2(-4, 8 * deck), tip + new Vector2(4, 8 * deck), Kit.U32(Kit.Accent));
+        }
         if (room.Objective)
         {
             Kit.DrawGlyph(dl, Kit.Glyph.Flag, new Vector2(max.X - 11, min.Y + 12), 15, Kit.U32(GroundSymbols.Side(held, siege.YourSide)));
         }
-        Kit.TextFit(text, name, MathF.Max(30, max.X - text.X - (room.Objective ? 22 : 4)), Kit.Text, Kit.SmallPx);
+        float mark = deck == 0 ? 0 : 11;
+        Kit.TextFit(text + new Vector2(mark, 0), name, MathF.Max(30, max.X - text.X - mark - (room.Objective ? 22 : 4)), Kit.Text, Kit.SmallPx);
         Kit.TextFit(text + new Vector2(0, 14), air, MathF.Max(30, max.X - text.X - 2), state.Air == InteriorAir.Good ? Kit.Muted : Kit.Warning, Kit.SmallPx);
     }
 
     static void Passage(ImDrawListPtr dl, PassageShape at, InteriorPassageView passage, InteriorPassageFrame state, float time)
     {
         var across = new Vector2(-at.Way.Y, at.Way.X);
+        if (at.Round is { } round)
+            dl.AddPolyline(ref round[0], round.Length, Kit.U32(Kit.Alpha(Kit.Muted, passage.IsDoor ? 0.6f : 0.35f)), ImDrawFlags.None, 3);
         // A tunnel between rooms that do not touch.
-        if (Vector2.Distance(at.From, at.To) > 3)
+        else if (Vector2.Distance(at.From, at.To) > 3)
             foreach (int side in new[] { -1, 1 })
                 dl.AddLine(at.From + across * 6 * side, at.To + across * 6 * side, Kit.U32(Kit.Alpha(Kit.Muted, passage.IsDoor ? 0.6f : 0.25f)), 1.5f);
-        float half = passage.IsDoor ? 11 : 15;
+        float half = at.Round != null ? 5 : passage.IsDoor ? 11 : 15;
         var (a, b) = (at.At - across * half, at.At + across * half);
         switch (state.State)
         {
@@ -413,7 +439,7 @@ public class GroundSiegeWindow : UniquePulsarGuiWindow<GroundSiegeWindow>
             if (layout.Rooms[r.Id].Contains(mouse))
             {
                 var f = frame.Rooms[r.Id];
-                PlainText.Tooltip($"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%{(f.LaserShare < 0.995 ? $" (lets {f.LaserShare:P0} of a laser through)" : "")}, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
+                PlainText.Tooltip($"{r.Name}, {r.VolumeM3:N0} m3{(r.Objective ? ", an objective" : "")}{layout.DeckOf(r.Id) switch { > 0 => ", upper deck", < 0 => ", lower deck", _ => "" }}\n{f.PressureKPa:0} kPa, {f.OxygenKPa:0.0} kPa of oxygen: {AirName(f.Air)}\nSmoke {f.Smoke:0}%{(f.LaserShare < 0.995 ? $" (lets {f.LaserShare:P0} of a laser through)" : "")}, fire {f.Fire:0}%, wrecked {f.Damage:0}%"
                     + (f.LeakM2 > 0 ? $"\nLeaks through {f.LeakM2:0.##} m2" : "") + (view.SideNames.Count > 0 ? $"\nHeld by {view.SideNames[f.HeldBy]}" : ""));
                 return;
             }

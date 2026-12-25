@@ -141,9 +141,19 @@ hostile ship. The numbers are `Boarding` in the `GroundCombatRules`.
 - **The ship is destroyed**, by whatever: the fight ends at once (`ShipBoarding.ShipLost`). Boarders who were still outside get back; the others are lost.
 
 *Troops aboard ships* in the Ground Forces panel gives the order. The window of the colony assaults shows the fight, live or played back, as *Ship
-Boarding*. A ship's components lie too close to one another to draw them to scale with people in them, so `InteriorLayout.Decks` puts the rooms in
-columns from the stern (left) to the bow, all apart, and in the order that has the fewest doors drawn across other rooms.
-`ShipBoardingWindowTests.Draw`, an explicit test, saves pictures.
+Boarding*, in the plan of the ship's design: seen from above as in the Ship Designer, but turned so that the bow is to the right and port at the top.
+`GroundInteriorProjector.DesignOf` takes the places and sizes of the rooms, the hull's outline and what stands on it from the design's `ShipLayout`,
+so nothing more is saved with a fight. `ShipPlan` lays them out:
+
+- Rooms are to scale, but never too small for a name and a group; the ship is drawn up to 1.8 times as wide as it is, as most are long and thin.
+- Rooms that would then lie over one another are pushed apart, and never past each other: the order from stern to bow and from port to starboard
+  stays. Of two that stand one above the other the upper one is nearer the top, and both have a mark (a triangle that points up or down).
+- The hull goes along with its rooms, and is widened where they need it.
+- Hull walls and hatches are drawn in the hull, and a way between rooms with another in between goes round that.
+- In a picture too narrow for all rooms one after another, neighbours stand beside each other (40 rooms at 790 pixels do; at that size a way can
+  lead over a room). When the design no longer has all of the rooms, they stand where the fight has them, without a hull.
+
+`ShipBoardingWindowTests.Draw` and `DrawDesigns`, explicit tests, save pictures.
 
 ## How it comes out
 

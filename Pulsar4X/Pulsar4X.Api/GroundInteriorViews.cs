@@ -52,7 +52,27 @@ public enum InteriorDoor
 }
 
 /// <summary>A room of a building, in metres from its middle; or one of a ship, whose bow is at +X and whose port side is at +Y.</summary>
-public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, double XM, double YM, bool Objective);
+public sealed record InteriorRoomView(int Id, string Name, double VolumeM3, double XM, double YM, bool Objective)
+{
+    /// <summary>What a ship's component takes up in the plan of its design, along the ship and across it; 0 when that is not known, and for a building.</summary>
+    public double LengthM { get; init; }
+    public double WidthM { get; init; }
+    /// <summary>How far above the middle plane of the ship it is.</summary>
+    public double ZM { get; init; }
+    /// <summary>It goes through the hull, as an engine does.</summary>
+    public bool Straddles { get; init; }
+}
+
+/// <summary>A place in the plan of a ship, in metres: X to the bow, Y to port.</summary>
+public readonly record struct InteriorPoint(double XM, double YM);
+
+/// <summary>Something that stands outside the hull of a ship or goes through it: its middle and what it takes up.</summary>
+public sealed record InteriorFittingView(double XM, double YM, double LengthM, double WidthM);
+
+/// <summary>The hull of a ship as its design has it, seen from above.</summary>
+/// <param name="OutlineM">Closed: the last point joins the first.</param>
+/// <param name="Fittings">Those that are no rooms.</param>
+public sealed record InteriorHullView(IReadOnlyList<InteriorPoint> OutlineM, IReadOnlyList<InteriorFittingView> Fittings);
 
 /// <param name="RoomA">A room, or -1 for the outside.</param>
 /// <param name="IsDoor">False for a wall that can be blown in.</param>
@@ -100,6 +120,8 @@ public sealed record GroundInteriorView(int ColonyId, string ColonyName, string 
     IReadOnlyList<InteriorFrame> Frames, IReadOnlyList<InteriorShotView> Shots, IReadOnlyList<InteriorChargeView> Charges, IReadOnlyList<InteriorLogLine> Log, string Reason)
 {
     public bool IsShip { get; init; }
+    /// <summary>The hull of a ship; null for a building, and when the ship's design does not have all of its rooms (any more).</summary>
+    public InteriorHullView? Hull { get; init; }
     /// <summary>The building as it is now, repairs and all (null for a ship), with the owner's groups gone back to their armies; null while the fight lasts, and for one who has no part in the colony now.</summary>
     public InteriorFrame? Now { get; init; }
 
