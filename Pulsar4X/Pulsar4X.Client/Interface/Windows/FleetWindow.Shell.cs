@@ -286,6 +286,15 @@ namespace Pulsar4X.Client
             float colW = wide ? (ImGui.GetContentRegionAvail().X - 10) / 2 : 0;
             if (wide) ImGui.BeginGroup();
             CommandCard(ship.Command, "ship-command", colW);
+            if (subject?.GetView<OfficerSeatsView>() is { } officerSeats && !string.IsNullOrEmpty(ship.SystemId))
+            {
+                if (Kit.BeginCard("ship-officer-seats", width: colW, padding: 14))
+                {
+                    Kit.Label("Officer seats", Kit.Text, Kit.BodyPx + 1);
+                    OfficerSeatsDisplay.Rooms(officerSeats, ship.Id, ship.SystemId, isColony: false);
+                }
+                Kit.EndCard();
+            }
             if (cargo != null && cargo.Stores.Count > 0 && Kit.BeginCard("ship-cargo-card", width: colW, padding: 14))
             {
                 Kit.Label("Cargo", Kit.Text, Kit.BodyPx + 1);

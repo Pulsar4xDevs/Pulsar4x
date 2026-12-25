@@ -893,6 +893,15 @@ namespace Pulsar4X.Client
                     AdministratorChooser.Draw(galaxy, _uiState);
                 Kit.PopInherited();
             }
+            if (own && SystemId != null && e.GetView<OfficerSeatsView>() is { } officerSeats)
+            {
+                Kit.Eyebrow("Officer seats");
+                OfficerSeatsDisplay.Rooms(officerSeats, e.Id, SystemId, isColony: true);
+                Kit.PushInherited();
+                if (_uiState.GameClient?.Galaxy is { } seatGalaxy)
+                    OfficerSeatsDisplay.DrawChooser(seatGalaxy, _uiState);
+                Kit.PopInherited();
+            }
             if (own)
             {
                 ColonyFunctions(e);

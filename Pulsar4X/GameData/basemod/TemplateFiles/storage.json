@@ -1351,13 +1351,13 @@
       "UniqueID": "ship-command",
       "Name": "Ship Bridge",
       "Formulas": {
-        "Description": "Ship Bridge: the captain's chair that runs this ship. With no captain the ship is at Helm (plotted actions only). A rated Flag Deck adds a Flag Bridge for a Flag Officer.",
-        "Mass": "PropertyValue('Console Space') * 100",
+        "Description": "Ship Bridge or Operations Room, by its officer seats. A Captain seat makes it a bridge that runs this ship; with no captain the ship is at Helm (plotted actions only). A room with only Sensors, Weapons or Engineering seats is an operations room: it keeps the ship at Helm if the bridge is lost. A rated Flag Deck adds a Flag Bridge for a Flag Officer.",
+        "Mass": "PropertyValue('Console Space') * 100 * PropertyValue('Seat Factor')",
         "Volume": "[Mass] * 0.1",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25)",
+        "CrewReq": "PropertyValue('Console Space') * 0.25 * Pow(PropertyValue('Console Space') / 5, -0.25) * PropertyValue('Seat Factor')",
         "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Console Space') / 5, 1.1)",
+        "CreditCost": "120 * Pow(PropertyValue('Console Space') / 5, 1.1) * PropertyValue('Seat Factor')",
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Console Space') / 5, 0.15)"
       },
       "ResourceCost": {
@@ -1461,6 +1461,89 @@
           "PropertyFormula": "0"
         },
         {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Officer seats in this room: Captain, Sensors, Weapons or Engineering. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role, here or in another room, is a backup: it gives nothing until the first is lost.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "1"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this room, or None. Several seats share one room, so each costs less than a room of its own.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this room, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this room.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'The room against one with a single seat, in mass, volume, crew, cost and consoles: each seat after the first adds 35 %. A separate room for each seat costs 100 %, but one hit does not take them all.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
+        },
+        {
           "Name": "Console Space",
           "DescriptionFormula": "'Provides console space for bridge crew'",
           "GuiHint": "GuiSelectionMaxMinInt",
@@ -1472,7 +1555,7 @@
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Console Space'))",
+          "PropertyFormula": "AtbConstrArgs(0, PropertyValue('Console Space') * PropertyValue('Seat Factor'))",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
         },
         {
@@ -1483,9 +1566,9 @@
         },
         {
           "Name": "Officer Slots",
-          "DescriptionFormula": "'Cabins on the bridge for officers (the captain for now): half the console space, at least 2. The bridge operators are crew and sleep in crew quarters.'",
+          "DescriptionFormula": "'Cabins in the room for officers: half the console space, at least 2 and at least one a seat. The operators are crew and sleep in crew quarters.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "Max(2, Floor(PropertyValue('Console Space') / 2))"
+          "PropertyFormula": "Max(Max(2, Floor(PropertyValue('Console Space') / 2)), PropertyValue('Officer Seats'))"
         },
         {
           "Name": "Life Support at Full Officer Slots",

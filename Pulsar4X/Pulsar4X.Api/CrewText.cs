@@ -16,6 +16,12 @@ public static class CrewText
     /// <summary>The whole refusal: cause, then fix.</summary>
     public const string AutomatedNoOrders = AutomatedCause + " " + AutomatedFix;
 
+    /// <summary>Why no captain can be seated on a ship whose rooms are all operations rooms.</summary>
+    public const string NoCaptainSeat = "No room on this ship has a Captain seat. Refit a bridge with one.";
+
+    /// <summary>The ship designer's warning for the same ship.</summary>
+    public const string NoCaptainSeatDesign = "No room has a Captain seat: the ship can only fly plotted actions.";
+
     /// <summary>The command line and reach fix for an automated ship: no Ship Bridge, no chair, no captain, so no reach to describe.</summary>
     public const string AutomatedSpan = "Automated: no Ship Bridge, takes no orders of its own; follows a Flag Bridge's fleet and uses fire control.";
 }

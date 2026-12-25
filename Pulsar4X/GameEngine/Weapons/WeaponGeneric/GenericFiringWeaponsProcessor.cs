@@ -1,4 +1,5 @@
 using System;
+using GameEngine.People;
 using Pulsar4X.Colonies;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
@@ -58,6 +59,7 @@ public class GenericFiringWeaponsProcessor : IFullRateHotloopProcessor
                         continue; // the loaded missile cannot reach the track's intercept: hold it
                     }
                     db.FireInstructions[i].FireWeapon(db.OwningEntity, tgt, shots, db.WeaponStates[i]);
+                    OfficerSeatsDB.GrantWorkXp(db.OwningEntity, OfficerSeatRole.Weapons, db.OwningEntity.StarSysDateTime);
                     db.InternalMagQty[i] -= shots * db.AmountPerShot[i];
                     db.WeaponStates[i].InternalMagCurAmount = db.InternalMagQty[i];
                 }

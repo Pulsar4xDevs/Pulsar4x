@@ -404,6 +404,8 @@ namespace Pulsar4X.Engine.Api
                 ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(ContactKnowsClass(e, f) ? sh.Design?.Name ?? "" : ""), sh))
                     with { Livery = LiveryOf(sh, e, f) }
                 : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<OfficerSeatsDB>(out var seats) && seats.Seats.Count > 0
+                ? ToOfficerSeatsView(seats, e, f) : null,
             (e, f) => e.FactionOwnerID != f ? ToContactView(e, f) : null,
             (e, f) => e.FactionOwnerID == f ? ToEmconView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
@@ -2130,6 +2132,40 @@ namespace Pulsar4X.Engine.Api
                     name = resolved;
             }
             return (id, name);
+        }
+
+        private static OfficerSeatsView ToOfficerSeatsView(OfficerSeatsDB db, Entity holder, int factionId)
+        {
+            if (!holder.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            // Rooms of one design are numbered, so the main bridge and its backup can be told apart.
+            var rooms = db.Seats.Select(s => s.RoomId).Distinct()
+                .Select(id => (Id: id, Part: instances.AllComponents.GetValueOrDefault(id)))
+                .Where(r => r.Part != null).ToList();
+            var names = new Dictionary<string, string>();
+            foreach (var same in rooms.GroupBy(r => r.Part!.Name))
+            {
+                int number = 0;
+                foreach (var room in same)
+                    names[room.Id] = same.Count() == 1 ? same.Key : same.Key + " " + ++number;
+            }
+
+            var seats = new List<OfficerSeatView>(db.Seats.Count);
+            foreach (var seat in db.Seats)
+            {
+                if (!names.TryGetValue(seat.RoomId, out var roomName))
+                    continue;
+                Entity? officer = seat.OfficerID >= 0 && holder.Manager != null && holder.Manager.TryGetGlobalEntityById(seat.OfficerID, out var found)
+                    ? found : null;
+                seats.Add(new OfficerSeatView(seat.Id, seat.RoomId, roomName, OfficerSeatsDB.RoomWorks(holder, seat), seat.Role.ToString(),
+                    OfficerSeatsDB.ActiveSeat(holder, seat.Role) == seat)
+                {
+                    OfficerId = officer?.Id,
+                    OfficerName = officer?.GetName(factionId),
+                    SkillPoints = officer != null && officer.TryGetDataBlob<CommanderDB>(out var commander)
+                        && OfficerSeatsDB.DomainOf(seat.Role) is SkillDomain domain ? CommanderSkills.Get(commander, domain) : 0,
+                });
+            }
+            return new OfficerSeatsView(seats);
         }
 
         private static ColonyView ToColonyView(ColonyInfoDB c, Entity colony, int factionId)
@@ -4730,6 +4766,7 @@ namespace Pulsar4X.Engine.Api
                 JumpRefusalText = jumpRefusalText,
                 CanMineAsteroids = ship.HasAsteroidMineAbility(),
                 CommanderId = commanderId,
+                HasCaptainSeat = CommandGate.HasCaptainSeat(ship),
                 HasConstructionBay = ship.TryGetDataBlob<LocalConstructionDB>(out var bay) && bay.PointsPerDay > 0,
                 ColoniesInCargoRange = ColoniesInCargoRange(ship, factionId),
                 CommandSpan = SpanLabel(CommandSpan.Effective(ship)),

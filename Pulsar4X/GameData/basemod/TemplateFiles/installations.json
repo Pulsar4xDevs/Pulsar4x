@@ -3474,12 +3474,12 @@
       "Name": "Administrative Complex",
       "Formulas": {
         "Description": "Office space for bureaucracy",
-        "Mass": "PropertyValue('Office Space') * 100",
+        "Mass": "PropertyValue('Office Space') * 100 + 500 * PropertyValue('Seat Factor')",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25)",
+        "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25) + 1.25 * PropertyValue('Seat Factor')",
         "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1)",
+        "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1) + 120 * PropertyValue('Seat Factor')",
         "BuildPointCost": "[Mass] * 0.1 * Pow(PropertyValue('Office Space') / 1000, 0.15)"
       },
       "ResourceCost": {
@@ -3611,6 +3611,89 @@
           "GuiHint": "None",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), PropertyValue('Office Space'))",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Navy officer seats in this complex: Sensors, Weapons or Engineering. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "4",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this complex.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'What the officer seats add: the first is a small operations room (500 kg), each one after it 35 % of that.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Officer Seats')) + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
         },
         {
           "Name": "Ground Area",

@@ -423,6 +423,13 @@ public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) :
 public sealed record AssignFlagOfficerCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
+/// Seat a navy officer in one officer seat (<see cref="OfficerSeatView.SeatId"/>) of this ship, station or colony, or empty the seat
+/// when <see cref="CommanderId"/> is negative. The officer leaves any other officer's chair they hold. The active Captain seat is the
+/// captain's chair, the same as <see cref="AssignCaptainCommand"/>.
+/// </summary>
+public sealed record AssignOfficerSeatCommand(int TargetEntityId, int SeatId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// The "Flag Officer fills captains" checkbox on the Flag Bridge of this ship or station (the target). When on, the Flag Officer
 /// fills every empty captain chair under them (the flagship's own and the member ships') from free navy officers, highest rank first.
 /// </summary>

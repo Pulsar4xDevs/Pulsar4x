@@ -49,7 +49,7 @@ public static class DamageRoles
             ModuleRole.Weapon);
         Add(design.HasAttribute<BeamFireControlAtbDB>(), ModuleRole.FireControl);
         Add(design.HasAttribute<SensorReceiverAtb>(), ModuleRole.Sensor);
-        Add(design.HasAttribute<AdminSpaceAtb>() || design.HasAttribute<OfficerSlotsAtb>(), ModuleRole.Bridge);
+        Add(ShipCrew.IsBridge(design) || design.HasAttribute<OfficerSlotsAtb>(), ModuleRole.Bridge);
         Add(design.HasAttribute<CrewQuartersAtb>(), ModuleRole.Crew);
         if (design.TryGetAttribute<CargoStorageAtb>(out var storage))
             Add(true, storage.StoreTypeID switch

@@ -555,3 +555,7 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 ### A warp that starts and ends inside one tick misses its drop-in pause
 
 `Game.ArmHaltingInterupts` caps a step at a warp's `PredictedExitTime` only when the warp is already under way as the step starts (`WarpMovingDB.HasStarted`). Since the two-tier warp (24 Dec 2026) a stock ship charges, warps and drops in well inside a 5-day tick, so a checked Pause on the warp order (or a faction halting on WarpExited) stops the clock at the end of the tick, not at the drop-in instant. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` now steps hourly until the bubble opens to work around it. Fix: let a warp that opens mid-step cap the current step at its exit (or end the step at the bubble's opening when such a halt is wanted). Not fixed.
+
+### The stock ship crew table in CrewBerthTests is out of date
+
+2026-12-25. `CrewBerthTests.EveryStockDesign_SleepsItsCrew_IncludingTheNpcFactions("Pulsar4x.Scenario.WarpTechStart")` fails: Cargo Courier has 8 crew where the table says 9, and Freighter (17 for 15), Colony Ship (33 for 34) and Tanker (11 for 12) differ too. The two-tier warp change (c13e2ecf6) swapped those ships' drives and reactors and did not touch the table. Bridges are not the cause: `OfficerSeatsTests.AOneSeatBridge_CostsWhatABridgeAlwaysDid` pins their crew. Every ship still has a bunk for each of its crew. Fix: read the numbers again and update the table.

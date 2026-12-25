@@ -8,8 +8,9 @@ namespace GameEngine.Engine.Orders;
 /// <summary>
 /// Commander skill tracks. Not GoalTypes — map via <see cref="DomainOf"/>.
 /// Command, Nav and Survey came first. Industry (formerly Construction) is next so saved
-/// skill dictionaries keep their meaning. Trade is last for the same reason. Old saves and
-/// JSON that still name the fourth domain Construction load as Industry.
+/// skill dictionaries keep their meaning. New domains go last for the same reason. Old saves and
+/// JSON that still name the fourth domain Construction load as Industry. Sensors, Weapons and
+/// Engineering are earned in the officer seats of those roles (<see cref="GameEngine.People.OfficerSeatsDB"/>).
 /// </summary>
 public enum SkillDomain
 {
@@ -18,6 +19,9 @@ public enum SkillDomain
     Survey,
     Industry,
     Trade,
+    Sensors,
+    Weapons,
+    Engineering,
 }
 
 public static class SkillDomains
@@ -55,6 +59,9 @@ public static class SkillDomains
         SkillDomain.Survey => "Surveys finish faster.",
         SkillDomain.Industry => "Splits large factory jobs across lines once Factory split is known.",
         SkillDomain.Trade => "Compares same-body trade-partner prices once Price intel is known.",
+        SkillDomain.Sensors => "Learned from new contacts, in a Sensors seat.",
+        SkillDomain.Weapons => "Learned from weapons fired, in a Weapons seat.",
+        SkillDomain.Engineering => "Learned from damage the ship survives, in an Engineering seat.",
         _ => "",
     };
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GameEngine.People;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Colonies;
@@ -143,6 +144,7 @@ namespace Pulsar4X.Sensors
                                 // contact (MissileContacts). A body seen by default or a granted ship is there already.
                                 bool wasVisible = manager.IsEntityVisibleToFaction(detectableEntity, faction.Id);
                                 sensorMgr.AddContact(contact);
+                                OfficerSeatsDB.GrantWorkXp(entity, OfficerSeatRole.Sensors, atDateTime);
                                 sensorAbl.CurrentContacts[detectableEntity.Id] = detectionValues;
                                 if (!wasVisible)
                                     manager.PublishContactChange(faction.Id, detectableEntity.Id, true);
