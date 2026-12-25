@@ -170,7 +170,7 @@ public class ColonyGroundPatchTests
         foreach (var style in new SpaceportStyle?[] { null, SpaceportStyle.Runway, SpaceportStyle.CatchTower })
         {
             var patch = ColonyGroundPatchBuilder.Build(TwoLots(), style);
-            var tiles = new HashSet<ShipTile>();
+            var tiles = new HashSet<ColonyTile>();
             for (int k = 0; k < patch.Mesh.TriangleCount; k++)
             {
                 Assert.That(patch.Skin.On(k).Length, Is.GreaterThan(0), $"triangle {k} has its pieces");
@@ -184,10 +184,10 @@ public class ColonyGroundPatchTests
                     }
                 }
             }
-            Assert.That(tiles, Does.Contain(ShipTile.PadTop), "the pad's blast marks");
-            Assert.That(tiles, Does.Contain(ShipTile.Skin), "the tanks' plating");
-            Assert.That(tiles, Does.Contain(ShipTile.Truss), "the crane's lattice");
-            Assert.That(tiles, Does.Contain(ShipTile.Concrete), "the aprons");
+            Assert.That(tiles, Does.Contain(ColonyTile.PadTop), "the pad's blast marks");
+            Assert.That(tiles, Does.Contain(ColonyTile.TankWall).And.Contain(ColonyTile.TankTop), "the tanks' plates");
+            Assert.That(tiles, Does.Contain(ColonyTile.Truss), "the crane's lattice");
+            Assert.That(tiles, Does.Contain(ColonyTile.Concrete), "the aprons");
         }
     }
 

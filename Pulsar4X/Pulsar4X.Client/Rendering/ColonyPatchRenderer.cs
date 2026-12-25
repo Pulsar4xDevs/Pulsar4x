@@ -25,7 +25,6 @@ namespace Pulsar4X.Client.Rendering
         int[] _order = Array.Empty<int>();
         float[] _sx = Array.Empty<float>(), _sy = Array.Empty<float>(), _sz = Array.Empty<float>();
         int _count, _drawn;
-        double _texelPpm;
 
         /// <summary>Triangles the last <see cref="Build"/> kept (facing the viewer).</summary>
         public int TriangleCount => _count;
@@ -48,10 +47,10 @@ namespace Pulsar4X.Client.Rendering
         /// Works out the screen triangles of <paramref name="patch"/> on a planet drawn at (<paramref name="cx"/>, <paramref name="cy"/>)
         /// with <paramref name="ppm"/> pixels per metre, its site frame <paramref name="frame"/> in the view, lit from the view direction
         /// <paramref name="lightView"/> ((0, 0, 0): no star, lit from the viewer), its ground in <paramref name="ground"/>, all at
-        /// <paramref name="alpha"/>.
+        /// <paramref name="alpha"/>. Not <paramref name="textured"/> (its atlas is not painted yet), it is drawn in plain colours.
         /// </summary>
         public void Build(ColonyGroundPatch patch, in ColonySurfaceFrame frame, double cx, double cy, double ppm,
-            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha)
+            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha, bool textured = true)
         {
             var mesh = patch.Mesh;
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
@@ -100,7 +99,8 @@ namespace Pulsar4X.Client.Rendering
 
             var palette = patch.Palette;
             _drawn = 0;
-            _texelPpm = ppm * ColonyPatchSkin.ScaleOf(ShipTile.Concrete);
+            textured &= ppm >= TexturedPpm;
+            float zoom = (float)Math.Log2(ppm);
             for (int j = 0; j < _count; j++)
             {
                 int k = _order[j];
@@ -116,40 +116,41 @@ namespace Pulsar4X.Client.Rendering
                     shade = Math.Min(own, groundShade) + ViewFill * (float)Math.Max(0, wz);
                 }
                 var (r, g, bl) = Colour(part, palette, ground);
-                if (ppm < TexturedPpm)
+                if (!textured)
                 {
-                    var plain = Lit(ShipTile.White);
+                    var plain = Lit(System.Numerics.Vector3.One);
                     Room();
                     for (int v = 0; v < 3; v++)
                     {
                         int corner = mesh.Triangles[3 * k + v];
-                        Put(v, _sx[corner], _sy[corner], ShipTextureAtlas.WhiteUv, plain);
+                        Put(v, _sx[corner], _sy[corner], ColonyTextureAtlas.WhiteUv, plain);
                     }
                     _drawn++;
                     continue;
                 }
                 foreach (ref readonly var piece in patch.Skin.On(k))
                 {
-                    var colour = Lit(piece.Tile);
+                    // A trim or a roof fan under a pixel across would only shimmer.
+                    if (piece.FeatureM > 0 && piece.FeatureM * ppm < 1)
+                        continue;
+                    var colour = Lit(piece.Tone);
+                    int level = ColonyTextureAtlas.LevelFor(piece.Detail, zoom);
                     Room();
-                    PutAt(0, piece.A, colour);
-                    PutAt(1, piece.B, colour);
-                    PutAt(2, piece.C, colour);
+                    PutAt(0, piece.A, level, colour);
+                    PutAt(1, piece.B, level, colour);
+                    PutAt(2, piece.C, level, colour);
                     _drawn++;
                 }
 
-                // Lifted by what the tile takes off on average, so the facility is as light as an untextured one.
-                SDL.FColor Lit(ShipTile tile)
-                {
-                    float k = shade * ShipTextureAtlas.Tile(tile).Gain;
-                    return new SDL.FColor { R = Math.Min(1f, r * k), G = Math.Min(1f, g * k), B = Math.Min(1f, bl * k), A = alpha };
-                }
+                SDL.FColor Lit(System.Numerics.Vector3 tone)
+                    => new() { R = Math.Min(1f, r * shade * tone.X), G = Math.Min(1f, g * shade * tone.Y), B = Math.Min(1f, bl * shade * tone.Z), A = alpha };
             }
 
-            void PutAt(int v, in SkinCorner corner, SDL.FColor colour)
+            void PutAt(int v, in SkinCorner corner, int level, SDL.FColor colour)
             {
                 double x = corner.At.X, y = corner.At.Y, z = corner.At.Z - (x * x + y * y) / r2;
-                Put(v, (float)(ox + (e.X * x + n.X * y + u.X * z) * ppm), (float)(oy - (e.Y * x + n.Y * y + u.Y * z) * ppm), corner.Uv, colour);
+                Put(v, (float)(ox + (e.X * x + n.X * y + u.X * z) * ppm), (float)(oy - (e.Y * x + n.Y * y + u.Y * z) * ppm),
+                    ColonyTextureAtlas.At(corner.Uv, level), colour);
             }
 
             void Put(int v, float x, float y, System.Numerics.Vector2 uv, SDL.FColor colour) => _vertices[3 * _drawn + v] = new SDL.Vertex
@@ -201,7 +202,7 @@ namespace Pulsar4X.Client.Rendering
         public void Draw(IntPtr renderer)
         {
             if (_drawn > 0)
-                SDL.RenderGeometry(renderer, ShipTextureAtlas.Shared.Texture(renderer, _texelPpm), _vertices, _drawn * 3, _indices, _drawn * 3);
+                SDL.RenderGeometry(renderer, ColonyTextureAtlas.Shared.Texture(renderer), _vertices, _drawn * 3, _indices, _drawn * 3);
         }
     }
 }

@@ -628,7 +628,7 @@ namespace Pulsar4X.Client
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
-                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha);
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready);
                         drawer.Draw(renderer);
                     }
                 }

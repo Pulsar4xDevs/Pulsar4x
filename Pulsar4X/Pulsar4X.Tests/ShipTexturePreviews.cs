@@ -6,6 +6,8 @@ using System.Runtime.InteropServices;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
@@ -190,9 +192,54 @@ public class ShipTexturePreviews
                 var renderer = new ColonyPatchRenderer();
                 var up = frame.OffsetM(0, 0, 0);
                 renderer.Build(patch, frame, cx - up.X * ppm, cy + up.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 100, 80), 1);
+                ColonyTextureAtlas.Shared.Wait();
                 renderer.Draw(r);
                 Label(r, 14, 14, style.ToString(), 2);
             });
+    }
+
+    /// <summary>The quickstart colony's ground patch, whole and close up on some of its lots.</summary>
+    [Test, Explicit]
+    public void WriteColonySheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var colony = created.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.Blob<Datablobs.ComponentInstancesDB>().AllComponents.Count)!;
+        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.Blob<Datablobs.ComponentInstancesDB>(), created.Game.StartingGameData));
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway);
+        TestContext.Out.WriteLine($"{view.LengthM:0} x {view.WidthM:0} m, {patch.Mesh.TriangleCount} triangles, {patch.Skin.Pieces.Length} pieces, simplified {patch.Simplified}");
+        foreach (var lot in view.Lots)
+            TestContext.Out.WriteLine($"{lot.Name} ({lot.Kind}) x{lot.Cells.Count}, {lot.CellLengthM:0} x {lot.CellWidthM:0} x {lot.HeightM:0} m: "
+                + string.Join(", ", lot.Zones.Select(z => $"{z.Id} {z.Op} {z.MaxX - z.MinX:0.0}x{z.MaxY - z.MinY:0.0} {z.Contents}")));
+        SavePixels(Path.Combine(folder, "colony-atlas.png"), ColonyTextureAtlas.Paint(), ColonyTextureAtlas.Width, ColonyTextureAtlas.Height);
+
+        Sheet(folder, "colony-whole.png", 1800, 1200, r => Seen(r, 0, 0, 1800, 1200, 0, 0, 1700 / patch.SpanM, "whole"));
+        for (int page = 0; page * 6 < view.Lots.Count; page++)
+            Sheet(folder, $"colony-lots-{page + 1}.png", 1800, 1200, r =>
+            {
+                for (int i = 0; i < 6 && page * 6 + i < view.Lots.Count; i++)
+                {
+                    var lot = view.Lots[page * 6 + i];
+                    var cell = lot.Cells[0];
+                    double ppm = Math.Clamp(560 / Math.Max(lot.CellLengthM, lot.CellWidthM), 2, 24);
+                    Seen(r, 600 * (i % 3), 600 * (i / 3), 600, 600, cell.CentreX, cell.CentreY, ppm, lot.Name);
+                }
+            });
+
+        // East to the right and north up the screen, seen from 50 degrees over the ground, (x, y) in the middle.
+        void Seen(IntPtr r, int left, int top, int w, int h, double x, double y, double ppm, string name) => Clip(r, left, top, w, h, () =>
+        {
+            double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+            var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
+            var at = ColonyPatchRenderer.OnSphere(frame, x, y, 0);
+            var renderer = new ColonyPatchRenderer();
+            renderer.Build(patch, frame, left + w / 2.0 - at.X * ppm, top + h / 2.0 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 110, 90), 1);
+            ColonyTextureAtlas.Shared.Wait();
+            renderer.Draw(r);
+            Label(r, left + 10, top + 10, $"{name}, {ppm:0.0} px/m", 1.5f);
+        });
     }
 
     /// <summary>ADA-410: stock designs with their armour taken off, plain, in liveries, close up and beside themselves armoured.</summary>
@@ -443,6 +490,7 @@ public class ShipTexturePreviews
         finally
         {
             ShipTextureAtlas.Shared.Release();
+            ColonyTextureAtlas.Shared.Release();
             if (surface != IntPtr.Zero)
                 SDL.DestroySurface(surface);
             if (renderer != IntPtr.Zero)
