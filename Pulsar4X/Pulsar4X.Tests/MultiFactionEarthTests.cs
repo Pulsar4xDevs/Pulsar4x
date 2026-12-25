@@ -62,7 +62,7 @@ public class MultiFactionEarthTests
 
         var company = earth.Single(c => c.FactionOwnerID == player.Id);
         Assert.That(Pop(company), Is.EqualTo(8000));
-        Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(100));
+        Assert.That(ColonyCrewPoolDB.Of(company).Total, Is.EqualTo(10));
         if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(factionInfoDB.Money.GetCurrentFunds(), Is.EqualTo(25_000_000m));
 

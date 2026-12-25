@@ -99,8 +99,8 @@ public class ApiCrewSnapshotTests
         var projected = _projector.ProjectEntity(earth, _player.Id);
 
         var colony = projected.GetView<ColonyView>()!;
-        Assert.That(colony.CrewPool, Is.EqualTo(100), "the seeded Earth pool (multi-faction phase 0: 500 -> 100)");
-        Assert.That(colony.CrewPoolBySpecies.Single().Trained, Is.EqualTo(100));
+        Assert.That(colony.CrewPool, Is.EqualTo(10), "the seeded Earth pool (100, then 10 on 26 Dec 2026)");
+        Assert.That(colony.CrewPoolBySpecies.Single().Trained, Is.EqualTo(10));
 
         var academy = projected.GetView<NavalAcademyView>()!.Academies.First();
         Assert.That(academy.CrewSeats, Is.EqualTo(200));

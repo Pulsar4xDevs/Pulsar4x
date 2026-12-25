@@ -24,6 +24,10 @@ namespace Pulsar4X.Client.Rendering
     /// orthographically, so the colony and its ground stay together. Zoom to this stands its buildings upright on screen
     /// (<see cref="Camera.FacingOrbit"/>). A pan or a zoom about the mouse moves the camera over the ground, and it then keeps to that
     /// place on the ground as the body turns (<see cref="Camera.HoldSite"/>).</para>
+    /// <para>The view turns with the ground: the colony holds still on screen while the body spins, and the sun, the shadows and the sky
+    /// go round it. A right drag turns the view about the ground's up, and it is then held as the player left it. Seen from far out
+    /// (the body well inside the window) the view stands still and the body turns under it; zoomed in again, the view goes back to the
+    /// colony (<see cref="Camera.HoldSite"/>).</para>
     /// </summary>
     public static class ColonyPin
     {
@@ -54,9 +58,9 @@ namespace Pulsar4X.Client.Rendering
         public static Vector3 CameraPoint(Camera camera, in SurfaceSite site, Vector3 localM)
         {
             var at = site.Frame.OffsetM(localM.X, localM.Y, localM.Z);
-            var (vx, vy, _) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth);
-            // Exact as good as edge-on, which the way to a site far south passes through zoomed in: the guard for the mouse would throw it off screen.
-            var (x, y) = camera.ScreenToPlane(vx, -vy, 1e-6);
+            var (vx, vy, _) = MapFrames.WorldToView(at.X, at.Y, at.Z, camera.TiltRad, camera.Azimuth, camera.Roll);
+            // Exact as good as edge-on, which the view of a site passes through as the body turns: the guard for the mouse would throw it off screen.
+            var (x, y) = camera.ScreenToPlane(vx, -vy, Camera.ExactScaleY);
             return new Vector3(site.BodyCentreM.X + x, site.BodyCentreM.Y + y, site.BodyCentreM.Z);
         }
     }

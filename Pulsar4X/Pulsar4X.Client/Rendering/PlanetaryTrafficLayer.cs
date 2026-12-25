@@ -113,7 +113,7 @@ namespace Pulsar4X.Client.Rendering
         /// metres; the inverse of <see cref="InFrame"/>.</summary>
         public static Vector3 FromFrame(Camera camera, Vector3 v, double radiusM)
         {
-            var (x, y, z) = MapFrames.ViewToWorld(v.X, v.Y, v.Z, camera.TiltRad, camera.Azimuth);
+            var (x, y, z) = MapFrames.ViewToWorld(v.X, v.Y, v.Z, camera.TiltRad, camera.Azimuth, camera.Roll);
             return new Vector3(x, y, z) * radiusM;
         }
 
@@ -416,7 +416,7 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>A world offset (metres, from the planet's centre) in the planet view frame (radii; <see cref="PlanetFrame"/>).</summary>
         public static Vector3 InFrame(Camera camera, Vector3 offsetM, double radiusM)
         {
-            var (x, y, z) = MapFrames.WorldToView(offsetM.X, offsetM.Y, offsetM.Z, camera.TiltRad, camera.Azimuth);
+            var (x, y, z) = MapFrames.WorldToView(offsetM.X, offsetM.Y, offsetM.Z, camera.TiltRad, camera.Azimuth, camera.Roll);
             return radiusM > 0 ? new Vector3(x, y, z) * (1.0 / radiusM) : Vector3.Zero;
         }
 
@@ -690,7 +690,7 @@ namespace Pulsar4X.Client.Rendering
             _drawnModels++;
             SpaceportFerryFlight.Orient(model, mesh, ToVector(heading), ToVector(up), lengthM);
             var (lx, ly) = camera.TurnByAzimuth(light?.DirectionFrom(atM) ?? (0, 0));
-            renderer.Build(mesh, camera.Azimuth, ppm, at.X, at.Y, camera.TiltRad, lx, ly, (200, 200, 200), (200, 200, 200), alpha);
+            renderer.Build(mesh, camera.Azimuth, ppm, at.X, at.Y, camera.TiltRad, lx, ly, (200, 200, 200), (200, 200, 200), alpha, roll: camera.Roll);
         }
 
         /// <summary>How wide a ferry's and a booster's engines are together, from the middle, ferry lengths: what their plumes start as.</summary>
@@ -720,7 +720,7 @@ namespace Pulsar4X.Client.Rendering
                 if (_drawnModels == _models.Count)
                     _models.Add((new ShipModelRenderer(), null, null));
                 _models[_drawnModels++].Renderer.Build(b.ToMesh(), camera.Azimuth, ppm, at.X, at.Y, camera.TiltRad, 0, 0, (200, 200, 200), (200, 200, 200),
-                    alpha, plumeGlow: (float)glow, plumeTimeSeconds: wall, propellant: EnginePlume.Propellant.Methalox);
+                    alpha, plumeGlow: (float)glow, plumeTimeSeconds: wall, propellant: EnginePlume.Propellant.Methalox, roll: camera.Roll);
             }
         }
 

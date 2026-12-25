@@ -29,10 +29,16 @@ public static class EntityIDGenerator
     /// </summary>
     internal static ModStoreScope EnterModStore(IdCounters ids) => new(ids);
 
-    internal readonly struct ModStoreScope : IDisposable
+    /// <summary>
+    /// As <see cref="EnterModStore"/> with counters that are thrown away: for a tool that makes component designs only to
+    /// read them, with a game running or none.
+    /// </summary>
+    public static ModStoreScope EnterScratch() => new(new IdCounters());
+
+    public readonly struct ModStoreScope : IDisposable
     {
         readonly IdCounters? _previous;
-        public ModStoreScope(IdCounters ids)
+        internal ModStoreScope(IdCounters ids)
         {
             _previous = t_modStore;
             t_modStore = ids;

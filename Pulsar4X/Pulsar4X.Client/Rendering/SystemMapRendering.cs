@@ -1156,10 +1156,10 @@ namespace Pulsar4X.Client.Rendering
 
             // Lines in the plane behind the biggest sphere are above its centre when looking down (cos(tilt) > 0),
             // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0); the other way round with the
-            // map tipped the other way (a negative tilt, Camera.SteerOverGround).
+            // map tipped the other way (a negative tilt, Camera.SteerOverGround), and again when rolled past sideways (Camera.Roll).
             double cosTilt = _camera.TiltScaleY;
             bool split = big != null && bigR >= MapLod.BodyDiscMinPx && Math.Abs(cosTilt) >= 1e-4;
-            bool behindIsUpper = cosTilt >= 0 == _camera.TiltRad >= 0;
+            bool behindIsUpper = cosTilt >= 0 == _camera.TiltRad >= 0 == Math.Cos(_camera.Roll) >= 0;
             var bigAt = split ? _camera.SphereOnScreen(big!.WorldPosition_m).Centre : default;
             double behindTop = behindIsUpper ? bigAt.Y - bigR : bigAt.Y;
             var behind = split ? ClipBox(bigAt.X - bigR, behindTop, 2 * bigR, bigR) : default;

@@ -147,7 +147,7 @@ namespace Pulsar4X.Client
                 double turns = (Rendering.MapDisplayClock.Shared.Now(clock) - Api.Surfaces.BodySpin.Epoch).TotalSeconds / RotationPeriod.TotalSeconds;
                 spin = 2 * Math.PI * (turns - Math.Floor(turns));
             }
-            var axes = MapFrames.BodyAxesInView(spin, 0, camera.TiltRad, camera.Azimuth);
+            var axes = MapFrames.BodyAxesInView(spin, 0, camera.TiltRad, camera.Azimuth, roll: camera.Roll);
             var (texture, texWidth) = radius >= MapLod.BodySphereMinPx ? loaded : (IntPtr.Zero, 0);
             // Lit from the viewer: the drawers' shading falls toward the limb, which reads as limb darkening.
             var fromViewer = (0.0, 0.0, 1.0);
