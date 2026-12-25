@@ -50,9 +50,16 @@ public static class TechTreeData
     /// </summary>
     public static (TechTreeInput? Input, string Source) Load()
     {
+        var (store, source) = LoadStore();
+        return (store == null ? null : From(store), source);
+    }
+
+    /// <summary>The data behind <see cref="Load"/>, and where it came from; null with no mods.</summary>
+    internal static (ModDataStore? Store, string Source) LoadStore()
+    {
         var store = GameLifecycle.Instance?.Game?.StartingGameData;
         if (store != null)
-            return (From(store), "current game");
+            return (store, "current game");
 
         if (ModsState.AvailableMods.Count == 0)
             return (null, "no mods");
@@ -64,8 +71,7 @@ public static class TechTreeData
         if (enabled.Count == 0)
             enabled = ModsState.AvailableMods.Select(m => m.Path).ToList();
 
-        store = GameLifecycle.LoadModStore(enabled, ModsState.AvailableMods.Select(m => m.Path));
-        return (From(store), "enabled mods");
+        return (GameLifecycle.LoadModStore(enabled, ModsState.AvailableMods.Select(m => m.Path)), "enabled mods");
     }
 
     /// <summary>
