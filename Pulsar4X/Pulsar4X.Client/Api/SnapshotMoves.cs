@@ -80,6 +80,12 @@ public static class SnapshotMoves
         }
 
         var position = entity.GetView<PositionView>();
+        // A hull in tow hangs off its tug.
+        if (position?.ParentId is int tugId && system.GetEntity(tugId) is { Kind: BodyKind.Ship } tug)
+        {
+            var tugState = tug.GetAbsoluteState(system, atTime);
+            return (tugState.pos + pos, tugState.vel);
+        }
         return position != null
             ? (new Vector3(position.AbsolutePosition.X, position.AbsolutePosition.Y, position.AbsolutePosition.Z), vel)
             : (pos, vel);

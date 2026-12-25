@@ -1026,6 +1026,8 @@ namespace Pulsar4X.Client.Rendering
                 if (_predictedTrajectoryOverlay == null || _predictedTrajectoryOverlay.SystemId != _systemId)
                     _predictedTrajectoryOverlay = new PredictedTrajectoryOverlay(_state, _systemId);
                 _predictedTrajectoryOverlay.Draw(_window.Renderer, _camera);
+
+                TowLineOverlay.Draw(_window.Renderer, _camera, _state, _systemId);
             }
 
             s_PerfMarkDrawExtra.Begin();

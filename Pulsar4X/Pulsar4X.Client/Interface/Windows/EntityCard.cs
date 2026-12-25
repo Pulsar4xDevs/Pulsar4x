@@ -463,6 +463,8 @@ namespace Pulsar4X.Client
                 bits.Add(string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName);
                 if (e.GetView<WarpMovingView>() is { } warp)
                     bits.Add("warping at " + Stringify.Velocity(warp.SpeedMps));
+                else if (e.GetView<TowView>() is { TowedByEntityId: not null } tow)
+                    bits.Add("in tow behind " + tow.TowedByName);
                 else if (parent != null)
                     bits.Add("orbiting " + parent);
             }
@@ -672,6 +674,9 @@ namespace Pulsar4X.Client
 
             if (ship != null && ship.TotalComponents > 0)
                 facts.Add(PartsStatus(ship));
+            if (e.GetView<TowView>() is { } towed && (towed.TowingEntityId ?? towed.TowedByEntityId) is { } otherEnd)
+                facts.Add(new(towed.TowingEntityId != null ? "Towing" : "In tow behind", towed.TowingEntityId != null ? towed.TowingName : towed.TowedByName,
+                    Kit.Accent, $"{Stringify.Mass(towed.TowedMassKg)} in tow. Select it", () => _uiState.EntityClicked(otherEnd, SystemId, MouseButtons.Primary)));
             while (facts.Count > 0 && facts[^1].Label.Length == 0) facts.RemoveAt(facts.Count - 1);
             if (!own && ship != null && ship.TotalComponents == 0 && facts.Count == 0)
                 Kit.Small("Our sensors see little more than its shape.", Kit.Faint);
@@ -680,7 +685,7 @@ namespace Pulsar4X.Client
             if (own)
             {
                 Kit.PushInherited();
-                SalvageDisplay.DisplayOwn(e, _uiState);
+                SalvageDisplay.DisplayOwn(_system, e, _uiState);
                 Kit.PopInherited();
             }
         }
@@ -897,7 +902,7 @@ namespace Pulsar4X.Client
             {
                 ColonyFunctions(e);
                 Kit.PushInherited();
-                SalvageDisplay.DisplayOwn(e, _uiState);
+                SalvageDisplay.DisplayOwn(_system, e, _uiState);
                 Kit.PopInherited();
             }
         }
