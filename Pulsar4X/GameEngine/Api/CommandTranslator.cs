@@ -53,6 +53,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFactionGrantCommand)] = TranslateSetFactionGrant,
                 [typeof(SetEventHaltCommand)] = TranslateSetEventHalt,
                 [typeof(SetContactPauseCommand)] = TranslateSetContactPause,
+                [typeof(SetContactTrackCommand)] = TranslateContactTrack,
+                [typeof(SetContactRangeAlertCommand)] = TranslateContactTrack,
                 [typeof(MarkCommsReadCommand)] = TranslateComms,
                 [typeof(DismissCommsCommand)] = TranslateComms,
                 [typeof(StartTutorialCommand)] = TranslateComms,
@@ -364,6 +366,19 @@ namespace Pulsar4X.Engine.Api
 
             log.SetContactPause(set.Trait, set.Pause);
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        // Tracks live on the faction itself.
+        private CommandResult TranslateContactTrack(Entity faction, Entity commanded, GameCommand command)
+        {
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Contacts are tracked by the faction itself.");
+            string? error = command is SetContactTrackCommand track
+                ? Pulsar4X.Sensors.ContactTracking.SetTracked(faction, track.ContactEntityId, track.Tracked)
+                : command is SetContactRangeAlertCommand range
+                    ? Pulsar4X.Sensors.ContactTracking.SetRange(faction, range.ContactEntityId, range.RangeTargetId, range.Range_m)
+                    : "Unknown tracking command.";
+            return error == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(error);
         }
 
         // Officer comms and the tutorial live on the faction itself.

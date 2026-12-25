@@ -42,6 +42,7 @@ namespace Pulsar4X.Sensors
             SensorInfo = new SensorInfoDB(factionEntity, actualEntity, atDateTime);
             if (!actualEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
             Position = new SensorPositionDB(positionDB);
+            SensorInfo.Track(actualEntity, atDateTime);
             if (!factionEntity.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             SensorContactRetention.ForgetDestroyed(factionInfoDB, atDateTime, factionEntity.Manager?.Game?.Settings?.Retention);
             // A re-acquired entity: this contact replaces the faction's old one, and the old one stops listening,

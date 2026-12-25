@@ -66,6 +66,8 @@ namespace Pulsar4X.Client
             {
                 ("ShipDestroyed", "Ship destroyed"),
                 ("ContactGained", "New contact"),
+                ("TrackedContactAlert", "Tracked contact alert"),
+                ("ContactTrackLost", "Hostile track lost"),
                 ("MissileShotDown", "Missile shot down"),
                 ("BeingPainted", "Being painted"),
             }),
@@ -150,7 +152,7 @@ namespace Pulsar4X.Client
                 or "MarketTradeSettled" or "MarketTradesSummary" or "SupplyWarning" or "SupplyShortage" or "PopulationStarved"
                 or "PopulationLeft" or "BudgetDay" or "NpcCompanySpawned" or "NpcCompanyFolded" or "ThrumbroodHarvest" => Topic.Economy,
             "TargetHit" or "TargetMissed" or "TargetDestroyed" or "ShipDestroyed" or "CrewLosses" or "ContactGained" or "MissileShotDown"
-                or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
+                or "TrackedContactAlert" or "ContactTrackLost" or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
                 or "DoomMeteorShower" => Topic.Combat,
             "OfficerPromoted" or "CrewGraduated" => Topic.People,
             _ when type.Contains("Administrator", StringComparison.Ordinal) => Topic.People,
@@ -161,7 +163,7 @@ namespace Pulsar4X.Client
         internal static Vector4? Severity(string type) => type switch
         {
             "PowerShortage" or "PlantOutOfFuel" or "FuelExhausted" or "ShipUnderCrewed" or "OrdersHalt" or "SupplyWarning"
-                or "BeingPainted" or "PirateSighted" or "EngineError" => Kit.Warning,
+                or "BeingPainted" or "TrackedContactAlert" or "PirateSighted" or "EngineError" => Kit.Warning,
             "LifeSupportFailing" or "SupplyShortage" or "PopulationStarved" or "PopulationLeft" or "ShipDestroyed" or "CrewLosses"
                 or "DoomAsteroidImpact" or "DoomMeteorShower" or "ShipWrecked" => Kit.Danger,
             _ => null,
@@ -397,7 +399,7 @@ namespace Pulsar4X.Client
                             Kit.Tip("A contact never seen before that is not a friend's: hostile, neutral or unowned.");
                             ImGui.BeginDisabled(!PausesOn(type));
                             ImGui.Indent(24);
-                            ContactPauseOption(ContactTraits.Friendly, "Also friendly and allied contacts", "Contacts of factions you are Friendly or Allied with.");
+                            ContactPauseOption(ContactTraits.Friendly, "Also friendly and allied contacts", "Contacts of factions you are Friendly or Allied with. One that shares its ship positions with you is never logged as a new contact.");
                             ContactPauseOption(ContactTraits.Known, "Also known contacts seen again", "Contacts you have detected before that come back into sensor range.\nA friend's ship seen again pauses only with both options on.");
                             ImGui.Unindent(24);
                             ImGui.EndDisabled();

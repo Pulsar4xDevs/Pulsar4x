@@ -293,6 +293,11 @@ namespace Pulsar4X.Engine.Api
             foreach (var entity in visible)
                 entities.Add(ProjectEntity(entity, factionId));
 
+            var visibleIds = visible.Select(e => e.Id).ToHashSet();
+            foreach (var ghost in system.GhostsShownTo(factionId))
+                if (!visibleIds.Contains(ghost.EntityId))
+                    entities.Add(ProjectGhost(system, ghost, factionId));
+
             return new SystemSnapshot
             {
                 SystemId = system.ID,
@@ -317,6 +322,83 @@ namespace Pulsar4X.Engine.Api
                 Kind = ClassifyKind(entity),
                 Views = views,
             };
+        }
+
+        /// <summary>What the faction's map shows for <paramref name="entityId"/> in <paramref name="system"/>: the entity when it is visible, else a ghost of it, else null.</summary>
+        internal EntitySnapshot? ProjectShown(EntityManager system, int entityId, int factionId)
+        {
+            if (system.TryGetEntityById(entityId, out var entity) && entity.IsValid && system.IsEntityVisibleToFaction(entity, factionId))
+                return ProjectEntity(entity, factionId);
+            return system.FindGhost(factionId, entityId) is { } ghost ? ProjectGhost(system, ghost, factionId) : null;
+        }
+
+        /// <summary>
+        /// A ship the sensors have lost, under the ship's id: where it is predicted to be and what had been made out of it. Read
+        /// from the ghost alone, never from the ship.
+        /// </summary>
+        private EntitySnapshot ProjectGhost(EntityManager system, Pulsar4X.Sensors.GhostContact ghost, int factionId)
+        {
+            var at = system.StarSysDateTime;
+            var info = ghost.SensorInfo;
+            var motion = ghost.Motion;
+            int? parentId = motion.ParentId < 0 ? null : motion.ParentId;
+            string label = Pulsar4X.Sensors.ContactIdentification.Label(info.IdLevel, "Ship", ghost.Size_m, ghost.ClassName, ghost.Name);
+            var contact = new ContactView((ContactIdLevelView)info.IdLevel, label, info.HighestDetectionQuality.SignalQuality.Percent,
+                info.BestSignalToNoise, info.BestElements, info.RangeKnown, info.RangeError, info.EstimateError)
+            {
+                LastDetection = info.LastDetection,
+                IsGhost = true,
+            };
+            if (info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Size)
+            {
+                var (mass, massErr) = info.Estimate(ghost.Mass_kg);
+                contact = contact with { MassEstimateKg = mass, MassErrorKg = massErr };
+            }
+            var state = motion.RelativeStateAt(at);
+            if (motion.Kind != Pulsar4X.Sensors.ContactMotionKind.Static)
+            {
+                var (speed, speedErr) = info.Estimate(state.velocity.Length());
+                contact = contact with { SpeedEstimate_ms = speed, SpeedError_ms = speedErr };
+            }
+
+            var views = new List<IComponentView>
+            {
+                new NameView(label),
+                new PositionView(ToVec3(motion.PositionAt(system, at)), ToVec3(state.position), parentId),
+                new ShipView(info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Class ? ghost.ClassName : ""),
+                WithTrack(contact, system, ghost.EntityId, info.FactionId, factionId),
+            };
+            if (motion.Kind == Pulsar4X.Sensors.ContactMotionKind.Orbit && motion.Elements is { } elements)
+                views.Add(ToOrbitView(elements, parentId));
+            else if (motion.Kind != Pulsar4X.Sensors.ContactMotionKind.Static)
+                views.Add(new LinearMotionView(ToVec3(motion.Position), ToVec3(motion.Velocity), parentId, motion.At));
+
+            return new EntitySnapshot
+            {
+                Id = ghost.EntityId,
+                FactionId = ghost.OwnerFactionId,
+                Relation = RelationTo(ghost.OwnerFactionId, _game, factionId),
+                Kind = BodyKind.Ship,
+                Views = views,
+            };
+        }
+
+        /// <summary>Adds whose sensors hold the contact, when not the viewer's own, and what the viewer asked of it (<see cref="Pulsar4X.Sensors.ContactTracking"/>).</summary>
+        private static ContactView WithTrack(ContactView view, EntityManager system, int entityId, int holderId, int factionId)
+        {
+            if (holderId != factionId && system.Game.Factions.TryGetValue(holderId, out var holder))
+                view = view with { SharedBy = holder.GetName(factionId) };
+            var track = Pulsar4X.Sensors.ContactTracking.TrackOf(system.Game, factionId, entityId);
+            if (track == null)
+                return view;
+            view = view with { Tracked = true };
+            return track.Range is { } range
+                ? view with
+                {
+                    RangeAlert = new ContactRangeAlertView(range.TargetId,
+                        Pulsar4X.Sensors.ContactTracking.NameOf(system, factionId, range.TargetId), range.Range_m, range.Inside)
+                }
+                : view;
         }
 
         /// <summary>The faction's whole command hierarchy: its root fleets (each with nested sub-fleets
@@ -993,13 +1075,18 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        /// <summary>The viewing faction's sensor contact on <paramref name="e"/>, or null.</summary>
+        /// <summary>
+        /// The viewing faction's sensor contact on <paramref name="e"/>, else one shared with it, or null. A shared one counts only
+        /// when it is why the viewer sees the entity: an owner who opened its ship to us tells more than a friend's sensors.
+        /// </summary>
         private static Pulsar4X.Sensors.SensorContact? ContactOf(Entity e, int factionId)
         {
-            // HasSensorContact first: GetSensorContacts adds a table for the faction, and throws for a viewer with none (-1).
-            if (e.Manager == null || e.FactionOwnerID == factionId || !e.Manager.HasSensorContact(factionId, e.Id))
+            if (e.Manager == null || e.FactionOwnerID == factionId)
                 return null;
-            return e.Manager.GetSensorContacts(factionId).TryGetSensorContact(e.Id, out var contact) && contact?.SensorInfo != null ? contact : null;
+            var own = e.Manager.FindSensorContacts(factionId);
+            if (own != null && own.TryGetSensorContact(e.Id, out var contact))
+                return contact?.SensorInfo != null ? contact : null;
+            return e.Manager.GrantedByOwner(e, factionId) ? null : e.Manager.FindSharedContact(factionId, e.Id);
         }
 
         /// <summary>A foreign ship's or missile's name below <see cref="Pulsar4X.Sensors.ContactIdLevel.Identified"/>: what the sensors make of it. Null otherwise.</summary>
@@ -1052,7 +1139,7 @@ namespace Pulsar4X.Engine.Api
             }
             if (isShip || e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>())
                 view = WithSpectrum(view, e, factionId);
-            return view;
+            return WithTrack(view, e.Manager!, e.Id, info.FactionId, factionId);
         }
 
         /// <summary>The contact's spectrum at the faction's nearest scanner in the system, and that scanner's most sensitive receiver.</summary>
@@ -4939,16 +5026,17 @@ namespace Pulsar4X.Engine.Api
             return BodyKind.Unknown;
         }
 
-        private static OwnerRelation RelationOf(Entity entity, int factionId)
-        {
-            if (entity.FactionOwnerID == factionId) return OwnerRelation.Owned;
-            if (entity.FactionOwnerID == Game.NeutralFactionId) return OwnerRelation.Neutral;
+        private static OwnerRelation RelationOf(Entity entity, int factionId) => RelationTo(entity.FactionOwnerID, entity.Manager?.Game, factionId);
 
-            var game = entity.Manager?.Game;
+        private static OwnerRelation RelationTo(int ownerId, Game? game, int factionId)
+        {
+            if (ownerId == factionId) return OwnerRelation.Owned;
+            if (ownerId == Game.NeutralFactionId) return OwnerRelation.Neutral;
+
             if (game == null
                 || !game.Factions.TryGetValue(factionId, out var viewer)
                 || !viewer.TryGetDataBlob<FactionInfoDB>(out var info)
-                || !info.Stances.TryGetValue(entity.FactionOwnerID, out var stance))
+                || !info.Stances.TryGetValue(ownerId, out var stance))
                 return OwnerRelation.Hostile;
 
             return stance switch

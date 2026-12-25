@@ -90,6 +90,10 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         public IOrderHandler OrderHandler { get; internal set; }
 
+        /// <summary>What each faction's sensor watch can do: how long ghosts last, how many contacts it tracks, what it reports. Not saved.</summary>
+        [JsonIgnore]
+        public Pulsar4X.Sensors.ISensorWatchProvider SensorWatch { get; internal set; } = new Pulsar4X.Sensors.DefaultSensorWatch();
+
         [JsonProperty]
         public Entity GameMasterFaction { get; internal set; }
 
@@ -522,7 +526,7 @@ namespace Pulsar4X.Engine
                 {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
                     // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
-                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted })
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
                     {
                         if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
                         {

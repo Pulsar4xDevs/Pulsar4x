@@ -16,6 +16,7 @@ using Pulsar4X.Factions;
 using System.Reflection;
 using Pulsar4X.Messaging;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using System.Diagnostics.CodeAnalysis;
 
@@ -635,7 +636,7 @@ namespace Pulsar4X.Engine
 
                 foreach (var value in _factionSensorContacts.Values)
                 {
-                    value.RemoveContact(entity.Id);
+                    value.EntityGone(this, entity, wasTransferred);
                 }
 
                 if(entity.FactionOwnerID == Game.NeutralFactionId)
@@ -988,6 +989,54 @@ namespace Pulsar4X.Engine
             return _factionSensorContacts[factionId];
         }
 
+        /// <summary><paramref name="factionId"/>'s contacts here, or null when it has none. Unlike <see cref="GetSensorContacts"/>, adds nothing.</summary>
+        internal SystemSensorContacts? FindSensorContacts(int factionId) => _factionSensorContacts.GetValueOrDefault(factionId);
+
+        internal List<SystemSensorContacts> AllSensorContacts() => _factionSensorContacts.Values.ToList();
+
+        /// <summary>
+        /// The live contact on <paramref name="entityId"/> that another faction shares with <paramref name="factionId"/>
+        /// (<see cref="FactionGrants.Sensors"/>), the most recently detected, or null. It shows the entity and no more:
+        /// <see cref="HasSensorContact"/>, which targeting asks, stays false.
+        /// </summary>
+        internal SensorContact? FindSharedContact(int factionId, int entityId)
+        {
+            SensorContact? best = null;
+            foreach (var (holder, contacts) in _factionSensorContacts)
+            {
+                if (holder == factionId || !contacts.TryGetSensorContact(entityId, out var contact) || contact?.SensorInfo == null
+                    || !FactionStanceRules.Granted(Game, holder, factionId, FactionGrants.Sensors))
+                    continue;
+                if (best == null || contact.SensorInfo.LastDetection > best.SensorInfo.LastDetection)
+                    best = contact;
+            }
+            return best;
+        }
+
+        /// <summary>The most recently seen ghost of <paramref name="entityId"/> here, <paramref name="factionId"/>'s own or shared with it, or null.</summary>
+        internal GhostContact? FindGhost(int factionId, int entityId)
+            => GhostsShownTo(factionId).Find(ghost => ghost.EntityId == entityId);
+
+        /// <summary>The ghosts here <paramref name="factionId"/> holds or is shown by a <see cref="FactionGrants.Sensors"/> grant: one each ship, the most recently seen. Not its own ships'.</summary>
+        internal List<GhostContact> GhostsShownTo(int factionId)
+        {
+            var newest = new Dictionary<int, GhostContact>();
+            foreach (var (holder, contacts) in _factionSensorContacts)
+            {
+                if (holder != factionId && !FactionStanceRules.Granted(Game, holder, factionId, FactionGrants.Sensors))
+                    continue;
+                foreach (var ghost in contacts.GetGhosts())
+                    if (ghost.OwnerFactionId != factionId && (!newest.TryGetValue(ghost.EntityId, out var other) || ghost.LastDetection > other.LastDetection))
+                        newest[ghost.EntityId] = ghost;
+            }
+            return newest.Values.ToList();
+        }
+
+        /// <summary>The faction's map has something to draw for <paramref name="entityId"/>: the entity itself, or a ghost of it.</summary>
+        internal bool IsShownTo(int factionId, int entityId)
+            => (TryGetEntityById(entityId, out var entity) && entity.IsValid && IsEntityVisibleToFaction(entity, factionId))
+               || FindGhost(factionId, entityId) != null;
+
         public void HideNeutralEntityFromFaction(int factionId, int entityId)
         {
             SetupDefaultNeutralEntitiesForFaction(factionId);
@@ -1167,15 +1216,21 @@ namespace Pulsar4X.Engine
         /// <summary>
         /// Tells <paramref name="factionId"/>'s clients that it gained (<see cref="MessageTypes.EntityRevealed"/>) or lost
         /// (<see cref="MessageTypes.EntityHidden"/>) its contact on <paramref name="entityId"/>, so the map adds or drops it
-        /// at once.
+        /// at once. The factions it shares its contacts with are told as well.
         /// </summary>
         internal void PublishContactChange(int factionId, int entityId, bool gained)
         {
             PublishObserved(Message.Create(gained ? MessageTypes.EntityRevealed : MessageTypes.EntityHidden, entityId, ManagerID, factionId));
+            if (!Game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info))
+                return;
+            foreach (var (receiver, grants) in info.Grants)
+                if (grants.HasFlag(FactionGrants.Sensors))
+                    PublishObserved(Message.Create(IsShownTo(receiver, entityId) ? MessageTypes.EntityRevealed : MessageTypes.EntityHidden,
+                        entityId, ManagerID, receiver));
         }
 
         /// <summary>The owner has opened this ship or colony to the viewer. One direction is enough.</summary>
-        private bool GrantedByOwner(Entity entity, int viewerFactionId)
+        internal bool GrantedByOwner(Entity entity, int viewerFactionId)
         {
             if (Game == null)
                 return false;
@@ -1204,7 +1259,7 @@ namespace Pulsar4X.Engine
 
         private bool EvaluateSensorContact(Entity entity, int factionId)
         {
-            return _factionSensorContacts.ContainsKey(factionId) && _factionSensorContacts[factionId].SensorContactExists(entity.Id);
+            return HasSensorContact(factionId, entity.Id) || FindSharedContact(factionId, entity.Id) != null;
         }
 
         private bool AreAllDataBlobDependenciesPresent(Type type, int entityId, HashSet<Type> visitedTypes, int depth)

@@ -57,6 +57,7 @@ namespace Pulsar4X.Sensors
         /// <summary>
         /// Albedo × cross section, m². Multiplied by the starlight flux at the entity (W/m²) it gives the reflected power, W.
         /// </summary>
+        [JsonIgnore]
         public double ReflectionCoefficent {get {return Reflectivity * TargetCrossSection_msq;}}
 
         /// <summary>
