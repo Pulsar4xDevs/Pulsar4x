@@ -39,6 +39,8 @@ namespace Pulsar4X.Client
 
         private List<ComponentDesign> AvailableShipComponents = new();
         private List<ComponentDesign> AllShipComponents = new();
+        // The faction's designs when the parts were last listed: a new snapshot comes with every part saved.
+        private ComponentDesignsSnapshot? _partsSeen;
         private static string[]? _sortedComponentNames;
         private int _componentFilterIndex = 0;
         private string _componentSearch = "";
@@ -197,8 +199,19 @@ namespace Pulsar4X.Client
             return window;
         }
 
+        /// <summary>Lists the parts again when one was saved (in another tab of the Design panel, say). The design being edited is not touched.</summary>
+        internal void RefreshPartsIfChanged()
+        {
+            var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
+            if (AllShipComponents.Count == _factionInfoDB.ComponentDesigns.Count && ReferenceEquals(snapshot, _partsSeen))
+                return;
+            _partsSeen = snapshot;
+            RefreshComponentDesigns();
+        }
+
         void RefreshComponentDesigns()
         {
+            string? shownType = _componentFilterIndex > 0 ? _sortedComponentNames?[_componentFilterIndex] : null;
             AllShipComponents = _factionInfoDB.ComponentDesigns.Values.ToList();
             // The orbital facilities and the sectors' workshops first: only a station is offered them (Offers).
             AllShipComponents.Sort((a, b) => (Stations.IsStationFacility(b), a.Name).CompareTo((Stations.IsStationFacility(a), b.Name)));
@@ -209,6 +222,8 @@ namespace Pulsar4X.Client
             _sortedComponentNames = new string[sortedTempGroupNames.Length + 1];
             _sortedComponentNames[0] = "All";
             Array.Copy(sortedTempGroupNames, 0, _sortedComponentNames, 1, sortedTempGroupNames.Length);
+            // The first part of a new type moves the others' places in the list: the type picked stays picked.
+            _componentFilterIndex = Math.Max(0, Array.IndexOf(_sortedComponentNames, shownType));
 
             if(_componentFilterIndex == 0)
             {
@@ -234,7 +249,8 @@ namespace Pulsar4X.Client
 
             if(_existingShipDesignNames.Count == 0)
             {
-                ShowNoDesigns = true;
+                // A new design being drawn stays on screen.
+                ShowNoDesigns = !_editingNewDesign;
                 return;
             }
             if(SelectedExistingDesignID.IsNullOrEmpty() && !_editingNewDesign && _existingShipDesignNames.Count > 0)
@@ -296,11 +312,25 @@ namespace Pulsar4X.Client
         /// Unsaved changes to the open design are asked about first.</summary>
         internal void Open(string? designId)
         {
+            _used = true;
             if (designId == null)
                 RequestIfClean(CreateNewDesign);
             else if (designId != SelectedExistingDesignID && _factionInfoDB.ShipDesigns.TryGetValue(designId, out var design))
                 RequestIfClean(() => Select(design));
         }
+
+        // Opened or drawn at least once, so there is something to come back to.
+        bool _used;
+
+        /// <summary>The Design panel's Ship tab: the design as it was left, or a new one the first time.</summary>
+        internal void Resume()
+        {
+            if (!_used)
+                Open(null);
+        }
+
+        /// <summary>Test hook: the parts on offer.</summary>
+        internal IReadOnlyList<ComponentDesign> PartsForTest => AvailableShipComponents;
 
         /// <summary>Developer-only (perf autotest): opens <paramref name="design"/> for editing, its layout band expanded and in 3D.</summary>
         internal Model3DView AutotestOpen3D(ShipDesign design)
@@ -386,15 +416,13 @@ namespace Pulsar4X.Client
 
         void DrawContent()
         {
+            _used = true;
             DesignerUiHooks.Box("window", ImGui.GetWindowPos(), ImGui.GetWindowPos() + ImGui.GetWindowSize());
             if(_existingShipDesignNames.Count != ObsoleteDesignUi.Visible(_factionInfoDB.ShipDesigns.Values, d => d.IsObsolete, _hideObsoleteDesigns).Count)
             {
                 RefreshExistingClasses();
             }
-            if (AllShipComponents.Count != _factionInfoDB.ComponentDesigns.Values.Count)
-            {
-                RefreshComponentDesigns();
-            }
+            RefreshPartsIfChanged();
 
             float top = ImGui.GetCursorPosY();
 

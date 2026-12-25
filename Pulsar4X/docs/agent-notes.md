@@ -552,6 +552,10 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 
 2026-12-24, job tweaker-warp-speed-power-1224. `WarpDriveAtb.OnComponentUninstallation` is empty, so a refit or damage removal that takes a drive off leaves `WarpAbilityDB` with that drive's creation, sustain and collapse costs, its coupling and its bleed. `TotalWarpPower` is only rebuilt the next time a drive is installed (`WarpMath.CalcMaxWarpAndEnergyUsage`). With the two warp tiers (Alcubierre and Superluminal) a refit that swaps one tier for the other keeps the old tier's coupling, because installation takes the greater coupling. Read in the code during the two-tier warp change; no test shows it yet. Not changed: the fix touches refits, so ask Jon first.
 
+### The ship designer's part type filter ends a combo it did not begin
+
+2026-12-25, job design-window-tabs-1225. `ShipDesignWindow.DisplayComponentSelection` calls `ImGui.EndCombo()` inside `if (ImGui.Combo("###component-filter", ...))`. `ImGui.Combo` closes its own popup, so picking a type makes an unmatched EndCombo, which can assert or upset the window stack. Found by reading, not seen in the GUI. Fix: drop the call, then pick a type in the GUI.
+
 ### A warp that starts and ends inside one tick misses its drop-in pause
 
 `Game.ArmHaltingInterupts` caps a step at a warp's `PredictedExitTime` only when the warp is already under way as the step starts (`WarpMovingDB.HasStarted`). Since the two-tier warp (24 Dec 2026) a stock ship charges, warps and drops in well inside a 5-day tick, so a checked Pause on the warp order (or a faction halting on WarpExited) stops the clock at the end of the tick, not at the drop-in instant. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` now steps hourly until the bubble opens to work around it. Fix: let a warp that opens mid-step cap the current step at its exit (or end the step at the bubble's opening when such a halt is wanted). Not fixed.

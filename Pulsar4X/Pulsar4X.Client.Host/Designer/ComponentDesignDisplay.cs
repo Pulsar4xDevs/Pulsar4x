@@ -54,13 +54,13 @@ namespace Pulsar4X.Client
         private string? _saveError;
         // The saved design currently loaded into the sliders; used to color improved/worsened stats.
         private ComponentDesignSummary? _baselineDesign;
-        private static byte[] _nameInputBuffer = new byte[128];
+        private byte[] _nameInputBuffer = new byte[128];
         // The Name field follows the faction's naming rule for a new design until the player types a name.
         private readonly AutoNameField _autoName = new();
         private readonly NameRulePopup _nameRule = new(ship: false);
         private static Tech[]? _techSDs;
         private static string[]? _techNames;
-        private static int _techSelectedIndex = -1;
+        private int _techSelectedIndex = -1;
         private static string[]? _listNames;
         // Solar panel stats, the same figures the ship designer shows. Rebuilt when the designer makes a new
         // solar attribute (every input change) or the reference system changes.
@@ -98,8 +98,13 @@ namespace Pulsar4X.Client
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
-        private ComponentDesignDisplay() { }
+        /// <summary>Each instance holds its own draft: the Design panel's Component and Facility tabs have one each.</summary>
+        internal ComponentDesignDisplay() { }
 
+        /// <summary>The saved design being edited, or null for a new one.</summary>
+        internal string? EditedDesignId => _baselineDesign?.Id;
+
+        /// <summary>The Component Designer window's own display.</summary>
         internal static ComponentDesignDisplay GetInstance() {
             lock(padlock)
             {
