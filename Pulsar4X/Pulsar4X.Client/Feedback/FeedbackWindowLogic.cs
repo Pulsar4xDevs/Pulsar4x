@@ -22,6 +22,8 @@ public static class FeedbackWindowLogic
         "The report includes your text, the contact you give (optional), your OS, the game version and the last 500 "
         + "log lines. If ticked, it also includes a screenshot and a savegame.";
 
+    public const string ScreenshotNote = "Screenshot is captured automatically when you press F8 or click Send Feedback.";
+
     /// <summary>
     /// What to log when the exit report was not on disk within the exit wait (null when it was). The quit still goes
     /// ahead: the package may still finish during the exit flush, and holding the player in the app would be worse.
