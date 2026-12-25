@@ -1792,6 +1792,11 @@ namespace Pulsar4X.Engine.Api
                 return CommandResult.Reject("The transfer partner has no cargo storage.");
             if (transfer.Items is not { Count: > 0 })
                 return CommandResult.Reject("Nothing to transfer.");
+            // Cargo only moves between ends round the same body: a ship in Earth orbit cannot hand cargo to a colony on Luna.
+            // Such an order would sit in the queue for ever and hold the ship's movement lane. A transfer queued behind a move
+            // already on its way is left alone: it starts once the ship gets there.
+            if (CrossBodyTransferReason(commanded, partner, faction.Id) is { } crossBody)
+                return CommandResult.Reject(crossBody);
             // Spaceport rework 1219: cargo off the ground of Earth (and the like) needs a Spaceport there; landing needs one or shuttles that reach.
             // Prefab drop pods 1219: unless every item going down is a drop pod (cargo drop pods 1219: packed cargo too) that can be dropped from here (checked below).
             string? blocked = SurfaceLaunch.BlockedReason(commanded, partner, faction.Id);
@@ -1843,6 +1848,42 @@ namespace Pulsar4X.Engine.Api
             return CargoTransferOrder.CreateCommands(faction.Id, commanded, partner, items)
                 ? CommandResult.Ok(Guid.NewGuid().ToString("N"))
                 : CommandResult.Reject("Command rejected by engine validation.");
+        }
+
+        /// <summary>
+        /// Why cargo cannot be transferred between <paramref name="commanded"/> and <paramref name="partner"/> because they are not
+        /// round the same body (<see cref="SurfaceLaunch.LegOf"/> gives an infinite delta-v), or null when they are, or when a move
+        /// already queued on either end may bring them together.
+        /// </summary>
+        private static string? CrossBodyTransferReason(Entity commanded, Entity partner, int factionId)
+        {
+            if (commanded.Manager != partner.Manager)
+                return $"{partner.GetName(factionId)} is in another star system.";
+            if (!double.IsPositiveInfinity(SurfaceLaunch.LegOf(commanded, partner).Dv_mps))
+                return null;
+            if (HasQueuedMove(commanded) || HasQueuedMove(partner))
+                return null;
+            var here = commanded.GetSOIParentEntity();
+            var there = partner.GetSOIParentEntity();
+            string where = here != null && there != null
+                ? $" ({commanded.GetName(factionId)} is at {here.GetName(factionId)}, {partner.GetName(factionId)} at {there.GetName(factionId)})"
+                : "";
+            return $"Out of range: cargo can only be transferred between ships and colonies at the same body{where}. Move there first.";
+        }
+
+        /// <summary>True when the entity has a queued move (a movement-lane order other than a cargo transfer or load) still to run.</summary>
+        private static bool HasQueuedMove(Entity entity)
+        {
+            if (!entity.TryGetDataBlob<GameEngine.Engine.Orders.ActionQueueDB>(out var queue))
+                return false;
+            foreach (var action in queue.ActionList)
+            {
+                if (action is CargoTransferOrder || action.Status is ActionStatus.Succeeded or ActionStatus.Failed)
+                    continue;
+                if (((int)action.ActionLanes & (int)EntityAction.ActionLaneTypes.Movement) != 0)
+                    return true;
+            }
+            return false;
         }
 
         // ----- order queue (commanded entity: the holder) -----

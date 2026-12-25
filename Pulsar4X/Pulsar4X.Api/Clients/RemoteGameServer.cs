@@ -31,6 +31,12 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
     /// <summary>Raised (on the reader thread) when the connection drops without a Disconnect.</summary>
     public event Action? ConnectionLost;
 
+    /// <summary>
+    /// Why the reader loop stopped on an error other than the connection closing (a frame or event this build could not
+    /// read, or a subscriber that threw), or null. Set before <see cref="ConnectionLost"/> is raised.
+    /// </summary>
+    public string? LastReadError { get; private set; }
+
     public RemoteGameServer(string host, int port) { _host = host; _port = port; }
 
     // ----- lobby (before connecting) -----
@@ -182,6 +188,7 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
 
     private async Task ReadLoop(NetworkStream stream, CancellationToken ct)
     {
+        LastReadError = null;
         try
         {
             while (!ct.IsCancellationRequested)
@@ -190,7 +197,19 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
                 if (frame == null) break;
                 if (frame.Op == WireOp.Event && frame.Body is { } b)
                 {
-                    var env = WireJson.Deserialize<GameEventEnvelope>(b);
+                    GameEventEnvelope? env;
+                    try
+                    {
+                        env = WireJson.Deserialize<GameEventEnvelope>(b);
+                    }
+                    catch (Exception e) when (e is JsonException or NotSupportedException or InvalidOperationException or ArgumentException)
+                    {
+                        // One event this build cannot read (a payload type it does not know how to deserialize) is skipped,
+                        // so the replies and later events still arrive instead of the loop dying unobserved.
+                        LastReadError = $"Skipped a {frame.Op} frame that could not be read: {e.GetType().Name}: {e.Message}";
+                        System.Diagnostics.Trace.TraceError("RemoteGameServer: " + LastReadError);
+                        continue;
+                    }
                     if (env != null) _handler?.Invoke(env);
                 }
                 else if (frame.Op == WireOp.Response && _pending.TryRemove(frame.Id, out var tcs))
@@ -198,9 +217,22 @@ public sealed class RemoteGameServer : IGameServer, IDisposable
             }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidDataException or OperationCanceledException or SocketException) { }
+        catch (Exception e)
+        {
+            // Anything else (a subscriber throwing, a malformed frame) ends the connection cleanly below rather than
+            // leaving an unobserved task exception and callers waiting out their timeouts with no notice.
+            if (!ct.IsCancellationRequested)
+                LastReadError = $"The connection reader stopped: {e.GetType().Name}: {e.Message}";
+            System.Diagnostics.Trace.TraceError("RemoteGameServer: " + LastReadError);
+        }
 
         bool lost = !ct.IsCancellationRequested;
         foreach (var p in _pending.Values) p.TrySetResult(null);
-        if (lost) ConnectionLost?.Invoke();
+        _pending.Clear();
+        if (lost)
+        {
+            try { stream.Dispose(); } catch { }
+            try { ConnectionLost?.Invoke(); } catch { }
+        }
     }
 }

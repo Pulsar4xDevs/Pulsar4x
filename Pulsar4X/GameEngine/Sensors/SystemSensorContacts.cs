@@ -38,6 +38,13 @@ namespace Pulsar4X.Engine.Sensors
         [JsonProperty]
         Dictionary<int, DateTime> _lostLastSeen = new ();
 
+        /// <summary>
+        /// Ships this faction has already logged a <see cref="EventType.ContactGained"/> for. A ship that drops below a
+        /// colony's horizon (or out of range) for a few hours and comes back is not a new contact, so it is not logged again.
+        /// </summary>
+        [JsonProperty]
+        HashSet<int> _loggedShipContacts = new ();
+
         [JsonConstructor]
         public SystemSensorContacts() { }
 
@@ -88,7 +95,8 @@ namespace Pulsar4X.Engine.Sensors
 
         /// <summary>
         /// Logs a new contact to the faction (<see cref="EventType.ContactGained"/>): one entry when the contact is
-        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection. Its own
+        /// made, and again when it is regained after <see cref="ReacquireLogGap"/> or more without a detection (a ship only
+        /// the first time: orbiting ships pass below a ground colony's horizon every orbit). Its own
         /// entities and the bodies every faction sees by default (<see cref="VisibleByDefaultDB"/>) are not logged.
         /// </summary>
         void LogGained(SensorContact contact)
@@ -99,6 +107,8 @@ namespace Pulsar4X.Engine.Sensors
                 return;
             DateTime at = contact.SensorInfo?.LastDetection ?? manager.StarSysDateTime;
             if (_lostLastSeen.Remove(entity.Id, out var lastSeen) && at - lastSeen < ReacquireLogGap)
+                return;
+            if (entity.HasDataBlob<ShipInfoDB>() && !_loggedShipContacts.Add(entity.Id))
                 return;
             string text = $"New contact: {KindOf(entity)} {contact.Name}.";
             manager.Game.Events.Publish(Event.Create(EventType.ContactGained, at, text, FactionId, manager.ManagerID, entity.Id));

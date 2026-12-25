@@ -36,6 +36,8 @@ public class EarlyTechMultiplayerStartTests
     const int Seed = 12345678;
 
     /// <summary>The New Game wizard's quickstart for <paramref name="scenario"/> (the client path, also New Game/Host).</summary>
+    internal static (Game game, Entity player) StartGame() => Start(Mp3);
+
     static (Game game, Entity player) Start(string scenario)
     {
         ModsState.RefreshModsList("Data");
@@ -161,9 +163,26 @@ public class EarlyTechMultiplayerStartTests
         var (game, _) = Start(Mp3);
         foreach (var id in Humans(game))
         {
-            var kit = Kit(game, game.Factions[id]);
+            // Starting ships carry the company tag, like the start colonies ("Starship I (UEC)"): compare without it.
+            string tag = game.Factions[id].GetDataBlob<FactionInfoDB>().Abbreviation;
+            var kit = Kit(game, game.Factions[id]).Select(line => line.Replace($" ({tag}) ", " ")).ToList();
             Assert.That(kit, Is.EqualTo(expected), game.Factions[id].GetDataBlob<NameDB>().DefaultName);
         }
+    }
+
+    [Test]
+    public void EachCompany_StartsWithItsOwnTaggedStarterShip()
+    {
+        var (game, _) = Start(Mp3);
+        var names = Humans(game).SelectMany(id => Owned<ShipInfoDB>(game, id).Select(s => s.GetDataBlob<NameDB>().DefaultName)).ToList();
+        Assert.That(names, Is.EquivalentTo(new[] { "Starship I (UEC)", "Starship I (OFC)", "Starship I (MSW)" }));
+        foreach (var id in Humans(game))
+            foreach (var ship in Owned<ShipInfoDB>(game, id))
+                Assert.That(ship.GetDataBlob<NameDB>().GetName(id), Is.EqualTo(ship.GetDataBlob<NameDB>().DefaultName));
+
+        var (single, player) = Start(EarlyTech);
+        Assert.That(Owned<ShipInfoDB>(single, player.Id).Select(s => s.GetDataBlob<NameDB>().DefaultName), Is.EqualTo(new[] { "Starship I" }),
+            "the single-player start keeps its ship name");
     }
 
     [Test]
@@ -348,3 +367,4 @@ public class EarlyTechMultiplayerServerHostTests
         second.Disconnect(joins[1].Session);
     }
 }
+

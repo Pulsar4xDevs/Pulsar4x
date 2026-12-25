@@ -15,6 +15,7 @@ using Pulsar4X.GeoSurveys;
 using Pulsar4X.Modding;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Ships;
 using Pulsar4X.Api;
 
 namespace Pulsar4X.Engine;
@@ -445,6 +446,15 @@ public static class GameSetup
                 string renamed = $"{colonyName.DefaultName} ({tag})";
                 colonyName.SetDefaultName(renamed);
                 colonyName.SetName(faction.Id, renamed);
+
+                // And several "Starship I"s would read the same on every faction's sensors: each starting ship carries it too.
+                foreach (var ship in startingSystem!.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == faction.Id))
+                {
+                    var shipName = ship.GetDataBlob<NameDB>();
+                    string tagged = $"{shipName.DefaultName} ({tag})";
+                    shipName.SetDefaultName(tagged);
+                    shipName.SetName(faction.Id, tagged);
+                }
             }
 
             GeoSurveyLevels.GrantEarthCrustToStartingFactions(game);
