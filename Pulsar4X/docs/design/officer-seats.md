@@ -4,7 +4,7 @@ How officers beyond the captain sit on ships, stations and colonies. The command
 
 ## Roles
 
-`OfficerSeatRole`: Captain, Sensors, Weapons, Engineering. We add new roles (Flag, Science, Flight Ops) at the end of the enum, because designs save the number. A new role also needs a skill domain in `OfficerSeatsDB.DomainOf` and a higher `MaxFormula` on the seat dropdowns.
+`OfficerSeatRole`: Captain, Sensors, Weapons, Engineering, and on colonies Market and Industry. We add new roles (Flag, Science, Flight Ops) at the end of the enum, because designs save the number. A new role also needs a skill domain in `OfficerSeatsDB.DomainOf` and a higher `MaxFormula` on the seat dropdowns.
 
 Each specialist role has its own `SkillDomain`. Any navy officer can take any seat, so an officer can learn in one role and move to another, or to the captain's chair. Points come from work, 1 for each piece and at most 10 a game day:
 
@@ -20,7 +20,17 @@ One template, `ship-command`, makes both a Ship Bridge and an operations room; i
 
 The first seat costs what a bridge always did. Each further seat in the room adds 35 % to its mass, volume, crew, cost and consoles, where a separate room of the same console space adds 100 %. A shared room is cheaper; separate rooms survive a hit better.
 
-Colonies get the same dropdowns on the Administrative Complex, all empty at first. A colony has no captain, so its Captain seats cannot be filled.
+Colonies get the same dropdowns on the Colony Admin (`admin-complex`, built in place) and the Prefab Colony Admin (`admin-complex-prefab`, freighted), all empty at first. A colony has no captain, so its Captain seats cannot be filled.
+
+## Market and Industry seats
+
+The Colony Admins also offer two civilian roles, Market and Industry. A colony needs a working one to seat its market head or industry head; without it `OfficerSeatsDB.HeadSeatRefusal` gives the reason, which the API snapshot carries (`ColonyView.MarketSeatRefusal`, `IndustrySeatRefusal`). `ship-command` does not offer them, and they do nothing on a ship.
+
+We keep the head in `MarketSeatDB` / `IndustrySeatDB`, not in the seat's `OfficerID`, so they carry on from a backup seat by themselves. While every seat of the role is damaged the head keeps the post but does nothing. When the last one is removed or destroyed the head is unseated. The administrator who stands in with Colony Automation needs no Industry seat.
+
+## Logistics
+
+Both Colony Admins have a Logistic Capacity slider (0 to 80 built in place, 0 to 5 for the prefab). Above 0 the design carries a `LogiBaseAtb` and pays its mass, crew, cost, power and ground; at 0 it has neither. This replaces the two Logistics Office templates.
 
 ## Active seat and backups
 
