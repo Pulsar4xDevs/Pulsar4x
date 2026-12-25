@@ -125,6 +125,9 @@ namespace Pulsar4X.Client
                 TutorialHighlight.SetTargets(comms.TutorialStepId, comms.TutorialTargets);
                 _ownsTargets = comms.TutorialStepId != null;
             }
+            // The step moved on: a dev tool may bring this one back, and it must be reported again then.
+            if (comms.TutorialStepId != _advanceSent)
+                _advanceSent = null;
             if (comms.TutorialStepId is not { } stepId || _advanceSent == stepId)
                 return;
             bool done = comms.TutorialStepTrigger switch
