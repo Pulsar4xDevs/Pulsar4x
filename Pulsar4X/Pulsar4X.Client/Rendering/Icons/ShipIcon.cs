@@ -116,7 +116,7 @@ namespace Pulsar4X.Client
         ArmorBreachMesh[]? _breaches;
         SDL.Vertex[][]? _breachVertices;
         // Ship frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
-        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1, _rollCos = 1, _rollSin;
         // The 3D model (docs/plans/map-3d.md §2.3): asked for only once the hull is MapLod.ShipModelMinPx long on screen; it
         // fades in over the flat hull, which stops being drawn once the model is opaque.
         Func<ShipMapModel?>? _modelSource;
@@ -250,7 +250,7 @@ namespace Pulsar4X.Client
             {
                 _outlineShapes = new[]
                 {
-                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY), Color = colour }
+                    new Shape { Points = TrueScaleOutline.ToScreen(_hull, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY, camera.Roll), Color = colour }
                 };
             }
             else
@@ -263,7 +263,7 @@ namespace Pulsar4X.Client
                     var runColour = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, _blend * run.Brightness) };
                     _outlineShapes[i] = new Shape
                     {
-                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Points = TrueScaleOutline.ToScreenPolyline(run.Points, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY, camera.Roll),
                         Color = runColour,
                     };
                 }
@@ -285,7 +285,7 @@ namespace Pulsar4X.Client
                 for (int f = 0; f < _flames.Length; f++)
                     shapes[_outlineShapes.Length + f] = new Shape
                     {
-                        Points = TrueScaleOutline.ToScreen(_flames[f], _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                        Points = TrueScaleOutline.ToScreen(_flames[f], _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY, camera.Roll),
                         Color = flameColour,
                     };
                 _outlineShapes = shapes;
@@ -295,6 +295,7 @@ namespace Pulsar4X.Client
             _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
             _yScale = camera.TiltScaleY;
+            (_rollSin, _rollCos) = Math.SinCos(camera.Roll);
             _cx = centre.X;
             _cy = centre.Y;
             double lengthPx = _hullLengthM * ppm;
@@ -328,7 +329,7 @@ namespace Pulsar4X.Client
                 var mesh = fine ? Plumed(bare, model.Nozzles, ref _plumedFine) : Plumed(bare, model.Nozzles, ref _plumedCoarse);
                 var size = camera.ViewPortSize;
                 var shuttles = Shuttles(model, ShuttlesFollowed ? null : new CargoShuttle.ScreenFrame(centre.X, centre.Y,
-                    _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y));
+                    _lastHeading + camera.Azimuth, ppm, camera.TiltRad, size.X, size.Y, camera.Roll));
                 ShowShuttles();
                 // Map animation sounds 1222: the shuttles' RCS purr, heard while they are drawn.
                 if (_shuttlesOut > 0)
@@ -338,7 +339,7 @@ namespace Pulsar4X.Client
                     _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y,
                     camera.TiltRad, lx, ly, (model.HullR, model.HullG, model.HullB), _tint, (float)_blend3D, (float)EnginePlume.Glow(_throttle),
                     doorsOpen: _shuttles != null, plumeTimeSeconds: WallSeconds(), propellant: _propellant, with: shuttles,
-                    skin: ShipTextureAtlas.Shared.Ready ? ShipSkin.For(bare) : null, livery: _livery, damage: _wear);
+                    skin: ShipTextureAtlas.Shared.Ready ? ShipSkin.For(bare) : null, livery: _livery, damage: _wear, roll: camera.Roll);
                 // Map-zoom item 8: the flat plan outline does not match the 3D hull under a tilt; it fades out as the model fades in.
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
@@ -431,11 +432,15 @@ namespace Pulsar4X.Client
         }
 
         // A ship-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
-        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        SDL.FPoint ToScreen(double x, double y)
         {
-            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
-            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
-        };
+            double vx = x * _cos - y * _sin, vy = (x * _sin + y * _cos) * _yScale;
+            return new SDL.FPoint
+            {
+                X = (float)(_cx + (vx * _rollCos - vy * _rollSin) * _ppm),
+                Y = (float)(_cy - (vx * _rollSin + vy * _rollCos) * _ppm),
+            };
+        }
 
         // The model's mesh with the engines' plumes while they fire, made once per mesh (kept in cache); the mesh itself when idle.
         Api.Mesh3D Plumed(Api.Mesh3D mesh, IReadOnlyList<EngineNozzle> nozzles, ref (Api.Mesh3D Source, Api.Mesh3D Plumed)? cache)
@@ -1036,7 +1041,7 @@ namespace Pulsar4X.Client
             var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
             var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
             _pods3D ??= new ShipModelRenderer();
-            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, (float)share);
+            _pods3D.Build(b.ToMesh(), camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly, (200, 200, 200), _tint, (float)share, roll: camera.Roll);
             _podsShown = true;
         }
 
@@ -1139,7 +1144,7 @@ namespace Pulsar4X.Client
         SDL.Vertex[][]? _partVertices;
         List<double>? _spine;
         // Missile frame to screen for this frame: cos and sin of the heading, pixels per metre, centre.
-        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1;
+        double _cos, _sin, _ppm, _cx, _cy, _yScale = 1, _rollCos = 1, _rollSin;
         // Map-zoom item 4: from MapLod.ShipModelMinPx long the missile is a 3D body (MissileModel), with its plume while the
         // engine burns, fading in over the flat drawing.
         MapLight? _light;
@@ -1285,7 +1290,7 @@ namespace Pulsar4X.Client
             {
                 new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Points = TrueScaleOutline.ToScreen(_body, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY, camera.Roll),
                     Color = new SDL.Color { R = _tint.r, G = _tint.g, B = _tint.b, A = TrueScaleOutline.ScaleAlpha(255, blend) },
                 },
             };
@@ -1293,7 +1298,7 @@ namespace Pulsar4X.Client
             {
                 outline.Add(new Shape
                 {
-                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY),
+                    Points = TrueScaleOutline.ToScreen(_bodyFlame, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltScaleY, camera.Roll),
                     Color = new SDL.Color { R = 255, G = 150, B = 40, A = TrueScaleOutline.ScaleAlpha(220, blend) },
                 });
             }
@@ -1303,6 +1308,7 @@ namespace Pulsar4X.Client
             _sin = Math.Sin(_lastHeading + camera.Azimuth);
             _ppm = ppm;
             _yScale = camera.TiltScaleY;
+            (_rollSin, _rollCos) = Math.SinCos(camera.Roll);
             _cx = centre.X;
             _cy = centre.Y;
             _detail = HullDetail.Blend(_bodyLengthM * ppm);
@@ -1316,7 +1322,7 @@ namespace Pulsar4X.Client
                 var (lx, ly) = camera.TurnByAzimuth(_light?.DirectionFrom(WorldPosition_m) ?? (0, 0));
                 _model3D ??= new ShipModelRenderer();
                 _model3D.Build(_model, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, lx, ly,
-                    (170, 174, 182), _tint, (float)_blend3D);
+                    (170, 174, 182), _tint, (float)_blend3D, roll: camera.Roll);
                 TrueScaleOutline.FadeShapes(_outlineShapes, 1 - _blend3D);
             }
 
@@ -1358,11 +1364,15 @@ namespace Pulsar4X.Client
         }
 
         // A missile-frame point (metres, +X nose, +Y port) on screen; the screen's Y runs down (see TrueScaleOutline.ToScreen).
-        SDL.FPoint ToScreen(double x, double y) => new SDL.FPoint
+        SDL.FPoint ToScreen(double x, double y)
         {
-            X = (float)(_cx + (x * _cos - y * _sin) * _ppm),
-            Y = (float)(_cy - (x * _sin + y * _cos) * _ppm * _yScale),
-        };
+            double vx = x * _cos - y * _sin, vy = (x * _sin + y * _cos) * _yScale;
+            return new SDL.FPoint
+            {
+                X = (float)(_cx + (vx * _rollCos - vy * _rollSin) * _ppm),
+                Y = (float)(_cy - (vx * _rollSin + vy * _rollCos) * _ppm),
+            };
+        }
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {

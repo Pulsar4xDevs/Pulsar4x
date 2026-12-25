@@ -234,9 +234,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The screen direction toward the star, from its world direction (lwx, lwy) in the map plane, under the camera
         /// tilt; unit length, (0, 0) with no star. Screen Y runs down.</summary>
-        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth)
+        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth, double roll)
         {
-            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth);
+            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth, roll);
             double len = Math.Sqrt(vx * vx + vy * vy);
             return len > 0 ? (vx / len, -vy / len) : (0, 0);
         }
@@ -289,7 +289,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The body's axes in the view for this frame.</summary>
         BodyAxes Axes(double lwx, double lwy, Camera camera)
-            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
 
         /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
         (byte r, byte g, byte b) MeanColour()
@@ -337,7 +337,7 @@ namespace Pulsar4X.Client
             {
                 // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
                 _patch ??= new SpherePatch();
-                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
+                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll);
                 var hugeAxes = Axes(lwx, lwy, camera);
                 _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, hugeAxes, lightView, MeanColour(),
                     haze: _haze);
@@ -361,12 +361,12 @@ namespace Pulsar4X.Client
             }
 
             // A dot under BodyDiscMinPx is not worth shading: flat, in the day side's colour.
-            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth);
+            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth, camera.Roll);
             bool discRings = _rings != null && lod != BodyLod.Dot;
             if (discRings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad);
-                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth));
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad, camera.Roll);
+                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll));
                 _rings.DrawBack(rendererPtr);
             }
             LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, MeanColour());
@@ -488,13 +488,13 @@ namespace Pulsar4X.Client
             bool small = _surface!.Style == SurfaceStyle.Small;
             _drawer ??= new SphereDrawer();
             var axes = Axes(light.x, light.y, camera);
-            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth);
+            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth, camera.Roll);
             // Rings (item 6): the far half under the planet, the near half over it; their shadow on the planet, its on them.
             var shade = default(SurfaceShade);
             bool rings = _rings != null && radius < HugeRadiusPx;
             if (rings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
                 _rings!.Prepare(cx, cy, radius, ringAxes, lightView);
                 _rings.DrawBack(renderer);
                 if (lightView != (0, 0, 0))
