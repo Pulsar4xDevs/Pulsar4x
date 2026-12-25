@@ -12,7 +12,8 @@ namespace Pulsar4X.Client
     /// <summary>
     /// The Design function, drawn with <see cref="Kit"/>: the faction's ship, part and missile designs as tiles, one kind at a
     /// time. A tile says the design's state in words and opens its designer in one click; the New button opens a designer on a
-    /// fresh one. With a designer open, the panel goes wide and shows the designer alone under a bar that leads back to the designs.
+    /// fresh one. With a designer open, the panel goes wide and shows the designer alone. The tabs on top (<see cref="DesignTabs"/>)
+    /// go between the designs and the ship, component and facility designers, each kept as it was left.
     /// </summary>
     public class DesignPanel : UniquePulsarGuiWindow<DesignPanel>
     {
@@ -53,6 +54,8 @@ namespace Pulsar4X.Client
                 ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10f);
 
                 var designs = galaxy.ComponentDesigns;
+                if (designs != null)
+                    Tabs();
                 var designer = _designerKey == null ? null : _uiState.DevTools.FirstOrDefault(t => t.Key == _designerKey && t.DrawDesigner != null);
                 if (designs == null)
                     Kit.Empty("design-none", Kit.Glyph.Wrench, "No designs yet", "Start or load a game to see its designs.");
@@ -69,35 +72,53 @@ namespace Pulsar4X.Client
             }
         }
 
-        // ---- A designer, alone under a bar back to the designs ----------------------------------------------------------
+        // ---- The tabs, over the designs and every designer --------------------------------------------------------------
 
-        static readonly Dictionary<string, (string Name, Kit.Glyph Glyph)> DesignerNames = new()
-        {
-            ["ship-design"] = ("Ship designer", Kit.Glyph.Rocket),
-            ["component-design"] = ("Part designer", Kit.Glyph.Wrench),
-            ["missile-design"] = ("Missile designer", Kit.Glyph.Up),
-        };
+        static readonly Kit.Glyph[] TabGlyphs = { Kit.Glyph.Grid, Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory };
 
-        private void Designer(DevToolRegistration designer)
+        private void Tabs()
         {
-            // The back button, glyph and title share one row, each centred on the button's height.
+            // In the narrowest panel the four tabs fit only without their glyphs.
+            float width = 6 + DesignTabs.Labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
+            var glyphs = width <= ImGui.GetContentRegionAvail().X ? TabGlyphs : null;
             float rowY = ImGui.GetCursorPosY();
-            if (Kit.Button("All designs##design-back", Kit.Tone.Ghost, Kit.Glyph.ChevronLeft))
-                _designerKey = null;
+            int tab = DesignTabs.IndexOf(_designerKey);
+            if (Kit.Segmented("design-tab", ref tab, DesignTabs.Labels, glyphs))
+                ShowTab(DesignTabs.KeyAt(tab));
             float rowH = ImGui.GetItemRectSize().Y;
-            Kit.Tip("Back to every design. Unsaved changes stay in the designer until you open another design.");
-            var (name, glyph) = DesignerNames.TryGetValue(designer.Key, out var n) ? n : ("Designer", Kit.Glyph.Wrench);
+            Kit.Tip("Each designer keeps its unsaved changes until you open another design in it.");
+            if (_designerKey != DesignTabs.Missile)
+                return;
+
+            // The missile designer has no tab, so it is named beside them.
+            const string name = "Missile designer";
             const float iconPx = 16;
             float iconH = MathF.Max(iconPx, ImGui.GetTextLineHeight());
             float titlePx = Kit.TitlePx + 2;
             float titleH = Kit.Measure(name, titlePx).Y;
-            ImGui.SameLine(0, 6);
+            ImGui.SameLine(0, 14);
             ImGui.SetCursorPosY(rowY + (rowH - iconH) * 0.5f);
-            Kit.Icon(glyph, Kit.Muted, iconPx);
+            Kit.Icon(Kit.Glyph.Up, Kit.Muted, iconPx);
             ImGui.SameLine(0, 8);
             ImGui.SetCursorPosY(rowY + (rowH - titleH) * 0.5f);
             Kit.Title(name, titlePx);
+        }
 
+        /// <summary>Shows a designer as it was left, or the designs when <paramref name="key"/> is null.</summary>
+        private void ShowTab(string? key)
+        {
+            _confirmDelete = null;
+            _designerKey = key;
+            if (key == null)
+                return;
+            _uiState.DevTools.FirstOrDefault(t => t.Key == key)?.ResumeDesign?.Invoke();
+            _kind = KindOf(key);
+        }
+
+        // ---- A designer, alone under the tabs ---------------------------------------------------------------------------
+
+        private void Designer(DevToolRegistration designer)
+        {
             Kit.PushInherited();
             ImGui.PushStyleColor(ImGuiCol.ChildBg, Kit.Surface);
             ImGui.PushStyleColor(ImGuiCol.Border, Kit.Line);
@@ -140,7 +161,7 @@ namespace Pulsar4X.Client
                 _confirmDelete = null;
             }
 
-            Toolbar();
+            Toolbar(designs);
 
             // Ship designs that can't fly: said first, with the design to open.
             var grounded = ships.Where(s => !s.IsValid && !s.IsObsolete).ToList();
@@ -168,7 +189,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Search, hiding obsolete designs, and the New button for the kind shown.</summary>
-        private void Toolbar()
+        private void Toolbar(ComponentDesignsSnapshot designs)
         {
             float searchW = MathF.Min(260, ImGui.GetContentRegionAvail().X * 0.4f);
             ImGui.SetNextItemWidth(searchW);
@@ -195,11 +216,15 @@ namespace Pulsar4X.Client
             Kit.RightAlign(bw);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 5);
             if (Kit.Button(label + "##design-new", Kit.Tone.Primary, Kit.Glyph.Plus))
-                OpenDesigner(key, null);
+            {
+                // The tutorial asking for a facility: its template is under the Facility tab.
+                bool facility = _kind == Kind.Parts && designs.Templates.Any(t => DesignTabs.IsFacility(t) && TutorialHighlight.Targets("componentdesign-template:" + t.Id));
+                OpenDesigner(facility ? DesignTabs.Facility : key, null);
+            }
             if (TutorialHighlight.On && tutorial != null)
                 TutorialHighlight.Item(tutorial);
             if (_kind == Kind.Parts)
-                Kit.Tip("Pick a template in the part designer: an engine, a tank, a bridge, a facility.");
+                Kit.Tip("Pick a template in the component designer: an engine, a tank, a bridge. Colony facilities have their own tab.");
         }
 
         private bool Shown(string name, string type, bool obsolete)
@@ -448,6 +473,7 @@ namespace Pulsar4X.Client
         /// <summary>Opens this panel on a designer, on a design or on a new one when the id is null.</summary>
         internal void OpenDesigner(string key, string? designId)
         {
+            key = DesignTabs.DesignerFor(key, designId, _uiState.GameClient?.Galaxy?.ComponentDesigns);
             foreach (var tool in _uiState.DevTools)
             {
                 if (tool.Key == key && tool.OpenDesign != null)
@@ -456,9 +482,16 @@ namespace Pulsar4X.Client
                     _designerKey = key;
                 }
             }
-            _kind = key switch { "component-design" => Kind.Parts, "missile-design" => Kind.Missiles, _ => Kind.Ships };
+            _kind = KindOf(key);
             SetActive(true);
         }
+
+        private static Kind KindOf(string key) => key switch
+        {
+            DesignTabs.Component or DesignTabs.Facility => Kind.Parts,
+            DesignTabs.Missile => Kind.Missiles,
+            _ => Kind.Ships,
+        };
 
         internal void CloseDesigner() => _designerKey = null;
 
