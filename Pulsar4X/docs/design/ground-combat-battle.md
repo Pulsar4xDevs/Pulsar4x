@@ -131,6 +131,13 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.
+- **The field in 3D**, with the switch *2D map / 3D* over the map. The time controls, the log, the group picked and *Spotted only* are the same. Left drag
+  turns the camera, right or middle drag moves it over the field, the wheel zooms. *Overview*, *Low Angle* and *Reset* are views, *Follow* goes with the group
+  picked, *Bars* and *Names* are the words over the groups. A round mark under a group is a hit of the beat: a click fires it again, as in the log.
+  Heights are 4 times what they are and the figures larger than they are, the more the farther the camera is; the picture says how much. A clash does not
+  keep when in a beat a round was fired, so the shots of a beat are spread over it. While the playhead rests on a whole beat they are shown over and over.
+  A missile at a roof from orbit is pink and noses over the target, a bunker buster is blue, falls straight and throws up a pillar of earth.
+  `GroundScene3D` makes the picture, on the CPU with a depth for each pixel (`GroundRaster3D`), so it is the same without a display.
 - **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
   observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
   "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.

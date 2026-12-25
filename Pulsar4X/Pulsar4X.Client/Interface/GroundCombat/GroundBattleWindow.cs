@@ -11,7 +11,7 @@ using SDL3;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The playback of a ground battle's clashes: the map from above with every group on it, the time controls, the log and the group picked, and
+/// The playback of a ground battle's clashes: the map from above with every group on it or the field in 3D, the time controls, the log and the group picked, and
 /// a hit of the log fired again in 3D. It draws <see cref="GroundClashView"/>; nothing here can change the game.
 /// </summary>
 public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
@@ -23,6 +23,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     static readonly double[] _speeds = { 0.5, 1, 2, 4, 8 };
     static readonly string[] _speedNames = { "1/2x", "1x", "2x", "4x", "8x" };
     static readonly string[] _sights = { "Spotted only", "All units" };
+    static readonly string[] _views = { "2D map", "3D" };
 
     IGameClient? _client;
     int _battleId = -1;
@@ -33,6 +34,9 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     int _sight;
     /// <summary>The group picked, by its place in the clash, or -1.</summary>
     int _group = -1;
+    /// <summary>0 for the map from above and 1 for the field in 3D.</summary>
+    int _view;
+    GroundField3D? _field;
     GroundHitView? _hit;
     /// <summary>One's own side never saw who fired it.</summary>
     bool _hitByUnseen;
@@ -93,6 +97,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         if (_ground != IntPtr.Zero)
             Textures.DeleteTexture(_ground);
         _ground = IntPtr.Zero;
+        _field?.Dispose();
+        _field = null;
     }
 
     internal override void Display()
@@ -152,8 +158,13 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         float left = MathF.Max(300, size.X - SideWidth - 8);
         if (ImGui.BeginChild("##ground-left", new Vector2(left, 0)))
         {
+            Views(player);
             var area = ImGui.GetContentRegionAvail();
-            Map(player, battle, new Vector2(area.X, MathF.Max(120, area.Y - 92 - (_hit != null ? HitPanelHeight : 0))));
+            var picture = new Vector2(area.X, MathF.Max(120, area.Y - 92 - (_hit != null ? HitPanelHeight : 0)));
+            if (_view == 0)
+                Map(player, battle, picture);
+            else if ((_field ??= new GroundField3D(player)).Display(player, battle, picture, ref _group) is var (line, hit))
+                Inspect(client, player, line, hit);
             Controls(player);
             if (_hit != null)
                 Hit(_hit);
@@ -212,6 +223,15 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             Kit.Segmented("ground-sight", ref _sight, _sights);
             Kit.Tip("Spotted only: the enemy as your side saw it. A unit out of sight stays, faint, where it was last seen, and the log leaves out what nobody saw.\nAll units: both sides, as it really was.");
         }
+    }
+
+    /// <summary>The switch between the map and the field in 3D, and the views of that.</summary>
+    void Views(GroundClashPlayer player)
+    {
+        Kit.Segmented("ground-view", ref _view, _views);
+        Kit.Tip("The same clash from above with symbols, or as a field in 3D. The time controls, the log and the group picked are the same.");
+        if (_view == 1)
+            (_field ??= new GroundField3D(player)).Controls(player, _group);
     }
 
     // ----- the map -----
@@ -347,10 +367,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
 
         if (over >= 0)
         {
-            var group = clash.Groups[over];
-            var (_, frame, _, _, _, _, lastSeen) = shown.First(g => g.Index == over);
-            PlainText.Tooltip($"{group.Name} ({GroundSymbols.KindName(group.Kind)}{(group.Observer ? ", forward observer" : "")}){(lastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, over)}"
-                + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means)));
+            PlainText.Tooltip(Tip(player, shown.First(g => g.Index == over)));
         }
         else if (hovered && !ImGui.IsMouseDown(ImGuiMouseButton.Left))
         {
@@ -375,30 +392,34 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
     /// </summary>
     static void HomeEdges(ImDrawListPtr dl, GroundClashView clash, GroundBattleView battle, Func<double, double, Vector2> at, float scale)
     {
-        const double halfM = 700;
-        double length = clash.Map.LengthM, width = clash.Map.WidthM;
-        // Those of one side that came by the same way share a band.
-        foreach (var place in clash.Homes.GroupBy(h => (h.Side, X: Math.Round(h.XM / halfM), Y: Math.Round(h.YM / halfM))))
+        foreach (var band in GroundClashPlayer.HomeBands(clash))
         {
-            var (x, y) = (place.Average(h => h.XM), place.Average(h => h.YM));
-            double[] off = { x, length - x, y, width - y };
-            int edge = Array.IndexOf(off, off.Min());
+            int edge = band.Edge;
             bool upright = edge < 2;
-            Vector2 a = upright ? at(edge == 0 ? 0 : length, Math.Min(width, y + halfM)) : at(Math.Max(0, x - halfM), edge == 2 ? 0 : width);
-            Vector2 b = upright ? at(edge == 0 ? 0 : length, Math.Max(0, y - halfM)) : at(Math.Min(length, x + halfM), edge == 2 ? 0 : width);
+            Vector2 a = at(band.From.XM, band.From.YM), b = at(band.To.XM, band.To.YM);
             Vector2 inwards = edge switch { 0 => new(1, 0), 1 => new(-1, 0), 2 => new(0, -1), _ => new(0, 1) };
-            var colour = GroundSymbols.Side(place.Key.Side, battle.YourSide);
+            var colour = GroundSymbols.Side(band.Side, battle.YourSide);
             uint strong = Kit.U32(Kit.Alpha(colour, 0.55f)), gone = Kit.U32(Kit.Alpha(colour, 0));
             var (min, max) = (Vector2.Min(Vector2.Min(a, b), Vector2.Min(a, b) + inwards * 26), Vector2.Max(Vector2.Max(a, b), Vector2.Max(a, b) + inwards * 26));
             // West, east, south and north; the corners are upper left, upper right, lower right and lower left.
             dl.AddRectFilledMultiColor(min, max, edge is 0 or 3 ? strong : gone, edge is 1 or 3 ? strong : gone, edge is 1 or 2 ? strong : gone, edge is 0 or 2 ? strong : gone);
             dl.AddLine(a + inwards, b + inwards, Kit.U32(colour), 3);
-            string text = string.Join(", ", place.Select(h => h.Army).Distinct()) + ": home edge";
+            string text = band.Text;
             var size = Kit.Measure(text, Kit.SmallPx);
             var middle = (a + b) / 2 + inwards * (upright ? 8 + size.X / 2 : 6 + size.Y / 2);
             dl.AddRectFilled(middle - size / 2 - new Vector2(4, 2), middle + size / 2 + new Vector2(4, 2), Kit.U32(new Vector4(0.05f, 0.06f, 0.08f, 0.75f)), 3);
             Kit.TextAt(middle - size / 2, text, colour, Kit.SmallPx);
         }
+    }
+
+    /// <summary>A group in words, for the pointer over it.</summary>
+    internal static string Tip(GroundClashPlayer player, ShownGroup shown)
+    {
+        var clash = player.Clash;
+        var group = clash.Groups[shown.Index];
+        var frame = shown.Frame;
+        return $"{group.Name} ({GroundSymbols.KindName(group.Kind)}{(group.Observer ? ", forward observer" : "")}){(shown.LastSeen ? "\nOut of sight: it was last seen here." : "")}\n{frame.Fit} of {group.Members} fit, morale {frame.Morale:0}, suppression {frame.Suppression:0}\n{MotionText(player, shown.Index)}"
+            + string.Concat(GroundSymbols.Badges(frame, clash).Select(b => "\n" + b.Means));
     }
 
     /// <summary>What a group is doing, in a line: also which way it goes, and for one that goes back how far its own edge is.</summary>
@@ -601,7 +622,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         ImGui.AlignTextToFramePadding();
         Kit.Small(player.AtEnd ? "The end" : player.At == 0 ? "The start" : $"Beat {player.Beat + 1} of {clash.Beats}");
         Kit.SameLineIfFits(320, 14);
-        Kit.Small("Wheel: zoom. Drag: move. Click a symbol: inspect.", Kit.Faint);
+        Kit.Small(_view == 0 ? "Wheel: zoom. Drag: move. Click a symbol: inspect." : "Wheel: zoom. Left drag: turn. Right drag: move.", Kit.Faint);
     }
 
     // ----- the group -----
@@ -613,6 +634,13 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             var clash = player.Clash;
             if (_group < 0)
             {
+                if (_view == 1)
+                {
+                    Kit.Label("The field in 3D");
+                    Kit.Wrapped("The ring round a group has its side's colour, and an arrow shows where it goes. A bank of earth before it is how well it is dug in. Soldiers who lie down are pinned, and a burnt hull is a vehicle that was knocked out.", Kit.Muted, Kit.SmallPx);
+                    Kit.Wrapped("A pink missile from orbit noses over and falls on a roof: a top attack. A blue one comes straight down and throws up a pillar of earth: a bunker buster. A yellow one that climbs and dives was fired from the ground. A red beam is a laser, and dims where smoke lies in its way.", Kit.Muted, Kit.SmallPx);
+                    Kit.Wrapped("A round mark under a group is a hit: click it to fire that shot again. Click a group to see how it is.", Kit.Muted, Kit.SmallPx);
+                }
                 Kit.Label("The symbols");
                 foreach (var kind in Enum.GetValues<GroundUnitKind>())
                 {
@@ -786,18 +814,23 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
             if (hovered)
                 PlainText.Tooltip(hit.CanReplay ? "Fire this very shot again, and see it in 3D." : "The blast of a strike from orbit, the burst of an artillery shell, or a hit of a battle begun before shots were kept: it cannot be fired again.");
             if (clicked && hit.CanReplay)
-            {
-                player.Seek(row.Beat);
-                _hitByUnseen = player.Clash.Log[row.Line].Group is >= 0 and var by && player.Unseen(by, row.Beat);
-                _hit = client.ReplayGroundHit(player.Clash.BattleId, player.Clash.Clash, hit.Event);
-                if (_hit.Reason.Length == 0)
-                    OpenHit3D?.Invoke(_hit.ReplayTargetId, _hit.At, _hit.ReplaySequence);
-            }
+                Inspect(client, player, row.Line, row.Hit);
         }
         dl.PopClipRect();
     }
 
     // ----- a hit -----
+
+    /// <summary>Fires a hit of the log again, and shows it in 3D.</summary>
+    void Inspect(IGameClient client, GroundClashPlayer player, int number, int hit)
+    {
+        var line = player.Clash.Log[number];
+        player.Seek(line.Beat);
+        _hitByUnseen = line.Group >= 0 && player.Unseen(line.Group, line.Beat);
+        _hit = client.ReplayGroundHit(player.Clash.BattleId, player.Clash.Clash, line.Hits[hit].Event);
+        if (_hit.Reason.Length == 0)
+            OpenHit3D?.Invoke(_hit.ReplayTargetId, _hit.At, _hit.ReplaySequence);
+    }
 
     void Hit(GroundHitView hit)
     {

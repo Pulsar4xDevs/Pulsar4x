@@ -13,6 +13,10 @@ namespace Pulsar4X.Client;
 /// <param name="LastSeen">It is out of sight, and shown where it was last seen.</param>
 public readonly record struct ShownGroup(int Index, GroundGroupFrame Frame, double XM, double YM, double FacingDeg, float Alpha, bool LastSeen = false);
 
+/// <summary>A stretch of the map's edge that armies of a side have as their rear.</summary>
+/// <param name="Edge">0 is west, 1 east, 2 south and 3 north.</param>
+public readonly record struct GroundHomeBand(int Side, int Edge, (double XM, double YM) From, (double XM, double YM) To, string Text);
+
 /// <summary>A row of the playback's log: the heading of a beat (no line), a line, or a hit of a line.</summary>
 public readonly record struct GroundLogRow(int Beat, int Line, int Hit);
 
@@ -189,6 +193,29 @@ public sealed class GroundClashPlayer
             if (!moved)
                 return;
         }
+    }
+
+    /// <summary>
+    /// The stretches of the map's edge where each side came from and falls back to, with the names of its armies there. Those of one side that came
+    /// by the same way share one.
+    /// </summary>
+    public static List<GroundHomeBand> HomeBands(GroundClashView clash)
+    {
+        const double halfM = 700;
+        double length = clash.Map.LengthM, width = clash.Map.WidthM;
+        var bands = new List<GroundHomeBand>();
+        foreach (var place in clash.Homes.GroupBy(h => (h.Side, X: Math.Round(h.XM / halfM), Y: Math.Round(h.YM / halfM))))
+        {
+            var (x, y) = (place.Average(h => h.XM), place.Average(h => h.YM));
+            double[] off = { x, length - x, y, width - y };
+            int edge = Array.IndexOf(off, off.Min());
+            bool upright = edge < 2;
+            bands.Add(new GroundHomeBand(place.Key.Side, edge,
+                upright ? (edge == 0 ? 0 : length, Math.Min(width, y + halfM)) : (Math.Max(0, x - halfM), edge == 2 ? 0 : width),
+                upright ? (edge == 0 ? 0 : length, Math.Max(0, y - halfM)) : (Math.Min(length, x + halfM), edge == 2 ? 0 : width),
+                string.Join(", ", place.Select(h => h.Army).Distinct()) + ": home edge"));
+        }
+        return bands;
     }
 
     /// <summary>An enemy that is out of sight in a beat.</summary>

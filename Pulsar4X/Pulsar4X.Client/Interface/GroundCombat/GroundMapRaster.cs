@@ -14,7 +14,7 @@ public static class GroundMapRaster
 
     static readonly Vector3 _cover = new(0.13f, 0.27f, 0.13f), _trench = new(0.36f, 0.24f, 0.13f);
 
-    static Vector3 Colour(SurfaceKind kind) => kind switch
+    internal static Vector3 Colour(SurfaceKind kind) => kind switch
     {
         SurfaceKind.Ocean => new(0.10f, 0.20f, 0.34f),
         SurfaceKind.SeaIce or SurfaceKind.Ice => new(0.62f, 0.68f, 0.74f),
