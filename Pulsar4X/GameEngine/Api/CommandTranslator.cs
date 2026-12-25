@@ -84,6 +84,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetSpaceportStyleCommand)] = TranslateSpaceportStyle,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
+                [typeof(DischargeCrewCommand)] = TranslateDischargeCrew,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
                 [typeof(FleetBootstrapCommand)] = TranslateFleetBootstrap,
                 [typeof(QueueMoveGoodsCommand)] = TranslateQueueMoveGoods,
@@ -1142,6 +1143,24 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("Unknown crew market command.");
             }
             return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
+        }
+
+        /// <summary>Discharges idle crew from the faction's own colony pool back into its population.</summary>
+        private CommandResult TranslateDischargeCrew(Entity faction, Entity commanded, GameCommand command)
+        {
+            var discharge = (DischargeCrewCommand)command;
+            if (!commanded.TryGetDataBlob<ColonyInfoDB>(out var info))
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            if (discharge.Count == 0 || discharge.Count < -1)
+                return CommandResult.Reject("Discharge at least one crew, or -1 for everyone.");
+            var pool = ColonyCrewPoolDB.Of(commanded);
+            if (pool.Total <= 0)
+                return CommandResult.Reject("The colony's crew pool is empty.");
+            pool.Discharge(info, discharge.Count < 0 ? pool.Total : discharge.Count);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         static CommandResult? RejectWarehouse(Entity faction, Entity colony)

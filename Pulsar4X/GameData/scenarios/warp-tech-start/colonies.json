@@ -7,7 +7,7 @@
       "LatitudeDeg": 43.6,
       "LongitudeDeg": 1.4,
       "StartingPopulation": 8000,
-      "StartingCrewPool": 100,
+      "StartingCrewPool": 10,
       "Installations": [
         { "Id": "default-design-water-works-site", "Amount": 3 },
         { "Id": "default-design-farm-site", "Amount": 3 },
