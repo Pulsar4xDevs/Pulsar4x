@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GameEngine.Engine.Orders;
+using GameEngine.People;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -12,15 +13,18 @@ using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
+using Pulsar4X.DataStructures;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Fleets;
 using Pulsar4X.GroundCombat;
 using Pulsar4X.Names;
+using Pulsar4X.People;
 using Pulsar4X.Salvage;
 using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
+using Pulsar4X.Towing;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
@@ -273,6 +277,31 @@ public class ShipBoardingTests
         if (!next.Manager.HasSensorContact(_faction.Id, next.Id))
             next.Manager.GetSensorContacts(_faction.Id).AddContact(new SensorContact(loaded.Factions[_faction.Id], next, next.StarSysDateTime));
         Assert.That(BoardShipOrder.Give(loaded, _faction.Id, prize, next.Id), Is.Null);
+    }
+
+    /// <summary>The officers in a taken ship's other seats go with its captain, and it is not towed on by its old owner or tracked by its new one.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ACapturedShip_KeepsNoOfficersAndNoTow(bool isTug)
+    {
+        var (_, theirs) = Meet();
+        var consort = Ship(_enemy, "Consort");
+        var (tug, towed) = isTug ? (theirs, consort) : (consort, theirs);
+        tug.SetDataBlob(new TowingDB(towed.Id));
+        towed.SetDataBlob(new TowedDB(tug.Id));
+        var gunner = CommanderFactory.Create(theirs.Manager, _enemy.Id, new CommanderDB("Gunner", 3, CommanderTypes.Navy) { AssignedTo = theirs.Id });
+        if (!theirs.HasDataBlob<OfficerSeatsDB>())
+            theirs.SetDataBlob(new OfficerSeatsDB());
+        theirs.Blob<OfficerSeatsDB>().Seats.Add(new OfficerSeat { Id = 99, Role = OfficerSeatRole.Weapons, OfficerID = gunner.Id });
+        _faction.Blob<FactionInfoDB>().TrackedContacts[theirs.Id] = new ContactTrack { EntityId = theirs.Id };
+
+        ShipCapture.Take(theirs, _faction.Id, null, theirs.StarSysDateTime);
+
+        Assert.That(OfficerSeatsDB.OfficersOn(theirs), Is.Empty);
+        Assert.That(gunner.IsValid, Is.False);
+        Assert.That(_enemy.Blob<FactionInfoDB>().Commanders, Does.Not.Contain(gunner));
+        Assert.That((tug.HasDataBlob<TowingDB>(), towed.HasDataBlob<TowedDB>()), Is.EqualTo((false, false)));
+        Assert.That(_faction.Blob<FactionInfoDB>().TrackedContacts, Does.Not.ContainKey(theirs.Id));
     }
 
     [Test]

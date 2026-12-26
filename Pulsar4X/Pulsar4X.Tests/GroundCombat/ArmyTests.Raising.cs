@@ -4,7 +4,9 @@ using System.Linq;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
+using Pulsar4X.Factions;
 using Pulsar4X.GroundCombat;
+using Pulsar4X.Storage;
 
 namespace Pulsar4X.Tests.GroundCombat;
 
@@ -19,8 +21,11 @@ public partial class ArmyTests
         using var server = made;
         var home = world.Colony("Red home");
         int blueHome = world.Colony("Blue home").Id;
+        // The start has 250 t of iron, and this army takes 271 t.
+        var iron = world.Faction("Red home").Blob<FactionInfoDB>().Data.CargoGoods.GetAny("iron")!;
+        CargoTransferProcessor.AddRemoveCargoMass(home, iron, 100_000);
         var before = server.GetGroundForces(session);
-        var site = before.Sites.Single(s => s.ColonyId == home.Id);
+        var site= before.Sites.Single(s => s.ColonyId == home.Id);
         long people = Workforce.PopulationOf(home);
         Assert.That(before.Raising.Free, Is.False);
         Assert.That(site.PeopleToSpare, Is.InRange(1, people / 10));

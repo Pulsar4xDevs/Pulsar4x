@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using GameEngine.Engine.Orders;
+using GameEngine.People;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -11,6 +12,7 @@ using Pulsar4X.Names;
 using Pulsar4X.Salvage;
 using Pulsar4X.Ships;
 using Pulsar4X.Storage;
+using Pulsar4X.Towing;
 using Pulsar4X.Weapons;
 
 namespace Pulsar4X.GroundCombat;
@@ -31,13 +33,20 @@ public static class ShipCapture
         LeaveFleet(ship, from);
         ClearOrders(ship, at);
 
-        // The captain is one of the prisoners.
-        if (ship.Manager.TryGetGlobalEntityById(info.CommanderID, out var captain) && captain.IsValid)
-        {
-            from.Need<FactionInfoDB>().Commanders.Remove(captain);
-            captain.Destroy();
-        }
+        // A tow is between hulls of one owner, so it parts, whichever end the ship is.
+        Tow.Release(ship, at, "it was taken by boarders.");
+
+        // The captain and the officers in the ship's other seats are among the prisoners.
+        foreach (int officerId in OfficerSeatsDB.OfficersOn(ship))
+            if (ship.Manager.TryGetGlobalEntityById(officerId, out var officer) && officer.IsValid)
+            {
+                from.Need<FactionInfoDB>().Commanders.Remove(officer);
+                officer.Destroy();
+            }
         info.CommanderID = -1;
+        if (ship.TryGetDataBlob<OfficerSeatsDB>(out var seats))
+            foreach (var seat in seats.Seats)
+                seat.OfficerID = -1;
         if (ship.TryGetDataBlob<ShipCrewDB>(out var crew))
         {
             crew.CaptainAboard = false;
@@ -61,6 +70,7 @@ public static class ShipCapture
 
         // It is no contact of the new owner's any more, and the old one has to find it like any other ship.
         ship.Manager.GetSensorContacts(toId).RemoveContact(ship.Id);
+        toInfo.TrackedContacts.Remove(ship.Id);
         ship.Manager.PublishContactChange(toId, ship.Id, true);
         if (!ship.Manager.IsEntityVisibleToFaction(ship, fromId))
             ship.Manager.PublishContactChange(fromId, ship.Id, false);

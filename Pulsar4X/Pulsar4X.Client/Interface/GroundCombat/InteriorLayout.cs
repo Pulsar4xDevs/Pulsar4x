@@ -172,7 +172,7 @@ internal sealed class InteriorLayout
         return best;
     }
 
-    /// <summary>A door or wall in the hull of a ship: straight out from its room by the shortest way that is free, through no other room.</summary>
+    /// <summary>A door or wall in the hull of a ship: straight out from its room by the shortest way that is free, or round the rooms about it when none is.</summary>
     PassageShape Outer(InteriorPassageView p, List<Vector2> placed)
     {
         int room = Math.Max(p.RoomA, p.RoomB);
@@ -189,6 +189,26 @@ internal sealed class InteriorLayout
                 + placed.Sum(o => 4 * MathF.Max(0, 34 - Vector2.Distance(o, to))) + (along == 0 ? 0 : 3);
             if (cost < least)
                 (least, best) = (cost, new PassageShape(to, p.RoomA < 0 ? -way : way, from, to));
+        }
+        if (least >= 10000)
+        {
+            // Rooms stand on all sides of it: out into the space between them, along that past the ones in the way, and then straight out.
+            const float beside = 4.5f;
+            var others = Rooms.Where((_, r) => r != room).ToList();
+            foreach (var way in new[] { Vector2.UnitY, -Vector2.UnitY, -Vector2.UnitX, Vector2.UnitX })
+            {
+                var axis = new Vector2(MathF.Abs(way.Y), MathF.Abs(way.X));
+                Vector2 from = shape.Centre + shape.Half * way, turn = from + way * beside;
+                foreach (float line in Rooms.SelectMany(r => new[] { -1, 1 }.Select(side => Vector2.Dot(r.Centre, axis) + side * (Vector2.Dot(r.Half, axis) + beside))))
+                {
+                    Vector2 corner = turn + axis * (line - Vector2.Dot(turn, axis)), to = corner;
+                    for (int n = 0; n < 400 && _plan!.InHull(to + way); n++)
+                        to += way * 3;
+                    float cost = beside + Vector2.Distance(turn, corner) + Vector2.Distance(corner, to) + placed.Sum(o => 4 * MathF.Max(0, 34 - Vector2.Distance(o, to)));
+                    if (cost < least && !others.Any(r => r.Meets(from, turn) || r.Meets(turn, corner) || r.Meets(corner, to + way * 14)))
+                        (least, best) = (cost, new PassageShape(to, p.RoomA < 0 ? -way : way, from, to) { Round = new[] { from, turn, corner, to } });
+                }
+            }
         }
         placed.Add(best.At);
         return best;
