@@ -51,6 +51,17 @@ public class ParticleMaterialBlueprint : Blueprint
     public double HugoniotS;
     /// <summary>Thermal emissivity of the surface, 0..1.</summary>
     public double Emissivity;
+    /// <summary>
+    /// The hottest the surface may get for minutes without lasting harm, K: temper or strength lost (metals), shape lost (softening
+    /// polymers), charring or scaling. Limits an aerobraking pass (<see cref="Pulsar4X.Ships.AerobrakeHeatLimit"/>). Not given:
+    /// <see cref="ServiceTemperatureShare"/> of the melting point.
+    /// </summary>
+    public double ServiceTemperature;
+    /// <summary>Service temperature over melting point when the data gives no <see cref="ServiceTemperature"/>.</summary>
+    public const double ServiceTemperatureShare = 0.6;
+    /// <summary><see cref="ServiceTemperature"/>, or its fallback, K; 0 when the melting point is not given either.</summary>
+    public double ServiceTemperatureOrDefault()
+        => ServiceTemperature > 0 && double.IsFinite(ServiceTemperature) ? ServiceTemperature : ServiceTemperatureShare * MeltingPoint;
     /// <summary>Molar mass of the vapour, kg/mol.</summary>
     public double MolarMass;
     /// <summary>Density of the melt, kg/m^3.</summary>

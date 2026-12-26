@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Pulsar4X.Blueprints;
 using Pulsar4X.Modding;
 
 namespace Pulsar4X.Ships.Shapes
@@ -37,6 +38,17 @@ namespace Pulsar4X.Ships.Shapes
             if (string.IsNullOrEmpty(partMatId) || !data.ParticleMaterials.ContainsKey(partMatId))
                 return null;
             return partMatId;
+        }
+
+        /// <summary>
+        /// The PartMat an armour is made of: its own <see cref="ArmorBlueprint.PartMatUniqueID"/> (the HDPE armour made from the plastic
+        /// resource), else its resource's; null when neither is in the data. The one rule for an armour's mass, strength and heat
+        /// limits, on ships and missiles.
+        /// </summary>
+        public static ParticleMaterialBlueprint? PartMatOf(ModDataStore data, ArmorBlueprint armor)
+        {
+            string? id = !string.IsNullOrEmpty(armor.PartMatUniqueID) ? armor.PartMatUniqueID : PartMatIdOf(data, armor.ResourceID);
+            return id != null && data.ParticleMaterials.TryGetValue(id, out var partMat) ? partMat : null;
         }
 
         /// <summary>Plain profile of a resource id; throws KeyNotFoundException if it has no physics profile.</summary>

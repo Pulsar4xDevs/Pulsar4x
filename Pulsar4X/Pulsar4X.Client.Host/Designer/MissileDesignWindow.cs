@@ -84,7 +84,7 @@ namespace Pulsar4X.Client
             var body = MissileBody.Compute(components, _draft.Fuel_kg, fuelDensity);
             // The armour skin over that body (MissileArmor), as OrdnanceDesign adds it.
             double armorMass = _draft.Armor != null
-                ? MissileArmor.Mass_kg(body.Diameter_m, body.Length_m, _draft.ArmorThickness_m, MissileArmor.Density_kgm3(_draft.Armor, info.Data))
+                ? MissileArmor.Mass_kg(body.Diameter_m, body.Length_m, _draft.ArmorThickness_m, MissileArmor.Density_kgm3(_draft.Armor, info.Data, Ships.ShipDesignLayout.DataFor(info)))
                 : 0;
             var performance = MissilePerformance.From(components, _draft.Fuel_kg, armorMass);
             _armorMass_kg = armorMass;

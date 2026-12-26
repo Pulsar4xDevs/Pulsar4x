@@ -246,7 +246,7 @@ namespace Pulsar4X.Weapons
             {
                 Armor = a;
                 var inner = MissileBody.Compute(components, fuelMass, FuelDensity_kgm3);
-                ArmorMass_kg = MissileArmor.Mass_kg(inner.Diameter_m, inner.Length_m, ArmorThickness_m, MissileArmor.Density_kgm3(a.type, faction.Data));
+                ArmorMass_kg = MissileArmor.Mass_kg(inner.Diameter_m, inner.Length_m, ArmorThickness_m, MissileArmor.Density_kgm3(a.type, faction.Data, Ships.ShipDesignLayout.DataFor(faction)));
                 mass += ArmorMass_kg;
                 if (!string.IsNullOrEmpty(a.type.ResourceID))
                     MaterialCosts[a.type.ResourceID] = MaterialCosts.GetValueOrDefault(a.type.ResourceID) + (long)Math.Ceiling(ArmorMass_kg);

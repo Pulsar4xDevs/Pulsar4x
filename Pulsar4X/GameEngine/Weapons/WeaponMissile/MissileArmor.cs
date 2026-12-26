@@ -1,6 +1,9 @@
 using System;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Factions;
+using Pulsar4X.Modding;
+using Pulsar4X.Ships;
+using Pulsar4X.Ships.Shapes;
 
 namespace Pulsar4X.Weapons
 {
@@ -26,12 +29,14 @@ namespace Pulsar4X.Weapons
         }
 
         /// <summary>
-        /// Density of an armour, kg/m^3, the way a ship's armour mass reads it (<see cref="Ships.ShipDesign.GetArmorMass"/>): its
-        /// resource's mass over its volume as a cargo good; the armour's own <see cref="ArmorBlueprint.Density"/> when the resource
-        /// is not a known good.
+        /// Density of an armour, kg/m^3, as a ship's armour (<see cref="ShipDesign.ArmorDensity"/>): its PartMat's; without the mod data
+        /// (<paramref name="modData"/> null, a remote client) or a PartMat, its resource's bulk density as a cargo good, and the armour's
+        /// own <see cref="ArmorBlueprint.Density"/> when the resource is not a known good.
         /// </summary>
-        public static double Density_kgm3(ArmorBlueprint armor, FactionDataStore? data)
+        public static double Density_kgm3(ArmorBlueprint armor, FactionDataStore? data, ModDataStore? modData)
         {
+            if (modData != null && MaterialTable.PartMatOf(modData, armor) is { Density: > 0 } partMat)
+                return partMat.Density;
             if (data != null && !string.IsNullOrEmpty(armor.ResourceID))
             {
                 var good = data.CargoGoods.GetAny(armor.ResourceID) ?? data.LockedCargoGoods.GetAny(armor.ResourceID);
