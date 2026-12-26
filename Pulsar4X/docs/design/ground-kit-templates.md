@@ -1,7 +1,7 @@
-# Ground Kit: weapons designed from templates
+# Ground Kit: weapons and engines designed from templates
 
-Built 2026-12-27, tests pass, **not played**. The player sets up a weapon for soldiers or vehicles with sliders, under **Ground Kit** on the
-Design screen, and puts it in a unit under **Ground Units**. The units themselves are in
+Built 2026-12-27, tests pass, **not played**. The player sets up a weapon for soldiers or vehicles, or an engine for vehicles, with sliders,
+under **Ground Kit** on the Design screen, and puts it in a unit under **Ground Units**. The units themselves are in
 [ground combat: tables](ground-combat-tables.md#designing-a-unit).
 
 ## What a template is
@@ -13,19 +13,19 @@ without code. A template has:
 |---|---|
 | `Properties` | What the player sets: a slider (`Min`, `Max`, `Step`, `Log`), a choice (`Options`, the value is the place in the list) or a switch (`Toggle`, 0 or 1). |
 | `Formulas` | Named NCalc formulas, in any order. Each may use the properties and the other formulas. |
-| `Checks` | `When` is true: the weapon cannot be saved, and `Text` says why. The first that holds is shown. |
+| `Checks` | `When` is true: it cannot be saved, and `Text` says why. The first that holds is shown. |
 | `Stats` | Lines of the *Statistics* table. |
-| `Component` | The weapon, as any `GroundComponent` of `groundCombat.json`. |
-| `Rounds` | Each kind of round it may fire: when it does, the `GroundRound`, the `GroundComponent` that holds the ammunition, and how many of those a unit takes. |
+| `Component` | What it makes, as any `GroundComponent` of `groundCombat.json`. Without a `Kind` it is a gun; the engines have `"Kind": "Engine"`. |
+| `Rounds` | For a gun, each kind of round it may fire: when it does, the `GroundRound`, the `GroundComponent` that holds the ammunition, and how many of those a unit takes. |
 | `Presets` | Values to start from. |
 
 A text that begins with `=` is a formula, and `{CalibreMm:0.##}` in a text is a value with a number format. A formula that is wrong stops the
 preview with the template's id and the formula in the message.
 
-`GroundKitDesigner.Make` turns a template and values into the weapon, its rounds and their ammunition. All sizes 0 means that a soldier
-carries it, as for the weapons of the game data.
+`GroundKitDesigner.Make` turns a template and values into the weapon, its rounds and their ammunition, or into the engine. All sizes 0 means that a
+soldier carries it, as for the weapons of the game data.
 
-## The three templates
+## The weapon templates
 
 - **Chemical Slugthrower**, 4.5 to 155 mm: calibre, barrel length, propellant charge, loading, rate of fire, indirect fire, and ball,
   armour-piercing, sabot, high-explosive, fragmentation and smoke rounds. Muzzle speed comes from the energy of the propellant (4 MJ/kg), of
@@ -40,15 +40,58 @@ A soldier can carry a weapon of at most 20 kg that kicks with at most 75 N s, or
 are at most 1.2 m for that. Heavier ones go in a vehicle or on a carriage, and have the size of a gun there: whether one fits is up to the bay of
 the chassis.
 
+## The engine templates
+
+- **Combustion Engine**, 30 to 1500 kW, diesel or petrol: compact and cheap. Petrol is lighter and burns 30 % more.
+- **Gas Turbine**, 60 to 3000 kW: much lighter and smaller, and thirstier, small ones most of all. A heat exchanger saves up to 30 % of the fuel
+  for weight and room.
+- **Electric Drive**, 30 to 1500 kW: motors with a *fuel cell*, which goes about 1.8 times as far on the same fuel as a diesel, runs in thinner air
+  and is easily damaged; or with a *micro-reactor*, which needs neither fuel nor air, weighs from 3.6 t and fits only the engine rooms of tanks.
+
+All have power, fuel tanks (a reactor has none), a casing that takes more hits for more weight, and a switch for **oxygen of its own**, with which
+an engine runs in a vacuum and goes less than a quarter as far. The weight counts the full tanks, as that of the stock engines seems to.
+Fuel for a kilometre is that of the engine at 40 % of its power at 14 km/h.
+
+| 100 kW, 150 kg of fuel | Weight | Burns | Range | Hit points |
+|---|---|---|---|---|
+| Stock truck engine | 600 kg | 0.5 kg/km | 300 km | 40 |
+| Diesel | 518 kg | 0.66 kg/km | 228 km | 33 |
+| Gas turbine | 398 kg | 1.2 kg/km | 125 km | 28 |
+| Fuel cell | 538 kg | 0.37 kg/km | 404 km | 24 |
+
+### What an engine does in a fight
+
+Besides `FuelKg` and `FuelKgPerKm`, which the stock engines have, an engine of any `GroundComponent` can have two more fields. Both are 0 for the stock
+engines, which drive anything anywhere as they did.
+
+- `HaulsKg`: the weight of vehicle, itself included, that it drives at full speed. A heavier vehicle is slower by as much, but never slower than one
+  that is pushed (`ClashRunner.SpeedOf`). More power than that does nothing: in contact vehicles go as fast as the fight allows
+  (`Clash.VehicleSpeedMs`), not as fast as they could. The templates give 100 kg for each kW (`KwPerTonne`, 10). Several engines in one vehicle add up.
+- `NeedsOxygenKPa`: the partial pressure of oxygen it needs. A group with such an engine stands still in a fight where there is less, and its
+  trucks fetch nothing in the night. Combustion engines and turbines need 8 kPa (Earth has 21, and 11 at 5000 m), a fuel cell 4. The air is that
+  of the body (`GroundBattle.OxygenKPa`). A battle that was saved before it was kept has enough for all.
+
+Fuel goes down between the clashes of a battle, by the way driven and a share of the tanks each day (`Battle.FuelShareADay`), and trucks bring it up. A
+vehicle with a reactor takes none of it.
+
+Not built:
+
+- The march of an army takes no notice of the air, of power or of fuel. It did not of fuel before.
+- Thin air does not weaken an engine; it runs or it does not.
+- A kilogram of any engine costs the same goods, so a reactor takes no uranium and is only dear by its weight.
+- Batteries: the trucks bring kilograms of fuel, and nothing recharges.
+- As with the weapons, no template needs research.
+
 ## Saving
 
-`PreviewGroundKit` asks what a weapon would be like, and `SaveGroundKitCommand` saves it. As a unit design, it goes into the game's own copy of
+`PreviewGroundKit` asks what a weapon or engine would be like, and `SaveGroundKitCommand` saves it. As a unit design, it goes into the game's own copy of
 the mod data, is saved with the game and is never changed again; a better one is a new one. The ids are `kit-<faction>-<number>`,
-`kit-<faction>-<number>-<round>` and `kit-<faction>-<number>-<round>-load`. `OwnerFactionId` keeps the weapon and its rounds from other factions: they
-do not see them, and `GroundDesigner.Problem` refuses a unit with them. The values it was made with are kept (`TemplateValues`), so that it can
-go back on the sliders.
+`kit-<faction>-<number>-<round>` and `kit-<faction>-<number>-<round>-load`. `OwnerFactionId` keeps the weapon and its rounds, or the engine, from other
+factions: they do not see them, and `GroundDesigner.Problem` refuses a unit with them. The values it was made with are kept (`TemplateValues`), so that
+it can go back on the sliders.
 
-A game that was saved before there were templates gets those of its mods when it is loaded (`GroundKitDesigner.AfterLoad`).
+When a game is loaded it gets the templates of its mods that it does not have (`GroundKitDesigner.AfterLoad`), such as those of engines in a game
+from when there were only weapons. Those it has stay as they were saved.
 
 ## The Design screen
 
@@ -58,7 +101,9 @@ A game that was saved before there were templates gets those of its mods when it
 - **Ground Units** (`GroundUnitDesignWindow`) holds the `GroundUnitDesigner`. *Open Ground Unit Designer* in the Ground Forces panel leads to it, and
   *Put it in a group* leads back.
 - **Ground Kit** (`GroundKitDesignWindow`) is laid out as the ship kit and facility designer is. Under the templates is all the ground kit there
-  is. A click on something of the game data shows what it is; a click on a weapon of one's own puts it on the sliders.
+  is. A click on something of the game data shows what it is; a click on a design of one's own puts it on the sliders. For an engine, the box
+  that has a weapon's rounds lists the chassis that take engines, and whether this one fits. One that fits none can still be saved, as a gun can;
+  the unit designer refuses it in a chassis that has no room.
 
-Tests: `GroundKitDesignTests` (templates, saving, clashes, saved games), `ArmyTests.DesignScreen.cs` (the windows, without a display) and
-`DesignTabsTests`.
+Tests: `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving),
+`ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

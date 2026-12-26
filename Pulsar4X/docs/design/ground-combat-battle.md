@@ -130,7 +130,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
     designers do.
 - **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
-  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons](ground-kit-templates.md).
+  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons and engines](ground-kit-templates.md).
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.

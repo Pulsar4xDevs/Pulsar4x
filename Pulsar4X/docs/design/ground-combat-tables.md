@@ -46,7 +46,7 @@ The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `mac
 ## Designing a unit
 
 The player makes designs of their own from the same components (`GroundDesigner`; *Ground Units* on the
-Design screen), and [weapons of their own](ground-kit-templates.md) for them. A saved design
+Design screen), and [weapons and engines of their own](ground-kit-templates.md) for them. A saved design
 goes into [groups and formations](#groups-and-formations), and those into an army.
 
 - It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
@@ -182,7 +182,7 @@ set of flags, and keeps what each shot did. So a hit in a battle's log can be [f
 
 ## Known limits
 
-- What a design weighs costs goods, time and fuel, but not speed: all driven vehicles are as fast as one another, and so are all soldiers.
+- What a design weighs costs goods, time and fuel, but seldom speed: all driven vehicles are as fast as one another, unless one is too heavy for an [engine of the player's own](ground-kit-templates.md#what-an-engine-does-in-a-fight), and so are all soldiers.
 - A second hit draws from the same table and adds its flags, and hurt twice is out. That is poor for ceramic armour, which cracks.
 - In a [clash](ground-combat-clash.md) the roof is hit by guided missiles, of troops and from orbit. Shells and other strikes hit vehicles by the blast rules.
 - Not built yet: the disk cache, and starting the sampling on a background thread.

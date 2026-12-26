@@ -311,6 +311,6 @@ These are first values, set by trying them out. What was learnt on the way:
 - A battery that has no high explosive left lays screens, but no smoke on lasers.
 - What is said under [Acceptance](#acceptance-24-december-2026) was measured before smoke hid anybody.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
-- Fuel is counted by the day, not by the distance driven.
+- Fuel goes down between clashes, by the day and by the distance driven, and not during one.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.
 - The shape of the flank march (how far past the objective, how far apart) is in the code of `ClashState.Plan`, not in the data.
