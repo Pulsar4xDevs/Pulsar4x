@@ -1511,7 +1511,21 @@
       "YoungsModulus": 207000000000,
       "FractureStrain": 0.15,
       "Emissivity": 0.8,
-      "Source": "Rolled homogeneous armour steel, for vehicles. Rounded typical values: hardness 320 HB, tensile about 1050 MPa, yield about 900 MPa, elongation 15 %; heat values of low alloy steel."
+      "Source": "Rolled homogeneous armour steel, for vehicles. Rounded typical values: hardness 320 HB, tensile about 1050 MPa, yield about 900 MPa, elongation 15 %; heat values of low alloy steel. Rolled homogeneous armour steel (RHA, MIL-DTL-12560 class, quenched and tempered). Density 7850, cp 475, conductivity 40, yield 850 MPa, UTS 1000 MPa, Brinell about 300 (241 to 388 by plate thickness), E 205 GPa, elongation about 15 % (handbook low-alloy steel values; verify). Boiling point, heat of fusion and vaporisation, and the melt as iron's (CRC Handbook of Chemistry and Physics, 97th ed.). Shock Hugoniot as the stainless-steel entry's (Marsh, LASL Shock Hugoniot Data (1980); RHA is close; verify). Emissivity 0.7 (oxidised rolled plate). Service temperature 800 K: above its tempering temperature it softens for good.",
+      "CompressiveStrength": 850000000,
+      "BoilingPoint": 3134,
+      "LatentHeatFusion": 247000,
+      "LatentHeatVaporisation": 6090000,
+      "SoundSpeed": 5900,
+      "HugoniotC0": 4570,
+      "HugoniotS": 1.49,
+      "ServiceTemperature": 800,
+      "MolarMass": 0.05585,
+      "LiquidDensity": 6980,
+      "LiquidHeatCapacity": 820,
+      "LiquidConductivity": 33,
+      "LiquidSoundSpeed": 3800,
+      "VapourHeatCapacity": 223
     }
   },
   {
@@ -1582,39 +1596,6 @@
       "LiquidConductivity": 22,
       "VapourHeatCapacity": 225,
       "Source": "Invented: Ti-6Al-4V with 19 % by mass of fine tungsten particles that stay suspended only without weight (they sink in a melt on the ground). Density is the mix's (85 kg at 4430 and 20 kg at 19300). Strength, hardness and stiffness are estimates for a particle-strengthened titanium, above Ti-6Al-4V's 880 MPa yield; the thermal values lie between the two metals (the titanium and tungsten entries here). Emissivity 0.5 (oxidised, as the titanium's); service temperature 800 K, the titanium matrix's limit a little raised by the particles."
-    }
-  },
-  {
-    "Type": "PartMat",
-    "Payload": {
-      "UniqueID": "armour-steel",
-      "PartMatID": 42,
-      "Density": 7850,
-      "ThermalCapacity": 475,
-      "ThermalConductivity": 40,
-      "MeltingPoint": 1700,
-      "MeltingZeroPoint": 1700,
-      "YieldStrength": 850000000,
-      "TensileStrength": 1000,
-      "HardnessBrinell": 300,
-      "YoungsModulus": 205000000000,
-      "FractureStrain": 0.15,
-      "CompressiveStrength": 850000000,
-      "BoilingPoint": 3134,
-      "LatentHeatFusion": 247000,
-      "LatentHeatVaporisation": 6090000,
-      "SoundSpeed": 5900,
-      "HugoniotC0": 4570,
-      "HugoniotS": 1.49,
-      "Emissivity": 0.7,
-      "ServiceTemperature": 800,
-      "MolarMass": 0.05585,
-      "LiquidDensity": 6980,
-      "LiquidHeatCapacity": 820,
-      "LiquidConductivity": 33,
-      "LiquidSoundSpeed": 3800,
-      "VapourHeatCapacity": 223,
-      "Source": "Rolled homogeneous armour steel (RHA, MIL-DTL-12560 class, quenched and tempered). Density 7850, cp 475, conductivity 40, yield 850 MPa, UTS 1000 MPa, Brinell about 300 (241 to 388 by plate thickness), E 205 GPa, elongation about 15 % (handbook low-alloy steel values; verify). Boiling point, heat of fusion and vaporisation, and the melt as iron's (CRC Handbook of Chemistry and Physics, 97th ed.). Shock Hugoniot as the stainless-steel entry's (Marsh, LASL Shock Hugoniot Data (1980); RHA is close; verify). Emissivity 0.7 (oxidised rolled plate). Service temperature 800 K: above its tempering temperature it softens for good."
     }
   }
 ]
