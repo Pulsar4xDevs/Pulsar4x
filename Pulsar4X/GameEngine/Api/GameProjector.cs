@@ -485,7 +485,11 @@ namespace Pulsar4X.Engine.Api
             // Non-owners see a ship's class but not its internals (health, armor, crew).
             (e, f) => e.TryGetDataBlob<ShipInfoDB>(out var sh)
                 ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(ContactKnowsClass(e, f) ? sh.Design?.Name ?? "" : ""), sh))
-                    with { Livery = LiveryOf(sh, e, f) }
+                    with
+                    {
+                        Livery = LiveryOf(sh, e, f),
+                        ReentryHeat = e.TryGetDataBlob<Pulsar4X.Movement.AerobrakeDB>(out var pass) ? Math.Round(pass.HeatShareAt(e.StarSysDateTime) * 20) / 20 : 0,
+                    }
                 : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<OfficerSeatsDB>(out var seats) && seats.Seats.Count > 0
                 ? ToOfficerSeatsView(seats, e, f) : null,
@@ -4405,6 +4409,42 @@ namespace Pulsar4X.Engine.Api
                 commanders.Add(ProjectCommander(commander, commanderDB, info.Data, factionId, shipCommands));
             }
             return commanders;
+        }
+
+        /// <summary>The free agents this faction may see and hire (dismissed named leaders waiting for an employer).</summary>
+        public IReadOnlyList<FreeAgentSnapshot> ProjectFreeAgents(int factionId)
+        {
+            var list = new List<FreeAgentSnapshot>();
+            if (!_game.Factions.TryGetValue(factionId, out var viewer) || !viewer.TryGetDataBlob<FactionInfoDB>(out var viewerInfo))
+                return list;
+            foreach (var person in Pulsar4X.People.FreeAgentPool.VisibleTo(_game, factionId))
+            {
+                if (!person.TryGetDataBlob<CommanderDB>(out var db) || !person.TryGetDataBlob<Pulsar4X.People.FreeAgentDB>(out var free))
+                    continue;
+                var data = viewerInfo.Data;
+                string formerName = "";
+                if (_game.Factions.TryGetValue(free.FormerFactionId, out var former))
+                {
+                    formerName = former.GetName(factionId);
+                    if (former.TryGetDataBlob<FactionInfoDB>(out var formerInfo))
+                        data = formerInfo.Data;
+                }
+                var snapshot = ProjectCommander(person, db, data, factionId) with { IsAssigned = false, AssignmentName = null };
+                list.Add(new FreeAgentSnapshot(
+                    person.Id,
+                    db.Name,
+                    ToCommanderKind(db.Type),
+                    db.Rank,
+                    snapshot.RankName,
+                    snapshot.PortraitSeed,
+                    snapshot.PortraitSpecies,
+                    free.FormerFactionId,
+                    formerName,
+                    free.DismissedOn,
+                    free.RetiresOn,
+                    snapshot));
+            }
+            return list;
         }
 
         // Ship command isn't recorded on the commander (only lab/post assignments set AssignedTo), so

@@ -137,7 +137,8 @@
       "IgnitionTemperature": 2300,
       "StoichO2PerKg": 0.8895,
       "CombustionProduct": "ceramic",
-      "Source": "Structural aluminium, 6061-T6. ASM Aerospace Specification Metals data sheet 6061-T6: density, cp, conductivity 167 W/(m K), yield 276 MPa, UTS 310 MPa, Brinell 95, E 68.9 GPa, elongation 12 %, melting range 855-925 K (925 K used). CRC Handbook of Chemistry and Physics, 97th ed. (Al): boiling point 2792 K, heat of fusion 10.71 kJ/mol, heat of vaporisation 294 kJ/mol. Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6320 m/s (rolled Al). Marsh, LASL Shock Hugoniot Data (1980): 6061-T6 C0 5.35 km/s, s 1.34. Melt: density 2375, cp 1180, conductivity 90 (liquid Al, CRC Handbook of Chemistry and Physics, 97th ed.). Vapour cv = 1.5 R/M. Emissivity 0.15 (commercial sheet 0.09, oxidised 0.2, Engineering ToolBox). Burns: 4 Al + 3 O2 -> 2 Al2O3, dHf(Al2O3) = -1675.7 kJ/mol (CRC), 31.05 MJ and 0.890 kg O2 per kg Al, to alumina (the ceramic PartMat); bulk aluminium ignites once its oxide skin fails, about 2300 K, near alumina's melting point (Glassman, Combustion; verify)."
+      "ServiceTemperature": 450,
+      "Source": "Service temperature 450 K: 6061-T6 overages above it. Structural aluminium, 6061-T6. ASM Aerospace Specification Metals data sheet 6061-T6: density, cp, conductivity 167 W/(m K), yield 276 MPa, UTS 310 MPa, Brinell 95, E 68.9 GPa, elongation 12 %, melting range 855-925 K (925 K used). CRC Handbook of Chemistry and Physics, 97th ed. (Al): boiling point 2792 K, heat of fusion 10.71 kJ/mol, heat of vaporisation 294 kJ/mol. Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6320 m/s (rolled Al). Marsh, LASL Shock Hugoniot Data (1980): 6061-T6 C0 5.35 km/s, s 1.34. Melt: density 2375, cp 1180, conductivity 90 (liquid Al, CRC Handbook of Chemistry and Physics, 97th ed.). Vapour cv = 1.5 R/M. Emissivity 0.15 (commercial sheet 0.09, oxidised 0.2, Engineering ToolBox). Burns: 4 Al + 3 O2 -> 2 Al2O3, dHf(Al2O3) = -1675.7 kJ/mol (CRC), 31.05 MJ and 0.890 kg O2 per kg Al, to alumina (the ceramic PartMat); bulk aluminium ignites once its oxide skin fails, about 2300 K, near alumina's melting point (Glassman, Combustion; verify)."
     }
   },
   {
@@ -182,14 +183,15 @@
       "SoundSpeed": 5790,
       "HugoniotC0": 4570,
       "HugoniotS": 1.49,
-      "Emissivity": 0.35,
+      "Emissivity": 0.6,
       "MolarMass": 0.0557,
       "LiquidDensity": 6900,
       "LiquidHeatCapacity": 800,
       "LiquidConductivity": 30,
       "LiquidSoundSpeed": 3800,
       "VapourHeatCapacity": 224,
-      "Source": "AISI 304, annealed (Pulsar's hull and default steel). ASTM A240 / AK Steel 304 data: density 8000, cp 500, conductivity 16.3, yield 215 MPa, UTS 505 MPa, elongation 40 % minimum, Brinell 201 (the A240 maximum for annealed 304), E 193 GPa; solidus 1673 K. Boiling point and heat of vaporisation of iron (CRC Handbook of Chemistry and Physics, 97th ed.: 3134 K, 340 kJ/mol). Heat of fusion about 270 kJ/kg (304, approximate). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 5790 m/s (stainless). Marsh, LASL Shock Hugoniot Data (1980): 304 stainless C0 4.57 km/s, s 1.49. Melt: density about 6900, cp about 800, conductivity about 30 (liquid steel, approximate); liquid sound speed about 3800 m/s (liquid iron). Vapour cv = 1.5 R/M (Fe-18Cr-8Ni mean molar mass). Emissivity 0.35 (SandSim's steel value)."
+      "ServiceTemperature": 1100,
+      "Source": "Service temperature 1100 K: 304 scales in air above about 1170 K. AISI 304, annealed (Pulsar's hull and default steel). ASTM A240 / AK Steel 304 data: density 8000, cp 500, conductivity 16.3, yield 215 MPa, UTS 505 MPa, elongation 40 % minimum, Brinell 201 (the A240 maximum for annealed 304), E 193 GPa; solidus 1673 K. Boiling point and heat of vaporisation of iron (CRC Handbook of Chemistry and Physics, 97th ed.: 3134 K, 340 kJ/mol). Heat of fusion about 270 kJ/kg (304, approximate). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 5790 m/s (stainless). Marsh, LASL Shock Hugoniot Data (1980): 304 stainless C0 4.57 km/s, s 1.49. Melt: density about 6900, cp about 800, conductivity about 30 (liquid steel, approximate); liquid sound speed about 3800 m/s (liquid iron). Vapour cv = 1.5 R/M (Fe-18Cr-8Ni mean molar mass). Emissivity 0.6 (lightly oxidised 304, 0.5 to 0.7; bright sheet is 0.1 to 0.35)."
     }
   },
   {
@@ -280,7 +282,8 @@
       "HeatOfCombustion": 15900000,
       "IgnitionTemperature": 648,
       "StoichO2PerKg": 1.067,
-      "Source": "Acetal (polyoxymethylene), DuPont Delrin 100 (Pulsar's plastic resource). DuPont Delrin 100 data sheet: density 1410, yield 70 MPa (UTS taken equal), E 2.9 GPa (ISO 527), strain at break 25 % (low end of the grades), compressive stress about 110 MPa, melting 448 K. Unzips to formaldehyde from about 600 K: 'boiling point' 600 K with a heat of gasification of 2.4 MJ/kg (Tewarson, SFPE Handbook, ch. 3-4); vapour formaldehyde, 30 g/mol, cv about 0.9 kJ/(kg K) (NIST Chemistry WebBook). Heat of fusion about 200 kJ/kg (326 J/g for fully crystalline POM at 60 % crystallinity). Sound speed 2430 m/s (acetal, Olympus ultrasonic table). Net heat of combustion 15.9 MJ/kg (Tewarson); O2 for CH2O + O2 -> CO2 + H2O = 32/30 = 1.067; autoignition about 648 K (375 C, verify). Melt: density about 1200, cp about 2000, conductivity about 0.2 (approximate). Emissivity 0.9 (plastics)."
+      "ServiceTemperature": 380,
+      "Source": "Service temperature 380 K: Delrin's heat deflection and continuous-use range is about 360 to 409 K. Acetal (polyoxymethylene), DuPont Delrin 100 (Pulsar's plastic resource). DuPont Delrin 100 data sheet: density 1410, yield 70 MPa (UTS taken equal), E 2.9 GPa (ISO 527), strain at break 25 % (low end of the grades), compressive stress about 110 MPa, melting 448 K. Unzips to formaldehyde from about 600 K: 'boiling point' 600 K with a heat of gasification of 2.4 MJ/kg (Tewarson, SFPE Handbook, ch. 3-4); vapour formaldehyde, 30 g/mol, cv about 0.9 kJ/(kg K) (NIST Chemistry WebBook). Heat of fusion about 200 kJ/kg (326 J/g for fully crystalline POM at 60 % crystallinity). Sound speed 2430 m/s (acetal, Olympus ultrasonic table). Net heat of combustion 15.9 MJ/kg (Tewarson); O2 for CH2O + O2 -> CO2 + H2O = 32/30 = 1.067; autoignition about 648 K (375 C, verify). Melt: density about 1200, cp about 2000, conductivity about 0.2 (approximate). Emissivity 0.9 (plastics)."
     }
   },
   {
@@ -337,7 +340,7 @@
       "SoundSpeed": 6070,
       "HugoniotC0": 5130,
       "HugoniotS": 1.03,
-      "Emissivity": 0.3,
+      "Emissivity": 0.5,
       "MolarMass": 0.04787,
       "LiquidDensity": 4110,
       "LiquidHeatCapacity": 830,
@@ -347,7 +350,8 @@
       "IgnitionTemperature": 1473,
       "StoichO2PerKg": 0.6685,
       "CombustionProduct": "titania",
-      "Source": "Ti-6Al-4V. ASM Aerospace Specification Metals data sheet: density 4430, cp 526, conductivity 6.7, yield 880 MPa, UTS 950 MPa, Brinell 334, E 113.8 GPa, elongation 14 %, compressive yield 970 MPa, solidus 1878 K. Boiling point and latent heats of Ti: CRC Handbook of Chemistry and Physics, 97th ed. (3560 K, 14.15 and 425 kJ/mol). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6070 m/s (Ti). Marsh, LASL Shock Hugoniot Data (1980): Ti-6Al-4V C0 5.13 km/s, s 1.03. Melt: density 4110, cp 830, conductivity 20 (liquid Ti, approximate). Vapour cv = 1.5 R/M. Emissivity 0.3 (SandSim). Burns: Ti + O2 -> TiO2 (rutile), dHf = -944.0 kJ/mol (CRC), 19.72 MJ and 0.668 kg O2 per kg Ti; bulk titanium ignites in air about 1473 K (much lower in pressurised oxygen; verify)."
+      "ServiceTemperature": 750,
+      "Source": "Service temperature 750 K: between Ti-6Al-4V's long-term (670 to 700 K) and short-term (about 800 K) limits. Ti-6Al-4V. ASM Aerospace Specification Metals data sheet: density 4430, cp 526, conductivity 6.7, yield 880 MPa, UTS 950 MPa, Brinell 334, E 113.8 GPa, elongation 14 %, compressive yield 970 MPa, solidus 1878 K. Boiling point and latent heats of Ti: CRC Handbook of Chemistry and Physics, 97th ed. (3560 K, 14.15 and 425 kJ/mol). Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed): 6070 m/s (Ti). Marsh, LASL Shock Hugoniot Data (1980): Ti-6Al-4V C0 5.13 km/s, s 1.03. Melt: density 4110, cp 830, conductivity 20 (liquid Ti, approximate). Vapour cv = 1.5 R/M. Emissivity 0.5 (oxidised titanium, 0.5 to 0.6). Burns: Ti + O2 -> TiO2 (rutile), dHf = -944.0 kJ/mol (CRC), 19.72 MJ and 0.668 kg O2 per kg Ti; bulk titanium ignites in air about 1473 K (much lower in pressurised oxygen; verify)."
     }
   },
   {
@@ -439,7 +443,8 @@
       "HeatOfCombustion": 43300000,
       "IgnitionTemperature": 623,
       "StoichO2PerKg": 3.43,
-      "Source": "HDPE (the hdpe-armor's material, made from the plastic resource, which is Delrin; Delrin itself is the delrin PartMat). Density 950 kg/m^3 (HDPE is about 940 to 970; verify). Values from SandSim's plastic entry: density, cp, conductivity, melting point and heat of fusion: Polymer Handbook / MatWeb HDPE; 'boiling' is pyrolysis near 700 K with a heat of gasification of about 1.5 MJ/kg (Tewarson, SFPE Handbook ch. 3-4); yield 26, UTS 32, compressive 30 MPa, E about 1 GPa, strain at break 0.8 (high-rate, reduced from the quasi-static > 1); sound speed 2400 m/s (Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed), polythene). Net heat of combustion 43.3 MJ/kg (Tewarson); O2 for CH2 = 48/14 = 3.43; autoignition about 623 K. Melt density 780, cp 2300, conductivity 0.25; vapour as ethylene, 28 g/mol, cv 1.2 kJ/(kg K) (NIST Chemistry WebBook)."
+      "ServiceTemperature": 350,
+      "Source": "Service temperature 350 K: HDPE's heat deflection and continuous-use limit. HDPE (the hdpe-armor's material, made from the plastic resource, which is Delrin; Delrin itself is the delrin PartMat). Density 950 kg/m^3 (HDPE is about 940 to 970; verify). Values from SandSim's plastic entry: density, cp, conductivity, melting point and heat of fusion: Polymer Handbook / MatWeb HDPE; 'boiling' is pyrolysis near 700 K with a heat of gasification of about 1.5 MJ/kg (Tewarson, SFPE Handbook ch. 3-4); yield 26, UTS 32, compressive 30 MPa, E about 1 GPa, strain at break 0.8 (high-rate, reduced from the quasi-static > 1); sound speed 2400 m/s (Kaye & Laby, Tables of Physical and Chemical Constants (longitudinal sound speed), polythene). Net heat of combustion 43.3 MJ/kg (Tewarson); O2 for CH2 = 48/14 = 3.43; autoignition about 623 K. Melt density 780, cp 2300, conductivity 0.25; vapour as ethylene, 28 g/mol, cv 1.2 kJ/(kg K) (NIST Chemistry WebBook)."
     }
   },
   {
@@ -462,13 +467,14 @@
       "LatentHeatFusion": 1090000,
       "LatentHeatVaporisation": 4700000,
       "SoundSpeed": 10000,
-      "Emissivity": 0.8,
+      "Emissivity": 0.6,
+      "ServiceTemperature": 1600,
       "MolarMass": 0.10196,
       "LiquidDensity": 3000,
       "LiquidHeatCapacity": 1300,
       "LiquidConductivity": 5,
       "VapourHeatCapacity": 520,
-      "Source": "Sintered alumina (99 %). Munro, 'Evaluated material properties for a sintered alpha-alumina', J. Am. Ceram. Soc. 80 (1997): Vickers hardness about 14 GPa, taken as HB 1400 (Brinell cannot be measured on a ceramic: the Brinell-equivalent of HV about 1500), E 416 GPa, flexural strength 380 MPa (strain at break 380 MPa / 416 GPa = 0.0009). CoorsTek AD-995: compressive 2500 MPa, sound speed about 10 km/s. CRC Handbook of Chemistry and Physics, 97th ed. (Al2O3): melting 2345 K, boiling about 3250 K, heat of fusion 111 kJ/mol; heat of vaporisation about 4.7 MJ/kg from JANAF decomposition (approximate). Melt: density 3000, cp 1300, conductivity 5 (approximate). Emissivity 0.8 (Engineering ToolBox)."
+      "Source": "Sintered alumina (99 %). Munro, 'Evaluated material properties for a sintered alpha-alumina', J. Am. Ceram. Soc. 80 (1997): Vickers hardness about 14 GPa, taken as HB 1400 (Brinell cannot be measured on a ceramic: the Brinell-equivalent of HV about 1500), E 416 GPa, flexural strength 380 MPa (strain at break 380 MPa / 416 GPa = 0.0009). CoorsTek AD-995: compressive 2500 MPa, sound speed about 10 km/s. CRC Handbook of Chemistry and Physics, 97th ed. (Al2O3): melting 2345 K, boiling about 3250 K, heat of fusion 111 kJ/mol; heat of vaporisation about 4.7 MJ/kg from JANAF decomposition (approximate). Melt: density 3000, cp 1300, conductivity 5 (approximate). Emissivity 0.6 (alumina is partly transparent and its emissivity falls with temperature). Service temperature 1600 K, laid as tiles (a monolith would crack by thermal shock)."
     }
   },
   {
@@ -805,8 +811,11 @@
       "YoungsModulus": 55000000000,
       "FractureStrain": 0.015,
       "CompressiveStrength": 500000000,
+      "BoilingPoint": 700,
+      "LatentHeatVaporisation": 1500000,
       "Emissivity": 0.9,
-      "Source": "Quasi-isotropic carbon / epoxy laminate (T300/5208 class). Daniel and Ishai, Engineering Mechanics of Composite Materials, 2nd ed.: E about 55 GPa, strength about 600 MPa, strain at break about 1.5 %, compressive about 500 MPa (verify). 'Melting' 600 K is where the epoxy matrix decomposes. Emissivity 0.9."
+      "ServiceTemperature": 420,
+      "Source": "Service temperature 420 K: the epoxy's wet glass transition (420 to 450 K). 'Boiling' 700 K and 1.5 MJ/kg are the resin gasifying (as HDPE's pyrolysis). Quasi-isotropic carbon / epoxy laminate (T300/5208 class). Daniel and Ishai, Engineering Mechanics of Composite Materials, 2nd ed.: E about 55 GPa, strength about 600 MPa, strain at break about 1.5 %, compressive about 500 MPa (verify). 'Melting' 600 K is where the epoxy matrix decomposes. Emissivity 0.9."
     }
   },
   {
@@ -1373,6 +1382,7 @@
       "LatentHeatVaporisation": 1500000,
       "SoundSpeed": 2700,
       "Emissivity": 0.9,
+      "ServiceTemperature": 420,
       "MolarMass": 0.203,
       "LiquidDensity": 1200,
       "LiquidHeatCapacity": 2000,
@@ -1434,13 +1444,47 @@
       "SoundSpeed": 5800,
       "HugoniotC0": 4900,
       "HugoniotS": 1.08,
-      "Emissivity": 0.3,
+      "Emissivity": 0.5,
+      "ServiceTemperature": 800,
       "MolarMass": 0.0555,
       "LiquidDensity": 4800,
       "LiquidHeatCapacity": 700,
       "LiquidConductivity": 22,
       "VapourHeatCapacity": 225,
-      "Source": "Invented: Ti-6Al-4V with 19 % by mass of fine tungsten particles that stay suspended only without weight (they sink in a melt on the ground). Density is the mix's (85 kg at 4430 and 20 kg at 19300). Strength, hardness and stiffness are estimates for a particle-strengthened titanium, above Ti-6Al-4V's 880 MPa yield; the thermal values lie between the two metals (the titanium and tungsten entries here)."
+      "Source": "Invented: Ti-6Al-4V with 19 % by mass of fine tungsten particles that stay suspended only without weight (they sink in a melt on the ground). Density is the mix's (85 kg at 4430 and 20 kg at 19300). Strength, hardness and stiffness are estimates for a particle-strengthened titanium, above Ti-6Al-4V's 880 MPa yield; the thermal values lie between the two metals (the titanium and tungsten entries here). Emissivity 0.5 (oxidised, as the titanium's); service temperature 800 K, the titanium matrix's limit a little raised by the particles."
+    }
+  },
+  {
+    "Type": "PartMat",
+    "Payload": {
+      "UniqueID": "armour-steel",
+      "PartMatID": 42,
+      "Density": 7850,
+      "ThermalCapacity": 475,
+      "ThermalConductivity": 40,
+      "MeltingPoint": 1700,
+      "MeltingZeroPoint": 1700,
+      "YieldStrength": 850000000,
+      "TensileStrength": 1000,
+      "HardnessBrinell": 300,
+      "YoungsModulus": 205000000000,
+      "FractureStrain": 0.15,
+      "CompressiveStrength": 850000000,
+      "BoilingPoint": 3134,
+      "LatentHeatFusion": 247000,
+      "LatentHeatVaporisation": 6090000,
+      "SoundSpeed": 5900,
+      "HugoniotC0": 4570,
+      "HugoniotS": 1.49,
+      "Emissivity": 0.7,
+      "ServiceTemperature": 800,
+      "MolarMass": 0.05585,
+      "LiquidDensity": 6980,
+      "LiquidHeatCapacity": 820,
+      "LiquidConductivity": 33,
+      "LiquidSoundSpeed": 3800,
+      "VapourHeatCapacity": 223,
+      "Source": "Rolled homogeneous armour steel (RHA, MIL-DTL-12560 class, quenched and tempered). Density 7850, cp 475, conductivity 40, yield 850 MPa, UTS 1000 MPa, Brinell about 300 (241 to 388 by plate thickness), E 205 GPa, elongation about 15 % (handbook low-alloy steel values; verify). Boiling point, heat of fusion and vaporisation, and the melt as iron's (CRC Handbook of Chemistry and Physics, 97th ed.). Shock Hugoniot as the stainless-steel entry's (Marsh, LASL Shock Hugoniot Data (1980); RHA is close; verify). Emissivity 0.7 (oxidised rolled plate). Service temperature 800 K: above its tempering temperature it softens for good."
     }
   }
 ]

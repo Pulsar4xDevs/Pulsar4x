@@ -90,6 +90,7 @@ namespace Pulsar4X.Client
             // Right group first, so the clock and breadcrumb know the room left. It gives up its labels, then the
             // search field's text, before it squeezes the clock.
             var clock = TimeControl.GetInstance();
+            clock.SyncFromGame(); // a loaded save's step length, once the galaxy has it
             float clockW = ClockWidth(clock);
             float leftFixed = Pad + 36 + 10 + 30 * 2 + 4 + 12;
             bool labels = true, searchText = true;

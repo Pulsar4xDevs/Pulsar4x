@@ -143,6 +143,16 @@ public static class Kit
         TextAt(pos, text, colour, px);
     }
 
+    /// <summary>A small line of at most <paramref name="width"/>: longer text is cut with "...", and whole on hover.</summary>
+    public static void SmallFit(string text, float width, Vector4? colour = null)
+    {
+        var size = Measure(text, SmallPx);
+        TextFit(ImGui.GetCursorScreenPos(), text, width, colour ?? Muted, SmallPx);
+        ImGui.Dummy(new Vector2(MathF.Min(size.X, width), size.Y));
+        if (size.X > width)
+            Tip(text);
+    }
+
     public static void Tip(string text)
     {
         if (text.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort))
@@ -775,8 +785,11 @@ public static class Kit
         return clicked;
     }
 
-    /// <summary>A row of joined buttons, one of them chosen. Returns true when the choice changed.</summary>
-    public static bool Segmented(string id, ref int index, string[] labels, Glyph[]? glyphs = null)
+    /// <summary>
+    /// A row of joined buttons, one of them chosen. Returns true when the choice changed. A button with a line in
+    /// <paramref name="refusals"/> is greyed and says that line on hover.
+    /// </summary>
+    public static bool Segmented(string id, ref int index, string[] labels, Glyph[]? glyphs = null, string?[]? refusals = null)
     {
         var p = ImGui.GetCursorScreenPos();
         var dl = ImGui.GetWindowDrawList();
@@ -795,18 +808,20 @@ public static class Kit
         for (int i = 0; i < labels.Length; i++)
         {
             ImGui.SetCursorScreenPos(new Vector2(x, p.Y + 3));
-            if (ImGui.InvisibleButton($"{id}-{i}", new Vector2(widths[i], h - 6)) && index != i)
+            string? refusal = refusals?[i];
+            if (ImGui.InvisibleButton($"{id}-{i}", new Vector2(widths[i], h - 6)) && index != i && refusal == null)
             {
                 index = i;
                 changed = true;
             }
             if (TutorialHighlight.On)
                 TutorialHighlight.Item($"{id}:{labels[i]}");
-            bool hover = ImGui.IsItemHovered();
+            Tip(refusal ?? "");
+            bool hover = ImGui.IsItemHovered() && refusal == null;
             bool on = index == i;
             if (on)
                 dl.AddRectFilled(new Vector2(x, p.Y + 3), new Vector2(x + widths[i], p.Y + h - 3), U32(SurfaceHover), 7f);
-            var ink = on ? Text : hover ? Text : Muted;
+            var ink = on ? Text : hover ? Text : refusal != null ? Alpha(Faint, 0.6f) : Muted;
             float tx = x + 14;
             if (glyphs != null)
             {
@@ -873,7 +888,8 @@ public static class Kit
 
     // ---- Cards --------------------------------------------------------------------------------------------------------
 
-    static readonly System.Collections.Generic.Stack<Vector4?> CardAccents = new();
+    /// <summary>The open cards' edge colours, each with the clip of what the card sits in: a scrolled panel cuts the edge with the card.</summary>
+    static readonly System.Collections.Generic.Stack<(Vector4? Accent, Vector2 ClipMin, Vector2 ClipMax)> CardEdges = new();
 
     /// <summary>
     /// A card: a rounded surface that grows to fit what is drawn in it, with an optional coloured edge on its left.
@@ -881,6 +897,8 @@ public static class Kit
     /// </summary>
     public static bool BeginCard(string id, Vector4? accent = null, float width = 0, float padding = 16f, Vector4? fill = null)
     {
+        var outer = ImGui.GetWindowDrawList();
+        CardEdges.Push((accent, outer.GetClipRectMin(), outer.GetClipRectMax()));
         ImGui.PushStyleColor(ImGuiCol.ChildBg, fill ?? Surface);
         ImGui.PushStyleColor(ImGuiCol.Border, accent is { } a ? Alpha(a, 0.35f) : Line);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 12f);
@@ -891,21 +909,27 @@ public static class Kit
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleVar(3);
         ImGui.PopStyleColor(2);
-        CardAccents.Push(accent);
         return open;
     }
 
     public static void EndCard()
     {
-        var accent = CardAccents.Pop();
+        var (accent, clipMin, clipMax) = CardEdges.Pop();
         if (accent is { } a)
         {
             var pos = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
-            var dl = ImGui.GetWindowDrawList();
-            dl.PushClipRect(pos, pos + size, false);
-            dl.AddRectFilled(pos + new Vector2(0, 10), pos + new Vector2(3, size.Y - 10), U32(a), 2f);
-            dl.PopClipRect();
+            // The card's own clip leaves out its border, where the edge is. So the edge takes the whole card, but no more of it
+            // than what the card sits in shows.
+            clipMin = Vector2.Max(clipMin, pos);
+            clipMax = Vector2.Min(clipMax, pos + size);
+            if (clipMin.X < clipMax.X && clipMin.Y < clipMax.Y)
+            {
+                var dl = ImGui.GetWindowDrawList();
+                dl.PushClipRect(clipMin, clipMax, false);
+                dl.AddRectFilled(pos + new Vector2(0, 10), pos + new Vector2(3, size.Y - 10), U32(a), 2f);
+                dl.PopClipRect();
+            }
         }
         ImGui.EndChild();
         TutorialHighlight.ApplyPendingScroll();

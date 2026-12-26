@@ -120,7 +120,14 @@ namespace GameEngine.Engine.Orders
                             // stopping: a follower with a past ActionOnDate must not
                             // halt or Execute during the earlier warp's drop-in pass.
                             if (pulseStopping && entityCommand.Status == ActionStatus.Queued)
+                            {
+                                // A ship out of its bubble on the way down into the air cannot wait for the
+                                // hotloop: look again as soon as the clock runs. (A circularise can be late, it
+                                // burns from the drop-in, see CirculariseAction.SampleAt.)
+                                if (entityCommand is AerobrakeCampaignAction)
+                                    entity.Manager?.ManagerSubpulses.AddEntityInterupt(atDateTime.AddSeconds(1), nameof(ActionQueueProcessor), entity);
                                 continue;
+                            }
 
                             entityCommand.Execute(atDateTime);
                         }

@@ -526,6 +526,10 @@ namespace Pulsar4X.Colonies
 
         static Entity CreateStartingCivilian(Game game, Entity faction, StarSystem system)
         {
+            // A new NPC faction (a chartered company) takes a dismissed administrator from the free-agent pool first.
+            if (faction.TryGetDataBlob<FactionInfoDB>(out var factionInfo) && factionInfo.AutoHires
+                && FreeAgentPool.ClaimForNewFaction(game, faction, DataStructures.CommanderTypes.Civilian, factionInfo.SponsorFactionId) is { } freeAgent)
+                return freeAgent;
             var adminDB = CommanderFactory.CreateAdmin(game);
             adminDB.CommissionedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365.25 * 10);
             adminDB.RankedOn = game.TimePulse.GameGlobalDateTime - TimeSpan.FromDays(365);

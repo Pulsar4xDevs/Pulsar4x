@@ -70,6 +70,7 @@ public sealed record GameEventEnvelope(
     ResearchSnapshot? Research = null,
     ComponentDesignsSnapshot? ComponentDesigns = null,
     IReadOnlyList<CommanderSnapshot>? Commanders = null,
+    IReadOnlyList<FreeAgentSnapshot>? FreeAgents = null,
     IReadOnlyList<LogEvent>? Log = null,
     IReadOnlyList<FactionStanceRow>? Stances = null,
     string? FaultReport = null,

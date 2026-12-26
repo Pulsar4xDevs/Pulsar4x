@@ -659,6 +659,7 @@ public class FeedbackServiceTests
         public ComponentDesignsSnapshot? ComponentDesigns => null;
         public IReadOnlyList<CommanderSnapshot> Commanders => Array.Empty<CommanderSnapshot>();
         public IReadOnlyList<FactionStanceRow> Stances => Array.Empty<FactionStanceRow>();
+        public IReadOnlyList<FreeAgentSnapshot> FreeAgents => Array.Empty<FreeAgentSnapshot>();
         public IReadOnlyList<LogEvent> EventLog => Array.Empty<LogEvent>();
         public CommsSnapshot Comms => CommsSnapshot.Empty;
     }

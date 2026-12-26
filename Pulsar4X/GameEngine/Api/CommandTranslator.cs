@@ -85,6 +85,8 @@ namespace Pulsar4X.Engine.Api
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
                 [typeof(DischargeCrewCommand)] = TranslateDischargeCrew,
+                [typeof(DismissCommanderCommand)] = TranslateDismissCommander,
+                [typeof(HireFreeAgentCommand)] = TranslateHireFreeAgent,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
                 [typeof(FleetBootstrapCommand)] = TranslateFleetBootstrap,
                 [typeof(QueueMoveGoodsCommand)] = TranslateQueueMoveGoods,
@@ -1163,6 +1165,29 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
+        /// <summary>Dismisses a named leader into the free-agent pool.</summary>
+        private CommandResult TranslateDismissCommander(Entity faction, Entity commanded, GameCommand command)
+        {
+            var refusal = Pulsar4X.People.FreeAgentPool.Dismiss(_game, faction, commanded);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishPersonnelChanged(faction);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
+        /// <summary>Hires a free agent into the requesting faction.</summary>
+        private CommandResult TranslateHireFreeAgent(Entity faction, Entity commanded, GameCommand command)
+        {
+            var hire = (HireFreeAgentCommand)command;
+            if (commanded.Id != faction.Id)
+                return CommandResult.Reject("Hire a free agent through your own faction.");
+            var refusal = Pulsar4X.People.FreeAgentPool.Hire(_game, faction, hire.CommanderId);
+            if (refusal != null)
+                return CommandResult.Reject(refusal);
+            PublishPersonnelChanged(faction);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
+        }
+
         static CommandResult? RejectWarehouse(Entity faction, Entity colony)
         {
             if (!colony.HasDataBlob<ColonyInfoDB>() || !colony.HasDataBlob<CargoStorageDB>())
@@ -1425,6 +1450,9 @@ namespace Pulsar4X.Engine.Api
             {
                 row.CargoId = cargoId;
                 row.Min = reserve;
+                // A price the player typed is theirs: the Market Head stops repricing the row by itself.
+                if (row.Ask != ask || row.Bid != bid)
+                    row.AutoPriced = false;
                 row.Ask = ask;
                 row.Bid = bid;
                 if (row.Max < reserve)

@@ -201,6 +201,14 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 ## Open
 
+### A surveyor starts its survey on an orbit through Venus after a paused drop-in
+
+2026-12-27, job ada-ship-aerobraking-1227. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` fails at "circularise runs after unpause": the ship is left on e 0.976 with its periapsis 116 km from Venus's middle, the circularise is gone from the queue, and the survey is running. `MoveToPlan` seems to take that orbit for an arrival. It fails the same way with aerobraking switched off and with the mod data of 479df0f07. Not run on a clean 479df0f07.
+
+### A ground-attack missile misses its colony by 26 m
+
+2026-12-27, job ada-ship-aerobraking-1227. `GroundAttackMissileTests.AGroundAttackMissile_FiredByTheFireControl_BrakesOnItsOwnFuel_AndStrikesTheColony` misses by 26.218 m; its limit is 6 m. The missile has no armour, and the miss is the same to the millimetre with the `particleMaterials.json` of 479df0f07. Not run on a clean 479df0f07. Cause not found.
+
 ### The reference hauler's dry mass is 37 kg off the starting Miner
 
 2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little.

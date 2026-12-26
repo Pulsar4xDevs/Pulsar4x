@@ -42,7 +42,7 @@ static class GoalCancel
             var drop = new List<EntityAction>();
             foreach (var other in queue.ActionList)
             {
-                if (other is CirculariseAction
+                if (other is CirculariseAction or AerobrakeCampaignAction
                     && other.ParentGoalId == parent
                     && !Started(other))
                     drop.Add(other);

@@ -152,16 +152,12 @@ public static class ShipSupports
     {
         double density = ShipDesign.ArmorDensity(material, cargo, data);
         double yield = FallbackYieldPa, youngs = FallbackYoungsPa;
-        if (data != null)
+        if (data != null && MaterialTable.PartMatOf(data, material) is { } partMat)
         {
-            string? partMatId = !string.IsNullOrEmpty(material.PartMatUniqueID) ? material.PartMatUniqueID : MaterialTable.PartMatIdOf(data, material.ResourceID);
-            if (partMatId != null && data.ParticleMaterials.TryGetValue(partMatId, out var partMat))
-            {
-                if (partMat.YieldStrength > 0)
-                    yield = partMat.YieldStrength;
-                if (partMat.YoungsModulus > 0)
-                    youngs = partMat.YoungsModulus;
-            }
+            if (partMat.YieldStrength > 0)
+                yield = partMat.YieldStrength;
+            if (partMat.YoungsModulus > 0)
+                youngs = partMat.YoungsModulus;
         }
         return (density, yield, youngs);
     }

@@ -203,6 +203,14 @@ public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int 
 /// </summary>
 public sealed record DischargeCrewCommand(int TargetEntityId, long Count) : GameCommand(TargetEntityId);
 
+/// <summary>Dismisses one named leader (administrator, captain, scientist or lab technician, ground officer). Targets the
+/// leader. Every seat and assignment they hold is vacated and they leave the faction's roster at once, with no severance.
+/// They wait in the free-agent pool for two game years, where the player and friendly factions can hire them.</summary>
+public sealed record DismissCommanderCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Hires one free agent (a dismissed named leader) into the faction's service, unassigned. Targets the faction.</summary>
+public sealed record HireFreeAgentCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
 

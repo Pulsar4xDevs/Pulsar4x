@@ -49,6 +49,7 @@ namespace Pulsar4X.Tests
                 new MatchOrbitAction(),
                 new ChangeOrbitalAltitudeAction(),
                 new SoiTransferAction(),
+                new AerobrakeCampaignAction(),
                 new NewtonThrustAction(),
                 new ThrustToTargetCmd(),
                 new Thrust90ToTargetCmd(),

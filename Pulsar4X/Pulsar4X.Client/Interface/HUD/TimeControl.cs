@@ -40,8 +40,7 @@ namespace Pulsar4X.Client
         private TimeControl()
         {
             IsActive = true;
-            ReadTimeSpan();
-            ReadFreqency();
+            SyncFromGame();
         }
 
         internal static TimeControl GetInstance()
@@ -71,6 +70,7 @@ namespace Pulsar4X.Client
         /// <summary>The date, tick length, play and step buttons and the pause reason, drawn into the current window.</summary>
         internal void DrawContent()
         {
+            SyncFromGame();
             var time = Time;
             bool isPaused = !(time?.IsRunning ?? false);
             bool isStopping = time?.IsStopping ?? false;
@@ -182,30 +182,131 @@ namespace Pulsar4X.Client
 
         void AdjustTimeSpan()
         {
-            Submit(new TimeControlRequest(TimeControlAction.SetTickLength, TickLength: ToTimeSpan(_timeSpanValue, _timeSpanType)));
+            var length = ToTimeSpan(_timeSpanValue, _timeSpanType);
+            // The galaxy model only shows the new length once the server's TimeChanged delta is drained, so until then
+            // the sync must not put the old length back (and must keep the unit the player picked, e.g. 24 hours).
+            _pendingTickLength = length;
+            Submit(new TimeControlRequest(TimeControlAction.SetTickLength, TickLength: length));
         }
 
-        void ReadTimeSpan()
-        {
-            if (Time is not { } time) return;
+        // The step length and frequency the controls last took from the game, and a change the player made that the
+        // game has not echoed back yet.
+        TimeSpan? _seenTickLength;
+        TimeSpan? _pendingTickLength;
+        TimeSpan? _seenTickFrequency;
+        TimeSpan? _pendingTickFrequency;
 
-            _timeSpanValue = _timeSpanType switch
+        /// <summary>
+        /// Follows the game's tick length and frequency: after a save is loaded (the client galaxy starts at its default
+        /// 1 hour until the first push, and the controls are built once), or when anything else changes them. A change the
+        /// player just made is left alone until the game echoes it, so the unit they picked stays.
+        /// </summary>
+        internal void SyncFromGame()
+        {
+            if (Time is not { } time)
             {
-                0 => (int)time.TickLength.TotalMilliseconds,
-                1 => (int)time.TickLength.TotalSeconds,
-                2 => (int)time.TickLength.TotalMinutes,
-                3 => (int)time.TickLength.TotalHours,
-                4 => (int)time.TickLength.TotalDays,
-                5 => (int)time.TickLength.TotalDays / 7,
-                6 => (int)time.TickLength.TotalDays / 30,
-                7 => (int)time.TickLength.TotalDays / 365,
-                _ => _timeSpanValue,
-            };
+                // No game: the next game's clock is read afresh.
+                _seenTickLength = null;
+                _pendingTickLength = null;
+                _seenTickFrequency = null;
+                _pendingTickFrequency = null;
+                return;
+            }
+
+            if (ModelChanged(time.TickLength, ref _seenTickLength, ref _pendingTickLength))
+            {
+                (_timeSpanValue, _timeSpanType) = SplitStep(time.TickLength);
+            }
+            if (ModelChanged(time.TickFrequency, ref _seenTickFrequency, ref _pendingTickFrequency))
+            {
+                (_freqTimeSpanValue, _freqSpanType) = SplitFrequency(time.TickFrequency);
+            }
+        }
+
+        /// <summary>Whether the controls should take <paramref name="model"/>: it changed since they last took it, and it is not
+        /// still the old value while a change the player made is on its way.</summary>
+        static bool ModelChanged(TimeSpan model, ref TimeSpan? seen, ref TimeSpan? pending)
+        {
+            if (pending is { } waiting)
+            {
+                if (model == waiting)
+                {
+                    // Echoed: keep what the player chose.
+                    pending = null;
+                    seen = model;
+                    return false;
+                }
+                if (seen is { } before && model == before)
+                    return false; // still waiting
+                pending = null; // the game moved to something else, e.g. a save was loaded
+            }
+            if (seen is { } last && last == model)
+                return false;
+            seen = model;
+            return true;
+        }
+
+        static readonly TimeSpan[] _unitSizes =
+        {
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromHours(1),
+            TimeSpan.FromDays(1),
+            TimeSpan.FromDays(7),
+            TimeSpan.FromDays(30),
+            TimeSpan.FromDays(365),
+        };
+
+        /// <summary>
+        /// A step length as the slider and unit combo show it: the largest unit that gives a whole number from 1 to 60
+        /// (1 day, not 24 hours), else the largest whole number, else the closest whole number in the unit that fits.
+        /// </summary>
+        internal static (int Value, int Unit) SplitStep(TimeSpan span)
+        {
+            double ms = span.TotalMilliseconds;
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = (long)Math.Round(n);
+                if (whole >= 1 && whole <= 60 && Math.Abs(n - whole) < 1e-6)
+                    return ((int)whole, unit);
+            }
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = (long)Math.Round(n);
+                if (whole >= 1 && Math.Abs(n - whole) < 1e-6 && whole <= int.MaxValue)
+                    return ((int)whole, unit);
+            }
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = Math.Max(1, (long)Math.Round(n));
+                if (whole <= 60)
+                    return ((int)whole, unit);
+            }
+            return (Math.Max(1, (int)Math.Round(ms)), 0);
+        }
+
+        /// <summary>The real-time step interval as its slider and unit combo show it (fractions allowed, e.g. 0.5 seconds).</summary>
+        internal static (float Value, int Unit) SplitFrequency(TimeSpan span)
+        {
+            double ms = span.TotalMilliseconds;
+            for (int unit = 7; unit >= 1; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                if (n >= 1 && n <= 60 && Math.Abs(n * 1000 - Math.Round(n * 1000)) < 1e-6)
+                    return ((float)(Math.Round(n * 1000) / 1000), unit);
+            }
+            return ((float)Math.Round(ms), 0);
         }
 
         void AdjustFreqency()
         {
-            Submit(new TimeControlRequest(TimeControlAction.SetTickFrequency, TickFrequency: ToTimeSpan(_freqTimeSpanValue, _freqSpanType)));
+            var frequency = ToTimeSpan(_freqTimeSpanValue, _freqSpanType);
+            _pendingTickFrequency = frequency;
+            Submit(new TimeControlRequest(TimeControlAction.SetTickFrequency, TickFrequency: frequency));
         }
 
         void ReadFreqency()
@@ -299,6 +400,7 @@ namespace Pulsar4X.Client
         /// <summary>The settings behind the clock's step chip: how long a step is, and how often one is taken.</summary>
         internal void DrawStepSettings()
         {
+            SyncFromGame();
             var time = Time;
             ImGui.PushItemWidth(150);
             ImGui.TextDisabled("Each step moves the clock by");

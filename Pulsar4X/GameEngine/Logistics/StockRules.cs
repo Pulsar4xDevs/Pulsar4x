@@ -426,9 +426,17 @@ public static class StockRules
                 // best ask the colony can reach (else the full seed ask) and follows it. An NPC colony keeps the seed bid
                 // (SeedBidShare of the ask): its holds are raised by NpcGeoPlan.EscalateHoldBid, and its tests pin that.
                 if (IsPlayerColony(colony))
-                    row.Bid = OpeningBid(game, colony, info, rule.CargoId);
-                else if (row.Bid <= 0)
-                    row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+                    row.Bid = ShortageBid(game, colony, info, rule);
+                else
+                {
+                    if (row.Bid <= 0)
+                        row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+                    // An NPC colony still short of its MarketMin after a sustained buy raises its bid above the seed
+                    // ask, up to the full shortage premium, so the shortage can charter a supplier by itself.
+                    decimal sustained = SustainedNpcBid(game, colony, info, rule, colony.StarSysDateTime);
+                    if (sustained > row.Bid)
+                        row.Bid = sustained;
+                }
             }
         }
     }
@@ -458,6 +466,55 @@ public static class StockRules
                 return ask;
         }
         return Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, cargoId);
+    }
+
+    /// <summary>Most a shortage raises an auto-priced bid: this many times the opening bid (player) or seed ask (NPC).</summary>
+    public const double ShortageBidCap = 3;
+
+    /// <summary>Days of an NPC colony's unfilled warehouse buy after which its bid starts rising above the seed ask.</summary>
+    public const double NpcBidRiseAfterDays = 30;
+
+    /// <summary>Days of rise from the seed ask to <see cref="ShortageBidCap"/> times it.</summary>
+    public const double NpcBidRiseDays = 90;
+
+    /// <summary>
+    /// The player's auto-priced warehouse bid: <see cref="OpeningBid"/> while stock is at the MarketMin, rising
+    /// linearly as stock falls toward zero, up to <see cref="ShortageBidCap"/> times the opening bid when empty.
+    /// </summary>
+    internal static decimal ShortageBid(Game? game, Entity colony, FactionInfoDB info, StockRule rule)
+    {
+        decimal opening = OpeningBid(game, colony, info, rule.CargoId);
+        if (rule.MarketMin is not long min || min <= 0 || opening <= 0)
+            return opening;
+        var item = Item(colony, rule.CargoId);
+        long stock = item != null && colony.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage.GetUnitsStored(item, false) : 0;
+        if (stock >= min)
+            return opening;
+        double missing = 1 - Math.Max(0, stock) / (double)min;
+        return Math.Round(opening * (decimal)(1 + (ShortageBidCap - 1) * missing), 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// An NPC colony's warehouse bid once its buy has gone unfilled for a while: the seed ask after
+    /// <see cref="NpcBidRiseAfterDays"/> days of buying, rising linearly to <see cref="ShortageBidCap"/> times the seed
+    /// ask over the next <see cref="NpcBidRiseDays"/>. 0 when the colony is not short or has not been buying that long.
+    /// </summary>
+    internal static decimal SustainedNpcBid(Game? game, Entity colony, FactionInfoDB info, StockRule rule, DateTime now)
+    {
+        if (rule.MarketMin is not long min || min <= 0 || rule.BuySince is not DateTime since)
+            return 0;
+        double days = (now - since).TotalDays - NpcBidRiseAfterDays;
+        if (days < 0)
+            return 0;
+        var item = Item(colony, rule.CargoId);
+        long stock = item != null && colony.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage.GetUnitsStored(item, false) : 0;
+        if (stock >= min)
+            return 0;
+        decimal seedAsk = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
+        if (seedAsk <= 0)
+            return 0;
+        double factor = 1 + (ShortageBidCap - 1) * Math.Min(1, days / NpcBidRiseDays);
+        return Math.Round(seedAsk * (decimal)factor, 2, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>

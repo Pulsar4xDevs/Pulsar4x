@@ -108,5 +108,57 @@
       },
       "PhotonReflectivityPeak": 0.6
     }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "armour-steel-armor",
+      "MapColour": "#6E7268",
+      "Name": "Armour Steel (RHA)",
+      "ResourceID": "armour-steel",
+      "Albedo": 0.45,
+      "InfraredAlbedo": 0.3,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 1000,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.5
+    }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "carbon-fibre-armor",
+      "MapColour": "#2E3134",
+      "Name": "Composite Armour (CFRP)",
+      "ResourceID": "carbon-fibre",
+      "Albedo": 0.1,
+      "InfraredAlbedo": 0.1,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 100,
+        "WavelengthAverage_nm": 300,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.05
+    }
+  },
+  {
+    "Type": "Armor",
+    "Payload": {
+      "UniqueID": "ceramic-armor",
+      "MapColour": "#E8E4DA",
+      "Name": "Ceramic Armour (alumina)",
+      "ResourceID": "ceramic",
+      "Albedo": 0.8,
+      "InfraredAlbedo": 0.4,
+      "RadarAlbedo": 0.3,
+      "PhotonReflectivity": {
+        "WavelengthMin_nm": 200,
+        "WavelengthAverage_nm": 400,
+        "WavelengthMax_nm": 20000
+      },
+      "PhotonReflectivityPeak": 0.8
+    }
   }
 ]

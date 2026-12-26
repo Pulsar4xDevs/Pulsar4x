@@ -290,7 +290,7 @@ namespace Pulsar4X.Engine.Api
                     sub.Send(new GameEventEnvelope(GameEventType.ResearchChanged, Research: research));
                 var commanders = _projector.ProjectCommanders(sub.FactionId);
                 if (commanders != null)
-                    sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                    sub.Send(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(sub.FactionId)));
                 sub.Send(StancesEnvelope(sub.FactionId));
                 // A tutorial step that waits for the clock finishes here, before its faction's comms are pushed.
                 if (_game.Factions.TryGetValue(sub.FactionId, out var factionEntity))
@@ -745,7 +745,7 @@ namespace Pulsar4X.Engine.Api
         {
             var commanders = _projector.ProjectCommanders(factionId);
             if (commanders == null) return;
-            var evt = new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders);
+            var evt = new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(factionId));
             foreach (var sub in SnapshotSubscriptions())
                 if (sub.FactionId == factionId)
                     sub.Send(evt);
@@ -825,7 +825,7 @@ namespace Pulsar4X.Engine.Api
 
             var commanders = _projector.ProjectCommanders(session.FactionId);
             if (commanders != null)
-                sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: _projector.ProjectFreeAgents(session.FactionId)));
 
             sink(StancesEnvelope(session.FactionId));
             sink(CommsEnvelope(session.FactionId));
@@ -937,7 +937,7 @@ namespace Pulsar4X.Engine.Api
                     {
                         var commanders = projector.ProjectCommanders(_session.FactionId);
                         if (commanders != null)
-                            _sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders));
+                            _sink(new GameEventEnvelope(GameEventType.CommandersChanged, Commanders: commanders, FreeAgents: projector.ProjectFreeAgents(_session.FactionId)));
                     }
                     // EntityCard reads OrdersView on the per-entity system snapshot,
                     // not the fleet tree. OrdersChanged is mapped to FleetsChanged, so

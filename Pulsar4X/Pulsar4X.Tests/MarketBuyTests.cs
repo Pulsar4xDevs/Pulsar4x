@@ -100,7 +100,9 @@ public class MarketBuyTests
         if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(MarketBook.TryGet(_earth, "silicon", out var mine), Is.True);
         Assert.That(mine.BuyQuantity, Is.GreaterThan(0));
-        Assert.That(mine.Bid, Is.EqualTo(EnergyPricing.SeedAsk(_game, info, "silicon")));
+        // Short of the MarketMin: the shortage bid sits above the seed ask, up to ShortageBidCap times it.
+        decimal seedAsk = EnergyPricing.SeedAsk(_game, info, "silicon");
+        Assert.That(mine.Bid, Is.GreaterThan(seedAsk).And.LessThanOrEqualTo(seedAsk * (decimal)StockRules.ShortageBidCap));
     }
 
     [Test]
@@ -110,7 +112,8 @@ public class MarketBuyTests
         if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         decimal seed = EnergyPricing.SeedAsk(_game, info, "space-crete");
         Assert.That(MarketBook.TryGet(_earth, "space-crete", out var before), Is.True);
-        Assert.That(before.Bid, Is.EqualTo(seed));
+        // Nothing in stock: the shortage bid is at its cap, ShortageBidCap times the opening bid (the seed ask here).
+        Assert.That(before.Bid, Is.EqualTo(seed * (decimal)StockRules.ShortageBidCap));
 
         // A seller on Earth posts above the seed ask; the auto-priced bid follows it on the next market pass.
         if (!_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
@@ -118,7 +121,7 @@ public class MarketBuyTests
         Assert.That(MarketBook.SetListing(bloc, new MarketListing { CargoId = "space-crete", SellQuantity = 100, Ask = seed + 2m }), Is.True);
         Run(@"{ ""days"": 3 }");
         Assert.That(MarketBook.TryGet(_earth, "space-crete", out var after), Is.True);
-        Assert.That(after.Bid, Is.EqualTo(seed + 2m));
+        Assert.That(after.Bid, Is.EqualTo((seed + 2m) * (decimal)StockRules.ShortageBidCap));
     }
 
     [Test]

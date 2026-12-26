@@ -297,6 +297,10 @@ public class SoiTransferAction : EntityAction
     [JsonProperty]
     DateTime _approachDeadline;
 
+    /// <summary>In the target's sphere, and aerobraking has been weighed against the capture burn.</summary>
+    [JsonProperty]
+    bool _arrivalWeighed;
+
     [JsonProperty]
     double _captureDv;
 
@@ -915,6 +919,25 @@ public class SoiTransferAction : EntityAction
         Vector3 pos = state.pos;
         Vector3 vel = state.vel;
         double rHere = pos.Length();
+
+        // Just in the sphere, where aiming into the air is cheap. A goal plans this again by itself; an order given by hand has the
+        // braking queued behind this one.
+        if (!_arrivalWeighed)
+        {
+            _arrivalWeighed = true;
+            if (MovePlanner.TryAerobrakeHere(_entityCommanding, parent,
+                    new MoveOrderOptions(Periapsis: ArrivalPeriapsis, Apoapsis: ArrivalApoapsis), at, out var aerobrake))
+            {
+                aerobrake.ParentGoalId = ParentGoalId;
+                if (!_entityCommanding.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+                queue.ActionList.Insert(Array.IndexOf(queue.ActionList.ToArray(), this) + 1, aerobrake);
+                Succeed();
+                _details = "Arrived at " + TargetName() + ", aerobraking.";
+                Interrupt(at.AddSeconds(1));
+                return;
+            }
+        }
+
         bool periapsisUndershoots = orbit.Periapsis > 1 && orbit.Periapsis < parking;
         bool straightPass = orbit.Eccentricity > StraightPassEccentricity;
 
