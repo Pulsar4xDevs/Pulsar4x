@@ -11,8 +11,8 @@ namespace Pulsar4X.Client;
 
 /// <summary>
 /// The Design panel's Ground Kit tab, laid out as the ship kit and facility designer is: templates on the left, then the sliders, and on the
-/// right what they make, its rounds and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
-/// a click shows what it is, or puts a weapon of one's own on the sliders. The engine works it all out
+/// right what they make, its rounds or the chassis it fits in, and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
+/// a click shows what it is, or puts a weapon or engine of one's own on the sliders. The engine works it all out
 /// (<see cref="IGameClient.PreviewGroundKit"/>).
 /// </summary>
 public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow>
@@ -30,7 +30,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     /// <summary>The template on the sliders; empty for none.</summary>
     string _template = "";
     Dictionary<string, double> _values = new();
-    /// <summary>The saved weapon that the sliders began with.</summary>
+    /// <summary>The saved design that the sliders began with.</summary>
     string _from = "";
     string _name = "";
     /// <summary>The kit that is shown in place of the sliders; empty for none.</summary>
@@ -55,7 +55,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     internal string InspectedForTest => _inspected;
     internal GroundKitStats? StatsForTest => _stats;
 
-    /// <summary>Puts a saved weapon on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
+    /// <summary>Puts a saved weapon or engine on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
     internal void Open(string? id)
     {
         if (Client() is not { } client)
@@ -85,7 +85,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _saving = null;
     }
 
-    /// <summary>One's own weapon on the sliders, and anything else as it is.</summary>
+    /// <summary>One's own weapon or engine on the sliders, and anything else as it is.</summary>
     void Show(string id, GroundForcesView forces)
     {
         if (forces.Components.FirstOrDefault(c => c.Id == id) is not { } kit)
@@ -168,8 +168,8 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     void Templates(GroundForcesView forces)
     {
         DisplayHelpers.Header("Select a Template",
-            "Ground kit templates act as a framework for designing weapons.\n\n" +
-            "Select a template and then design the attributes of the weapon to your specification.\n" +
+            "Ground kit templates act as a framework for designing weapons and engines.\n\n" +
+            "Select a template and then design its attributes to your specification.\n" +
             "Once the design is saved it can be put in your ground units.");
         _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
         foreach (var template in filtered)
@@ -186,7 +186,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     {
         DisplayHelpers.Header("All Ground Kit",
             "What ground units are made of. Click on something to see what it is.\n" +
-            "A click on a weapon of your own puts it on the sliders, to make another from it.");
+            "A click on a design of your own puts it on the sliders, to make another from it.");
         _kitFilter.Draw("##ground-kit-filter", forces.Components,
             c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
         foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
@@ -226,7 +226,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.EndChild();
     }
 
-    // ----- a weapon being designed -----
+    // ----- a weapon or engine being designed -----
 
     void Design(IGameClient client, GroundForcesView forces, GroundKitTemplateView template)
     {
@@ -236,9 +236,10 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y), ImGuiChildFlags.Borders))
         {
             DisplayHelpers.Header("Specifications",
-                "Configure the specifications for the weapon below.\n\n" +
+                "Configure the specifications below.\n\n" +
                 "Different settings will determine the statistics and capabilities\n" +
-                "of the weapon, and whether a soldier can carry it.");
+                "of a weapon, and whether a soldier can carry it, or of an engine,\n" +
+                "and which chassis it fits in.");
             Presets(template);
             foreach (var property in template.Properties)
             {
@@ -250,12 +251,12 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.EndChild();
         ImGui.SameLine();
 
-        // Right column: statistics and costs on top, the rounds in the middle, finalize at the bottom.
+        // Right column: statistics and costs on top, the rounds or the chassis in the middle, finalize at the bottom.
         var position = ImGui.GetCursorPos();
         if (ImGui.BeginChild("GroundKitStatistics", new Vector2(room.X * 0.49f, room.Y * 0.36f), ImGuiChildFlags.Borders))
         {
             DisplayHelpers.Header("Statistics");
-            Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section != "Rounds").Select(s => (s.Name, s.Value)));
+            Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section is not ("Rounds" or "Chassis")).Select(s => (s.Name, s.Value)));
             ImGui.NewLine();
             DisplayHelpers.Header("Resources Required");
             Table("GroundKitCostsTable", "Resource", "Quantity Needed", stats.Goods.Where(g => g.Value > 0).Select(g => (forces.GoodNames.GetValueOrDefault(g.Key, g.Key), Stringify.Mass(g.Value, "0.##"))));
@@ -265,12 +266,16 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.368f));
         if (ImGui.BeginChild("GroundKitRounds", new Vector2(room.X * 0.49f, room.Y * 0.37f), ImGuiChildFlags.Borders))
         {
-            DisplayHelpers.Header("Rounds", "The weapon comes with them: a unit takes along as many as it has room for.");
-            foreach (var round in stats.Stats.Where(s => s.Section == "Rounds"))
+            bool engine = stats.Stats.Any(s => s.Section == "Chassis");
+            if (engine)
+                DisplayHelpers.Header("Chassis", "The chassis that take an engine, and whether this one finds room in them.");
+            else
+                DisplayHelpers.Header("Rounds", "The weapon comes with them: a unit takes along as many as it has room for.");
+            foreach (var line in stats.Stats.Where(s => s.Section == (engine ? "Chassis" : "Rounds")))
             {
-                ImGui.TextUnformatted(round.Name);
+                ImGui.TextUnformatted(line.Name);
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                PlainText.Wrapped(round.Value);
+                PlainText.Wrapped(line.Value);
                 ImGui.PopStyleColor();
             }
         }

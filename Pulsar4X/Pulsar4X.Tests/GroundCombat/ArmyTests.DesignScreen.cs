@@ -128,6 +128,52 @@ public partial class ArmyTests
         screen.Frame();
     }
 
+    /// <summary>An engine of one's own from its template to a tank with it, through the same windows.</summary>
+    [Test]
+    public void TheDesignScreen_MakesAnEngine_AndAVehicleWithIt()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        FunctionBar.GetInstance().SetActive();
+        GroundForcesView Forces()
+        {
+            GroundForcesSource.Refresh();
+            return GroundForcesSource.Get(screen.Client);
+        }
+        var panel = DesignPanel.GetInstance();
+        var kit = GroundKitDesignWindow.GetInstance();
+        panel.OpenDesigner(DesignTabs.GroundKit, null);
+        kit.SelectTemplate("electric-drive");
+        kit.Set("PowerKw", 400);
+        screen.Frame(3);
+        Assert.That(kit.StatsForTest!.Stats.Count(s => s.Section == "Chassis"), Is.EqualTo(5));
+        kit.Rename("Quiet drive");
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        var engine = Forces().Components.Single(c => c.Name == "Quiet drive");
+        Assert.That((engine.Yours, engine.Kind, engine.ForSoldiers), Is.EqualTo((true, GroundPartKind.Engine, false)));
+        panel.OpenDesigner(DesignTabs.GroundKit, engine.Id);
+        screen.Frame(3);
+        Assert.That((kit.SpecForTest.Template, kit.SpecForTest.Values["PowerKw"]), Is.EqualTo(("electric-drive", 400.0)));
+
+        panel.OpenDesigner(DesignTabs.GroundUnit, "tank");
+        var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
+        var parts = Field<List<string>>(units, "_parts");
+        parts[parts.IndexOf("tank-engine")] = engine.Id;
+        typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Quiet tank");
+        screen.Frame(3);
+        var stats = Field<GroundDesignStats>(units, "_stats");
+        Assert.That(stats.Problem, Is.Empty);
+        Assert.That(stats.Stats.Single(s => s.Name == "Fuel").Value, Does.StartWith("150 kg, "));
+
+        // Its tile, in the list of ground kit.
+        panel.CloseDesigner();
+        panel.SetKindForTest(4);
+        screen.Frame(3);
+        panel.SetActive(false);
+        screen.Frame();
+    }
+
     /// <summary>A tab without a designer would show the list of designs.</summary>
     [Test]
     public void EveryTabOfTheDesignScreen_HasItsDesigner()

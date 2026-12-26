@@ -266,7 +266,7 @@ namespace Pulsar4X.Client
                 Kind.Parts => "Pick a template in the designer: an engine, a tank, a bridge.",
                 Kind.Facilities => "Pick a template in the designer: a mine, a warehouse, a power plant.",
                 Kind.GroundUnits => "Put a soldier's or a vehicle's kit together.",
-                Kind.GroundKit => "Pick a template in the designer: a slugthrower, an energy weapon, a railgun.",
+                Kind.GroundKit => "Pick a template in the designer: a slugthrower, a railgun, a vehicle engine.",
                 _ => "",
             });
         }
@@ -488,17 +488,17 @@ namespace Pulsar4X.Client
         private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
         {
             var templates = forces.KitTemplates.ToDictionary(t => t.Id, t => t.Name);
-            string TypeOf(GroundComponentView c) => templates.GetValueOrDefault(c.Template, "Weapon");
+            string TypeOf(GroundComponentView c) => templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
             var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground kit of your own yet" : "No ground kit matches",
-                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is.",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer, and engines for their vehicles. The designer also shows all the kit there is.",
                         all.Count == 0 && forces.Reason.Length == 0 ? "New ground kit" : null))
                     OpenDesigner(DesignTabs.GroundKit, null);
                 return;
             }
-            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit);
+            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit);
         }
 
         private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer)
