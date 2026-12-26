@@ -41,7 +41,9 @@ public class GroundSceneTests
         foreach (var zone in Enum.GetValues<HullZone>())
             Assert.That(scene.Geometry3D!.Plates.Any(p => p.Zone == zone), Is.True, $"{zone} has a skin");
 
-        int placed = target.IsPerson ? _data.BodyPlans["human-body"].Parts.Count : _data.GroundDesigns[id].Components.Count - 1;
+        // What is fixed to the outside of a vehicle, such as its smoke dischargers, takes no room in the hull and is not a part that shots meet.
+        int placed = target.IsPerson ? _data.BodyPlans["human-body"].Parts.Count
+            : _data.GroundDesigns[id].Components.Count(c => !_data.GroundComponents[c].Outside && _data.GroundComponents[c].Kind != GroundComponentKind.Hull);
         Assert.That(scene.Geometry3D!.Modules.Count, Is.EqualTo(placed), "every selected component is there");
 
         var volumes = scene.Geometry3D.Modules;
