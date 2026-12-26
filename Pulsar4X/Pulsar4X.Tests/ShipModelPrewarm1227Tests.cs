@@ -279,6 +279,7 @@ public class ShipModelPrewarm1227Tests
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public GroundForcesView GetGroundForces() => throw new NotSupportedException();
         public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design) => throw new NotSupportedException();
+        public GroundKitStats PreviewGroundKit(GroundKitSpec kit) => throw new NotSupportedException();
         public GroundClashView GetGroundClash(int battleId, int clash) => throw new NotSupportedException();
         public GroundInteriorView GetGroundInterior(int colonyId) => throw new NotSupportedException();
         public GroundHitView ReplayGroundHit(int battleId, int clash, int hitEvent) => throw new NotSupportedException();

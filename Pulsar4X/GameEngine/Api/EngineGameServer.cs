@@ -535,6 +535,8 @@ namespace Pulsar4X.Engine.Api
 
         public GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design) => GroundCombat.GroundDesigner.Stats(_game, session.FactionId, design);
 
+        public GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit) => GroundCombat.GroundKitDesigner.Stats(_game, session.FactionId, kit);
+
         public GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash) => _ground.Clash(session.FactionId, battleId, clash);
 
         public GroundInteriorView GetGroundInterior(PlayerSession session, int colonyId) => _interiors.Interior(session.FactionId, colonyId);

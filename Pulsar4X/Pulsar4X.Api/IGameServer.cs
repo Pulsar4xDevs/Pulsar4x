@@ -66,6 +66,9 @@ public interface IGameServer
     /// the frame then. Does not change any state; <see cref="SaveGroundDesignCommand"/> saves it.</summary>
     GroundDesignStats PreviewGroundDesign(PlayerSession session, GroundDesignSpec design);
 
+    /// <summary>What a ground weapon made from a template like this would be, and what is wrong with it. Does not change any state; <see cref="SaveGroundKitCommand"/> saves it.</summary>
+    GroundKitStats PreviewGroundKit(PlayerSession session, GroundKitSpec kit);
+
     /// <summary>A clash of a ground battle that has been fought, by its place in <see cref="GroundBattleView.Clashes"/>, to play back beat by beat.
     /// The same however often it is asked for, and after a save and load. Does not change any state.</summary>
     GroundClashView GetGroundClash(PlayerSession session, int battleId, int clash);

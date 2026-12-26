@@ -96,6 +96,8 @@ public static class GroundDesigner
         if (design.Components.FirstOrDefault(c => !data.GroundComponents.ContainsKey(c)) is { } unknown)
             return $"There is no component '{unknown}' in the game data.";
         var parts = design.Components.Select(c => data.GroundComponents[c]).ToList();
+        if (parts.Any(p => p.OwnerFactionId is { } owner && owner != design.OwnerFactionId))
+            return "It has a component that another faction designed.";
         bool person = design.Species != "";
         var guns = parts.Where(p => p.Kind == GroundComponentKind.Gun).ToList();
         if (parts.FirstOrDefault(p => ForSoldiers(p) != person) is { } other)

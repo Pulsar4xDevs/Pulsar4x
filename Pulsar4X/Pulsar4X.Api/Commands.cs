@@ -158,6 +158,12 @@ public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Co
 /// </summary>
 public sealed record SaveGroundDesignCommand(int TargetEntityId, GroundDesignSpec Design) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Save a weapon that was made from a template, with its rounds and their ammunition. It is never changed again. Targets the faction. The
+/// command id of the result is the weapon's (<see cref="GroundComponentView.Id"/>).
+/// </summary>
+public sealed record SaveGroundKitCommand(int TargetEntityId, GroundKitSpec Kit) : GameCommand(TargetEntityId);
+
 /// <summary>Save a group of unit designs, new or changed. Armies that were raised with it stay as they are. Targets the faction. The command id of the result is the group's.</summary>
 public sealed record SaveGroundGroupCommand(int TargetEntityId, GroundGroupSpec Group) : GameCommand(TargetEntityId);
 

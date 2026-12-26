@@ -200,6 +200,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(RemoveConstructionJobCommand)] = TranslateRemoveConstructionJob,
                 [typeof(RaiseArmyCommand)] = TranslateRaiseArmy,
                 [typeof(SaveGroundDesignCommand)] = TranslateSaveGroundDesign,
+                [typeof(SaveGroundKitCommand)] = TranslateSaveGroundDesign,
                 [typeof(SaveGroundGroupCommand)] = TranslateSaveGroundDesign,
                 [typeof(SaveGroundFormationCommand)] = TranslateSaveGroundDesign,
                 [typeof(DeleteGroundFormationCommand)] = TranslateSaveGroundDesign,
@@ -4275,16 +4276,17 @@ namespace Pulsar4X.Engine.Api
             return CommandResult.Ok(army.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
-        /// <summary>Unit designs, and the groups and formations made of them.</summary>
+        /// <summary>Unit designs, the weapons for them, and the groups and formations made of them.</summary>
         private CommandResult TranslateSaveGroundDesign(Entity faction, Entity commanded, GameCommand command)
         {
             if (commanded.Id != faction.Id)
-                return CommandResult.Reject("Unit designs, groups and formations are one's own faction's.");
+                return CommandResult.Reject("Unit designs, ground kit, groups and formations are one's own faction's.");
             if (command is DeleteGroundFormationCommand delete)
                 return GroundFormations.Delete(_game, faction.Id, delete.Id) is { } needed ? CommandResult.Reject(needed) : CommandResult.Ok(delete.Id);
             string problem;
             string? id = command switch
             {
+                SaveGroundKitCommand save => GroundKitDesigner.Save(_game, faction.Id, save.Kit, out problem),
                 SaveGroundGroupCommand save => GroundFormations.Save(_game, faction.Id, save.Group, out problem),
                 SaveGroundFormationCommand save => GroundFormations.Save(_game, faction.Id, save.Formation, out problem),
                 _ => GroundDesigner.Save(_game, faction.Id, ((SaveGroundDesignCommand)command).Design, out problem),

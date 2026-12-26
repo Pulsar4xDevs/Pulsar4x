@@ -1,0 +1,357 @@
+[
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "chemical-slugthrower",
+      "Name": "Chemical Slugthrower",
+      "Kind": "Weapon",
+      "Description": "A barrel and propellant: rifles and machine guns, autocannons, anti-tank guns, tank cannon and howitzers. What it weighs and how hard it kicks decide whether a soldier can carry it or a vehicle has to.",
+      "Properties": [
+        { "Id": "CalibreMm", "Name": "Calibre", "Unit": "mm", "Description": "The bore. The weight of a shell grows with its cube, and so do its burst and the weight of the gun.", "Min": 4.5, "Max": 155, "Step": 0.5, "Default": 5.5, "Log": true },
+        { "Id": "BarrelCalibres", "Name": "Barrel length", "Unit": "calibres", "Description": "In widths of the bore. A longer barrel makes more of a large charge and shoots straighter, and weighs more.", "Min": 12, "Max": 100, "Step": 1, "Default": 85 },
+        { "Id": "ChargeRatio", "Name": "Propellant charge", "Unit": "of the shot's weight", "Description": "Propellant against the weight of a full-calibre shot. More is faster, kicks harder and makes heavier cartridges.", "Min": 0.05, "Max": 0.8, "Step": 0.01, "Default": 0.4 },
+        { "Id": "Loading", "Name": "Loading", "Description": "By hand is lightest. A self-loading or fully automatic gun has a mechanism that weighs more the heavier its cartridges and the faster it fires: for a large gun, an autoloader.", "Default": 1, "Options": [ "By hand", "Self-loading", "Fully automatic" ] },
+        { "Id": "RoundsPerMinute", "Name": "Aimed rate of fire", "Unit": "a minute", "Description": "Aimed rounds in a minute of a fight, kept up for its whole length, and not what the mechanism could do in a burst.", "Min": 0.2, "Max": 16, "Step": 0.1, "Default": 3, "Log": true },
+        { "Id": "Indirect", "Name": "Indirect fire", "Description": "A howitzer: it lobs its shells over hills at what others have spotted, and stays in the rear.", "Default": 0, "Toggle": true },
+        { "Id": "Ball", "Name": "Ball", "Description": "Plain full-calibre steel shot, for soldiers.", "Default": 1, "Toggle": true },
+        { "Id": "Ap", "Name": "Armour-piercing", "Description": "Full-calibre hardened steel shot.", "Default": 0, "Toggle": true },
+        { "Id": "Sabot", "Name": "Sabot", "Description": "A thin tungsten dart in a light shoe: far faster, and best against thick armour.", "Default": 0, "Toggle": true },
+        { "Id": "He", "Name": "High explosive", "Description": "Bursts where it lands, and still does something to those who are dug in.", "Default": 0, "Toggle": true },
+        { "Id": "Frag", "Name": "Fragmentation", "Description": "Bursts into more fragments, which do little to those who are dug in.", "Default": 0, "Toggle": true },
+        { "Id": "Smoke", "Name": "Smoke", "Description": "For howitzers: smoke that hides, and weakens lasers.", "Default": 0, "Toggle": true }
+      ],
+      "Formulas": {
+        "PropellantJPerKg": "4000000",
+        "GasSpeedMs": "1500",
+        "BoreM": "CalibreMm / 1000",
+        "BoreM3": "Pow(BoreM, 3)",
+        "BarrelM": "BoreM * BarrelCalibres",
+        "Efficiency": "0.32 * (1 - Exp(0 - BarrelCalibres / (12 + 16 * ChargeRatio)))",
+        "BallKg": "22500 * BoreM3",
+        "ApKg": "16000 * BoreM3",
+        "ShellKg": "13000 * BoreM3",
+        "DartKg": "0.33 * ApKg",
+        "DartInShoeKg": "0.5 * ApKg",
+        "ChargeKg": "ChargeRatio * ApKg",
+        "ShellChargeKg": "Min(ChargeRatio, Max(0.2, 18 / CalibreMm)) * ShellKg",
+        "BallMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeRatio * BallKg / (BallKg + ChargeRatio * BallKg / 3))",
+        "ApMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeKg / (ApKg + ChargeKg / 3))",
+        "DartMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ChargeKg / (DartInShoeKg + ChargeKg / 3))",
+        "ShellMs": "Sqrt(2 * Efficiency * PropellantJPerKg * ShellChargeKg / (ShellKg + ShellChargeKg / 3))",
+        "CaseShare": "1 + Min(4, 30 / CalibreMm)",
+        "BallCartridgeKg": "BallKg * (1 + ChargeRatio * CaseShare)",
+        "ApCartridgeKg": "ApKg + ChargeKg * CaseShare",
+        "DartCartridgeKg": "DartInShoeKg + ChargeKg * CaseShare",
+        "ShellCartridgeKg": "ShellKg + ShellChargeKg * CaseShare",
+        "CartridgeKg": "Max(if(Ball != 0, BallCartridgeKg, 0), if(Ap != 0, ApCartridgeKg, 0), if(Sabot != 0, DartCartridgeKg, 0), if(He + Frag + Smoke != 0, ShellCartridgeKg, 0))",
+        "RecoilNs": "Max(if(Ball != 0, BallKg * BallMs + ChargeRatio * BallKg * GasSpeedMs, 0), if(Ap != 0, ApKg * ApMs + ChargeKg * GasSpeedMs, 0), if(Sabot != 0, DartInShoeKg * DartMs + ChargeKg * GasSpeedMs, 0), if(He + Frag + Smoke != 0, ShellKg * ShellMs + ShellChargeKg * GasSpeedMs, 0))",
+        "BarrelKg": "20000 * BoreM3 * BarrelCalibres",
+        "MountKg": "0.8 * Pow(Max(RecoilNs, 0.1), 0.7)",
+        "LoaderKg": "if(Loading = 0, 0, if(Loading = 1, 15, 18) * CartridgeKg * RoundsPerMinute)",
+        "MassKg": "BarrelKg + MountKg + LoaderKg",
+        "MostCarriedKg": "20",
+        "MostCarriedNs": "75",
+        "Carried": "if(MassKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && Indirect = 0, 1, 0)",
+        "MostPerMinute": "if(Loading = 0, Min(2, 4 / Sqrt(Max(1, CartridgeKg / 2))), if(Loading = 1, Min(5, 12 / Sqrt(Max(1, CartridgeKg))), 16 / Sqrt(Max(1, CartridgeKg))))",
+        "MainMs": "if(Ball != 0, BallMs, if(Ap != 0, ApMs, if(Sabot != 0, DartMs, ShellMs)))",
+        "MainKg": "if(Ball != 0, BallKg, if(Ap != 0, ApKg, if(Sabot != 0, DartKg, ShellKg)))",
+        "MainM": "if(Ball + Ap = 0 && Sabot != 0, 0.6, 1) * BoreM",
+        "SlowsInM": "2 * MainKg / (1.225 * 0.3 * 0.7854 * MainM * MainM)",
+        "StraightRangeM": "2500 * (1 - Exp(0 - SlowsInM / 2500)) * Min(1.15, Sqrt(MainMs / 900))",
+        "LobbedRangeM": "0.32 * ShellMs * ShellMs / 9.81",
+        "RangeM": "Round(if(Indirect != 0, LobbedRangeM, StraightRangeM) / 50, 0) * 50",
+        "MinRangeM": "Round(0.075 * RangeM / 50, 0) * 50",
+        "DirectRangeM": "Round(0.4 * StraightRangeM / 50, 0) * 50",
+        "SpreadMrad": "(if(Carried = 1, 14 + 0.7 * RoundsPerMinute, 1.8 + 0.15 * RoundsPerMinute) + Indirect) * Max(0.85, Min(1.5, Pow(50 / BarrelCalibres, 0.3)))",
+        "SuppressionPerRound": "0.22 * Pow(CalibreMm / 5.56, 1.2) / (1 + RoundsPerMinute / 8)",
+        "FragmentsPerM2": "0.006 * Pow(CalibreMm / 75, 2.5)",
+        "BlastKg": "2.2 * Pow(CalibreMm / 105, 3)",
+        "SmokeLaid": "Min(100, 40 * Pow(CalibreMm / 105, 2))",
+        "LoadKg": "if(Carried = 1, 1.2 * MassKg, Max(150, 4.5 * CartridgeKg))",
+        "Packing": "if(Carried = 1, 1.5, 1.1)",
+        "BallRounds": "Max(1, Floor(LoadKg / Packing / BallCartridgeKg))",
+        "ApRounds": "Max(1, Floor(LoadKg / Packing / ApCartridgeKg))",
+        "DartRounds": "Max(1, Floor(LoadKg / Packing / DartCartridgeKg))",
+        "ShellRounds": "Max(1, Floor(LoadKg / Packing / ShellCartridgeKg))",
+        "RackM": "if(Carried = 1, 0, if(CalibreMm <= 90 || Indirect != 0, 0.75, 1))",
+        "RackWidthM": "if(Carried = 1, 0, 0.42)",
+        "RackHeightM": "if(Carried = 1, 0, 0.38)",
+        "RackHitPoints": "if(Carried = 1, 0, 25)",
+        "MainLoads": "if(Carried = 1, 1, if(Indirect != 0, 4, 2))",
+        "OtherLoads": "if(Carried = 1, 1, 2)"
+      },
+      "Checks": [
+        { "When": "RoundsPerMinute > MostPerMinute + 0.05 && Loading = 0", "Text": "A crew loads these by hand at most {MostPerMinute:0.0} times a minute. Give it a loader, or fire slower." },
+        { "When": "RoundsPerMinute > MostPerMinute + 0.05", "Text": "This loading keeps up at most {MostPerMinute:0.0} aimed rounds a minute with these cartridges." },
+        { "When": "Ball != 0 && CalibreMm > 40", "Text": "Ball is for calibres up to 40 mm. Take armour-piercing shot or shells." },
+        { "When": "Sabot != 0 && CalibreMm < 20", "Text": "Sabot shot needs a calibre of at least 20 mm." },
+        { "When": "He + Frag != 0 && CalibreMm < 20", "Text": "Shells that burst need a calibre of at least 20 mm." },
+        { "When": "Indirect != 0 && CalibreMm < 60", "Text": "Indirect fire needs a calibre of at least 60 mm." },
+        { "When": "Indirect != 0 && He + Frag = 0", "Text": "A howitzer needs high-explosive or fragmentation shells to lob." },
+        { "When": "Smoke != 0 && Indirect = 0", "Text": "Smoke shells are for indirect fire." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Barrel", "Text": "{BarrelM:0.00} m, {BarrelKg:#,0.#} kg" },
+        { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
+        { "Name": "Loader", "When": "Loading != 0", "Text": "{LoaderKg:#,0.#} kg" },
+        { "Name": "Heaviest cartridge", "Text": "{CartridgeKg:#,0.###} kg" },
+        { "Name": "Range", "When": "Indirect = 0", "Text": "{RangeM:#,0} m" },
+        { "Name": "Range", "When": "Indirect != 0", "Text": "{MinRangeM:#,0} to {RangeM:#,0} m over hills, {DirectRangeM:#,0} m straight" },
+        { "Name": "Spread", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Fastest aimed fire with this loading", "Text": "{MostPerMinute:0.0} a minute" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a round" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(12 + 0.55 * CalibreMm, 0))",
+        "SizeM": [
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 1.5, 1.8), 1.1 + 0.0045 * CalibreMm))",
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 0.45, 0.5), 0.18 + 0.0025 * CalibreMm))",
+          "=if(Carried = 1, 0, Min(if(Indirect != 0, 0.45, 0.5), 0.18 + 0.0025 * CalibreMm))"
+        ],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * RoundsPerMinute",
+        "RangeM": "=RangeM",
+        "Indirect": "=Indirect",
+        "MinRangeM": "=if(Indirect != 0, MinRangeM, 0)",
+        "DirectRangeM": "=if(Indirect != 0, DirectRangeM, 0)",
+        "ScatterM": "=if(Indirect != 0, 0.0125 * RangeM, 0)",
+        "FlightSpeedMs": "=if(Indirect != 0, 0.53 * ShellMs, 0)",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "ball", "When": "Ball", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm ball", "CalibreMm": "=CalibreMm", "MassKg": "=BallKg", "CartridgeKg": "=BallCartridgeKg", "MuzzleSpeedMs": "=BallMs", "DragCoefficient": 0.3, "Material": "round-steel" },
+          "Ammunition": { "Name": "{Name}: ball", "MassKg": "=BallRounds * BallCartridgeKg * Packing", "Rounds": "=BallRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        },
+        {
+          "Id": "ap", "When": "Ap", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm armour-piercing shot", "CalibreMm": "=CalibreMm", "MassKg": "=ApKg", "CartridgeKg": "=ApCartridgeKg", "MuzzleSpeedMs": "=ApMs", "DragCoefficient": 0.3, "Material": "hard-steel", "SuppressionShare": 0.8 },
+          "Ammunition": { "Name": "{Name}: armour-piercing", "MassKg": "=ApRounds * ApCartridgeKg * Packing", "Rounds": "=ApRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        },
+        {
+          "Id": "sabot", "When": "Sabot", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm sabot shot", "CalibreMm": "=0.6 * CalibreMm", "MassKg": "=DartKg", "CartridgeKg": "=DartCartridgeKg", "MuzzleSpeedMs": "=DartMs", "DragCoefficient": 0.3, "Material": "tungsten", "SuppressionShare": 0.4 },
+          "Ammunition": { "Name": "{Name}: sabot", "MassKg": "=DartRounds * DartCartridgeKg * Packing", "Rounds": "=DartRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        },
+        {
+          "Id": "he", "When": "He", "Loads": "MainLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm high-explosive shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel", "SuppressionShare": 1.2,
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=FragmentsPerM2", "DugInShare": [ 1, 0.8, 0.6, 0.5 ], "BlastKg": "=if(Indirect != 0, BlastKg, 0)" } },
+          "Ammunition": { "Name": "{Name}: high explosive", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        },
+        {
+          "Id": "frag", "When": "Frag", "Loads": "OtherLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm fragmentation shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel",
+            "Burst": { "Fragment": "shell-fragment", "HitsPerM2": "=1.67 * FragmentsPerM2", "DugInShare": [ 1, 0.4, 0.2, 0.1 ], "BlastKg": "=if(Indirect != 0, 0.8 * BlastKg, 0)" } },
+          "Ammunition": { "Name": "{Name}: fragmentation", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        },
+        {
+          "Id": "smoke", "When": "Smoke", "Loads": "OtherLoads",
+          "Round": { "Name": "{CalibreMm:0.##} mm smoke shell", "CalibreMm": "=CalibreMm", "MassKg": "=ShellKg", "CartridgeKg": "=ShellCartridgeKg", "MuzzleSpeedMs": "=ShellMs", "DragCoefficient": 0.3, "Material": "steel", "Smoke": "=SmokeLaid" },
+          "Ammunition": { "Name": "{Name}: smoke", "MassKg": "=ShellRounds * ShellCartridgeKg * Packing", "Rounds": "=ShellRounds", "HitPoints": "=RackHitPoints", "SizeM": [ "=RackM", "=RackWidthM", "=RackHeightM" ], "Material": "steel" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Infantry rifle", "Values": { "CalibreMm": 5.5, "BarrelCalibres": 85, "ChargeRatio": 0.4, "Loading": 1, "RoundsPerMinute": 3, "Ball": 1 } },
+        { "Name": "Machine gun", "Values": { "CalibreMm": 7.5, "BarrelCalibres": 72, "ChargeRatio": 0.4, "Loading": 2, "RoundsPerMinute": 8, "Ball": 1 } },
+        { "Name": "Autocannon", "Values": { "CalibreMm": 30, "BarrelCalibres": 80, "ChargeRatio": 0.42, "Loading": 2, "RoundsPerMinute": 8, "Ball": 0, "Ap": 1, "He": 1 } },
+        { "Name": "Anti-tank gun", "Values": { "CalibreMm": 75, "BarrelCalibres": 46, "ChargeRatio": 0.3, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1, "He": 1 } },
+        { "Name": "Tank cannon", "Values": { "CalibreMm": 105, "BarrelCalibres": 52, "ChargeRatio": 0.45, "Loading": 0, "RoundsPerMinute": 0.8, "Ball": 0, "Sabot": 1, "He": 1 } },
+        { "Name": "Howitzer", "Values": { "CalibreMm": 105, "BarrelCalibres": 25, "ChargeRatio": 0.12, "Loading": 0, "RoundsPerMinute": 1.2, "Indirect": 1, "Ball": 0, "He": 1, "Smoke": 1 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "energy-weapon",
+      "Name": "Energy Weapon",
+      "Kind": "Weapon",
+      "Description": "A pulsed laser, from a rifle with a power pack to a cannon on a tank. It hits at once and has no recoil, but air takes something out of the beam and smoke takes a lot.",
+      "Properties": [
+        { "Id": "PulseKJ", "Name": "Pulse energy", "Unit": "kJ", "Description": "What leaves the lens in one pulse. Capacitors, laser and cooling all grow with it.", "Min": 10, "Max": 20000, "Step": 10, "Default": 100, "Log": true },
+        { "Id": "PulseMs", "Name": "Pulse length", "Unit": "ms", "Description": "A shorter pulse is more intense.", "Min": 1, "Max": 50, "Step": 1, "Default": 10 },
+        { "Id": "WavelengthNm", "Name": "Wavelength", "Unit": "nm", "Description": "Shorter light makes a smaller spot, and air takes more out of it. Generating light shorter than 1000 nm costs efficiency.", "Min": 350, "Max": 10600, "Step": 10, "Default": 1060, "Log": true },
+        { "Id": "ApertureMm", "Name": "Aperture", "Unit": "mm", "Description": "The width of the lens or mirror. A wider one makes a smaller spot far away, and weighs more.", "Min": 20, "Max": 400, "Step": 5, "Default": 80, "Log": true },
+        { "Id": "FocusM", "Name": "Focus distance", "Unit": "m", "Description": "As far as it fires. The spot grows with it.", "Min": 200, "Max": 5000, "Step": 50, "Default": 800 },
+        { "Id": "PulsesPerMinute", "Name": "Firing rate", "Unit": "a minute", "Description": "Aimed pulses in a minute of a fight. Its cooling has to carry off the waste heat of them all.", "Min": 0.2, "Max": 12, "Step": 0.1, "Default": 2.4, "Log": true },
+        { "Id": "Reserve", "Name": "Capacitor reserve", "Unit": "pulses", "Description": "Pulses its capacitors hold when full. Those beyond the first are fired on top of its rate in each beat of a clash.", "Min": 1, "Max": 6, "Step": 1, "Default": 1 }
+      ],
+      "Formulas": {
+        "CapacitorJPerKg": "150000",
+        "PackJPerKg": "9500000",
+        "CoolingKgPerKW": "0.1",
+        "Efficiency": "0.35 * Min(1, 0.4 + 0.6 * WavelengthNm / 1000)",
+        "PulseJ": "PulseKJ * 1000",
+        "ChargeJ": "PulseJ / Efficiency",
+        "HeatKW": "(ChargeJ - PulseJ) * PulsesPerMinute / 60 / 1000",
+        "ApertureM": "ApertureMm / 1000",
+        "SpotRadiusM": "Max(0.002, 1.2 * WavelengthNm / 1000000000 * FocusM / (3.1416 * ApertureM / 2))",
+        "SpotMm": "2000 * SpotRadiusM",
+        "EfficiencyPercent": "100 * Efficiency",
+        "ExtinctionPerKm": "0.1 * Pow(1060 / WavelengthNm, 1.3) + 0.15 * Pow(WavelengthNm / 10600, 2)",
+        "ArrivesPercent": "100 * Exp(0 - ExtinctionPerKm * FocusM / 1000)",
+        "CapacitorKg": "Round(Reserve, 0) * ChargeJ / CapacitorJPerKg",
+        "OpticsKg": "200 * ApertureM * ApertureM",
+        "LaserKg": "0.01 * PulseKJ",
+        "CoolingKg": "HeatKW * CoolingKgPerKW",
+        "WorksKg": "0.5 + CapacitorKg + OpticsKg + LaserKg + CoolingKg",
+        "MostCarriedKg": "20",
+        "Carried": "if(WorksKg <= MostCarriedKg && ApertureMm <= 150, 1, 0)",
+        "MassKg": "if(Carried = 1, WorksKg, 1.4 * WorksKg)",
+        "SpreadMrad": "if(Carried = 1, 10, 1.5)",
+        "SuppressionPerRound": "Min(5, 0.15 * Sqrt(PulseKJ / 100))",
+        "PulseWeighsKg": "ChargeJ / PackJPerKg",
+        "PackPulses": "Max(5, Floor(if(Carried = 1, 6, 150) / PulseWeighsKg))",
+        "WidthM": "if(Carried = 1, 0, Min(0.45, Max(ApertureM + 0.05, 0.16 + 0.04 * Sqrt(MassKg / 100))))"
+      },
+      "Checks": [
+        { "When": "SpotRadiusM > 0.05", "Text": "The spot is {SpotMm:0} mm wide at that distance and only warms what it hits. Take a wider aperture, shorter light or a nearer focus." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.#} kg" },
+        { "Name": "Laser", "Text": "{LaserKg:#,0.#} kg, {EfficiencyPercent:0} % efficient" },
+        { "Name": "Optics", "Text": "{OpticsKg:#,0.#} kg" },
+        { "Name": "Cooling", "Text": "{CoolingKg:#,0.##} kg for {HeatKW:#,0.#} kW" },
+        { "Name": "Range", "Text": "{FocusM:#,0} m" },
+        { "Name": "Spot there", "Text": "{SpotMm:0.#} mm wide" },
+        { "Name": "Gets there through clear air", "Text": "{ArrivesPercent:0} %" },
+        { "Name": "Spread", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a pulse" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(Min(60, 10 + 1.2 * Sqrt(MassKg)), 0))",
+        "SizeM": [ "=if(Carried = 1, 0, Min(1.5, 0.9 + 0.15 * Sqrt(MassKg / 100)))", "=WidthM", "=WidthM" ],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * PulsesPerMinute + Round(Reserve, 0) - 1",
+        "RangeM": "=FocusM",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "pulse", "Loads": "if(Carried = 1, 1, 2)",
+          "Round": { "Name": "{PulseKJ:#,0} kJ laser pulse", "CalibreMm": "=ApertureMm", "CartridgeKg": "=PulseWeighsKg",
+            "Beam": { "EnergyJ": "=PulseJ", "DurationS": "=PulseMs / 1000", "WavelengthNm": "=WavelengthNm", "SpotRadiusM": "=SpotRadiusM", "ExtinctionPerKm": "=ExtinctionPerKm" } },
+          "Ammunition": { "Name": "{Name}: power pack", "MassKg": "=PackPulses * PulseWeighsKg", "Rounds": "=PackPulses", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Laser rifle", "Values": { "PulseKJ": 100, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 80, "FocusM": 800, "PulsesPerMinute": 2.4, "Reserve": 1 } },
+        { "Name": "Vehicle laser", "Values": { "PulseKJ": 2000, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 200, "FocusM": 2000, "PulsesPerMinute": 2, "Reserve": 2 } },
+        { "Name": "Laser cannon", "Values": { "PulseKJ": 12000, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 350, "FocusM": 3000, "PulsesPerMinute": 1, "Reserve": 2 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "ground-railgun",
+      "Name": "Railgun",
+      "Kind": "Weapon",
+      "Description": "Two rails, a large current and a dart: faster than any propellant can drive it, and so far through armour. Capacitors, cooling and rails that hold together make it heavy.",
+      "Properties": [
+        { "Id": "BoreMm", "Name": "Bore", "Unit": "mm", "Description": "Between the rails. The dart is half as thick.", "Min": 4, "Max": 90, "Step": 0.5, "Default": 40, "Log": true },
+        { "Id": "DartBores", "Name": "Dart length", "Unit": "bores", "Description": "A longer dart is heavier and goes through more, and needs more force behind it.", "Min": 2, "Max": 12, "Step": 0.5, "Default": 5 },
+        { "Id": "RailM", "Name": "Rail length", "Unit": "m", "Description": "Longer rails need less force for the same speed, and weigh more.", "Min": 0.4, "Max": 7, "Step": 0.1, "Default": 5 },
+        { "Id": "MuzzleMs", "Name": "Muzzle velocity", "Unit": "m/s", "Description": "Its energy, and what the capacitors have to hold, grows with the square.", "Min": 1000, "Max": 4000, "Step": 50, "Default": 2300 },
+        { "Id": "ShotsPerMinute", "Name": "Firing rate", "Unit": "a minute", "Description": "Aimed shots in a minute of a fight. Its cooling has to carry off the waste heat of them all.", "Min": 0.2, "Max": 12, "Step": 0.1, "Default": 2, "Log": true },
+        { "Id": "Reserve", "Name": "Capacitor reserve", "Unit": "shots", "Description": "Shots its capacitors hold when full. Those beyond the first are fired on top of its rate in each beat of a clash.", "Min": 1, "Max": 6, "Step": 1, "Default": 1 },
+        { "Id": "Dart", "Name": "Dart", "Description": "Tungsten is heavy and goes deepest. Hard steel weighs under half as much for its size, and is easier to drive fast.", "Default": 0, "Options": [ "Tungsten", "Hard steel" ] }
+      ],
+      "Formulas": {
+        "Efficiency": "0.5",
+        "CapacitorJPerKg": "150000",
+        "PackJPerKg": "9500000",
+        "CoolingKgPerKW": "0.1",
+        "MostPressureMPa": "700",
+        "BoreM": "BoreMm / 1000",
+        "DensityKgM3": "if(Dart = 0, 17000, 7850)",
+        "DartKg": "DensityKgM3 * 0.7854 * Pow(0.5 * BoreM, 2) * DartBores * BoreM",
+        "LaunchedKg": "1.4 * DartKg",
+        "ShotJ": "LaunchedKg * MuzzleMs * MuzzleMs / 2",
+        "ChargeJ": "ShotJ / Efficiency",
+        "PressureMPa": "ShotJ / RailM / (BoreM * BoreM) / 1000000",
+        "HeatKW": "(ChargeJ - ShotJ) * ShotsPerMinute / 60 / 1000",
+        "RecoilNs": "LaunchedKg * MuzzleMs",
+        "RailKg": "72000 * BoreM * BoreM * RailM * (0.4 + 0.6 * PressureMPa / MostPressureMPa)",
+        "CapacitorKg": "Round(Reserve, 0) * ChargeJ / CapacitorJPerKg",
+        "CoolingKg": "HeatKW * CoolingKgPerKW",
+        "MountKg": "0.8 * Pow(RecoilNs, 0.7)",
+        "ShotWeighsKg": "1.2 * LaunchedKg + ChargeJ / PackJPerKg",
+        "LoaderKg": "15 * ShotWeighsKg * ShotsPerMinute",
+        "MassKg": "RailKg + CapacitorKg + CoolingKg + MountKg + LoaderKg",
+        "MostCarriedKg": "20",
+        "MostCarriedNs": "75",
+        "MostCarriedM": "1.2",
+        "Carried": "if(MassKg <= MostCarriedKg && RecoilNs <= MostCarriedNs && RailM <= MostCarriedM, 1, 0)",
+        "SlowsInM": "2 * DartKg / (1.225 * 0.3 * 0.7854 * Pow(0.5 * BoreM, 2))",
+        "StraightRangeM": "2500 * (1 - Exp(0 - SlowsInM / 2500)) * Min(1.6, Sqrt(MuzzleMs / 900))",
+        "RangeM": "Round(if(Carried = 1, Min(1200, StraightRangeM), StraightRangeM) / 50, 0) * 50",
+        "SpreadMrad": "if(Carried = 1, 13, 1.6)",
+        "SuppressionPerRound": "0.04 * BoreMm / (1 + ShotsPerMinute / 8)",
+        "PackShots": "Max(1, Floor(if(Carried = 1, 5, 150) / 1.1 / ShotWeighsKg))"
+      },
+      "Checks": [
+        { "When": "PressureMPa > MostPressureMPa", "Text": "The rails would burst: {PressureMPa:#,0} MPa, and they hold {MostPressureMPa:0}. Take longer rails, a shorter or lighter dart, or a lower velocity." }
+      ],
+      "Stats": [
+        { "Name": "Carried by", "When": "Carried = 1", "Text": "a soldier" },
+        { "Name": "Carried by", "When": "Carried = 0", "Text": "a vehicle or gun carriage" },
+        { "Name": "Weight", "Text": "{MassKg:#,0.#} kg" },
+        { "Name": "Rails", "Text": "{RailKg:#,0.#} kg, {PressureMPa:0} of {MostPressureMPa:0} MPa" },
+        { "Name": "Capacitors", "Text": "{CapacitorKg:#,0.##} kg" },
+        { "Name": "Cooling", "Text": "{CoolingKg:#,0.##} kg for {HeatKW:#,0.##} kW" },
+        { "Name": "Mount and recoil", "Text": "{RecoilNs:#,0} N s, {MountKg:#,0.#} kg" },
+        { "Name": "Loader", "Text": "{LoaderKg:#,0.#} kg" },
+        { "Name": "Range", "Text": "{RangeM:#,0} m" },
+        { "Name": "Spread", "Text": "{SpreadMrad:0.0} mrad" },
+        { "Name": "Suppression", "Text": "{SuppressionPerRound:0.##} a shot" }
+      ],
+      "Component": {
+        "MassKg": "=Round(MassKg, 2)",
+        "HitPoints": "=if(Carried = 1, 0, Round(15 + 0.7 * BoreMm, 0))",
+        "SizeM": [
+          "=if(Carried = 1, 0, Min(1.8, 1.1 + 0.007 * BoreMm))",
+          "=if(Carried = 1, 0, 0.18 + 0.0035 * BoreMm)",
+          "=if(Carried = 1, 0, 0.18 + 0.0035 * BoreMm)"
+        ],
+        "Material": "steel",
+        "RoundsPerBeat": "=5 * ShotsPerMinute + Round(Reserve, 0) - 1",
+        "RangeM": "=RangeM",
+        "SpreadMrad": "=SpreadMrad",
+        "SuppressionPerRound": "=SuppressionPerRound"
+      },
+      "Rounds": [
+        {
+          "Id": "tungsten", "When": "Dart = 0", "Loads": "if(Carried = 1, 1, 3)",
+          "Round": { "Name": "{BoreMm:0.##} mm railgun tungsten dart", "CalibreMm": "=0.5 * BoreMm", "MassKg": "=DartKg", "CartridgeKg": "=ShotWeighsKg", "MuzzleSpeedMs": "=MuzzleMs", "DragCoefficient": 0.3, "Material": "tungsten" },
+          "Ammunition": { "Name": "{Name}: tungsten darts", "MassKg": "=PackShots * ShotWeighsKg * 1.1", "Rounds": "=PackShots", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel" }
+        },
+        {
+          "Id": "steel", "When": "Dart = 1", "Loads": "if(Carried = 1, 1, 3)",
+          "Round": { "Name": "{BoreMm:0.##} mm railgun steel dart", "CalibreMm": "=0.5 * BoreMm", "MassKg": "=DartKg", "CartridgeKg": "=ShotWeighsKg", "MuzzleSpeedMs": "=MuzzleMs", "DragCoefficient": 0.3, "Material": "hard-steel" },
+          "Ammunition": { "Name": "{Name}: steel darts", "MassKg": "=PackShots * ShotWeighsKg * 1.1", "Rounds": "=PackShots", "HitPoints": "=if(Carried = 1, 0, 25)",
+            "SizeM": [ "=if(Carried = 1, 0, 0.75)", "=if(Carried = 1, 0, 0.42)", "=if(Carried = 1, 0, 0.38)" ], "Material": "steel" }
+        }
+      ],
+      "Presets": [
+        { "Name": "Heavy-weapons railgun", "Values": { "BoreMm": 6, "DartBores": 8, "RailM": 0.8, "MuzzleMs": 1800, "ShotsPerMinute": 3, "Reserve": 1, "Dart": 0 } },
+        { "Name": "Light vehicle railgun", "Values": { "BoreMm": 25, "DartBores": 6, "RailM": 3.5, "MuzzleMs": 2200, "ShotsPerMinute": 4, "Reserve": 1, "Dart": 0 } },
+        { "Name": "Tank railgun", "Values": { "BoreMm": 60, "DartBores": 5, "RailM": 6, "MuzzleMs": 2200, "ShotsPerMinute": 1, "Reserve": 2, "Dart": 0 } }
+      ]
+    }
+  }
+]

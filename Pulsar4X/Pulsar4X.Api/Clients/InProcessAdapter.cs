@@ -125,6 +125,9 @@ public sealed class InProcessAdapter : IGameClient
     public GroundDesignStats PreviewGroundDesign(GroundDesignSpec design)
         => IsConnected ? _server.PreviewGroundDesign(Session, design) : GroundDesignStats.None("not connected");
 
+    public GroundKitStats PreviewGroundKit(GroundKitSpec kit)
+        => IsConnected ? _server.PreviewGroundKit(Session, kit) : GroundKitStats.None("not connected");
+
     public GroundClashView GetGroundClash(int battleId, int clash)
         => IsConnected ? _server.GetGroundClash(Session, battleId, clash) : GroundClashView.None(battleId, clash, "not connected");
 

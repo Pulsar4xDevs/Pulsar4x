@@ -26,6 +26,7 @@
     "TemplateFiles/pointdefence.json",
     "systemGenSettings.json",
     "asteroidInterior.json",
-    "groundCombat.json"
+    "groundCombat.json",
+    "groundKitTemplates.json"
   ]
 }

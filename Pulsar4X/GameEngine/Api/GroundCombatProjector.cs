@@ -139,8 +139,10 @@ internal sealed class GroundCombatProjector
             Raising = raising == null ? new GroundRaisingView(true, 0, 1, 1, 1, 1)
                 : new GroundRaisingView(_game.Settings.FreeArmies || SeesAll(factionId), raising.BaseDays, raising.KitTonnesPerDay, raising.MostShareOfPeople, raising.MostPeopleInGroup, raising.MostVehiclesInGroup)
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
-            Components = data.GroundComponents.Values.Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
-                GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c) }).ToList(),
+            Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
+                GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
+                    Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues }).ToList(),
+            KitTemplates = data.GroundKitTemplates.Values.Select(GroundKitDesigner.ViewOf).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),
                 groupDesigns.FirstOrDefault(g => g.Members.Count == 1 && g.Members.ContainsKey(d.UniqueID))?.Members[d.UniqueID] ?? 1, d.OwnerFactionId != null)).ToList(),

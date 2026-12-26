@@ -57,6 +57,9 @@ public interface IGameClient
     /// <summary>What a ground unit put together like this would be (see <see cref="IGameServer.PreviewGroundDesign"/>).</summary>
     GroundDesignStats PreviewGroundDesign(GroundDesignSpec design);
 
+    /// <summary>What a ground weapon made from a template like this would be (see <see cref="IGameServer.PreviewGroundKit"/>).</summary>
+    GroundKitStats PreviewGroundKit(GroundKitSpec kit);
+
     /// <summary>A fought clash to play back (see <see cref="IGameServer.GetGroundClash"/>).</summary>
     GroundClashView GetGroundClash(int battleId, int clash);
 

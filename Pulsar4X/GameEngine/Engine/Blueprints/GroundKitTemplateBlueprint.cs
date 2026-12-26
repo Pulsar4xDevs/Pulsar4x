@@ -1,0 +1,86 @@
+using System.Collections.Generic;
+using Newtonsoft.Json.Linq;
+
+// The templates of ground weapons (basemod groundKitTemplates.json), read by GameEngine/GroundCombat/GroundKitDesigner. See docs/design/ground-kit-templates.md.
+namespace Pulsar4X.Blueprints
+{
+    /// <summary>
+    /// A kind of weapon that players design for their soldiers and vehicles: what they can set, and formulas that make a
+    /// <see cref="GroundComponentBlueprint"/>, its <see cref="GroundRoundBlueprint"/>s and their ammunition of it. A formula is NCalc's, and names
+    /// the <see cref="Properties"/> and the other <see cref="Formulas"/>. A text can have them in braces, with a number format: {CalibreMm:0.##}.
+    /// </summary>
+    public class GroundKitTemplateBlueprint : Blueprint
+    {
+        public string Name { get; set; } = "";
+        /// <summary>What the list of templates files it under.</summary>
+        public string Kind { get; set; } = "";
+        public string Description { get; set; } = "";
+        public List<GroundKitPropertyBlueprint> Properties { get; set; } = new();
+        /// <summary>By name, in any order.</summary>
+        public Dictionary<string, string> Formulas { get; set; } = new();
+        public List<GroundKitCheckBlueprint> Checks { get; set; } = new();
+        public List<GroundKitStatBlueprint> Stats { get; set; } = new();
+        /// <summary>The weapon, as in the data of any <see cref="GroundComponentBlueprint"/>, where a text that begins with = is a formula. Its rounds are filled in. All of its SizeM 0: a soldier's.</summary>
+        public JObject Component { get; set; } = new();
+        /// <summary>The first that is there is the one it is made for.</summary>
+        public List<GroundKitRoundBlueprint> Rounds { get; set; } = new();
+        public List<GroundKitPresetBlueprint> Presets { get; set; } = new();
+    }
+
+    /// <summary>Something the player sets: a slider, a choice or a switch.</summary>
+    public class GroundKitPropertyBlueprint
+    {
+        /// <summary>What formulas call it.</summary>
+        public string Id { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Description { get; set; } = "";
+        public string Unit { get; set; } = "";
+        public double Min { get; set; }
+        public double Max { get; set; }
+        public double Step { get; set; }
+        public double Default { get; set; }
+        /// <summary>Equal steps of the slider multiply the value.</summary>
+        public bool Log { get; set; }
+        /// <summary>A switch: 0 or 1.</summary>
+        public bool Toggle { get; set; }
+        /// <summary>A choice: the value is the place in this list, from 0.</summary>
+        public List<string> Options { get; set; } = new();
+    }
+
+    /// <summary>Something that keeps a weapon from being built.</summary>
+    public class GroundKitCheckBlueprint
+    {
+        /// <summary>A formula that is true, or not 0, when it is wrong.</summary>
+        public string When { get; set; } = "";
+        public string Text { get; set; } = "";
+    }
+
+    public class GroundKitStatBlueprint
+    {
+        public string Name { get; set; } = "";
+        public string Text { get; set; } = "";
+        /// <summary>A formula; empty for always.</summary>
+        public string When { get; set; } = "";
+    }
+
+    public class GroundKitRoundBlueprint
+    {
+        /// <summary>Ends the ids of the round and its ammunition.</summary>
+        public string Id { get; set; } = "";
+        /// <summary>A formula; empty for always.</summary>
+        public string When { get; set; } = "";
+        /// <summary>A formula: how many of its ammunition the unit designer puts with the weapon, as far as there is room.</summary>
+        public string Loads { get; set; } = "1";
+        /// <summary>As in the data of any <see cref="GroundRoundBlueprint"/>, with formulas.</summary>
+        public JObject Round { get; set; } = new();
+        /// <summary>The <see cref="GroundComponentBlueprint"/> that holds it, with formulas. Which round it holds is filled in.</summary>
+        public JObject Ammunition { get; set; } = new();
+    }
+
+    /// <summary>Values to start from; a property that is not named has its default.</summary>
+    public class GroundKitPresetBlueprint
+    {
+        public string Name { get; set; } = "";
+        public Dictionary<string, double> Values { get; set; } = new();
+    }
+}

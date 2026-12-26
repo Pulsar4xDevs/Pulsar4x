@@ -48,6 +48,7 @@ namespace Pulsar4X.Modding
         public Dictionary<string, BodyPlanBlueprint> BodyPlans { get; set; } = new ();
         public Dictionary<string, GroundRoundBlueprint> GroundRounds { get; set; } = new ();
         public Dictionary<string, GroundComponentBlueprint> GroundComponents { get; set; } = new ();
+        public Dictionary<string, GroundKitTemplateBlueprint> GroundKitTemplates { get; set; } = new ();
         public Dictionary<string, GroundDesignBlueprint> GroundDesigns { get; set; } = new ();
         public Dictionary<string, GroundGroupBlueprint> GroundGroups { get; set; } = new ();
         public Dictionary<string, GroundFormationBlueprint> GroundFormations { get; set; } = new ();

@@ -110,7 +110,7 @@ namespace Pulsar4X.Modding
 
         /// <summary>
         /// What a tech can unlock, read from a mod's data files without the rest of the mod: techs, component templates,
-        /// industry types, armor and cargo types, plus the ids of everything the mods define (of any type, unbuilt).
+        /// industry types, armor and cargo types, the templates of ground weapons (for saves from before there were any), plus the ids of everything the mods define (of any type, unbuilt).
         /// </summary>
         public sealed class UnlockableData
         {
@@ -119,6 +119,7 @@ namespace Pulsar4X.Modding
             public Dictionary<string, IndustryTypeBlueprint> IndustryTypes { get; } = new();
             public Dictionary<string, ArmorBlueprint> Armor { get; } = new();
             public Dictionary<string, CargoTypeBlueprint> CargoTypes { get; } = new();
+            public Dictionary<string, GroundKitTemplateBlueprint> GroundKitTemplates { get; } = new();
             /// <summary>Every UniqueID the mods read so far define, of any data type (removed ones taken out again).</summary>
             public HashSet<string> DefinedIds { get; } = new(StringComparer.Ordinal);
         }
@@ -152,7 +153,8 @@ namespace Pulsar4X.Modding
                             ids.Add((id, string.Equals(item["Operation"]?.ToString(), nameof(ModInstruction.OperationType.Remove), StringComparison.Ordinal)));
                         string? type = item["Type"]?.ToString();
                         if (type is not (nameof(ModInstruction.DataType.Tech) or nameof(ModInstruction.DataType.ComponentTemplate)
-                            or nameof(ModInstruction.DataType.IndustryType) or nameof(ModInstruction.DataType.Armor) or nameof(ModInstruction.DataType.CargoType)))
+                            or nameof(ModInstruction.DataType.IndustryType) or nameof(ModInstruction.DataType.Armor) or nameof(ModInstruction.DataType.CargoType)
+                            or nameof(ModInstruction.DataType.GroundKitTemplate)))
                             continue;
                         var instruction = item.ToObject<ModInstruction>(serializer);
                         if (instruction?.Data == null)
@@ -175,6 +177,7 @@ namespace Pulsar4X.Modding
                     case ModInstruction.DataType.ComponentTemplate: ApplyModGeneric(data.ComponentTemplates, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.IndustryType: ApplyModGeneric(data.IndustryTypes, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.Armor: ApplyModGeneric(data.Armor, instruction, manifest.Namespace); break;
+                    case ModInstruction.DataType.GroundKitTemplate: ApplyModGeneric(data.GroundKitTemplates, instruction, manifest.Namespace); break;
                     case ModInstruction.DataType.CargoType: ApplyModGeneric(data.CargoTypes, instruction, manifest.Namespace); break;
                 }
             }
@@ -809,6 +812,9 @@ namespace Pulsar4X.Modding
                     break;
                 case ModInstruction.DataType.GroundStructure:
                     ApplyModGeneric<GroundStructureBlueprint>(baseData.GroundStructures, mod, modNamespace);
+                    break;
+                case ModInstruction.DataType.GroundKitTemplate:
+                    ApplyModGeneric<GroundKitTemplateBlueprint>(baseData.GroundKitTemplates, mod, modNamespace);
                     break;
                 case ModInstruction.DataType.GroundCombatRules:
                     ApplyModGeneric<GroundCombatRulesBlueprint>(baseData.GroundCombatRules, mod, modNamespace);

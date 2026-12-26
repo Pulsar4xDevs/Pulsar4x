@@ -25,6 +25,8 @@ public sealed record GroundForcesView(IReadOnlyList<GroundArmyView> Armies, IRea
     public GroundRaisingView Raising { get; init; } = new(true, 0, 1, 1, 1, 1);
     /// <summary>What the unit designer has to choose from: components, the species a soldier can be of (id and name), and the designs there are.</summary>
     public IReadOnlyList<GroundComponentView> Components { get; init; } = Array.Empty<GroundComponentView>();
+    /// <summary>What new ground kit can be made from.</summary>
+    public IReadOnlyList<GroundKitTemplateView> KitTemplates { get; init; } = Array.Empty<GroundKitTemplateView>();
     public IReadOnlyList<(string Id, string Name)> Species { get; init; } = Array.Empty<(string, string)>();
     public IReadOnlyList<GroundDesignView> Designs { get; init; } = Array.Empty<GroundDesignView>();
     /// <summary>The names of the goods that armies cost, by cargo id.</summary>
@@ -101,6 +103,40 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public bool Observer { get; init; }
     /// <summary>For equipment: what it holds for others.</summary>
     public double SupplyPoints { get; init; }
+    /// <summary>Its size in a vehicle: along, across and up, metres. All 0 for what a soldier has.</summary>
+    public IReadOnlyList<double> SizeM { get; init; } = Array.Empty<double>();
+    public double HitPoints { get; init; }
+    /// <summary>What it is made of, by the id of the material; empty when that does not matter.</summary>
+    public string Material { get; init; } = "";
+    /// <summary>Designed by a player's faction and not part of the game data, and the template and values it was made with. Its ammunition has no template.</summary>
+    public bool Yours { get; init; }
+    public string Template { get; init; } = "";
+    public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
+}
+
+/// <summary>What a kind of ground weapon can be made of (<see cref="GroundKitSpec"/>).</summary>
+/// <param name="Presets">Sets of values to start from.</param>
+public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets);
+
+/// <param name="Options">For a choice: what there is to choose from, and the value is the place in this list. Empty for a slider.</param>
+/// <param name="Toggle">It is off (0) or on (1).</param>
+/// <param name="Log">Equal steps of the slider multiply the value.</param>
+public sealed record GroundKitPropertyView(string Id, string Name, string Description, string Unit, double Min, double Max, double Step, double Default, bool Log, bool Toggle, IReadOnlyList<string> Options);
+
+public sealed record GroundKitPresetView(string Name, IReadOnlyDictionary<string, double> Values);
+
+/// <summary>A weapon as a player has set it up.</summary>
+/// <param name="Values">By <see cref="GroundKitPropertyView.Id"/>; one that is not here has its default.</param>
+public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictionary<string, double> Values);
+
+/// <summary>What a weapon would be like.</summary>
+/// <param name="Problem">Empty when it can be saved.</param>
+/// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle or on a gun carriage.</param>
+/// <param name="MassKg">Of the weapon alone.</param>
+/// <param name="Goods">What the weapon takes, kilograms by cargo id.</param>
+public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
+{
+    public static GroundKitStats None(string problem) => new(problem, false, 0, Array.Empty<GroundStatView>(), new Dictionary<string, double>());
 }
 
 /// <param name="Species">A soldier's; empty for a vehicle.</param>

@@ -154,6 +154,8 @@ namespace Pulsar4X.Blueprints
         /// through in part (<see cref="GroundComponentBlueprint.SmokeSeeThrough"/>). Both weaken lasers.
         /// </summary>
         public bool BlocksThermal { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a round of a weapon that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
+        public int? OwnerFactionId { get; set; }
     }
 
     /// <summary>One pulse of a laser that soldiers or vehicles carry.</summary>
@@ -329,6 +331,12 @@ namespace Pulsar4X.Blueprints
         public GroundChargeBlueprint? Charge { get; set; }
         /// <summary>Cargo only: soldiers it has room for besides the crew. A group on foot rides in a group of vehicles with seats for all of it (<see cref="Pulsar4X.GroundCombat.GroundTransports"/>).</summary>
         public int Seats { get; set; }
+        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon and its ammunition that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
+        public int? OwnerFactionId { get; set; }
+        /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon was made from; empty for all else.</summary>
+        public string Template { get; set; } = "";
+        /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
+        public Dictionary<string, double> TemplateValues { get; set; } = new();
     }
 
     /// <summary>Charges that soldiers set against a door, a bulkhead or an outer wall, or throw into the next room.</summary>
