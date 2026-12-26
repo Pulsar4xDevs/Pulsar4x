@@ -101,7 +101,7 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The zoom "Zoom to this" ends at. A colony with a site is zoomed to its ground patch. Map-zoom item 2: an object with a 3D look
-        /// is zoomed to its render distance (where it turns 3D and the view tilts), a ship further in, where its 3D model is fully
+        /// is zoomed inside its render distance (where it turns 3D and the view tilts): a body, star or jump point to <see cref="BodyFull3DFactor"/> times it, a ship further in, where its 3D model is fully
         /// drawn (<see cref="ZoomToLookFor"/>), a colony with no site to its body's. Anything else
         /// is framed by its fit radius.
         /// </summary>
@@ -118,6 +118,14 @@ namespace Pulsar4X.Client
         public const double ShipFull3DFactor = 1.5;
 
         /// <summary>
+        /// How far inside its render distance a body, star or jump point is zoomed to: at the render distance itself its radius is
+        /// <see cref="Rendering.MapLod.BodySphereMinPx"/>, and rounding (the zoom is a float) or the perspective could leave it just
+        /// under, drawn as a flat disc. 1.5 times puts a body's radius at 72 px, clearly a textured sphere, with room before a small
+        /// zoom out drops it back to the disc. Only "Zoom to this" uses it: the zoom the view tilts from stays the render distance.
+        /// </summary>
+        public const double BodyFull3DFactor = 1.5;
+
+        /// <summary>
         /// The zoom "Zoom to this" ends at for an object with a 3D look: its render distance, or for a ship far enough inside it
         /// that the 3D model is fully drawn (<see cref="ShipFull3DFactor"/>). At the render distance itself a ship's model has only
         /// just begun to fade in, so the ship still looked flat in a tilted view. Null when it has no 3D look.
@@ -128,6 +136,8 @@ namespace Pulsar4X.Client
                 return null;
             if (snapshot.HasView<ShipView>())
                 zoom = Math.Min(zoom * ShipFull3DFactor, Camera.MaxZoomLevel);
+            else
+                zoom = Math.Min(zoom * BodyFull3DFactor, Camera.MaxZoomLevel);
             return zoom;
         }
 

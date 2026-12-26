@@ -117,6 +117,9 @@ namespace Pulsar4X.Client
         /// </summary>
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            // In the sky behind the viewer: outside the view, so not drawn (nor pinned to the window's edge).
+            if (InSky && !camera.InSkyInFront(WorldPosition_m))
+                return;
             if (_star.IsBlackHole)
             {
                 DrawBlackHole(rendererPtr, camera);

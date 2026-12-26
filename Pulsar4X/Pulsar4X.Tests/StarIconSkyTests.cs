@@ -51,7 +51,7 @@ public class StarIconSkyTests
     static bool InWindow(Vector2 p) => p.X >= 0 && p.Y >= 0 && p.X <= W && p.Y <= H;
 
     [Test]
-    public void PastTheRenderDistance_TheStarIsStillInTheWindow([Values("ship", "colony", "ferry")] string what,
+    public void PastTheRenderDistance_TheStarIsInTheWindowOnlyWhenItIsInTheView([Values("ship", "colony", "ferry")] string what,
         [Values(0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0)] double turn)
     {
         var camera = From(what);
@@ -62,10 +62,23 @@ public class StarIconSkyTests
         var sun = Sun();
         sun.InSky = true;
         sun.OnFrameUpdate(camera.GetZoomMatrix(), camera);
-        Assert.That(InWindow(sun.Place(camera).Centre), Is.True, "the star is in the window");
-        // Its true angular size: a radius of 4.65 thousandths of a radian, 2.9 px at this view.
-        Assert.That(sun.TrueRadiusPx, Is.EqualTo(2.9).Within(0.1));
+        var at = sun.Place(camera).Centre;
+        if (camera.InSkyInFront(Vector3.Zero) && InView(at, sun.ShownRadiusPx * (1 + StarIcon.GlowRadii)))
+        {
+            Assert.That(InWindow(at), Is.True, "in the view, the star is in the window");
+            // Its true angular size: a radius of 4.65 thousandths of a radian, 2.9 px at this view.
+            Assert.That(sun.TrueRadiusPx, Is.EqualTo(2.9).Within(0.1));
+        }
+        else
+        {
+            // Outside the view or behind the viewer it is not held at the window's edge: it is off the window, glow and all.
+            double reach = sun.ShownRadiusPx * (1 + StarIcon.GlowRadii);
+            Assert.That(at.X + reach < 0 || at.Y + reach < 0 || at.X - reach > W || at.Y - reach > H || !camera.InSkyInFront(Vector3.Zero), Is.True,
+                "outside the view, the star is not in the window");
+        }
     }
+
+    static bool InView(Vector2 p, double reach) => p.X + reach >= 0 && p.Y + reach >= 0 && p.X - reach <= W && p.Y - reach <= H;
 
     // In front of the viewer and inside the view, it stands in its true direction, where the ordinary perspective puts it.
     [Test]
@@ -79,17 +92,72 @@ public class StarIconSkyTests
         Assert.That((sky - plain).Length(), Is.LessThan(0.01));
         // By its distance, where the perspective goes by its depth: a little less off the middle.
         Assert.That(scale, Is.EqualTo(plainScale).Within(0.05 * plainScale));
-        // Turned away until it leaves the window it is held at the edge, on its side, with no jump.
-        var last = sky;
+        // Turned away until it leaves the window it keeps going out of the window on its side: it is not held at the edge.
+        bool left = false, behind = false;
         for (int i = 0; i < 400; i++)
         {
             camera.Ease(0.1 + i * 0.005, camera.UserOrbit.Tilt, 1e3);
             var (at, _) = camera.InSky(Vector3.Zero);
-            Assert.That((at - last).Length(), Is.LessThan(12), $"no jump at {i}");
-            Assert.That(InWindow(at), Is.True);
-            last = at;
+            if (!camera.InSkyInFront(Vector3.Zero))
+            {
+                behind = true;
+                Assert.That(InWindow(at), Is.False, $"behind the viewer at {i}, it is off the window");
+                continue;
+            }
+            var (truth, _) = camera.SphereOnScreen(Vector3.Zero);
+            Assert.That((at - truth).Length(), Is.LessThan(0.05 * Math.Max(1, (truth - new Vector2(W / 2.0, H / 2.0)).Length()) + 0.01),
+                $"in front, its true perspective place at {i}");
+            if (!InWindow(at))
+                left = true;
         }
-        Assert.That(last.X, Is.EqualTo(Camera.SkyMarginPx).Within(1e-6).Or.EqualTo(W - Camera.SkyMarginPx).Within(1e-6));
+        Assert.That(left, Is.True, "turned away, it left the window");
+        Assert.That(behind, Is.True, "turned far enough, it went behind the viewer");
+    }
+
+    // Behind the viewer, a star in the sky is not drawn at all, wherever the old edge clamp would have put it.
+    [Test]
+    public void BehindTheViewer_TheStarInTheSkyIsNotDrawn([Values("ship", "colony", "ferry")] string what)
+    {
+        var surface = SDL.CreateSurface(W, H, SDL.PixelFormat.ARGB8888);
+        var renderer = SDL.CreateSoftwareRenderer(surface);
+        Assume.That(renderer, Is.Not.EqualTo(IntPtr.Zero), "no software renderer: " + SDL.GetError());
+        try
+        {
+            int drawnBehind = 0, checkedBehind = 0, drawnInFront = 0;
+            for (int t = 0; t < 7; t++)
+            for (int i = 0; i < 24; i++)
+            {
+                var camera = From(what);
+                camera.Ease(camera.UserOrbit.Azimuth + i * Math.PI / 12, camera.UserOrbit.Tilt + (t - 3) * 0.25, 1e3);
+                SDL.SetRenderDrawColor(renderer, 0, 0, 0, 255);
+                SDL.RenderClear(renderer);
+                var sun = Sun();
+                sun.InSky = true;
+                sun.OnFrameUpdate(camera.GetZoomMatrix(), camera);
+                sun.Draw(renderer, camera);
+                SDL.RenderPresent(renderer);
+                int lit = 0;
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                        if (SDL.ReadSurfacePixel(surface, x, y, out byte r, out byte g, out byte b, out _) && r + g + b > 60)
+                            lit++;
+                if (!camera.InSkyInFront(Vector3.Zero))
+                {
+                    checkedBehind++;
+                    if (lit > 0) drawnBehind++;
+                }
+                else if (lit > 0)
+                    drawnInFront++;
+            }
+            Assert.That(checkedBehind, Is.GreaterThan(0), "some turns put the star behind the viewer");
+            Assert.That(drawnBehind, Is.EqualTo(0), "behind the viewer it is never drawn");
+            Assert.That(drawnInFront, Is.GreaterThan(0), "in front and in the view it is still drawn");
+        }
+        finally
+        {
+            SDL.DestroyRenderer(renderer);
+            SDL.DestroySurface(surface);
+        }
     }
 
     // Zoomed out it is the star itself, a round body in its glow, not a sign with spikes.
@@ -133,7 +201,8 @@ public class StarIconSkyTests
         }
     }
 
-    // Drawn for real, off screen: light where the star stands, close up on a colony, where the plain place is billions of pixels off.
+    // Drawn for real, off screen: light where the star stands, close up on a colony, where the plain place is billions of pixels off,
+    // while the star is in the view (outside it, it is not drawn: it is no longer held at the window's edge).
     [Test]
     public void OnAColony_TheStarIsDrawn_WhereBeforeNothingWas()
     {
@@ -143,6 +212,16 @@ public class StarIconSkyTests
         try
         {
             var camera = From("colony");
+            // Turned toward the star until it is in the view (the colony's default view looks past it, above the window).
+            for (int i = 0; i < 200; i++)
+            {
+                var probe = Sun();
+                probe.InSky = true;
+                probe.OnFrameUpdate(camera.GetZoomMatrix(), camera);
+                if (camera.InSkyInFront(Vector3.Zero) && InWindow(probe.Place(camera).Centre))
+                    break;
+                camera.Ease(camera.UserOrbit.Azimuth, camera.UserOrbit.Tilt + 0.02, 1e3);
+            }
             int Lit(bool inSky)
             {
                 SDL.SetRenderDrawColor(renderer, 0, 0, 0, 255);

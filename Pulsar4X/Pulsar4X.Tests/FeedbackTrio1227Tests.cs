@@ -58,12 +58,15 @@ public class FeedbackTrio1227Tests
     }
 
     [Test]
-    public void PlanetZoomTo_StillEndsAtItsRenderDistance()
+    public void PlanetZoomTo_EndsInsideItsTexturedSphereRange()
     {
         var state = NewState();
         Assert.That(MapZoomTo.ZoomAndPin(state, Earth, Sol), Is.True);
         var earth = state.GameClient!.Galaxy.GetSystem(Sol)!.GetEntity(Earth)!;
-        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)MapLod.RenderZoom(earth)).Within(1e-3 * (float)MapLod.RenderZoom(earth)));
+        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)(MapZoomTo.BodyFull3DFactor * MapLod.RenderZoom(earth))).Within(1e-3 * (float)MapLod.RenderZoom(earth)));
+        double radiusPx = earth.GetView<MassVolumeView>()!.RadiusMetres / Au * state.Camera.ZoomLevel;
+        Assert.That(radiusPx, Is.GreaterThan(MapLod.BodySphereMinPx * 1.25), "comfortably past the disc-to-sphere edge");
+        Assert.That(MapLod.ForBody(radiusPx), Is.EqualTo(BodyLod.Sphere));
     }
 
     const string Sol = "sol";
