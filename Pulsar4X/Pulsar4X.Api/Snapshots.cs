@@ -3404,6 +3404,23 @@ public sealed record CommanderSnapshot(
     public string PortraitSpecies { get; init; } = "human";
 }
 
+/// <summary>A dismissed named leader waiting in the free-agent pool, whom this faction may hire.</summary>
+public sealed record FreeAgentSnapshot(
+    int Id,
+    string Name,
+    CommanderKind Kind,
+    int Rank,
+    string? RankName,
+    int PortraitSeed,
+    string PortraitSpecies,
+    /// <summary>The faction that dismissed them, or -1 when unknown.</summary>
+    int FormerFactionId,
+    string FormerFactionName,
+    DateTime DismissedOn,
+    /// <summary>When they retire from the pool if nobody hires them.</summary>
+    DateTime AvailableUntil,
+    CommanderSnapshot Person);
+
 /// <summary>The faction's research state: tech categories (game-static), every unlocked tech with
 /// its progress, and the faction's scientists.</summary>
 public sealed class ResearchSnapshot

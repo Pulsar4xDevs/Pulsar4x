@@ -4407,6 +4407,42 @@ namespace Pulsar4X.Engine.Api
             return commanders;
         }
 
+        /// <summary>The free agents this faction may see and hire (dismissed named leaders waiting for an employer).</summary>
+        public IReadOnlyList<FreeAgentSnapshot> ProjectFreeAgents(int factionId)
+        {
+            var list = new List<FreeAgentSnapshot>();
+            if (!_game.Factions.TryGetValue(factionId, out var viewer) || !viewer.TryGetDataBlob<FactionInfoDB>(out var viewerInfo))
+                return list;
+            foreach (var person in Pulsar4X.People.FreeAgentPool.VisibleTo(_game, factionId))
+            {
+                if (!person.TryGetDataBlob<CommanderDB>(out var db) || !person.TryGetDataBlob<Pulsar4X.People.FreeAgentDB>(out var free))
+                    continue;
+                var data = viewerInfo.Data;
+                string formerName = "";
+                if (_game.Factions.TryGetValue(free.FormerFactionId, out var former))
+                {
+                    formerName = former.GetName(factionId);
+                    if (former.TryGetDataBlob<FactionInfoDB>(out var formerInfo))
+                        data = formerInfo.Data;
+                }
+                var snapshot = ProjectCommander(person, db, data, factionId) with { IsAssigned = false, AssignmentName = null };
+                list.Add(new FreeAgentSnapshot(
+                    person.Id,
+                    db.Name,
+                    ToCommanderKind(db.Type),
+                    db.Rank,
+                    snapshot.RankName,
+                    snapshot.PortraitSeed,
+                    snapshot.PortraitSpecies,
+                    free.FormerFactionId,
+                    formerName,
+                    free.DismissedOn,
+                    free.RetiresOn,
+                    snapshot));
+            }
+            return list;
+        }
+
         // Ship command isn't recorded on the commander (only lab/post assignments set AssignedTo), so
         // reverse-map it from the faction's fleet tree: commander id → commanded ship's name.
         private static Dictionary<int, string> MapShipCommands(Entity faction, int factionId)

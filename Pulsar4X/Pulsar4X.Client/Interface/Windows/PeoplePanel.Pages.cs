@@ -27,6 +27,7 @@ namespace Pulsar4X.Client
                 if (Kit.Empty("roster-none", Kit.Glyph.Person, "Nobody in your service yet",
                         "Hire a candidate at a colony: they arrive with the population updates.", "Open Crew & training"))
                     _section = Section.Crew;
+                FreeAgentsCard(galaxy);
                 return;
             }
 
@@ -98,6 +99,75 @@ namespace Pulsar4X.Client
                 PeopleCard(shown, now, 0, 320f);
                 PersonCard(selected, now);
             }
+            FreeAgentsCard(galaxy);
+        }
+
+        int? _confirmDismissId;
+
+        /// <summary>Dismiss the chosen person, with a second click to confirm.</summary>
+        private void DismissControls(CommanderSnapshot person)
+        {
+            var client = _uiState.GameClient;
+            if (client == null)
+                return;
+            ImGui.Dummy(new Vector2(0, 6));
+            if (_confirmDismissId == person.Id)
+            {
+                if (Kit.Button($"Confirm dismissal##dismiss-yes-{person.Id}", Kit.Tone.Danger, Kit.Glyph.Check))
+                {
+                    _notice.Watch(0, client.SubmitCommandAsync(new DismissCommanderCommand(person.Id)));
+                    _confirmDismissId = null;
+                    _personId = null;
+                }
+                ImGui.SameLine(0, 8);
+                if (Kit.Button($"Keep##dismiss-no-{person.Id}", Kit.Tone.Ghost))
+                    _confirmDismissId = null;
+                Kit.Small($"{person.Name} leaves every post and your service, and waits two years as a free agent for a new employer.", Kit.Muted);
+            }
+            else if (Kit.Button($"Dismiss##dismiss-{person.Id}", Kit.Tone.Ghost))
+            {
+                _confirmDismissId = person.Id;
+            }
+            if (_confirmDismissId != person.Id)
+                Kit.Tip("Dismiss this person. They vacate their post and can be hired by you or a friendly faction later.");
+        }
+
+        /// <summary>Dismissed named leaders waiting for an employer, with a Hire button for each.</summary>
+        private void FreeAgentsCard(IClientGalaxy galaxy)
+        {
+            var agents = galaxy.FreeAgents;
+            if (agents.Count == 0)
+                return;
+            ImGui.Dummy(new Vector2(0, 8));
+            if (!Kit.BeginCard("roster-free-agents", padding: 14))
+            {
+                Kit.EndCard();
+                return;
+            }
+            Kit.Label($"Free agents ({agents.Count})", Kit.Text, Kit.BodyPx + 1);
+            Kit.Small("Dismissed leaders looking for a new employer. Hiring one brings them into your service, free to seat.", Kit.Muted);
+            var client = _uiState.GameClient;
+            DateTime now = galaxy.Time.GameDateTime;
+            foreach (var agent in agents)
+            {
+                ImGui.PushID(agent.Id);
+                ImGui.Dummy(new Vector2(0, 4));
+                PortraitRenderer.For(_uiState).DrawPerson(agent.Person, 36);
+                ImGui.SameLine(0, 10);
+                ImGui.BeginGroup();
+                Kit.Label(agent.Name, Kit.Text);
+                string from = string.IsNullOrEmpty(agent.FormerFactionName) ? "" : $" · left {agent.FormerFactionName}";
+                Kit.Small($"{agent.RankName ?? $"Rank {agent.Rank}"}" + $" · {KindWord(agent.Kind)}{from} · available until {DateDisplay.FormatDate(agent.AvailableUntil)}", Kit.Muted);
+                ImGui.EndGroup();
+                if (client != null)
+                {
+                    Kit.RightAlign(Kit.Measure("Hire", Kit.BodyPx).X + 32);
+                    if (Kit.Button("Hire##hire-free-agent", Kit.Tone.Primary, Kit.Glyph.Plus))
+                        _notice.Watch(0, client.SubmitCommandAsync(new HireFreeAgentCommand(client.Session.FactionId, agent.Id)));
+                }
+                ImGui.PopID();
+            }
+            Kit.EndCard();
         }
 
         static bool Matches(CommanderSnapshot person, Who who) => who switch
@@ -266,6 +336,7 @@ namespace Pulsar4X.Client
             }
             if (person.Domains.Count == 0 && person.Skills.Count == 0 && person.Bonuses.Count == 0)
                 Kit.Small("No skills or bonuses yet. Experience comes with the work of a post.", Kit.Faint);
+            DismissControls(person);
             Kit.EndCard();
         }
 

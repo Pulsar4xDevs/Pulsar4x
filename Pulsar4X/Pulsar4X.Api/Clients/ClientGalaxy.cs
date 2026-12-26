@@ -12,6 +12,7 @@ internal sealed class ClientGalaxy : IClientGalaxy
     private readonly List<ShipSnapshot> _unattachedShips = new();
     private readonly List<CommanderSnapshot> _commanders = new();
     private readonly List<FactionStanceRow> _stances = new();
+    private readonly List<FreeAgentSnapshot> _freeAgents = new();
     private readonly List<LogEvent> _eventLog = new();
 
     public TimeState Time { get; internal set; } = new(default, false, false, TimeSpan.FromHours(1), TimeSpan.FromSeconds(1));
@@ -32,6 +33,8 @@ internal sealed class ClientGalaxy : IClientGalaxy
 
     public IReadOnlyList<FactionStanceRow> Stances => _stances;
 
+    public IReadOnlyList<FreeAgentSnapshot> FreeAgents => _freeAgents;
+
     public IReadOnlyList<LogEvent> EventLog => _eventLog;
 
     public CommsSnapshot Comms { get; internal set; } = CommsSnapshot.Empty;
@@ -51,6 +54,12 @@ internal sealed class ClientGalaxy : IClientGalaxy
     {
         _commanders.Clear();
         _commanders.AddRange(commanders);
+    }
+
+    internal void SetFreeAgents(IEnumerable<FreeAgentSnapshot> freeAgents)
+    {
+        _freeAgents.Clear();
+        _freeAgents.AddRange(freeAgents);
     }
 
     internal void SetStances(IEnumerable<FactionStanceRow> stances)
