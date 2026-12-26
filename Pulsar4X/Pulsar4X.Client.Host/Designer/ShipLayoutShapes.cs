@@ -21,6 +21,12 @@ namespace Pulsar4X.Client
     /// <summary>One member of a support's truss on the plan, from <see cref="A"/> to <see cref="B"/> (metres, ship frame).</summary>
     public readonly record struct TrussLine(Vec2 A, Vec2 B, TrussMember Member);
 
+    /// <summary>
+    /// Ship designer 1224: the cone a placed part needs clear (an engine's exhaust, a gun's field of fire, a sensor's view) on the plan,
+    /// and whether a part or the hull stands in it. Other cones and docking zones may.
+    /// </summary>
+    public sealed record ClearCone(string SlotId, CoreCategory Category, Polygon2 RegionM, bool Blocked);
+
     /// <summary>A hardpoint of a placed component, in the ship's plan frame.</summary>
     public sealed record HardpointPiece(ShapeHardpoint Hardpoint, Vec2 Point);
 
@@ -52,6 +58,26 @@ namespace Pulsar4X.Client
                 pieces.Add(new ZonePiece(zone, ZoneBounds(placement, zone), rim, outline));
             }
             return pieces;
+        }
+
+        /// <summary>
+        /// The clear cone of every outer part of <paramref name="layout"/> that needs one, as the layout check sees it: blocked when
+        /// <paramref name="check"/> says so. A scanner on the hull's spine looks up or down, not across the plan, so it has none here.
+        /// </summary>
+        public static List<ClearCone> Cones(ShipLayout layout, IReadOnlyList<LayoutSlotInput> inputs, ResolvedLayoutStyle style, LayoutValidationResult check)
+        {
+            var settings = style.ApplyTo(LayoutSettings.Default);
+            var cones = new List<ClearCone>();
+            foreach (var input in inputs.Where(i => LayoutRules.ClassifyKind(i) != LayoutMountKind.Internal))
+            {
+                if (layout.Find(input.SlotId) is not { OnSpine: false } slot)
+                    continue;
+                var face = LayoutRules.PlacedFace(input, slot.RectM, layout.ArmorOutlineM, style);
+                if (LayoutRules.EffectiveArc(input, LayoutRules.ClassifyKind(input), slot.RectM, face, settings) is { } arc)
+                    cones.Add(new ClearCone(input.SlotId, input.Category, LayoutRules.ArcPolygon(slot.RectM, arc, slot.TiltDeg),
+                        check.Has(LayoutIssueCode.BlockedClearArc, input.SlotId)));
+            }
+            return cones;
         }
 
         /// <summary>The hardpoints of <paramref name="spec"/> on the ship. A hardpoint's own Y is 0 at the port edge.</summary>

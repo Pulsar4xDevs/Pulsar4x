@@ -176,6 +176,12 @@ namespace Pulsar4X.Client
                 return;
             }
 
+            // The hotkeys open the menu on Escape's release, so the feedback screenshot preview takes that same event.
+            if (e.Type == (uint)SDL.EventType.KeyUp
+                && e.Key.Key == SDL.Keycode.Escape
+                && FeedbackWindow.TryClosePreview())
+                return;
+
             (float mX, float mY, SDL.MouseButtonFlags mouseFlags) = GetMouseState();
 
             if (mX != mouseX || mY != mouseY)

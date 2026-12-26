@@ -25,6 +25,10 @@
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
     <DefineConstants></DefineConstants>
   </PropertyGroup>
+  <!-- The tutorial steps, for a run with no data folder (TutorialStepFile.BuiltIn). -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\GameData\basemod\tutorial.json" LogicalName="tutorial.json" />
+  </ItemGroup>
   <ItemGroup>
     <None Update="Data\*.*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

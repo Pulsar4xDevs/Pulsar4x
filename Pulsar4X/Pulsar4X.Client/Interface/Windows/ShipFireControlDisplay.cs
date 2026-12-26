@@ -322,7 +322,7 @@ namespace Pulsar4X.Client
                 return list;
             foreach (var target in system.Entities)
             {
-                if (target.Id == ship.Id || !target.HasView<PositionView>())
+                if (target.Id == ship.Id || !target.HasView<PositionView>() || target.GetView<ContactView>() is { IsGhost: true })
                     continue;
                 bool hostile = target.Relation == OwnerRelation.Hostile;
                 bool own = target.Relation is OwnerRelation.Owned or OwnerRelation.Friendly;

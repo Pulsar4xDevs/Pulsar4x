@@ -28,7 +28,7 @@ Status: built 2026-12-20 on `ui-work`, **not played**. Same principles as Produc
   (hauls and relocations). Each opens where it points.
 - **Stock page**: one chip per colony, then ships (a colony's chip counts its goods under target).
   - When a colony has Make/Recycle rules and no industry head, or Buy/Sell rules and no market head, a callout says so
-    and offers **Appoint a head** (or says to build a logistics office when there is no market).
+    and offers **Appoint a head** (or says to build a Colony Admin with Logistic Capacity when there is no market, or with a Market seat when there is none).
   - The place card: name, where, total held, Show on map and Transfer cargo (a ship: Ship orders), one tile per store with
     a fill bar (red only for a colony store, and when the rules would overfill it), the administrator toggle and the
     market slots in use.

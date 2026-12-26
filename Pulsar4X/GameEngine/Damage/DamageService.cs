@@ -530,6 +530,9 @@ public sealed class DamageService
         // Named before applying: the hit may destroy the ship.
         string source = hit.Source ?? ShipCombatLog.SourceOf(hit.Events);
         string headline = ShipCombatLog.HitHeadline(ship, hit.Attacker, source);
+        var officers = CombatIntel.OfficersOver(ship);
+        string systemId = ship.Manager.ManagerID;
+        int faction = ship.FactionOwnerID;
         DamageApplication applied;
         if (hit.Whole)
         {
@@ -560,6 +563,7 @@ public sealed class DamageService
         ShipCombatLog.NoteHitTaken(ship, hit.Attacker, source, hit.Events.Count, applied, replay, hit.Batch.GameTime);
         if (!applied.ShipDestroyed)
             GoalMemory.NoteDanger(ship, hit.Batch.GameTime);
+        CombatIntel.NoteHit(_game, faction, systemId, officers, hit.Attacker, hit.Events, applied.ShipDestroyed, hit.Batch.GameTime);
         hit.OnApplied?.Invoke(applied);
     }
 

@@ -54,7 +54,7 @@ public class DropPodScrapTests
     {
         var body = Body(bodyName);
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (100.0, 500.0) });
+        hold.SetTransferBays(new List<TransferBay> { new(100.0, 500.0) });
         var ship = Entity.Create();
         _earth.Manager!.AddEntity(ship, new BaseDataBlob[]
         {
@@ -196,7 +196,7 @@ public class DropPodScrapTests
         // Open goods, and packs, carried down by shuttles that reach the ground.
         var ship = Freighter("Mars");
         var mars = Outpost("Mars");
-        Store(ship).SetTransferBays(new List<(double, double)> { (200.0, 14000.0) });
+        Store(ship).SetTransferBays(new List<TransferBay> { new(200.0, 14000.0) });
         Store(ship).AddCargoByUnit(Iron, 500);
         var packed = Packed(ship, mars, 10);
         Run(ship, mars, Iron, 500, 3600);
@@ -223,7 +223,7 @@ public class DropPodScrapTests
 
         // Cancelled a pass in: a pod is 15 packs.
         packed = PackedCargo.In(Store(ship), Iron)!;
-        Store(ship).SetTransferBays(new List<(double, double)> { (10.0, 500.0) });
+        Store(ship).SetTransferBays(new List<TransferBay> { new(10.0, 500.0) });
         Run(ship, mars, packed, 60, 120).ReturnEscrow();
         long landed = Store(mars).GetUnitsStored(Iron, false) / 50;
         Assert.That(landed, Is.InRange(1, 59), "part of it was down");

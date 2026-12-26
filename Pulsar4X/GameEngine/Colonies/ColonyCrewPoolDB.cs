@@ -73,6 +73,32 @@ namespace Pulsar4X.Colonies
             return taken;
         }
 
+        /// <summary>
+        /// Discharges up to <paramref name="count"/> idle crew back into the colony's civilian population, taking
+        /// them in the same order as <see cref="Take"/> (largest species first, ties by lower species id) and
+        /// returning each species' count to its own bucket in <see cref="ColonyInfoDB.Population"/>.
+        /// A count above the pool discharges the whole pool. Returns how many were discharged.
+        /// </summary>
+        public long Discharge(ColonyInfoDB info, long count)
+        {
+            long discharged = 0;
+            while (discharged < count)
+            {
+                var best = Trained.Where(p => p.Value > 0).OrderByDescending(p => p.Value).ThenBy(p => p.Key).FirstOrDefault();
+                if (best.Value <= 0)
+                    break;
+                long take = Math.Min(best.Value, count - discharged);
+                if (best.Value - take <= 0)
+                    Trained.Remove(best.Key);
+                else
+                    Trained[best.Key] = best.Value - take;
+                info.Population.TryGetValue(best.Key, out long have);
+                info.Population[best.Key] = have + take;
+                discharged += take;
+            }
+            return discharged;
+        }
+
         public static ColonyCrewPoolDB Of(Pulsar4X.Engine.Entity colony)
         {
             if (!colony.TryGetDataBlob<ColonyCrewPoolDB>(out var pool))

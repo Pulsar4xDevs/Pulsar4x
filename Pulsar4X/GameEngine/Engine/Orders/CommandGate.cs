@@ -9,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Fleets;
 using Pulsar4X.Names;
 using Pulsar4X.People;
+using Pulsar4X.Extensions;
 using Pulsar4X.Ships;
 using Pulsar4X.Thrumbrood;
 
@@ -17,7 +18,7 @@ namespace GameEngine.Engine.Orders;
 /// <summary>
 /// The command level of a ship or fleet (docs/plans/bridge-levels-review.md, Jon's finalized rules of 18 Dec 2026).
 /// Automated: no Ship Bridge. Helm: a Ship Bridge with an empty chair, or every Ship Bridge disabled. Ship: a captain.
-/// Well, System, Sector: a working Flag Bridge / CIC with a Flag Officer.
+/// Well, System, Sector: a working Flag Bridge (a Command Room with a rated Flag Deck) with a Flag Officer.
 /// </summary>
 public enum CommandLevel
 {
@@ -180,7 +181,8 @@ public static class CommandGate
     public static bool IsAutomated(Entity unit) => !IsCreature(unit) && ShipCrew.Automated(unit);
 
     /// <summary>
-    /// The Ship Bridge: whether there is one and whether any works. A ship with no parts at all (a test ship) has a working one.
+    /// The Ship Bridge: whether there is one (any command or operations room), and whether a captain can run the ship from one, a working
+    /// room with a Captain seat. A ship with no parts at all (a test ship) has a working one.
     /// </summary>
     public static (bool has, bool working) ShipBridgeOf(Entity ship)
     {
@@ -192,13 +194,18 @@ public static class CommandGate
                 if (part.Design == null || !IsShipBridge(part.Design))
                     continue;
                 has = true;
-                if (part.IsWorking)
+                if (part.IsWorking && OfficerSeatsDB.HasCaptainSeat(part.Design))
                     working = true;
             }
             return (has, working);
         }
         return (true, true);
     }
+
+    /// <summary>Whether any room aboard, working or not, has a Captain seat. True for a ship with no parts at all (a test ship).</summary>
+    public static bool HasCaptainSeat(Entity ship)
+        => !ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) || instances.AllComponents.Count == 0
+           || instances.AllComponents.Values.Any(part => part.Design != null && OfficerSeatsDB.HasCaptainSeat(part.Design));
 
     /// <summary>
     /// The widest working Flag Bridge on <paramref name="holder"/> and the widest mounted one. Read from the parts; an entity with no
@@ -485,6 +492,8 @@ public static class CommandGate
 
     static string HelmWhy(Entity ship)
     {
+        if (!HasCaptainSeat(ship))
+            return "No Captain seat";
         var (_, working) = ShipBridgeOf(ship);
         return working ? "Empty chair" : "Ship Bridge disabled";
     }
@@ -504,7 +513,7 @@ public static class CommandGate
             if (!isFleet && mounted == FlagReach.None)
                 return "";
             if (mounted == FlagReach.None)
-                return who + "Ship, no Flag Bridge. Fit a Flag Bridge / CIC on the flagship (or name an HQ with one) and seat a Flag Officer for fleet goals.";
+                return who + "Ship, no Flag Bridge. Fit a Command Room with a rated Flag Deck on the flagship (or name an HQ with one) and seat a Flag Officer for fleet goals.";
             if (working == FlagReach.None)
                 return who + "Ship, the Flag Bridge is disabled. Repair it for fleet goals.";
             return who + "Ship, no Flag Officer. Seat a Flag Officer for fleet goals.";
@@ -535,6 +544,7 @@ public static class CommandGate
             or Pulsar4X.Api.QueueMoveGoodsCommand or Pulsar4X.Api.LoadGoodsCommand or Pulsar4X.Api.UnloadGoodsCommand
             or Pulsar4X.Api.WaitUntilCommand or Pulsar4X.Api.WaitForDurationCommand or Pulsar4X.Api.WaitForStockCommand
             or Pulsar4X.Api.GeoSurveyCommand or Pulsar4X.Api.GravSurveyCommand or Pulsar4X.Api.JumpCommand
+            or Pulsar4X.Api.TowShipCommand
             => OrderKind.Plotted,
         Pulsar4X.Api.MoveToBodyCommand or Pulsar4X.Api.MineAsteroidsCommand or Pulsar4X.Api.RefuelAtCommand
             or Pulsar4X.Api.TradeCommand or Pulsar4X.Api.FreighterCommand or Pulsar4X.Api.MoveGoodsCommand
@@ -543,7 +553,7 @@ public static class CommandGate
             => OrderKind.ShipGoal,
         Pulsar4X.Api.FleetTradeCommand or Pulsar4X.Api.FleetFreighterCommand or Pulsar4X.Api.FleetHaulContractCommand
             or Pulsar4X.Api.FleetMoveGoodsCommand or Pulsar4X.Api.FleetBootstrapCommand or Pulsar4X.Api.FleetHubAndSpokeCommand
-            or Pulsar4X.Api.FleetPassengersCommand
+            or Pulsar4X.Api.FleetPassengersCommand or Pulsar4X.Api.SurveySystemCommand
             => OrderKind.FleetGoal,
         Pulsar4X.Api.SetFireControlWeaponsCommand or Pulsar4X.Api.SetFireControlTargetCommand or Pulsar4X.Api.AssignOrdnanceCommand
             or Pulsar4X.Api.SetFireModeCommand or Pulsar4X.Api.SetPointDefenceSettingsCommand
@@ -552,7 +562,17 @@ public static class CommandGate
     };
 
     /// <summary>The gate for one API command: <see cref="Check(Entity, OrderKind)"/> with <see cref="KindOf"/>.</summary>
-    public static GateResult Check(Entity unit, Pulsar4X.Api.GameCommand command) => Check(unit, KindOf(command));
+    public static GateResult Check(Entity unit, Pulsar4X.Api.GameCommand command)
+    {
+        // A hull in tow loads, surveys and fires as ever; it only goes nowhere by itself.
+        if (Pulsar4X.Towing.Tow.TugOf(unit) is { } tug
+            && command is Pulsar4X.Api.NewtonThrustCommand or Pulsar4X.Api.WarpMoveCommand or Pulsar4X.Api.GoToBodyCommand
+                or Pulsar4X.Api.WarpToBodyCommand or Pulsar4X.Api.CirculariseCommand or Pulsar4X.Api.ChangeAltitudeCommand
+                or Pulsar4X.Api.MatchOrbitCommand or Pulsar4X.Api.TransferFromWindowCommand or Pulsar4X.Api.JumpCommand
+                or Pulsar4X.Api.TowShipCommand or Pulsar4X.Api.MoveToBodyCommand)
+            return GateResult.Refuse($"In tow behind {tug.GetName(unit.FactionOwnerID)}: it goes where its tug goes.", "Release the tow first.");
+        return Check(unit, KindOf(command));
+    }
 
     /// <summary>Whether <paramref name="unit"/> can take an order of <paramref name="kind"/>, with the cause and the fix when it cannot.</summary>
     public static GateResult Check(Entity unit, OrderKind kind)
@@ -566,6 +586,9 @@ public static class CommandGate
         // A Thrumbrood creature thinks at its own mind level and runs its own AI: it is never an automated ship, and no one orders it.
         if (IsCreature(unit))
             return GateResult.Refuse(CreatureCause, CreatureFix);
+
+        if (Stations.IsStation(unit))
+            return GateResult.Refuse(Stations.CannotMove, "Ships come to it; its own shuttles move cargo in their reach.");
 
         var level = LevelOf(unit);
         switch (kind)
@@ -582,6 +605,9 @@ public static class CommandGate
                 if (isFleet)
                     return GateResult.Refuse("Helm: the flagship's chair is empty, so the fleet takes no goals.",
                         "Seat a captain on the flagship, or seat a Flag Officer on a Flag Bridge; until then plot actions.");
+                if (!HasCaptainSeat(unit))
+                    return GateResult.Refuse("Helm: no room on this ship has a Captain seat, so the ship takes no goals.",
+                        "Fit a bridge with a Captain seat; until then plot an action instead.");
                 if (!ShipBridgeOf(unit).working)
                     return GateResult.Refuse("Helm: the Ship Bridge is disabled, so the ship takes no goals.",
                         "Repair the Ship Bridge; until then plot an action instead.");
@@ -593,7 +619,7 @@ public static class CommandGate
                     return level == CommandLevel.Automated
                         ? RefuseAutomated()
                         : GateResult.Refuse("Fleet goals need a fleet run by a Flag Bridge.",
-                            "Put this ship in a fleet whose flagship or HQ has a working Flag Bridge / CIC with a Flag Officer.");
+                            "Put this ship in a fleet whose flagship or HQ has a working Flag Bridge (a Command Room with a rated Flag Deck) with a Flag Officer.");
                 return RefuseNoFlag(unit);
         }
         return GateResult.Ok;
@@ -627,7 +653,7 @@ public static class CommandGate
                     "Seat a Flag Officer (Navy, any rank for Well, rank " + SystemFlagRank + " for System, rank " + SectorFlagRank + " for Sector).");
         }
         return GateResult.Refuse("No Flag Bridge: this fleet runs on its ships' own captains and takes no fleet goals.",
-            "Fit a Flag Bridge / CIC on the flagship, or name a station with one as the fleet's HQ, and seat a Flag Officer.");
+            "Fit a Command Room with a rated Flag Deck on the flagship, or name a station with one as the fleet's HQ, and seat a Flag Officer.");
     }
 
     /// <summary>The refusal for a target outside reach: the reach the unit has, and what would widen it.</summary>
@@ -638,7 +664,7 @@ public static class CommandGate
         string what = (trade ? "Trade reach is " : "Survey reach is ") + ReachWords(reach) + " (" + Word(level) + ")";
         string fix;
         if (level < CommandLevel.Well)
-            fix = "Fleet goals reach further: fit a Flag Bridge / CIC and seat a Flag Officer.";
+            fix = "Fleet goals reach further: fit a Command Room with a rated Flag Deck and seat a Flag Officer.";
         else
         {
             var state = StateOf(unit);
@@ -694,7 +720,7 @@ public static class CommandGate
     /// <summary>An empty chair on a working Ship Bridge with an officer slot.</summary>
     static bool CanTakeCaptain(Entity ship)
     {
-        if (IsCreature(ship) || IsAutomated(ship) || ShipCrew.HasCaptain(ship))
+        if (IsCreature(ship) || IsAutomated(ship) || ShipCrew.HasCaptain(ship) || !HasCaptainSeat(ship))
             return false;
         if (ship.TryGetDataBlob<ComponentInstancesDB>(out var instances) && instances.AllComponents.Count > 0
             && ShipCrew.SplitOf(ship).OfficerSlots < 1)
@@ -743,7 +769,7 @@ public static class CommandGate
         return list.OrderByDescending(p => (p.TryGetDataBlob<CommanderDB>(out var pCommanderDB) ? pCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Rank).ThenBy(p => p.Id).ToList();
     }
 
-    /// <summary>Every captain and Flag Officer seated anywhere (factory captains may not record AssignedTo).</summary>
+    /// <summary>Every captain, Flag Officer and specialist seated anywhere (factory captains may not record AssignedTo).</summary>
     static HashSet<int> SeatedOfficerIds(Game game)
     {
         var seated = new HashSet<int>();
@@ -769,6 +795,8 @@ public static class CommandGate
                     seated.Add(holderFlagBridgeDB.FlagOfficerID);
                 }
             }
+            foreach (var holder in manager.GetAllEntitiesWithDataBlob<OfficerSeatsDB>())
+                seated.UnionWith(OfficerSeatsDB.OfficersOn(holder));
         }
         return seated;
     }

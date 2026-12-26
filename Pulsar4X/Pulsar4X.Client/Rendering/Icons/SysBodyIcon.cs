@@ -234,9 +234,9 @@ namespace Pulsar4X.Client
 
         /// <summary>The screen direction toward the star, from its world direction (lwx, lwy) in the map plane, under the camera
         /// tilt; unit length, (0, 0) with no star. Screen Y runs down.</summary>
-        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth)
+        static (double x, double y) LightOnScreen(double lwx, double lwy, double viewTilt, double azimuth, double roll)
         {
-            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth);
+            var (vx, vy, _) = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, azimuth, roll);
             double len = Math.Sqrt(vx * vx + vy * vy);
             return len > 0 ? (vx / len, -vy / len) : (0, 0);
         }
@@ -289,7 +289,7 @@ namespace Pulsar4X.Client
 
         /// <summary>The body's axes in the view for this frame.</summary>
         BodyAxes Axes(double lwx, double lwy, Camera camera)
-            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+            => MapFrames.BodyAxesInView(Spin(lwx, lwy), _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
 
         /// <summary>The colour for discs and dots: the surface's mean colour once worked out, else the colour rule's.</summary>
         (byte r, byte g, byte b) MeanColour()
@@ -337,7 +337,7 @@ namespace Pulsar4X.Client
             {
                 // No texture yet, or no surface: the patch in the mean colour (with the detail noise).
                 _patch ??= new SpherePatch();
-                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth);
+                var lightView = MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll);
                 var hugeAxes = Axes(lwx, lwy, camera);
                 _patch.Draw(rendererPtr, IntPtr.Zero, 0, cx, cy, radius, viewW, viewH, hugeAxes, lightView, MeanColour(),
                     haze: _haze);
@@ -361,12 +361,12 @@ namespace Pulsar4X.Client
             }
 
             // A dot under BodyDiscMinPx is not worth shading: flat, in the day side's colour.
-            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth);
+            var (lx, ly) = lod == BodyLod.Dot ? (0.0, 0.0) : LightOnScreen(lwx, lwy, viewTilt, camera.Azimuth, camera.Roll);
             bool discRings = _rings != null && lod != BodyLod.Dot;
             if (discRings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad);
-                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth));
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, viewTilt, camera.Azimuth, _poleAzimuthRad, camera.Roll);
+                _rings!.Prepare(cx, cy, radius, ringAxes, MapFrames.WorldToView(lwx, lwy, 0, viewTilt, camera.Azimuth, camera.Roll));
                 _rings.DrawBack(rendererPtr);
             }
             LitDisc.Fill(_discVertices, cx, cy, radius, lx, ly, MeanColour());
@@ -488,13 +488,13 @@ namespace Pulsar4X.Client
             bool small = _surface!.Style == SurfaceStyle.Small;
             _drawer ??= new SphereDrawer();
             var axes = Axes(light.x, light.y, camera);
-            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth);
+            var lightView = MapFrames.WorldToView(light.x, light.y, 0, camera.TiltRad, camera.Azimuth, camera.Roll);
             // Rings (item 6): the far half under the planet, the near half over it; their shadow on the planet, its on them.
             var shade = default(SurfaceShade);
             bool rings = _rings != null && radius < HugeRadiusPx;
             if (rings)
             {
-                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad);
+                var ringAxes = MapFrames.BodyAxesInView(0, _axialTiltRad, camera.TiltRad, camera.Azimuth, _poleAzimuthRad, camera.Roll);
                 _rings!.Prepare(cx, cy, radius, ringAxes, lightView);
                 _rings.DrawBack(renderer);
                 if (lightView != (0, 0, 0))
@@ -577,7 +577,19 @@ namespace Pulsar4X.Client
             return ColonySurfaceFrame.InWorld(latDeg, lonDeg, Spin(lwx, lwy), _axialTiltRad, _poleAzimuthRad, WorldRadiusM);
         }
 
-        /// <summary>The ground colour of a colony patch on this body: the body's mean colour, a little toward dry regolith.</summary>
+        /// <summary>How the body turns, radians a second about its axis, system frame; zero with no day length.</summary>
+        internal Vector3 TurnRadPerS
+        {
+            get
+            {
+                if (_daySeconds <= 0)
+                    return Vector3.Zero;
+                var (x, y, z) = BodySpin.Pole(_axialTiltRad, _poleAzimuthRad);
+                return new Vector3(x, y, z) * (2 * Math.PI / _daySeconds);
+            }
+        }
+
+        /// <summary>The ground colour of a colony patch on this body:the body's mean colour, a little toward dry regolith.</summary>
         (byte r, byte g, byte b) PatchGround()
         {
             var (r, g, b) = MeanColour();
@@ -600,7 +612,7 @@ namespace Pulsar4X.Client
             double ppm = radiusM > 0 ? radius / radiusM : 0;
             foreach (var entity in system.Entities)
             {
-                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } || on != _entityId)
+                if (entity.GetView<ColonyView>() is not { PlanetEntityId: { } on, SiteLatitudeDeg: { } lat, SiteLongitudeDeg: { } lon } colony || on != _entityId)
                     continue;
                 var frame = ColonySurfaceFrame.InView(axes, lat, lon, radiusM);
                 if (frame.Up.Z <= 0)
@@ -609,14 +621,14 @@ namespace Pulsar4X.Client
                 double patchAlpha = 0;
                 if (entity.GetView<ColonyLayoutView>() is { } layout && ppm > 0)
                 {
-                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout);
-                    double spanPx = patch.SpanM * ppm;
+                    var patch = ColonyGroundPatchCache.Shared.Get(entity.Id, layout, colony.SpaceportStyle);
+                    double spanPx = patch.SpanM * ppm, reachPx = patch.ReachM * ppm;
                     patchAlpha = ColonyGroundPatchFade.Alpha(spanPx, frame.Up.Z);
-                    if (patchAlpha > 0 && sx + spanPx > 0 && sy + spanPx > 0 && sx - spanPx < viewW && sy - spanPx < viewH)
+                    if (patchAlpha > 0 && sx + reachPx > 0 && sy + reachPx > 0 && sx - reachPx < viewW && sy - reachPx < viewH)
                     {
                         if (!_colonyPatches.TryGetValue(entity.Id, out var drawer))
                             _colonyPatches[entity.Id] = drawer = new ColonyPatchRenderer();
-                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha);
+                        drawer.Build(patch, frame, cx, cy, ppm, lightView, PatchGround(), (float)patchAlpha, ColonyTextureAtlas.Shared.Ready);
                         drawer.Draw(renderer);
                     }
                 }

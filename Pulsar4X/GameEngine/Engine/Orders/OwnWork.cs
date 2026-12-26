@@ -107,11 +107,12 @@ static class OwnWork
         var offered = new List<Goal>();
         foreach (var (type, effective) in goals.EffectiveGoals)
         {
-            if (!GoalRoles.IsTask(type) || effective.Weight <= 0 || effective.Choice is not { } choice)
+            if (!GoalRoles.IsTask(type) || effective.Weight <= 0 || effective.Choice is not { } weight)
                 continue;
             // The job in hand is not weighed against another of its own type: that is not worth turning round for.
             if (type == current?.Type)
             {
+                var choice = weight.Copy();
                 // Halfway there the job can price worse than when it was chosen, or not at all. It has not got harder.
                 choice.Convenience = current.Choice?.Convenience ?? 1;
                 if (TryPrice(ship, current, at, out var now))
@@ -123,10 +124,11 @@ static class OwnWork
             }
             if (!AgentProcessor.TryOffer(type, ship, at, out var offer))
                 continue;
-            choice.Convenience = Convenience(offer);
-            choice.Neglect = 1 + NeglectStep * goals.PassedOver.GetValueOrDefault(type);
-            Weigh(ship, offer.Goal, choice, at);
-            offer.Goal.Choice = choice;
+            var chance = weight.Copy();
+            chance.Convenience = Convenience(offer);
+            chance.Neglect = 1 + NeglectStep * goals.PassedOver.GetValueOrDefault(type);
+            Weigh(ship, offer.Goal, chance, at);
+            offer.Goal.Choice = chance;
             offered.Add(offer.Goal);
         }
 

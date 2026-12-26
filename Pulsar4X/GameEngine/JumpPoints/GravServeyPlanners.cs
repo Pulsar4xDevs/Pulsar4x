@@ -202,7 +202,7 @@ public class ScanAnomalyPlan : IGoalPlanner
         return CommandSpan.Expand(target, span, e => CanScan(e, factionId));
     }
 
-    static bool CanScan(Entity targetEntity, int factionID)
+    internal static bool CanScan(Entity targetEntity, int factionID)
     {
         if (targetEntity.HasDataBlob<StarInfoDB>())
             return false;

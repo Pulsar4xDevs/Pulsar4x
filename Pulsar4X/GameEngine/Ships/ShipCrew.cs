@@ -113,6 +113,8 @@ namespace Pulsar4X.Ships
                 warnings.Add($"Crew {crew} but only {bunks} crew bunks: add crew quarters for {crew - bunks} more.");
             if (OfficerSlots(list) < 1)
                 warnings.Add("The bridge has no officer slot for a captain.");
+            if (!list.Any(c => c.design != null && c.count > 0 && OfficerSeatsDB.HasCaptainSeat(c.design)))
+                warnings.Add(Pulsar4X.Api.CrewText.NoCaptainSeatDesign);
             return warnings;
         }
 
@@ -121,12 +123,14 @@ namespace Pulsar4X.Ships
         /// <summary>Engines whose crew fill first and whose power scales by crew: warp drives only (reaction engines need no crew).</summary>
         public static bool IsEngine(ComponentDesign d) => d.HasAttribute<WarpDriveAtb>();
 
-        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>();
+        /// <summary>A command or operations room: while one is left the ship keeps its helm and is not wrecked. It may have no Captain seat.</summary>
+        public static bool IsBridge(ComponentDesign d) => d.HasAttribute<AdminSpaceAtb>() || d.HasAttribute<OfficerSeatsAtb>();
 
-        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules.</summary>
+        /// <summary>Parts whose rate scales by F²: surveyors, miners, shuttlebays (rate, not range), construction bays, salvage modules, a station's production lines.</summary>
         public static bool IsWorkPart(ComponentDesign d)
             => d.HasAttribute<GeoSurveyAtb>() || d.HasAttribute<GravSurveyAtb>() || d.HasAttribute<AsteroidMinerAtb>()
-               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>();
+               || d.HasAttribute<CargoTransferAtb>() || d.HasAttribute<ConstructionAtb>() || d.HasAttribute<Pulsar4X.Salvage.SalvageAtb>()
+               || d.HasAttribute<IndustryAtb>();
 
         public static CrewSplit Split(IEnumerable<(ComponentDesign design, int count)> components)
         {
@@ -491,7 +495,7 @@ namespace Pulsar4X.Ships
         /// When the colony is short it launches under-crewed and an event says so. Returns crew boarded
         /// (a seated captain is aboard too but is not drawn from the colony).
         /// </summary>
-        public static int BoardAtLaunch(Entity ship, Entity colony, DateTime at)
+        public static int BoardAtLaunch(Entity ship, Entity? colony, DateTime at)
         {
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
             {
@@ -501,16 +505,16 @@ namespace Pulsar4X.Ships
             SyncCaptain(ship);
             var split = SplitOf(ship);
             int captain = CaptainAboard(db);
-            int boarded = Draw(colony, split.Capacity);
+            int boarded = colony == null ? 0 : Draw(colony, split.Capacity);
             db.Aboard = boarded + captain;
-            if (boarded < split.Required && colony.Manager != null)
+            if (boarded < split.Required && (colony ?? ship).Manager is { } manager)
             {
-                colony.Manager.Game.Events.Publish(Event.Create(
+                manager.Game.Events.Publish(Event.Create(
                     EventType.ShipUnderCrewed,
                     at,
                     LaunchShortText(ship.GetName(ship.FactionOwnerID), boarded, split.Required),
                     ship.FactionOwnerID,
-                    ship.Manager?.ManagerID ?? colony.Manager.ManagerID,
+                    ship.Manager?.ManagerID ?? manager.ManagerID,
                     ship.Id));
             }
             return boarded;
@@ -561,6 +565,14 @@ namespace Pulsar4X.Ships
             if (!ship.TryGetDataBlob<ShipCrewDB>(out var db))
                 return 0;
             db.CachedParts = -1; // a refit can swap parts one for one; recount
+            // Only operations rooms are left: with no Captain seat the captain is free for another ship.
+            if (ship.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID >= 0
+                && !Automated(ship) && !GameEngine.Engine.Orders.CommandGate.HasCaptainSeat(ship))
+            {
+                int captain = info.CommanderID;
+                info.CommanderID = -1;
+                OfficerSeatsDB.Release(ship, captain);
+            }
             SyncCaptain(ship);   // the new bridge may have no slot, or no bridge at all
             int cap = SplitOf(ship).Capacity;
             int excess = Math.Max(0, CrewAboard(ship) - cap);

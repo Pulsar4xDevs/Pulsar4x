@@ -136,6 +136,12 @@ namespace Pulsar4X.Ships
                     ship.AddComponent(new ComponentInstance(item.design) { SlotId = SlotIdFor(shipDesign.Components, row, n) });
             }
 
+            if (shipDesign.Station)
+            {
+                Stations.WorkBeforeCharging(ship);
+                ship.SetDataBlob(new SurfaceLinkDB());
+            }
+
             if (ship.HasDataBlob<NewtonThrustAbilityDB>())
             {
                 NewtonionMovementProcessor.UpdateNewtonThrustAbilityDB(ship);
@@ -163,8 +169,11 @@ namespace Pulsar4X.Ships
                 if (components[r].design.UniqueID == design.UniqueID)
                     k += components[r].count;
             }
-            return $"s{k}:{design.UniqueID}";
+            return SlotId(k, design);
         }
+
+        /// <summary>The slot id of copy number <paramref name="k"/> (from 0) of <paramref name="design"/> on a ship.</summary>
+        internal static string SlotId(int k, ComponentDesign design) => $"s{k}:{design.UniqueID}";
 
         public static void DestroyShip(Entity shipToDestroy)
         {
@@ -202,12 +211,12 @@ namespace Pulsar4X.Ships
             }
 
             // Kill any officers on board
-            // (currently just the commander)
-            // TODO: check for additional people on board (passengers, officers, scientists etc)
-            if(shipToDestroy.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)
-                && shipToDestroy.Manager.TryGetEntityById(shipInfoDB.CommanderID, out var commanderEntity))
+            // (the captain and the officers in the ship's other seats)
+            // TODO: check for additional people on board (passengers, scientists etc)
+            foreach (int officerId in GameEngine.People.OfficerSeatsDB.OfficersOn(shipToDestroy))
             {
-                CommanderFactory.DestroyCommander(commanderEntity);
+                if (shipToDestroy.Manager.TryGetGlobalEntityById(officerId, out var officer) && officer.IsValid)
+                    CommanderFactory.DestroyCommander(officer);
             }
 
 

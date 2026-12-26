@@ -148,23 +148,24 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Body-frame outline (flat x,y metres, +X nose, +Y port) to screen points. <paramref name="headingRad"/> is the
         /// nose direction in the world frame (counter-clockwise from +X, Y up), and the screen's Y runs down, so the
-        /// rotated Y is negated, and shortened by <paramref name="yScale"/> (the camera tilt's <c>Camera.TiltScaleY</c>). The result is closed (the first point is appended when the outline is not already closed).
+        /// rotated Y is negated, and shortened by <paramref name="yScale"/> (the camera tilt's <c>Camera.TiltScaleY</c>), then all is turned by <paramref name="roll"/> (<c>Camera.Roll</c>). The result is closed (the first point is appended when the outline is not already closed).
         /// </summary>
-        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
+        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1, double roll = 0)
         {
             int n = flatOutline.Length / 2;
             if (n == 0)
                 return Array.Empty<Vector2>();
             bool closed = n > 1 && flatOutline[0] == flatOutline[2 * n - 2] && flatOutline[1] == flatOutline[2 * n - 1];
             var points = new Vector2[closed ? n : n + 1];
-            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad), cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < n; i++)
             {
                 double x = flatOutline[2 * i], y = flatOutline[2 * i + 1];
+                double vx = x * c - y * s, vy = (x * s + y * c) * yScale;
                 points[i] = new Vector2
                 {
-                    X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
+                    X = centerX + (vx * cr - vy * sr) * pixelsPerMetre,
+                    Y = centerY - (vx * sr + vy * cr) * pixelsPerMetre,
                 };
             }
             if (!closed)
@@ -175,18 +176,19 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Like <see cref="ToScreen"/> but for an open run of points (a stretch of trim): the points are only transformed, never closed.
         /// </summary>
-        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
+        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1, double roll = 0)
         {
             int n = flatPoints.Length / 2;
             var points = new Vector2[n];
-            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad), cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < n; i++)
             {
                 double x = flatPoints[2 * i], y = flatPoints[2 * i + 1];
+                double vx = x * c - y * s, vy = (x * s + y * c) * yScale;
                 points[i] = new Vector2
                 {
-                    X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
+                    X = centerX + (vx * cr - vy * sr) * pixelsPerMetre,
+                    Y = centerY - (vx * sr + vy * cr) * pixelsPerMetre,
                 };
             }
             return points;
@@ -209,8 +211,9 @@ namespace Pulsar4X.Client.Rendering
 
     /// <summary>
     /// Which way an entity's nose points on the map: along its thrust (the burn's Δv; the engines and plume aft) while burning or
-    /// about to burn, else along its velocity. A ship turns to the burn <see cref="BurnLeadSeconds"/> game seconds before its
-    /// engines light (ShipAttitude slews the drawn nose there).
+    /// about to burn, else along its velocity (<see cref="Of"/>: missiles, and a ship first seen). A ship turns to the burn
+    /// <see cref="BurnLeadSeconds"/> game seconds before its engines light (ShipAttitude slews the drawn nose there); coasting, it
+    /// keeps the heading it has (<see cref="CommandedOf"/>).
     /// </summary>
     internal static class MapHeading
     {
@@ -220,20 +223,34 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>The nose heading in radians (world frame, from +X), or null when the entity has no usable direction.</summary>
         internal static double? Of(EntitySnapshot e, DateTime now)
         {
+            if (CommandedOf(e, now) is { } commanded)
+                return commanded;
             if (e.GetView<NewtonMoveView>() is { } nm)
             {
-                var dv = nm.ManeuverDeltaVMps;
-                if (nm.ThrustNewtons > 0 && BurnHeading(dv, nm.BurnStartsAt, now) is { } burn)
-                    return burn;
                 var v = nm.CurrentVectorMps;
                 if (v.X * v.X + v.Y * v.Y > 0)
                     return Math.Atan2(v.Y, v.X);
             }
-            if (e.GetView<NewtonSimpleMoveView>() is { } simple && BurnHeading(simple.BurnDeltaVMps, simple.BurnStartsAt, now) is { } simpleBurn)
-                return simpleBurn;
             var (_, vel) = MissileInterceptOverlay.RelativeStateOf(e, now);
             if (vel.X * vel.X + vel.Y * vel.Y > 0)
                 return Math.Atan2(vel.Y, vel.X);
+            return null;
+        }
+
+        /// <summary>The heading the entity's drive needs now: along a burn that is lit or about to be, or along its warp. Null while it
+        /// coasts (in orbit, or between burns): nothing turns it, so its nose stays where it points.</summary>
+        internal static double? CommandedOf(EntitySnapshot e, DateTime now)
+        {
+            if (e.GetView<NewtonMoveView>() is { ThrustNewtons: > 0 } nm && BurnHeading(nm.ManeuverDeltaVMps, nm.BurnStartsAt, now) is { } burn)
+                return burn;
+            if (e.GetView<NewtonSimpleMoveView>() is { } simple && BurnHeading(simple.BurnDeltaVMps, simple.BurnStartsAt, now) is { } simpleBurn)
+                return simpleBurn;
+            if (e.GetView<WarpMovingView>() is { } warp)
+            {
+                double x = warp.ExitPointAbsolute.X - warp.EntryPointAbsolute.X, y = warp.ExitPointAbsolute.Y - warp.EntryPointAbsolute.Y;
+                if (x * x + y * y > 0)
+                    return Math.Atan2(y, x);
+            }
             return null;
         }
 

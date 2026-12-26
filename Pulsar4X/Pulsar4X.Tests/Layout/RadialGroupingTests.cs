@@ -47,11 +47,11 @@ public class RadialGroupingTests
     /// <summary>The stock Starship: three Raptor (Vac) in a ring at the stern.</summary>
     ShipDesign Starship() => _info.ShipDesigns.Values.Single(d => d.Name == "Starship").Clone(_info);
 
-    /// <summary>The Starship with <paramref name="panels"/> solar panels, laid out.</summary>
+    /// <summary>The Starship with <paramref name="panels"/> solar panels, added where the designer's + Add lists them, laid out.</summary>
     ShipDesign WithPanels(int panels)
     {
         var design = Starship();
-        design.Components.Add((_info.ComponentDesigns[Panel], panels));
+        ShipDesignLayout.AddRowByStyle(design, _info.ComponentDesigns[Panel], panels, Data);
         design.RefreshLayout(Data);
         return design;
     }

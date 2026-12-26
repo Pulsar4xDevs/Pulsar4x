@@ -256,13 +256,13 @@ public class ShipRefitTests
         var freighter = Game.StartingGameData.ShipDesigns["default-ship-design-freighter"];
         var colonyShip = Game.StartingGameData.ShipDesigns["default-ship-design-colony-ship"];
         static bool SizedPerDesign(string id) => id.StartsWith("default-design-crew-quarters") || id.StartsWith("default-design-reactor")
-            || id.StartsWith("default-design-shuttlebay");
+            || id.StartsWith("default-design-shuttlebay") || id.StartsWith("default-design-alcubierre") || id.StartsWith("default-design-battery");
         var onShip = new List<RefitPartView>();
         int next = 1;
         foreach (var part in freighter.Components)
         {
-            // Passenger quarters are on the freighter only, and each design has its own size of crew quarters, reactor and
-            // shuttlebay. This diff is about the construction bay, so the ship here already carries the colony ship's.
+            // Passenger quarters are on the freighter only, and each design has its own size of crew quarters, reactor,
+            // shuttlebay, warp drives and battery count (two-tier warp, 24 Dec 2026). This diff is about the construction bay, so the ship here already carries the colony ship's.
             if (part.Id == "default-design-passenger-hold" || SizedPerDesign(part.Id))
                 continue;
             for (int i = 0; i < part.Amount; i++)
@@ -702,7 +702,7 @@ public class ShipRefitTests
             new NameDB("Body"),
             new PositionDB(0, 0, 0),
             new OrbitDB(),
-            MassVolumeDB.NewFromMassAndRadius_m(1e24, 6_000_000),
+            MassVolumeDB.NewFromMassAndRadius_m(6.565e24, 6_000_000), // Earth's climb to orbit: slip and pad ratings count as they are
             new SystemBodyInfoDB { LengthOfDay = TimeSpan.FromHours(24) },
         });
 

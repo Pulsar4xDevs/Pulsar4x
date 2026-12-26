@@ -95,6 +95,10 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         public IOrderHandler OrderHandler { get; internal set; }
 
+        /// <summary>What each faction's sensor watch can do: how long ghosts last, how many contacts it tracks, what it reports. Not saved.</summary>
+        [JsonIgnore]
+        public Pulsar4X.Sensors.ISensorWatchProvider SensorWatch { get; internal set; } = new Pulsar4X.Sensors.DefaultSensorWatch();
+
         [JsonProperty]
         public Entity GameMasterFaction { get; internal set; }
 
@@ -524,7 +528,18 @@ namespace Pulsar4X.Engine
                 if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 FactionStanceRules.MigrateGrants(info);
                 if (info.EventLog is FactionEventLog factionLog)
+                {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
+                    // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
+                    {
+                        if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
+                        {
+                            bool halt = !loadedGame.Settings.DefaultHaltOnEvents.TryGetValue(defaultPauseEvent, out var saved) || saved;
+                            factionLog.SetHaltsOn(defaultPauseEvent, halt);
+                        }
+                    }
+                }
                 info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
                 info.EventLog.Subscribe(loadedGame.Events);
             }
@@ -576,6 +591,9 @@ namespace Pulsar4X.Engine
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
 
+            // A save from before jump points were named after their destination: each faction sees the names of those it found.
+            Pulsar4X.JumpPoints.JumpPointNames.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
@@ -591,10 +609,19 @@ namespace Pulsar4X.Engine
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 
+            // The Thrumbrood expedition save: captain skills, a seated Flag Officer and a free officer of the opposite Caution.
+            Pulsar4X.People.ThrumbroodExpeditionOfficers.AfterLoad(loadedGame);
+
             // A save from before captains counted as crew boards each seated captain once; a bridgeless ship is automated and carries no crew.
             foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>())
                     Pulsar4X.Ships.ShipCrew.AfterLoad(ship);
+
+            // A station extended in place has a design of its own that no faction lists.
+            foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
+                foreach (var station in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.SurfaceLinkDB>())
+                    if (station.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var shipInfo) && station.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner))
+                        shipInfo.Design.LayoutFaction ??= owner;
 
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();

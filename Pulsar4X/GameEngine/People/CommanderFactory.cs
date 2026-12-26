@@ -29,6 +29,7 @@ namespace Pulsar4X.People
             // One face for life: a hired candidate arrives with the seed they had as a candidate; anyone else draws one now.
             if (commanderDB.PortraitSeed == 0)
                 commanderDB.PortraitSeed = manager.Game.NextPortraitSeed();
+            commanderDB.Doctrine ??= OfficerDoctrine.FromSeed(commanderDB.PortraitSeed);
 
             var blobs = new List<BaseDataBlob>();
             var nameDB = new NameDB(commanderDB.ToString(), factionID, commanderDB.ToString());
@@ -215,9 +216,10 @@ namespace Pulsar4X.People
                     commanderToDestroy.Id
                 ));
 
-            // A dead commander leaves any industry seat they held.
+            // A dead commander leaves any industry, market or officer seat they held.
             GameEngine.People.IndustrySeat.ClearOnRemoval(commanderToDestroy);
             GameEngine.People.MarketSeat.ClearOnRemoval(commanderToDestroy);
+            GameEngine.People.OfficerSeatsDB.ClearSeatsOf(game, commanderToDestroy.Id);
 
             commanderToDestroy.Destroy();
         }

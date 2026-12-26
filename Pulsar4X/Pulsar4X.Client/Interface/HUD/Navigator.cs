@@ -206,7 +206,8 @@ namespace Pulsar4X.Client
             foreach (var e in tree.Nodes.Values)
             {
                 var shortName = UserOrbitSettings.OrbitBodyTypeShortNames[(int)UserOrbitSettings.FromBodyKind(e.Kind)];
-                tree.Labels[e.Id] = $"{shortName}  {NameOf(e)}";
+                var contact = e.GetView<ContactView>();
+                tree.Labels[e.Id] = $"{shortName}  {NameOf(e)}{(contact is { IsGhost: true } ? " (ghost)" : "")}{(contact is { Tracked: true } ? " (tracked)" : "")}";
 
                 int? parentId = Navigation.ParentOf(e);
                 if (parentId is { } pid && pid != e.Id && tree.Nodes.ContainsKey(pid))
@@ -429,7 +430,9 @@ namespace Pulsar4X.Client
                 : "";
             string fleet = e.Kind == BodyKind.Ship && FleetOf(e.Id) is { } name ? $"\nFleet: {name}" : "";
             string action = "Click to select it and open its details.";
-            return $"{NameOf(e)} ({kind}{owner}){fleet}\n{action} Right-click for actions.";
+            string ghost = e.GetView<ContactView>() is { IsGhost: true } lost && _uiState.GameClient?.Galaxy?.Time is { } time
+                ? $"\n{SensorContactPanel.GhostTag(lost, time.GameDateTime)}: where it should be by now" : "";
+            return $"{NameOf(e)} ({kind}{owner}){fleet}{ghost}\n{action} Right-click for actions.";
         }
 
         private static string? FleetOf(int shipId)

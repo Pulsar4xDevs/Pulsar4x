@@ -52,6 +52,10 @@ public class CargoTransferRateTests
             .First(c => c.FactionOwnerID == _faction.Id
                         && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == NameLookup.GetFirstEntityWithName(_sol, "Earth"));
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
+        // A flat rate slow enough that the ship's tank does not fill in the three hours measured: the stock Spaceport's
+        // low-orbit rate is twice this.
+        if (!_hq.TryGetDataBlob<CargoStorageDB>(out var ground)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        ground.SetTransferBays(new List<TransferBay> { new(200_000 / 3600.0, 14000) });
     }
 
     DateTime Now => _game.TimePulse.GameGlobalDateTime;

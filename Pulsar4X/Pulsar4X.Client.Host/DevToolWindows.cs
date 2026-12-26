@@ -98,6 +98,12 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "industry-map", "Show Industry Map",
+            () => IndustryMapWindow.GetInstance().ToggleActive(),
+            () => IndustryMapWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "performance-window", "Show Pulsar Performance Window",
             () => PerformanceWindow.GetInstance().ToggleActive(),
             () => PerformanceWindow.GetInstance().GetActive(),
@@ -117,8 +123,19 @@ public static class DevToolWindows
         {
             ToolbarIcon = () => state.Img_DesComponent(),
             Order = 100,
-            OpenDesign = id => ComponentDesignWindow.GetInstance().Open(id),
-            DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(),
+            OpenDesign = id => ComponentDesignWindow.GetInstance().Open(id, false),
+            DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(false),
+        });
+
+        // The same designer on the colony facilities' templates, with its own draft (the Design panel's Facility tab).
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.Facility, "Design a new facility",
+            () => ComponentDesignWindow.GetInstance().ToggleActive(),
+            () => ComponentDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => ComponentDesignWindow.GetInstance().Open(id, true),
+            DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(true),
         });
 
         state.RegisterDevTool(new DevToolRegistration(
@@ -130,6 +147,7 @@ public static class DevToolWindows
             ToolbarIcon = () => state.Img_DesignShip(),
             Order = 110,
             OpenDesign = id => ShipDesignWindow.GetInstance().Open(id),
+            ResumeDesign = () => ShipDesignWindow.GetInstance().Resume(),
             DrawDesigner = () => ShipDesignWindow.GetInstance().DrawEmbedded(),
         });
 

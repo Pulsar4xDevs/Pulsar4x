@@ -87,13 +87,11 @@ namespace Pulsar4X.Storage
 
         /// <summary>Concurrent transfers 1222: the share of an end's rate each of its moving lines gets (1 for one line).</summary>
         internal static double ShareOf(CargoTransferDB transferDB)
-        {
-            int moving = 0;
-            foreach (var line in transferDB.Lines)
-                if (StillMoving(line.TransferData))
-                    moving++;
-            return 1.0 / Math.Max(1, moving);
-        }
+            => 1.0 / Math.Max(1, transferDB.Lines.Count(line => StillMoving(line.TransferData)));
+
+        /// <summary>How many ordered transfers are moving cargo at this end now.</summary>
+        internal static int MovingLines(Entity end)
+            => end.TryGetDataBlob<CargoTransferDB>(out var transferDB) ? transferDB.Lines.Count(line => StillMoving(line.TransferData)) : 0;
 
         static bool StillMoving(CargoTransferDataDB data)
         {
@@ -602,7 +600,7 @@ namespace Pulsar4X.Storage
 
         /// <summary>
         /// The two ends' combined transfer rate (kg/s, before crew) at a delta-v of <paramref name="dvDifference_mps"/>: each end adds
-        /// its bays whose own range covers it (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
+        /// what its bays give there (<see cref="CargoStorageDB.RateAt"/>), as <see cref="ProcessEntity(CargoTransferDB, int)"/>
         /// works it. Inside both ends' range that is both ends' rate; where only the longer-range end reaches, that end's rate (shuttlebay
         /// rework 1219: it was the larger of the two rates); beyond both, 0.
         /// </summary>

@@ -128,6 +128,12 @@ public class MapShipModelTests
             if (Math.Abs(x - bead.CenterM.X) <= tube + 0.01 && Math.Sqrt(y * y + z * z) >= ringRadius)
                 onTheRing++;
         }
+        // Far off the ring was one box round the whole ring: a slab across the ship. It is a ring there too, open between it and the hull.
+        var coarse = ShipMapModels.Of(courier, data)!.Coarse;
+        double Off(int v) => Math.Sqrt(coarse.Points[3 * v + 1] * coarse.Points[3 * v + 1] + coarse.Points[3 * v + 2] * coarse.Points[3 * v + 2]);
+        double furthest = Enumerable.Range(0, coarse.Triangles.Length).Where(k => coarse.Parts[k / 3] == (byte)ExternalPartKind.Engine
+            && Math.Abs(coarse.Points[3 * coarse.Triangles[k]] - bead.CenterM.X) < 0.1 * ringRadius).Max(k => Off(coarse.Triangles[k]));
+        Assert.That(furthest, Is.LessThan(1.15 * ringRadius), "no box corners outside the ring");
         Assert.That(onTheRing, Is.GreaterThan(50), $"engine triangles on the outer half of the ring (radius {ringRadius:0.00} m at x {bead.CenterM.X:0.00} m)");
     }
 

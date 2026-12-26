@@ -43,7 +43,7 @@ namespace Pulsar4X.Client.Rendering
         /// Works out the screen triangles of <paramref name="mesh"/> for a ship at (<paramref name="cx"/>, <paramref name="cy"/>)
         /// on screen, nose at <paramref name="heading"/> (radians from world +X), <paramref name="ppm"/> pixels per metre,
         /// under a camera tilt <paramref name="viewTilt"/>, lit from the world direction (<paramref name="lx"/>, <paramref name="ly"/>)
-        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>; parts their
+        /// (0, 0: lit from above). Hull triangles take <paramref name="hull"/> leaned toward <paramref name="tint"/>, or the <paramref name="livery"/>'s own hull colour as it is, as do the bare tanks and cargo bays of a ship with no armour; other parts their
         /// <see cref="ExternalPartColours"/>; the bay doors (<see cref="ShipMapModel.DoorClosed"/>, <see cref="ShipMapModel.DoorOpen"/>) the
         /// hull's colour, closed unless <paramref name="doorsOpen"/>. Engine plume triangles (<see cref="EnginePlume"/>) are self-lit, their alpha scaled by
         /// <paramref name="plumeGlow"/> (1 for a missile; a ship's by its thrust, <see cref="EnginePlume.Glow"/>). A ship's vacuum plume
@@ -52,11 +52,12 @@ namespace Pulsar4X.Client.Rendering
         /// sorted in with it (the cargo shuttles out this frame), as if the two were one mesh, so the cached model is not copied.
         /// <paramref name="skin"/> is the skin of <paramref name="mesh"/>, or of the mesh it was made from by adding triangles at the end
         /// (its plumes); on it go <paramref name="livery"/> and <paramref name="damage"/>. With no skin the triangles are drawn whole.
+        /// <paramref name="roll"/> is the view's (<see cref="Camera.Roll"/>).
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
             (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false,
             double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
-            ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null)
+            ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null, double roll = 0)
         {
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
@@ -74,15 +75,17 @@ namespace Pulsar4X.Client.Rendering
 
             double ch = Math.Cos(heading), sh = Math.Sin(heading);
             double ct = Math.Cos(viewTilt), st = Math.Sin(viewTilt);
+            double cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < corners; i++)
             {
                 var p = i < ownCorners ? mesh.Points : with!.Points;
                 int at = i < ownCorners ? i : i - ownCorners;
                 double x = p[3 * at], y = p[3 * at + 1], z = p[3 * at + 2];
                 double wx = x * ch - y * sh, wy = x * sh + y * ch;
-                // MapFrames.WorldToView, with the tilt's cos and sin worked out once.
-                _sx[i] = (float)(cx + wx * ppm);
-                _sy[i] = (float)(cy - (wy * ct + z * st) * ppm);
+                // MapFrames.WorldToView, with the tilt's and the roll's cos and sin worked out once.
+                double vy = wy * ct + z * st;
+                _sx[i] = (float)(cx + (wx * cr - vy * sr) * ppm);
+                _sy[i] = (float)(cy - (wx * sr + vy * cr) * ppm);
                 _sz[i] = (float)(-wy * st + z * ct);
             }
 
@@ -93,9 +96,12 @@ namespace Pulsar4X.Client.Rendering
             // The camera's direction in the world (toward the viewer): view +Z.
             var (ex, ey, ez) = MapFrames.ViewToWorld(0, 0, 1, viewTilt);
 
-            float hr = (hull.r + (tint.r - hull.r) * TintShare) / 255f;
-            float hg = (hull.g + (tint.g - hull.g) * TintShare) / 255f;
-            float hb = (hull.b + (tint.b - hull.b) * TintShare) / 255f;
+            // A hull colour its owner chose is shown as chosen, with no lean toward the tint.
+            float lean = livery?.Primary == null ? TintShare : 0;
+            hull = livery?.Primary ?? hull;
+            float hr = (hull.r + (tint.r - hull.r) * lean) / 255f;
+            float hg = (hull.g + (tint.g - hull.g) * lean) / 255f;
+            float hb = (hull.b + (tint.b - hull.b) * lean) / 255f;
 
             int kept = 0;
             for (int k = 0; k < tris; k++)
@@ -117,7 +123,7 @@ namespace Pulsar4X.Client.Rendering
             var paint = skin != null && livery != null ? skin.Livery(livery) : null;
             var marks = skin != null && damage != null ? skin.Damage(damage) : null;
             // A battered ship's outside parts are sooted over too, all alike.
-            float soot = marks != null ? 1 - 0.3f * (float)damage!.Severity(skin!.Hull!.Length) : 1;
+            float soot = skin != null && damage is { Any: true } ? 1 - 0.3f * (float)damage.Severity(skin.Length) : 1;
             _texelPpm = ppm * (skin?.Scale ?? 1);
             _count = 0;
             _marks.Clear();
@@ -140,6 +146,8 @@ namespace Pulsar4X.Client.Rendering
                 float r, g, bl;
                 if (ShipMapModel.IsArmour(part))
                     (r, g, bl) = (hr, hg, hb);
+                else if ((ExternalPartKind)part is ExternalPartKind.Tank or ExternalPartKind.Cargo)
+                    (r, g, bl) = (soot * hr, soot * hg, soot * hb);
                 else if (CargoShuttle.IsShuttle(part))
                     (r, g, bl) = CargoShuttle.Colour(part);
                 else if (RefuelHose.IsRefuel(part))
@@ -153,7 +161,8 @@ namespace Pulsar4X.Client.Rendering
                 }
                 if (skin == null || k >= skin.TriangleCount)
                 {
-                    AddWhole(k, part, new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
+                    AddWhole(k, part, Uvs(k) != null ? Textured(r, g, bl, shade, SpaceportShuttle.TileOf(part), alpha)
+                        : new SDL.FColor { R = r * shade, G = g * shade, B = bl * shade, A = alpha });
                     continue;
                 }
                 foreach (ref readonly var piece in skin.Bare.On(k))
@@ -212,7 +221,7 @@ namespace Pulsar4X.Client.Rendering
                 var p = k < ownTris ? mesh.Points : with!.Points;
                 int less = k < ownTris ? 0 : ownCorners;
                 Vector3 At(int corner) => new(p[3 * (corner - less)], p[3 * (corner - less) + 1], p[3 * (corner - less) + 2]);
-                var (ua, ub, uc) = ShipSkin.Loose(part, At(a), At(b), At(c));
+                var (ua, ub, uc) = Uvs(k) ?? ShipSkin.Loose(part, At(a), At(b), At(c));
                 Put(0, _sx[a], _sy[a], ua, colour);
                 Put(1, _sx[b], _sy[b], ub, colour);
                 Put(2, _sx[c], _sy[c], uc, colour);
@@ -257,6 +266,13 @@ namespace Pulsar4X.Client.Rendering
 
             // Triangle k of the two meshes as one: the model's first, then the second's, its corners after the model's.
             byte PartOf(int k) => k < ownTris ? mesh.Parts[k] : with!.Parts[k - ownTris];
+            // The triangle's own texture coordinates (a Spaceport's ferry), or null.
+            (Vector2, Vector2, Vector2)? Uvs(int k)
+            {
+                var (uvs, at) = k < ownTris ? (mesh.Uvs, 6 * k) : (with!.Uvs, 6 * (k - ownTris));
+                return uvs == null || float.IsNaN(uvs[at]) ? null
+                    : (new Vector2(uvs[at], uvs[at + 1]), new Vector2(uvs[at + 2], uvs[at + 3]), new Vector2(uvs[at + 4], uvs[at + 5]));
+            }
             (int, int, int) CornersOf(int k)
             {
                 if (k < ownTris)

@@ -29,6 +29,21 @@ public enum FactionStance
 }
 
 /// <summary>
+/// What a faction already knew about a new sensor contact when it was logged. A contact with none of these (a new ship of a
+/// hostile, neutral or unmet faction, or of nobody) pauses the clock whenever new contacts do. Each trait is a reason not to,
+/// unless the player asks for it (<see cref="SetContactPauseCommand"/>).
+/// </summary>
+[Flags]
+public enum ContactTraits
+{
+    None = 0,
+    /// <summary>The faction has detected this same entity before, in any system.</summary>
+    Known = 1,
+    /// <summary>The faction's stance toward the owner is Friendly or Allied.</summary>
+    Friendly = 2,
+}
+
+/// <summary>
 /// What one faction has granted another. Stored on the granter, keyed by the receiver.
 /// A missing entry means nothing is granted. The two directions may differ.
 /// </summary>
@@ -41,6 +56,8 @@ public enum FactionGrants
     Geo = 4,
     Grav = 8,
     Research = 16,
+    /// <summary>The granter's sensor contacts and ghosts show on the receiver's map. A lock still needs a contact of its own.</summary>
+    Sensors = 32,
 }
 
 /// <summary>Broad classification of an entity for list grouping and icons. The client maps this to its
@@ -152,6 +169,9 @@ public sealed record FactionSnapshot(
     IReadOnlyDictionary<string, bool> EventHaltSettings = null!,
     PauseReasonSnapshot? PauseReason = null)
 {
+    /// <summary>The contacts that pause the clock besides new unknown and hostile ones, when new contacts pause it at all.</summary>
+    public ContactTraits ContactPauses { get; init; }
+
     // ---- Crew pay (crew plan phase 5). Money in credits (cr). ----
 
     /// <summary>
@@ -322,6 +342,13 @@ public sealed class SystemSnapshot
 public sealed record NameView(string Name) : IComponentView;
 
 public sealed record PositionView(Vec3 AbsolutePosition, Vec3 RelativePosition, int? ParentId) : IComponentView;
+
+/// <summary>
+/// A ghost contact predicted to move in a straight line (it was last seen in warp, or coasting): it was at
+/// <paramref name="RelativePosition"/> from its parent at <paramref name="Epoch"/>, moving at <paramref name="Velocity"/>, m/s.
+/// One on an orbit has an <see cref="OrbitView"/> instead.
+/// </summary>
+public sealed record LinearMotionView(Vec3 RelativePosition, Vec3 Velocity, int? ParentId, DateTime Epoch) : IComponentView;
 
 public sealed record OrbitView(
     double SemiMajorAxisKm,
@@ -558,6 +585,9 @@ public sealed record MassVolumeView(double MassKg, double RadiusMetres, double D
 {
     /// <summary>Mass without fuel/cargo (kg).</summary>
     public double DryMassKg { get; init; }
+
+    /// <summary>Mass of the hull this ship has in tow (kg), counted in <see cref="MassKg"/>: its engines push both. 0 with none.</summary>
+    public double TowedMassKg { get; init; }
 }
 
 public sealed record BodyView(
@@ -684,6 +714,9 @@ public static class PortraitRoles
 
 public sealed record ColonyView(long Population, int? PlanetEntityId) : IComponentView
 {
+    /// <summary>How the colony's Spaceport and its shuttles are drawn.</summary>
+    public SpaceportStyle SpaceportStyle { get; init; }
+
     /// <summary>
     /// Where the colony stands on its body, degrees: latitude, and longitude from the body's longitude 0 (the surface's own
     /// coordinates, which the map's globe turns with the body's spin and tilt). Null when the colony has no site.
@@ -727,6 +760,15 @@ public sealed record ColonyView(long Population, int? PlanetEntityId) : ICompone
 
     /// <summary>Owning faction only. The market head's name. Null when the seat is empty.</summary>
     public string? MarketHeadName { get; init; }
+
+    /// <summary>
+    /// Owning faction only. Why nobody can be seated as industry head: the colony has no working Industry seat in a Colony Admin.
+    /// Null when it has one.
+    /// </summary>
+    public string? IndustrySeatRefusal { get; init; }
+
+    /// <summary>Owning faction only. As <see cref="IndustrySeatRefusal"/>, for the market head and a Market seat.</summary>
+    public string? MarketSeatRefusal { get; init; }
 
     /// <summary>The industry head's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int IndustryHeadPortraitSeed { get; init; }
@@ -800,6 +842,24 @@ public sealed record CommandView
     public int? HeadquartersId { get; init; }
     public string? HeadquartersName { get; init; }
 }
+
+/// <summary>
+/// One officer seat. <paramref name="Role"/> is Captain, Sensors, Weapons or Engineering, or on a colony Market or Industry (its
+/// civilian heads: seat them with <see cref="SeatMarketHeadCommand"/> and <see cref="SeatIndustryHeadCommand"/>). A role is run
+/// from its one <paramref name="Active"/> seat; the others of that role are backups and give nothing until the active seat's room
+/// is lost. Seats with the same <paramref name="RoomId"/> are in the same component.
+/// </summary>
+public sealed record OfficerSeatView(int SeatId, string RoomId, string RoomName, bool RoomWorking, string Role, bool Active)
+{
+    /// <summary>Null for an empty seat.</summary>
+    public int? OfficerId { get; init; }
+    public string? OfficerName { get; init; }
+    /// <summary>The officer's points in the skill domain <see cref="Role"/> uses. 0 for an empty seat.</summary>
+    public int SkillPoints { get; init; }
+}
+
+/// <summary>Owner only: the officer seats of a ship, station or colony, room by room. Absent when it has none.</summary>
+public sealed record OfficerSeatsView(IReadOnlyList<OfficerSeatView> Seats) : IComponentView;
 
 public sealed record SpeciesPopulation(string SpeciesName, long Population);
 
@@ -1237,7 +1297,11 @@ public sealed record ColonyPowerFuelRow(string FuelId, string FuelName, double k
     double BurntLastDay_kg = 0, double Stock_kg = 0, double? RunwayDays = null);
 
 /// <summary>The installations on a colony (or components on a ship), grouped by design.</summary>
-public sealed record InstallationsView(IReadOnlyList<InstallationGroup> Installations) : IComponentView;
+public sealed record InstallationsView(IReadOnlyList<InstallationGroup> Installations) : IComponentView
+{
+    /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
+    public LaunchLimitView? LaunchLimit { get; init; }
+}
 
 public sealed record InstallationGroup(
     string DesignId,
@@ -1247,7 +1311,62 @@ public sealed record InstallationGroup(
     int Count,
     int OperationalCount,
     /// <summary>Whether one of these can be uninstalled into the entity's cargo storage.</summary>
-    bool CanStore);
+    bool CanStore)
+{
+    /// <summary>The heaviest ship its launch pads lift from this colony, kg. 0 when it has no ship pads.</summary>
+    public double PadLimit_kg { get; init; }
+
+    /// <summary>False when its launch pads are rated too low for low orbit here, so they launch no ships.</summary>
+    public bool PadReachesOrbit { get; init; } = true;
+
+    /// <summary>The heaviest hull its slip holds at this place, kg (infinite with no limit). 0 when it is no shipyard.</summary>
+    public double SlipLimit_kg { get; init; }
+
+    /// <summary>It hangs in orbit, so the body's climb does not limit it.</summary>
+    public bool Orbital { get; init; }
+}
+
+/// <summary>
+/// How heavy a ship a colony or a station can build and launch, by the engine's surface limits. With <see cref="OnSurface"/> false
+/// (a station) there is no surface cap, and only <see cref="OrbitalSlip_kg"/> has a meaning.
+/// </summary>
+public sealed record LaunchLimitView(bool OnSurface)
+{
+    /// <summary>The body the colony stands on. Empty off a surface.</summary>
+    public string BodyName { get; init; } = "";
+
+    /// <summary>The climb from the ground to orbit, m/s: what sets <see cref="Factor"/>.</summary>
+    public double ClimbDv_mps { get; init; }
+
+    /// <summary>The delta-v a Spaceport must be rated for to reach low orbit, m/s.</summary>
+    public double LowOrbitDv_mps { get; init; }
+
+    /// <summary>What a rating for Earth is multiplied by here.</summary>
+    public double Factor { get; init; } = 1;
+
+    /// <summary>The most any ground slip or pad takes on Earth, kg.</summary>
+    public double EarthCap_kg { get; init; }
+
+    /// <summary>The most any ground slip or pad takes here, kg.</summary>
+    public double BodyCap_kg { get; init; }
+
+    public bool HasGroundYard { get; init; }
+
+    /// <summary>The heaviest hull the largest ground slip holds, kg; <see cref="BodyCap_kg"/> with no ground shipyard.</summary>
+    public double Slip_kg { get; init; }
+
+    /// <summary>The largest slip of a shipyard in orbit, kg. 0 with none.</summary>
+    public double OrbitalSlip_kg { get; init; }
+
+    /// <summary>The heaviest ship the best launch pad that reaches orbit lifts, kg (the best rating when none does, see <see cref="ReachesOrbit"/>). 0 with no pad.</summary>
+    public double Pad_kg { get; init; }
+
+    /// <summary>False when the Spaceports here are all rated too low for low orbit, so nothing launches.</summary>
+    public bool ReachesOrbit { get; init; } = true;
+
+    /// <summary>The heaviest ship built and launched from the ground here, kg: the smaller of slip and pad. 0 when a yard, a pad or the reach is missing.</summary>
+    public double Largest_kg => OnSurface && HasGroundYard && ReachesOrbit ? Math.Min(Slip_kg, Pad_kg) : 0;
+}
 
 /// <summary>
 /// A colony's installations laid out on a surface strip (the engine's ColonyLayout), for the colony window's Layout tab.
@@ -1360,6 +1479,16 @@ public enum ExternalPartKind : byte
     Radiator,
     Solar,
     Antenna,
+    // Kinds only the 3D model of a ship with no armour has (ADA-410).
+    /// <summary>A fuel tank. With no hull to paint, the tanks and the cargo bays wear the ship's livery.</summary>
+    Tank,
+    /// <summary>A cargo bay or shuttlebay.</summary>
+    Cargo,
+    /// <summary>Crew quarters or a bridge.</summary>
+    Habitat,
+    Reactor,
+    /// <summary>The ship's frame: its spine truss and the struts between its parts.</summary>
+    Truss,
 }
 
 /// <summary>
@@ -1397,6 +1526,9 @@ public sealed record ShipView(
     /// <summary>The id of the design the ship was built from (<see cref="ShipDesignSummary.Id"/>). Empty for another faction's ship.</summary>
     public string DesignId { get; init; } = "";
 
+    /// <summary>A station: no engines, it keeps the orbit it was released into.</summary>
+    public bool IsStation { get; init; }
+
     /// <summary>
     /// The ship's plan-view hull outline, ship frame (+X nose, +Y port), metres, centred on the ship's position, as flat
     /// x,y pairs (x0, y0, x1, y1, ...). Not closed: the last vertex joins the first. Null when the design has no layout yet.
@@ -1424,6 +1556,10 @@ public sealed record ShipView(
     /// </summary>
     public ArmorBreachSegment[]? ArmorBreaches { get; init; }
 
+    /// <summary>What its owner chose of its livery, its class's choices over its faction's. Null when nothing is chosen, or its colours
+    /// are not known to the viewer (a contact not identified).</summary>
+    public ShipLiverySpec? Livery { get; init; }
+
     /// <summary>The captain's portrait seed (see <see cref="CommanderSnapshot.PortraitSeed"/>). 0 when there is no one in the post.</summary>
     public int CommanderPortraitSeed { get; init; }
 
@@ -1431,6 +1567,9 @@ public sealed record ShipView(
     public string CommanderPortraitRole { get; init; } = "";
     /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human". Empty for an empty post.</summary>
     public string CommanderPortraitSpecies { get; init; } = "";
+
+    /// <summary>The seated captain's entity id, or null when the chair is empty (same as <see cref="ShipSnapshot.CommanderId"/>). Owner only.</summary>
+    public int? CommanderId { get; init; }
 
     /// <summary>
     /// Owner only: where <see cref="CrewRequired"/> comes from, one row per component design with crew
@@ -1567,6 +1706,8 @@ public enum JumpRefusalReason
     BatteriesTooSmall,
     /// <summary>The store could hold the jump energy but holds less now. A jump order waits for the charge.</summary>
     StillCharging,
+    /// <summary>The ship has a hull in tow: it has to let go before it jumps.</summary>
+    Towing,
 }
 
 /// <summary>Power generation/storage state (owner-only): the current load/output/demand and
@@ -1869,7 +2010,17 @@ public sealed record GravSurveyView(
 
 /// <summary>Marks an entity as a usable jump point. Only projected once the requesting faction has
 /// discovered it, so visibility is enforced at the boundary.</summary>
-public sealed record JumpPointView : IComponentView;
+public sealed record JumpPointView : IComponentView
+{
+    /// <summary>Whether the point has been stabilized (it has a gate on it).</summary>
+    public bool IsStabilized { get; init; }
+
+    /// <summary>The system the point leads to; null while the faction does not know that system.</summary>
+    public string? DestinationSystemId { get; init; }
+
+    /// <summary>The paired jump point in <see cref="DestinationSystemId"/>; null while the faction has not discovered it.</summary>
+    public int? DestinationJumpPointId { get; init; }
+}
 
 /// <summary>An entity's cargo storage: capacity and contents per cargo type. Only projected for the
 /// owning faction (its presence also marks refuel targets for the fleet UI).</summary>
@@ -2215,7 +2366,18 @@ public sealed record ContactView(ContactIdLevelView Level, string Label, double 
     public IReadOnlyList<SpectrumTriangle> Spectrum { get; init; } = Array.Empty<SpectrumTriangle>();
     /// <summary>That receiver's upside-down V: band min, ideal, max nm, best and worst sensitivity, W/m².</summary>
     public SensorV? BestSensor { get; init; }
+    /// <summary>Our sensors have lost it: the position is predicted from how it was moving at <see cref="LastDetection"/>.</summary>
+    public bool IsGhost { get; init; }
+    /// <summary>The faction whose sensors hold it, when it is another's that shares them; null for our own contact.</summary>
+    public string? SharedBy { get; init; }
+    /// <summary>The player tracks it (<see cref="SetContactTrackCommand"/>).</summary>
+    public bool Tracked { get; init; }
+    /// <summary>The tracked contact's range alert (<see cref="SetContactRangeAlertCommand"/>); null without one.</summary>
+    public ContactRangeAlertView? RangeAlert { get; init; }
 }
+
+/// <summary>Alert when a tracked contact comes within <paramref name="Range_m"/> of <paramref name="TargetId"/>. <paramref name="Inside"/>: it is there now.</summary>
+public sealed record ContactRangeAlertView(int TargetId, string TargetName, double Range_m, bool Inside);
 
 /// <summary>A signal triangle: zero at min and max, peak at the middle (an EMWaveForm and its magnitude).</summary>
 public sealed record SpectrumTriangle(double Min_nm, double Peak_nm, double Max_nm, double Magnitude);
@@ -2440,6 +2602,9 @@ public sealed record IndustryView(IReadOnlyList<ProductionLineView> ProductionLi
     /// <summary>Ship launch pads on this colony: one per launch pad of each site-built Spaceport. Empty when the colony has none (a Prefab Spaceport moves cargo only).</summary>
     public IReadOnlyList<LaunchPadStateView> Pads { get; init; } = Array.Empty<LaunchPadStateView>();
 
+    /// <summary>How heavy a ship the place can build and launch. Null on a ship that is not a station.</summary>
+    public LaunchLimitView? LaunchLimit { get; init; }
+
     /// <summary>ADA-352: the launch fuel this colony's Spaceport burns for cargo and ships. Null when it has no Spaceport on the ground.</summary>
     public SpaceportFuelView? SpaceportFuel { get; init; }
 
@@ -2518,6 +2683,9 @@ public sealed record SpaceportFuelOption(string FuelId, string Name, double Exha
 /// <summary>One Spaceport launch pad: <see cref="MaxTonnage"/> is the heaviest ship it can launch, kg.</summary>
 public sealed record LaunchPadStateView(long MaxTonnage, bool Free)
 {
+    /// <summary>False when the pad is rated too low for low orbit here; its <see cref="MaxTonnage"/> is then 0.</summary>
+    public bool ReachesOrbit { get; init; } = true;
+
     /// <summary>The ship on the pad. Empty when the pad is free.</summary>
     public string ShipName { get; init; } = "";
 
@@ -2560,6 +2728,12 @@ public sealed record ProductionLineView(
 
     /// <summary>True when this line builds hulls. Slip size is gross tonnage, compared to ship mass.</summary>
     public bool IsShipyard { get; init; }
+
+    /// <summary>True when the line is in orbit: an orbital facility over a colony, or any line on a station.</summary>
+    public bool IsOrbital { get; init; }
+
+    /// <summary>True for a zero-G line: one in orbit that builds no hulls. It alone runs recipes that need zero-G.</summary>
+    public bool IsZeroG { get; init; }
 
     /// <summary>
     /// Repeat-job efficiency (industry progression plan v2 item 7): the recipe this line has practised, by display name, and the
@@ -2846,6 +3020,15 @@ public sealed record MissingInputView(string ItemId, string Name, long Required,
     public int QueueQuantity { get; init; }
 }
 
+/// <summary>The values of <see cref="ConstructibleItemView.ZeroG"/>.</summary>
+public static class ZeroGRecipes
+{
+    /// <summary>Runs only on a zero-G line.</summary>
+    public const string Required = "required";
+    /// <summary>Runs anywhere, faster and with less scrap on a zero-G line.</summary>
+    public const string Bonus = "bonus";
+}
+
 /// <summary>Something a production line can build, with per-unit costs and current local availability
 /// so the client can preview a job without engine math.</summary>
 public sealed record ConstructibleItemView(
@@ -2863,6 +3046,19 @@ public sealed record ConstructibleItemView(
     /// scale it. 0 when the line has no rate for that type.
     /// </summary>
     public double LinePointsPerDay { get; init; }
+
+    /// <summary>
+    /// Job points one of those points does for this design: the line's sector (1.5 for its own, 0.5 for others) times the zero-G bonus.
+    /// </summary>
+    public double PointFactor { get; init; } = 1;
+
+    /// <summary>What zero-G does for the recipe (<see cref="ZeroGRecipes"/>). Empty for ground work and for anything not a recipe.</summary>
+    public string ZeroG { get; init; } = "";
+
+    /// <summary>A "bonus" recipe's gain on a zero-G line: the extra share of points (0.25), and the share of process scrap left (0.5;
+    /// 1 for a recipe that leaves none). 0 and 1 for any other.</summary>
+    public double ZeroGPointsGain { get; init; }
+    public double ZeroGScrapShare { get; init; } = 1;
 
     /// <summary>Why the checkbox is disabled. Empty when it can queue a mount.</summary>
     public string AutoInstallReason { get; init; } = "";
@@ -2944,6 +3140,18 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
     /// <summary>True when the actor is a ship. Colony Management does not list colonies for a colony.</summary>
     public bool IsShip { get; init; }
 
+    /// <summary>
+    /// True for a station, which is a ship that also builds onto itself: <see cref="OwnParts"/> and <see cref="OwnDesigns"/>, queued
+    /// with no colony. <see cref="Crates"/> and <see cref="SiteDesigns"/> stay what it can build at a colony.
+    /// </summary>
+    public bool IsStation { get; init; }
+
+    /// <summary>Parts in a station's hold that it can mount on itself.</summary>
+    public IReadOnlyList<ConstructionCrateView> OwnParts { get; init; } = Array.Empty<ConstructionCrateView>();
+
+    /// <summary>Parts a station can make and mount on itself from materials in its hold.</summary>
+    public IReadOnlyList<ConstructionSiteView> OwnDesigns { get; init; } = Array.Empty<ConstructionSiteView>();
+
     public IReadOnlyList<ConstructionColonyView> ColoniesInRange { get; init; } = Array.Empty<ConstructionColonyView>();
 
     /// <summary>
@@ -2954,12 +3162,60 @@ public sealed record ConstructionView(long PointsPerDay) : IComponentView
 
     /// <summary>
     /// Construction bay seeding 1219: for a colony, the points its offices spend a day after Industry staffing and power, and why that
-    /// is less than <see cref="PointsPerDay"/> (null when it is not).
+    /// is less than <see cref="PointsPerDay"/> (null when it is not). For a station, the points its crew spends.
     /// </summary>
     public long EffectivePointsPerDay { get; init; }
 
     public string? RateNote { get; init; }
 }
+
+/// <summary>
+/// A station's surface link: cargo it trades by itself with its owner's colony on the body below, on that colony's launch fuel. Set
+/// <see cref="Enabled"/> with <see cref="SetSurfaceLinkCommand"/>, and what it keeps or sends down with <see cref="SetStockRuleCommand"/>.
+/// </summary>
+public sealed record SurfaceLinkView(bool Enabled) : IComponentView
+{
+    /// <summary>The colony it is linked to. Null when its owner has none on the body below: the fields under this are then empty.</summary>
+    public int? ColonyId { get; init; }
+
+    public string ColonyName { get; init; } = "";
+
+    /// <summary>Lifting and landing rates now, kg/s.</summary>
+    public double UpRate_kgs { get; init; }
+
+    public double DownRate_kgs { get; init; }
+
+    /// <summary>The colony's launch fuel, and how much of it launches may use, kg.</summary>
+    public string FuelName { get; init; } = "";
+
+    public double FuelAvailable_kg { get; init; }
+
+    /// <summary>Launch fuel burned per kg lifted and per kg landed.</summary>
+    public double UpFuelPerKg { get; init; }
+
+    public double DownFuelPerKg { get; init; }
+
+    /// <summary>Why nothing can go up, or come down ("No Spaceport. …", "No launch fuel. …"). Null when it can.</summary>
+    public string? UpBlocker { get; init; }
+
+    public string? DownBlocker { get; init; }
+
+    public SurfaceLinkDayView Today { get; init; } = new(0, 0, 0);
+
+    public SurfaceLinkDayView Yesterday { get; init; } = new(0, 0, 0);
+
+    public IReadOnlyList<SurfaceLinkGoodView> Goods { get; init; } = Array.Empty<SurfaceLinkGoodView>();
+}
+
+/// <summary>What a surface link moved in one day and the launch fuel it burned, kg.</summary>
+public sealed record SurfaceLinkDayView(double Lifted_kg, double Landed_kg, double Fuel_kg);
+
+/// <summary>
+/// One good on a surface link, units: aboard, wanted aboard (its jobs' inputs and <paramref name="Keep"/>), and at the colony.
+/// <paramref name="Keep"/> and <paramref name="SendAbove"/> are the station's stock rule (Min and Max). With no SendAbove, only what
+/// its own lines made (<paramref name="IsProduct"/>) goes down.
+/// </summary>
+public sealed record SurfaceLinkGoodView(string CargoId, string Name, long Held, long Wanted, long AtColony, long? Keep, long? SendAbove, bool IsProduct);
 
 /// <summary>A crate the industry head can have made for the installation queue; <paramref name="OnTheWay"/> counts those already being made for it, <paramref name="Refusal"/> says why it cannot be installed here.</summary>
 public sealed record ConstructionOrderView(string DesignId, string Name, long MountCost, int OnTheWay, string? Refusal);
@@ -3101,6 +3357,9 @@ public sealed record CommanderSkillSnapshot(string Name, string Line);
 /// </summary>
 public sealed record CommanderDomainSnapshot(string Name, int Points, int Cap, float Quality, string Line);
 
+/// <summary>One doctrine axis of a person in words: "Caution", "Cautious", and what that means for the player.</summary>
+public sealed record CommanderDoctrineSnapshot(string Axis, string Label, string Line);
+
 /// <summary>A faction commander (scientist, officer, …) for the personnel roster and assignment UIs.</summary>
 public sealed record CommanderSnapshot(
     int Id,
@@ -3118,6 +3377,9 @@ public sealed record CommanderSnapshot(
 
     /// <summary>Command, Nav, and Survey. Present even when every value is 0.</summary>
     public IReadOnlyList<CommanderDomainSnapshot> Domains { get; init; } = Array.Empty<CommanderDomainSnapshot>();
+
+    /// <summary>Caution, sensors and initiative: how this person runs a fleet.</summary>
+    public IReadOnlyList<CommanderDoctrineSnapshot> Doctrine { get; init; } = Array.Empty<CommanderDoctrineSnapshot>();
 
     /// <summary>Numeric rank within the commander's career track.</summary>
     public int Rank { get; init; }
@@ -3141,6 +3403,23 @@ public sealed record CommanderSnapshot(
     /// <summary>The Client portrait pack (species folder) that draws this person: their species, else their faction's primary species, else "human".</summary>
     public string PortraitSpecies { get; init; } = "human";
 }
+
+/// <summary>A dismissed named leader waiting in the free-agent pool, whom this faction may hire.</summary>
+public sealed record FreeAgentSnapshot(
+    int Id,
+    string Name,
+    CommanderKind Kind,
+    int Rank,
+    string? RankName,
+    int PortraitSeed,
+    string PortraitSpecies,
+    /// <summary>The faction that dismissed them, or -1 when unknown.</summary>
+    int FormerFactionId,
+    string FormerFactionName,
+    DateTime DismissedOn,
+    /// <summary>When they retire from the pool if nobody hires them.</summary>
+    DateTime AvailableUntil,
+    CommanderSnapshot Person);
 
 /// <summary>The faction's research state: tech categories (game-static), every unlocked tech with
 /// its progress, and the faction's scientists.</summary>
@@ -3250,7 +3529,7 @@ public sealed record ComponentDesignSummary(string Id, string Name, string Templ
     /// <summary>Officer slots one copy gives (a bridge), people.</summary>
     public int OfficerSlots { get; init; }
 
-    /// <summary>True for a bridge (AdminSpaceAtb): a design with one needs a captain, a design with none is automated.</summary>
+    /// <summary>True for a bridge or operations room: a design with one carries crew, a design with none is automated.</summary>
     public bool IsBridge { get; init; }
 
     public long MassPerUnit { get; init; }
@@ -3470,8 +3749,8 @@ public sealed record ShipSnapshot(
     public JumpDriveView? JumpDrive { get; init; }
 
     /// <summary>
-    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy and
-    /// BatteriesTooSmall make a jump order fail; StillCharging only makes it wait.
+    /// Why this ship cannot jump now, or <see cref="JumpRefusalReason.None"/>. NoDrive, HullTooHeavy,
+    /// BatteriesTooSmall and Towing make a jump order fail; StillCharging only makes it wait.
     /// </summary>
     public JumpRefusalReason JumpRefusal { get; init; }
 
@@ -3483,6 +3762,9 @@ public sealed record ShipSnapshot(
 
     /// <summary>The seated captain, or null when the chair is empty and the player plots actions.</summary>
     public int? CommanderId { get; init; }
+
+    /// <summary>False for a ship whose rooms are all operations rooms: no captain can be seated.</summary>
+    public bool HasCaptainSeat { get; init; } = true;
 
     /// <summary>This hull has a Construction Bay that can mount crates.</summary>
     public bool HasConstructionBay { get; init; }

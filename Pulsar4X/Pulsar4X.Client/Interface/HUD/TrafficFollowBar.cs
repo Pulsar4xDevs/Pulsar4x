@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
@@ -18,9 +19,13 @@ internal static class TrafficFollowBar
     // The entity card's width and margin on the bottom right (EntityCard), and a guess at half this pill's width.
     const float CardWidth = 480, CardMargin = 24, HalfWidth = 200;
 
+    static IntPtr _pillWindow;
+
     const ImGuiWindowFlags Flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.AlwaysAutoResize
         | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav
-        | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse;
+        | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoCollapse
+        // Clicking the pill must not lift it back over the windows it sits under.
+        | ImGuiWindowFlags.NoBringToFrontOnFocus;
 
     internal static void Display(GlobalUIState state)
     {
@@ -41,6 +46,8 @@ internal static class TrafficFollowBar
         try
         {
             using var w = Window.Scope("###traffic-follow-bar", Flags);
+            _pillWindow = igGetCurrentWindow();
+            SendCurrentWindowToBack();
             if (!w.Visible)
                 return;
             top = y - ImGui.GetWindowSize().Y;
@@ -89,6 +96,11 @@ internal static class TrafficFollowBar
         try
         {
             using var w = Window.Scope("###traffic-manifest", Flags | ImGuiWindowFlags.NoInputs);
+            // Behind the regular windows, but still over the pill it stands on: send it to the back, then the pill
+            // behind it again.
+            SendCurrentWindowToBack();
+            if (_pillWindow != IntPtr.Zero)
+                igBringWindowToDisplayBack(_pillWindow);
             if (!w.Visible)
                 return;
             ImGui.TextUnformatted(manifest.Route);
@@ -115,5 +127,24 @@ internal static class TrafficFollowBar
         if (entity.HasView<ColonyView>())
             return "Back to Colony";
         return entity.HasView<BodyView>() ? "Back to Planet" : "Back";
+    }
+
+    // ImGui draws windows in its display order and keeps a window where it was unless it is focused, so a pill submitted
+    // after the regular windows stays on top of them (it covered the Fleets & Orders Execute button). ImGui.NET does not
+    // expose the ordering calls, so these go to cimgui directly.
+    const string Cimgui = "cimgui";
+
+    [DllImport(Cimgui, CallingConvention = CallingConvention.Cdecl)]
+    static extern IntPtr igGetCurrentWindow();
+
+    [DllImport(Cimgui, CallingConvention = CallingConvention.Cdecl)]
+    static extern void igBringWindowToDisplayBack(IntPtr window);
+
+    /// <summary>Puts the window being drawn behind every other window. Call right after its Begin.</summary>
+    internal static void SendCurrentWindowToBack()
+    {
+        var window = igGetCurrentWindow();
+        if (window != IntPtr.Zero)
+            igBringWindowToDisplayBack(window);
     }
 }

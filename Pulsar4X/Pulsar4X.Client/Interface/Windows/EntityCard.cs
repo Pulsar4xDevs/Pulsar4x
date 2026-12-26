@@ -112,6 +112,7 @@ namespace Pulsar4X.Client
         private EntitySnapshot? _entity;
         private IClientSystem? _system;
         private UserOrbitSettings.OrbitBodyType _bodyType;
+        private readonly ContactTrackControls _trackControls = new();
         private CommanderSnapshot? _commander;
 
         private Vector4 _accentColor;
@@ -354,7 +355,9 @@ namespace Pulsar4X.Client
             if (e.GetView<ContactView>() is { } contact)
             {
                 Kit.PushInherited();
-                SensorContactPanel.Display(contact);
+                SensorContactPanel.Display(contact, _uiState.GameClient?.Galaxy?.Time.GameDateTime);
+                if (e.Kind == BodyKind.Ship && contact.SharedBy == null && _system != null)
+                    _trackControls.Display(_system, e, contact, _uiState.FactionId, command => _uiState.GameClient?.SubmitCommandAsync(command));
                 Kit.PopInherited();
             }
 
@@ -458,9 +461,15 @@ namespace Pulsar4X.Client
             }
             else if (e.GetView<ShipView>() is { } ship)
             {
+                if (ship.IsStation)
+                    bits.Add("Station");
                 bits.Add(string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName);
-                if (e.GetView<WarpMovingView>() is { } warp)
+                if (e.GetView<ContactView>() is { IsGhost: true } ghost)
+                    bits.Add(SensorContactPanel.GhostTag(ghost, _uiState.GameClient?.Galaxy?.Time.GameDateTime ?? ghost.LastDetection));
+                else if (e.GetView<WarpMovingView>() is { } warp)
                     bits.Add("warping at " + Stringify.Velocity(warp.SpeedMps));
+                else if (e.GetView<TowView>() is { TowedByEntityId: not null } tow)
+                    bits.Add("in tow behind " + tow.TowedByName);
                 else if (parent != null)
                     bits.Add("orbiting " + parent);
             }
@@ -612,8 +621,11 @@ namespace Pulsar4X.Client
             var facts = new List<Fact>();
             if (ship != null && !ship.Automated)
             {
-                bool noCaptain = string.IsNullOrEmpty(ship.CommanderName);
-                facts.Add(new("Captain", noCaptain ? "none" : ship.CommanderName!, noCaptain && own ? Kit.Warning : Kit.Text,
+                // Same test as Fleets & Orders (a seated captain id), so the card never says "none" for a ship whose captain
+                // the fleet list shows. The name can be missing only if the person is gone; then say "Unknown" as the list does.
+                bool noCaptain = ship.CommanderId == null && string.IsNullOrEmpty(ship.CommanderName);
+                string captain = noCaptain ? "none" : string.IsNullOrEmpty(ship.CommanderName) ? "Unknown" : ship.CommanderName!;
+                facts.Add(new("Captain", captain, noCaptain && own ? Kit.Warning : Kit.Text,
                     noCaptain && own ? "Without a captain every trip is plotted by hand. Seat one in Fleets & Orders." : ""));
                 if (own)
                 {
@@ -629,6 +641,14 @@ namespace Pulsar4X.Client
             }
             while (facts.Count % 3 != 0) facts.Add(new("", "", Kit.Text));
 
+            if (e.GetView<SurfaceLinkView>() is { } link)
+            {
+                var (state, colour) = SurfaceLinkDisplay.State(link);
+                facts.Add(new("Surface link", state, state == "Working" ? Kit.Text : colour, link.ColonyId == null
+                    ? "It trades by itself with a colony of yours on the body below."
+                    : $"With {link.ColonyName}. Today {link.Today.Lifted_kg / 1000:N0} t up, {link.Today.Landed_kg / 1000:N0} t down, "
+                      + $"{link.Today.Fuel_kg / 1000:N1} t of {link.FuelName} burned. {link.UpBlocker ?? link.DownBlocker}"));
+            }
             if (e.GetView<ThrustView>() is { } thrust)
             {
                 string fuelName = string.IsNullOrEmpty(thrust.FuelName) ? "fuel" : thrust.FuelName;
@@ -659,6 +679,9 @@ namespace Pulsar4X.Client
 
             if (ship != null && ship.TotalComponents > 0)
                 facts.Add(PartsStatus(ship));
+            if (e.GetView<TowView>() is { } towed && (towed.TowingEntityId ?? towed.TowedByEntityId) is { } otherEnd)
+                facts.Add(new(towed.TowingEntityId != null ? "Towing" : "In tow behind", towed.TowingEntityId != null ? towed.TowingName : towed.TowedByName,
+                    Kit.Accent, $"{Stringify.Mass(towed.TowedMassKg)} in tow. Select it", () => _uiState.EntityClicked(otherEnd, SystemId, MouseButtons.Primary)));
             while (facts.Count > 0 && facts[^1].Label.Length == 0) facts.RemoveAt(facts.Count - 1);
             if (!own && ship != null && ship.TotalComponents == 0 && facts.Count == 0)
                 Kit.Small("Our sensors see little more than its shape.", Kit.Faint);
@@ -667,7 +690,7 @@ namespace Pulsar4X.Client
             if (own)
             {
                 Kit.PushInherited();
-                SalvageDisplay.DisplayOwn(e, _uiState);
+                SalvageDisplay.DisplayOwn(_system, e, _uiState);
                 Kit.PopInherited();
             }
         }
@@ -849,6 +872,15 @@ namespace Pulsar4X.Client
                         + (infra.CapacityAvailable < 0 ? " Over capacity: build more to bring output back." : "")));
                 else
                     facts.Add(new("Output", "no infrastructure", Kit.Warning, "Build infrastructure for the colony to produce."));
+                if (e.GetView<IndustryView>()?.LaunchLimit is { OnSurface: true } limit && (limit.HasGroundYard || limit.Pad_kg > 0))
+                {
+                    string tip = LaunchLimitUi.Tip(limit);
+                    var cap = LaunchLimitUi.Limiting(limit);
+                    bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
+                    facts.Add(new("Largest ship", LaunchLimitUi.Largest(limit), limit.Largest_kg > 0 ? Kit.Text : Kit.Warning, tip));
+                    facts.Add(new(slipCaps ? "Slip (limit)" : "Slip", LaunchLimitUi.Slip(limit), slipCaps ? Kit.Warning : Kit.Text, tip));
+                    facts.Add(new(padsCap ? "Pads (limit)" : "Pads", LaunchLimitUi.Pads(limit), padsCap ? Kit.Warning : Kit.Text, tip));
+                }
             }
 
             // State: the colony's problems in words, from its functions.
@@ -871,14 +903,32 @@ namespace Pulsar4X.Client
                     AdministratorChooser.Draw(galaxy, _uiState);
                 Kit.PopInherited();
             }
+            if (own && SystemId != null && e.GetView<OfficerSeatsView>() is { } officerSeats)
+            {
+                Kit.Eyebrow("Officer seats");
+                OfficerSeatsDisplay.Rooms(officerSeats, e.Id, SystemId, isColony: true);
+                Kit.PushInherited();
+                if (_uiState.GameClient?.Galaxy is { } seatGalaxy)
+                {
+                    OfficerSeatsDisplay.DrawChooser(seatGalaxy, _uiState);
+                    IndustrySeatDisplay.DrawChooser(seatGalaxy, _uiState, ref _headSeatRefusal);
+                    MarketSeatDisplay.DrawChooser(seatGalaxy, _uiState, ref _headSeatRefusal);
+                }
+                Kit.PopInherited();
+                if (_headSeatRefusal is { Length: > 0 })
+                    Kit.Small(_headSeatRefusal, Kit.Danger);
+            }
             if (own)
             {
                 ColonyFunctions(e);
                 Kit.PushInherited();
-                SalvageDisplay.DisplayOwn(e, _uiState);
+                SalvageDisplay.DisplayOwn(_system, e, _uiState);
                 Kit.PopInherited();
             }
         }
+
+        /// <summary>Why the last market or industry head could not be seated from the officer seats here.</summary>
+        private string? _headSeatRefusal;
 
         /// <summary>The colony's functions with a problem, in a few words each.</summary>
         private static List<string> Problems(EntitySnapshot colony)
@@ -906,8 +956,8 @@ namespace Pulsar4X.Client
             if (colony.GetView<ColonyView>() is not { } view) return 0;
             int empty = 0;
             if (view.HasAdministrativePost && view.AdministratorId < 0) empty++;
-            if (colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
-            if (colony.GetView<MarketView>() != null && view.MarketHeadId < 0) empty++;
+            if (view.IndustrySeatRefusal == null && colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
+            if (view.MarketSeatRefusal == null && colony.GetView<MarketView>() != null && view.MarketHeadId < 0) empty++;
             return empty;
         }
 
@@ -1022,6 +1072,12 @@ namespace Pulsar4X.Client
                     Kit.Tip("The colony's site in 3D, over the map (Esc to come back).");
                     any = true;
                 }
+                if (e.GetView<JumpPointView>() is { } jump)
+                {
+                    if (any) ImGui.SameLine(0, 8);
+                    JumpDestinationButton(jump);
+                    any = true;
+                }
             }
             if (LogOwner() != null)
             {
@@ -1036,6 +1092,27 @@ namespace Pulsar4X.Client
                 // Nothing to open: the pad keeps the card's bottom edge off the last line.
                 ImGui.Dummy(new Vector2(0, 0));
             }
+        }
+
+        /// <summary>Shows the system on the other side of the jump point, on the paired jump point when we know it. Disabled,
+        /// and naming nothing, while we do not know where the point leads.</summary>
+        private void JumpDestinationButton(JumpPointView jump)
+        {
+            var destination = jump.DestinationSystemId is { } id ? _uiState.GameClient?.Galaxy.GetSystem(id) : null;
+            if (destination == null)
+            {
+                Kit.Button("Destination unknown##card-jump", Kit.Tone.Secondary, Kit.Glyph.Galaxy, enabled: false);
+                Kit.Tip("We do not know yet where this jump point leads.");
+                return;
+            }
+            if (Kit.Button($"View {destination.Name}##card-jump", Kit.Tone.Primary, Kit.Glyph.Galaxy))
+            {
+                if (jump.DestinationJumpPointId is { } farSide)
+                    Navigation.Focus(farSide, destination.SystemId);
+                else
+                    _uiState.SetActiveSystem(destination.SystemId);
+            }
+            Kit.Tip("Show the system on the other side of this jump point on the map.");
         }
 
         public static float MaxLaidOutHeight(float minHeight, float workHeight, float margin = 8f)

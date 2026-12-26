@@ -65,6 +65,11 @@ namespace Pulsar4X.Ships
         /// <summary>Fleet role: park at a survey parent, do not take survey jobs. Copied to
         /// <see cref="ShipInfoDB.Tanker"/> at spawn.</summary>
         public bool Tanker { get; set; } = false;
+        /// <summary>
+        /// A station (<see cref="Stations"/>): it has no thrust and cannot move, carries orbital facilities, and has a heavy structure
+        /// (<see cref="StructureMassKg"/>). Set before <see cref="Recalculate"/>, which adds the structure.
+        /// </summary>
+        public bool Station { get; set; } = false;
         public bool IsValid { get; set; } = true; // Used by ship designer & production
         public long MassPerUnit { get; private set; }
         public double VolumePerUnit { get; private set; }
@@ -85,6 +90,11 @@ namespace Pulsar4X.Ships
         /// </summary>
         public List<(ComponentDesign design, int count)> Components;
         public (ArmorBlueprint type, float thickness) Armor;
+
+        /// <summary>No armour at all (ADA-410): the ship is drawn with no hull, its parts bare on a truss. Only the look follows from it.</summary>
+        [JsonIgnore]
+        public bool IsUnarmoured => Armor.type == null || !(Armor.thickness > 0);
+
         public Dictionary<string, long> ResourceCosts { get; internal set; } = new Dictionary<string, long>();
         public Dictionary<string, long> MineralCosts = new Dictionary<string, long>();
         public Dictionary<string, long> MaterialCosts = new Dictionary<string, long>();
@@ -114,7 +124,7 @@ namespace Pulsar4X.Ships
         /// Everything a ship takes to build, kWh: assembly plus each component's build energy
         /// x its count.
         /// </summary>
-        public double TotalBuildEnergy => EnergyCost + ComponentBuildEnergy(Components);
+        public double TotalBuildEnergy => EnergyCost + ComponentBuildEnergy(Components?.Where(c => !LocalConstructionJob.IsSiteOnly(c.design)));
 
         /// <summary>Σ component build energy x count, kWh.</summary>
         public static double ComponentBuildEnergy(IEnumerable<(ComponentDesign design, int count)>? components)
@@ -159,7 +169,8 @@ namespace Pulsar4X.Ships
                 industryEntity.Manager.Game.Events.Publish(Pulsar4X.Events.Event.Create(
                     Pulsar4X.Events.EventType.ProductionCompleted,
                     industryEntity.StarSysDateTime,
-                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; it launches from the Spaceport",
+                    $"{shipName} ({shipDesign.Name}) finished on {line.Name}; "
+                    + (Stations.IsStation(industryEntity) ? "the station releases it into orbit" : "it launches from the Spaceport"),
                     industryEntity.FactionOwnerID,
                     industryEntity.Manager.ManagerID,
                     industryEntity.Id));
@@ -241,6 +252,12 @@ namespace Pulsar4X.Ships
         public LayoutStyle? LayoutStyleOverrides { get; set; }
 
         /// <summary>
+        /// The class's own livery, part by part over the faction's (<see cref="FactionInfoDB.ShipLivery"/>). Null, as in saves from
+        /// before it: the faction's.
+        /// </summary>
+        public ShipLiverySpec? Livery { get; set; }
+
+        /// <summary>
         /// The faction whose house styles <see cref="LayoutStyleId"/> may name. Not saved: set when the design is made or
         /// recalculated, and by the faction after a load.
         /// </summary>
@@ -256,6 +273,10 @@ namespace Pulsar4X.Ships
         /// <summary>The structural supports' mass, kg, as <see cref="Recalculate"/> last worked it out (part of <see cref="MassPerUnit"/>).</summary>
         [JsonIgnore]
         public double SupportMassKg { get; private set; }
+
+        /// <summary>A station's structure, kg (<see cref="Stations.StructureKg"/>, part of <see cref="MassPerUnit"/>); 0 for a ship.</summary>
+        [JsonIgnore]
+        public double StructureMassKg => Station ? Stations.StructureKg(Components) : 0;
 
         /// <summary>Hull diameter in metres. Null works it out from the volume and the style's aspect (see <see cref="ShipDesignLayout.HullFor"/>).</summary>
         public double? HullDiameterM { get; set; }
@@ -343,8 +364,8 @@ namespace Pulsar4X.Ships
 
         /// <summary>
         /// Ship designer 1222b: lays the design out again after its parts list was reordered, so list order alone sets the order
-        /// along the spine: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
-        /// keep their pins. Returns the new layout.
+        /// along the ship: every part inside the hull and every engine is let go (unpinned, unheld) first; parts outside the hull
+        /// keep their pins, except (ship designer 1224) one pinned where the new order does not let it stand. Returns the new layout.
         /// </summary>
         public ShipLayout RelayoutInListOrder(ModDataStore? data)
         {
@@ -355,7 +376,12 @@ namespace Pulsar4X.Ships
                 var letGo = Layout.Slots.Where(s => s.Side == SlotSide.Inside || engines.Contains(s.ComponentDesignId)).Select(s => s.SlotId).ToList();
                 Layout = ShipDesignLayout.WithUnheld(ShipDesignLayout.WithUnpinned(Layout, letGo));
             }
-            Layout = ShipDesignLayout.Solve(this, ShipDesignLayout.SlotInputs(this, data), Layout);
+            var slots = ShipDesignLayout.SlotInputs(this, data);
+            Layout = ShipDesignLayout.Solve(this, slots, Layout);
+            var strays = LayoutRules.OutOfListOrder(Layout, slots).SelectMany(p => new[] { p.Before, p.After })
+                .Where(id => Layout.Find(id)!.Pinned).ToHashSet(StringComparer.Ordinal);
+            if (strays.Count > 0)
+                Layout = ShipDesignLayout.Solve(this, slots, ShipDesignLayout.WithUnpinned(Layout, strays));
             return Layout;
         }
 
@@ -430,10 +456,16 @@ namespace Pulsar4X.Ships
             return Layout;
         }
 
-        /// <summary>Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again.</summary>
+        /// <summary>
+        /// Sets the layout style (a house style or preset id; null or unknown is the default style) and lays the design out again. Ship
+        /// designer 1224: the parts list takes the style's order (<see cref="ShipDesignLayout.OrderRowsByStyle"/>), unless the player
+        /// pinned a part inside the hull; the list's order rules from then on.
+        /// </summary>
         public ShipLayout SetLayoutStyle(string? styleId, ModDataStore? data)
         {
             LayoutStyleId = styleId;
+            if (Layout == null || !Layout.Slots.Any(s => s.Pinned && s.Side == SlotSide.Inside))
+                ShipDesignLayout.OrderRowsByStyle(this, data);
             return Relayout(data);
         }
 
@@ -453,8 +485,9 @@ namespace Pulsar4X.Ships
         {
         }
 
-        public ShipDesign(FactionInfoDB faction, string name, List<(ComponentDesign design, int count)> components, (ArmorBlueprint armorType, float thickness) armor, string? id = null)
+        public ShipDesign(FactionInfoDB faction, string name, List<(ComponentDesign design, int count)> components, (ArmorBlueprint armorType, float thickness) armor, string? id = null, bool station = false)
         {
+            Station = station;
             if(id != null) UniqueID = id;
             _factionId = faction.OwningEntity.Id;
             Name = name;
@@ -483,11 +516,23 @@ namespace Pulsar4X.Ships
             NeedsCaptain = ShipCrew.NeedsCaptain(Components);
             CrewReq = ShipCrew.CrewRequired(Components);
 
+            // A colony-only facility (a station's Zero-G Module or drydock) is no crate a factory makes: the yard builds it into the
+            // hull, so its own materials, points and energy are the hull's.
+            long siteBuiltPoints = 0;
+            double siteBuiltEnergy = 0;
             foreach (var component in Components)
             {
                 MassPerUnit += component.design.MassPerUnit * component.count;
                 CreditCost += component.design.CreditCost * component.count;
                 VolumePerUnit += component.design.VolumePerUnit * component.count;
+                if (LocalConstructionJob.IsSiteOnly(component.design))
+                {
+                    foreach (var (id, amount) in component.design.ResourceCosts)
+                        MaterialCosts[id] = MaterialCosts.GetValueOrDefault(id) + amount * component.count;
+                    siteBuiltPoints += component.design.IndustryPointCosts * component.count;
+                    siteBuiltEnergy += component.design.EnergyCost * component.count;
+                    continue;
+                }
                 if (ComponentCosts.ContainsKey(component.design.UniqueID))
                 {
                     ComponentCosts[component.design.UniqueID] = ComponentCosts[component.design.UniqueID] + component.count;
@@ -502,6 +547,9 @@ namespace Pulsar4X.Ships
             var data = ShipDesignLayout.DataFor(faction);
             var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
+            if (Armor.type != null && armorMass > 0 && faction.Data.CargoGoods.GetAny(Armor.type.ResourceID) is { MassPerUnit: > 0 } armorResource)
+                MaterialCosts[Armor.type.ResourceID] = MaterialCosts.GetValueOrDefault(Armor.type.ResourceID)
+                                                       + (long)Math.Ceiling(armorMass / armorResource.MassPerUnit);
             LayoutFaction = faction;
             RefreshLayout(data);
             // The structural supports follow the layout: their mass, and their material as a resource cost.
@@ -511,11 +559,19 @@ namespace Pulsar4X.Ships
             if (supportMaterial != null && SupportMassKg > 0 && faction.Data.CargoGoods.GetAny(supportMaterial.ResourceID) is { MassPerUnit: > 0 } supportResource)
                 MaterialCosts[supportMaterial.ResourceID] = MaterialCosts.GetValueOrDefault(supportMaterial.ResourceID)
                                                             + (long)Math.Ceiling(SupportMassKg / supportResource.MassPerUnit);
+            if (Station)
+            {
+                MassPerUnit += (long)Math.Round(StructureMassKg);
+                if (faction.Data.CargoGoods.GetAny(Stations.StructureMaterialId) is { MassPerUnit: > 0 } steel)
+                    MaterialCosts[Stations.StructureMaterialId] = MaterialCosts.GetValueOrDefault(Stations.StructureMaterialId)
+                                                                  + (long)Math.Ceiling(StructureMassKg / steel.MassPerUnit);
+            }
             MineralCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             MaterialCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             ComponentCosts.ToList().ForEach(x => ResourceCosts[x.Key] = x.Value);
             IndustryPointCosts = (long)(MassPerUnit * 0.1);
-            EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID);
+            EnergyCost = IndustryPointCosts * faction.Data.EnergyPerPoint(IndustryTypeID) + siteBuiltEnergy;
+            IndustryPointCosts += siteBuiltPoints;
         }
 
         /// <summary>
@@ -631,6 +687,7 @@ namespace Pulsar4X.Ships
             info.AddValue(nameof(Armor), Armor);
             info.AddValue(nameof(Components), Components);
             info.AddValue(nameof(Tanker), Tanker);
+            info.AddValue(nameof(Station), Station);
         }
 
         /// <summary>
@@ -641,7 +698,7 @@ namespace Pulsar4X.Ships
         {
             var components = new List<(ComponentDesign design, int count)>(Components);
             var armor = Armor;
-            var newDesign = new ShipDesign(faction, Name, components, armor)
+            var newDesign = new ShipDesign(faction, Name, components, armor, station: Station)
             {
                 Tanker = Tanker,
                 IsObsolete = IsObsolete,
@@ -651,6 +708,7 @@ namespace Pulsar4X.Ships
                 LayoutStyleOverrides = LayoutStyleOverrides,
                 HullDiameterM = HullDiameterM,
                 SupportMaterialId = SupportMaterialId,
+                Livery = Livery,
             };
 
             return newDesign;

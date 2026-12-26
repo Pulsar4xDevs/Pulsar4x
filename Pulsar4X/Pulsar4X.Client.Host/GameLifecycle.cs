@@ -82,6 +82,9 @@ public sealed class GameLifecycle : IGameLifecycle, IDesignDataProvider, IColony
     /// <summary>The player's own faction, also while the session is the Space Master's; dev tooling only.</summary>
     public Entity? PlayerFaction => _playerFaction;
 
+    /// <summary>Show the client what a dev tool changed in this faction's comms or tutorial; dev tooling only.</summary>
+    public void PushComms() => _server?.PushComms(_state.FactionId);
+
     /// <summary>The engine star system the UI is looking at; dev tooling only.</summary>
     public StarSystem? SelectedSystem
         => _game?.Systems.FirstOrDefault(s => s.ID.Equals(_state.SelectedStarSystemId));

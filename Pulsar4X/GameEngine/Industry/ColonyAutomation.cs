@@ -54,7 +54,7 @@ public static class ColonyAutomation
     /// "make this input" button, so both land on the same line.
     /// </summary>
     internal static string? LineFor(IndustryAbilityDB industry, IndustryJob job)
-        => BestLineId(industry, job) ?? IndustryTools.FastestLineId(industry, job.TypeID);
+        => BestLineId(industry, job) ?? IndustryTools.FastestLineId(industry, job.TypeID, job.ZeroG);
 
     /// <summary>
     /// The line an automated job goes to: null below tier 2 (the caller takes <see cref="IndustryTools.FastestLineId"/>) or when
@@ -71,7 +71,7 @@ public static class ColonyAutomation
             return null;
         string? best = null;
         double bestDays = double.PositiveInfinity;
-        foreach (var (lineId, _) in IndustryTools.EligibleLines(industry, job.TypeID))
+        foreach (var (lineId, _) in IndustryTools.EligibleLines(industry, job.TypeID, job.ZeroG))
         {
             var line = industry.ProductionLines[lineId];
             double days = IndustryTools.RemainingIndustryPoints(job) / Rate(line, design);

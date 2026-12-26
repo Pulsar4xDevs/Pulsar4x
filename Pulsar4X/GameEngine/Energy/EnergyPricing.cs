@@ -78,22 +78,24 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static MoveCostShip ReferenceHauler => new()
         {
-            DryMass_kg = 52245, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg
+            DryMass_kg = 57568, // crew plan phase 1: + crew quarters; phase 4: 4 t reactor; crew rules: 6 crew bunks (1 t each) + 10-berth quarters; item 19: + 1 t jump drive (+4 kg armour); fuel tanks: + 50 kg fittings on each of its 2 tanks; designer-3d item 7: + 260 kg structural supports; 19-23 Dec part changes: + 72 kg; two-tier warp (24 Dec 2026): four 330 kg drives (was 500 kg), 10 t reactor (was 4 t)
             FuelMass_kg = 1639000, // 2,000 m³ of tanks at methalox 819.5 kg/m³ (2,393,601 at the old 1196.8)
             FuelType = CoreIds.Methalox,
             ExhaustVelocity = 3615,
             FuelBurnRate = 600,
             ThrustInNewtons = 2169000,
             HasWarp = true,
-            WarpPower = 2000000,
+            // Two-tier warp (24 Dec 2026): four 330 kg Alcubierre drives at EvP 4 (25,000 EP per kg), with the Warp Tech
+            // start's creation and sustain at level 2 (0.88^2), coupling and bleed at level 1, batteries at level 2.
+            WarpPower = ReferenceWarpPower,
             WarpEnergyType = EmbodiedEnergy.ElectricityId,
-            BubbleCreationCost = 4000000.0 / 3,
-            BubbleSustainCost = 15,
+            BubbleCreationCost = ReferenceWarpPower * 0.04 * 0.88 * 0.88,
+            BubbleSustainCost = ReferenceWarpPower * 0.0000006 * 0.88 * 0.88,
             BubbleCollapseCost = 0,
-            Coupling = 0.0025,
-            BleedFraction = 0.5,
+            Coupling = 0.0001 * 0.92,
+            BleedFraction = 0.73,
             EnergyStored = 0,
-            EnergyStoreMax = 3000000 + ReferenceReactor_kW,
+            EnergyStoreMax = 3 * 2000 * 700 + ReferenceReactor_kW,
             EnergyOutputMax = ReferenceReactor_kW,
             // Crew plan phase 4: aboard at 1 kW each, must-run: 12 crew (the crew sanity pass cut the parts' crew from 16) + the captain.
             LifeSupport_kW = 13,
@@ -104,8 +106,11 @@ namespace Pulsar4X.Energy
             ReactorFuelPerKJ = 50.0 / 40e9 / 15,
         };
 
-        /// <summary>The miner's 4 t steam turbine at tech 0 (crew plan phase 4): 15 kW × (4 t / 2 t)^1.3.</summary>
-        public static readonly double ReferenceReactor_kW = 15 * Math.Pow(2, 1.3);
+        /// <summary>The miner's 10 t steam turbine at tech 0 (two-tier warp, 24 Dec 2026; 4 t before): 15 kW × (10 t / 2 t)^1.3.</summary>
+        public static readonly double ReferenceReactor_kW = 15 * Math.Pow(5, 1.3);
+
+        /// <summary>The miner's four 330 kg warp drives at EvP 4: 4 × 4 × 330 × 25,000.</summary>
+        const double ReferenceWarpPower = 4 * 4.0 * 330 * 25000;
 
         /// <summary>The reference hauler's general hold, kg (1,000 t of cargo holds).</summary>
         public const double ReferenceHold_kg = 1_000_000;

@@ -38,7 +38,9 @@ namespace Pulsar4X.Weapons
             if (missileDesign == null || !launcher.CanLoadOrdnance(missileDesign) || !missileDesign.CanTarget(targetEntity))
                 return null;
             var atDatetime = launchingEntity.Manager.StarSysDateTime;
-            if (!launchingEntity.TryGetDataBlob<PositionDB>(out var parentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            // A ship in tow is on its tug's path, and so is what it launches.
+            var carrier = Pulsar4X.Towing.Tow.TugOf(launchingEntity) ?? launchingEntity;
+            if (!carrier.TryGetDataBlob<PositionDB>(out var parentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
 
             if (!launchingEntity.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             // No ordnance store, or none of this design left (an emptied entry is removed): nothing to launch.
@@ -62,7 +64,7 @@ namespace Pulsar4X.Weapons
 
             var missilePositionDB = (PositionDB)parentPositionDB.Clone();
             if(missilePositionDB.Parent == null) throw new NullReferenceException("missilePositionDB.Parent cannot be null");
-            Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(launchingEntity, atDatetime);
+            Vector3 parentVelocity = MoveMath.GetRelativeFutureVelocity(carrier, atDatetime);
 
             var (missile, guidance, newtmovedb) = CreateMissile(launchingEntity.Manager, launchingEntity.FactionOwnerID, launchingEntity.Id,
                 missileDesign, count, missilePositionDB, parentVelocity, targetEntity.Id, atDatetime, 0);

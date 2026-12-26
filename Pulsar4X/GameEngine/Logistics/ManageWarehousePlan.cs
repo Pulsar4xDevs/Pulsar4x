@@ -166,6 +166,6 @@ public class ManageWarehousePlan : IGoalPlanner
             || string.IsNullOrEmpty(design.IndustryTypeID)
             || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
             return false;
-        return IndustryTools.FastestLineId(industry, design.IndustryTypeID) != null;
+        return IndustryTools.FastestLineId(industry, design.IndustryTypeID, Sectors.ZeroGOf(design)) != null;
     }
 }

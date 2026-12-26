@@ -159,10 +159,14 @@ namespace Pulsar4X.Client
             if (ImGui.SmallButton("Reset##" + id))
                 _camera.Frame(model);
             ImGui.SameLine();
+            // A ship with no armour, or a component on its own, has no hull to see through.
+            bool noHull = model.Plates.Count == 0;
+            ImGui.BeginDisabled(noHull);
             ImGui.SetNextItemWidth(100);
-            DotSlider.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, "hull %.2f");
+            DotSlider.SliderFloat("##hull-alpha-" + id, ref _options.HullAlpha, 0, 1, noHull ? "no hull" : "hull %.2f");
             ImGui.SameLine();
             ImGui.Checkbox("Wire##" + id, ref _options.ShowHullWire);
+            ImGui.EndDisabled();
             if (!ReferenceEquals(_nozzleModel, model))
             {
                 _nozzleModel = model;

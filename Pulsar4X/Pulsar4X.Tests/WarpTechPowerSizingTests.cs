@@ -21,7 +21,7 @@ namespace Pulsar4X.Tests;
 /// shipyard, three starter mines, five construction offices, a 250 kW spaceport), but it is a more developed
 /// start: the plant is sized so normal operation is covered with a sensible margin, not a deliberate squeeze.
 /// 15 MW nameplate, 13.8 MW delivered after 8 % grid loss, covers every starting load at once (about 10.5 MW
-/// at nameplate) with ~24 % margin, and leaves room to raise lab funding. The 350 t bank (48.6 MWh) and a
+/// at nameplate) with ~24 % margin, and leaves room to raise lab funding. The 350 t bank (68.1 MWh at the start's battery level 2) and a
 /// 730-day fissile reserve are kept in line with that plant. The Earth blocs still use the shared 75 MW plant.
 /// </summary>
 [TestFixture]
@@ -31,7 +31,7 @@ public class WarpTechPowerSizingTests
     const string PlantId = "default-design-fission-plant-15";
     const string BatteryId = "default-design-grid-battery-350t";
     const double PlantNameplate_kW = 15_000;
-    const double BatteryStore_kJ = 175_000_000; // 350 t × 500 kJ/kg at battery-capacity tech 0
+    const double BatteryStore_kJ = 245_000_000; // 350 t × 700 kJ/kg: battery-capacity level 2 since the two-tier warp change (24 Dec 2026)
 
     static Game Start()
     {

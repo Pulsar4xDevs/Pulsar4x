@@ -217,10 +217,10 @@ public sealed class BootstrapSiteBuildList
         => _entries.Select(e => new BootstrapCrateRequest(e.DesignId, e.Count)).ToList();
 
     /// <summary>
-    /// Local bulk (industry progression plan rule 5): iron and Concrete stay at the destination, which mines and pours them
-    /// itself, so Bootstrap never hauls them; only the parts and other resources travel.
+    /// Local bulk (industry progression plan rule 5): Structural Steel (iron and nothing else) and Concrete are made at the
+    /// destination, so Bootstrap never hauls them; only the parts and other resources travel.
     /// </summary>
-    public static bool IsLocalBulk(string cargoId) => cargoId == CoreIds.Iron || cargoId == CoreIds.Concrete;
+    public static bool IsLocalBulk(string cargoId) => cargoId is CoreIds.StructuralSteel or CoreIds.Iron or CoreIds.Concrete;
 
     /// <summary>What the fleet will haul: every listed facility's resource cost times its count, summed per resource, less the local bulk.</summary>
     public List<ResourceCostLine> DerivedResources(ComponentDesignsSnapshot designs)

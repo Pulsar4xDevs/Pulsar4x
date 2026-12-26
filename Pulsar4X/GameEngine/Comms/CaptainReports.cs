@@ -16,7 +16,7 @@ internal sealed class CaptainReports
     /// <summary>One ship reports at most once in this many days.</summary>
     public const double DaysBetween = 30;
 
-    readonly record struct Report(Entity Ship, string Title, string Body, Entity? Focus, DateTime At);
+    readonly record struct Report(Entity Ship, string Title, string Body, Entity? Focus, DateTime At, string? Key);
 
     readonly List<Report> _waiting = new();
 
@@ -24,12 +24,16 @@ internal sealed class CaptainReports
     public static bool Reports(Entity ship)
         => ship.Manager?.Game is { } game && ship.FactionOwnerID == game.LocalHumanFactionId;
 
-    public void Add(Entity ship, string title, string body, Entity? focus, DateTime at)
+    /// <summary>
+    /// A report with a <paramref name="key"/> is posted once for that key, however lately the ship reported. A fleet reports
+    /// through its Flag Officer.
+    /// </summary>
+    public void Add(Entity ship, string title, string body, Entity? focus, DateTime at, string? key = null)
     {
         if (!Reports(ship))
             return;
         lock (_waiting)
-            _waiting.Add(new Report(ship, title, body, focus, at));
+            _waiting.Add(new Report(ship, title, body, focus, at, key));
     }
 
     /// <summary>Posts what is waiting. True when the inbox changed.</summary>
@@ -51,11 +55,16 @@ internal sealed class CaptainReports
             if (!report.Ship.IsValid || !game.Factions.TryGetValue(report.Ship.FactionOwnerID, out var faction))
                 continue;
             string ship = $"captain-report:{report.Ship.Id}:";
-            if (FactionComms.Of(faction).Messages.Any(m => m.DedupeKey?.StartsWith(ship, StringComparison.Ordinal) == true
+            if (report.Key != null)
+            {
+                if (FactionComms.Of(faction).Messages.Any(m => m.DedupeKey == report.Key))
+                    continue;
+            }
+            else if (FactionComms.Of(faction).Messages.Any(m => m.DedupeKey?.StartsWith(ship, StringComparison.Ordinal) == true
                     && (report.At - m.PostedOn).TotalDays < DaysBetween))
                 continue;
             FactionComms.PostFromCaptain(faction, CommsCategory.Event, report.Title, report.Body, report.At, report.Ship, report.Focus,
-                $"{ship}{report.At:yyyy-MM}");
+                report.Key ?? $"{ship}{report.At:yyyy-MM}");
             posted = true;
         }
         return posted;

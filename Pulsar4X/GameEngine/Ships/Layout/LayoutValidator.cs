@@ -190,16 +190,14 @@ public sealed class LayoutValidator
                 Report(code, slot.SlotId, $"{kind} {slotInput.Category} slot is buried in the hull.");
             }
 
-            // The face of the contour it sits on; at a step or corner of the contour the face of the hull's bounding box will do too.
             var allowed = LayoutRules.AllowedFaces(slotInput, style);
-            var face = LayoutRules.OutwardFace(rect, outline);
-            var boxFace = LayoutRules.FaceOf(rect, outline);
-            if ((allowed & face) == 0 && (allowed & boxFace) != 0)
-                face = boxFace;
+            var face = LayoutRules.PlacedFace(slotInput, rect, outline, style);
             faceById[slot.SlotId] = face;
             if ((allowed & face) == 0)
                 Report(LayoutIssueCode.ForbiddenFace, slot.SlotId, $"Slot is on the {face} face; allowed: {allowed}.");
 
+            // Its cone (a plume, a field of fire) must be clear of the other parts and the hull; cones may cross one another, and a
+            // docking zone, freely (ship designer 1224).
             var arc = LayoutRules.EffectiveArc(slotInput, kind, rect, face, settings);
             if (arc != null)
             {

@@ -82,7 +82,7 @@ public class DropPodShipOrdersTests
 
         _ship = Entity.Create();
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (bay.TransferRate_kgs, bay.TransferRange_ms) });
+        hold.SetTransferBays(new List<TransferBay> { new(bay.TransferRate_kgs, bay.TransferRange_ms) });
         sol.AddEntity(_ship, new BaseDataBlob[]
         {
             hold, new PositionDB(new Vector3(radius + 300_000, 0, 0), mars), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),
@@ -101,7 +101,7 @@ public class DropPodShipOrdersTests
         var colony = Entity.Create();
         var ground = new CargoStorageDB("general-storage", 1e6);
         if (spaceport)
-            ground.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+            ground.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         sol.AddEntity(colony, new BaseDataBlob[]
         {
             new ColonyInfoDB(new Dictionary<int, long>(), mars), ground, new PositionDB(new Vector3(radius, 0, 0), mars),
@@ -211,7 +211,7 @@ public class DropPodShipOrdersTests
             MoveGoodsLines = new List<MoveGoodsLine> { new() { ItemId = _iron.ID, Requested = 100 } },
         };
         if (!_bare.TryGetDataBlob<CargoStorageDB>(out var bareCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
-        bareCargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        bareCargoStorageDB.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         Assert.That(DropPods.PacksFor(_ship, _port), Is.False);
         new MoveGoodsPlan().Plan(_ship, back, _ship.StarSysDateTime);
         Assert.That(back.MoveGoodsLines.Single().Packed, Is.False);
@@ -344,7 +344,7 @@ public class DropPodShipOrdersTests
 
         // A Spaceport is built on Bare: the next trip loads unpacked, with no shell overhead.
         if (!_bare.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
-        cargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        cargoStorageDB.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         if (!_port.TryGetDataBlob<CargoStorageDB>(out var portCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         portCargoStorageDB.AddCargoByUnit(_iron, 1000);
         List(_port, sell: 1000, buy: 0);
@@ -398,7 +398,7 @@ public class DropPodShipOrdersTests
         Assert.That(HaulStep(goal).Packed, Is.True);
 
         if (!_bare.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
-        cargoStorageDB.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        cargoStorageDB.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         Assert.That(HaulStep(goal).Packed, Is.True, "the packs aboard go down whatever the colony has now");
         Assert.That(Stored(_bare, _iron), Is.EqualTo(1000));
         Assert.That(Hold.TotalStoredMass, Is.EqualTo(0).Within(1e-6));

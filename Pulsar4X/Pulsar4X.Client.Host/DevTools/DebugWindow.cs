@@ -138,6 +138,11 @@ namespace Pulsar4X.Client
             {
                 if (w.Visible)
                 {
+                    var tutorialEditor = TutorialEditorWindow.GetInstance();
+                    bool showTutorialEditor = tutorialEditor.GetActive();
+                    if (ImGui.Checkbox("Tutorial Steps / Editor", ref showTutorialEditor))
+                        tutorialEditor.SetActive(showTutorialEditor);
+
                     if(ImGui.BeginTabBar("DebugTabs"))
                     {
                         DisplayInfoTab();
@@ -481,7 +486,7 @@ namespace Pulsar4X.Client
                         {
                             if (ImGui.CollapsingHeader("Warp: ###WarpHeader", ImGuiTreeNodeFlags.CollapsingHeader))
                             {
-                                ImGui.Text("Max Speed: " + warpDB.MaxSpeed);
+                                ImGui.Text("Max Speed: " + Stringify.Velocity(warpDB.MaxSpeed));
                                 //ImGui.Text("Energy type: " + warpDB.EnergyType);
                                 if (!SelectedEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB2)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                                 ImGui.Text(factionInfoDB2.Data.CargoGoods.GetMaterial(warpDB.EnergyType).Name);

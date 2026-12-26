@@ -176,6 +176,13 @@ namespace Pulsar4X.Factions
         public Pulsar4X.Naming.NamingRules NamingRules { get; internal set; } = new ();
 
         /// <summary>
+        /// The livery the player chose for the faction's ships (<see cref="Pulsar4X.Api.SetFactionLiveryCommand"/>). Null, as in saves
+        /// from before it: the one the faction's id gives it.
+        /// </summary>
+        [JsonProperty]
+        public Pulsar4X.Api.ShipLiverySpec? ShipLivery { get; internal set; }
+
+        /// <summary>
         /// This includes non researched and not constructible designs.
         /// Does Not Include Refined Materials
         /// </summary>
@@ -201,6 +208,17 @@ namespace Pulsar4X.Factions
         /// </summary>
         [JsonProperty]
         internal Dictionary<int, SensorContact> SensorContacts = new ();
+
+        /// <summary>
+        /// The contacts the player tracks, by entity id (<see cref="ContactTracking"/>). A track outlives its contact and its ghost,
+        /// so a ship found again is still tracked.
+        /// </summary>
+        [JsonProperty]
+        internal Dictionary<int, ContactTrack> TrackedContacts = new ();
+
+        /// <summary>Where hostile ships were seen, and what they shot with (<see cref="GameEngine.Engine.Orders.CombatIntel"/>).</summary>
+        [JsonProperty]
+        public GameEngine.Engine.Orders.MemoryBook Intel { get; internal set; } = new();
 
         /// <summary>The game day <see cref="SensorContactRetention.ForgetDestroyed"/> last ran. Not saved: after a load it runs again.</summary>
         [JsonIgnore]
@@ -272,6 +290,8 @@ namespace Pulsar4X.Factions
             ShipDesigns = new Dictionary<string, ShipDesign>(factionDB.ShipDesigns);
             LayoutStyles = new List<Pulsar4X.Ships.Layout.LayoutStyle>(factionDB.LayoutStyles);
             NamingRules = (factionDB.NamingRules ?? new Pulsar4X.Naming.NamingRules()).Clone();
+            ShipLivery = factionDB.ShipLivery;
+            Intel = factionDB.Intel.Clone();
             InternalComponentDesigns = new Dictionary<string, ComponentDesign>(factionDB.ComponentDesigns);
             IndustryDesigns = new Dictionary<string, IConstructableDesign>(factionDB.IndustryDesigns);
             HaltsOnEvent.Add(EventType.OrdersHalt, true);

@@ -35,6 +35,9 @@ public class GoalChoice
     [JsonIgnore]
     public double Score => Base * Urgency * Convenience * Memory * Neglect * Commitment;
 
+    /// <summary>For one decision to fill in: the weights keep theirs from one pass to the next.</summary>
+    internal GoalChoice Copy() => (GoalChoice)MemberwiseClone();
+
     /// <summary>A runner-up this near the winner is worth telling the player about.</summary>
     const double CloseShare = 0.8;
 

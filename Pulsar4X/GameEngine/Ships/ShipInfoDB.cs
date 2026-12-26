@@ -1,3 +1,4 @@
+using GameEngine.People;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 
@@ -11,7 +12,7 @@ namespace Pulsar4X.Ships
 
         #region Properties
 
-        /// <summary>The captain. Seating or clearing one boards or lands them in the crew count (ShipCrew.SyncCaptain).</summary>
+        /// <summary>The captain, in the ship's active Captain seat (OfficerSeatsDB). Seating or clearing one boards or lands them in the crew count (ShipCrew.SyncCaptain).</summary>
         [JsonIgnore]
         public int CommanderID
         {
@@ -20,7 +21,10 @@ namespace Pulsar4X.Ships
             {
                 _commanderID = value;
                 if (OwningEntity != null)
+                {
+                    OfficerSeatsDB.SeatCaptain(OwningEntity, value);
                     ShipCrew.SyncCaptain(OwningEntity);
+                }
             }
         }
 

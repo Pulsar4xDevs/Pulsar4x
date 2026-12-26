@@ -34,6 +34,8 @@ namespace Pulsar4X.Client
             {
                 Kit.Eyebrow("Shipyards and launch pads");
                 Kit.Small("A shipyard builds hulls up to its slip's mass. A finished hull waits in the yard until a free launch pad lifts it, burning the pad's fuel.", Kit.Faint);
+                if (industry.LaunchLimit is { } limit)
+                    LaunchLimit(limit);
                 float avail = ImGui.GetContentRegionAvail().X;
                 int columns = Math.Max(1, (int)((avail + 10) / 260));
                 float tileW = (avail - (columns - 1) * 10) / columns;
@@ -48,7 +50,7 @@ namespace Pulsar4X.Client
                     if (n++ % columns != 0) ImGui.SameLine(0, 10);
                     PadTile(industry.Pads[i], i, tileW);
                 }
-                if (industry.Pads.Count == 0)
+                if (industry.Pads.Count == 0 && industry.LaunchLimit is not { OnSurface: false })
                     Kit.Callout("no-pads", Kit.Glyph.Warning, Kit.Warning, "No launch pad", "A finished hull cannot leave the yard. Build a Spaceport here.", null);
 
                 var hulls = yards.SelectMany(y => y.Hulls).ToList();
@@ -61,7 +63,7 @@ namespace Pulsar4X.Client
                 }
                 if (hulls.Count > 0)
                     Kit.EndCard();
-                LaunchFuel(place.Entity.Id, industry.SpaceportFuel);
+                LaunchFuel(place.Entity.Id, industry.SpaceportFuel, place.Entity.GetView<ColonyView>()?.SpaceportStyle ?? default);
             }
 
             Kit.Eyebrow("Recycling");
@@ -82,6 +84,42 @@ namespace Pulsar4X.Client
                 }
                 _recycleNotice.Draw(entityId);
             }
+        }
+
+        /// <summary>The heaviest ship this place builds and launches, and what sets it: the pads, the ground slips and the climb.</summary>
+        private static void LaunchLimit(LaunchLimitView limit)
+        {
+            string tip = LaunchLimitUi.Tip(limit);
+            if (!limit.OnSurface)
+            {
+                Kit.Small(LaunchLimitUi.NoSurfaceCap);
+                return;
+            }
+            string most = "at most " + LaunchLimitUi.Tonnes(limit.BodyCap_kg);
+            var cap = LaunchLimitUi.Limiting(limit);
+            bool slipCaps = cap == LaunchLimitUi.Cap.Slip, padsCap = cap == LaunchLimitUi.Cap.Pads;
+            float avail = ImGui.GetContentRegionAvail().X;
+            int columns = avail >= 800 ? 4 : 2;
+            float w = (avail - (columns - 1) * 10) / columns;
+            Kit.StatTile("limit-ship", "Largest ship from here", LaunchLimitUi.Largest(limit), LaunchLimitUi.LargestNote(limit),
+                limit.Largest_kg > 0 ? Kit.Success : Kit.Warning, Kit.Glyph.Rocket, w);
+            Kit.Tip(tip);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-climb", "Climb to orbit", LaunchLimitUi.Speed(limit.ClimbDv_mps), $"x{LaunchLimitUi.Factor(limit)} the Earth rating",
+                Kit.Faint, Kit.Glyph.Globe, w);
+            Kit.Tip(tip);
+            // The slip and the pads side by side at either width, the one that caps ship size in the warning colour.
+            if (columns == 4) ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-slip", "Ground slips hold", limit.HasGroundYard ? LaunchLimitUi.Tonnes(limit.Slip_kg) : "no yard",
+                slipCaps ? "limits ship size here" : $"{most} on {limit.BodyName}", slipCaps ? Kit.Warning : Kit.Faint, Kit.Glyph.Wrench, w,
+                valueColour: slipCaps ? Kit.Warning : null);
+            Kit.Tip(tip);
+            ImGui.SameLine(0, 10);
+            Kit.StatTile("limit-pad", "Launch pads lift", limit.Pad_kg > 0 ? LaunchLimitUi.Tonnes(limit.Pad_kg) : "no pad",
+                !limit.ReachesOrbit ? "cannot reach low orbit" : padsCap ? "limits ship size here" : $"{most} from {limit.BodyName}",
+                !limit.ReachesOrbit ? Kit.Danger : padsCap ? Kit.Warning : Kit.Faint, Kit.Glyph.Up, w,
+                valueColour: padsCap ? Kit.Warning : null);
+            Kit.Tip(tip);
         }
 
         private void HeadCard(Place place, IndustryView industry, IClientGalaxy galaxy)
@@ -105,11 +143,14 @@ namespace Pulsar4X.Client
             Kit.Title(seated ? industry.IndustryHeadName! : "Nobody", Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small(seated ? "Industry head · click the portrait for their card" : "The industry head's seat is empty");
-            bool canSeat = IndustrySeatDisplay.AnyCandidate(galaxy);
+            string? seatRefusal = place.Entity.GetView<ColonyView>()?.IndustrySeatRefusal;
+            if (seatRefusal != null)
+                Kit.Small(seatRefusal, Kit.Warning);
+            string? cannotSeat = IndustrySeatUi.CannotSeat(seatRefusal, IndustrySeatDisplay.AnyCandidate(galaxy));
             bool appoint = Kit.Button((seated ? "Replace" : "Appoint a head") + $"##seat-{colonyId}", seated ? Kit.Tone.Secondary : Kit.Tone.Primary,
-                Kit.Glyph.Person, enabled: canSeat);
+                Kit.Glyph.Person, enabled: cannotSeat == null);
             TutorialHighlight.Item("industry-seat", colonyId);
-            Kit.Tip(canSeat ? "Choose a free civilian for the seat." : "No unassigned civilians. Hire an administrator first. A city-hall chair holder cannot take this seat.");
+            Kit.Tip(cannotSeat ?? "Choose a free civilian for the seat.");
             if (appoint)
                 IndustrySeatDisplay.OpenChooser(colonyId);
             if (seated)
@@ -169,7 +210,8 @@ namespace Pulsar4X.Client
             var size = new Vector2(width, 128);
             Vector4 light;
             string status;
-            if (pad.Free) { light = Kit.Success; status = "ready for the next hull"; }
+            if (!pad.ReachesOrbit) { light = Kit.Danger; status = "cannot reach low orbit"; }
+            else if (pad.Free) { light = Kit.Success; status = "ready for the next hull"; }
             else if (pad.FundsReason.Length > 0) { light = Kit.Danger; status = pad.FundsReason; }
             else if (pad.Reason.Length > 0) { light = Kit.Danger; status = pad.Reason; }
             else if (pad.CrewShort) { light = Kit.Warning; status = "launching short of crew"; }
@@ -262,7 +304,7 @@ namespace Pulsar4X.Client
         {
             int entityId = place.Entity.Id;
             var construction = place.Construction!;
-            string where = construction.IsShip ? "hold" : "warehouse";
+            string where = construction.IsShip || construction.IsStation ? "hold" : "warehouse";
             Kit.IconTile(Kit.Glyph.Box, Kit.Warning, 44);
             ImGui.SameLine(0, 14);
             ImGui.BeginGroup();
@@ -274,20 +316,25 @@ namespace Pulsar4X.Client
             int colonyId = 0;
             if (construction.IsShip)
             {
-                var ids = construction.ColoniesInRange.Select(c => c.EntityId).ToList();
-                colonyId = ColonyConstructionDisplay.PickedColony(entityId, ids);
+                var targets = ColonyConstructionDisplay.Targets(entityId, construction);
+                colonyId = ColonyConstructionDisplay.PickedColony(entityId, targets.ConvertAll(c => c.EntityId));
                 Kit.Label("Install at", Kit.Muted, Kit.SmallPx + 1);
                 ImGui.SameLine();
                 ImGui.SetNextItemWidth(240f);
-                string label = construction.ColoniesInRange.FirstOrDefault(c => c.EntityId == colonyId)?.Name ?? "no colony in range";
+                string label = targets.FirstOrDefault(c => c.EntityId == colonyId)?.Name ?? "no colony in range";
                 if (ImGui.BeginCombo("##install-at", label))
                 {
-                    foreach (var colony in construction.ColoniesInRange)
+                    foreach (var colony in targets)
                         if (ImGui.Selectable(colony.Name + "##colony" + colony.EntityId, colony.EntityId == colonyId))
                             ColonyConstructionDisplay.PickColony(entityId, colony.EntityId);
                     ImGui.EndCombo();
                 }
+                construction = ColonyConstructionDisplay.AtTarget(entityId, construction);
             }
+            // A station building onto itself: parts from its hold, or made there from their materials, each on new structure of its own.
+            bool ownParts = construction.IsStation && !construction.IsShip;
+            if (ownParts)
+                Kit.Small("Parts are built onto the station. Each also takes structural steel for half its mass, from the hold.", Kit.Faint);
 
             Kit.Eyebrow($"In the queue · {construction.BuildQueue.Count}");
             _installEditNotice.Draw(entityId);
@@ -306,10 +353,10 @@ namespace Pulsar4X.Client
             }
 
             bool hasColony = !construction.IsShip || colonyId != 0;
-            Kit.Eyebrow($"Mount a crate from the {where} · {construction.Crates.Count}");
+            Kit.Eyebrow($"Mount a {(ownParts ? "part" : "crate")} from the {where} · {construction.Crates.Count}");
             if (construction.Crates.Count == 0)
-                Kit.Empty("crates-none", Kit.Glyph.Box, $"No installation crates in the {where}",
-                    construction.IsShip ? "Load crates into the hold to mount them at a colony." : "A factory makes them: the Prefab designs under Add a job.", height: 100);
+                Kit.Empty("crates-none", Kit.Glyph.Box, ownParts ? "No parts in the hold" : $"No installation crates in the {where}",
+                    ownParts ? "Bring ship parts up from the colony, or have them made here from the list below." : construction.IsShip ? "Load crates into the hold to mount them at a colony." : "A factory makes them: the Prefab designs under Add a job.", height: 100);
             else
                 InstallGrid(construction.Crates.Select(c => (Id: "crate" + c.ComponentId, c.Name, Points: c.MountCost, Note: "", Refusal: c.Refusal ?? "", Obsolete: false,
                     Act: (Action)(() => _installNotice.Watch(entityId, _uiState.GameClient?.SubmitCommandAsync(construction.IsShip
@@ -327,7 +374,7 @@ namespace Pulsar4X.Client
                     "Have one built, then mount it here.");
             }
 
-            Kit.Eyebrow("Assemble on site");
+            Kit.Eyebrow(ownParts ? "Build a part from materials in the hold" : "Assemble on site");
             if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
             {
                 bool show = !_hideObsoleteSites;
@@ -409,11 +456,17 @@ namespace Pulsar4X.Client
             }
         }
 
+        static readonly (SpaceportStyle Style, string Name, string Tip)[] SpaceportStyles =
+        {
+            (SpaceportStyle.Runway, "Runway", "Winged shuttles launch from the pad and glide home to a runway."),
+            (SpaceportStyle.CatchTower, "Catch tower", "Reusable rockets launch from the pad; shuttle and booster come back to the tower's arms."),
+        };
+
         /// <summary>
         /// The Spaceport's launch fuel (ADA-352): which propellant lifts cargo and ships to low orbit, and what it burns a tonne,
-        /// up and down. A faster exhaust burns less (the rocket equation).
+        /// up and down. A faster exhaust burns less (the rocket equation). And how the Spaceport looks on the map.
         /// </summary>
-        private void LaunchFuel(int colonyId, SpaceportFuelView? fuel)
+        private void LaunchFuel(int colonyId, SpaceportFuelView? fuel, SpaceportStyle style)
         {
             if (fuel == null)
                 return;
@@ -433,6 +486,14 @@ namespace Pulsar4X.Client
                 if (Kit.Chip($"{option.Name}##launch-fuel-{option.FuelId}", option.FuelId == fuel.FuelId) && option.FuelId != fuel.FuelId)
                     _uiState.GameClient?.SubmitCommandAsync(new SetSpaceportFuelCommand(colonyId, option.FuelId));
                 Kit.Tip($"Exhaust {option.ExhaustVelocity_mps:N0} m/s: burns {option.UpKgPerKg * 1000:N0} kg a tonne lifted to low orbit.");
+            }
+            Kit.Label("Spaceport look", Kit.Text, Kit.SmallPx + 1);
+            foreach (var (option, name, tip) in SpaceportStyles)
+            {
+                ImGui.SameLine(0, 6);
+                if (Kit.Chip($"{name}##spaceport-style-{option}", option == style) && option != style)
+                    _uiState.GameClient?.SubmitCommandAsync(new SetSpaceportStyleCommand(colonyId, option));
+                Kit.Tip(tip + " Looks only: cost, throughput, range and fuel are the same.");
             }
             float avail = ImGui.GetContentRegionAvail().X;
             float w = (avail - 20) / 3f;

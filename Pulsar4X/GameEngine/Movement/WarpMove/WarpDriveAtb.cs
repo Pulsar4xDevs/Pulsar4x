@@ -12,7 +12,7 @@ namespace Pulsar4X.Movement
 
 
         [JsonProperty]
-        public int WarpPower { get; internal set; }
+        public double WarpPower { get; internal set; }
 
         public string EnergyType { get; internal set; }
         public double BubbleCreationCost { get; internal set; }
@@ -27,7 +27,7 @@ namespace Pulsar4X.Movement
 
         public WarpDriveAtb(double power)
         {
-            WarpPower = (int)power;
+            WarpPower = power;
         }
 
         public WarpDriveAtb(int warpPower)
@@ -42,7 +42,7 @@ namespace Pulsar4X.Movement
 
         public WarpDriveAtb(double warpPower, string energyType, double creationCost, double sustainCost, double bubbleCollapseCost)
         {
-            WarpPower = (int)warpPower;
+            WarpPower = warpPower;
             EnergyType = energyType;
             BubbleCreationCost = creationCost;
             BubbleSustainCost = sustainCost;

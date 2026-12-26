@@ -6,8 +6,12 @@ using System.Runtime.InteropServices;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
+using Pulsar4X.Colonies;
+using Pulsar4X.Colonies.Layout;
+using Pulsar4X.Components;
 using Pulsar4X.Damage;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Factories;
 using Pulsar4X.Factions;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
@@ -53,7 +57,7 @@ public class ShipTexturePreviews
         var outline = heroDesign.Layout!.ArmorOutlineM;
 
         ShipTextureAtlas.Shared.Pixels(0);
-        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size, ShipTextureAtlas.Height);
 
         Sheet(folder, "ship-classes.png", 1500, 520 * shown.Count, r =>
         {
@@ -65,6 +69,19 @@ public class ShipTexturePreviews
             for (int i = 0; i < 6; i++)
                 Ship(r, hero, $"faction {i + 1}: {ShipLivery.Of(i + 1).Pattern} {ShipLivery.Of(i + 1).Code}", 750 * (i % 2), 460 * (i / 2), 750, 460, i + 1);
         });
+        // As the Ship Designer's 3D Preview draws a ship, in liveries a player chose.
+        var chosen = new[]
+        {
+            new ShipLiverySpec("#2B2F38", "#F2B01E", "#ECEEF0", LiveryPattern.Chevrons, 4, "WXYZ"),
+            new ShipLiverySpec("#7A1F1F", "#F4F1E6", "#22242A", LiveryPattern.Spine, 0, "NCC-"),
+        };
+        for (int i = 0; i < chosen.Length; i++)
+        {
+            var (_, model, design) = shown[2 * i];
+            var livery = ShipLivery.Of(3, chosen[i]);
+            Sheet(folder, $"designer-preview-{i + 1}.png", 900, 520, r => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), model, livery,
+                ShipMapModels.HullColourOf(design.Armor.type), 0.32, Tilt, 1, default, 900, 520, true));
+        }
         var light = Hurt(outline, 1, 0.9);
         var heavy = Hurt(outline, 3, 0.45);
         Sheet(folder, "damage.png", 1500, 1560, r =>
@@ -116,6 +133,243 @@ public class ShipTexturePreviews
         });
     }
 
+    /// <summary>The two looks of a Spaceport: its shuttles and boosters, and a colony of every kind of facility with its runway or its tower.</summary>
+    [Test, Explicit]
+    public void WriteSpaceportSheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size, ShipTextureAtlas.Height);
+        double l = Math.Sqrt(0.35 * 0.35 + 0.9 * 0.9);
+        var styles = Enum.GetValues<SpaceportStyle>();
+        Sheet(folder, "spaceport-shuttles.png", 1600, 1200, r =>
+        {
+            for (int i = 0; i < styles.Length; i++)
+            {
+                // From over it and from under it, then its booster.
+                Model(SpaceportShuttle.ModelFor(styles[i]), 400, 300 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, 1));
+                Model(SpaceportShuttle.ModelFor(styles[i]), 400, 500 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, -1));
+                Model(SpaceportShuttle.BoosterFor(styles[i]), 1100, 330 + 600 * i, 560, (0.92, 0.38, 0), (0, 0, 1));
+                Label(r, 14, 14 + 600 * i, styles[i].ToString(), 2);
+            }
+
+            void Model(Mesh3D model, double cx, double cy, double ppm, (double, double, double) nose, (double, double, double) top)
+            {
+                var turned = SpaceportFerryFlight.Copy(model);
+                SpaceportFerryFlight.Orient(model, turned, nose, top, 1);
+                var renderer = new ShipModelRenderer();
+                renderer.Build(turned, 0, ppm, cx, cy, Tilt, 0.35 / l, -0.9 / l, (200, 200, 200), (90, 175, 255), 1);
+                renderer.Draw(r);
+            }
+        });
+
+        var kinds = new (string Zone, string Op, string Kind, double Height)[]
+        {
+            ("landing-pad", "disc", "spaceport", 0.5), ("tank", "disc", "fuel", 9), ("dome", "disc", "habitat", 7), ("hall", "rect", "factory", 10),
+            ("solar-array", "rect", "power", 2), ("radiator", "rect", "power", 5), ("gantry", "rect", "shipyard", 16), ("yard", "rect", "mine", 0.4),
+        };
+        var lots = new List<ColonyLotView>();
+        var cuts = new List<ColonySideLotView>();
+        for (int i = 0; i < kinds.Length; i++)
+        {
+            double x = -70 + 40 * (i % 4), y = -22 + 40 * (i / 4);
+            var cells = new List<ColonyCellView> { new(x, y, 1) };
+            lots.Add(new ColonyLotView($"l{i}", kinds[i].Zone, kinds[i].Kind, kinds[i].Kind, 1, 1, 26, 26, kinds[i].Height, 1e5, x - 13, y - 13, 26, 26, cells,
+                new List<ColonyZoneView> { new(kinds[i].Zone, kinds[i].Op, -11, -11, 11, 11, 0, kinds[i].Kind == "fuel" ? "fuel" : null, "", 1) }));
+            cuts.Add(new ColonySideLotView(i, x - 13, x + 13, kinds[i].Height, cells,
+                new List<ColonyPieceView> { new(0, -11, 0, 11, kinds[i].Height) }, new List<ColonyPieceView>()));
+        }
+        var view = new ColonyLayoutView(166, 80, lots, new ColonySideView(166, 16, 0, 2, 20, cuts));
+        foreach (var style in styles)
+            Sheet(folder, $"spaceport-colony-{style}.png", 1700, 1300, r =>
+            {
+                var patch = ColonyGroundPatchBuilder.Build(view, style);
+                const double radius = 6.371e6;
+                // East to the right and north up the screen, seen from 50 degrees over the ground.
+                double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+                var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), radius);
+                const double ppm = 8, cx = 850, cy = 780;
+                var renderer = new ColonyPatchRenderer();
+                var up = frame.OffsetM(0, 0, 0);
+                renderer.Build(patch, frame, cx - up.X * ppm, cy + up.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 100, 80), 1);
+                ColonyTextureAtlas.Shared.Wait();
+                renderer.Draw(r);
+                Label(r, 14, 14, style.ToString(), 2);
+            });
+    }
+
+    /// <summary>The quickstart colony's ground patch, whole and close up on some of its lots.</summary>
+    [Test, Explicit]
+    public void WriteColonySheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var colony = created.Game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .Where(c => c.FactionOwnerID == created.Faction.Id).MaxBy(c => c.Blob<Datablobs.ComponentInstancesDB>().AllComponents.Count)!;
+        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.Blob<Datablobs.ComponentInstancesDB>(), created.Game.StartingGameData));
+        var patch = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway);
+        TestContext.Out.WriteLine($"{view.LengthM:0} x {view.WidthM:0} m, {patch.Mesh.TriangleCount} triangles, {patch.Skin.Pieces.Length} pieces, simplified {patch.Simplified}");
+        foreach (var lot in view.Lots)
+            TestContext.Out.WriteLine($"{lot.Name} ({lot.Kind}) x{lot.Cells.Count}, {lot.CellLengthM:0} x {lot.CellWidthM:0} x {lot.HeightM:0} m: "
+                + string.Join(", ", lot.Zones.Select(z => $"{z.Id} {z.Op} {z.MaxX - z.MinX:0.0}x{z.MaxY - z.MinY:0.0} {z.Contents}")));
+        SavePixels(Path.Combine(folder, "colony-atlas.png"), ColonyTextureAtlas.Paint(), ColonyTextureAtlas.Width, ColonyTextureAtlas.Height);
+
+        Sheet(folder, "colony-whole.png", 1800, 1200, r => Seen(r, 0, 0, 1800, 1200, 0, 0, 1700 / patch.SpanM, "whole"));
+        for (int page = 0; page * 6 < view.Lots.Count; page++)
+            Sheet(folder, $"colony-lots-{page + 1}.png", 1800, 1200, r =>
+            {
+                for (int i = 0; i < 6 && page * 6 + i < view.Lots.Count; i++)
+                {
+                    var lot = view.Lots[page * 6 + i];
+                    var cell = lot.Cells[0];
+                    double ppm = Math.Clamp(560 / Math.Max(lot.CellLengthM, lot.CellWidthM), 2, 24);
+                    Seen(r, 600 * (i % 3), 600 * (i / 3), 600, 600, cell.CentreX, cell.CentreY, ppm, lot.Name);
+                }
+            });
+
+        // East to the right and north up the screen, seen from 50 degrees over the ground, (x, y) in the middle.
+        void Seen(IntPtr r, int left, int top, int w, int h, double x, double y, double ppm, string name) => Clip(r, left, top, w, h, () =>
+        {
+            double c = Math.Cos(50 * Math.PI / 180), s = Math.Sin(50 * Math.PI / 180);
+            var frame = new ColonySurfaceFrame(new Orbital.Vector3(0, c, s), new Orbital.Vector3(1, 0, 0), new Orbital.Vector3(0, s, -c), 6.371e6);
+            var at = ColonyPatchRenderer.OnSphere(frame, x, y, 0);
+            var renderer = new ColonyPatchRenderer();
+            renderer.Build(patch, frame, left + w / 2.0 - at.X * ppm, top + h / 2.0 + at.Y * ppm, ppm, (-0.5, 0.35, 0.79), (120, 110, 90), 1);
+            ColonyTextureAtlas.Shared.Wait();
+            renderer.Draw(r);
+            Label(r, left + 10, top + 10, $"{name}, {ppm:0.0} px/m", 1.5f);
+        });
+    }
+
+    /// <summary>ADA-410: stock designs with their armour taken off, plain, in liveries, close up and beside themselves armoured.</summary>
+    [Test, Explicit]
+    public void WriteUnarmouredSheets()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        TestContext.Out.WriteLine(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var info = created.Faction.Blob<FactionInfoDB>();
+        var ships = new List<(string Name, ShipMapModel Bare, ShipMapModel Armoured, ShipDesign Design)>();
+        foreach (string name in new[] { "Tanker", "Freighter", "Cargo Courier", "Sanctum Adroit Gunship" })
+        {
+            var armoured = info.ShipDesigns.Values.Single(d => d.Name == name);
+            var bare = new ShipDesign(info, name, armoured.Components, (armoured.Armor.type, 0));
+            armoured.GetOrCreateLayout(data);
+            bare.GetOrCreateLayout(data);
+            ships.Add((name, ShipMapModels.Of(bare, data)!, ShipMapModels.Of(armoured, data)!, bare));
+            var fine = ships[^1].Bare.Fine;
+            TestContext.Out.WriteLine($"{name}: {ships[^1].Bare.Coarse.TriangleCount} / {fine.TriangleCount} triangles, {ShipSkin.For(fine).Bare.Pieces.Length} pieces; armoured {ships[^1].Armoured.Fine.TriangleCount}; "
+                + string.Join(", ", fine.Parts.GroupBy(p => p).Select(g => $"{(ExternalPartKind)g.Key} {g.Count()}")));
+        }
+        ShipTextureAtlas.Shared.Pixels(0);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size, ShipTextureAtlas.Height);
+        Sheet(folder, "unarmoured-preview.png", 1800, 1500, r =>
+        {
+            for (int i = 0; i < ships.Count; i++)
+                Ship(r, ships[i].Bare, ships[i].Name + ", no armour", 900 * (i % 2), 500 * (i / 2), 900, 500, 3 + i);
+            for (int i = 0; i < 3; i++)
+                Ship(r, ships[0].Bare, $"livery: faction {i + 7} ({ShipLivery.Of(i + 7).Pattern})", 600 * i, 1000, 600, 500, i + 7);
+        });
+        Sheet(folder, "unarmoured-vs-armoured.png", 1800, 500 * ships.Count, r =>
+        {
+            for (int i = 0; i < ships.Count; i++)
+            {
+                Ship(r, ships[i].Armoured, ships[i].Name + ", armoured", 0, 500 * i, 900, 500, 3);
+                Ship(r, ships[i].Bare, ships[i].Name + ", no armour", 900, 500 * i, 900, 500, 3);
+            }
+        });
+        Sheet(folder, "unarmoured-close-up.png", 1600, 1600, r =>
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                int x = 800 * (i % 2), y = 800 * (i / 2);
+                Clip(r, x, y, 800, 800, () => Ship(r, ships[i / 2].Bare, ships[i / 2].Name, x, y, 800, 800, 3, lengthPx: 3000, focus: i % 2 == 0 ? 0.25 : 0.7));
+            }
+        });
+        Sheet(folder, "unarmoured-zoom.png", 1500, 700, r =>
+        {
+            int x = 20;
+            foreach (int px in new[] { 70, 120, 200, 320, 600 })
+            {
+                Ship(r, ships[0].Bare, $"{px} px", x, 40, px + 30, 600, 3, lengthPx: px);
+                x += px + 40;
+            }
+        });
+        // The designer's 3D layout view (the one with the hull slider), as it paints it.
+        var replay = DesignModel3D.ReplayOf(DesignModel3D.From(ShipSceneBuilder.BuildForDesign(ships[0].Design, data)!));
+        var size = new System.Numerics.Vector2(1200, 640);
+        var camera = new Pulsar4X.Client.XRayCamera();
+        camera.Frame(replay.Model!);
+        camera.SetView(60, 25);
+        camera.Update(System.Numerics.Vector2.Zero, size);
+        var xray = new Pulsar4X.Client.XRayRenderer();
+        xray.Build(camera, replay, 0, new Pulsar4X.Client.XRayOptions { HullColour = Pulsar4X.Client.XRayHullColour.Plain, HullAlpha = 0.18f, ModuleAlpha = 0.85f, ShowCallouts = false });
+        using (var raster = new Pulsar4X.Client.XRayRaster())
+        {
+            raster.Paint(xray, System.Numerics.Vector2.Zero, size, Pulsar4X.Client.XRayRenderer.Rgba(0.04f, 0.05f, 0.07f, 1));
+            var pixels = Enumerable.Range(0, 1200 * 640).SelectMany(i => BitConverter.GetBytes(raster.PixelAt(i % 1200, i / 1200) | 0xFF000000)).ToArray();
+            SavePixels(Path.Combine(folder, "unarmoured-designer-xray.png"), pixels, 1200, 640);
+        }
+        Sheet(folder, "unarmoured-designer-preview.png", 900, 520, r => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), ships[0].Bare,
+            ShipLivery.Of(3, new ShipLiverySpec("#2B2F38", "#F2B01E", "#ECEEF0", LiveryPattern.Chevrons, 4, "WXYZ")), ShipMapModels.HullColourOf(ships[0].Design), 0.32, Tilt, 1, default, 900, 520, true));
+    }
+
+    /// <summary>Stations (docs/plans/stations.md): the first core, one with a drydock, and a bigger yard, as the designer's 3D Preview draws them.</summary>
+    [Test, Explicit]
+    public void WriteStationSheet()
+    {
+        string folder = Environment.GetEnvironmentVariable("SHIP_PREVIEW_OUT") ?? Path.Combine(Path.GetTempPath(), "ship-textures");
+        Directory.CreateDirectory(folder);
+        var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
+        var data = created.Game.StartingGameData;
+        var info = created.Faction.Blob<FactionInfoDB>();
+        ComponentDesign Part(string templateId, params (string Key, double Value)[] properties)
+        {
+            info.Data.Unlock(templateId);
+            return ComponentDesignFromJson.Create(created.Faction, info.Data, new Blueprints.ComponentDesignBlueprint
+            {
+                UniqueID = "station-sheet-" + templateId, Name = templateId, TemplateId = templateId,
+                Properties = properties.Select(p => new Blueprints.ComponentDesignBlueprint.Property { Key = p.Key, Value = new Newtonsoft.Json.Linq.JValue(p.Value) }).ToList(),
+            });
+        }
+        var quarters = Part("crew-quarters", ("Berths", 100));
+        var module = Part("zero-g-module", ("Size", 1000));
+        var dock = Part("orbital-drydock", ("Slip Size", 340_000), ("Crew Size", 250));
+        var core = new List<(ComponentDesign, int)>
+        {
+            (Part("ship-command", ("Flag Deck", 0)), 1), (quarters, 2), (Part("steam-turbine-reactor", ("Mass", 72_000)), 1),
+            (Part("battery-bank", ("Mass", 2000)), 1), (Part("general-cargo-hold", ("Storage Volume", 5000)), 1),
+            (Part("cargo-Shuttlebay", ("Shuttle Count", 4), ("Shuttle Class", 2)), 1), (module, 1),
+        };
+        var stations = new (string Name, List<(ComponentDesign, int)> Parts)[]
+        {
+            ("first core", core),
+            ("core with a drydock", core.Append((quarters, 3)).Append((dock, 1)).ToList()),
+            ("yard", core.Append((quarters, 10)).Append((module, 4)).Append((dock, 3)).ToList()),
+        };
+        ShipTextureAtlas.Shared.Pixels(0);
+        SavePixels(Path.Combine(folder, "atlas.png"), ShipTextureAtlas.Shared.Pixels(0), ShipTextureAtlas.Size, ShipTextureAtlas.Height);
+        var armour = data.Armor["stainless-steel-armor"];
+        Sheet(folder, "stations.png", 1800, 1500, r =>
+        {
+            for (int i = 0; i < stations.Length; i++)
+            {
+                var design = new ShipDesign(info, stations[i].Name, stations[i].Parts, (armour, 1), station: true);
+                design.GetOrCreateLayout(data);
+                var model = ShipMapModels.Of(design, data)!;
+                Ship(r, model, stations[i].Name, 900 * (i % 2), 750 * (i / 2), 900, 750, 3 + i);
+                TestContext.Out.WriteLine($"{model.Coarse.TriangleCount} / {model.Fine.TriangleCount} triangles");
+            }
+            var shown = new ShipDesign(info, "preview", stations[1].Parts, (armour, 1), station: true);
+            shown.GetOrCreateLayout(data);
+            Clip(r, 900, 750, 900, 520, () => Pulsar4X.Client.ShipLiveryPreview.Draw(r, new ShipModelRenderer(), ShipMapModels.Of(shown, data)!, ShipLivery.Of(3),
+                ShipMapModels.HullColourOf(shown), 0.32, Tilt, 1, new System.Numerics.Vector2(900, 750), 900, 520, true));
+        });
+    }
+
     // A few damaged plates along the outline, worse with more of them.
     static ShipDamage Hurt(Polygon2 outline, int level, double health)
     {
@@ -129,7 +383,16 @@ public class ShipTexturePreviews
 
     static void Ship(IntPtr r, ShipMapModel model, string name, int x, int y, int w, int h, int? faction, ShipDamage? damage = null, double lengthPx = 0, double focus = 0.5)
     {
-        var hull = ShipHullFrame.Of(model.Fine)!;
+        // A ship with no armour has no hull: the size of all its parts together, as if round.
+        (double MinX, double Length, double Girth) hull;
+        if (ShipHullFrame.Of(model.Fine) is { } frame)
+            hull = (frame.MinX, frame.Length, frame.Girth);
+        else
+        {
+            var points = model.Fine.Points;
+            var (xs, ys) = (points.Where((_, i) => i % 3 == 0).ToList(), points.Where((_, i) => i % 3 == 1).ToList());
+            hull = (xs.Min(), xs.Max() - xs.Min(), Math.PI * (ys.Max() - ys.Min()));
+        }
         const double heading = 0.32;
         double ppm = (lengthPx > 0 ? lengthPx : 0.84 * w) / hull.Length;
         if (lengthPx < w)
@@ -187,7 +450,7 @@ public class ShipTexturePreviews
         SDL.SetRenderClipRect(r, IntPtr.Zero);
     }
 
-    static void Label(IntPtr r, float x, float y, string text, float scale)
+    internal static void Label(IntPtr r, float x, float y, string text, float scale)
     {
         SDL.SetRenderScale(r, scale, scale);
         SDL.SetRenderDrawColor(r, 200, 206, 214, 255);
@@ -195,7 +458,7 @@ public class ShipTexturePreviews
         SDL.SetRenderScale(r, 1, 1);
     }
 
-    static void Sheet(string folder, string name, int width, int height, Action<IntPtr> draw)
+    internal static void Sheet(string folder, string name, int width, int height, Action<IntPtr> draw)
     {
         IntPtr window = IntPtr.Zero, renderer = IntPtr.Zero, surface = IntPtr.Zero;
         SDL.SetHint("SDL_VIDEO_DRIVER", "offscreen,dummy");
@@ -227,6 +490,7 @@ public class ShipTexturePreviews
         finally
         {
             ShipTextureAtlas.Shared.Release();
+            ColonyTextureAtlas.Shared.Release();
             if (surface != IntPtr.Zero)
                 SDL.DestroySurface(surface);
             if (renderer != IntPtr.Zero)
@@ -237,12 +501,12 @@ public class ShipTexturePreviews
         }
     }
 
-    static void SavePixels(string path, byte[] rgba, int size)
+    static void SavePixels(string path, byte[] rgba, int width, int height)
     {
         var handle = GCHandle.Alloc(rgba, GCHandleType.Pinned);
         try
         {
-            var surface = SDL.CreateSurfaceFrom(size, size, SDL.PixelFormat.ABGR8888, handle.AddrOfPinnedObject(), size * 4);
+            var surface = SDL.CreateSurfaceFrom(width, height, SDL.PixelFormat.ABGR8888, handle.AddrOfPinnedObject(), width * 4);
             Assert.That(SDL.SavePNG(surface, path), Is.True, SDL.GetError());
             SDL.DestroySurface(surface);
         }

@@ -53,7 +53,10 @@ public readonly record struct SpokeLine(double FromY, double FromZ, double ToY, 
 /// nearest part aft of it whose width it shares (or the nearest aft of it, <see cref="FarGapM"/> nearer), through four struts across
 /// the gap; a part inside the armour never rests on one outside it. A part through the armour on the hull's side (a turret, a
 /// launcher), or outside the armour to one side of the centreline (a solar panel: <see cref="IsRadial"/>), instead rests on the nearest part
-/// inboard of it whose length it shares, or on the keel (the centreline), through four struts running in toward the centreline. A strut
+/// inboard of it whose length it shares, or on the keel (the centreline), through four struts running in toward the centreline. So does
+/// (ship designer 1224) a part inside the armour, off the centreline, with no part near aft of it in its own width (<see cref="Flanks"/>:
+/// one of a pair beside a long gun). A part nothing rests on, with none aft of it to rest on (the second of two engines at the stern),
+/// is held to the nearest part fore of it. A strut
 /// set is sized to hold its load at <see cref="DesignLoadG"/> with a <see cref="SafetyFactor"/>: each strut, a solid rod, neither
 /// yields (the material's yield strength) nor buckles (Euler, pinned ends: the material's Young's modulus), and is never thinner than
 /// <see cref="MinStrutDiameterM"/>; its mass is its volume at the material's density. The material is an armour
@@ -109,6 +112,28 @@ public static class ShipSupports
         => !slot.OnSpine
            && (slot.Side == SlotSide.Straddle && LayoutRules.FaceOf(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard
                || slot.Side == SlotSide.Outside && LayoutRules.OutwardFace(slot.RectM, outline) is LayoutFace.Port or LayoutFace.Starboard);
+
+    /// <summary>
+    /// Ship designer 1224: whether <paramref name="slot"/>, inside the armour and wholly off the centreline, stands beside a part nearer
+    /// the centreline among <paramref name="all"/> with none aft of it in its own width, or none but one more than <see cref="FarGapM"/>
+    /// further off (one of two crew quarters either side of a long gun): it is held to the part beside it.
+    /// </summary>
+    static bool Flanks(SlotPlacement slot, IReadOnlyList<SlotPlacement> all)
+    {
+        const double Tolerance = 1e-6;
+        var r = slot.RectM;
+        if (slot.Side != SlotSide.Inside || r.MinY < -Tolerance && r.MaxY > Tolerance)
+            return false;
+        bool Off(SlotPlacement o) => o == slot || o.Side == SlotSide.Outside;
+        bool port = r.Centre.Y >= 0;
+        double aft = all.Where(o => !Off(o) && o.RectM.MaxX <= r.MinX + Tolerance && Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY) > Tolerance)
+            .Select(o => r.MinX - o.RectM.MaxX).DefaultIfEmpty(double.PositiveInfinity).Min();
+        double beside = all.Where(o => !Off(o) && o.ComponentDesignId != slot.ComponentDesignId && o.SharesHeightWith(slot)
+                                       && Math.Min(o.RectM.MaxX, r.MaxX) - Math.Max(o.RectM.MinX, r.MinX) > Tolerance
+                                       && (port ? o.RectM.MaxY <= r.MinY + Tolerance : o.RectM.MinY >= r.MaxY - Tolerance))
+            .Select(o => port ? r.MinY - o.RectM.MaxY : o.RectM.MinY - r.MaxY).DefaultIfEmpty(double.PositiveInfinity).Min();
+        return beside + FarGapM < aft;
+    }
 
     /// <summary>The design's support material: its own, else <see cref="DefaultMaterialId"/>, else the faction's first armour; null with none.</summary>
     public static ArmorBlueprint? MaterialOf(ShipDesign design, FactionDataStore? data)
@@ -167,7 +192,7 @@ public static class ShipSupports
             foreach (var member in ring.Members)
                 ringOf[member.SlotId] = ring;
         var hubs = new Dictionary<RadialRing, string>();
-        var radial = all.Where(s => !ringOf.ContainsKey(s.SlotId) && IsRadial(s, layout.ArmorOutlineM)).ToList();
+        var radial = all.Where(s => !ringOf.ContainsKey(s.SlotId) && (IsRadial(s, layout.ArmorOutlineM) || Flanks(s, all))).ToList();
         foreach (var part in radial)
         {
             // In toward the centreline: from the part's inboard edge to the outboard edge of the nearest part between it and the
@@ -177,10 +202,13 @@ public static class ShipSupports
             double inboardEdge = outward > 0 ? r.MinY : r.MaxY;
             // Job solar-panels-1219: only a part reaching this side of the centreline; a mirrored panel across it (a pair on a
             // narrow nose) is not between this one and the keel.
+            // Ship designer 1224: at its own height where one is (a nacelle beside a stack of decks); a part above or below it is no
+            // footing while another stands level with it.
             var inboard = all.Where(o => o != part && Math.Min(o.RectM.MaxX, r.MaxX) - Math.Max(o.RectM.MinX, r.MinX) > Tolerance
                     && (outward > 0 ? o.RectM.MaxY <= inboardEdge + Tolerance && o.RectM.MaxY > Tolerance
                                     : o.RectM.MinY >= inboardEdge - Tolerance && o.RectM.MinY < -Tolerance))
-                .OrderBy(o => Math.Abs(inboardEdge - (outward > 0 ? o.RectM.MaxY : o.RectM.MinY))).ThenBy(o => o.SlotId, StringComparer.Ordinal)
+                .OrderBy(o => o.SharesHeightWith(part) ? 0 : 1)
+                .ThenBy(o => Math.Abs(inboardEdge - (outward > 0 ? o.RectM.MaxY : o.RectM.MinY))).ThenBy(o => o.SlotId, StringComparer.Ordinal)
                 .FirstOrDefault();
             double reach = inboard == null ? 0 : outward > 0 ? inboard.RectM.MaxY : inboard.RectM.MinY;
             double minX = inboard == null ? r.MinX : Math.Max(inboard.RectM.MinX, r.MinX);
@@ -243,6 +271,24 @@ public static class ShipSupports
             var plan = new RectM(new Vec2(centreX, (minY + maxY) / 2), length, maxY - minY);
             var (area, mass) = Sized(load, length, densityKgM3, yieldPa, youngsPa);
             supports.Add(new SupportStrut(SlotPrefix + supports.Count, part.SlotId, below.SlotId, plan, area, mass, load));
+        }
+        // Ship designer 1224: the aft-most part's neighbour (the second of two engines, where the tank rests on the first) hangs from the
+        // nearest part fore of it, so none is left loose.
+        foreach (var part in held.Where(p => !ringOf.ContainsKey(p.SlotId)))
+        {
+            if (supports.Any(s => s.ForeSlotId == part.SlotId || s.AftSlotId == part.SlotId))
+                continue;
+            var r = part.RectM;
+            double Shared(SlotPlacement o) => Math.Min(o.RectM.MaxY, r.MaxY) - Math.Max(o.RectM.MinY, r.MinY);
+            var fore = held.Where(o => o != part && o.Side != SlotSide.Outside && !ringOf.ContainsKey(o.SlotId) && o.RectM.MinX >= r.MaxX - Tolerance)
+                .OrderBy(o => Shared(o) > Tolerance ? 0 : 1).ThenBy(o => o.RectM.MinX).ThenBy(o => o.SlotId, StringComparer.Ordinal).FirstOrDefault();
+            if (fore == null)
+                continue;
+            double length = Math.Max(MinLengthM, fore.RectM.MinX - r.MaxX);
+            var (minY, maxY) = Shared(fore) > Tolerance ? (Math.Max(fore.RectM.MinY, r.MinY), Math.Min(fore.RectM.MaxY, r.MaxY)) : (r.MinY, r.MaxY);
+            var plan = new RectM(new Vec2((fore.RectM.MinX + r.MaxX) / 2, (minY + maxY) / 2), length, maxY - minY);
+            var (area, mass) = Sized(massOf(part.SlotId), length, densityKgM3, yieldPa, youngsPa);
+            supports.Add(new SupportStrut(SlotPrefix + supports.Count, fore.SlotId, part.SlotId, plan, area, mass, massOf(part.SlotId)));
         }
         AddSpokes();
         return supports;
@@ -328,6 +374,14 @@ public static class ShipSupports
                     var members = cluster.OrderBy(m => m.SlotId, StringComparer.Ordinal).ToList();
                     double cx = members.Average(m => m.RectM.Centre.X), cy = members.Average(m => m.RectM.Centre.Y), cz = members.Average(m => m.ZM);
                     double minX = members.Min(m => m.RectM.MinX), maxX = members.Max(m => m.RectM.MaxX);
+                    // Ship designer 1224: a member on the axis, or touching it, leaves no room for a hub: copies side by side in decks.
+                    bool onAxis = members.Any(m => Math.Abs(m.RectM.Centre.Y - cy) <= m.RectM.Width / 2 + 1e-6
+                                                   && Math.Abs(m.ZM - cz) <= (m.HeightM > 0 ? m.HeightM : m.RectM.Width) / 2 + 1e-6);
+                    if (onAxis)
+                    {
+                        cluster = new List<SlotPlacement>();
+                        return;
+                    }
                     var central = free.Where(o => o.ComponentDesignId != design.Key
                                                   && Math.Min(o.RectM.MaxX, maxX) - Math.Max(o.RectM.MinX, minX) > RingToleranceM
                                                   && o.RectM.MinY <= cy && o.RectM.MaxY >= cy

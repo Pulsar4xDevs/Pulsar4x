@@ -5,7 +5,7 @@ namespace Pulsar4X.Client;
 
 public readonly record struct CargoTypeCapacity(string TypeName, double Volume);
 
-public enum StatSection { Mass, Crew, Propulsion, Warp, Power, Cargo, Jump }
+public enum StatSection { Mass, Crew, Propulsion, Warp, Power, Cargo, Jump, Station }
 
 public readonly record struct StatSectionRows(StatSection Section, int Rows);
 
@@ -184,13 +184,15 @@ public static class ShipDesignUi
     /// header). The counts must match the rows the designer draws for each section.
     /// </summary>
     public static IReadOnlyList<StatSectionRows> StatSections(bool hasEngine, bool hasFuel, bool hasWarp,
-        bool hasPower, int cargoTypeRows, bool hasJump = false)
+        bool hasPower, int cargoTypeRows, bool hasJump = false, bool station = false)
     {
         var sections = new List<StatSectionRows>
         {
             new(StatSection.Mass, 1),  // Mass
             new(StatSection.Crew, 2),  // Crew / Bunks, Officer slots
         };
+        if (station)
+            sections.Insert(1, new(StatSection.Station, 5)); // Structure, Industry load, Drydock slip, Zero-G lines, Transfer bays
         if (ShowNewtonian(hasEngine))
             sections.Add(new(StatSection.Propulsion, ShowFuel(hasFuel) ? 3 : 2)); // Thrust to Mass, Delta V, Fuel
         if (ShowWarp(hasWarp))

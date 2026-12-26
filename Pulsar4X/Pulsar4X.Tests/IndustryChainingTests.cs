@@ -143,6 +143,7 @@ public class IndustryChainingTests
     static Entity SeatHead(World world, Entity colony, string name = "Lee")
     {
         var person = CommanderFactory.Create(world.System, world.Faction.Id, new CommanderDB(name, 1, CommanderTypes.Civilian));
+        ColonyAdminTestKit.AddHeadSeats(colony);
         Assert.That(IndustrySeat.Seat(colony, person, colony.StarSysDateTime), Is.Null);
         return person;
     }

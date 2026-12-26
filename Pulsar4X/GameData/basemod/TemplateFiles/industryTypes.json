@@ -75,13 +75,5 @@
       "Name": "Advanced Recycling",
       "EnergyPerPoint": 25
     }
-  },
-  {
-    "Type": "IndustryType",
-    "Payload": {
-      "UniqueID": "zero-g",
-      "Name": "Zero-G Processing",
-      "EnergyPerPoint": 10
-    }
   }
 ]

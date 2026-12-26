@@ -508,6 +508,7 @@ namespace Pulsar4X.Client
                     _savedCameraStates[SelectedStarSystemId] = Camera.SaveState();
 
                 SelectedStarSystemId = activeSysID;
+                Camera.ForgetView();
 
                 // Tell the server we're watching this system so the engine prioritises it.
                 GameClient?.SetSystemFocusAsync(activeSysID);

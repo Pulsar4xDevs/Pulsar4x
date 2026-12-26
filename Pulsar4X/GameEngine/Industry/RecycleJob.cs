@@ -363,7 +363,7 @@ public static class Recycling
             if (!UnloadAll(colony, storage, ship, out held))
                 return false;
             itemName = ship.GetName(colony.FactionOwnerID);
-            ReleaseCaptain(ship);
+            ReleaseOfficers(ship);
             int crew = ShipCrew.Scrap(ship, colony);
             ShipLogBook.NoteIndustryChange(colony, $"{itemName} was scrapped; {crew} crew went to the pool");
         }
@@ -412,15 +412,16 @@ public static class Recycling
         return true;
     }
 
-    /// <summary>The captain leaves the ship before it goes (<see cref="ShipFactory.DestroyShip"/> would remove them).</summary>
-    static void ReleaseCaptain(Entity ship)
+    /// <summary>The captain and the officers in its other seats leave the ship before it goes (<see cref="ShipFactory.DestroyShip"/> would remove them).</summary>
+    static void ReleaseOfficers(Entity ship)
     {
-        if (!ship.TryGetDataBlob<ShipInfoDB>(out var info) || info.CommanderID < 0)
-            return;
-        if (ship.Manager != null && ship.Manager.TryGetGlobalEntityById(info.CommanderID, out var captain)
-            && captain.TryGetDataBlob<Pulsar4X.People.CommanderDB>(out var db) && db.AssignedTo == ship.Id)
-            db.AssignedTo = -1;
-        info.CommanderID = -1;
+        foreach (int id in GameEngine.People.OfficerSeatsDB.OfficersOn(ship))
+            GameEngine.People.OfficerSeatsDB.Release(ship, id);
+        if (ship.TryGetDataBlob<ShipInfoDB>(out var info) && info.CommanderID >= 0)
+            info.CommanderID = -1;
+        if (ship.TryGetDataBlob<GameEngine.People.OfficerSeatsDB>(out var seats))
+            foreach (var seat in seats.Seats)
+                seat.OfficerID = -1;
     }
 
     static bool TakeOne(Entity colony, CargoStorageDB storage, ComponentDesign design)

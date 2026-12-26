@@ -19,7 +19,7 @@
         { "Id": "default-design-alcubierre-2k", "Amount": 1 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 2 },
-        { "Id": "default-design-reactor-4t", "Amount": 1 },
+        { "Id": "default-design-reactor-6t", "Amount": 1 },
         { "Id": "default-design-rs-25", "Amount": 1 }
       ]
     }
@@ -42,10 +42,10 @@
         { "Id": "default-design-shuttlebay", "Amount": 1 },
         { "Id": "default-design-cargo-hold-5t", "Amount": 1 },
         { "Id": "default-design-passenger-hold", "Amount": 1 },
-        { "Id": "default-design-alcubierre-2k", "Amount": 1 },
+        { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
-        { "Id": "default-design-battery-2t", "Amount": 2 },
-        { "Id": "default-design-reactor-5t", "Amount": 1 },
+        { "Id": "default-design-battery-2t", "Amount": 3 },
+        { "Id": "default-design-reactor-7t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 2 }
       ]
     }
@@ -71,7 +71,7 @@
         { "Id": "default-design-alcubierre-2k", "Amount": 1 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 2 },
-        { "Id": "default-design-reactor-7t", "Amount": 1 },
+        { "Id": "default-design-reactor-10t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 2 }
       ]
     }
@@ -94,10 +94,10 @@
         { "Id": "default-design-fuel-tank-1500", "Amount": 1 },
         { "Id": "default-design-shuttlebay", "Amount": 1 },
         { "Id": "default-design-fuel-tank-3000", "Amount": 1 },
-        { "Id": "default-design-alcubierre-2k", "Amount": 1 },
+        { "Id": "default-design-alcubierre-330", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
-        { "Id": "default-design-battery-2t", "Amount": 2 },
-        { "Id": "default-design-reactor-3t", "Amount": 2 },
+        { "Id": "default-design-battery-2t", "Amount": 3 },
+        { "Id": "default-design-reactor-10t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 2 }
       ]
     }
@@ -121,7 +121,7 @@
         { "Id": "default-design-beam-fire-control", "Amount": 1 },
         { "Id": "default-design-cargo-hold-1t", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
-        { "Id": "default-design-alcubierre-500", "Amount": 4 },
+        { "Id": "default-design-alcubierre-330", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design_solarpanel-half", "Amount": 2 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
@@ -151,10 +151,10 @@
         { "Id": "default-design-geo-surveyor", "Amount": 1 },
         { "Id": "default-design-gravitational-surveyor", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
-        { "Id": "default-design-alcubierre-500", "Amount": 4 },
+        { "Id": "default-design-alcubierre-330", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-72t", "Amount": 1 },
+        { "Id": "default-design-reactor-74t", "Amount": 1 },
         { "Id": "default-design-NTR1.8", "Amount": 3 }
         
       ]
@@ -203,10 +203,10 @@
         { "Id": "default-design-geo-surveyor", "Amount": 1 },
         { "Id": "default-design-gravitational-surveyor", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
-        { "Id": "default-design-alcubierre-500", "Amount": 4 },
+        { "Id": "default-design-alcubierre-330", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-6t", "Amount": 1 },
+        { "Id": "default-design-reactor-10t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 1 }
       ]
     }
@@ -231,7 +231,7 @@
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-4t", "Amount": 1 },
+        { "Id": "default-design-reactor-7t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 1 }
       ]
     }
@@ -254,10 +254,10 @@
         { "Id": "default-design-asteroid-miner", "Amount": 1 },
         { "Id": "default-design-cargo-hold-1t", "Amount": 1 },
         { "Id": "default-design-fuel-tank-1000", "Amount": 2 },
-        { "Id": "default-design-alcubierre-500", "Amount": 4 },
+        { "Id": "default-design-alcubierre-330", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-4t", "Amount": 1 },
+        { "Id": "default-design-reactor-10t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 1 }
       ]
     }
@@ -283,7 +283,7 @@
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-3t", "Amount": 1 },
+        { "Id": "default-design-reactor-7t", "Amount": 1 },
         { "Id": "default-design-raptor", "Amount": 1 }
       ]
     }
@@ -303,7 +303,7 @@
         { "Id": "default-design-alcubierre-500", "Amount": 4 },
         { "Id": "default-design-jump-drive-1k", "Amount": 1 },
         { "Id": "default-design-battery-2t", "Amount": 3 },
-        { "Id": "default-design-reactor-2t", "Amount": 1 },
+        { "Id": "default-design-reactor-6t", "Amount": 1 },
         { "Id": "default-design-merlin", "Amount": 4 }
       ]
     }

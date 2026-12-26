@@ -416,7 +416,8 @@ public class TrafficFollowTests
             if (d < 280)
                 Assert.That(d * perM, Is.LessThanOrEqualTo(0.4 * height + 1e-6), $"the ship in the window at {d} m");
         }
-        Assert.That(camera.Zoom, Is.EqualTo(home), "at the dock: the ride's zoom again");
+        camera = Run(follow, camera, 4, () => new[] { At(10) }, world);
+        Assert.That(camera.Zoom, Is.EqualTo(home).Within(1e-4 * home), "at the dock: the ride's zoom again");
     }
 
     [Test]

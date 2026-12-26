@@ -31,7 +31,12 @@ internal static class TitleBar
         float rounding = ImGui.GetStyle().WindowRounding;
         bool focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
 
-        // The whole strip, past the menu bar's own clip, which stops short of the window's edges.
+        // The buttons hang off the window's right edge, so they must not count as content: ImGui fits an AlwaysAutoResize
+        // window to its menu bar's items plus the padding, and the window would grow every frame. Items in columns do not
+        // widen the window's content, so the bar is drawn inside a pair of them; nothing is laid out by the columns.
+        ImGui.Columns(2, "##title-bar", false);
+
+        // The whole strip, past the clip of the column and the menu bar, which stop short of the window's edges.
         ImGui.PushClipRect(min, max, false);
         dl.AddRectFilled(min, max, Kit.U32(Kit.Surface), rounding, ImDrawFlags.RoundCornersTop);
         dl.AddLine(new Vector2(min.X, max.Y - 0.5f), new Vector2(max.X, max.Y - 0.5f), Kit.U32(Kit.Line), 1f);
@@ -75,6 +80,7 @@ internal static class TitleBar
 #endif
 
         ImGui.PopClipRect();
+        ImGui.Columns(1);
         ImGui.EndMenuBar();
     }
 

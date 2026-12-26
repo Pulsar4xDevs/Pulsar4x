@@ -344,6 +344,9 @@ namespace Pulsar4X.Client
             => line.CurrentRatePerDay > 0 ? line.CurrentRatePerDay
                 : line.Constructibles.Count > 0 ? line.Constructibles.Max(d => d.LinePointsPerDay) : 0;
 
+        /// <summary>Job points a day the line gives the design, its sector and the zero-G bonus included. 0 when it has no rate for it.</summary>
+        static double DesignRate(ConstructibleItemView design) => design.LinePointsPerDay * design.PointFactor;
+
         /// <summary>The line's colour and glyph: shipyards violet with a rocket, refineries teal with layers, factories blue.</summary>
         static (Vector4 Colour, Kit.Glyph Glyph) LineLook(ProductionLineView line)
         {
@@ -355,7 +358,7 @@ namespace Pulsar4X.Client
         static List<Slot> Schedule(ProductionLineView line)
         {
             var slots = new List<Slot>(line.Jobs.Count);
-            double points = 0;
+            double days = 0;
             bool behindRepeat = false;
             foreach (var job in line.Jobs)
             {
@@ -368,18 +371,18 @@ namespace Pulsar4X.Client
                     continue;
                 }
                 var design = line.Constructibles.FirstOrDefault(d => d.DesignId == job.DesignId);
-                double rate = design is { LinePointsPerDay: > 0 } ? design.LinePointsPerDay : line.CurrentRatePerDay;
+                double rate = design is { LinePointsPerDay: > 0 } ? DesignRate(design) : line.CurrentRatePerDay;
                 if (behindRepeat)
                     slots.Add(new Slot(job, double.PositiveInfinity, double.PositiveInfinity, waits, job.Repeat));
                 else if (waits || rate <= 0)
-                    slots.Add(new Slot(job, rate > 0 ? points / rate : 0, double.PositiveInfinity, waits, job.Repeat));
+                    slots.Add(new Slot(job, rate > 0 ? days : 0, double.PositiveInfinity, waits, job.Repeat));
                 else
                 {
-                    double start = points / rate;
+                    double start = days;
                     long perItem = design?.IndustryPointsPerUnit ?? 0;
                     int itemsLeft = Math.Max(1, job.NumberOrdered - job.NumberCompleted);
-                    points += job.ProductionPointsLeft + (itemsLeft - 1) * perItem;
-                    slots.Add(new Slot(job, start, points / rate, false, job.Repeat));
+                    days += (job.ProductionPointsLeft + (itemsLeft - 1) * perItem) / rate;
+                    slots.Add(new Slot(job, start, days, false, job.Repeat));
                 }
                 if (job.Repeat && !waits)
                     behindRepeat = true;

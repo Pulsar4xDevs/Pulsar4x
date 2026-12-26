@@ -46,6 +46,7 @@ namespace Pulsar4X.Client
             ("Orders and movement", new[]
             {
                 ("WarpExited", "Warp exited"),
+                ("JumpExited", "Jump gate exited"),
                 ("OrdersCompleted", "Orders completed"),
             }),
             ("Economy", new[]
@@ -65,6 +66,8 @@ namespace Pulsar4X.Client
             {
                 ("ShipDestroyed", "Ship destroyed"),
                 ("ContactGained", "New contact"),
+                ("TrackedContactAlert", "Tracked contact alert"),
+                ("ContactTrackLost", "Hostile track lost"),
                 ("MissileShotDown", "Missile shot down"),
                 ("BeingPainted", "Being painted"),
             }),
@@ -142,14 +145,14 @@ namespace Pulsar4X.Client
             _ when type.StartsWith("Technology", StringComparison.Ordinal) || type.StartsWith("Scientist", StringComparison.Ordinal) => Topic.Research,
             "GeoSurveyCompleted" or "JumpPointSurveyCompleted" or "JumpPointFound" or "NewSystemDiscovered" or "MineralsLocated"
                 or "SensorScanCompleted" or "DoomAsteroidDetected" => Topic.Surveys,
-            "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
+            "OrdersHalt" or "OrdersCompleted" or "WarpExited" or "JumpExited" or "FuelExhausted" or "ShipRefitBegan" or "ShipRefitCompleted"
                 or "ShipRefitUnloaded" or "ShipUnderCrewed" or "LifeSupportFailing" or "SOIChanged" or "CrewTransferred"
-                or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" => Topic.Ships,
+                or "ObsoleteDesignRemoved" or "ShipWrecked" or "WreckBrokenUp" or "SalvageReport" or "TowReport" => Topic.Ships,
             "ProductionCompleted" or "PopulationChanged" or "ColonyCreated" or "PowerShortage" or "PlantOutOfFuel" or "PowerRestored"
                 or "MarketTradeSettled" or "MarketTradesSummary" or "SupplyWarning" or "SupplyShortage" or "PopulationStarved"
                 or "PopulationLeft" or "BudgetDay" or "NpcCompanySpawned" or "NpcCompanyFolded" or "ThrumbroodHarvest" => Topic.Economy,
             "TargetHit" or "TargetMissed" or "TargetDestroyed" or "ShipDestroyed" or "CrewLosses" or "ContactGained" or "MissileShotDown"
-                or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
+                or "TrackedContactAlert" or "ContactTrackLost" or "BeingPainted" or "PirateSighted" or "DoomAsteroidAverted" or "DoomAsteroidImpact" or "DoomAsteroidSplit"
                 or "DoomMeteorShower" or "GroundBattle" or "ColonyAssault" or "ShipBoarding" or "Planetfall" => Topic.Combat,
             "OfficerPromoted" or "CrewGraduated" => Topic.People,
             _ when type.Contains("Administrator", StringComparison.Ordinal) => Topic.People,
@@ -160,7 +163,7 @@ namespace Pulsar4X.Client
         internal static Vector4? Severity(string type) => type switch
         {
             "PowerShortage" or "PlantOutOfFuel" or "FuelExhausted" or "ShipUnderCrewed" or "OrdersHalt" or "SupplyWarning"
-                or "BeingPainted" or "PirateSighted" or "EngineError" => Kit.Warning,
+                or "BeingPainted" or "TrackedContactAlert" or "PirateSighted" or "EngineError" => Kit.Warning,
             "LifeSupportFailing" or "SupplyShortage" or "PopulationStarved" or "PopulationLeft" or "ShipDestroyed" or "CrewLosses"
                 or "DoomAsteroidImpact" or "DoomMeteorShower" or "ShipWrecked" => Kit.Danger,
             _ => null,
@@ -182,10 +185,12 @@ namespace Pulsar4X.Client
         {
             if (_highlight == null || e.StarDate != _highlight.StarDate)
                 return false;
+            // A contact the player's contact options let pass did not pause the game.
+            if ((e.ContactTraits & ~ContactPauses) != 0)
+                return false;
             if (e.EventType == _highlight.EventType || e.EventType == "OrdersHalt")
                 return true;
-            var settings = _uiState.GameClient?.Galaxy.Faction?.EventHaltSettings;
-            return settings != null && settings.TryGetValue(e.EventType, out var on) && on;
+            return PausesOn(e.EventType);
         }
 
         /// <summary>Test hook: the Needs you topic on or off.</summary>
@@ -196,6 +201,8 @@ namespace Pulsar4X.Client
             var settings = _uiState.GameClient?.Galaxy.Faction?.EventHaltSettings;
             return settings != null && settings.TryGetValue(type, out var on) && on;
         }
+
+        ContactTraits ContactPauses => _uiState.GameClient?.Galaxy.Faction?.ContactPauses ?? ContactTraits.None;
 
         static readonly HashSet<string> Pausable = new(PauseOptions().Select(o => o.Type));
 
@@ -387,12 +394,30 @@ namespace Pulsar4X.Client
                         bool halt = PausesOn(type);
                         if (ImGui.Checkbox($"{label}###halt-{type}", ref halt))
                             SetPause(type, halt);
+                        if (type == "ContactGained")
+                        {
+                            Kit.Tip("A contact never seen before that is not a friend's: hostile, neutral or unowned.");
+                            ImGui.BeginDisabled(!PausesOn(type));
+                            ImGui.Indent(24);
+                            ContactPauseOption(ContactTraits.Friendly, "Also friendly and allied contacts", "Contacts of factions you are Friendly or Allied with. One that shares its ship positions with you is never logged as a new contact.");
+                            ContactPauseOption(ContactTraits.Known, "Also known contacts seen again", "Contacts you have detected before that come back into sensor range.\nA friend's ship seen again pauses only with both options on.");
+                            ImGui.Unindent(24);
+                            ImGui.EndDisabled();
+                        }
                     }
                 }
                 ImGui.EndPopup();
             }
             ImGui.PopStyleVar(2);
             ImGui.PopStyleColor();
+        }
+
+        void ContactPauseOption(ContactTraits trait, string label, string tip)
+        {
+            bool pause = ContactPauses.HasFlag(trait);
+            if (ImGui.Checkbox($"{label}###halt-contact-{trait}", ref pause))
+                _uiState.GameClient?.SubmitCommandAsync(new SetContactPauseCommand(_uiState.FactionId, trait, pause));
+            Kit.Tip(tip);
         }
 
         void SetPause(string type, bool halt)

@@ -44,6 +44,27 @@ public sealed record SetFactionGrantCommand(int TargetEntityId, int OtherFaction
 public sealed record SetEventHaltCommand(int TargetEntityId, string EventType, bool Halt)
     : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Set whether a new contact with <see cref="Trait"/> (one flag) also pauses the clock, when <c>ContactGained</c> does.
+/// A contact with both traits pauses only when both are on. Targets the faction entity.
+/// </summary>
+public sealed record SetContactPauseCommand(int TargetEntityId, ContactTraits Trait, bool Pause)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Track a ship contact (or its ghost), or stop: a tracked one logs <c>TrackedContactAlert</c> when it changes course, warps,
+/// is found off its predicted track or is lost. Targets the faction entity.
+/// </summary>
+public sealed record SetContactTrackCommand(int TargetEntityId, int ContactEntityId, bool Tracked)
+    : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Alert when a tracked contact comes within <see cref="Range_m"/> of <see cref="RangeTargetId"/> (a colony, body or ship in its
+/// system). One trigger each contact; a range of 0 clears it. Targets the faction entity.
+/// </summary>
+public sealed record SetContactRangeAlertCommand(int TargetEntityId, int ContactEntityId, int RangeTargetId, double Range_m)
+    : GameCommand(TargetEntityId);
+
 /// <summary>Mark one officer comms message read. Targets the faction entity.</summary>
 public sealed record MarkCommsReadCommand(int TargetEntityId, int MessageId) : GameCommand(TargetEntityId);
 
@@ -227,6 +248,21 @@ public sealed record ListCrewCommand(int TargetEntityId, bool Listed, long Reser
 /// </summary>
 public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int SpeciesId, long Count) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Discharges <paramref name="Count"/> idle trained crew from this colony's crew pool back into its civilian
+/// population (each to their own species). -1 discharges the whole pool; a count above the pool discharges
+/// the whole pool. Discharged crew leave the faction's payroll.
+/// </summary>
+public sealed record DischargeCrewCommand(int TargetEntityId, long Count) : GameCommand(TargetEntityId);
+
+/// <summary>Dismisses one named leader (administrator, captain, scientist or lab technician, ground officer). Targets the
+/// leader. Every seat and assignment they hold is vacated and they leave the faction's roster at once, with no severance.
+/// They wait in the free-agent pool for two game years, where the player and friendly factions can hire them.</summary>
+public sealed record DismissCommanderCommand(int TargetEntityId) : GameCommand(TargetEntityId);
+
+/// <summary>Hires one free agent (a dismissed named leader) into the faction's service, unassigned. Targets the faction.</summary>
+public sealed record HireFreeAgentCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
 
@@ -241,6 +277,9 @@ public sealed record SetColonyWageLevelCommand(int TargetEntityId, double WageLe
 /// One of rp-1, methalox, hydrolox.
 /// </summary>
 public sealed record SetSpaceportFuelCommand(int TargetEntityId, string FuelId) : GameCommand(TargetEntityId);
+
+/// <summary>How the colony's Spaceport and its shuttles look on the map (<see cref="SpaceportStyle"/>): looks only, no effect on the game.</summary>
+public sealed record SetSpaceportStyleCommand(int TargetEntityId, SpaceportStyle Style) : GameCommand(TargetEntityId);
 
 /// <summary>This many finished crates of one component design.</summary>
 public sealed record BootstrapCrateRequest(string DesignId, int Count);
@@ -458,11 +497,18 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
-/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge, or clear the flag seat when
 /// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
 /// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
 /// </summary>
 public sealed record AssignFlagOfficerCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Seat a navy officer in one officer seat (<see cref="OfficerSeatView.SeatId"/>) of this ship, station or colony, or empty the seat
+/// when <see cref="CommanderId"/> is negative. The officer leaves any other officer's chair they hold. The active Captain seat is the
+/// captain's chair, the same as <see cref="AssignCaptainCommand"/>.
+/// </summary>
+public sealed record AssignOfficerSeatCommand(int TargetEntityId, int SeatId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
 /// The "Flag Officer fills captains" checkbox on the Flag Bridge of this ship or station (the target). When on, the Flag Officer
@@ -488,7 +534,8 @@ public sealed record AssignAdministratorCommand(int TargetEntityId, int Commande
 
 /// <summary>
 /// Seats a hired civilian (unassigned administrator) as the industry head of the colony <c>TargetEntityId</c>.
-/// Rejected when the person holds a city-hall chair, is not a civilian of this faction, or is unknown.
+/// Rejected when the colony has no working Industry seat in a Colony Admin (<see cref="ColonyView.IndustrySeatRefusal"/>), or
+/// when the person holds a city-hall chair, is not a civilian of this faction, or is unknown.
 /// A person already heading another colony's industry moves; whoever sat this seat leaves it.
 /// </summary>
 public sealed record SeatIndustryHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
@@ -498,8 +545,9 @@ public sealed record UnseatIndustryHeadCommand(int TargetEntityId) : GameCommand
 
 /// <summary>
 /// Seats a hired civilian as the market head of the colony <c>TargetEntityId</c>. With a market head the colony's market
-/// prices its own listings and sells stock above the warehouse Max. Rejected when the person holds a city-hall chair or
-/// the industry seat, is not a civilian of this faction, or is unknown. A head of another colony's market moves.
+/// prices its own listings and sells stock above the warehouse Max. Rejected when the colony has no working Market seat in a
+/// Colony Admin (<see cref="ColonyView.MarketSeatRefusal"/>), or when the person holds a city-hall chair or the industry seat,
+/// is not a civilian of this faction, or is unknown. A head of another colony's market moves.
 /// </summary>
 public sealed record SeatMarketHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
@@ -553,6 +601,9 @@ public sealed record SetPowerPriorityCommand(int TargetEntityId, IReadOnlyList<P
 /// The list must hold every <see cref="ShipPowerPriorityEntry"/> exactly once with MustRun first; anything else is rejected.
 /// </summary>
 public sealed record SetShipPowerPriorityCommand(int TargetEntityId, IReadOnlyList<ShipPowerPriorityEntry> Order) : GameCommand(TargetEntityId);
+
+/// <summary>Turns the surface link (<see cref="SurfaceLinkView"/>) of the station <c>TargetEntityId</c> on or off.</summary>
+public sealed record SetSurfaceLinkCommand(int TargetEntityId, bool Enabled) : GameCommand(TargetEntityId);
 
 /// <summary>Clears the warehouse stock rule (all four bounds) for one item at the colony <c>TargetEntityId</c>. Accepted when there is none.</summary>
 public sealed record ClearStockRuleCommand(int TargetEntityId, string CargoId) : GameCommand(TargetEntityId);
@@ -629,6 +680,12 @@ public sealed record MoveToBodyCommand(
 
 /// <summary>Warp to the body and geo-survey it.</summary>
 public sealed record GeoSurveyCommand(int TargetEntityId, int BodyId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Survey every planet, moon and anomaly of the fleet's system. The Flag Officer shares out the bodies, the escorts and who
+/// holds at the jump point. A body named here narrows it to what the fleet's command reach takes in around it.
+/// </summary>
+public sealed record SurveySystemCommand(int TargetEntityId, int BodyId = -1) : GameCommand(TargetEntityId);
 
 /// <summary>Mine surveyed asteroids in the current system and haul the ore home. No body is named.</summary>
 public sealed record MineAsteroidsCommand(int TargetEntityId) : GameCommand(TargetEntityId);
@@ -739,6 +796,21 @@ public enum SalvageAction : byte
 /// <summary>A salvage order for the ship (or, to study a part, the colony) <c>TargetEntityId</c>. <paramref name="ObjectId"/> is
 /// the wreck or lifeboats, or the part to study; unused for <see cref="SalvageAction.StopSalvage"/>. A refused order says why.</summary>
 public sealed record SalvageCommand(int TargetEntityId, SalvageAction Action, int ObjectId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// The ship <c>TargetEntityId</c> goes alongside <paramref name="ObjectId"/> (one of our ships or stations, or a wreck) and takes
+/// it in tow (docs/design/towing.md). Queued with the ship's other moves. Needs a towing rig rated for the hull's mass.
+/// </summary>
+public sealed record TowShipCommand(int TargetEntityId, int ObjectId) : GameCommand(TargetEntityId);
+
+/// <summary>
+/// Let the tow go: the towed hull stays on the tug's path. <c>TargetEntityId</c> is either end of it. At once, or with
+/// <see cref="AfterOrders"/> as the last of the tug's queued moves (tow it there, then let go).
+/// </summary>
+public sealed record ReleaseTowCommand(int TargetEntityId) : GameCommand(TargetEntityId)
+{
+    public bool AfterOrders { get; init; }
+}
 
 #endregion
 
@@ -908,7 +980,11 @@ public sealed record ShipComponentCount(string ComponentDesignId, int Count);
 /// <para><see cref="SpineMountSlots"/> (job dorsal-ventral-sensors-1219): the sensors and scanners mounted on the hull's spine,
 /// each on top of the hull (dorsal) or under it (ventral); every other one keeps its usual mount (the default). Null keeps the
 /// design's mounts, else replaces them (empty puts every one back at its usual mount). A slot that is not a sensor or scanner
-/// outside the armour, or is named twice, is refused.</para></summary>
+/// outside the armour, or is named twice, is refused.</para>
+/// <para><see cref="Livery"/>: the class's own livery; null keeps it, one with nothing chosen clears it (the class wears the faction's).
+/// A livery-only change is applied in place, so ships already built wear it.</para>
+/// <para><see cref="Station"/>: a station has no thrust and cannot move, and may carry orbital facilities (Zero-G Module, Orbital
+/// Drydock) and the sectors' workshops (Electronics Fab, Smelter and Foundry and so on), which a ship may not.</para></summary>
 public sealed record SaveShipDesignCommand(
     int TargetEntityId,
     string? DesignId,
@@ -923,7 +999,9 @@ public sealed record SaveShipDesignCommand(
     ShipLayoutRules? LayoutOverrides = null,
     string? SupportMaterialId = null,
     IReadOnlyList<string>? SideMountSlots = null,
-    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null) : GameCommand(TargetEntityId);
+    IReadOnlyList<ShipSpineMount>? SpineMountSlots = null,
+    ShipLiverySpec? Livery = null,
+    bool Station = false) : GameCommand(TargetEntityId);
 
 /// <summary>Job dorsal-ventral-sensors-1219: a sensor or scanner mounted on the hull's spine, under the hull when <see cref="Ventral"/>, else on top of it.</summary>
 public sealed record ShipSpineMount(string SlotId, bool Ventral);
@@ -998,8 +1076,10 @@ public sealed record SaveNamingRuleCommand(int TargetEntityId, NamingRuleScope S
 /// rotation (0, 90, 180 or 270). <see cref="SlotId"/> is the layout slot id, <c>r&lt;row&gt;.&lt;n&gt;:&lt;component design id&gt;</c>.
 /// <see cref="TiltDeg"/>: an outer part's free angle on top of the quarter turn (-45..45). <see cref="Held"/>: not pinned by the
 /// player but held where it was when another part moved (designer overhaul Q4); it is restored held, not pinned.
-/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.</summary>
-public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null);
+/// <see cref="ZM"/>: the height of its centre (ADA-340: an engine of a ring the player widened); null keeps the height the layout gives it.
+/// <see cref="SideBySide"/>: a copy of an inside part arranged side by side with its other copies instead of in decks (ship designer 1224).</summary>
+public sealed record ShipLayoutPin(string SlotId, double CentreX, double CentreY, int RotationDeg, double TiltDeg = 0, bool Held = false, double? ZM = null,
+    bool SideBySide = false);
 
 public sealed record DeleteShipDesignCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 

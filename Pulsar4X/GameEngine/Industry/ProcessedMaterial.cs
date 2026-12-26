@@ -40,6 +40,7 @@ namespace Pulsar4X.Industry
             ByProducts = blueprint.ByProducts;
             ScrapShare = blueprint.ScrapShare;
             Sector = blueprint.Sector;
+            ZeroG = blueprint.ZeroG;
         }
 
         /// <summary>Default batch energy, kWh, when the recipe sets no EnergyCost (IP x EnergyPerPoint).</summary>
@@ -65,7 +66,7 @@ namespace Pulsar4X.Industry
                 Blends.Add(storage, material, (long)OutputAmount, new Dictionary<string, double> { [Blends.LuxuryOrigin(industryEntity)] = 1 });
             else if (OutputAmount > 0)
                 storage.AddCargoByUnit(material, (long)OutputAmount);
-            Sectors.AddByProducts(industryEntity, storage, material);
+            Sectors.AddByProducts(industryEntity, storage, material, Sectors.HasZeroGBonus(industryDB.ProductionLines[productionLine], material));
 
             batchJob.ResourcesRequiredRemaining = new Dictionary<string, long>(material.ResourceCosts);
             batchJob.ProductionPointsLeft = batchJob.ProductionPointsCost; //and reset the points left for the next job in the batch.

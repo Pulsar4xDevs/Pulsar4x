@@ -351,7 +351,7 @@ public class PlaytestMovementTests
         Park(earth, 30_000e3);
         var hq = EarthHq;
         // The colony's shuttles only serve low orbits here. At full range they would fuel the ship where it is.
-        hq.Blob<CargoStorageDB>().SetTransferBays(new List<(double, double)> { (1000, SurfaceLaunch.LaunchDv_mps(earth) + 1000) });
+        hq.Blob<CargoStorageDB>().SetTransferBays(new List<TransferBay> { new(1000, SurfaceLaunch.LaunchDv_mps(earth) + 1000) });
         var reach = MovePlanner.Preview(_ship, earth, Now); // a colony target resolves to its planet
         var trip = MovePlanner.Preview(_ship, target, Now);
         TestContext.WriteLine($"reach {reach.Feasible} {reach.DeltaV:0} '{reach.Reason}'; trip {trip.Feasible} {trip.DeltaV:0} '{trip.Reason}'");

@@ -20,6 +20,12 @@ public enum MemoryKind
     ShipLost,
     Shortage,
     BuildStarved,
+
+    // Combat intel (CombatIntel). Appended so saved values stay put. OtherId is the enemy faction, Text the system or the weapon.
+    HostileSeen,
+    WeaponSeen,
+    Fought,
+    EnemyBeaten,
 }
 
 /// <summary>One remembered thing. Keyed by kind, subject, other and text.</summary>
@@ -71,7 +77,7 @@ public class MemoryBook
         MemoryKind.Dry or MemoryKind.RouteClosed => 20,
         MemoryKind.Unreachable => 30,
         MemoryKind.GoodRoute or MemoryKind.Danger => 60,
-        MemoryKind.ShipLost => 365,
+        MemoryKind.ShipLost or MemoryKind.WeaponSeen or MemoryKind.Fought or MemoryKind.EnemyBeaten => 365,
         _ => 180,
     };
 

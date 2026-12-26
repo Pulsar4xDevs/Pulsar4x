@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GameEngine.People;
 using Pulsar4X.Damage.Abstractions;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -47,6 +48,7 @@ public static class DamageResultApplier
 
         // What the ship had before the hit: the wreck triggers compare with it (docs/plans/wrecks-salvage-spec.md).
         var before = Pulsar4X.Salvage.Wrecks.StateOf(ship);
+        var officers = OfficerSeatsDB.OfficersOn(ship);
         var lost = TakeContentsLost(ship, instances, result.ContentsLost);
         double structureLost = result.StructureLost?.Where(l => l.LostKg > 0).Sum(l => l.LostKg) ?? 0;
         int damaged = 0, disabled = 0, destroyed = 0;
@@ -114,6 +116,10 @@ public static class DamageResultApplier
                     foreach (var plate in plates)
                         if (float.IsFinite(plate.NewHealth))
                             ShipArmor.SetArmorPlateHealth(ship, plate.SlotId, plate.Destroyed ? 0f : plate.NewHealth);
+                // Officers unseated by this same hit go down with the ship, as those still in a seat do.
+                foreach (int id in officers.Except(OfficerSeatsDB.OfficersOn(ship)))
+                    if (ship.Manager.TryGetGlobalEntityById(id, out var officer) && officer.IsValid)
+                        Pulsar4X.People.CommanderFactory.DestroyCommander(officer);
                 Pulsar4X.Salvage.Wrecks.WreckAndDestroy(ship, wrecked, structureLost > 0);
                 return new DamageApplication(result, damaged, disabled, destroyed, true, lost, structureLost, cookOffs);
             }
@@ -134,6 +140,9 @@ public static class DamageResultApplier
         {
             ReCalcProcessor.ReCalcAbilities(ship);
             ship.Manager.Game.ProcessorManager.RecalcEntity(ship);
+            // The bridge may be disabled: a working backup takes over the ship.
+            OfficerSeatsDB.RefreshCaptain(ship);
+            OfficerSeatsDB.GrantWorkXp(ship, OfficerSeatRole.Engineering, ship.StarSysDateTime);
         }
         // A creature that lost an organ and lives closes up: a growth step, once the whole result is on.
         if (organLost)

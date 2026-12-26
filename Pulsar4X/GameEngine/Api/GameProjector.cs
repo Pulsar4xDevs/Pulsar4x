@@ -29,6 +29,7 @@ using Pulsar4X.Sensors;
 using Pulsar4X.Ships;
 using Pulsar4X.Ships.Layout;
 using Pulsar4X.Storage;
+using Pulsar4X.Towing;
 using Pulsar4X.Technology;
 
 namespace Pulsar4X.Engine.Api
@@ -75,10 +76,12 @@ namespace Pulsar4X.Engine.Api
                     Math.Max(1, tx.Count)));
             }
             var halts = new Dictionary<string, bool>();
+            var contactPauses = ContactTraits.None;
             if (info.EventLog is FactionEventLog eventLog)
             {
                 foreach (var kv in eventLog.HaltSettings)
                     halts[kv.Key.ToString()] = kv.Value;
+                contactPauses = eventLog.ContactPauses;
             }
             decimal funds = info.Money.GetCurrentFunds();
             var (payrollCrew, labCosts) = FactionRunningCosts(factionId);
@@ -105,6 +108,7 @@ namespace Pulsar4X.Engine.Api
             return new FactionSnapshot(name, info.Abbreviation, funds, transactions, halts,
                 ProjectPauseReason(factionId))
             {
+                ContactPauses = contactPauses,
                 CrewOnPayroll = payrollCrew,
                 CrewWagePerDay = wage,
                 PayrollPerDay = payroll,
@@ -290,6 +294,11 @@ namespace Pulsar4X.Engine.Api
             foreach (var entity in visible)
                 entities.Add(ProjectEntity(entity, factionId));
 
+            var visibleIds = visible.Select(e => e.Id).ToHashSet();
+            foreach (var ghost in system.GhostsShownTo(factionId))
+                if (!visibleIds.Contains(ghost.EntityId))
+                    entities.Add(ProjectGhost(system, ghost, factionId));
+
             return new SystemSnapshot
             {
                 SystemId = system.ID,
@@ -314,6 +323,83 @@ namespace Pulsar4X.Engine.Api
                 Kind = ClassifyKind(entity),
                 Views = views,
             };
+        }
+
+        /// <summary>What the faction's map shows for <paramref name="entityId"/> in <paramref name="system"/>: the entity when it is visible, else a ghost of it, else null.</summary>
+        internal EntitySnapshot? ProjectShown(EntityManager system, int entityId, int factionId)
+        {
+            if (system.TryGetEntityById(entityId, out var entity) && entity.IsValid && system.IsEntityVisibleToFaction(entity, factionId))
+                return ProjectEntity(entity, factionId);
+            return system.FindGhost(factionId, entityId) is { } ghost ? ProjectGhost(system, ghost, factionId) : null;
+        }
+
+        /// <summary>
+        /// A ship the sensors have lost, under the ship's id: where it is predicted to be and what had been made out of it. Read
+        /// from the ghost alone, never from the ship.
+        /// </summary>
+        private EntitySnapshot ProjectGhost(EntityManager system, Pulsar4X.Sensors.GhostContact ghost, int factionId)
+        {
+            var at = system.StarSysDateTime;
+            var info = ghost.SensorInfo;
+            var motion = ghost.Motion;
+            int? parentId = motion.ParentId < 0 ? null : motion.ParentId;
+            string label = Pulsar4X.Sensors.ContactIdentification.Label(info.IdLevel, "Ship", ghost.Size_m, ghost.ClassName, ghost.Name);
+            var contact = new ContactView((ContactIdLevelView)info.IdLevel, label, info.HighestDetectionQuality.SignalQuality.Percent,
+                info.BestSignalToNoise, info.BestElements, info.RangeKnown, info.RangeError, info.EstimateError)
+            {
+                LastDetection = info.LastDetection,
+                IsGhost = true,
+            };
+            if (info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Size)
+            {
+                var (mass, massErr) = info.Estimate(ghost.Mass_kg);
+                contact = contact with { MassEstimateKg = mass, MassErrorKg = massErr };
+            }
+            var state = motion.RelativeStateAt(at);
+            if (motion.Kind != Pulsar4X.Sensors.ContactMotionKind.Static)
+            {
+                var (speed, speedErr) = info.Estimate(state.velocity.Length());
+                contact = contact with { SpeedEstimate_ms = speed, SpeedError_ms = speedErr };
+            }
+
+            var views = new List<IComponentView>
+            {
+                new NameView(label),
+                new PositionView(ToVec3(motion.PositionAt(system, at)), ToVec3(state.position), parentId),
+                new ShipView(info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Class ? ghost.ClassName : ""),
+                WithTrack(contact, system, ghost.EntityId, info.FactionId, factionId),
+            };
+            if (motion.Kind == Pulsar4X.Sensors.ContactMotionKind.Orbit && motion.Elements is { } elements)
+                views.Add(ToOrbitView(elements, parentId));
+            else if (motion.Kind != Pulsar4X.Sensors.ContactMotionKind.Static)
+                views.Add(new LinearMotionView(ToVec3(motion.Position), ToVec3(motion.Velocity), parentId, motion.At));
+
+            return new EntitySnapshot
+            {
+                Id = ghost.EntityId,
+                FactionId = ghost.OwnerFactionId,
+                Relation = RelationTo(ghost.OwnerFactionId, _game, factionId),
+                Kind = BodyKind.Ship,
+                Views = views,
+            };
+        }
+
+        /// <summary>Adds whose sensors hold the contact, when not the viewer's own, and what the viewer asked of it (<see cref="Pulsar4X.Sensors.ContactTracking"/>).</summary>
+        private static ContactView WithTrack(ContactView view, EntityManager system, int entityId, int holderId, int factionId)
+        {
+            if (holderId != factionId && system.Game.Factions.TryGetValue(holderId, out var holder))
+                view = view with { SharedBy = holder.GetName(factionId) };
+            var track = Pulsar4X.Sensors.ContactTracking.TrackOf(system.Game, factionId, entityId);
+            if (track == null)
+                return view;
+            view = view with { Tracked = true };
+            return track.Range is { } range
+                ? view with
+                {
+                    RangeAlert = new ContactRangeAlertView(range.TargetId,
+                        Pulsar4X.Sensors.ContactTracking.NameOf(system, factionId, range.TargetId), range.Range_m, range.Inside)
+                }
+                : view;
         }
 
         /// <summary>The faction's whole command hierarchy: its root fleets (each with nested sub-fleets
@@ -355,7 +441,7 @@ namespace Pulsar4X.Engine.Api
                 factionName = faction.GetName(factionId);
 
             return new LogEvent(e.StarDate, e.EventType.ToString(), e.Message,
-                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId);
+                e.SystemId, e.EntityId, entityName, factionName, e.FactionId, e.TargetFactionId, e.ContactTraits);
         }
 
         // ----- entity views: add a view by adding one entry here (+ a To*View helper if it needs logic) -----
@@ -367,7 +453,7 @@ namespace Pulsar4X.Engine.Api
             (e, _) => e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var p) ? ToPositionView(p) : null,
             (e, _) => e.TryGetDataBlob<OrbitDB>(out var o) ? ToOrbitView(o) : null,
             (e, _) => e.TryGetDataBlob<MassVolumeDB>(out var m)
-                ? new MassVolumeView(m.MassTotal, m.RadiusInM, m.DensityDry_gcm) { DryMassKg = m.MassDry } : null,
+                ? new MassVolumeView(m.MassTotal, m.RadiusInM, m.DensityDry_gcm) { DryMassKg = m.MassDry, TowedMassKg = m.TowedMass } : null,
             // Projected even when the queue is empty: its presence marks the entity as orderable,
             // which gates the order-queue UI. Owner only, so a revealed foreign ship keeps its goals.
             (e, f) => e.FactionOwnerID == f && (e.HasDataBlob<ActionQueueDB>() || e.HasDataBlob<GoalsDB>())
@@ -399,7 +485,10 @@ namespace Pulsar4X.Engine.Api
             // Non-owners see a ship's class but not its internals (health, armor, crew).
             (e, f) => e.TryGetDataBlob<ShipInfoDB>(out var sh)
                 ? (e.FactionOwnerID == f ? WithHull(ToShipView(sh, e, f), sh) : WithHull(new ShipView(ContactKnowsClass(e, f) ? sh.Design?.Name ?? "" : ""), sh))
+                    with { Livery = LiveryOf(sh, e, f) }
                 : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<OfficerSeatsDB>(out var seats) && seats.Seats.Count > 0
+                ? ToOfficerSeatsView(seats, e, f) : null,
             (e, f) => e.FactionOwnerID != f ? ToContactView(e, f) : null,
             (e, f) => e.FactionOwnerID == f ? ToEmconView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ShipInfoDB>() ? ToShipRefitView(e, f) : null,
@@ -416,6 +505,7 @@ namespace Pulsar4X.Engine.Api
                 ? new CrateView(Pulsar4X.Salvage.Wrecks.CargoMassKg(e), crate.CreatedAt.AddDays(Pulsar4X.Salvage.WreckRules.CrateLifetimeDays)) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<Pulsar4X.Salvage.SalvageJobDB>(out var job)
                 ? new SalvageJobView(job.WreckId, e.Manager.Game.GlobalManager.TryGetGlobalEntityById(job.WreckId, out var jw) ? jw.GetName(f) : "", job.WaitReason) : null,
+            (e, f) => ToTowView(e, f),
             (e, f) => e.FactionOwnerID == f ? ToForeignPartsView(e, f) : null,
             (e, f) => ToArtefactSiteView(e, f),
             (e, f) => e.TryGetDataBlob<Pulsar4X.DoomAsteroid.AsteroidInteriorDB>(out var inside) && Pulsar4X.DoomAsteroid.DoomAsteroidScan.FeaturesKnownTo(e, f)
@@ -424,7 +514,7 @@ namespace Pulsar4X.Engine.Api
                 : null,
             (e, f) => e.TryGetDataBlob<JPSurveyableDB>(out var j) ? ToGravSurveyView(j, f) : null,
             // A jump point is only part of a faction's world once that faction has discovered it.
-            (e, f) => e.TryGetDataBlob<JumpPointDB>(out var jp) && jp.IsDiscovered.Contains(f) ? new JumpPointView() : null,
+            (e, f) => e.TryGetDataBlob<JumpPointDB>(out var jp) && jp.IsDiscovered.Contains(f) ? ToJumpPointView(jp, e, f) : null,
             // The views below expose an entity's internals (cargo, installations, mining economics),
             // so they are only projected for the owning faction.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<CargoStorageDB>(out var cs) ? ToCargoStorageView(cs, e) : null,
@@ -461,6 +551,7 @@ namespace Pulsar4X.Engine.Api
             (e, f) => e.FactionOwnerID == f && e.HasDataBlob<ColonyInfoDB>() ? ToRecruitmentView(e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<IndustryAbilityDB>(out var ind) ? ToIndustryView(ind, e, f) : null,
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<LocalConstructionDB>(out var lc) ? ToConstructionView(lc, e, f) : null,
+            (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<SurfaceLinkDB>(out var link) ? ToSurfaceLinkView(link, e, f) : null,
             // A lab's queue/economics are internal to its owner; other factions just see the entity.
             (e, f) => e.FactionOwnerID == f && e.TryGetDataBlob<ResearcherDB>(out var r) ? ToResearcherView(r, e, f) : null,
             (e, f) => e.FactionOwnerID == f && (e.HasDataBlob<Pulsar4X.Weapons.FireControlAbilityDB>() || e.HasDataBlob<Pulsar4X.Weapons.PointDefenceDB>())
@@ -988,13 +1079,18 @@ namespace Pulsar4X.Engine.Api
             };
         }
 
-        /// <summary>The viewing faction's sensor contact on <paramref name="e"/>, or null.</summary>
+        /// <summary>
+        /// The viewing faction's sensor contact on <paramref name="e"/>, else one shared with it, or null. A shared one counts only
+        /// when it is why the viewer sees the entity: an owner who opened its ship to us tells more than a friend's sensors.
+        /// </summary>
         private static Pulsar4X.Sensors.SensorContact? ContactOf(Entity e, int factionId)
         {
-            // HasSensorContact first: GetSensorContacts adds a table for the faction, and throws for a viewer with none (-1).
-            if (e.Manager == null || e.FactionOwnerID == factionId || !e.Manager.HasSensorContact(factionId, e.Id))
+            if (e.Manager == null || e.FactionOwnerID == factionId)
                 return null;
-            return e.Manager.GetSensorContacts(factionId).TryGetSensorContact(e.Id, out var contact) && contact?.SensorInfo != null ? contact : null;
+            var own = e.Manager.FindSensorContacts(factionId);
+            if (own != null && own.TryGetSensorContact(e.Id, out var contact))
+                return contact?.SensorInfo != null ? contact : null;
+            return e.Manager.GrantedByOwner(e, factionId) ? null : e.Manager.FindSharedContact(factionId, e.Id);
         }
 
         /// <summary>A foreign ship's or missile's name below <see cref="Pulsar4X.Sensors.ContactIdLevel.Identified"/>: what the sensors make of it. Null otherwise.</summary>
@@ -1018,6 +1114,20 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>The viewing faction's contact on a foreign entity (docs/plans/sensor-rework.md, identification ladder).</summary>
+        /// <summary>For the owner of the tug: a ship that can tow or is towing, and what it tows (a wreck is no one's).</summary>
+        private static TowView? ToTowView(Entity e, int factionId)
+        {
+            var tug = Tow.TugOf(e);
+            if ((tug ?? e).FactionOwnerID != factionId || !(tug ?? e).HasDataBlob<ShipInfoDB>())
+                return null;
+            var towed = Tow.TowedBy(e);
+            double rating = Tow.RatingOf(e);
+            if (tug == null && towed == null && rating <= 0)
+                return null;
+            return new TowView(towed?.Id, towed?.GetName(factionId) ?? "", tug?.Id, tug?.GetName(factionId) ?? "",
+                tug != null ? Tow.MassOf(e) : towed != null ? Tow.MassOf(towed) : 0, rating);
+        }
+
         private static ContactView? ToContactView(Entity e, int factionId)
         {
             var contact = ContactOf(e, factionId);
@@ -1036,7 +1146,7 @@ namespace Pulsar4X.Engine.Api
             };
             if (info.IdLevel >= Pulsar4X.Sensors.ContactIdLevel.Size && e.TryGetDataBlob<MassVolumeDB>(out var mv))
             {
-                var (mass, massErr) = info.Estimate(mv.MassTotal);
+                var (mass, massErr) = info.Estimate(mv.MassTotal - mv.TowedMass);
                 view = view with { MassEstimateKg = mass, MassErrorKg = massErr };
             }
             if (e.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var pos) && (e.HasDataBlob<Pulsar4X.Movement.NewtonMoveDB>() || e.HasDataBlob<OrbitDB>()))
@@ -1047,7 +1157,7 @@ namespace Pulsar4X.Engine.Api
             }
             if (isShip || e.HasDataBlob<Pulsar4X.Weapons.ProjectileInfoDB>())
                 view = WithSpectrum(view, e, factionId);
-            return view;
+            return WithTrack(view, e.Manager!, e.Id, info.FactionId, factionId);
         }
 
         /// <summary>The contact's spectrum at the faction's nearest scanner in the system, and that scanner's most sensitive receiver.</summary>
@@ -1205,6 +1315,24 @@ namespace Pulsar4X.Engine.Api
                 SensorElements = record.BestElements,
                 SensorQuality = record.BestQuality,
                 SensorKnown = Pulsar4X.Sensors.PlanetScan.KnownText(record),
+            };
+        }
+
+        /// <summary>A discovered jump point. Where it leads is left out unless the faction knows the system there.</summary>
+        private static JumpPointView ToJumpPointView(JumpPointDB jump, Entity e, int factionId)
+        {
+            var view = new JumpPointView { IsStabilized = jump.IsStabilized };
+            var game = e.Manager.Game;
+            if (jump.DestinationId <= 0
+                || !game.GlobalManager.TryGetGlobalEntityById(jump.DestinationId, out var destination) || destination.Manager is not StarSystem system
+                || !game.Factions.TryGetValue(factionId, out var faction) || !faction.TryGetDataBlob<FactionInfoDB>(out var info)
+                || !info.KnownSystems.Contains(system.ManagerID))
+                return view;
+            bool farSideFound = destination.TryGetDataBlob<JumpPointDB>(out var farSide) && farSide.IsDiscovered.Contains(factionId);
+            return view with
+            {
+                DestinationSystemId = system.ManagerID,
+                DestinationJumpPointId = farSideFound ? destination.Id : null,
             };
         }
 
@@ -1750,6 +1878,17 @@ namespace Pulsar4X.Engine.Api
         }
 
         /// <summary>Adds the design's hull outline and its length and width to a ship view.</summary>
+        /// <summary>What the ship's owner chose of its livery; null for a contact whose owner the viewer has not identified.</summary>
+        private static ShipLiverySpec? LiveryOf(ShipInfoDB ship, Entity e, int factionId)
+        {
+            if (e.FactionOwnerID != factionId && ContactOf(e, factionId) is { } contact && contact.SensorInfo.IdLevel < Pulsar4X.Sensors.ContactIdLevel.Identified)
+                return null;
+            FactionInfoDB? owner = null;
+            if (e.Manager != null && e.Manager.Game.Factions.TryGetValue(e.FactionOwnerID, out var faction))
+                faction.TryGetDataBlob(out owner);
+            return ShipLiverySpec.Resolve(ship.Design?.Livery, owner?.ShipLivery);
+        }
+
         private static ShipView WithHull(ShipView view, ShipInfoDB shipInfo)
         {
             var flat = HullOutlineOf(shipInfo);
@@ -1861,11 +2000,19 @@ namespace Pulsar4X.Engine.Api
 
         private static ShipView ToShipView(ShipInfoDB shipInfo, Entity ship, int factionId)
         {
+            // The captain is looked up across the whole game: people are not moved between systems with their ship, so a
+            // captain can sit in another system's (or the global) manager. This matches the portrait lookup below.
             string? commander = null;
-            if (shipInfo.CommanderID >= 0 && ship.Manager != null
-                && ship.Manager.TryGetEntityById(shipInfo.CommanderID, out var commanderEntity))
+            int? commanderId = null;
+            if (shipInfo.CommanderID >= 0)
             {
-                commander = commanderEntity.GetName(factionId);
+                commanderId = shipInfo.CommanderID;
+                if (ship.Manager != null
+                    && ship.Manager.TryGetGlobalEntityById(shipInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
+                {
+                    commander = commanderEntity.GetName(factionId);
+                }
             }
             var captainPortrait = ShipCaptainPortrait(ship, shipInfo.CommanderID);
 
@@ -1924,7 +2071,9 @@ namespace Pulsar4X.Engine.Api
                 armorThickness)
             {
                 DesignId = shipInfo.Design?.UniqueID ?? "",
+                IsStation = Stations.IsStation(ship),
                 CrewByComponent = crewRows,
+                CommanderId = commanderId,
                 CommanderPortraitSeed = captainPortrait.seed,
                 CommanderPortraitRole = captainPortrait.role,
                 CommanderPortraitSpecies = captainPortrait.species,
@@ -2088,6 +2237,47 @@ namespace Pulsar4X.Engine.Api
             return (id, name);
         }
 
+        private static OfficerSeatsView ToOfficerSeatsView(OfficerSeatsDB db, Entity holder, int factionId)
+        {
+            if (!holder.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            // Rooms of one design are numbered, so the main bridge and its backup can be told apart.
+            var rooms = db.Seats.Select(s => s.RoomId).Distinct()
+                .Select(id => (Id: id, Part: instances.AllComponents.GetValueOrDefault(id)))
+                .Where(r => r.Part != null).ToList();
+            var names = new Dictionary<string, string>();
+            foreach (var same in rooms.GroupBy(r => r.Part!.Name))
+            {
+                int number = 0;
+                foreach (var room in same)
+                    names[room.Id] = same.Count() == 1 ? same.Key : same.Key + " " + ++number;
+            }
+
+            var seats = new List<OfficerSeatView>(db.Seats.Count);
+            foreach (var seat in db.Seats)
+            {
+                if (!names.TryGetValue(seat.RoomId, out var roomName))
+                    continue;
+                bool active = OfficerSeatsDB.ActiveSeat(holder, seat.Role) == seat;
+                // A colony's heads are held by the colony and shown in the seat in use.
+                int officerId = seat.Role switch
+                {
+                    OfficerSeatRole.Market => active ? MarketSeat.HeadId(holder) : -1,
+                    OfficerSeatRole.Industry => active ? IndustrySeat.HeadId(holder) : -1,
+                    _ => seat.OfficerID,
+                };
+                Entity? officer = officerId >= 0 && holder.Manager != null && holder.Manager.TryGetGlobalEntityById(officerId, out var found)
+                    ? found : null;
+                seats.Add(new OfficerSeatView(seat.Id, seat.RoomId, roomName, OfficerSeatsDB.RoomWorks(holder, seat), seat.Role.ToString(), active)
+                {
+                    OfficerId = officer?.Id,
+                    OfficerName = officer?.GetName(factionId),
+                    SkillPoints = officer != null && officer.TryGetDataBlob<CommanderDB>(out var commander)
+                        && OfficerSeatsDB.DomainOf(seat.Role) is SkillDomain domain ? CommanderSkills.Get(commander, domain) : 0,
+                });
+            }
+            return new OfficerSeatsView(seats);
+        }
+
         private static ColonyView ToColonyView(ColonyInfoDB c, Entity colony, int factionId)
         {
             long population = 0;
@@ -2156,10 +2346,13 @@ namespace Pulsar4X.Engine.Api
             {
                 SiteLatitudeDeg = c.SiteLatitudeDeg,
                 SiteLongitudeDeg = c.SiteLongitudeDeg,
+                SpaceportStyle = c.SpaceportStyle,
                 IndustryHeadId = industryHeadId,
                 IndustryHeadName = industryHeadName,
                 MarketHeadId = marketHeadId,
                 MarketHeadName = marketHeadName,
+                IndustrySeatRefusal = colony.FactionOwnerID == factionId ? OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Industry) : null,
+                MarketSeatRefusal = colony.FactionOwnerID == factionId ? OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Market) : null,
                 IndustryHeadPortraitSeed = headPortrait.seed,
                 IndustryHeadPortraitRole = headPortrait.role,
                 IndustryHeadPortraitSpecies = headPortrait.species,
@@ -2227,6 +2420,12 @@ namespace Pulsar4X.Engine.Api
                     && storage != null
                     && storage.TypeStores.ContainsKey(first.CargoTypeID);
 
+                bool orbital = first.Design.HasAttribute<OrbitalAtb>();
+                double padLimit = first.Design.TryGetAttribute<LaunchComplexAtb>(out var pads) ? SurfaceLimits.Limit_kg(entity, pads.MaxTonnage) : 0;
+                double slipLimit = 0;
+                if (first.Design.TryGetAttribute<IndustryAtb>(out var yard) && yard.IndustryPoints.ContainsKey(CoreIds.ShipAssembly))
+                    slipLimit = orbital ? yard.MaxVolume : SurfaceLimits.Limit_kg(entity, yard.MaxVolume);
+
                 groups.Add(new InstallationGroup(
                     designId,
                     first.Name,
@@ -2234,10 +2433,56 @@ namespace Pulsar4X.Engine.Api
                     first.Design.Description,
                     instances.Count,
                     instances.Count(i => i.IsEnabled),
-                    canStore));
+                    canStore)
+                {
+                    PadLimit_kg = padLimit,
+                    PadReachesOrbit = pads == null || SurfaceLimits.Reaches(entity, pads.RatedDv_mps),
+                    SlipLimit_kg = slipLimit,
+                    Orbital = orbital,
+                });
             }
 
-            return new InstallationsView(groups.OrderBy(g => g.Name).ToList());
+            return new InstallationsView(groups.OrderBy(g => g.Name).ToList()) { LaunchLimit = LaunchLimitOf(entity) };
+        }
+
+        /// <summary>How heavy a ship a colony or a station can build and launch (<see cref="SurfaceLimits"/>); null for anything else.</summary>
+        private static LaunchLimitView? LaunchLimitOf(Entity entity)
+        {
+            if (!entity.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(entity))
+                return null;
+
+            double groundSlip = 0, orbitalSlip = 0;
+            if (entity.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+            {
+                foreach (var line in industry.ProductionLines.Values.Where(IndustryTools.IsShipyardLine))
+                {
+                    double slip = SurfaceLimits.Slip_kg(entity, line);
+                    if (line.Orbital)
+                        orbitalSlip = Math.Max(orbitalSlip, slip);
+                    else
+                        groundSlip = Math.Max(groundSlip, slip);
+                }
+            }
+            if (SurfaceLaunch.SurfaceBodyOf(entity) is not { } body)
+                return new LaunchLimitView(false) { OrbitalSlip_kg = orbitalSlip };
+
+            double cap = SurfaceLimits.Limit_kg(entity, SurfaceLimits.EarthCap_kg);
+            bool reaches = LaunchComplexProcessor.ReachesOrbit(entity);
+            return new LaunchLimitView(true)
+            {
+                BodyName = body.GetName(entity.FactionOwnerID),
+                ClimbDv_mps = SurfaceLaunch.LaunchDv_mps(body),
+                LowOrbitDv_mps = SpaceportFuel.LowOrbitDv_mps(body).Up_mps,
+                Factor = SurfaceLimits.Factor(entity),
+                EarthCap_kg = SurfaceLimits.EarthCap_kg,
+                BodyCap_kg = cap,
+                HasGroundYard = groundSlip > 0,
+                Slip_kg = groundSlip > 0 ? groundSlip : cap,
+                OrbitalSlip_kg = orbitalSlip,
+                Pad_kg = entity.TryGetDataBlob<LaunchComplexDB>(out var launch)
+                    ? launch.Pads.Values.Select(pad => reaches ? SurfaceLimits.Pad_kg(entity, pad) : SurfaceLimits.Limit_kg(entity, pad.MaxTonnage)).DefaultIfEmpty(0).Max() : 0,
+                ReachesOrbit = reaches,
+            };
         }
 
         private static FireControlView? ToFireControlView(Entity entity)
@@ -3090,7 +3335,7 @@ namespace Pulsar4X.Engine.Api
             string? LineFor(IConstructableDesign builder, int batches)
             {
                 if (!ColonyAutomation.RunsIndustry(colony))
-                    return IndustryTools.FastestLineId(industry, builder.IndustryTypeID);
+                    return IndustryTools.FastestLineId(industry, builder.IndustryTypeID, Sectors.ZeroGOf(builder));
                 var feeder = new IndustryJob(builder);
                 feeder.InitialiseJob((ushort)Math.Clamp(batches, 1, ushort.MaxValue), false);
                 return ColonyAutomation.LineFor(industry, feeder);
@@ -3218,7 +3463,7 @@ namespace Pulsar4X.Engine.Api
                     else if (!hasInstallationRate)
                         reason = "This colony has no installation points.";
 
-                    bool overSlip = design is ShipDesign ship && ship.MassPerUnit > line.MaxVolume;
+                    bool overSlip = design is ShipDesign ship && SurfaceLimits.OverSlip(entity, line, ship.MassPerUnit);
                     ComponentMountFlags mountFlags = 0;
                     string componentType = "";
                     bool isShipDesign = false;
@@ -3244,10 +3489,14 @@ namespace Pulsar4X.Engine.Api
                     {
                         Costs = costs,
                         LinePointsPerDay = line.IndustryTypeRates.TryGetValue(design.IndustryTypeID, out var lineRate) ? lineRate : 0,
+                        PointFactor = Sectors.PointFactor(line, design),
+                        ZeroG = Sectors.ZeroGOf(design) ?? "",
+                        ZeroGPointsGain = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus ? Sectors.ZeroGPoints - 1 : 0,
+                        ZeroGScrapShare = Sectors.ZeroGOf(design) == Sectors.ZeroGBonus && design is ProcessedMaterial { ScrapShare: > 0 } ? Sectors.ZeroGScrap : 1,
                         AutoInstallReason = reason,
                         Mass = design is ICargoable cargo ? cargo.MassPerUnit : 0,
                         OverSlip = overSlip,
-                        SlipReason = overSlip ? "That design is over this slip." : "",
+                        SlipReason = design is ShipDesign heavy ? SurfaceLimits.SlipReason(entity, line, heavy.MassPerUnit) : "",
                         CrewRequired = design switch
                         {
                             ShipDesign s => s.CrewReq,
@@ -3310,9 +3559,10 @@ namespace Pulsar4X.Engine.Api
                     string designName = factionInfo.IndustryDesigns.TryGetValue(hull.DesignId, out var hullDesign)
                         ? hullDesign.Name
                         : hull.DesignId;
-                    hulls.Add(new YardHullView(
-                        hull.DesignId, designName, hull.Name, hull.Mass,
-                        LaunchComplexProcessor.HoldReason(entity, hull.Mass, line.Orbital)));
+                    string held = LaunchComplexProcessor.HoldReason(entity, hull.Mass, line.Orbital);
+                    if (held == LaunchComplexProcessor.OverTonnage && entity.TryGetDataBlob<LaunchComplexDB>(out var spaceport))
+                        held = SurfaceLimits.PadReason(entity, hull.Mass, spaceport.Pads.Values.Max(pad => SurfaceLimits.Pad_kg(entity, pad)));
+                    hulls.Add(new YardHullView(hull.DesignId, designName, hull.Name, hull.Mass, held));
                 }
 
                 lines.Add(new ProductionLineView(lineId, line.Name, currentRate)
@@ -3320,10 +3570,12 @@ namespace Pulsar4X.Engine.Api
                     Jobs = jobs,
                     Constructibles = constructibles,
                     IsShipyard = shipyard,
+                    IsOrbital = line.Orbital,
+                    IsZeroG = Sectors.IsZeroGLine(line),
                     RepeatItemName = line.RepeatItemId == null ? ""
                         : factionInfo.IndustryDesigns.TryGetValue(line.RepeatItemId, out var practised) ? practised.Name : line.RepeatItemId,
                     RepeatBonus = RepeatEfficiency.Bonus(line),
-                    SlipSize = line.MaxVolume,
+                    SlipSize = SurfaceLimits.Slip_kg(entity, line),
                     Hulls = hulls,
                     RefitPointsPerDay = refitPoints,
                     RefitSetupCost = ShipRefitJob.SetupCost,
@@ -3347,8 +3599,9 @@ namespace Pulsar4X.Engine.Api
                         ? onPad : null;
                     int required = padDesign?.CrewReq ?? 0;
                     int board = padDesign != null ? PadCrew(entity, padDesign).board : 0;
-                    pads.Add(new LaunchPadStateView(pad.MaxTonnage, pad.ShipDesignId == null)
+                    pads.Add(new LaunchPadStateView((long)SurfaceLimits.Pad_kg(entity, pad), pad.ShipDesignId == null)
                     {
+                        ReachesOrbit = SurfaceLimits.Reaches(entity, pad.RatedDv_mps),
                         LaunchFuel = LaunchComplexProcessor.FuelName(entity, pad.LaunchFuel),
                         ShipName = pad.ShipName ?? "",
                         ShipDesignName = padDesign?.Name ?? "",
@@ -3372,6 +3625,7 @@ namespace Pulsar4X.Engine.Api
                 RecycleItems = owner ? RecycleItemCandidates(entity, factionInfo) : Array.Empty<RecycleCandidateView>(),
                 QueuedOutput = owner ? IndustryTools.QueuedSupply(entity, factionInfo) : new Dictionary<string, long>(),
                 Pads = pads,
+                LaunchLimit = LaunchLimitOf(entity),
                 SpaceportFuel = owner ? SpaceportFuelOf(entity) : null,
                 IndustryHeadId = headId,
                 IndustryHeadName = headName,
@@ -3538,7 +3792,7 @@ namespace Pulsar4X.Engine.Api
             foreach (var ship in found)
             {
                 long mass = ShipRefitJob.ShipMass(ship);
-                bool over = mass > line.MaxVolume;
+                bool over = SurfaceLimits.OverSlip(yard, line, mass);
                 var parts = new List<RefitPartView>();
                 if (ship.TryGetDataBlob<ComponentInstancesDB>(out var components))
                 {
@@ -3556,7 +3810,7 @@ namespace Pulsar4X.Engine.Api
                 parts.Sort(CompareRefitParts);
                 ships.Add(new RefitShipView(ship.Id, ship.GetName(factionId), mass, over)
                 {
-                    SlipReason = over ? ShipRefitJob.OverSlip : "",
+                    SlipReason = over ? ShipRefitJob.OverSlip + " " + SurfaceLimits.SlipReason(yard, line, mass) : "",
                     Parts = parts,
                 });
             }
@@ -3665,6 +3919,7 @@ namespace Pulsar4X.Engine.Api
             entity.TryGetDataBlob<CargoStorageDB>(out var storage);
 
             bool isShip = !entity.HasDataBlob<ColonyInfoDB>();
+            bool isStation = Stations.IsStation(entity);
             var colonies = isShip && construction.PointsPerDay > 0
                 ? LocalConstructionProcessor.ColoniesInRange(entity)
                 : new List<Entity>();
@@ -3674,6 +3929,7 @@ namespace Pulsar4X.Engine.Api
             {
                 string targetName = "";
                 var site = entity;
+                var shortOf = isStation && job.TargetEntityId == 0 ? Missing(job.ResourcesRemaining) : new List<string>();
                 if (job.TargetEntityId != 0
                     && entity.Manager != null
                     && entity.Manager.TryGetEntityById(job.TargetEntityId, out var target))
@@ -3686,44 +3942,16 @@ namespace Pulsar4X.Engine.Api
                     job.Design.Name, job.Kind, job.PointCost, job.PointsAccumulated, job.CurrentItemProgress)
                 {
                     TargetName = targetName,
-                    WaitReason = OrbitalAtb.LiftWait(job, site),
+                    WaitReason = shortOf.Count > 0 ? "Needs " + string.Join(", ", shortOf) : OrbitalAtb.LiftWait(job, site),
                     DesignId = job.Design.UniqueID,
                     ComponentId = job.Instance?.ID,
                 });
             }
 
-            var crates = new List<ConstructionCrateView>();
-            if (storage != null)
+            List<string> Missing(IEnumerable<KeyValuePair<string, long>> costs)
             {
-                foreach (var pair in storage.TypeStores)
-                {
-                    foreach (var cargoable in pair.Value.GetCargoables().Values)
-                    {
-                        if (cargoable is not ComponentInstance instance)
-                            continue;
-                        if (!LocalConstructionJob.IsCrate(instance.Design))
-                            continue;
-                        crates.Add(new ConstructionCrateView(
-                            instance.ID, instance.Design.UniqueID, instance.Name,
-                            LocalConstructionJob.MountCost(instance.MassPerUnit),
-                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
-                    }
-                }
-            }
-            crates.Sort((a, b) =>
-            {
-                int byName = string.Compare(a.Name, b.Name, StringComparison.Ordinal);
-                return byName != 0 ? byName : a.ComponentId.CompareTo(b.ComponentId);
-            });
-
-            var sites = new List<ConstructionSiteView>();
-            foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
-            {
-                if (!design.IsValid || !LocalConstructionJob.IsSiteOnly(design) || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
-                    continue;
-
                 var missing = new List<string>();
-                foreach (var (resourceId, amount) in design.ResourceCosts)
+                foreach (var (resourceId, amount) in costs)
                 {
                     if (amount <= 0)
                         continue;
@@ -3733,6 +3961,55 @@ namespace Pulsar4X.Engine.Api
                     if (available < amount)
                         missing.Add(ResolveItemName(factionInfo, resourceId));
                 }
+                return missing;
+            }
+
+            var crates = new List<ConstructionCrateView>();
+            var ownParts = new List<ConstructionCrateView>();
+            if (storage != null)
+            {
+                foreach (var pair in storage.TypeStores)
+                {
+                    foreach (var cargoable in pair.Value.GetCargoables().Values)
+                    {
+                        if (cargoable is not ComponentInstance instance)
+                            continue;
+                        if (isStation && Stations.InPlaceRefusal(instance.Design) == null)
+                            ownParts.Add(new ConstructionCrateView(instance.ID, instance.Design.UniqueID, instance.Name,
+                                LocalConstructionJob.MountCost(instance.MassPerUnit)));
+                        if (!LocalConstructionJob.IsCrate(instance.Design))
+                            continue;
+                        crates.Add(new ConstructionCrateView(
+                            instance.ID, instance.Design.UniqueID, instance.Name,
+                            LocalConstructionJob.MountCost(instance.MassPerUnit),
+                            isShip ? null : GeoSurveyLevels.InstallRefusal(instance.Design, entity)));
+                    }
+                }
+            }
+            static int ByName(ConstructionCrateView a, ConstructionCrateView b)
+            {
+                int byName = string.Compare(a.Name, b.Name, StringComparison.Ordinal);
+                return byName != 0 ? byName : a.ComponentId.CompareTo(b.ComponentId);
+            }
+            crates.Sort(ByName);
+            ownParts.Sort(ByName);
+
+            var sites = new List<ConstructionSiteView>();
+            var ownDesigns = new List<ConstructionSiteView>();
+            foreach (var design in factionInfo.ComponentDesigns.Values.OrderBy(d => d.Name))
+            {
+                if (!design.IsValid || LocalConstructionJob.ResearchRefusal(factionInfo, design) != null)
+                    continue;
+                if (isStation && Stations.InPlaceRefusal(design) == null)
+                    ownDesigns.Add(new ConstructionSiteView(design.UniqueID, design.Name, Math.Max(1, design.IndustryPointCosts))
+                    {
+                        MissingResources = Missing(Stations.InPlaceJob(factionInfo, design, null).ResourcesRemaining),
+                        IsObsolete = design.IsObsolete,
+                    });
+                if (!LocalConstructionJob.IsSiteOnly(design))
+                    continue;
+
+                var missing = Missing(design.ResourceCosts);
                 if (!isShip && OrbitalAtb.LiftFuel(design, entity) is { Kg: > 0 } lift && SpaceportFuel.Available_kg(entity, lift.FuelId) < lift.Kg)
                     missing.Add(ResolveItemName(factionInfo, lift.FuelId));
 
@@ -3768,13 +4045,65 @@ namespace Pulsar4X.Engine.Api
                 MadeToOrder = madeToOrder,
                 SiteDesigns = sites,
                 IsShip = isShip,
+                IsStation = isStation,
+                OwnParts = ownParts,
+                OwnDesigns = ownDesigns,
                 ColoniesInRange = colonies.Select(colony => new ConstructionColonyView(colony.Id, colony.GetName(factionId))).ToList(),
                 ColoniesBlocked = isShip && construction.PointsPerDay > 0
                     ? LocalConstructionProcessor.ColoniesBlocked(entity).Select(b => new ConstructionColonyView(b.Colony.Id, b.Colony.GetName(factionId), b.Reason)).ToList()
                     : Array.Empty<ConstructionColonyView>(),
-                EffectivePointsPerDay = isShip ? construction.PointsPerDay
+                EffectivePointsPerDay = isStation ? (long)Math.Floor(construction.PointsPerDay * ShipCrew.WorkRate(entity) + 1e-9)
+                    : isShip ? construction.PointsPerDay
                     : (long)Math.Floor(construction.PointsPerDay * LocalConstructionProcessor.ColonyRate(entity) + 1e-9),
                 RateNote = isShip ? null : LocalConstructionProcessor.ColonyRateNote(entity),
+            };
+        }
+
+        private static SurfaceLinkView ToSurfaceLinkView(SurfaceLinkDB link, Entity station, int factionId)
+        {
+            var goods = new List<SurfaceLinkGoodView>();
+            var colony = SurfaceLink.ColonyOf(station);
+            var ground = colony != null && colony.TryGetDataBlob<CargoStorageDB>(out var store) ? store : null;
+            if (station.TryGetDataBlob<CargoStorageDB>(out var hold))
+            {
+                var wanted = SurfaceLink.Wanted(station);
+                var ids = new HashSet<string>(wanted.Keys.Concat(link.Products), StringComparer.Ordinal);
+                if (station.TryGetDataBlob<ColonyStockRulesDB>(out var rules))
+                    ids.UnionWith(rules.Rules.Keys);
+                foreach (var cargo in hold.TypeStores.Values.SelectMany(s => s.GetCargoables().Values))
+                    ids.Add(cargo is ComponentInstance part ? part.Design.UniqueID : cargo.UniqueID);
+                foreach (var id in ids)
+                {
+                    if (StockRules.Item(station, id) is not { } item)
+                        continue;
+                    var rule = StockRules.Get(station, id);
+                    goods.Add(new SurfaceLinkGoodView(id, item.Name, hold.GetUnitsStoredByDesign(item, false), wanted.GetValueOrDefault(id),
+                        ground?.GetUnitsStoredByDesign(item, false) ?? 0, rule?.Min, rule?.Max, link.Products.Contains(id)));
+                }
+            }
+            var view = new SurfaceLinkView(link.Enabled) { Goods = goods.OrderBy(g => g.Name, StringComparer.Ordinal).ToList() };
+            if (colony == null || ground == null)
+                return view;
+
+            // The tally rolls over on the link's own pass, so a day with none (the link is off, or it is too early) reads as empty.
+            var today = station.StarSysDateTime.Date;
+            SurfaceLinkDayView Day(DateTime day) => (link.Day == day ? link.Today : link.Day == day.AddDays(1) ? link.Yesterday : null) is { } tally
+                ? new SurfaceLinkDayView(tally.Lifted_kg, tally.Landed_kg, tally.Fuel_kg) : new SurfaceLinkDayView(0, 0, 0);
+            var terms = SurfaceLink.TermsOf(station, colony);
+            return view with
+            {
+                ColonyId = colony.Id,
+                ColonyName = colony.GetName(factionId),
+                UpRate_kgs = terms.UpRate_kgs,
+                DownRate_kgs = terms.DownRate_kgs,
+                FuelName = LaunchComplexProcessor.FuelName(colony, terms.FuelId),
+                FuelAvailable_kg = SpaceportFuel.Available_kg(colony, terms.FuelId),
+                UpFuelPerKg = terms.UpFuelPerKg,
+                DownFuelPerKg = terms.DownFuelPerKg,
+                UpBlocker = SurfaceLink.LiftBlocker(station, colony),
+                DownBlocker = SurfaceLink.LandBlocker(station, colony),
+                Today = Day(today),
+                Yesterday = Day(today.AddDays(-1)),
             };
         }
 
@@ -4078,6 +4407,42 @@ namespace Pulsar4X.Engine.Api
             return commanders;
         }
 
+        /// <summary>The free agents this faction may see and hire (dismissed named leaders waiting for an employer).</summary>
+        public IReadOnlyList<FreeAgentSnapshot> ProjectFreeAgents(int factionId)
+        {
+            var list = new List<FreeAgentSnapshot>();
+            if (!_game.Factions.TryGetValue(factionId, out var viewer) || !viewer.TryGetDataBlob<FactionInfoDB>(out var viewerInfo))
+                return list;
+            foreach (var person in Pulsar4X.People.FreeAgentPool.VisibleTo(_game, factionId))
+            {
+                if (!person.TryGetDataBlob<CommanderDB>(out var db) || !person.TryGetDataBlob<Pulsar4X.People.FreeAgentDB>(out var free))
+                    continue;
+                var data = viewerInfo.Data;
+                string formerName = "";
+                if (_game.Factions.TryGetValue(free.FormerFactionId, out var former))
+                {
+                    formerName = former.GetName(factionId);
+                    if (former.TryGetDataBlob<FactionInfoDB>(out var formerInfo))
+                        data = formerInfo.Data;
+                }
+                var snapshot = ProjectCommander(person, db, data, factionId) with { IsAssigned = false, AssignmentName = null };
+                list.Add(new FreeAgentSnapshot(
+                    person.Id,
+                    db.Name,
+                    ToCommanderKind(db.Type),
+                    db.Rank,
+                    snapshot.RankName,
+                    snapshot.PortraitSeed,
+                    snapshot.PortraitSpecies,
+                    free.FormerFactionId,
+                    formerName,
+                    free.DismissedOn,
+                    free.RetiresOn,
+                    snapshot));
+            }
+            return list;
+        }
+
         // Ship command isn't recorded on the commander (only lab/post assignments set AssignedTo), so
         // reverse-map it from the faction's fleet tree: commander id → commanded ship's name.
         private static Dictionary<int, string> MapShipCommands(Entity faction, int factionId)
@@ -4177,6 +4542,7 @@ namespace Pulsar4X.Engine.Api
                 Bonuses = bonuses,
                 Skills = skills,
                 Domains = domains,
+                Doctrine = Pulsar4X.People.OfficerDoctrine.Of(commanderDB).Describe(),
                 Rank = commanderDB.Rank,
                 RankName = rankName,
                 RankedOn = commanderDB.RankedOn,
@@ -4358,19 +4724,24 @@ namespace Pulsar4X.Engine.Api
             }
 
             Entity? flagship = null;
-            if (flagshipId >= 0 && fleet.Manager != null)
-                fleet.Manager.TryGetEntityById(flagshipId, out flagship);
+            if (flagshipId >= 0 && fleet.Manager != null
+                && fleet.Manager.TryGetGlobalEntityById(flagshipId, out var foundFlagship)
+                && foundFlagship.IsValid)
+            {
+                flagship = foundFlagship;
+            }
 
-            // The fleet entity lives in its flagship's manager, so this is the fleet's current system.
+            // The fleet entity lives in its current system (may briefly differ from flagship mid-jump).
             var system = fleet.Manager as StarSystem;
+            var flagshipSystem = flagship?.Manager as StarSystem;
 
             // Resolve what the flagship is orbiting to the nearest ancestor this faction can see
             // (skipping hidden entities such as un-surveyed anomalies).
             (int Id, string Name)? orbiting = null;
-            if (flagship != null && system != null
+            if (flagship != null && flagshipSystem != null
                 && flagship.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var pos))
             {
-                var visible = VisibleIds(system, factionId, visibleCache);
+                var visible = VisibleIds(flagshipSystem, factionId, visibleCache);
                 var parent = pos.Parent;
                 while (parent != null)
                 {
@@ -4392,7 +4763,8 @@ namespace Pulsar4X.Engine.Api
             {
                 commanderId = flagInfo.CommanderID;
                 if (flagship.Manager != null
-                    && flagship.Manager.TryGetEntityById(flagInfo.CommanderID, out var commanderEntity))
+                    && flagship.Manager.TryGetGlobalEntityById(flagInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
                 {
                     commander = commanderEntity.GetName(factionId);
                 }
@@ -4514,7 +4886,8 @@ namespace Pulsar4X.Engine.Api
             {
                 commanderId = shipInfo.CommanderID;
                 if (ship.Manager != null
-                    && ship.Manager.TryGetEntityById(shipInfo.CommanderID, out var commanderEntity))
+                    && ship.Manager.TryGetGlobalEntityById(shipInfo.CommanderID, out var commanderEntity)
+                    && commanderEntity.IsValid)
                 {
                     commander = commanderEntity.GetName(factionId);
                 }
@@ -4541,6 +4914,7 @@ namespace Pulsar4X.Engine.Api
                 JumpRefusalText = jumpRefusalText,
                 CanMineAsteroids = ship.HasAsteroidMineAbility(),
                 CommanderId = commanderId,
+                HasCaptainSeat = CommandGate.HasCaptainSeat(ship),
                 HasConstructionBay = ship.TryGetDataBlob<LocalConstructionDB>(out var bay) && bay.PointsPerDay > 0,
                 ColoniesInCargoRange = ColoniesInCargoRange(ship, factionId),
                 CommandSpan = SpanLabel(CommandSpan.Effective(ship)),
@@ -4750,16 +5124,17 @@ namespace Pulsar4X.Engine.Api
             return BodyKind.Unknown;
         }
 
-        private static OwnerRelation RelationOf(Entity entity, int factionId)
-        {
-            if (entity.FactionOwnerID == factionId) return OwnerRelation.Owned;
-            if (entity.FactionOwnerID == Game.NeutralFactionId) return OwnerRelation.Neutral;
+        private static OwnerRelation RelationOf(Entity entity, int factionId) => RelationTo(entity.FactionOwnerID, entity.Manager?.Game, factionId);
 
-            var game = entity.Manager?.Game;
+        private static OwnerRelation RelationTo(int ownerId, Game? game, int factionId)
+        {
+            if (ownerId == factionId) return OwnerRelation.Owned;
+            if (ownerId == Game.NeutralFactionId) return OwnerRelation.Neutral;
+
             if (game == null
                 || !game.Factions.TryGetValue(factionId, out var viewer)
                 || !viewer.TryGetDataBlob<FactionInfoDB>(out var info)
-                || !info.Stances.TryGetValue(entity.FactionOwnerID, out var stance))
+                || !info.Stances.TryGetValue(ownerId, out var stance))
                 return OwnerRelation.Hostile;
 
             return stance switch

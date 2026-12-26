@@ -14,8 +14,9 @@ Orders and Log tabs keep their own displays inside kit panels (`Kit.PushInherite
   taller rows, the whole row lit when chosen; Where, Now (idle in grey, holding yellow, failing red) and Queued; "no
   captain" and "crew" as pills; the flagship named "(flagship)", not "(F)".
 - **Selection card**: glyph, name, design · fleet · where; "Now: Move to Luna  active" or "Idle: nothing queued"; the
-  captain (or the fleet commander) on the right as a portrait and a button, "Seat a captain" in blue when the chair is
-  empty. The captain moved here from the Orders pane and the Summary so it is always in reach; `captain-seat` is on it.
+  ship's captain on the right as a portrait and a button, "Seat a captain" in blue when the chair is empty. A fleet shows
+  its Flag Officer there instead ("Seat a Flag Officer", or a greyed "No Flag Bridge"), never the flagship's captain.
+  The captain moved here from the Orders pane and the Summary so it is always in reach; `captain-seat` is on it.
 - **Orders in two clicks**: the card carries the common verbs, on every tab: Move to, Survey (geo and grav), Refuel at,
   Jump (when it can), Mine (one click), and More orders (the Orders tab). A verb opens a target list under it: a search
   field with the focus, planets out from the star with their moons and colonies indented under them, a hint beside each

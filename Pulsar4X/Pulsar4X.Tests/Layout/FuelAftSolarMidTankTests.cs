@@ -11,9 +11,10 @@ using Pulsar4X.Ships.Layout;
 namespace Pulsar4X.Tests.Layout;
 
 /// <summary>
-/// Job solar-mounts-layout-1219, auto-layout placement rules: the fuel tanks go at the aft end of the internal spine, right in
-/// front of the engines, wherever they are in the parts list; the solar panels go to the middle of the fuel tanks along the ship,
-/// on the spine (the default) or on the sides; with no fuel tank, to the middle of the hull.
+/// Job solar-mounts-layout-1219, auto-layout placement rules: by the style's default the fuel tanks go at the aft end of the
+/// internal spine, right in front of the engines; the solar panels go to the middle of the fuel tanks along the ship, on the spine
+/// (the default) or on the sides; with no fuel tank, to the middle of the hull. Ship designer 1224: these are only defaults, for a
+/// list whose order is not known, a stock design and a part newly added; a list with an order is followed.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -22,7 +23,10 @@ public class FuelAftSolarMidTankTests
     static LayoutSlotInput Slot(string id, string design, double volume, CoreCategory category, int row)
         => LayoutTestData.Slot(id, design, volume, category) with { ListOrder = row };
 
-    /// <summary>A freighter whose fuel tank is listed first, before the bridge, crew, cargo and reactor; two engines and a solar pair last.</summary>
+    /// <summary>A freighter with a fuel tank, bridge, crew, cargo, reactor, two engines and a solar pair, its list's order not known: the style orders it.</summary>
+    static List<LayoutSlotInput> Freighter() => TankListedFirst().Select(s => s with { ListOrder = 0 }).ToList();
+
+    /// <summary>The same with the fuel tank listed first, before the bridge, crew, cargo and reactor; two engines and a solar pair last.</summary>
     static List<LayoutSlotInput> TankListedFirst() => new()
     {
         Slot("s1", "fuel", 150, CoreCategory.Fuel, 0),
@@ -63,21 +67,21 @@ public class FuelAftSolarMidTankTests
     }
 
     [Test]
-    public void FuelTankListedFirst_StillGoesAft_RightInFrontOfTheEngines()
+    public void FuelTank_GoesAftByDefault_AndToTheBowWhenListedFirst()
     {
+        var byStyle = Freighter();
+        AssertFuelAftOfTheRest(new AutoLayoutSolver().Solve(byStyle, LayoutTestData.Hull, Default), byStyle, "no list order");
         var inputs = TankListedFirst();
         var layout = new AutoLayoutSolver().Solve(inputs, LayoutTestData.Hull, Default);
-        AssertFuelAftOfTheRest(layout, inputs, "tank listed first");
-        // The rest keep the list's order fore to aft.
-        var order = new[] { "s2", "s3", "s4", "s5" }.Select(id => layout.Find(id)!.RectM.Centre.X).ToList();
-        Assert.That(order, Is.Ordered.Descending, "bridge, crew, cargo, reactor fore to aft as listed");
+        var order = new[] { "s1", "s2", "s3", "s4", "s5", "s6" }.Select(id => layout.Find(id)!.RectM.Centre.X).ToList();
+        Assert.That(order, Is.Ordered.Descending, "fuel, bridge, crew, cargo, reactor, engines fore to aft as listed");
         Assert.That(new LayoutValidator().Validate(layout, inputs, Default).Errors, Is.Empty);
     }
 
     [Test]
     public void SolarPanels_StandOnTheSpine_MidWayAlongTheFuelTanks()
     {
-        var inputs = TankListedFirst();
+        var inputs = Freighter();
         var layout = new AutoLayoutSolver().Solve(inputs, LayoutTestData.Hull, Default);
         var (_, _, mid) = FuelSpan(layout, inputs);
         var panels = new[] { layout.Find("s8")!, layout.Find("s9")! };
@@ -93,7 +97,7 @@ public class FuelAftSolarMidTankTests
     [Test]
     public void SideMountedSolarPanels_GoMidWayAlongTheFuelTanks_Too()
     {
-        var inputs = TankListedFirst().Select(i => i.Category == CoreCategory.Solar ? i with { SideMount = true } : i).ToList();
+        var inputs = Freighter().Select(i => i.Category == CoreCategory.Solar ? i with { SideMount = true } : i).ToList();
         var layout = new AutoLayoutSolver().Solve(inputs, LayoutTestData.Hull, Default);
         var (_, _, mid) = FuelSpan(layout, inputs);
         var port = layout.Find("s8")!;
@@ -108,7 +112,7 @@ public class FuelAftSolarMidTankTests
     [Test]
     public void WithNoFuelTank_SolarPanelsGoToTheMiddleOfTheHull()
     {
-        var inputs = TankListedFirst().Where(i => i.Category != CoreCategory.Fuel).ToList();
+        var inputs = Freighter().Where(i => i.Category != CoreCategory.Fuel).ToList();
         var layout = new AutoLayoutSolver().Solve(inputs, LayoutTestData.Hull, Default);
         double middle = layout.ArmorOutlineM.Bounds.Centre.X;
         foreach (var id in new[] { "s8", "s9" })
@@ -126,10 +130,10 @@ public class FuelAftSolarMidTankTests
     public void TwoPairs_StandOneAfterTheOtherAlongTheSpine_CentredOnTheTank()
     {
         // Two pairs of different panels (the Sensor Sat's full and half panels): a row of two along the spine, centred mid-tank.
-        var inputs = TankListedFirst().Concat(new[]
+        var inputs = Freighter().Concat(new[]
         {
-            Slot("s10", "solar-big", 20, CoreCategory.Solar, 7) with { AspectHint = 0.25 },
-            Slot("s11", "solar-big", 20, CoreCategory.Solar, 7) with { AspectHint = 0.25 },
+            Slot("s10", "solar-big", 20, CoreCategory.Solar, 0) with { AspectHint = 0.25 },
+            Slot("s11", "solar-big", 20, CoreCategory.Solar, 0) with { AspectHint = 0.25 },
         }).ToList();
         var layout = new AutoLayoutSolver().Solve(inputs, LayoutTestData.Hull, Default);
         var (_, _, mid) = FuelSpan(layout, inputs);
@@ -175,27 +179,24 @@ public class FuelAftSolarMidTankTests
         var (design, data) = Starter(scenario, name);
         var inputs = ShipDesignLayout.SlotInputs(design, data);
         AssertFuelAftOfTheRest(design.Layout!, inputs, name);
-        var (_, _, mid) = FuelSpan(design.Layout!, inputs);
+        // Ship designer 1224: beside the tanks, no further fore than the aft-most tank's middle where the list has the panels after them.
+        var (aft, fore, _) = FuelSpan(design.Layout!, inputs);
         foreach (var p in inputs.Where(i => i.Category == CoreCategory.Solar).Select(i => design.Layout!.Find(i.SlotId)!))
-            Assert.That(p.RectM.Centre.X, Is.EqualTo(mid).Within(SpineMounts.StepM), $"{name}: {p.SlotId} mid-way along the fuel tanks");
+            Assert.That(p.RectM.Centre.X, Is.InRange(aft, fore), $"{name}: {p.SlotId} over the fuel tanks");
         Assert.That(design.ValidateLayout(data).Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
 
-        // The player moves the tank to the top of the parts list and presses Auto-Layout: the rule still holds.
+        // The player moves the tank to the top of the parts list: the list is followed.
         int tank = design.Components.FindIndex(c => ShipDesignLayout.CategoryOf(c.design) == CoreCategory.Fuel);
         var row = design.Components[tank];
         design.Components.RemoveAt(tank);
         design.Components.Insert(0, row);
-        design.Layout = null;
-        design.GetOrCreateLayout(data);
-        design.Relayout(data);
+        design.RelayoutInListOrder(data);
         inputs = ShipDesignLayout.SlotInputs(design, data);
-        AssertFuelAftOfTheRest(design.Layout!, inputs, name + " (tank listed first)");
-        (_, _, mid) = FuelSpan(design.Layout!, inputs);
-        foreach (var p in inputs.Where(i => i.Category == CoreCategory.Solar).Select(i => design.Layout!.Find(i.SlotId)!))
-        {
-            Assert.That(p.OnSpine, Is.True);
-            Assert.That(p.RectM.Centre.X, Is.EqualTo(mid).Within(SpineMounts.StepM), $"{name} (tank listed first): {p.SlotId} mid-tank");
-        }
+        double foremost = inputs.Where(i => LayoutRules.ClassifyKind(i) == LayoutMountKind.Internal).Max(i => design.Layout!.Find(i.SlotId)!.RectM.Centre.X);
+        Assert.That(design.Layout!.Slots.Where(s => s.ComponentDesignId == row.design.UniqueID).Select(s => s.RectM.Centre.X), Has.Some.EqualTo(foremost), $"{name}: the tank listed first stands at the bow");
+        // Picking a style again suggests its order: the tank goes back aft.
+        design.SetLayoutStyle(design.LayoutStyleId, data);
+        AssertFuelAftOfTheRest(design.Layout!, ShipDesignLayout.SlotInputs(design, data), name + " (style picked)");
         Assert.That(design.ValidateLayout(data).Errors, Is.Empty, string.Join("\n", design.LayoutProblems(data)));
     }
 

@@ -223,6 +223,13 @@ public static class MoveTargeting
                 return false;
             }
 
+            // A hull in tow is wherever its tug is.
+            if (Pulsar4X.Towing.Tow.TugOf(resolved) is { } tug)
+            {
+                resolved = tug;
+                continue;
+            }
+
             // Anything that isn't warping is a point we can at least attempt to predict.
             // (Newtonian movers get as far as here and are then rejected per-mode below,
             // because it's the *prediction* that's missing, not the identity.)
@@ -389,6 +396,12 @@ public static class MovePlanner
     /// </summary>
     public static bool CanMove(Entity ship, out string reason)
     {
+        if (Pulsar4X.Towing.Tow.TugOf(ship) is { } tug)
+        {
+            reason = "in tow behind " + NameOf(tug, ship);
+            return false;
+        }
+
         bool warp = ship.HasDataBlob<WarpAbilityDB>();
         bool newt = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.ThrustInNewtons > 0;
 
@@ -683,7 +696,7 @@ public static class MovePlanner
     // Candidates
     // ---------------------------------------------------------------------
 
-    static MoveOption EvaluateAlreadyThere(Entity ship, Entity target, DateTime now)
+    internal static MoveOption EvaluateAlreadyThere(Entity ship, Entity target, DateTime now)
     {
         if (!ship.TryGetDataBlob<PositionDB>(out var shipPos) || !target.TryGetDataBlob<PositionDB>(out var tgtPos))
             return MoveOption.No(MoveMode.AlreadyThere, "no position");

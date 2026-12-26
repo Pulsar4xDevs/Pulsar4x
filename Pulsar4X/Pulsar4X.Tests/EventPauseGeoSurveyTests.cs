@@ -87,6 +87,19 @@ public class EventPauseGeoSurveyTests
             var check = translator.Translate(player, surveyor, new SetOrderPauseCommand(surveyor.Id, row.OrderId, true));
             Assert.That(check.Accepted, Is.True, check.RejectionReason);
 
+            // Two-tier warp (24 Dec 2026): Surveyor I now charges, warps and drops in inside one five-day tick, and a
+            // drop-in pause is armed only for a warp already under way when a tick starts (agent-notes: "A warp that
+            // starts and ends inside one tick..."). So hourly ticks until the bubble is open; the clock must not stop
+            // for anyone (the NPC flights drop in meanwhile).
+            for (int i = 0; i < 24 * 10 && !(surveyor.TryGetDataBlob<WarpMovingDB>(out var moving) && moving.HasStarted); i++)
+            {
+                var before = game.TimePulse.GameGlobalDateTime;
+                Step(game, TimeSpan.FromHours(1));
+                Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(before + TimeSpan.FromHours(1)),
+                    $"clock stopped at {game.TimePulse.GameGlobalDateTime:o} before Surveyor I warped");
+            }
+            Assert.That(surveyor.TryGetDataBlob<WarpMovingDB>(out var underWay) && underWay.HasStarted, Is.True, "Surveyor I never opened its bubble");
+
             // Five-day ticks. Any stop before drop-in must carry a reason for the player (the bug was a
             // silent stop); the player then presses play again.
             PauseReason? reason = null;
@@ -142,6 +155,14 @@ public class EventPauseGeoSurveyTests
                 circularised |= queue.OfType<CirculariseAction>().Any(c => c.IsRunning);
                 survey = queue.OfType<GeoSurveyOrder>().SingleOrDefault();
             }
+            // Two-tier warp (24 Dec 2026): the drop-in leftover dives under Venus's surface, so the circularise is
+            // sampled at the drop-in (CirculariseAction.SampleAt) and is done inside the first hour; either it was seen
+            // running, or it has left the queue and the ship is in a bound orbit clear of the planet.
+            if (!surveyor.TryGetDataBlob<ActionQueueDB>(out var after)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            if (!surveyor.TryGetDataBlob<Pulsar4X.Orbits.OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(Pulsar4X.Orbits.OrbitDB));
+            if (!venus.TryGetDataBlob<MassVolumeDB>(out var venusMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            circularised |= !after.ActionList.OfType<CirculariseAction>().Any()
+                && orbit.Eccentricity < 1 && orbit.Periapsis > venusMass.RadiusInM;
             Assert.That(circularised, Is.True, "circularise runs after unpause");
             Assert.That(survey?.IsRunning, Is.True, "then the geo survey starts");
         }

@@ -18,6 +18,7 @@ namespace Pulsar4X.Client
         {
             (FactionGrants.Trade, "Trade"),
             (FactionGrants.Positions, "Ships"),
+            (FactionGrants.Sensors, "Sensors"),
             (FactionGrants.Geo, "Geo"),
             (FactionGrants.Grav, "Grav"),
             (FactionGrants.Research, "Research"),

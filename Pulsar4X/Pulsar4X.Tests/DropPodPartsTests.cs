@@ -63,7 +63,7 @@ public class DropPodPartsTests
     {
         var body = NameLookup.GetFirstEntityWithName(_earth.Manager!, bodyName);
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (100.0, 500.0) });
+        hold.SetTransferBays(new List<TransferBay> { new(100.0, 500.0) });
         var ship = Entity.Create();
         _earth.Manager!.AddEntity(ship, new BaseDataBlob[]
         {

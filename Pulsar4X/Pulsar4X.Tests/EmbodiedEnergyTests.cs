@@ -63,7 +63,8 @@ public class EmbodiedEnergyTests
     static double Plastic => (600 + 105 * X("hydrocarbons")) / 100;
     static double Harness => (200 + 70 * X("copper") + 25 * Plastic + 10 * X("aluminium")) / 100;
     static double Motor => (250 + 58 * EnergyPriceOracle.Steel_kWh + 40 * X("copper") + 7 * X("rare-earth-elements")) / 100;
-    static double ControlUnit => (500 + 40 * X("silicon") + 10 * X("copper") + 20 * Harness + 35 * X("aluminium")) / 100;
+    static double ControlUnit => (300 + 40 * Electronics + 25 * Harness + 40 * X("aluminium")) / 100;
+    static double Electronics => (1500 + 35 * X("copper") + 30 * Plastic + 30 * X("silicon") + 10 * X("aluminium")) / 100;
 
     /// <summary>Hand-worked kWh per unit of every good a stock design uses (materials.json recipes, minerals.json extraction).</summary>
     static readonly Dictionary<string, double> HandE = new()
@@ -75,9 +76,9 @@ public class EmbodiedEnergyTests
         ["ntp"] = (2700 + 892 * X("water") + 1 * X("fissionables")) / 100,
         ["plastic"] = Plastic,
         ["fissile-fuels"] = (400 + 100 * X("fissionables") + 10 * X("hydrocarbons")) / 1,
-        ["electronics"] = (1000 + 2 * X("copper") + 2 * Plastic + 1 * X("aluminium") + 1 * X("silicon")) / 5,
+        ["electronics"] = Electronics,
         // The parts ship components are built from (industry plan v3).
-        ["structural-steel"] = (100 + 105 * EnergyPriceOracle.Steel_kWh) / 100,
+        ["structural-steel"] = (60 + 105 * X("iron")) / 100,
         ["light-structure"] = (300 + 85 * X("aluminium") + 20 * X("titanium")) / 100,
         ["fluid-system"] = (200 + 70 * EnergyPriceOracle.Steel_kWh + 20 * X("copper") + 15 * Plastic) / 100,
         ["power-harness"] = Harness,
@@ -85,6 +86,9 @@ public class EmbodiedEnergyTests
         ["control-unit"] = ControlUnit,
         ["pressure-vessel"] = (200 + 90 * EnergyPriceOracle.Steel_kWh + 15 * X("titanium")) / 100,
         ["precision-assembly"] = (600 + 55 * EnergyPriceOracle.Steel_kWh + 10 * X("tungsten") + 20 * Motor + 20 * ControlUnit) / 100,
+        ["magnet-coil"] = (400 + 20 * X("rare-earth-elements") + 25 * X("cobalt") + 60 * Harness) / 100,
+        ["advanced-control-unit"] = (500 + 60 * Electronics + 40 * ControlUnit + 5 * X("rare-earth-elements")) / 100,
+        ["superalloy"] = (600 + 55 * X("nickel") + 20 * X("chromium") + 15 * X("cobalt") + 15 * X("tungsten")) / 100,
         ["space-crete"] = (50 + 95 * X("regolith") + 5 * X("water")) / 100, // Concrete
     };
 
@@ -128,6 +132,10 @@ public class EmbodiedEnergyTests
             }
             components += one * count;
         }
+        // The armour's material, by its mass.
+        if (ship.Armor.type != null && ship.Armor.thickness > 0)
+            components += Math.Ceiling(ShipDesign.GetArmorMass(ship.DamageProfileDB, Info.Data.CargoGoods, _store)
+                                       / Info.Data.CargoGoods.GetAny(ship.Armor.type.ResourceID)!.MassPerUnit) * Hand(ship.Armor.type.ResourceID);
         // The structural supports' material, a resource cost on the ship itself (ShipDesign.Recalculate).
         var supportMaterial = ShipSupports.MaterialOf(ship, Info.Data);
         if (ship.SupportMassKg > 0 && supportMaterial != null)
@@ -279,8 +287,10 @@ public class EmbodiedEnergyTests
         // Fuel tanks: the 50 kg fittings on its two tanks (51,913 kg) slow it to 19,262.5 m/s (0.013665 before).
         // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg) slow it further (0.013690 before).
         // 19-23 Dec part changes (+72 kg, 52,245 kg; EnergyPricing.ReferenceHauler) slow it a little more (0.013755 before).
+        // Two-tier warp (24 Dec 2026): four 330 kg drives, 10 t reactor (57,568 kg) at 1,673,847 m/s inbound; the bubble's
+        // 4,088,832 kJ opening cost now dominates the 61 kW hold (0.013773 before).
         // Life support (13 kW) runs anyway and is not charged to the haul.
-        Assert.That(hand, Is.EqualTo(0.013773).Within(1e-6));
+        Assert.That(hand, Is.EqualTo(0.002882).Within(1e-6));
         Assert.That(EnergyPricing.DepotDeliveryKWhPerKg(_game, data), Is.EqualTo(hand).Within(1e-12));
         var legs = EnergyPricing.DepotDeliveryLegs(_game);
         Assert.That(legs, Has.Count.EqualTo(2));

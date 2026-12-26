@@ -35,6 +35,7 @@ namespace Pulsar4X.Client
             PlotCircularise,
             PlotChangeAltitude,
             PlotMatchOrbit,
+            PlotTow,
             Wait,
         }
 
@@ -143,12 +144,14 @@ namespace Pulsar4X.Client
         // pushes replace the whole tree, so cached FleetSnapshot references go stale).
         private FleetSnapshot? selectedFleet = null;
         private ShipSnapshot? orderShip = null;
-        // The ship whose captain chair the assign modal is editing. A fleet commander is the flagship's captain.
+        // The ship whose captain chair the assign modal is editing.
         private int? captainChooserShipId = null;
+        // The ship or station whose Flag Officer seat the assign modal is editing.
         private int? flagChooserHolderId = null;
         // The last refused submit from this window (cause and fix from the engine's CommandGate), for the unit it targeted.
         private readonly CommandRefusalNotice submitNotice = new();
         private ColonyConstructionDisplay? _shipConstruction;
+        private readonly SurfaceLinkDisplay _surfaceLink = new();
         private readonly ShipFireControlDisplay _fireControl = new();
         // Orders tab: while an order is being edited, the queue column folds into a drawer.
         private readonly OrdersLayoutUi ordersLayout = new();
@@ -476,6 +479,7 @@ namespace Pulsar4X.Client
 
                     DisplayCaptainChooser(galaxy);
                     DisplayFlagOfficerChooser(galaxy);
+                    OfficerSeatsDisplay.DrawChooser(galaxy, _uiState);
                     Kit.PopInherited();
                     ImGui.PopStyleVar(2);
                     Kit.PopFont();
@@ -560,6 +564,16 @@ namespace Pulsar4X.Client
                     ImGui.EndTabItem();
                 }
 
+                // Owner-only, and only a station has one.
+                if (orderShip != null
+                    && SubjectEntity(galaxy) is { } linkSubject
+                    && linkSubject.GetView<SurfaceLinkView>() is { } surfaceLink
+                    && ImGui.BeginTabItem("Surface Link"))
+                {
+                    _surfaceLink.Display(linkSubject, surfaceLink, galaxy.GetSystem(SubjectSystemId() ?? ""), _uiState);
+                    ImGui.EndTabItem();
+                }
+
                 // Owner-only: the projector fills the crew fields for the ship's owner. Next to Power.
                 if (orderShip != null
                     && SubjectEntity(galaxy)?.GetView<ShipView>() is { } crewView
@@ -604,7 +618,7 @@ namespace Pulsar4X.Client
                     var contacts = new List<(int, string)>();
                     if (galaxy.GetSystem(SubjectSystemId() ?? "") is { } sensorSystem)
                         foreach (var e in sensorSystem.Entities)
-                            if (e.Relation != OwnerRelation.Owned && e.GetView<ContactView>() is { } c)
+                            if (e.Relation != OwnerRelation.Owned && e.GetView<ContactView>() is { IsGhost: false, SharedBy: null } c)
                                 contacts.Add((e.Id, c.Label));
                     SensorEmconDisplay.Display(emcon, sensorSubject.Id, command => _uiState.GameClient?.SubmitCommandAsync(command), contacts);
                     ImGui.EndTabItem();
@@ -933,6 +947,10 @@ namespace Pulsar4X.Client
                 Choose(IssueOrderType.PlotChangeAltitude, plot: true);
             if (thrust && CrewBars.GatedSelectable("Match orbit ...", selectedIssueOrderType == IssueOrderType.PlotMatchOrbit, CrewRules.OrderRefusal(orderShip)))
                 Choose(IssueOrderType.PlotMatchOrbit, plot: true);
+            var tow = entity?.GetView<TowView>();
+            if (tow is { RatingKg: > 0 } or { TowingEntityId: not null }
+                && CrewBars.GatedSelectable(tow!.TowingEntityId != null ? "Release tow ..." : "Tow ...", selectedIssueOrderType == IssueOrderType.PlotTow, CrewRules.OrderRefusal(orderShip)))
+                Choose(IssueOrderType.PlotTow, plot: true);
             var geoSite = CurrentGeoSurveySite(galaxy);
             if (geoSite != null && CrewBars.GatedSelectable("Geo survey " + NameOf(geoSite), plotGeo && !geoPlotList, CrewRules.OrderRefusal(orderShip)))
             {
@@ -1145,7 +1163,8 @@ namespace Pulsar4X.Client
                     bool shipPlot = plot && (selectedIssueOrderType == IssueOrderType.PlotWarpTo
                         || selectedIssueOrderType == IssueOrderType.PlotCircularise
                         || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
-                        || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit);
+                        || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit
+                        || selectedIssueOrderType == IssueOrderType.PlotTow);
                     bool shipGoods = selectedIssueOrderType == IssueOrderType.MoveGoods
                         || (plot && (selectedIssueOrderType == IssueOrderType.LoadGoods
                             || selectedIssueOrderType == IssueOrderType.UnloadGoods));
@@ -1176,7 +1195,8 @@ namespace Pulsar4X.Client
                     || selectedIssueOrderType == IssueOrderType.PlotWarpTo
                     || selectedIssueOrderType == IssueOrderType.PlotCircularise
                     || selectedIssueOrderType == IssueOrderType.PlotChangeAltitude
-                    || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit)
+                    || selectedIssueOrderType == IssueOrderType.PlotMatchOrbit
+                    || selectedIssueOrderType == IssueOrderType.PlotTow)
                 {
                     plotting = false;
                     plot = false;
@@ -1185,7 +1205,8 @@ namespace Pulsar4X.Client
 
                 // Mirror the old EntityFilter.Friendly | EntityFilter.Neutral read: hostiles aren't targets. A detected doom body is,
                 // though the projector reports it Hostile (it has no owner faction), so the player can fly to it.
-                var candidates = system.Entities.Where(e => e.Relation != OwnerRelation.Hostile || e.HasView<DoomBodyView>());
+                var candidates = system.Entities.Where(e => (e.Relation != OwnerRelation.Hostile || e.HasView<DoomBodyView>())
+                    && e.GetView<ContactView>() is not { IsGhost: true });
 
                 if (!plot && !BandOpen(selectedBand))
                 {
@@ -1239,6 +1260,24 @@ namespace Pulsar4X.Client
                             e => e.HasView<BodyView>() && e.HasView<PositionView>(),
                             "match-orbit-button",
                             id => SubmitFleetCommand(new MatchOrbitCommand(commanded.Value, id)),
+                            starTargetsSystem: false);
+                        break;
+                    case IssueOrderType.PlotTow:
+                        if (system.GetEntity(commanded.Value)?.GetView<TowView>() is { TowingEntityId: not null } tow)
+                        {
+                            PlainText.Wrapped(TowUi.Status(tow)! + ". " + TowUi.ReleaseTip);
+                            if (ImGui.Button("Release now"))
+                                SubmitFleetCommand(new ReleaseTowCommand(commanded.Value));
+                            ImGui.SameLine();
+                            if (ImGui.Button("Release after queued moves"))
+                                SubmitFleetCommand(new ReleaseTowCommand(commanded.Value) { AfterOrders = true });
+                            break;
+                        }
+                        ImGui.TextWrapped("Goes alongside one of our ships or stations, or a wreck, and takes it in tow. Moves queued after this carry both.");
+                        DisplayTargetTree(candidates,
+                            e => e.Id != commanded.Value && TowUi.IsTowable(e),
+                            "tow-button",
+                            id => SubmitFleetCommand(new TowShipCommand(commanded.Value, id)),
                             starTargetsSystem: false);
                         break;
                     case IssueOrderType.GeoSurvey:
@@ -1355,45 +1394,58 @@ namespace Pulsar4X.Client
             ImGui.EndChild();
         }
 
-        private string FleetCommanderLabel()
-        {
-            if(selectedFleet == null || selectedFleet.FlagshipName == null)
-                return "-";
-            return string.IsNullOrEmpty(selectedFleet.CommanderName) ? "None" : selectedFleet.CommanderName;
-        }
+        private const string FlagOfficerTip = "The Flag Officer runs fleet goals. Any navy rank may sit; below rank 6 the reach stops at Well, below rank 8 at System.";
 
-        private void DisplayFleetCommanderRow()
+        /// <summary>The fleet's Flag Officer seat, right-aligned from <paramref name="top"/>. Ship captains are seated on their own ships.</summary>
+        private void DisplayFlagOfficerSeat(IClientGalaxy galaxy, CommandView command, float top)
         {
-            ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-            ImGui.Text("Fleet commander");
-            ImGui.PopStyleColor();
-            ImGui.NextColumn();
-            DisplayFleetCommanderValue();
-            ImGui.NextColumn();
-            ImGui.Separator();
-        }
-
-        private void DisplayFleetCommanderValue()
-        {
-            if (selectedFleet?.FlagshipId is not int flagshipId)
+            // The command view has no portrait or rank title, so those come from the roster.
+            var officer = command.FlagOfficerId is int officerId ? galaxy.Commanders.FirstOrDefault(c => c.Id == officerId) : null;
+            bool empty = command.FlagOfficerId == null;
+            string label = "Flag Officer";
+            string text;
+            string tip;
+            if (command.FlagHolderId == null)
             {
-                ImGui.Text("-");
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip("A fleet commander is the flagship's captain. This fleet has no flagship.");
-                return;
+                text = "No Flag Bridge";
+                tip = "This fleet has no seat for a Flag Officer. Fit a Command Room with a rated Flag Deck on its flagship or on its headquarters ship or station.";
+            }
+            else
+            {
+                string name = command.FlagOfficerName ?? "Unknown";
+                text = empty ? "Seat a Flag Officer" : string.IsNullOrEmpty(officer?.RankName) ? name : officer.RankName + " " + name;
+                tip = FlagOfficerTip;
+                if (!empty)
+                    tip = name + " (rank " + (officer?.Rank ?? command.FlagOfficerRank) + ") sits on " + (command.FlagHolderName ?? "#" + command.FlagHolderId) + ".\n" + tip;
+                if (!command.FlagWorking)
+                {
+                    label = "Flag Officer · bridge disabled";
+                    tip = "The Flag Bridge is disabled: its Flag Officer cannot run the fleet until it works again.\n" + tip;
+                }
             }
 
-            string name = selectedFleet.FlagshipName ?? "the flagship";
-            var flagship = FindShip(new[] { selectedFleet }, flagshipId);
-            DisplayCaptainButton(flagshipId, FleetCommanderLabel(),
-                "Seats a navy officer on " + name + ". That captain commands this fleet.", flagship, selectedFleet);
+            ImGui.SameLine();
+            Kit.RightAlign(MathF.Max(SeatWidth(text), 44 + 10 + Kit.Measure(label, Kit.SmallPx).X));
+            ImGui.SetCursorPosY(top);
+            var portrait = officer != null ? PortraitIdentity.Of(officer) : default;
+            if (!portrait.IsEmpty)
+                PortraitRenderer.For(_uiState).Draw(portrait, 44f);
+            else
+                Kit.Avatar(command.FlagOfficerName ?? "", command.FlagHolderId == null ? Kit.Faint : Kit.Warning, 44, empty);
+            ImGui.SameLine(0, 10);
+            ImGui.BeginGroup();
+            Kit.Small(label, command.FlagHolderId != null && !command.FlagWorking ? Kit.Warning : Kit.Faint);
+            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 2);
+            if (Kit.Button(text + "###flag-seat", empty && command.FlagWorking ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person,
+                    height: 26, enabled: command.FlagHolderId != null, px: Kit.SmallPx + 1))
+                flagChooserHolderId = command.FlagHolderId;
+            Kit.Tip(tip);
+            ImGui.EndGroup();
         }
 
-        private void DisplayCaptainButton(int shipId, string label, string tooltip, ShipSnapshot? ship = null, FleetSnapshot? fleet = null)
+        private void DisplayCaptainButton(int shipId, string label, string tooltip, ShipSnapshot ship)
         {
-            var portrait = ship != null ? PortraitIdentity.Commander(ship)
-                : fleet != null ? PortraitIdentity.Commander(fleet)
-                : default;
+            var portrait = PortraitIdentity.Commander(ship);
             bool empty = label is "None" or "-";
             if (portrait.IsEmpty || empty)
                 Kit.Avatar("", Kit.Warning, 44, empty: true);
@@ -1401,9 +1453,9 @@ namespace Pulsar4X.Client
                 PortraitRenderer.For(_uiState).Draw(portrait, 44f);
             ImGui.SameLine(0, 10);
             ImGui.BeginGroup();
-            Kit.Small(fleet != null ? "Fleet commander" : "Captain", Kit.Faint);
+            Kit.Small("Captain", Kit.Faint);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 2);
-            string? refusal = ship == null ? null : CrewRules.AssignCaptainRefusal(ship);
+            string? refusal = CrewRules.AssignCaptainRefusal(ship);
             string text = empty ? "Seat a captain" : label;
             if (Kit.Button(text + "###captain-" + shipId, empty ? Kit.Tone.Primary : Kit.Tone.Secondary, Kit.Glyph.Person,
                     height: 26, enabled: refusal == null, px: Kit.SmallPx + 1))
@@ -4142,7 +4194,7 @@ namespace Pulsar4X.Client
                 return;
             DisplayHelpers.PrintRow("Command", command.Line,
                 tooltipTwo: "Automated: no Ship Bridge. Helm: empty chair, plot actions. Ship: a captain takes ship goals. "
-                    + "Well, System, Sector: a Flag Officer on a Flag Bridge / CIC takes fleet goals.");
+                    + "Well, System, Sector: a Flag Officer on a Flag Bridge (a Command Room with a rated Flag Deck) takes fleet goals.");
             DisplayHelpers.PrintRow("Reach", "Survey: " + command.SurveyReach + "   Trade: " + command.TradeReach,
                 tooltipTwo: "Trade and haul reach one step further than survey: a trade joins two ends.");
             if (!string.IsNullOrEmpty(command.Limit))
@@ -4170,7 +4222,7 @@ namespace Pulsar4X.Client
             if (ImGui.SmallButton(officer + "###flag-officer-" + holderId))
                 flagChooserHolderId = holderId;
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The Flag Officer runs fleet goals. Any navy rank may sit; below rank 6 the reach stops at Well, below rank 8 at System.");
+                ImGui.SetTooltip(FlagOfficerTip);
             bool autofill = command.AutofillCaptains;
             if (ImGui.Checkbox("Flag Officer fills captains###flag-autofill-" + holderId, ref autofill))
                 SubmitFleetCommand(new SetFlagAutofillCommand(holderId, autofill));
@@ -4735,6 +4787,8 @@ namespace Pulsar4X.Client
             var galaxy = _uiState.GameClient?.Galaxy;
             var system = galaxy?.GetSystem(string.IsNullOrEmpty(ship.SystemId) ? _uiState.SelectedStarSystemId : ship.SystemId);
             var entity = system?.GetEntity(ship.Id);
+            if (entity?.GetView<TowView>()?.TowedByEntityId is { } tugId && system!.GetEntity(tugId) is { } tug)
+                entity = tug; // in tow: wherever its tug is
             if (entity != null && Navigation.ParentOf(entity) is { } parentId && system!.GetEntity(parentId) is { } parent
                 && parent.Kind != BodyKind.Ship)
                 return parent.GetView<NameView>()?.Name ?? "";

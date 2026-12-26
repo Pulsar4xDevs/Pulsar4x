@@ -29,6 +29,9 @@ public interface IClientGalaxy
     /// <summary>Everyone in the faction's service (officers, scientists, administrators).</summary>
     IReadOnlyList<CommanderSnapshot> Commanders { get; }
 
+    /// <summary>Dismissed named leaders waiting in the free-agent pool that this faction may hire.</summary>
+    IReadOnlyList<FreeAgentSnapshot> FreeAgents { get; }
+
     /// <summary>Other factions and the stance this faction has stored toward each of them.</summary>
     IReadOnlyList<FactionStanceRow> Stances { get; }
 

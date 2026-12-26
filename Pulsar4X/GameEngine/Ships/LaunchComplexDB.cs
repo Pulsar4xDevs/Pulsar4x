@@ -6,8 +6,13 @@ namespace Pulsar4X.Ships
 {
     public class LaunchPad
     {
+        /// <summary>The pad's rating, kg: what it lifts off Earth. What it lifts off its own body is <see cref="SurfaceLimits.Pad_kg"/>.</summary>
         [JsonProperty]
         public long MaxTonnage { get; set; }
+
+        /// <summary>The delta-v its Spaceport is rated for, m/s (<see cref="SurfaceLimits.Reaches"/>). 0 for no limit.</summary>
+        [JsonProperty]
+        public double RatedDv_mps { get; set; }
 
         [JsonProperty]
         public string? ShipDesignId { get; set; }

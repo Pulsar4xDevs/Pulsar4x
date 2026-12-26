@@ -98,7 +98,7 @@ public class CargoInDropPodsTests
         var colony = Entity.Create();
         var ground = warehouse > 0 ? new CargoStorageDB("general-storage", warehouse) : new CargoStorageDB();
         if (spaceport)
-            ground.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+            ground.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         sol.AddEntity(colony, new BaseDataBlob[]
         {
             new ColonyInfoDB(new Dictionary<int, long>(), body), ground, new PositionDB(new Vector3(radius, 0, 0), body),
@@ -114,7 +114,7 @@ public class CargoInDropPodsTests
         var bay = Design("cargo-Shuttlebay").GetAttribute<CargoTransferAtb>();
         var ship = Entity.Create();
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (bay.TransferRate_kgs, bay.TransferRange_ms) });
+        hold.SetTransferBays(new List<TransferBay> { new(bay.TransferRate_kgs, bay.TransferRange_ms) });
         sol.AddEntity(ship, new BaseDataBlob[]
         {
             hold, new PositionDB(new Vector3(radius + altitude_m, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),

@@ -17,7 +17,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// The finalized bridge rules (docs/plans/bridge-levels-review.md, 18 Dec 2026) on real Early Tech ships: Ship Bridge and captain,
-/// Flag Bridge / CIC and Flag Officer, HQ, autofill, automated ships, reach, damage, rank caps and Thrumbrood minds.
+/// Flag Bridge and Flag Officer, HQ, autofill, automated ships, reach, damage, rank caps and Thrumbrood minds.
 /// </summary>
 [TestFixture]
 public class BridgeLevelsTests : BridgeShipsBase
@@ -85,13 +85,13 @@ public class BridgeLevelsTests : BridgeShipsBase
     }
 
     [Test]
-    public void AFlagBridgeIsNotAShipBridge_TheFlagshipsOwnChairStillNeedsACaptain()
+    public void AFlagBridgeHasNoCaptainSeat_TheFlagshipsOwnChairStillNeedsACaptain()
     {
         var flagship = Flagship("Victory", FlagReach.Well);
         EmptyChair(flagship);
         BridgeTestKit.SeatFlagOfficer(flagship, 10);
 
-        Assert.That(Bridges(flagship), Has.Length.EqualTo(1), "only the cockpit counts as a Ship Bridge");
+        Assert.That(Bridges(flagship).Count(b => OfficerSeatsDB.HasCaptainSeat(b.Design)), Is.EqualTo(1), "only the cockpit seats a captain");
         Assert.That(FlagBridges(flagship), Has.Length.EqualTo(1));
         Assert.That(CommandGate.LevelOf(flagship), Is.EqualTo(CommandLevel.Helm), "two seats: the Flag Officer does not captain the ship");
         Assert.That(CommandGate.LevelOf(FleetOf(flagship)), Is.EqualTo(CommandLevel.Well), "the fleet still runs from the Flag Bridge");
@@ -350,15 +350,19 @@ public class BridgeLevelsTests : BridgeShipsBase
     }
 
     [Test]
-    public void LosingTheLastShipBridge_WrecksTheShip_EvenWithAWorkingFlagBridge()
+    public void LosingTheCaptainsBridge_LeavesHelmAndTheFleet_WhileTheFlagBridgeIsLeft_ThenTheLastRoomWrecks()
     {
         var flagship = Flagship("Victory", FlagReach.System);
+        BridgeTestKit.SeatCaptain(flagship);
         BridgeTestKit.SeatFlagOfficer(flagship, 10);
-        Assert.That(Wrecks.StateOf(flagship).Bridge, Is.True);
+        var fleet = FleetOf(flagship);
 
-        var applied = Destroy(flagship, Bridges(flagship));
+        var cockpit = Bridges(flagship).Single(b => !CommandGate.IsFlagBridge(b.Design));
+        Assert.That(Destroy(flagship, cockpit).ShipDestroyed, Is.False, "the Flag Bridge is a Command Room too");
+        Assert.That(CommandGate.LevelOf(flagship), Is.EqualTo(CommandLevel.Helm), "with no Captain seat");
+        Assert.That(CommandGate.LevelOf(fleet), Is.EqualTo(CommandLevel.System), "the Flag Officer still runs the fleet");
 
-        Assert.That(applied.ShipDestroyed, Is.True, "a Flag Bridge is never counted as a Ship Bridge");
+        Assert.That(Destroy(flagship, FlagBridges(flagship)).ShipDestroyed, Is.True, "no Command Room left");
         Assert.That(WrecksIn(), Has.Count.EqualTo(1));
     }
 

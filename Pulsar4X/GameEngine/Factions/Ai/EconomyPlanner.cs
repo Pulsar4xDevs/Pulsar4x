@@ -78,10 +78,15 @@ namespace Pulsar4X.Factions.Ai
             foreach (var cs in ctx.Situation.Colonies)
             {
                 KeepMade(ctx, cs.Colony, ConcreteId, FactionAiSettings.ConcreteMake);
-                // The crystal has one maker, the Zero-G Module, so only a faction that put one up makes its labs' instruments.
-                if (ctx.Situation.Labs.Count > 0 && FactionAiTools.CanMake(ctx.Info, cs.Colony, Pulsar4X.Technology.LabInstruments.CrystalId))
+                // Only a zero-G line makes the optics, so only a colony with one, or with optics in store, makes its labs' instruments.
+                if (ctx.Situation.Labs.Count > 0 && (FactionAiTools.CanMake(ctx.Info, cs.Colony, Pulsar4X.Technology.LabInstruments.OpticsId)
+                    || FactionAiTools.Stock(ctx.Info, cs.Colony, Pulsar4X.Technology.LabInstruments.OpticsId) > 0))
                     KeepMade(ctx, cs.Colony, Pulsar4X.Technology.LabInstruments.Id, FactionAiSettings.InstrumentsMakePerLab * ctx.Situation.Labs.Count);
             }
+
+            foreach (var (station, lineId, recipe, batches) in SpecialistPlan.StationWork(ctx).ToList())
+                ctx.Issue(station, new QueueIndustryJobCommand(station.Id, lineId, recipe.UniqueID, batches, false, false),
+                    $"zero-G work for an idle line: {recipe.Name}", key: "zero-g:" + station.Id + ":" + lineId);
 
             int started = 0;
             foreach (var cs in ctx.Situation.Colonies)

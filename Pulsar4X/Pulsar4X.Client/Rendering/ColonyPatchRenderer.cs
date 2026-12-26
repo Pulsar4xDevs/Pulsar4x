@@ -8,7 +8,7 @@ namespace Pulsar4X.Client.Rendering
     /// Colony ground patch 1223: draws a <see cref="ColonyGroundPatch"/> on its planet. Each corner is put on the site's ground frame in
     /// the view (<see cref="ColonySurfaceFrame.InView"/>), bent down to the sphere by its distance from the site (so a big patch on a
     /// small moon lies on the ground, not on a flat tangent), and scaled by the planet's pixels per metre; faces turned away from the
-    /// viewer are dropped and the rest sorted far to near (the view is orthographic, as the planet's) and drawn in one
+    /// viewer are dropped and the rest sorted far to near (the view is orthographic, as the planet's) and drawn, textured (<see cref="ColonyGroundPatch.Skin"/>), in one
     /// <c>RenderGeometry</c>. Light: the ground as the planet's own surface is lit there (<see cref="SphereDrawer.Shade"/> of the site's
     /// up toward the star, so the patch has the planet's day and night), a facility's faces by their own turn to the star but never
     /// brighter than the ground they stand on, with a little light from the viewer's side. One instance per drawn colony: it keeps
@@ -24,13 +24,13 @@ namespace Pulsar4X.Client.Rendering
         float[] _depth = Array.Empty<float>();
         int[] _order = Array.Empty<int>();
         float[] _sx = Array.Empty<float>(), _sy = Array.Empty<float>(), _sz = Array.Empty<float>();
-        int _count;
+        int _count, _drawn;
 
         /// <summary>Triangles the last <see cref="Build"/> kept (facing the viewer).</summary>
         public int TriangleCount => _count;
 
-        /// <summary>The last build's vertices (3 per kept triangle, far to near), for tests.</summary>
-        public ReadOnlySpan<SDL.Vertex> Vertices => _vertices.AsSpan(0, _count * 3);
+        /// <summary>The last build's vertices (3 per piece of a kept triangle, far to near), for tests.</summary>
+        public ReadOnlySpan<SDL.Vertex> Vertices => _vertices.AsSpan(0, _drawn * 3);
 
         /// <summary>
         /// A local site point (metres, east, north, up) on the planet's view frame, metres from its centre: on the tangent plane at
@@ -47,10 +47,10 @@ namespace Pulsar4X.Client.Rendering
         /// Works out the screen triangles of <paramref name="patch"/> on a planet drawn at (<paramref name="cx"/>, <paramref name="cy"/>)
         /// with <paramref name="ppm"/> pixels per metre, its site frame <paramref name="frame"/> in the view, lit from the view direction
         /// <paramref name="lightView"/> ((0, 0, 0): no star, lit from the viewer), its ground in <paramref name="ground"/>, all at
-        /// <paramref name="alpha"/>.
+        /// <paramref name="alpha"/>. Not <paramref name="textured"/> (its atlas is not painted yet), it is drawn in plain colours.
         /// </summary>
         public void Build(ColonyGroundPatch patch, in ColonySurfaceFrame frame, double cx, double cy, double ppm,
-            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha)
+            (double x, double y, double z) lightView, (byte r, byte g, byte b) ground, float alpha, bool textured = true)
         {
             var mesh = patch.Mesh;
             int corners = mesh.Points.Length / 3, tris = mesh.TriangleCount;
@@ -64,10 +64,6 @@ namespace Pulsar4X.Client.Rendering
             {
                 _depth = new float[tris];
                 _order = new int[tris];
-                _vertices = new SDL.Vertex[tris * 3];
-                _indices = new int[tris * 3];
-                for (int i = 0; i < _indices.Length; i++)
-                    _indices[i] = i;
             }
 
             // Corners relative to the site's own place on screen, so a huge planet's centre far off screen costs no precision.
@@ -95,13 +91,16 @@ namespace Pulsar4X.Client.Rendering
                 if (nz <= 0)
                     continue;
                 int a = mesh.Triangles[3 * k], b = mesh.Triangles[3 * k + 1], c = mesh.Triangles[3 * k + 2];
-                _depth[_count] = _sz[a] + _sz[b] + _sz[c];
+                _depth[_count] = _sz[a] + _sz[b] + _sz[c] - Under(p[3 * a + 2], normals[3 * k + 2]);
                 _order[_count] = k;
                 _count++;
             }
             Array.Sort(_depth, _order, 0, _count);
 
             var palette = patch.Palette;
+            _drawn = 0;
+            textured &= ppm >= TexturedPpm;
+            float zoom = (float)Math.Log2(ppm);
             for (int j = 0; j < _count; j++)
             {
                 int k = _order[j];
@@ -117,13 +116,68 @@ namespace Pulsar4X.Client.Rendering
                     shade = Math.Min(own, groundShade) + ViewFill * (float)Math.Max(0, wz);
                 }
                 var (r, g, bl) = Colour(part, palette, ground);
-                var colour = new SDL.FColor { R = Math.Min(1f, r * shade), G = Math.Min(1f, g * shade), B = Math.Min(1f, bl * shade), A = alpha };
-                int c0 = mesh.Triangles[3 * k], c1 = mesh.Triangles[3 * k + 1], c2 = mesh.Triangles[3 * k + 2];
-                _vertices[3 * j] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[c0], Y = _sy[c0] }, Color = colour };
-                _vertices[3 * j + 1] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[c1], Y = _sy[c1] }, Color = colour };
-                _vertices[3 * j + 2] = new SDL.Vertex { Position = new SDL.FPoint { X = _sx[c2], Y = _sy[c2] }, Color = colour };
+                if (!textured)
+                {
+                    var plain = Lit(System.Numerics.Vector3.One);
+                    Room();
+                    for (int v = 0; v < 3; v++)
+                    {
+                        int corner = mesh.Triangles[3 * k + v];
+                        Put(v, _sx[corner], _sy[corner], ColonyTextureAtlas.WhiteUv, plain);
+                    }
+                    _drawn++;
+                    continue;
+                }
+                foreach (ref readonly var piece in patch.Skin.On(k))
+                {
+                    // A trim or a roof fan under a pixel across would only shimmer.
+                    if (piece.FeatureM > 0 && piece.FeatureM * ppm < 1)
+                        continue;
+                    var colour = Lit(piece.Tone);
+                    int level = ColonyTextureAtlas.LevelFor(piece.Detail, zoom);
+                    Room();
+                    PutAt(0, piece.A, level, colour);
+                    PutAt(1, piece.B, level, colour);
+                    PutAt(2, piece.C, level, colour);
+                    _drawn++;
+                }
+
+                SDL.FColor Lit(System.Numerics.Vector3 tone)
+                    => new() { R = Math.Min(1f, r * shade * tone.X), G = Math.Min(1f, g * shade * tone.Y), B = Math.Min(1f, bl * shade * tone.Z), A = alpha };
+            }
+
+            void PutAt(int v, in SkinCorner corner, int level, SDL.FColor colour)
+            {
+                double x = corner.At.X, y = corner.At.Y, z = corner.At.Z - (x * x + y * y) / r2;
+                Put(v, (float)(ox + (e.X * x + n.X * y + u.X * z) * ppm), (float)(oy - (e.Y * x + n.Y * y + u.Y * z) * ppm),
+                    ColonyTextureAtlas.At(corner.Uv, level), colour);
+            }
+
+            void Put(int v, float x, float y, System.Numerics.Vector2 uv, SDL.FColor colour) => _vertices[3 * _drawn + v] = new SDL.Vertex
+            {
+                Position = new SDL.FPoint { X = x, Y = y },
+                Color = colour,
+                TexCoord = new SDL.FPoint { X = uv.X, Y = uv.Y },
+            };
+
+            void Room()
+            {
+                if (_vertices.Length >= 3 * (_drawn + 1))
+                    return;
+                int had = _indices.Length, size = Math.Max(3 * tris, 2 * _vertices.Length);
+                Array.Resize(ref _vertices, size);
+                Array.Resize(ref _indices, size);
+                for (int i = had; i < size; i++)
+                    _indices[i] = i;
             }
         }
+
+        /// <summary>From how many pixels a metre the patch is textured: any smaller, its tiles average out to plain colour.</summary>
+        const double TexturedPpm = 0.5;
+
+        // How far under everything standing a triangle is drawn: what lies flat on the ground first, the lower the earlier (bare ground,
+        // aprons, pit mouths), since a big one's middle can be nearer the viewer than what stands on its far side.
+        static float Under(double upM, float normalUp) => normalUp > 0.99f && upM < 0.1 ? (float)(1e7 * (0.1 - upM)) : 0;
 
         /// <summary>A part's colour, 0..1: the ground parts from the planet's <paramref name="ground"/> (the frame darker, an apron
         /// halfway to pale concrete), the rest from the patch's palette.</summary>
@@ -147,8 +201,8 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Draws the last <see cref="Build"/>.</summary>
         public void Draw(IntPtr renderer)
         {
-            if (_count > 0)
-                SDL.RenderGeometry(renderer, IntPtr.Zero, _vertices, _count * 3, _indices, _count * 3);
+            if (_drawn > 0)
+                SDL.RenderGeometry(renderer, ColonyTextureAtlas.Shared.Texture(renderer), _vertices, _drawn * 3, _indices, _drawn * 3);
         }
     }
 }

@@ -65,20 +65,25 @@ namespace Pulsar4X.Client
         {
             int id = place.Entity.Id;
             var rules = place.Cargo.StockRules;
+            var colony = place.Entity.GetView<ColonyView>();
             if (!place.Cargo.IndustrySeatFilled && rules.Any(r => r.IndustryMin != null || r.IndustryMax != null))
             {
+                string? noSeat = colony?.IndustrySeatRefusal;
                 if (Kit.Callout("stock-industry-seat", Kit.Glyph.Person, Kit.Warning, $"Nobody runs industry at {place.Name}",
-                        "The Make and Recycle rules here do nothing: nobody queues the jobs that make a good, or breaks down what is over.",
-                        "Appoint a head", $"industry-seat:{id}"))
+                        "The Make and Recycle rules here do nothing: nobody queues the jobs that make a good, or breaks down what is over."
+                        + (noSeat == null ? "" : " " + noSeat),
+                        noSeat == null ? "Appoint a head" : null, noSeat == null ? $"industry-seat:{id}" : null))
                     IndustrySeatDisplay.OpenChooser(id);
             }
             if (!place.Cargo.MarketSeatFilled && rules.Any(r => r.MarketMin != null || r.MarketMax != null))
             {
                 bool office = place.Entity.GetView<MarketView>() != null;
+                string? noSeat = colony?.MarketSeatRefusal;
+                bool canSeat = office && noSeat == null;
                 if (Kit.Callout("stock-market-seat", Kit.Glyph.Person, Kit.Warning, $"Nobody runs the market at {place.Name}",
-                        office ? "The Buy and Sell rules here do nothing: nobody bids for what is short or lists what is over."
-                               : "The Buy and Sell rules here do nothing: the colony has no logistics office, so it has no market. Build one in Production.",
-                        office ? "Appoint a head" : null, office ? $"market-seat:{id}" : null))
+                        office ? "The Buy and Sell rules here do nothing: nobody bids for what is short or lists what is over." + (noSeat == null ? "" : " " + noSeat)
+                               : "The Buy and Sell rules here do nothing: the colony has no logistics office, so it has no market. Build a Colony Admin with Logistic Capacity in Production.",
+                        canSeat ? "Appoint a head" : null, canSeat ? $"market-seat:{id}" : null))
                     MarketSeatDisplay.OpenChooser(id);
             }
             if (_seatRefusal is { Length: > 0 })

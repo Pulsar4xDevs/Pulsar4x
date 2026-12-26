@@ -36,6 +36,10 @@
         {
           "Id": "default-design-rs-25",
           "Amount": 1
+        },
+        {
+          "Id": "default-design-towing-rig-5000",
+          "Amount": 1
         }
       ]
     }

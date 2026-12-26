@@ -22,7 +22,7 @@ public static class WarpMath
     {
         Dictionary<string, double> totalFuelUsage = new Dictionary<string, double>();
         if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
-        int totalEnginePower = instancesDB.GetTotalEnginePower(out totalFuelUsage);
+        double totalEnginePower = instancesDB.GetTotalEnginePower(out totalFuelUsage);
 
         //Note: TN aurora uses the TCS for max speed calcs.
         if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warpDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
@@ -36,11 +36,11 @@ public static class WarpMath
     /// </summary>
     /// <param name="power">TotalEnginePower</param>
     /// <param name="tonage">HullSize</param>
-    /// <returns>Max speed in km/s</returns>
-    public static int MaxSpeedCalc(double power, double tonage)
+    /// <returns>Max speed in m/s</returns>
+    public static double MaxSpeedCalc(double power, double tonage)
     {
         // From Aurora4x wiki:  Speed = (Total Engine Power / Total Class Size in HS) * 1000 km/s
-        return (int)((power / tonage) * 1000);
+        return power / tonage * 1000;
     }
 
     struct Orbit
@@ -245,11 +245,17 @@ public static class WarpMath
         double output = 0;
         string? energyType = null;
         bool hasDrive = false;
+        bool hasTier1 = false;
+        bool hasTier2 = false;
         foreach (var (design, count) in components)
         {
             if (design.TryGetAttribute<WarpDriveAtb>(out var drive))
             {
                 hasDrive = true;
+                if (design.TemplateID == "alcubierre-warp-drive")
+                    hasTier1 = true;
+                if (design.TemplateID == "ftl-warp-drive")
+                    hasTier2 = true;
                 energyType ??= drive.EnergyType;
                 sustain += drive.BubbleSustainCost * count;
                 creation += drive.BubbleCreationCost * count;
@@ -260,6 +266,13 @@ public static class WarpMath
 
         if (!hasDrive)
             return warnings;
+
+        // WarpDriveAtb.OnComponentInstallation adds the drives' power and takes the greatest coupling,
+        // so a mixed hull is allowed but the Alcubierre drive's gravitational coupling then drags the
+        // superluminal bubble uphill too.
+        if (hasTier1 && hasTier2)
+            warnings.Add("Mixed warp drives: Alcubierre and Superluminal drive speeds add, and the Alcubierre drive's"
+                + " gravitational coupling applies to the whole bubble, so the Superluminal drive is slowed uphill too.");
 
         double store = 0;
         foreach (var (design, count) in components)

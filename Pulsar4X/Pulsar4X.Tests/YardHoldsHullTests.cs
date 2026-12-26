@@ -96,7 +96,7 @@ public class YardHoldsHullTests
         var beforeFuel = YardLine(world, colony).Hulls;
         // A pad made without a design burns the default launch fuel, RP-1, and the reason names it.
         Assert.That(beforeFuel.Single(hull => hull.DesignId == light.UniqueID).Reason, Is.EqualTo(LaunchComplexProcessor.NotEnoughOf("RP-1")));
-        Assert.That(beforeFuel.Single(hull => hull.DesignId == heavy.UniqueID).Reason, Is.EqualTo(LaunchComplexProcessor.OverTonnage));
+        Assert.That(beforeFuel.Single(hull => hull.DesignId == heavy.UniqueID).Reason, Does.StartWith(LaunchComplexProcessor.OverTonnage));
         var pads = YardView(world, colony).Pads;
         Assert.That(pads.Single().MaxTonnage, Is.EqualTo(light.MassPerUnit));
         Assert.That(pads.Single().Free, Is.True);
@@ -107,7 +107,7 @@ public class YardHoldsHullTests
         if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB2)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         var left = industryAbilityDB2.ProductionLines[LineId].Hulls.Single();
         Assert.That(left.DesignId, Is.EqualTo(heavy.UniqueID));
-        Assert.That(YardLine(world, colony).Hulls.Single().Reason, Is.EqualTo(LaunchComplexProcessor.OverTonnage));
+        Assert.That(YardLine(world, colony).Hulls.Single().Reason, Does.StartWith(LaunchComplexProcessor.OverTonnage));
         var ship = world.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single();
         if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
         Assert.That(nameDB.GetName(world.Faction.Id), Is.EqualTo(lightName));
@@ -237,7 +237,7 @@ public class YardHoldsHullTests
             new NameDB("Body"),
             new PositionDB(),
             new OrbitDB(),
-            MassVolumeDB.NewFromMassAndRadius_m(1e24, 6_000_000),
+            MassVolumeDB.NewFromMassAndRadius_m(6.565e24, 6_000_000), // Earth's climb to orbit: slip and pad ratings count as they are
         });
 
         var line = new IndustryAbilityDB.ProductionLine

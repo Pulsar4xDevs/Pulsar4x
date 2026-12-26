@@ -18,12 +18,29 @@ namespace Pulsar4X.Client
         // research completes (tech can change what a saved design would evaluate to).
         private static ComponentDesignsSnapshot? designs;
         private static List<ComponentTemplateSummary> filteredTemplates = new();
-        private static readonly DesignFilterWidget _templateFilter = new();
-        private static ComponentTemplateSummary? selectedTemplate;
         private static Dictionary<string, List<StatDelta>> _upgradeDeltas = new();
         private static bool _hideObsolete = true;
 
+        /// <summary>One working draft: the template picked, the design on the sliders and the template list's filter.</summary>
+        private sealed class Draft
+        {
+            public required ComponentDesignDisplay Display;
+            public ComponentTemplateSummary? Template;
+            public readonly DesignFilterWidget Filter = new();
+            // Opened with no design: the embedded designer shows the template list to start from.
+            public bool New = true;
+        }
+
+        // The window's own draft, over every template, and one for each of the Design panel's tabs, so going from tab to tab
+        // changes nothing in them.
+        private readonly Draft _windowDraft = new() { Display = ComponentDesignDisplay.GetInstance() };
+        private readonly Draft _componentDraft = new() { Display = new ComponentDesignDisplay() };
+        private readonly Draft _facilityDraft = new() { Display = new ComponentDesignDisplay() };
+
         private ComponentDesignWindow() { }
+
+        /// <summary>Test hook: what the Design panel's Component or Facility tab has on its sliders.</summary>
+        internal ComponentDesignDisplay DisplayForTest(bool facility) => (facility ? _facilityDraft : _componentDraft).Display;
 
         internal static ComponentDesignWindow GetInstance()
         {
@@ -41,25 +58,28 @@ namespace Pulsar4X.Client
             var template = _uiState.GameClient?.Galaxy?.ComponentDesigns?.Templates.FirstOrDefault(t => t.Id == templateId);
             if (template == null)
                 return false;
-            selectedTemplate = template;
-            ComponentDesignDisplay.GetInstance().SetTemplate(template, _uiState);
+            var draft = GetInstance()._windowDraft;
+            draft.Template = template;
+            draft.Display.SetTemplate(template, _uiState);
             return true;
         }
 
-        /// <summary>Opens the designer on the component design <paramref name="designId"/>, with its template picked, or as it was when the id is null.</summary>
-        // Opened with no design: the embedded designer shows the template list to start from.
-        bool _newComponent;
-
-        internal void Open(string? designId)
+        /// <summary>Opens the Design panel's component or facility designer on the design <paramref name="designId"/>, with its template
+        /// picked, or as it was, beside the template list, when the id is null.</summary>
+        internal void Open(string? designId, bool facility)
         {
-            _newComponent = designId == null;
+            var draft = facility ? _facilityDraft : _componentDraft;
+            draft.New = designId == null;
+            // Already open: its unsaved changes stay, as in the ship designer.
+            if (designId != null && designId == draft.Display.EditedDesignId)
+                return;
             var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
             var design = designId == null ? null : snapshot?.Designs.FirstOrDefault(d => d.Id == designId);
             var template = design == null ? null : snapshot!.Templates.FirstOrDefault(t => t.Id == design.TemplateId);
             if (design == null || template == null)
                 return;
-            selectedTemplate = template;
-            ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
+            draft.Template = template;
+            draft.Display.SetFromComponent(design, _uiState);
         }
 
         private static void RefreshDerivedData(ComponentDesignsSnapshot snapshot)
@@ -112,50 +132,57 @@ namespace Pulsar4X.Client
             using (var w = Window.Scope("Component Designer", ref IsActive, _flags))
             {
                 if (w.Visible)
-                    DrawContent(true);
+                    DrawContent(_windowDraft, true, designs => designs.Templates);
             }
         }
 
         /// <summary>
-        /// The designer inside another window (the Design panel), without its list of saved designs. The template list
-        /// shows only for a new component, which starts from one.
+        /// The designer inside another window (the Design panel), without its list of saved designs, on the colony facilities or on
+        /// every other part. The template list shows only for a new one, which starts from a template, and once a design is saved.
         /// </summary>
-        internal void DrawEmbedded() => DrawContent(false);
+        internal void DrawEmbedded(bool facility)
+        {
+            // The two tabs draw the same widgets: their own ids keep each one's scrolling and text fields apart.
+            ImGui.PushID(facility ? "facility" : "component");
+            DrawContent(facility ? _facilityDraft : _componentDraft, false,
+                designs => designs.Templates.Where(t => DesignTabs.IsFacility(t) == facility).ToList());
+            ImGui.PopID();
+        }
 
-        void DrawContent(bool withList)
+        void DrawContent(Draft draft, bool withList, Func<ComponentDesignsSnapshot, IReadOnlyList<ComponentTemplateSummary>> offered)
         {
             var snapshot = _uiState.GameClient?.Galaxy?.ComponentDesigns;
             if (snapshot != null && !ReferenceEquals(snapshot, designs))
                 RefreshDerivedData(snapshot);
 
             Vector2 windowContentSize = ImGui.GetContentRegionAvail();
-            bool templates = withList || _newComponent;
+            bool templates = withList || draft.New || draft.Display.Template == null;
             float designShare = withList ? 0.7f : templates ? 0.85f : 1f;
             if (templates)
             {
                 if (ImGui.BeginChild("ComponentDesignSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
-                    DisplayTemplateSelection();
+                    DisplayTemplateSelection(draft, offered);
                 ImGui.EndChild();
                 ImGui.SameLine();
             }
             if (withList)
             {
                 if (ImGui.BeginChild("ComponentSelection", new Vector2(windowContentSize.X * 0.15f, windowContentSize.Y), ImGuiChildFlags.Borders))
-                    DisplayComponentList();
+                    DisplayComponentList(draft);
                 ImGui.EndChild();
                 ImGui.SameLine();
             }
             if (ImGui.BeginChild("ComponentDesign", new Vector2(windowContentSize.X * designShare - (windowContentSize.X * 0.01f), windowContentSize.Y), ImGuiChildFlags.None))
             {
-                if (selectedTemplate != null)
-                    ComponentDesignDisplay.GetInstance().Display(_uiState);
+                if (draft.Template != null)
+                    draft.Display.Display(_uiState);
                 else
                     ImGui.TextDisabled("Pick a template to start from.");
             }
             ImGui.EndChild();
         }
 
-        void DisplayTemplateSelection()
+        void DisplayTemplateSelection(Draft draft, Func<ComponentDesignsSnapshot, IReadOnlyList<ComponentTemplateSummary>> offered)
         {
             DisplayHelpers.Header("Select a Template",
                                   "Component Templates act as a framework for designing components.\n\n" +
@@ -165,36 +192,36 @@ namespace Pulsar4X.Client
 
             if (designs != null)
             {
-                _templateFilter.Draw("##template-filter", designs.Templates, DesignFilterWidget.DescribeTemplate, out filteredTemplates);
+                draft.Filter.Draw("##template-filter", offered(designs), DesignFilterWidget.DescribeTemplate, out filteredTemplates);
             }
             else
             {
                 filteredTemplates = new List<ComponentTemplateSummary>();
             }
 
-            // selectedTemplate is kept by template Id / value equality, not by filtered index, so
+            // The picked template is kept by template Id / value equality, not by filtered index, so
             // changing the Category/Type/search filter cannot point at the wrong template or
             // throw if the previous selection is hidden.
             foreach(var template in filteredTemplates)
             {
-                bool isSelected = selectedTemplate != null && selectedTemplate.Id == template.Id;
+                bool isSelected = draft.Template != null && draft.Template.Id == template.Id;
                 if (ImGui.Selectable(template.Name + "###component-" + template.Id, isSelected))
                 {
-                    selectedTemplate = template;
-                    ComponentDesignDisplay.GetInstance().SetTemplate(selectedTemplate, _uiState);
+                    draft.Template = template;
+                    draft.Display.SetTemplate(template, _uiState);
                 }
                 TutorialHighlight.Item("componentdesign-template:" + template.Id);
                 DisplayHelpers.DescriptiveTooltip(template.Name, template.ComponentType, template.Description);
             }
         }
 
-        void DisplayComponentList()
+        void DisplayComponentList(Draft draft)
         {
             DisplayHelpers.Header("Current Component Designs of this type",
                                   "Right-click a design to mark it obsolete or current.\n" +
                                   "An obsolete design is not offered for new production; parts already built keep working.");
 
-            if (designs != null && selectedTemplate != null)
+            if (designs != null && draft.Template is { } selectedTemplate)
             {
                 var ofTemplate = designs.Designs.Where(d => d.TemplateId == selectedTemplate.Id).ToList();
                 if (ObsoleteDesignUi.AnyObsolete(ofTemplate, d => d.IsObsolete))
@@ -226,7 +253,7 @@ namespace Pulsar4X.Client
                     string label = ObsoleteDesignUi.Label(PrototypeDesignUi.Label(design.Name, prototype), design.IsObsolete);
                     if (ImGui.Selectable(label + "###component-" + design.Id, false))
                     {
-                        ComponentDesignDisplay.GetInstance().SetFromComponent(design, _uiState);
+                        draft.Display.SetFromComponent(design, _uiState);
                     }
                     if (tint)
                         ImGui.PopStyleColor();

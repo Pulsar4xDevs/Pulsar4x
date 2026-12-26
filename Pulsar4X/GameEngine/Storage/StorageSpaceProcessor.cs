@@ -89,10 +89,10 @@ namespace Pulsar4X.Storage
             return calculatedMaxStorage;
         }
 
-        /// <summary>Each working shuttlebay instance's (rate kg/s, range m/s), in instance order.</summary>
-        internal static List<(double RateKgS, double RangeDv_mps)> WorkingBays(ComponentInstancesDB instancesDB)
+        /// <summary>Each working transfer bay, in instance order.</summary>
+        internal static List<TransferBay> WorkingBays(ComponentInstancesDB instancesDB)
         {
-            var bays = new List<(double, double)>();
+            var bays = new List<TransferBay>();
             if (instancesDB.TryGetComponentsByAttribute<CargoTransferAtb>(out List<ComponentInstance> componentTransferInstances))
             {
                 foreach (var instance in componentTransferInstances)
@@ -101,7 +101,7 @@ namespace Pulsar4X.Storage
                     if (!instance.IsWorking || !design.HasAttribute<CargoTransferAtb>())
                         continue;
                     var atbdata = design.GetAttribute<CargoTransferAtb>();
-                    bays.Add((atbdata.TransferRate_kgs, atbdata.TransferRange_ms));
+                    bays.Add(atbdata.Bay);
                 }
             }
             return bays;
@@ -115,15 +115,15 @@ namespace Pulsar4X.Storage
             => Combine(WorkingBays(instancesDB));
 
         /// <summary>Sum of the rates and longest range of <paramref name="bays"/>; the defaults with none.</summary>
-        public static (double rate, double range) Combine(IReadOnlyList<(double RateKgS, double RangeDv_mps)> bays)
+        public static (double rate, double range) Combine(IReadOnlyList<TransferBay> bays)
         {
             if (bays.Count == 0)
                 return (CargoStorageDB.DefaultTransferRate, CargoStorageDB.DefaultTransferRangeDv_mps);
             double rate = 0, range = 0;
-            foreach (var (r, d) in bays)
+            foreach (var bay in bays)
             {
-                rate += r;
-                range = System.Math.Max(range, d);
+                rate += bay.RateKgS;
+                range = System.Math.Max(range, bay.RangeDv_mps);
             }
             return (rate, range);
         }
@@ -145,17 +145,17 @@ namespace Pulsar4X.Storage
             return calculatedMaxStorage;
         }
 
-        /// <summary>Each shuttlebay of the design, one entry per instance (a row of 2 counts twice): (rate kg/s, range m/s).</summary>
-        public static List<(double RateKgS, double RangeDv_mps)> DesignBays(ShipDesign shipDesign)
+        /// <summary>Each shuttlebay of the design, one entry per instance (a row of 2 counts twice).</summary>
+        public static List<TransferBay> DesignBays(ShipDesign shipDesign)
         {
-            var bays = new List<(double, double)>();
+            var bays = new List<TransferBay>();
             foreach (var component in shipDesign.Components)
             {
                 if (!component.design.HasAttribute<CargoTransferAtb>())
                     continue;
                 var atbdata = component.design.GetAttribute<CargoTransferAtb>();
                 for (int n = 0; n < component.count; n++)
-                    bays.Add((atbdata.TransferRate_kgs, atbdata.TransferRange_ms));
+                    bays.Add(atbdata.Bay);
             }
             return bays;
         }

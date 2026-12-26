@@ -286,7 +286,7 @@ public class RunMarketPlan : IGoalPlanner
 
         foreach (var (id, line) in industry.ProductionLines.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            if (line.IndustryTypeRates != null && line.IndustryTypeRates.ContainsKey(design.IndustryTypeID))
+            if (IndustryTools.LineAccepts(line, design))
             {
                 lineId = id;
                 return true;

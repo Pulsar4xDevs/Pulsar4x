@@ -1471,7 +1471,7 @@ public class BootstrapColonyTests
         Assert.That(CommandSpan.Of(scene.Ship), Is.EqualTo(CommandSpanKind.Body), "no Flag Bridge");
         if (!ShipCrew.HasCaptain(scene.Ship))
             Assert.That(CommandGate.LevelOf(scene.Ship), Is.EqualTo(CommandLevel.Helm));
-        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Flag Bridge / CIC"));
+        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Command Room with a Flag Deck"));
     }
 
     /// <summary>
@@ -1682,12 +1682,13 @@ public class BootstrapColonyTests
             "default-design-crew-quarters-1",
             "default-design-crew-quarters-10",
             "default-design-crew-quarters-25",
-            "default-design-alcubierre-2k",
+            "default-design-alcubierre-2k", // colony ship
+            "default-design-alcubierre-500", // freighter (two-tier warp, 24 Dec 2026)
             "default-design-jump-drive-1k",
             "default-design-battery-2t",
             "default-design-reactor-2t",
-            "default-design-reactor-5t", // freighter (crew plan phase 4)
-            "default-design-reactor-7t", // colony ship
+            "default-design-reactor-7t", // freighter
+            "default-design-reactor-10t", // colony ship (two-tier warp, 24 Dec 2026)
             "default-design-raptor",
             "default-design-infrastructure",
             "default-design-infrastructure-mars",

@@ -68,8 +68,8 @@ static class GoalMemory
                 return;
             if (goal.FailCause is FailCause.Dry or FailCause.RouteClosed)
                 NoteFailure(fleetGoals, goal, at);
-            if (goal.Type == GoalType.ServeyBodies && goal.FailCause != FailCause.Unit
-                && fleetGoals.ActiveGoal is { Type: GoalType.ServeyBodies } order && order.Id == goal.ParentGoalId)
+            if (goal.Type is GoalType.ServeyBodies or GoalType.ScanAnomalies && goal.FailCause != FailCause.Unit
+                && fleetGoals.ActiveGoal is { Type: GoalType.ServeyBodies or GoalType.SurveySystem } order && order.Id == goal.ParentGoalId)
             {
                 order.FailedAt ??= new Dictionary<int, List<int>>();
                 if (!order.FailedAt.TryGetValue(goal.TargetEntityID, out var ships))

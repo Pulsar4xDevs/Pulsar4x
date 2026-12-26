@@ -80,7 +80,7 @@ namespace Pulsar4X.Client
 
         // ---- The selection's hero -----------------------------------------------------------------------------------
 
-        /// <summary>The ship or fleet: glyph, name, what and where, what it is doing now in words, and its captain on the right.</summary>
+        /// <summary>The ship or fleet: glyph, name, what and where, what it is doing now in words, and its captain or Flag Officer on the right.</summary>
         private void SubjectHero(IClientGalaxy galaxy)
         {
             if (!Kit.BeginCard("fleet-hero", null, padding: 14))
@@ -101,7 +101,37 @@ namespace Pulsar4X.Client
                 string fleet = owner != null ? $" · {owner.Name}" : " · unassigned";
                 string where = ShipWhere(ship);
                 Kit.Small((string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName) + fleet + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
-                NowLine(ship.Goal, ship.Orders, ship.Automated);
+                bool station = live?.IsStation == true;
+                if (station)
+                {
+                    Kit.Pill("Station", Kit.Violet, glyph: Kit.Glyph.Globe);
+                    Kit.Tip("No engines: it keeps the orbit it was released into and takes no move orders.");
+                    if (ship.Command.FlagHolderId == ship.Id)
+                    {
+                        ImGui.SameLine(0, 6);
+                        Kit.Pill("Flag Bridge: " + (ship.Command.FlagOfficerName ?? "no Flag Officer"),
+                            ship.Command.FlagOfficerId == null || !ship.Command.FlagWorking ? Kit.Warning : Kit.Success, glyph: Kit.Glyph.Flag);
+                        Kit.Tip("Fleets in this system can take it as their headquarters. Seat its Flag Officer under Command.");
+                    }
+                    if (SubjectEntity(galaxy)?.GetView<SurfaceLinkView>() is { } link)
+                    {
+                        ImGui.SameLine(0, 6);
+                        var (state, colour) = SurfaceLinkDisplay.State(link);
+                        Kit.Pill("Surface link: " + state, colour);
+                        Kit.Tip("The Surface Link tab has the switch, the rates and the launch fuel burned.");
+                    }
+                }
+                if (SubjectEntity(galaxy)?.GetView<TowView>() is { } tow && TowUi.InTow(tow))
+                {
+                    if (station)
+                        ImGui.SameLine(0, 6);
+                    Kit.Pill(TowUi.Status(tow)!, Kit.Accent);
+                    Kit.Tip(tow.TowingEntityId != null
+                        ? "Every burn and warp carries both. Release tow is under Plotted moves."
+                        : "It goes where its tug goes and takes no move orders until it is let go.");
+                }
+                if (!station || HasGoal(ship.Goal) || ship.Orders.Any(o => !o.IsFinished))
+                    NowLine(ship.Goal, ship.Orders, ship.Automated);
                 ImGui.EndGroup();
                 if (!ship.Automated)
                 {
@@ -136,13 +166,7 @@ namespace Pulsar4X.Client
                     + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
                 NowLine(f.Goal, f.Orders, false);
                 ImGui.EndGroup();
-                if (f.FlagshipId != null)
-                {
-                    ImGui.SameLine();
-                    Kit.RightAlign(CaptainWidth(FleetCommanderLabel()));
-                    ImGui.SetCursorPosY(start);
-                    DisplayFleetCommanderValue();
-                }
+                DisplayFlagOfficerSeat(galaxy, f.Command, start);
             }
             QuickOrders(galaxy);
             Kit.EndCard();
@@ -151,9 +175,11 @@ namespace Pulsar4X.Client
         /// <summary>The width <see cref="DisplayCaptainButton"/> takes: the portrait, the gap and the button.</summary>
         static float CaptainWidth(string label)
         {
-            string text = label is "None" or "-" ? "Seat a captain" : label;
-            return 44 + 10 + Kit.Measure(text, Kit.SmallPx + 1).X + (Kit.SmallPx + 1) + 34;
+            return SeatWidth(label is "None" or "-" ? "Seat a captain" : label);
         }
+
+        /// <summary>The width of a 44 px portrait, the gap and a seat button reading <paramref name="text"/>.</summary>
+        static float SeatWidth(string text) => 44 + 10 + Kit.Measure(text, Kit.SmallPx + 1).X + (Kit.SmallPx + 1) + 34;
 
         static FleetSnapshot? OwningFleet(IEnumerable<FleetSnapshot> fleets, int shipId)
         {
@@ -269,6 +295,15 @@ namespace Pulsar4X.Client
             float colW = wide ? (ImGui.GetContentRegionAvail().X - 10) / 2 : 0;
             if (wide) ImGui.BeginGroup();
             CommandCard(ship.Command, "ship-command", colW);
+            if (subject?.GetView<OfficerSeatsView>() is { } officerSeats && !string.IsNullOrEmpty(ship.SystemId))
+            {
+                if (Kit.BeginCard("ship-officer-seats", width: colW, padding: 14))
+                {
+                    Kit.Label("Officer seats", Kit.Text, Kit.BodyPx + 1);
+                    OfficerSeatsDisplay.Rooms(officerSeats, ship.Id, ship.SystemId, isColony: false);
+                }
+                Kit.EndCard();
+            }
             if (cargo != null && cargo.Stores.Count > 0 && Kit.BeginCard("ship-cargo-card", width: colW, padding: 14))
             {
                 Kit.Label("Cargo", Kit.Text, Kit.BodyPx + 1);
@@ -342,6 +377,7 @@ namespace Pulsar4X.Client
             Kit.Tip("Show it on the map.");
 
             CommandCard(fleet.Command, "fleet-command", 0);
+            HeadquartersPicker(galaxy, fleet);
 
             // One row per design, not per ship: "Bulwark × 8 · 3 idle". A design opens to its ships, in a box that
             // scrolls past six, so the card is the same size with eight ships or eighty.
@@ -564,6 +600,33 @@ namespace Pulsar4X.Client
                 ImGui.Dummy(new Vector2(1, 6));
             }
             Kit.EndCard();
+        }
+
+        /// <summary>
+        /// The fleet's headquarters: a station or ship of ours in its system with a Flag Bridge, whose Flag Officer runs the fleet when
+        /// its flagship has none. Not drawn with nothing to pick.
+        /// </summary>
+        private void HeadquartersPicker(IClientGalaxy galaxy, FleetSnapshot fleet)
+        {
+            static IEnumerable<ShipSnapshot> Ships(IEnumerable<FleetSnapshot> fleets) => fleets.SelectMany(f => f.Ships.Concat(Ships(f.SubFleets)));
+            var holders = galaxy.UnattachedShips.Concat(Ships(galaxy.Fleets))
+                .Where(s => s.Command.FlagHolderId == s.Id && s.SystemId == fleet.SystemId).OrderBy(s => s.Name, StringComparer.CurrentCulture).ToList();
+            int? current = fleet.Command.HeadquartersId;
+            if (holders.Count == 0 && current == null)
+                return;
+            Kit.Label("Headquarters", Kit.Muted, Kit.SmallPx + 1);
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(260f);
+            if (ImGui.BeginCombo("##fleet-hq", current == null ? "none" : fleet.Command.HeadquartersName ?? "#" + current))
+            {
+                if (ImGui.Selectable("none##hq-none", current == null))
+                    SubmitFleetCommand(new SetFleetHeadquartersCommand(fleet.Id, -1));
+                foreach (var ship in holders)
+                    if (ImGui.Selectable($"{ship.Name} · {ship.Command.FlagOfficerName ?? "no Flag Officer"}##hq-{ship.Id}", ship.Id == current))
+                        SubmitFleetCommand(new SetFleetHeadquartersCommand(fleet.Id, ship.Id));
+                ImGui.EndCombo();
+            }
+            Kit.Tip("The station or ship whose Flag Bridge runs this fleet when the flagship has no working one.");
         }
 
         /// <summary>Command: the level in words, the reach, what limits it, and the flag bridge with its officer.</summary>

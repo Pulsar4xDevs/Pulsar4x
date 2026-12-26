@@ -284,6 +284,9 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static void RefreshDemand(Entity? colonyEntity)
         {
+            // A station's lines are loads on its own plant.
+            if (colonyEntity is { IsValid: true } && Pulsar4X.Ships.Stations.IsStation(colonyEntity))
+                LaserEngagement.EngagementChanged(colonyEntity);
             if (colonyEntity == null || !colonyEntity.IsValid || colonyEntity.Manager == null || !colonyEntity.HasDataBlob<ColonyPowerDB>())
                 return;
             Recalc(colonyEntity);
@@ -723,6 +726,9 @@ namespace Pulsar4X.Energy
         /// </summary>
         public static double Satisfaction(Entity? colonyEntity, PowerTier tier)
         {
+            // A station's lines get their share of what its plant gives the loads.
+            if (Pulsar4X.Ships.Stations.IsStation(colonyEntity) && colonyEntity!.TryGetDataBlob<EnergyGenAbilityDB>(out var plant))
+                return plant.AuxDemand > 0 ? Math.Clamp(plant.AuxServed / plant.AuxDemand, 0, 1) : 1;
             if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 return 1;
             if (!power.DemandByTier.TryGetValue(tier, out var demand) || demand <= 0)

@@ -117,6 +117,14 @@ public static class CargoShuttles
                     double tankY = Math.Max(Math.Abs(placement.RectM.MinY), Math.Abs(placement.RectM.MaxY));
                     foreach (int side in new[] { 1, -1 })
                     {
+                        // With no armour there is no skin: the node is on the tank itself, on the side of the ship the tank is on.
+                        if (design.IsUnarmoured)
+                        {
+                            double face = side > 0 ? placement.RectM.MaxY : -placement.RectM.MinY;
+                            if (face > 0)
+                                points.Add(new DockingPoint(x, side * (face + DockStandOffM), placement.ZM, side, true) { HullY = side * face });
+                            continue;
+                        }
                         double z = placement.ZM;
                         double skin = Pulsar4X.Damage.HullSection.SideReach(ring, z, side);
                         if (!(skin > 0))

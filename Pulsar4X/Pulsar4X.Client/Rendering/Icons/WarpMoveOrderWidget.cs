@@ -287,12 +287,17 @@ namespace Pulsar4X.Client
             {
                 SDL.SetRenderDrawColor(rendererPtr, shape.Color.R, shape.Color.G, shape.Color.B, shape.Color.A);
 
+                const double maxCoord = 1e6;
                 for (int i = 0; i < shape.Points.Length - 1; i++)
                 {
-                    var x1 = Convert.ToInt32(shape.Points[i].X);
-                    var y1 = Convert.ToInt32(shape.Points[i].Y);
-                    var x2 = Convert.ToInt32(shape.Points[i+1].X);
-                    var y2 = Convert.ToInt32(shape.Points[i+1].Y);
+                    var p1 = shape.Points[i];
+                    var p2 = shape.Points[i + 1];
+                    if (!double.IsFinite(p1.X) || !double.IsFinite(p1.Y) || !double.IsFinite(p2.X) || !double.IsFinite(p2.Y))
+                        continue;
+                    float x1 = (float)Math.Clamp(p1.X, -maxCoord, maxCoord);
+                    float y1 = (float)Math.Clamp(p1.Y, -maxCoord, maxCoord);
+                    float x2 = (float)Math.Clamp(p2.X, -maxCoord, maxCoord);
+                    float y2 = (float)Math.Clamp(p2.Y, -maxCoord, maxCoord);
                     SDL.RenderLine(rendererPtr, x1, y1, x2, y2);
                 }
             }

@@ -183,6 +183,7 @@ public class IndustryHeadXpTests
             if (seatHead)
             {
                 var head = CommanderFactory.Create(system, faction.Id, new CommanderDB("Lee", 1, CommanderTypes.Civilian));
+                ColonyAdminTestKit.AddHeadSeats(colony);
                 Assert.That(IndustrySeat.Seat(colony, head, colony.StarSysDateTime), Is.Null);
                 if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
                 headDb = commanderDB;

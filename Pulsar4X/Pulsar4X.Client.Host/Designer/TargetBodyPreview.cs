@@ -32,8 +32,8 @@ namespace Pulsar4X.Client
 
     /// <summary>
     /// The component designer's "Preview at" world: which bodies it lists, which it starts on, and the statistics rows for a part on
-    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). Purely
-    /// a design-time preview; nothing here touches the design. No ImGui, so it can be tested without a GUI.
+    /// that world (solar output there, whether shuttles and spaceports reach orbit from it, whether drop pods can land on it). A
+    /// design-time preview: of the design, only an auto name whose rule has {Body} or {Star} follows it. No ImGui, so it can be tested without a GUI.
     /// </summary>
     public static class TargetBodyPreview
     {
@@ -51,6 +51,23 @@ namespace Pulsar4X.Client
         /// <summary>True when the template being designed has a statistic that depends on the world: solar, cargo transfer, drop pods or a sensor (its star).</summary>
         public static bool IsBodyDependent(ComponentDesigner designer)
             => designer.ComponentDesignProperties.Values.Any(p => p.IsEnabled && p.AttributeType != null && BodyDependent.Contains(p.AttributeType));
+
+        /// <summary>True when the design is previewed under a star the player can pick (the Light dropdown): a sensor or solar panels.</summary>
+        public static bool IsLightDependent(ComponentDesigner designer)
+            => Live<Pulsar4X.Sensors.SensorReceiverAtb>(designer) is { IsEnergyGen: false } || Live<EnergySolarGenerationAtb>(designer) != null;
+
+        /// <summary>
+        /// The {Body} and {Star} of the design's name: the "Preview at" body, and the star it is previewed under (the
+        /// <paramref name="light"/> preset picked, else the body's own). Both empty for a template that does not show the picker, and
+        /// a preset is ignored for one that does not show the Light dropdown, so a pick made for another template never gets into a name.
+        /// </summary>
+        public static (string Body, string Star) NamePlaces(ComponentDesigner designer, Entity? body, int factionId, PreviewStar? light)
+        {
+            if (body is not { IsValid: true } || !IsBodyDependent(designer))
+                return ("", "");
+            string star = light != null && IsLightDependent(designer) ? light.Name : StarOf(body)?.GetName(factionId) ?? "";
+            return (body.GetName(factionId), star);
+        }
 
         /// <summary>The designer's current attribute of type <typeparamref name="T"/>, built when a fresh template has not built it yet; else null.</summary>
         public static T? Live<T>(ComponentDesigner designer) where T : class, IComponentDesignAttribute
@@ -243,7 +260,8 @@ namespace Pulsar4X.Client
         {
             var rows = new List<PreviewRow>();
             string name = body.GetName(factionId);
-            double climb = SurfaceLaunch.LaunchDv_mps(body);
+            // A Spaceport is judged at the default low orbit, the Hohmann out to it included.
+            double climb = groundInstallation ? SpaceportFuel.LowOrbitDv_mps(body).Up_mps : SurfaceLaunch.LaunchDv_mps(body);
             bool air = SurfaceLaunch.HasAtmosphere(body);
             bool needsPort = SurfaceLaunch.NeedsSpaceport(body);
             double range = transfer.TransferRange_ms;
@@ -253,10 +271,12 @@ namespace Pulsar4X.Client
 
             rows.Add(new PreviewRow("Ground to low orbit", Mps(climb) + ", " + Air(body),
                 "Delta-v from " + name + "'s surface to a low orbit: its circular speed plus a tenth for gravity losses,\n"
-                + "plus 700 m/s x the square root of the surface pressure in atm.\n"
+                + "plus 700 m/s x the square root of the surface pressure in atm"
+                + (groundInstallation ? ", and the Hohmann transfer out to low orbit.\n" : ".\n")
                 + "A ship in a higher orbit adds the Hohmann transfer between the two orbits."));
 
-            bool reaches = climb <= range;
+            double rate = transfer.Bay.RateAt(climb);
+            bool reaches = rate > 0;
             if (groundInstallation)
             {
                 rows.Add(new PreviewRow("Reaches orbit", (reaches ? "yes, " : "no, ") + rangeText,
@@ -281,9 +301,16 @@ namespace Pulsar4X.Client
                     Verdict(lifts)));
             }
 
-            double rate = reaches ? transfer.TransferRate_kgs : 0;
             rows.Add(new PreviewRow("Transfer rate", reaches ? rate.ToString("0.###", Inv) + " kg/s" : "0 (out of reach)",
-                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."));
+                "What this part adds to the transfer rate for cargo between " + name + "'s surface and low orbit (before crew)."
+                + (transfer.RatedDv_ms > 0
+                    ? "\nIts rated " + transfer.TransferRate_kgs.ToString("0.###", Inv) + " kg/s is at " + Mps(transfer.RatedDv_ms)
+                      + ": a nearer orbit takes less fuel, so each launch carries more\n(up to "
+                      + (transfer.MaxPayloadKg / 1000).ToString("0", Inv) + " t, all a launch vehicle holds); a further one less."
+                    : "")));
+            if (transfer.RatedDv_ms > 0)
+                rows.Add(new PreviewRow("Max range (1 kg)", Mps(range),
+                    "The delta-v from the ground at which a launch carries only 1 kg; nothing goes further. The same on every world."));
 
             // Cargo drop pods 1219: where the shuttles cannot land, cargo packed in drop pods still goes down from low orbit.
             if (!groundInstallation)

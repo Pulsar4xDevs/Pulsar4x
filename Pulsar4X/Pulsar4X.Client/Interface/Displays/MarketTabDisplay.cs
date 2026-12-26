@@ -136,7 +136,7 @@ namespace Pulsar4X.Client
         {
             if (market == null)
             {
-                ImGui.Text("This colony has no logistics office.");
+                ImGui.Text("This colony has no logistics office. Build a Colony Admin with Logistic Capacity.");
                 IntelDisplay.Display(entity, book, officeSystemId, uiState);
                 return;
             }

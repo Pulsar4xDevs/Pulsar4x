@@ -44,9 +44,10 @@ public class DesignWarpWarningTests
         if (!player.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
         _info = factionInfoDB;
 
-        Assert.That(Count<WarpDriveAtb>(_tankerParts), Is.EqualTo(1));
-        Assert.That(Count<EnergyGenerationAtb>(_tankerParts), Is.EqualTo(2));
-        Assert.That(Count<EnergyStoreAtb>(_tankerParts), Is.EqualTo(2));
+        // Two-tier warp (24 Dec 2026): four 330 kg drives at EvP 4, one 10 t reactor, three 2 t batteries.
+        Assert.That(Count<WarpDriveAtb>(_tankerParts), Is.EqualTo(4));
+        Assert.That(Count<EnergyGenerationAtb>(_tankerParts), Is.EqualTo(1));
+        Assert.That(Count<EnergyStoreAtb>(_tankerParts), Is.EqualTo(3));
     }
 
     static int Count<T>(List<(ComponentDesign design, int count)> parts) where T : IComponentDesignAttribute
@@ -62,7 +63,7 @@ public class DesignWarpWarningTests
     }
 
     [Test]
-    public void Tanker_OneDriveTwoReactors_HasNoWarnings()
+    public void Tanker_AsBuilt_HasNoWarnings()
     {
         Assert.That(WarpMath.DesignWarpWarnings(_tankerParts), Is.Empty);
     }
@@ -86,14 +87,15 @@ public class DesignWarpWarningTests
         Assert.That(designSustain, Is.EqualTo(warp.BubbleSustainCost));
         Assert.That(designCreation, Is.EqualTo(warp.BubbleCreationCost));
         Assert.That(designOutput, Is.EqualTo(liveOutput));
-        // Summed in a different order from installation, so allow float noise (the 3 t reactors are not round numbers).
+        // Summed in a different order from installation, so allow float noise (the 10 t reactor is not a round number).
         Assert.That(designStore, Is.EqualTo(liveStore).Within(1e-6), "batteries plus one second of each reactor");
     }
 
     [Test]
-    public void TwoDrivesOneReactor_WarnsSustainOnly()
+    public void EightDrivesOneReactor_WarnsSustainOnly()
     {
-        var warnings = WarpMath.DesignWarpWarnings(Tanker(drives: 2, reactors: 1, batteries: 4));
+        // Eight drives' sustain (about 123 kW) plus life support is past the one 10 t reactor; six batteries hold the bubble.
+        var warnings = WarpMath.DesignWarpWarnings(Tanker(drives: 8, reactors: 1, batteries: 6));
         Assert.That(warnings, Has.Count.EqualTo(1));
         // Crew plan phase 4: the sustain line counts the crew's life support (1 kW per crew at tech 0).
         Assert.That(warnings[0], Does.StartWith("Can't warp: bubble sustain"));
@@ -102,10 +104,11 @@ public class DesignWarpWarningTests
     }
 
     [Test]
-    public void TwoDrivesTwoBatteries_WarnsCreationOnly()
+    public void FourDrivesTwoBatteries_WarnsCreationOnly()
     {
-        // Three reactors: two drives' sustain plus the crew's life support fits the plant (crew plan phase 4).
-        var warnings = WarpMath.DesignWarpWarnings(Tanker(drives: 2, reactors: 3, batteries: 2));
+        // The built Tanker's four drives and reactor with one battery fewer: the plant holds sustain plus the crew's
+        // life support (crew plan phase 4), but two batteries cannot hold the 4.1 GJ bubble.
+        var warnings = WarpMath.DesignWarpWarnings(Tanker(drives: 4, reactors: 1, batteries: 2));
         Assert.That(warnings, Has.Count.EqualTo(1));
         Assert.That(warnings[0], Does.StartWith("Can't warp: bubble creation needs"));
         Assert.That(warnings[0], Does.Contain("batteries hold"));
@@ -114,9 +117,9 @@ public class DesignWarpWarningTests
     [Test]
     public void LifeSupport_CountsInTheSustainCheck()
     {
-        // Crew plan phase 4: one drive and one 3 t reactor (25.4 kW) holds the 15 kW bubble alone,
+        // Crew plan phase 4: one drive and the 10 t reactor (122 kW) holds the 15 kW bubble alone,
         // but not with the crew's life support on top. The life support per crew is set here so that it overflows the
-        // spare output whatever crew the stock parts need (9 since the Dec crew-formula passes, under the 10.4 kW spare at 1 kW).
+        // spare output whatever crew the stock parts need.
         var parts = Tanker(drives: 1, reactors: 1, batteries: 4);
         double output = parts.Where(p => p.design.HasAttribute<EnergyGenerationAtb>()).Sum(p => p.design.GetAttribute<EnergyGenerationAtb>().PowerOutputMax * p.count);
         double sustain = parts.Where(p => p.design.HasAttribute<WarpDriveAtb>()).Sum(p => p.design.GetAttribute<WarpDriveAtb>().BubbleSustainCost * p.count);
@@ -129,6 +132,51 @@ public class DesignWarpWarningTests
         var warnings = WarpMath.DesignWarpWarnings(parts, kWPerCrew: kWPerCrew);
         Assert.That(warnings, Has.Count.EqualTo(1));
         Assert.That(warnings[0], Does.Contain("plus life support"));
+    }
+
+    // ---- mixed warp tiers (two-tier warp, 24 Dec 2026) ----
+
+    [Test]
+    public void AlcubierreAndSuperluminalTogether_WarnButDoNotRefuse()
+    {
+        var ftl = SuperluminalDrive();
+        var mixed = _tankerParts.ToList();
+        mixed.Add((ftl, 1));
+        var warnings = WarpMath.DesignWarpWarnings(mixed);
+        var mixedLines = warnings.Where(w => w.StartsWith("Mixed warp drives")).ToList();
+        Assert.That(mixedLines, Has.Count.EqualTo(1));
+        Assert.That(mixedLines[0], Does.Contain("speeds add"));
+        Assert.That(mixedLines[0], Does.Contain("gravitational coupling"));
+
+        // Either tier alone gives no mixed-tier line.
+        Assert.That(WarpMath.DesignWarpWarnings(_tankerParts).Where(w => w.StartsWith("Mixed")), Is.Empty);
+        var ftlOnly = _tankerParts.Where(p => !p.design.HasAttribute<WarpDriveAtb>()).ToList();
+        ftlOnly.Add((ftl, 1));
+        Assert.That(WarpMath.DesignWarpWarnings(ftlOnly).Where(w => w.StartsWith("Mixed")), Is.Empty);
+    }
+
+    ComponentDesign SuperluminalDrive()
+    {
+        _info.Data.Unlock("ftl-warp-drive");
+        var blueprint = new Pulsar4X.Blueprints.ComponentDesignBlueprint
+        {
+            UniqueID = "test-ftl-warp-drive",
+            Name = "Test Superluminal Drive",
+            TemplateId = "ftl-warp-drive",
+        };
+        bool researched = ComponentDesigner.StartResearched;
+        ComponentDesigner.StartResearched = true;
+        try
+        {
+            var design = Pulsar4X.Engine.Factories.ComponentDesignFromJson.Create(_tanker.GetFactionOwner, _info.Data, blueprint);
+            Assert.That(design.TemplateID, Is.EqualTo("ftl-warp-drive"));
+            Assert.That(design.GetAttribute<WarpDriveAtb>().Coupling, Is.EqualTo(0));
+            return design;
+        }
+        finally
+        {
+            ComponentDesigner.StartResearched = researched;
+        }
     }
 
     [Test]

@@ -231,23 +231,32 @@ public class PositionDB : TreeHierarchyDB, IPosition
 
         Vector3 currentAbsolute = this.AbsolutePosition;
         Vector3 newRelative;
-        if (newParent == null || !newParent.HasDataBlob<MassVolumeDB>())
+        if (newParent == null)
         {
             newRelative = currentAbsolute;
             SGP = double.PositiveInfinity;
         }
         else
         {
+            // A parent without mass (a jump point) is still a position frame: the position stays relative to it.
+            // Only its SGP is unknown. Storing the absolute position here left ships parented to a jump point one
+            // jump-point distance further out.
             if (!newParent.TryGetDataBlob<PositionDB>(out var newParentPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
             newRelative = currentAbsolute - newParentPositionDB.AbsolutePosition;
-            if (!newParent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
-            var mass = massVolumeDB.MassTotal;
-            if(OwningEntity != null)
+            if (!newParent.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB))
             {
-                if (!_owningEntity_.TryGetDataBlob<MassVolumeDB>(out var owningEntity_MassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
-                mass += owningEntity_MassVolumeDB.MassTotal;
+                SGP = double.PositiveInfinity;
             }
-            SGP = GeneralMath.StandardGravitationalParameter(mass);
+            else
+            {
+                var mass = massVolumeDB.MassTotal;
+                if(OwningEntity != null)
+                {
+                    if (!_owningEntity_.TryGetDataBlob<MassVolumeDB>(out var owningEntity_MassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                    mass += owningEntity_MassVolumeDB.MassTotal;
+                }
+                SGP = GeneralMath.StandardGravitationalParameter(mass);
+            }
         }
         base.SetParent(newParent);
         RelativePosition = newRelative;

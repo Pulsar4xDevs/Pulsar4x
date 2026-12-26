@@ -151,6 +151,8 @@ public class ShipDesignUiTests
     {
         // Section heights with their headers: 2, 3, 4, 3, 5, 4 = 21; 2+3+4 = 9 against 12 and 2+3+4+3 = 12 against 9
         // tie, and on a tie the left half gets more.
+        Assert.That(ShipDesignUi.StatSections(false, false, false, false, 0, station: true).Select(s => s.Section),
+            Is.EqualTo(new[] { StatSection.Mass, StatSection.Station, StatSection.Crew }), "a station's own section comes after its mass");
         var sections = ShipDesignUi.StatSections(true, true, true, true, 2);
         Assert.That(ShipDesignUi.SplitSections(sections), Is.EqualTo(4));
         Assert.That(ShipDesignUi.TallerHalfRows(sections), Is.EqualTo(12));

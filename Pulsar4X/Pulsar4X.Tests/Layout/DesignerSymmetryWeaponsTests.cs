@@ -142,8 +142,10 @@ public class DesignerSymmetryWeaponsTests
         var design = Design("flashpoint-ship-donnager");
         string id = SlotNamed(design, "Hydra MIRV Launcher #1");
         var start = design.Layout!.Find(id)!.RectM;
-        // Mid-ship on the port side, dragged well out (or deep in).
-        double x = 0;
+        // About mid-ship on the port side, where no other outer part stands, dragged well out (or deep in).
+        double span = Math.Max(start.Length, start.Width);
+        double x = Enumerable.Range(0, 400).Select(k => (k % 2 == 0 ? 0.125 : -0.125) * k).First(at => !design.Layout.Slots.Any(o =>
+            o.SlotId != id && o.Side != SlotSide.Inside && !o.OnSpine && o.RectM.MaxY > 0 && Math.Abs(o.RectM.Centre.X - at) < (o.RectM.Length + span) / 2 + 0.5));
         ShipDesignLayout.MoveSlot(design, id, null, x, start.Centre.Y + dy);
         ShipDesignLayout.DropSlot(design, id, Data, snap: true);
 

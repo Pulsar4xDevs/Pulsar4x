@@ -4,6 +4,7 @@ using Pulsar4X.Api;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
 using Pulsar4X.Galaxy;
+using Pulsar4X.Towing;
 
 namespace Pulsar4X.JumpPoints;
 
@@ -23,7 +24,7 @@ public static class JumpDrive
 
     /// <summary>
     /// False when the ship can never make a jump as it is: no drive, a hull heavier than the drives can take, or a jump
-    /// that needs energy the ship cannot store or make. A store that is only short is not a refusal: the jump waits.
+    /// that needs energy the ship cannot store or make, or a hull in tow (the gate takes one ship at a time). A store that is only short is not a refusal: the jump waits.
     /// </summary>
     public static bool CanJump(Entity ship, out string reason)
     {
@@ -39,14 +40,18 @@ public static class JumpDrive
             return false;
         }
         double need = EnergyNeeded(ship);
-        if (need <= 0)
-            return true;
-        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)
-            || !power.EnergyStoreMax.TryGetValue(drive.EnergyType, out double storeMax)
-            || storeMax + 1e-6 < need
-            || power.TotalOutputMax <= 0)
+        if (need > 0
+            && (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)
+                || !power.EnergyStoreMax.TryGetValue(drive.EnergyType, out double storeMax)
+                || storeMax + 1e-6 < need
+                || power.TotalOutputMax <= 0))
         {
             reason = "the ship cannot store the energy a jump takes";
+            return false;
+        }
+        if (ship.HasDataBlob<TowingDB>())
+        {
+            reason = Tow.CannotJump;
             return false;
         }
         return true;
@@ -54,7 +59,7 @@ public static class JumpDrive
 
     /// <summary>
     /// For the API: why <paramref name="ship"/> cannot jump now, with <paramref name="reason"/> in <see cref="CanJump"/>'s words.
-    /// NoDrive, HullTooHeavy and BatteriesTooSmall are exactly the cases where CanJump is false, in its order.
+    /// NoDrive, HullTooHeavy, BatteriesTooSmall and Towing are exactly the cases where CanJump is false, in its order.
     /// StillCharging is only reported when CanJump is true: the store could hold the jump energy but holds less now
     /// (as of its last update; nothing is charged here), so a jump order would wait. None otherwise.
     /// </summary>
@@ -66,6 +71,8 @@ public static class JumpDrive
                 return JumpRefusalReason.NoDrive;
             if (DryMass(ship) > drive.MaxJumpMass_kg)
                 return JumpRefusalReason.HullTooHeavy;
+            if (reason == Tow.CannotJump)
+                return JumpRefusalReason.Towing;
             return JumpRefusalReason.BatteriesTooSmall;
         }
 

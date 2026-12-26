@@ -217,6 +217,18 @@ Done 2026-12-12 (branch `damage/ui-settings-cleanup`): the test and the `DamageV
 
 2026-12-24, job ground-combat-slice6. `ClashTestField.Battle` with seeds 315 and 622 is still going after 30 clashes: what is left of both armies keeps firing without hurting anybody, and any fire sets `GroundBattle.QuietClashes` back to 0. (It was four in a thousand; two came from groups that waited for ever for one that could not go on, fixed in `ClashState.MeanRemaining`.) A clash in which nobody is hurt could count as quiet, as it already does for strikes, but that changes the rule in [ground-combat-battle.md](design/ground-combat-battle.md).
 
+### The reference hauler's dry mass is 37 kg off the starting Miner
+
+2026-12-25, job ada-space-stations-s2-1225. `EmbodiedEnergyTests.Freight_ForAStockShip_FromTheMoveCostHook` fails: `EnergyPricing.ReferenceHauler.DryMass_kg` is 57,568 kg and the Miner now comes out at 57,531 kg. Probably the strut changes in `ShipSupports` (e584cd857), made after the constant was last set; not bisected. The constant prices depot delivery, so changing it moves market prices a little.
+
+### 'fusion-fuel' has no physics profile
+
+2026-12-25, job ada-ship-designer-cones-1224. `ComponentShapeTests.EveryTemplateResourceHasAPhysicsProfile` fails: the mod data names the resource 'fusion-fuel', which has no PartMat.
+
+### The drawn nose of a coasting ship is not the one a hit is worked out for
+
+2026-12-24, job ada-ship-visuals-attitude-1224. The map now holds a coasting ship's nose fixed in space (`MapHeading.CommandedOf`, `ShipAttitude`), but `ShipFacing.GetFacing` (damage) still takes prograde for a ship with no burn or warp, so the side that is hit can differ from the side drawn toward the shot. The drawn heading is the client's alone and is not saved. To make them agree the ship needs an attitude of its own in the engine.
+
 ### A solar panel takes all of a star's light if the bands touch at all
 
 2026-12-24, job star-types-1224. `EnergyGenHotloopProcessor.AbsorbedPower` works out `overlapFraction`, the share of the star's band that the panel covers, and never uses it: a panel tuned to a sliver of the spectrum gets the whole flux at the efficiency of that sliver. Using it would cut every panel's output, the Sun's included, so it needs a balance pass. Black holes, neutron stars and brown dwarfs give the test panel in `StarTypeTests.ASolarPanelsOutput_FollowsTheStar` (400 to 700 nm) nothing either way.
@@ -540,6 +552,56 @@ Seen 2026-12-22 (job orbits-orders-1222, ADA-348). `OrbitalMath.GetStateVectors(
 2026-12-23, job industry-v2-followups-1223. `NpcGeoPlan.TryQueueBuild` asks the market for a missing input through `FactionSpawner.RequestHold`, which issues `SetStockRangeCommand` with MarketMin = max(existing, hold) but keeps the existing rule's Max. When the kit holds less than the hold, the command leaves MarketMin at the kit's amount, so no buy-and-hold row covers the lab. Our guess is that `StockRules.SetRange` refuses it, either `RangeRefusal` for a market max below the market min or `FillRefusal`; we did not pin down which. Seen with power harness and control units before the kits were raised to cover a lab (`NpcLabsIndustryTests.ACharteredCompany_ShortOfMaterials_QueuesNothing_AndAsksTheMarket`). Check the command's refusal in `RequestHold` first.
 
 
+### Spaceport styles, shuttle flight and star: to see in the GUI
+
+2026-12-24, job ada-shuttle-spaceport-visuals-1224. Checked with tests and offscreen pictures only. In the game, look at: a whole Follow Shuttle ride with each Spaceport look (Production tab, "Spaceport look"); the parting of the booster and its plume; the zoom on arrival; turning the view up over the rocket on the pad; the star on the map and in the sky over a pad. Known limits: the tower's arms do not move and a ferry is always drawn over the tower; another faction's colony, whose layout we do not know, shows neither runway nor tower, so its winged ferries land tail first; low over the equator the view can be turned only part of the way round, since the map camera has no roll.
+
 ### Shuttle follow, staged launch and ground detail: to see in the GUI
 
 2026-12-24, job shuttle-ground-1224. Checked with tests and offscreen pictures only. In the game, look at: Follow Shuttle from pad to ship and back; the booster dropping off an Earth launch (`SpaceportFerryFlight.StageShare`); the ground on a pad (`GroundDetail.Strength` sets how strong each family is); and clouds going as the camera drops below 150 km of view (`SysBodyIcon.CloudShow`). The map has no perspective over one body's ground, so the clouds' shift over it (`SpherePatch.CloudHeightRadii`) is small.
+
+### Agent orders and planners reach into other systems without a lock
+
+A threaded step (`EnableMultiThreading`) runs each system on its own thread, but `AgentProcessor.HandDown`/`AssignGoal`/`ScheduleAgent` write the `GoalsDB`, action queue and interrupt queue of a subordinate that may be in another system, and `MarketRun`, `SupplyLocalPlan`, `PassengerPlan` and `FleetParcel` read other systems' colonies live. `EngineGameServer` projects the whole fleet tree on whichever thread published `OrdersChanged`. Found by reading, not by a failing run. A fix would defer cross-system hand-downs, and the projection, to the end of the step, as transfers already are.
+
+### Removing a warp drive leaves its warp numbers on the ship
+
+2026-12-24, job tweaker-warp-speed-power-1224. `WarpDriveAtb.OnComponentUninstallation` is empty, so a refit or damage removal that takes a drive off leaves `WarpAbilityDB` with that drive's creation, sustain and collapse costs, its coupling and its bleed. `TotalWarpPower` is only rebuilt the next time a drive is installed (`WarpMath.CalcMaxWarpAndEnergyUsage`). With the two warp tiers (Alcubierre and Superluminal) a refit that swaps one tier for the other keeps the old tier's coupling, because installation takes the greater coupling. Read in the code during the two-tier warp change; no test shows it yet. Not changed: the fix touches refits, so ask Jon first.
+
+### The ship designer's part type filter ends a combo it did not begin
+
+2026-12-25, job design-window-tabs-1225. `ShipDesignWindow.DisplayComponentSelection` calls `ImGui.EndCombo()` inside `if (ImGui.Combo("###component-filter", ...))`. `ImGui.Combo` closes its own popup, so picking a type makes an unmatched EndCombo, which can assert or upset the window stack. Found by reading, not seen in the GUI. Fix: drop the call, then pick a type in the GUI.
+
+### A warp that starts and ends inside one tick misses its drop-in pause
+
+`Game.ArmHaltingInterupts` caps a step at a warp's `PredictedExitTime` only when the warp is already under way as the step starts (`WarpMovingDB.HasStarted`). Since the two-tier warp (24 Dec 2026) a stock ship charges, warps and drops in well inside a 5-day tick, so a checked Pause on the warp order (or a faction halting on WarpExited) stops the clock at the end of the tick, not at the drop-in instant. `EventPauseGeoSurveyTests.Quickstart_fleet_geo_survey_pauses_at_the_checked_warp_drop_in_only` now steps hourly until the bubble opens to work around it. Fix: let a warp that opens mid-step cap the current step at its exit (or end the step at the bubble's opening when such a halt is wanted). Not fixed.
+
+### Four older tests fail beside the towing work
+
+2026-12-25, job ship-towing-1225. None has a tow in it. We read the code and history; we have not run them on a clean 36a23370e.
+
+- `ApiMovementOrderTests.GoToBody_emptyChair_queuesPlannerActions_withoutAGoal`: the planner queues a `Transfer` (`SoiTransferAction`), a name the test does not list.
+- `DoomCoreSalvageTests.OnEarlyTech_TheCoresWarpDriveAndPowerPlant_LetAStarshipWarp_WithNoWarpResearch`: the bubble needs 2,500 MJ and 44.5 kW; the refit has 2,000 MJ and 36.9 kW. Likely the same retune. If so, the salvaged doom core no longer lets a Starship warp with one plant and one more battery, which was the point of it.
+- `CombatSaveLoadTests.MidCombatSave_WhileMissilesLaunch_...` and `..._WithMissilesInFlight_...`: every magazine is empty by 30 s, so no ship is still firing at the end. Cause not found.
+
+### The stock ship crew table in CrewBerthTests is out of date (fixed)
+
+2026-12-26, job ada-command-room-1225. Read again after the two-tier warp change (c13e2ecf6) and the Command Room change.
+
+### Colony patch: a building's zones that pass through each other are drawn in the wrong order
+
+2026-12-26, job colony-view-fix-1226. `ColonyGroundPatchBuilder` stands every zone up as its own solid, and a facility's zones often overlap in plan (a tower inside its hall). `ColonyPatchRenderer` sorts whole faces, and no order is right for faces that cut each other. Against a depth buffer, 2 to 3% of the quickstart Earth colony's pixels show the wrong zone, at any turn of the view. Separate buildings, and a roof over its own walls, sort right. A fix would cut the hidden part of a zone away when the patch is built.
+
+Partly done, job colony-textures-1226: a zone wholly inside another (fuel in its tank, goods in their shed) is left out (`IsInsideAnother`). Zones that cross each other, such as a hall standing on a low perimeter block, still sort wrongly.
+
+### A pinned colony's view does not turn with its planet (fixed)
+
+2026-12-26, job ada-colony-spin-lock-1226. Jon asked for the view to stay fixed to the colony. `Camera.HoldSite` now keeps how the site is seen and turns the view with the ground each frame, with a roll (`Camera.Roll`) for bodies whose axis leans. From far out (the body well inside the window) the view stands still as before, and eases back to the colony when we zoom in again. Checked with tests only; look at it in the game at hour steps. Two things still ignore the roll, both only behind a pinned colony: a jump point's swirl (`JumpPointRift`, `JumpPointIcon.DrawFlat`), and the cut between orbit lines before and behind the planet's disc, which is level on screen (`SystemMapRendering`, `behindIsUpper`).
+
+### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
+
+2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.
+
+### Two UI tests only pass if an earlier test made a game on their thread
+
+2026-12-26, job ada-industry-tiers-1226. `OrdnanceSelectionListTests.EveryMissileDesign_GetsItsOwnRow_InOrder_WithNoNulls` and `ObsoleteDesignUiTests.ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt` make a design with no game current, so `Game.RequireCurrent` throws. Run alone they always fail; in a full run they pass or fail by test order. They need a game made in their setup.

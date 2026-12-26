@@ -140,8 +140,12 @@ namespace Pulsar4X.Colonies
                     continue;
                 // Checked by id first: making a SpeciesCargo takes a cargoable id, and a load or a daily pass must not take one for nothing.
                 string id = entity.Id.ToString();
-                if (!data.LockedCargoGoods.Contains(id) && !data.CargoGoods.Contains(id))
-                    data.CargoGoods.Add(new SpeciesCargo(entity));
+                // A faction's colonies and passenger ships register from their own systems' threads.
+                lock (data)
+                {
+                    if (!data.LockedCargoGoods.Contains(id) && !data.CargoGoods.Contains(id))
+                        data.CargoGoods.Add(new SpeciesCargo(entity));
+                }
             }
         }
     }

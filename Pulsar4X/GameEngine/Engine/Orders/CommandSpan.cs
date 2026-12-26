@@ -108,11 +108,11 @@ public static class CommandSpan
             return null;
         var level = CommandGate.LevelOf(unit);
         if (level < CommandLevel.Ship)
-            return "Seat a captain first; wider reach needs a fleet run by a Flag Bridge / CIC with a Flag Officer.";
+            return "Seat a captain first; wider reach needs a fleet run by a Flag Bridge with a Flag Officer.";
         var state = CommandGate.StateOf(unit);
         if (level >= CommandLevel.Well && state.Limit.Length > 0)
             return state.Limit;
-        return "Wider reach needs a fleet goal: fit a Flag Bridge / CIC rated " + WantedFlagWord(wanted)
+        return "Wider reach needs a fleet goal: fit a Command Room with a Flag Deck rated " + WantedFlagWord(wanted)
             + " on the flagship (or name an HQ with one) and seat a Flag Officer"
             + (wanted >= CommandSpanKind.System ? " of rank " + (wanted >= CommandSpanKind.Neighbor ? CommandGate.SectorFlagRank : CommandGate.SystemFlagRank) + "+" : "")
             + ".";

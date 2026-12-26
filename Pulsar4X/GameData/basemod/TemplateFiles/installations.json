@@ -15,12 +15,10 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.15",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -47,8 +45,7 @@
             "W": 0.55,
             "H": 0.9,
             "Resources": {
-              "iron": 1.0,
-              "control-unit": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Pit", "Base": -1.5, "Top": 0 }
           },
@@ -84,8 +81,7 @@
             "W": 0.08,
             "H": 0.2,
             "Resources": {
-              "structural-steel": 0.4,
-              "iron": 0.4
+              "structural-steel": 0.4
             },
             "Rise": { "Form": "Mast", "Top": 1 }
           },
@@ -97,7 +93,6 @@
             "W": 0.22,
             "H": 0.3,
             "Resources": {
-              "control-unit": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0,
               "space-crete": 1.0,
@@ -376,10 +371,10 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.40",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
-        "electric-motor": "[Mass] * 0.15",
+        "electric-motor": "[Mass] * 0.10",
+        "fluid-system": "[Mass] * 0.10",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.05"
       },
@@ -408,8 +403,8 @@
             "W": 0.7,
             "H": 0.28,
             "Resources": {
-              "iron": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -421,8 +416,8 @@
             "W": 0.7,
             "H": 0.28,
             "Resources": {
-              "iron": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -434,8 +429,8 @@
             "W": 0.7,
             "H": 0.28,
             "Resources": {
-              "iron": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -451,7 +446,8 @@
               "structural-steel": 2.0,
               "control-unit": 1.0,
               "power-harness": 1.0,
-              "electric-motor": 1.0
+              "electric-motor": 1.0,
+              "fluid-system": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }
           }
@@ -659,9 +655,8 @@
         "BuildPointCost": "10000"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.40",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.10",
         "fluid-system": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.10",
         "control-unit": "[Mass] * 0.15"
@@ -693,7 +688,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Wall", "Top": 0.15 }
           },
@@ -706,9 +701,9 @@
             "H": 0.65,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "fluid-system": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }
           },
@@ -733,8 +728,7 @@
             "W": 0.3,
             "H": 0.42,
             "Resources": {
-              "structural-steel": 0.5,
-              "iron": 0.5
+              "structural-steel": 0.5
             },
             "Rise": { "Form": "Dome", "Top": 1 }
           },
@@ -1029,13 +1023,11 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "fluid-system": "[Mass] * 0.10",
         "electric-motor": "[Mass] * 0.05",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -1064,7 +1056,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -1089,8 +1081,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           },
@@ -1102,8 +1093,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.45 }
           },
@@ -1115,8 +1105,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           },
@@ -1128,8 +1117,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.45 }
           },
@@ -1154,11 +1142,10 @@
             "H": 0.6,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "power-harness": 1.0,
               "fluid-system": 1.0,
               "electric-motor": 1.0,
-              "control-unit": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           }
@@ -1447,12 +1434,10 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.10",
-        "power-harness": "[Mass] * 0.10",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -1481,7 +1466,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -1494,10 +1479,8 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
-              "electric-motor": 1.0,
-              "control-unit": 1.0
+              "electric-motor": 1.0
             },
             "Rise": { "Form": "Sawtooth", "Top": 1 }
           },
@@ -1535,8 +1518,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -1548,7 +1531,6 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
               "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 1.6 }
@@ -1664,9 +1646,8 @@
         "BuildPointCost": "20000 * Pow(PropertyValue('Slip Size') / 85000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.10",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.05"
@@ -1697,7 +1678,7 @@
             "H": 0.44,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.08 }
           },
@@ -1709,8 +1690,7 @@
             "W": 0.7,
             "H": 0.08,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 1 }
           },
@@ -1722,8 +1702,7 @@
             "W": 0.7,
             "H": 0.08,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 1 }
           },
@@ -1735,11 +1714,11 @@
             "W": 0.21,
             "H": 0.75,
             "Resources": {
-              "iron": 1.0,
               "space-crete": 1.0,
               "power-harness": 1.0,
               "electric-motor": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.7 }
           }
@@ -1781,9 +1760,9 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg). A slip on the ground stops at 250 t: a heavier hull cannot stand under its own weight and lift off. An Orbital Drydock goes further.'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg) on Earth. A slip on the ground of Earth stops at 220 t: a heavier hull cannot stand under its own weight and lift off. The easier the climb to orbit, the heavier the hull the same slip takes: 1.7 times on Mars, 3.7 times on Luna, 100 times on Ceres. An Orbital Drydock is not limited by the ground.'",
           "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 250000)",
+          "MaxFormula": "Min(TechData('tech-shipyard-slip-max-size') + 80000, 220000)",
           "MinFormula": "1000",
           "StepFormula": "1000",
           "PropertyFormula": "85000"
@@ -1834,17 +1813,17 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
-      "UniqueID": "logistics-office",
-      "Name": "Prefab Logistics Office",
+      "UniqueID": "admin-complex-prefab",
+      "Name": "Prefab Colony Admin",
       "Formulas": {
-        "Description": "A freightable office for import and export; the site office handles more goods. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
-        "Mass": "1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
+        "Description": "A small, freightable Colony Admin: offices for an administrator, up to six seats for officers and the Market and Industry Heads, and a small logistics office for import and export if we give it Logistic Capacity; the site-built Colony Admin handles more goods. Drop pods land it one way on a colony with no Spaceport, packed for a Construction Office to assemble.",
+        "Mass": "2000 + 500 * PropertyValue('Seat Factor') + 1000 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
+        "CrewReq": "5 + 1.25 * PropertyValue('Seat Factor') + 2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "60 * Pow(PropertyValue('Logistic Capacity') / 2, 1.1)",
-        "BuildPointCost": "[Mass] * Pow(PropertyValue('Logistic Capacity') / 2, 0.4)"
+        "CreditCost": "60 + 120 * PropertyValue('Seat Factor') + 60 * Pow(PropertyValue('Logistic Capacity') / 2, 1.1)",
+        "BuildPointCost": "1000 + 50 * PropertyValue('Seat Factor') + 1000 * Pow(PropertyValue('Logistic Capacity') / 2, 1.15)"
       },
       "ResourceCost": {
         "light-structure": "[Mass] * 0.60",
@@ -1861,7 +1840,7 @@
           "ClearArcDeg": 0
         },
         "Site": {
-          "Kind": "logistics",
+          "Kind": "admin",
           "Albedo": 0.6,
           "Hardness": "Light",
           "HeightM": 8,
@@ -1940,7 +1919,7 @@
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.5 * 2 * Pow(PropertyValue('Logistic Capacity') / 2, 0.85)"
+          "PropertyFormula": "2.5 + 0.625 * PropertyValue('Seat Factor') + 1 * Pow(PropertyValue('Logistic Capacity') / 2, 0.85)"
         },
         {
           "Name": "DBargsPower",
@@ -1950,167 +1929,117 @@
           "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
         },
         {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(5, 1000)",
+          "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
           "Name": "Logistic Capacity",
-          "DescriptionFormula": "'How many different items this office can handle'",
+          "DescriptionFormula": "'How many different items this office can trade and haul. At 0 it has no logistics office, and logistics adds nothing to its size or cost.'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "DataDict": {},
           "MaxFormula": "5",
-          "MinFormula": "2",
+          "MinFormula": "0",
           "StepFormula": "1",
           "PropertyFormula": "2"
         },
         {
-          "Name": "db",
+          "Name": "DBargsLogistics",
           "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Logistic Capacity') > 0, true, false)",
           "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
           "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Seats in this complex: Sensors, Weapons or Engineering for navy officers, Market and Industry for the colony heads. A colony needs a Market or Industry seat to seat that head. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this complex.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'What the officer seats add: the first is a small operations room (500 kg), each one after it 35 % of that.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Officer Seats')) + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
         },
         {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "300 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)"
-        }
-      ]
-    }
-  },
-  {
-    "Type": "ComponentTemplate",
-    "Payload": {
-      "UniqueID": "logistics-office-site",
-      "Name": "Logistics Office",
-      "Formulas": {
-        "Description": "A site-built office for import and export. Assembled in place. It cannot be freighted.",
-        "Mass": "25000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
-        "Volume": "[Mass] / 300",
-        "HTK": "0.5",
-        "CrewReq": "40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
-        "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Logistic Capacity') / 20, 1.1)",
-        "BuildPointCost": "8000 * Pow(PropertyValue('Logistic Capacity') / 20, 1.15)"
-      },
-      "ResourceCost": {
-        "iron": "[Mass] * 0.30",
-        "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
-        "power-harness": "[Mass] * 0.10",
-        "control-unit": "[Mass] * 0.10"
-      },
-      "Shape": {
-        "Envelope": {
-          "Aspect": 1.6
-        },
-        "Placement": {
-          "Exposure": "Internal",
-          "Faces": "None",
-          "ClearArcDeg": 0
-        },
-        "Site": {
-          "Kind": "logistics",
-          "Albedo": 0.4,
-          "Hardness": "Medium",
-          "HeightM": 14,
-          "AreaProperty": "Ground Area"
-        },
-        "Zones": [
-          {
-            "Id": "office",
-            "Side": "Port",
-            "Op": "rect",
-            "X": 0.04,
-            "W": 0.36,
-            "H": 0.55,
-            "Resources": {
-              "space-crete": 1.0,
-              "power-harness": 1.0,
-              "control-unit": 1.0
-            },
-            "Rise": { "Form": "Hall", "Top": 1 }
-          },
-          {
-            "Id": "vehicle-yard",
-            "Side": "Starboard",
-            "Op": "rect",
-            "X": 0.04,
-            "W": 0.36,
-            "H": 0.35,
-            "Resources": {
-              "iron": 0.3
-            },
-            "Rise": { "Form": "Block", "Top": 0.05 }
-          },
-          {
-            "Id": "depot-shed",
-            "Side": "Center",
-            "Op": "shell",
-            "X": 0.46,
-            "W": 0.5,
-            "H": 0.8,
-            "Thickness": 0.05,
-            "Resources": {
-              "iron": 1.0,
-              "structural-steel": 1.0
-            },
-            "Rise": { "Form": "Hall", "Top": 0.8 }
-          },
-          {
-            "Id": "dispatch-mast",
-            "Side": "Starboard",
-            "Op": "disc",
-            "X": 0.36,
-            "W": 0.06,
-            "H": 0.1,
-            "Resources": {
-              "power-harness": 0.2
-            },
-            "Rise": { "Form": "Mast", "Top": 1.5 }
-          }
-        ],
-        "Hardpoints": []
-      },
-      "ComponentType":"Facility",
-      "MountType": "PlanetInstallation",
-      "CargoTypeID": "None",
-      "IndustryTypeID": "installation-construction",
-      "Properties": [
-        {
-          "Name": "Power Draw",
-          "Better": "Lower",
-          "Units": "kW",
-          "DescriptionFormula": "'0.5 kW per crew.'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "0.5 * 40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.85)"
-        },
-        {
-          "Name": "DBargsPower",
-          "DescriptionFormula": "''",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
-          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
-        },
-        {
-          "Name": "Logistic Capacity",
-          "DescriptionFormula": "'How many different items this office can handle'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "DataDict": {},
-          "MaxFormula": "80",
-          "MinFormula": "10",
-          "StepFormula": "5",
-          "PropertyFormula": "20"
-        },
-        {
-          "Name": "db",
-          "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
-          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
-        },
-        {
-          "Name": "Ground Area",
-          "Units": "m²",
-          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
-          "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "5000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)"
+          "PropertyFormula": "400 + 10 * PropertyValue('Seat Factor') + 300 * Pow(PropertyValue('Logistic Capacity') / 2, 0.75)"
         }
       ]
     }
@@ -2575,9 +2504,8 @@
         "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "light-structure": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.10",
         "control-unit": "[Mass] * 0.10"
@@ -2608,7 +2536,7 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Wall", "Top": 0.15 }
           },
@@ -2620,11 +2548,11 @@
             "W": 0.4,
             "H": 0.4,
             "Resources": {
-              "iron": 1.0,
               "light-structure": 1.0,
               "power-harness": 2.0,
               "space-crete": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -2636,7 +2564,6 @@
             "W": 0.45,
             "H": 0.3,
             "Resources": {
-              "iron": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0
             },
@@ -2650,7 +2577,6 @@
             "W": 0.45,
             "H": 0.3,
             "Resources": {
-              "iron": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0
             },
@@ -2664,7 +2590,7 @@
             "W": 0.4,
             "H": 0.25,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 0.03 }
           }
@@ -3231,9 +3157,8 @@
         "BuildPointCost": "5000"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30 * PropertyValue('Hostility')",
+        "structural-steel": "[Mass] * 0.55 * PropertyValue('Hostility')",
         "space-crete": "[Mass] * 0.30 * PropertyValue('Hostility')",
-        "structural-steel": "[Mass] * 0.25 * PropertyValue('Hostility')",
         "fluid-system": "[Mass] * 0.05 * PropertyValue('Hostility')",
         "power-harness": "[Mass] * 0.10 * PropertyValue('Hostility')"
       },
@@ -3264,7 +3189,6 @@
             "Resources": {
               "space-crete": 1.0,
               "structural-steel": 1.0,
-              "iron": 1.0,
               "fluid-system": 1.0
             },
             "Rise": { "Form": "Dome", "Top": 1 }
@@ -3290,8 +3214,7 @@
             "H": 0.45,
             "Resources": {
               "space-crete": 0.5,
-              "structural-steel": 0.5,
-              "iron": 0.5
+              "structural-steel": 0.5
             },
             "Rise": { "Form": "Dome", "Top": 0.6 }
           },
@@ -3304,8 +3227,7 @@
             "H": 0.45,
             "Resources": {
               "space-crete": 0.5,
-              "structural-steel": 0.5,
-              "iron": 0.5
+              "structural-steel": 0.5
             },
             "Rise": { "Form": "Dome", "Top": 0.6 }
           },
@@ -3318,7 +3240,7 @@
             "H": 0.4,
             "Resources": {
               "power-harness": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           }
@@ -3471,21 +3393,20 @@
     "Type": "ComponentTemplate",
     "Payload": {
       "UniqueID": "admin-complex",
-      "Name": "Administrative Complex",
+      "Name": "Colony Admin",
       "Formulas": {
-        "Description": "Office space for bureaucracy",
-        "Mass": "PropertyValue('Office Space') * 100",
+        "Description": "The seat of government on a colony: offices for its administrator, up to six seats for officers and the Market and Industry Heads, and a logistics office for import and export if we give it Logistic Capacity. Assembled in place. It cannot be freighted.",
+        "Mass": "100000 * PropertyValue('Admin Level Factor') + 500 * PropertyValue('Seat Factor') + 25000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
-        "CrewReq": "PropertyValue('Office Space') * 0.25 * Pow(PropertyValue('Office Space') / 1000, -0.25)",
+        "CrewReq": "250 * PropertyValue('Admin Level Factor') + 1.25 * PropertyValue('Seat Factor') + 40 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)",
         "ResearchCost": "0",
-        "CreditCost": "120 * Pow(PropertyValue('Office Space') / 1000, 1.1)",
-        "BuildPointCost": "[Mass] * 0.1 * Pow(PropertyValue('Office Space') / 1000, 0.15)"
+        "CreditCost": "120 * PropertyValue('Admin Level Factor') + 120 * PropertyValue('Seat Factor') + 120 * Pow(PropertyValue('Logistic Capacity') / 20, 1.1)",
+        "BuildPointCost": "10000 * PropertyValue('Admin Level Factor') + 50 * PropertyValue('Seat Factor') + 8000 * Pow(PropertyValue('Logistic Capacity') / 20, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "light-structure": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.10",
         "control-unit": "[Mass] * 0.10"
@@ -3515,7 +3436,7 @@
             "W": 1.0,
             "H": 1.0,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 0.02 }
           },
@@ -3528,11 +3449,11 @@
             "H": 0.76,
             "Thickness": 0.16,
             "Resources": {
-              "iron": 1.0,
               "light-structure": 1.0,
               "power-harness": 2.0,
               "space-crete": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           },
@@ -3558,8 +3479,8 @@
             "W": 0.1,
             "H": 0.4,
             "Resources": {
-              "iron": 0.3,
-              "power-harness": 0.3
+              "power-harness": 0.3,
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           }
@@ -3577,7 +3498,7 @@
           "Units": "kW",
           "DescriptionFormula": "'0.5 kW per crew.'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "(0.5 * PropertyValue('Office Space') * 0.25) * Pow(PropertyValue('Office Space') / 1000, -0.15)"
+          "PropertyFormula": "125 * PropertyValue('Admin Level Factor') + 0.625 * PropertyValue('Seat Factor') + 20 * Pow(PropertyValue('Logistic Capacity') / 20, 0.85)"
         },
         {
           "Name": "DBargsPower",
@@ -3597,27 +3518,123 @@
           "PropertyFormula": "5"
         },
         {
-          "Name": "Office Space",
-          "DescriptionFormula": "'Provides desk space for workers'",
-          "GuiHint": "GuiSelectionMaxMinInt",
-          "MaxFormula": "10000",
-          "MinFormula": "10",
-          "StepFormula": "100",
-          "LogScale": true,
-          "PropertyFormula": "1000"
+          "Name": "Admin Level Factor",
+          "DescriptionFormula": "'Size of the offices: 1 for a Colony office, half as much again for each Admin Level above it.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "1 + 0.5 * (PropertyValue('Admin Level') - 5)"
         },
         {
           "Name": "DBargs",
           "GuiHint": "None",
-          "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), PropertyValue('Office Space'))",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Admin Level'), 1000)",
           "AttributeType": "GameEngine.People.AdminSpaceAtb"
+        },
+        {
+          "Name": "Logistic Capacity",
+          "DescriptionFormula": "'How many different items this office can trade and haul. At 0 it has no logistics office, and logistics adds nothing to its size or cost.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "DataDict": {},
+          "MaxFormula": "80",
+          "MinFormula": "0",
+          "StepFormula": "5",
+          "PropertyFormula": "10"
+        },
+        {
+          "Name": "DBargsLogistics",
+          "GuiHint": "None",
+          "GuiIsEnabledFormula": "if(PropertyValue('Logistic Capacity') > 0, true, false)",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Logistic Capacity'))",
+          "AttributeType": "Pulsar4X.Logistics.LogiBaseAtb"
+        },
+        {
+          "Name": "Seat 1",
+          "DescriptionFormula": "'Seats in this complex: Sensors, Weapons or Engineering for navy officers, Market and Industry for the colony heads. A colony needs a Market or Industry seat to seat that head. Fill one and an empty one follows, up to six; set one to None to remove it. A second seat of a role is a backup. A Captain seat does nothing on a colony.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 2",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 1') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 3",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 2') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 4",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 3') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 5",
+          "DescriptionFormula": "'The next officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 4') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Seat 6",
+          "DescriptionFormula": "'The last officer seat in this complex, or None.'",
+          "GuiHint": "GuiEnumSelectionList",
+          "GuiIsEnabledFormula": "if(PropertyValue('Seat 5') > 0, true, false)",
+          "EnumTypeName": "GameEngine.People.OfficerSeatRole",
+          "MaxFormula": "6",
+          "MinFormula": "0",
+          "StepFormula": "1",
+          "PropertyFormula": "0"
+        },
+        {
+          "Name": "Officer Seats",
+          "DescriptionFormula": "'Officer seats in this complex.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Seat 1')) + Min(1, PropertyValue('Seat 2')) + Min(1, PropertyValue('Seat 3')) + Min(1, PropertyValue('Seat 4')) + Min(1, PropertyValue('Seat 5')) + Min(1, PropertyValue('Seat 6'))"
+        },
+        {
+          "Name": "Seat Factor",
+          "DescriptionFormula": "'What the officer seats add: the first is a small operations room (500 kg), each one after it 35 % of that.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "Min(1, PropertyValue('Officer Seats')) + 0.35 * Max(0, PropertyValue('Officer Seats') - 1)"
+        },
+        {
+          "Name": "DBargsOfficerSeats",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Seat 1'), PropertyValue('Seat 2'), PropertyValue('Seat 3'), PropertyValue('Seat 4'), PropertyValue('Seat 5'), PropertyValue('Seat 6'))",
+          "AttributeType": "GameEngine.People.OfficerSeatsAtb"
         },
         {
           "Name": "Ground Area",
           "Units": "m²",
           "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
           "GuiHint": "GuiTextDisplay",
-          "PropertyFormula": "PropertyValue('Office Space') * 2"
+          "PropertyFormula": "2000 * PropertyValue('Admin Level Factor') + 10 * PropertyValue('Seat Factor') + 5000 * Pow(PropertyValue('Logistic Capacity') / 20, 0.75)"
         }
       ]
     }
@@ -3638,10 +3655,10 @@
         "BuildPointCost": "PropertyValue('Level') * 200 * Pow(PropertyValue('Level') / 1, 0.15)"
       },
       "ResourceCost": {
-        "light-structure": "[Mass] * 0.50",
-        "electric-motor": "[Mass] * 0.20",
-        "power-harness": "[Mass] * 0.15",
-        "control-unit": "[Mass] * 0.15",
+        "light-structure": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.50",
+        "electric-motor": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.20",
+        "power-harness": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.15",
+        "control-unit": "([Mass] - if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)) * 0.15",
         "silicon": "if(PropertyValue('Power Source') = 'solar', PropertyValue('Power Source Mass') * 0.5, 0)"
       },
       "Shape": {
@@ -3854,12 +3871,10 @@
         "BuildPointCost": "PropertyValue('Level') * 2000 * Pow(PropertyValue('Level') / 1, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.55",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.10",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -3886,8 +3901,8 @@
             "W": 0.5,
             "H": 0.8,
             "Resources": {
-              "iron": 0.4,
-              "space-crete": 0.4
+              "space-crete": 0.4,
+              "structural-steel": 0.4
             },
             "Rise": { "Form": "Block", "Top": 0.1 }
           },
@@ -3911,10 +3926,9 @@
             "W": 0.38,
             "H": 0.4,
             "Resources": {
-              "iron": 1.0,
               "power-harness": 1.0,
               "electric-motor": 1.0,
-              "control-unit": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.35 }
           },
@@ -4140,12 +4154,10 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.10",
         "fluid-system": "[Mass] * 0.20",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -4172,7 +4184,7 @@
             "W": 0.44,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -4184,7 +4196,7 @@
             "W": 0.44,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -4196,7 +4208,7 @@
             "W": 0.3,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -4209,10 +4221,8 @@
             "H": 0.44,
             "Resources": {
               "structural-steel": 1.0,
-              "iron": 1.0,
               "power-harness": 1.0,
-              "fluid-system": 1.0,
-              "control-unit": 1.0
+              "fluid-system": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.6 }
           },
@@ -4225,7 +4235,7 @@
             "H": 0.3,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -4238,7 +4248,7 @@
             "H": 0.4,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.7 }
           }
@@ -4484,9 +4494,8 @@
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 2), 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.15"
@@ -4517,7 +4526,7 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -4530,7 +4539,7 @@
             "H": 0.35,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.04 }
           },
@@ -4542,8 +4551,7 @@
             "W": 0.08,
             "H": 0.12,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 1 }
           },
@@ -4555,8 +4563,8 @@
             "W": 0.22,
             "H": 0.45,
             "Resources": {
-              "iron": 0.4,
-              "space-crete": 0.4
+              "space-crete": 0.4,
+              "structural-steel": 0.4
             },
             "Rise": { "Form": "Hall", "Top": 0.25 }
           },
@@ -4642,9 +4650,9 @@
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.35",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
+        "precision-assembly": "[Mass] * 0.10",
         "electric-motor": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.15"
@@ -4675,7 +4683,7 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -4688,7 +4696,7 @@
             "H": 0.45,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.04 }
           },
@@ -4700,8 +4708,7 @@
             "W": 0.1,
             "H": 0.12,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 1 }
           },
@@ -4713,8 +4720,8 @@
             "W": 0.22,
             "H": 0.45,
             "Resources": {
-              "iron": 0.4,
-              "space-crete": 0.4
+              "space-crete": 0.4,
+              "structural-steel": 0.4
             },
             "Rise": { "Form": "Hall", "Top": 0.25 }
           },
@@ -4729,7 +4736,8 @@
               "control-unit": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0,
-              "electric-motor": 1.0
+              "electric-motor": 1.0,
+              "precision-assembly": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.2 }
           }
@@ -4800,9 +4808,9 @@
         "BuildPointCost": "[Mass] * 0.1 * Pow((PropertyValue('Survey Speed') / 10), 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.35",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
+        "pressure-vessel": "[Mass] * 0.10",
         "electric-motor": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.15"
@@ -4833,7 +4841,7 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": { "Form": "Wall", "Top": 0.1 }
           },
@@ -4846,7 +4854,8 @@
             "H": 0.6,
             "Resources": {
               "structural-steel": 1.0,
-              "space-crete": 1.0
+              "space-crete": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 0.4 }
           },
@@ -4858,7 +4867,8 @@
             "W": 0.15,
             "H": 0.2,
             "Resources": {
-              "structural-steel": 0.2
+              "structural-steel": 0.2,
+              "pressure-vessel": 0.2
             },
             "Rise": { "Form": "Pit", "Base": -0.5, "Top": 0 }
           },
@@ -4870,8 +4880,8 @@
             "W": 0.22,
             "H": 0.45,
             "Resources": {
-              "iron": 0.4,
-              "space-crete": 0.4
+              "space-crete": 0.4,
+              "structural-steel": 0.4
             },
             "Rise": { "Form": "Hall", "Top": 0.25 }
           },
@@ -4886,7 +4896,8 @@
               "control-unit": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0,
-              "electric-motor": 1.0
+              "electric-motor": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.2 }
           }
@@ -4957,10 +4968,11 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
-        "electric-motor": "[Mass] * 0.15",
+        "pressure-vessel": "[Mass] * 0.15",
+        "electric-motor": "[Mass] * 0.10",
+        "precision-assembly": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.05"
       },
@@ -4990,7 +5002,8 @@
             "H": 0.4,
             "Resources": {
               "space-crete": 1.0,
-              "structural-steel": 1.0
+              "structural-steel": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Shaft", "Base": -6, "Top": 0, "WallM": 1, "WidthM": 12 }
           },
@@ -5002,8 +5015,8 @@
             "W": 0.15,
             "H": 0.12,
             "Resources": {
-              "iron": 1.0,
-              "structural-steel": 1.0
+              "structural-steel": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 1.4, "WidthM": 28 }
           },
@@ -5028,7 +5041,7 @@
             "W": 0.2,
             "H": 0.3,
             "Resources": {
-              "iron": 0.5
+              "structural-steel": 0.5
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           },
@@ -5042,8 +5055,9 @@
             "Resources": {
               "structural-steel": 1.0,
               "control-unit": 1.0,
-              "iron": 1.0,
-              "electric-motor": 1.0
+              "electric-motor": 1.0,
+              "pressure-vessel": 1.0,
+              "precision-assembly": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.45 }
           }
@@ -5136,9 +5150,9 @@
         "BuildPointCost": "[Mass] * 0.2 * Pow(PropertyValue('Area') / 1000000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.25",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
+        "pressure-vessel": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.15",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.05"
@@ -5168,8 +5182,8 @@
             "W": 0.6,
             "H": 0.9,
             "Resources": {
-              "iron": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Pit", "Base": -0.25, "Top": 0 }
           },
@@ -5182,7 +5196,8 @@
             "H": 0.35,
             "Resources": {
               "structural-steel": 1.0,
-              "space-crete": 1.0
+              "space-crete": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Mast", "Top": 0.6 }
           },
@@ -5194,7 +5209,8 @@
             "W": 0.4,
             "H": 0.03,
             "Resources": {
-              "structural-steel": 0.2
+              "structural-steel": 0.2,
+              "pressure-vessel": 0.2
             },
             "Rise": { "Form": "Block", "Top": 0.05 }
           },
@@ -5209,7 +5225,8 @@
               "control-unit": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0,
-              "electric-motor": 1.0
+              "electric-motor": 1.0,
+              "pressure-vessel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.5 }
           }
@@ -5301,9 +5318,8 @@
         "BuildPointCost": "3000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.40",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.10",
         "fluid-system": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05"
@@ -5334,7 +5350,6 @@
             "H": 0.44,
             "Resources": {
               "structural-steel": 1.0,
-              "iron": 1.0,
               "space-crete": 1.0,
               "fluid-system": 1.0,
               "electric-motor": 1.0,
@@ -5353,8 +5368,7 @@
             "W": 0.3,
             "H": 0.44,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Block",
@@ -5369,8 +5383,7 @@
             "W": 0.3,
             "H": 0.6,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -5385,8 +5398,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -5401,8 +5413,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Block",
@@ -6398,9 +6409,8 @@
         "BuildPointCost": "[Mass] * 0.5"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.25",
+        "structural-steel": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.55",
-        "structural-steel": "[Mass] * 0.05",
         "fluid-system": "[Mass] * 0.15"
       },
       "Shape": {
@@ -6442,7 +6452,7 @@
             "W": 1.0,
             "H": 0.1,
             "Resources": {
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.4 }
           },
@@ -6499,7 +6509,7 @@
       "UniqueID": "smelter-foundry",
       "Name": "Smelter & Foundry",
       "Formulas": {
-        "Description": "Site-built smelting specialist: steel, structural steel, light structure and regolith smelting at 1.5x points and 0.8x energy; other refining at half speed. The generalist Refinery keeps every recipe.",
+        "Description": "Site-built smelting specialist: steel, structural steel, light structure and regolith smelting at 1.5x points and 0.8x energy; other refining at half speed. The generalist Refinery keeps every recipe. On a station it is a zero-G line as well.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -6509,12 +6519,10 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.10",
-        "power-harness": "[Mass] * 0.10",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -6543,7 +6551,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -6574,8 +6582,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6590,8 +6597,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6606,8 +6612,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6622,8 +6627,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6654,10 +6658,9 @@
             "H": 0.6,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "power-harness": 1.0,
               "electric-motor": 1.0,
-              "control-unit": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6743,7 +6746,7 @@
       "UniqueID": "chemical-plant",
       "Name": "Chemical & Propellant Plant",
       "Formulas": {
-        "Description": "Site-built chemistry specialist: oxygen (water electrolysis), RP-1, methalox, hydrolox and plastic at 1.5x points and 0.8x energy; other refining at half speed. The generalist Refinery keeps every recipe.",
+        "Description": "Site-built chemistry specialist: oxygen (water electrolysis), RP-1, methalox, hydrolox and plastic at 1.5x points and 0.8x energy; other refining at half speed. The generalist Refinery keeps every recipe. On a station it is a zero-G line as well.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -6753,12 +6756,10 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "fluid-system": "[Mass] * 0.15",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -6787,7 +6788,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -6818,8 +6819,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6834,8 +6834,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6850,8 +6849,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6866,8 +6864,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6898,10 +6895,9 @@
             "H": 0.6,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "power-harness": 1.0,
               "fluid-system": 1.0,
-              "control-unit": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -6987,7 +6983,7 @@
       "UniqueID": "electronics-fab",
       "Name": "Electronics Fab",
       "Formulas": {
-        "Description": "Site-built electronics specialist: electronics, power harness and control units at 1.5x points and 0.8x energy; other manufacturing at half speed. It builds no components or installations.",
+        "Description": "Site-built electronics specialist: electronics, power harness and control units at 1.5x points and 0.8x energy; other manufacturing at half speed. It builds no components or installations. On a station it is a zero-G line as well.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -6997,7 +6993,7 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.30",
         "space-crete": "[Mass] * 0.30",
         "light-structure": "[Mass] * 0.15",
         "power-harness": "[Mass] * 0.10",
@@ -7031,7 +7027,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -7047,10 +7043,10 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "light-structure": 1.0,
               "control-unit": 1.0,
-              "fluid-system": 1.0
+              "fluid-system": 1.0,
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Sawtooth",
@@ -7098,8 +7094,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -7114,8 +7110,8 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
-              "light-structure": 0.1
+              "light-structure": 0.1,
+              "structural-steel": 0.1
             },
             "Rise": {
               "Form": "Block",
@@ -7237,9 +7233,8 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Size') / 1000, 0.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.10",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -7286,7 +7281,6 @@
             "H": 0.36,
             "Resources": {
               "structural-steel": 2.0,
-              "iron": 1.0,
               "space-crete": 1.0,
               "electric-motor": 1.0,
               "control-unit": 1.0
@@ -7304,8 +7298,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 2.0,
-              "iron": 1.0
+              "structural-steel": 2.0
             },
             "Rise": {
               "Form": "Hall",
@@ -7320,8 +7313,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 2.0,
-              "iron": 1.0
+              "structural-steel": 2.0
             },
             "Rise": {
               "Form": "Hall",
@@ -7336,8 +7328,7 @@
             "W": 0.2,
             "H": 0.36,
             "Resources": {
-              "structural-steel": 2.0,
-              "iron": 1.0
+              "structural-steel": 2.0
             },
             "Rise": {
               "Form": "Hall",
@@ -7367,7 +7358,6 @@
             "W": 0.33,
             "H": 0.6,
             "Resources": {
-              "iron": 1.0,
               "power-harness": 1.0,
               "structural-steel": 1.0
             },
@@ -7634,7 +7624,7 @@
       "UniqueID": "precision-works",
       "Name": "Precision Works",
       "Formulas": {
-        "Description": "Site-built precision specialist: pressure vessels and precision assemblies at 1.5x points and 0.8x energy; other manufacturing at half speed. It builds no components or installations.",
+        "Description": "Site-built precision specialist: pressure vessels and precision assemblies at 1.5x points and 0.8x energy; other manufacturing at half speed. It builds no components or installations. On a station it is a zero-G line as well.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -7644,9 +7634,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.45",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.15",
         "electric-motor": "[Mass] * 0.10",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -7678,7 +7667,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -7694,7 +7683,6 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
               "control-unit": 1.0
             },
@@ -7745,8 +7733,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -7761,7 +7749,6 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
               "structural-steel": 0.1
             },
             "Rise": {
@@ -7874,7 +7861,7 @@
       "UniqueID": "bio-lab",
       "Name": "Bio-lab",
       "Formulas": {
-        "Description": "Site-built biology specialist: medical supplies and fertiliser leached from regolith at 1.5x points and 0.8x energy; other manufacturing and refining at half speed. A Factory makes medical supplies without it.",
+        "Description": "Site-built biology specialist: medical supplies and fertiliser leached from regolith at 1.5x points and 0.8x energy; other manufacturing and refining at half speed. A Factory makes medical supplies without it. On a station it is a zero-G line as well.",
         "Mass": "PropertyValue('Size') * 2.5",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -7884,9 +7871,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.40",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.10",
         "fluid-system": "[Mass] * 0.15",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -7918,7 +7904,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -7934,7 +7920,6 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
               "fluid-system": 1.0,
               "power-harness": 1.0,
@@ -7986,8 +7971,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -8002,7 +7987,6 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
               "structural-steel": 0.1
             },
             "Rise": {
@@ -8106,9 +8090,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.10",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.05"
@@ -8140,7 +8123,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -8156,7 +8139,6 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
               "electric-motor": 1.0,
               "power-harness": 1.0,
@@ -8208,8 +8190,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -8224,7 +8206,6 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
               "structural-steel": 0.1
             },
             "Rise": {
@@ -8328,9 +8309,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
         "electric-motor": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -8362,7 +8342,7 @@
             "Thickness": 0.02,
             "Resources": {
               "space-crete": 0.3,
-              "iron": 0.3
+              "structural-steel": 0.3
             },
             "Rise": {
               "Form": "Wall",
@@ -8378,7 +8358,6 @@
             "H": 0.75,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
               "electric-motor": 1.0,
               "power-harness": 1.0,
@@ -8430,8 +8409,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "iron": 0.2,
-              "space-crete": 0.2
+              "space-crete": 0.2,
+              "structural-steel": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -8446,7 +8425,6 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "iron": 0.1,
               "structural-steel": 0.1
             },
             "Rise": {
@@ -8558,9 +8536,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 5000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.35",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.05",
         "fluid-system": "[Mass] * 0.20",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -8590,7 +8567,7 @@
             "W": 0.44,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": {
               "Form": "Block",
@@ -8605,7 +8582,7 @@
             "W": 0.44,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": {
               "Form": "Block",
@@ -8620,7 +8597,7 @@
             "W": 0.3,
             "H": 0.44,
             "Resources": {
-              "iron": 0.1
+              "structural-steel": 0.1
             },
             "Rise": {
               "Form": "Block",
@@ -8636,7 +8613,6 @@
             "H": 0.44,
             "Resources": {
               "structural-steel": 1.0,
-              "iron": 1.0,
               "power-harness": 1.0,
               "fluid-system": 1.0,
               "control-unit": 1.0
@@ -8655,7 +8631,7 @@
             "H": 0.3,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -8671,7 +8647,7 @@
             "H": 0.4,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -8756,7 +8732,7 @@
       "UniqueID": "zero-g-module",
       "Name": "Zero-G Module",
       "Formulas": {
-        "Description": "An orbital workshop over the colony: makes the Zero-G Alloy and Zero-G Crystal that no factory on the ground can. Lifted by the Spaceport the colony must have; it uses the colony's stores, power and crew.",
+        "Description": "An orbital workshop over the colony: makes the Zero-G Alloy, Zero-G Crystal and Zero-G Optics that no factory on the ground can, and goods that gain from weightlessness (Light Structure, Control Units, Precision Assemblies, Medical Supplies and others) a quarter faster than a ground line of its points, with half the process scrap. Lifted by the Spaceport the colony must have; it uses the colony's stores, power and crew.",
         "Mass": "PropertyValue('Size') * 1",
         "Volume": "[Mass] / 300",
         "HTK": "0.5",
@@ -8766,7 +8742,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 1000, 1.15)"
       },
       "ResourceCost": {
-        "light-structure": "[Mass] * 0.35",
+        "light-structure": "[Mass] * 0.25",
+        "carbon-fibre": "[Mass] * 0.10",
         "pressure-vessel": "[Mass] * 0.25",
         "precision-assembly": "[Mass] * 0.10",
         "electric-motor": "[Mass] * 0.10",
@@ -8799,7 +8776,8 @@
             "H": 1.0,
             "Thickness": 0.02,
             "Resources": {
-              "light-structure": 0.4
+              "light-structure": 0.4,
+              "carbon-fibre": 0.4
             },
             "Rise": {
               "Form": "Wall",
@@ -8817,7 +8795,8 @@
               "light-structure": 1.0,
               "pressure-vessel": 1.0,
               "precision-assembly": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "carbon-fibre": 1.0
             },
             "Rise": {
               "Form": "Sawtooth",
@@ -8833,7 +8812,8 @@
             "H": 0.65,
             "Thickness": 0.04,
             "Resources": {
-              "light-structure": 0.3
+              "light-structure": 0.3,
+              "carbon-fibre": 0.3
             },
             "Rise": {
               "Form": "Block",
@@ -8865,7 +8845,8 @@
             "W": 0.28,
             "H": 0.3,
             "Resources": {
-              "light-structure": 0.2
+              "light-structure": 0.2,
+              "carbon-fibre": 0.2
             },
             "Rise": {
               "Form": "Block",
@@ -8880,7 +8861,8 @@
             "W": 0.05,
             "H": 0.08,
             "Resources": {
-              "light-structure": 0.1
+              "light-structure": 0.1,
+              "carbon-fibre": 0.1
             },
             "Rise": {
               "Form": "Block",
@@ -8928,7 +8910,7 @@
         },
         {
           "Name": "Zero-G Points",
-          "DescriptionFormula": "'Daily points for zero-g recipes'",
+          "DescriptionFormula": "'Daily points for refining, and as many for manufacturing: only recipes that need or gain from zero-g'",
           "GuiHint": "GuiTextDisplay",
           "PropertyFormula": "PropertyValue('Size') * 0.1"
         },
@@ -8936,7 +8918,8 @@
           "Name": "Construction Points",
           "GuiHint": "None",
           "DataDict": {
-            "zero-g": "PropertyValue('Zero-G Points')"
+            "refining": "PropertyValue('Zero-G Points')",
+            "manufacturing": "PropertyValue('Zero-G Points')"
           },
           "PropertyFormula": "AtbConstrArgs([GuidDict])",
           "AttributeType": "Pulsar4X.Industry.IndustryAtb"
@@ -8974,8 +8957,10 @@
         "BuildPointCost": "20000 * Pow(PropertyValue('Slip Size') / 85000, 1.15)"
       },
       "ResourceCost": {
-        "light-structure": "[Mass] * 0.40",
-        "structural-steel": "[Mass] * 0.25",
+        "light-structure": "[Mass] * 0.30",
+        "carbon-fibre": "[Mass] * 0.10",
+        "structural-steel": "[Mass] * 0.15",
+        "zero-g-alloy": "[Mass] * 0.10",
         "electric-motor": "[Mass] * 0.15",
         "power-harness": "[Mass] * 0.10",
         "control-unit": "[Mass] * 0.10"
@@ -9005,7 +8990,8 @@
             "W": 0.7,
             "H": 0.44,
             "Resources": {
-              "light-structure": 1.0
+              "light-structure": 1.0,
+              "carbon-fibre": 1.0
             },
             "Rise": {
               "Form": "Block",
@@ -9021,7 +9007,9 @@
             "H": 0.08,
             "Resources": {
               "structural-steel": 1.0,
-              "light-structure": 0.5
+              "light-structure": 0.5,
+              "carbon-fibre": 0.5,
+              "zero-g-alloy": 1.0
             },
             "Rise": {
               "Form": "Mast",
@@ -9037,7 +9025,9 @@
             "H": 0.08,
             "Resources": {
               "structural-steel": 1.0,
-              "light-structure": 0.5
+              "light-structure": 0.5,
+              "carbon-fibre": 0.5,
+              "zero-g-alloy": 1.0
             },
             "Rise": {
               "Form": "Mast",
@@ -9055,7 +9045,8 @@
               "light-structure": 1.0,
               "power-harness": 1.0,
               "electric-motor": 1.0,
-              "control-unit": 1.0
+              "control-unit": 1.0,
+              "carbon-fibre": 1.0
             },
             "Rise": {
               "Form": "Hall",
@@ -9100,7 +9091,7 @@
         },
         {
           "Name": "Slip Size",
-          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground, with no 250 t cap'",
+          "DescriptionFormula": "'Maximum ship mass this slip can work on (kg): four times what the same research gives a slip on the ground of Earth, with no 220 t cap'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "(TechData('tech-shipyard-slip-max-size') + 80000) * 4",
           "MinFormula": "1000",

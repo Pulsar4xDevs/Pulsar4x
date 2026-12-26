@@ -96,8 +96,9 @@ public static class DropPodExits
         var partner = data.PrimaryEntity == ship ? data.SecondaryEntity : data.PrimaryEntity;
         if (partner == null || data.OrderedToTransfer.Count == 0 || !ship.TryGetDataBlob<CargoStorageDB>(out var store))
             return false;
-        foreach (var (item, _) in data.OrderedToTransfer)
-            if (!DropPods.IsDropPod(item))
+        // A positive amount goes into the primary end. Anything coming up to the ship is flown by shuttles, drop pods or not.
+        foreach (var (item, amount) in data.OrderedToTransfer)
+            if (!DropPods.IsDropPod(item) || (amount != 0 && amount > 0 == (data.PrimaryEntity == ship)))
                 return false;
         return DropPods.EndRate(ship, store, ship, partner, leg) > SurfaceLaunch.EndRate(ship, store, ship, partner, leg);
     }

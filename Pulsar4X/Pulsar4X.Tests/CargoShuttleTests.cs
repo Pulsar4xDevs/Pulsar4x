@@ -143,6 +143,21 @@ public class CargoShuttleTests
     }
 
     [Test]
+    public void AShuttlesEngines_AreOff_WhileItIsStopped()
+    {
+        bool Lit(double progress)
+        {
+            var b = new ModelMeshBuilder();
+            Assert.That(CargoShuttle.AddFleet(b, Bay, progress, 1, 1, (0, 500, 0), false), Is.EqualTo(1));
+            return b.ToMesh().Parts.Contains(CargoShuttle.Glow);
+        }
+        Assert.That(Lit(0.3), Is.True, "on its way");
+        Assert.That(Lit(0.5), Is.False, "at the far end");
+        Assert.That(Lit(0.7), Is.True, "on its way back");
+        Assert.That(CargoShuttle.Stopped.TriangleCount, Is.EqualTo(CargoShuttle.Model.Parts.Count(p => p != CargoShuttle.Glow)));
+    }
+
+    [Test]
     public void AddFleet_AddsOnlyTheShuttlesOutOfTheBay()
     {
         var b = new ModelMeshBuilder();
@@ -150,7 +165,7 @@ public class CargoShuttleTests
         Assert.That(b.ToMesh().TriangleCount, Is.EqualTo(0));
         Assert.That(CargoShuttle.AddFleet(b, Bay, 0.5, 4, 1, (0, 500, 0), false), Is.EqualTo(4), "half way through one trip each: all out");
         var mesh = b.ToMesh();
-        Assert.That(mesh.TriangleCount, Is.EqualTo(4 * CargoShuttle.Model.TriangleCount));
+        Assert.That(mesh.Parts.Count(p => p != CargoShuttle.Glow), Is.EqualTo(4 * CargoShuttle.Stopped.TriangleCount));
         Assert.That(mesh.Parts.Distinct(), Is.SubsetOf(new[] { CargoShuttle.Body, CargoShuttle.Trim, CargoShuttle.Window, CargoShuttle.Glow }));
     }
 

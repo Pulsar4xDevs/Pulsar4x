@@ -40,7 +40,7 @@ public class PrefabDropPodTests
 
     static readonly string[] PrefabTemplates =
     {
-        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "infrastructure", "local-construction", "warehouse-facility",
+        "automine", "refinery", "factory", "admin-complex-prefab", "planetary-spaceport-crate", "infrastructure", "local-construction", "warehouse-facility",
     };
 
     static readonly string[] NotPrefabs = { "asteroid-miner", "fuel-tank", "ship-construction", "refinery-site", "factory-site", "farm-site", "cargo-Shuttlebay" };
@@ -116,7 +116,7 @@ public class PrefabDropPodTests
 
         var ship = Entity.Create();
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { StandardBay() });
+        hold.SetTransferBays(new List<TransferBay> { new(StandardBay().Rate, StandardBay().Range) });
         sol.AddEntity(ship, new BaseDataBlob[]
         {
             hold, new PositionDB(new Vector3(radius + altitude_m, 0, 0), body), new MassVolumeDB { MassDry = 10000 }, new NameDB("Freighter"),
@@ -447,6 +447,21 @@ public class PrefabDropPodTests
         var crate = Load(ship, PrefabSpaceport());
         var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (crate, -1) });
         Assert.That(DropPodExits.DropsPodsOnly(ship, data, SurfaceLaunch.LegOf(ship, colony)));
+    }
+
+    // Drop pods only fall: the same crate going up to the ship is flown by the shuttles, whichever end is the transfer's primary.
+    [Test]
+    public void DropPodCargo_IsThePodsOnlyWay_OnlyGoingDown([Values] bool shipIsPrimary)
+    {
+        var (colony, ship) = BareColonyAndFreighter("Mars", 300_000);
+        var crate = Load(ship, PrefabSpaceport());
+        var (primary, secondary) = shipIsPrimary ? (ship, colony) : (colony, ship);
+        long down = shipIsPrimary ? -1 : 1;
+        var leg = SurfaceLaunch.LegOf(ship, colony);
+        var dropping = new CargoTransferDataDB(primary, secondary, new List<(ICargoable, long)> { (crate, down) });
+        Assert.That(DropPodExits.DropsPodsOnly(ship, dropping, leg), Is.True, "down to the colony");
+        var loading = new CargoTransferDataDB(primary, secondary, new List<(ICargoable, long)> { (crate, -down) });
+        Assert.That(DropPodExits.DropsPodsOnly(ship, loading, leg), Is.False, "up to the ship");
     }
 
     [Test]

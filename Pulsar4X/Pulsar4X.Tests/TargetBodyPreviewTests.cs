@@ -7,6 +7,7 @@ using Pulsar4X.Components;
 using Pulsar4X.DataStructures;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
 using Pulsar4X.Modding;
@@ -123,6 +124,31 @@ public class TargetBodyPreviewTests
     public void IsBodyDependent_OnlyForSolarTransferAndDropPods(string templateId, bool expected)
         => Assert.That(TargetBodyPreview.IsBodyDependent(Designer(templateId)), Is.EqualTo(expected));
 
+    // ---- {Body} and {Star} in the naming rule ----
+
+    [Test]
+    public void NamePlaces_AreThePickedBodyAndItsStar_OrTheLightPreset()
+    {
+        string sun = TargetBodyPreview.StarOf(Body("Luna"))!.GetName(_factionId);
+        var preset = SensorDesignPreview.Presets[1];
+        var solar = Designer("solarArray");
+        Assert.That(sun, Is.Not.Empty);
+        Assert.That(TargetBodyPreview.NamePlaces(solar, Body("Luna"), _factionId, null), Is.EqualTo(("Luna", sun)), "a moon's star is its planet's");
+        Assert.That(TargetBodyPreview.NamePlaces(solar, Body("Mars"), _factionId, preset), Is.EqualTo(("Mars", preset.Name)));
+        Assert.That(TargetBodyPreview.NamePlaces(solar, null, _factionId, preset), Is.EqualTo(("", "")), "nothing to preview at");
+    }
+
+    [Test]
+    public void NamePlaces_IgnorePicksTheTemplateDoesNotShow()
+    {
+        string sun = TargetBodyPreview.StarOf(Body("Mars"))!.GetName(_factionId);
+        var preset = SensorDesignPreview.Presets[1];
+        Assert.That(TargetBodyPreview.NamePlaces(Designer("spaceport"), Body("Mars"), _factionId, preset), Is.EqualTo(("Mars", sun)),
+            "a spaceport has no Light dropdown: the body's own star");
+        Assert.That(TargetBodyPreview.NamePlaces(Designer("naval-academy"), Body("Mars"), _factionId, preset), Is.EqualTo(("", "")),
+            "no Preview at dropdown");
+    }
+
     // ---- solar ----
 
     [Test]
@@ -227,6 +253,26 @@ public class TargetBodyPreviewTests
         var rows = TargetBodyPreview.TransferRows(Body(name), _factionId, new CargoTransferAtb(50, 7000), groundInstallation: true);
         Assert.That(Row(rows, "Reaches orbit").Verdict, Is.EqualTo(reaches));
         Assert.That(Row(rows, "Spaceport needed").Value, Is.EqualTo(needed));
+    }
+
+    /// <summary>The rate shown is the bay's own at the world's default low orbit, beside its 1 kg range; the world picked never changes the design.</summary>
+    [Test]
+    public void Spaceport_ShowsItsRateAtTheWorldsLowOrbit_AndItsOneKgRange_LeavingTheDesignAlone()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var designer = Designer("spaceport");
+        designer.ComponentDesignProperties["Rated Delta-v"].SetValueFromInput(9000);
+        foreach (var name in new[] { "Earth", "Mars", "Luna" })
+        {
+            var body = Body(name);
+            var rows = TargetBodyPreview.Rows(designer, body, _factionId);
+            var transfer = TargetBodyPreview.Live<CargoTransferAtb>(designer)!;
+            double rate = transfer.Bay.RateAt(SpaceportFuel.LowOrbitDv_mps(body).Up_mps);
+            Assert.That(Row(rows, "Transfer rate").Value, Is.EqualTo(rate.ToString("0.###", inv) + " kg/s"), name);
+            Assert.That(rate, name == "Earth" ? Is.LessThan(transfer.TransferRate_kgs) : Is.GreaterThan(transfer.TransferRate_kgs), name);
+            Assert.That(Row(rows, "Max range (1 kg)").Value, Is.EqualTo(transfer.TransferRange_ms.ToString("0", inv) + " m/s"), name);
+            Assert.That(designer.ComponentDesignProperties["Rated Delta-v"].Value, Is.EqualTo(9000), name);
+        }
     }
 
     /// <summary>Cargo drop pods 1219: a shuttlebay's last row says whether cargo packed in drop pods lands there, its shuttles' reach aside; no drop shuttles.</summary>

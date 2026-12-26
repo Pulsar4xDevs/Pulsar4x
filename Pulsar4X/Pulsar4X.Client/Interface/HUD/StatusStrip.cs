@@ -90,6 +90,7 @@ namespace Pulsar4X.Client
             // Right group first, so the clock and breadcrumb know the room left. It gives up its labels, then the
             // search field's text, before it squeezes the clock.
             var clock = TimeControl.GetInstance();
+            clock.SyncFromGame(); // a loaded save's step length, once the galaxy has it
             float clockW = ClockWidth(clock);
             float leftFixed = Pad + 36 + 10 + 30 * 2 + 4 + 12;
             bool labels = true, searchText = true;
@@ -525,8 +526,8 @@ namespace Pulsar4X.Client
                     if (e.Kind == BodyKind.Colony && e.GetView<ColonyView>() is { } colony)
                     {
                         if (colony.HasAdministrativePost && colony.AdministratorId < 0) emptyPosts++;
-                        if (e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
-                        if (e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
+                        if (colony.IndustrySeatRefusal == null && e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
+                        if (colony.MarketSeatRefusal == null && e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
                         if (e.GetView<ColonyNeedsView>() is { FoodShort: true } or { WaterShort: true }) hungry++;
                     }
                     if (e.GetView<ColonyPowerView>() is { } cp && cp.Generation_kW < cp.Demand_kW

@@ -73,9 +73,11 @@ static class EnergyPriceOracle
         // Fuel tanks (11 Dec 2026): 50 kg fittings on each of its two tanks (51,913 kg): int(2e6 / 51,913 x 1000) = 38,525 m/s.
         // Designer-3d item 7: its structural supports (+260 kg, 52,173 kg): int(2e6 / 52,173 x 1000) = 38,334 m/s.
         // 19-23 Dec part changes (+72 kg, 52,245 kg, EnergyPricing.ReferenceHauler): int(2e6 / 52,245 x 1000) = 38,281 m/s.
-        // Bleed-capped at half.
-        double speed = 38281 * 0.5;
-        double legKJ = 4e6 / 3 + 15 * (au * UniversalConstants.Units.MetersPerAu / speed);
+        // Two-tier warp (24 Dec 2026): four 330 kg drives at EvP 4 (1.32e8 warp power) and a 10 t reactor (57,568 kg):
+        // 1.32e8 / 57,568 x 1000 = 2,292,941 m/s, no longer rounded to whole m/s. Bleed-capped at 0.73 (level 1).
+        // Bubble: 1.32e8 x 0.04 x 0.88^2 = 4,088,832 kJ to open, 1.32e8 x 6e-7 x 0.88^2 = 61.33 kW to hold (level 2).
+        double speed = 1.32e8 / 57568 * 1000 * 0.73;
+        double legKJ = 1.32e8 * 0.04 * 0.88 * 0.88 + 1.32e8 * 0.0000006 * 0.88 * 0.88 * (au * UniversalConstants.Units.MetersPerAu / speed);
         // Energy phase 6: the turbine's fissile fuel for that energy (50 kW of heat per 15 kW,
         // 40e9 kJ per kg) at its embodied energy.
         double fuelKWh = legKJ * 50 / 40e9 / 15 * Fissile_kWhPerKg;
