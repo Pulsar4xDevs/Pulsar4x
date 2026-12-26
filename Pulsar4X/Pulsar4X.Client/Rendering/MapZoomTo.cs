@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Orbital;
@@ -78,6 +79,11 @@ namespace Pulsar4X.Client
             var snapshot = system?.GetEntity(entityState.Id);
             if (snapshot == null || system == null)
                 return;
+
+            // Ship model prewarm 1227: start fetching the ship's 3D model now, so it is built while the camera moves there
+            // instead of only once the ship is close enough to be drawn in 3D.
+            if (snapshot.GetView<ShipView>() is { HullOutlineM: { } outline })
+                Rendering.ShipModelCache.Shared.Prefetch(state.GameClient, snapshot.Id, outline as double[] ?? outline.ToArray());
 
             float zoom = TargetZoom(snapshot, system, state.Camera) ?? state.Camera.ZoomLevel;
             bool onSurface = SiteBody(snapshot, system) != null;

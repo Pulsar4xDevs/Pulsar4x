@@ -127,6 +127,9 @@ namespace Pulsar4X.Client.Rendering
             // Initialize ship icon texture
             ShipIcon.InitializeTexture(window.Renderer);
 
+            // Ship model prewarm 1227: paint the ship texture atlas in the background now, not when the first 3D ship is drawn.
+            ShipTextureAtlas.Shared.WarmUp();
+
             foreach (var item in TestDrawIconData.GetTestIcons())
             {
                 _testIcons.TryAdd(-1, item);
@@ -614,6 +617,46 @@ namespace Pulsar4X.Client.Rendering
                 _updateLabels = true;
         }
 
+        // Ship model prewarm 1227: the client and system version the designs on screen were last queued for.
+        IGameClient? _prewarmedClient;
+        int _prewarmedVersion = -1;
+
+        /// <summary>
+        /// Ship model prewarm 1227: while this system is the one drawn, queues each design of ship on it (once per design) to have
+        /// its 3D model fetched ahead of time, one at a time in the background, so a ship zoomed to is already built. Redone only
+        /// when the system's entities change or the game client is swapped; a swap drops what the old client had waiting.
+        /// </summary>
+        void PrewarmShipModels()
+        {
+            if (!_isDisplayed)
+                return;
+            var client = _state.GameClient;
+            var system = client?.Galaxy.GetSystem(_systemId!);
+            if (client == null || system == null)
+                return;
+            if (_prewarmedClient != null && !ReferenceEquals(_prewarmedClient, client))
+                ShipModelCache.Shared.CancelPrewarm(_prewarmedClient);
+            if (ReferenceEquals(_prewarmedClient, client) && _prewarmedVersion == system.Version)
+                return;
+            _prewarmedClient = client;
+            _prewarmedVersion = system.Version;
+
+            List<(int, double[])>? designs = null;
+            HashSet<double[]>? seen = null;
+            foreach (var entity in system.Entities)
+            {
+                if (entity.GetView<ShipView>() is not { HullOutlineM: { } outline })
+                    continue;
+                var key = outline as double[] ?? outline.ToArray();
+                seen ??= new HashSet<double[]>(ReferenceEqualityComparer.Instance);
+                if (!seen.Add(key))
+                    continue;
+                (designs ??= new List<(int, double[])>()).Add((entity.Id, key));
+            }
+            if (designs != null)
+                ShipModelCache.Shared.Prewarm(client, designs);
+        }
+
         /// <summary>True while this system is the one drawn; only then do its icons follow the camera.</summary>
         bool _isDisplayed;
 
@@ -623,6 +666,7 @@ namespace Pulsar4X.Client.Rendering
             if (_systemId == null) return;
 
             SyncIcons();
+            PrewarmShipModels();
 
             // The galaxy clock only moves on server pushes; re-run the physics pass (orbit tail
             // indexes, warp curves) when it does.
