@@ -27,8 +27,8 @@ does not alter a battle under way.
    call for one, first on what a [forward observer](#artillery-and-forward-observers) sees. A landing suppresses who is near, kills people
    and stops vehicles close by, friend and enemy alike. Digging in helps, and after the first one those in the open spread out.
 2. **Actions.** Hold, advance, flank, dig in, withdraw or resupply, from the side's plan: `Hold`, `Frontal` or `PinAndFlank`. Defenders
-   nearest a flank march turn on it, unless they are suppressed.
-3. **Spotting.** By range, size, optics, cover, movement and firing, along a line of sight over the terrain. See [below](#spotting).
+   nearest a flank march turn on it, unless they are suppressed. Then those under fire who need it hide in [smoke of their own](#who-lays-smoke-and-when).
+3. **Spotting.** By range, size, optics, cover, smoke, movement and firing, along a line of sight over the terrain. See [below](#spotting).
 4. **Movement.** All at once, a cell's length at a time.
 5. **Fire.** Each gun type of a group takes one target. Rounds become hits by spread, range, posture, cover and digging. Each hit draws
    from the duel table for the side it met and its speed there. Artillery lobs its shells at what others see instead.
@@ -46,7 +46,8 @@ A group is seen with a chance of 1 minus its distance over a range. That range i
   1.8, the tank 2.5, the truck 2.7 and the heavy tank 2.9.
 - **the sight of who looks.** Plain eyes are 1. Field glasses give 1.3, a commander's periscope 1.25, scout optics 1.7, a forward observer
   kit 1.4 and a fire-direction suite 1.5 (`SpotsShare`). The best one counts.
-- 0.5 for standing still, 2.5 for having fired, and less in cover.
+- 0.5 for standing still, 2.5 for having fired, and less in cover;
+- what [smoke](#smoke-and-sight) on the way leaves of it.
 
 A group is as visible as the most visible of its members still in the fight, and sees as well as the one that sees best.
 
@@ -107,7 +108,7 @@ In 200 even battles with these groups added:
 | Red 1 tank squad | 73.0 % | 73.0 % | | |
 | both 2 batteries, 2 teams | 52.0 % | 46.5 % | 63 % | 42.3 % |
 
-With 200 battles a difference of a few points is chance. The time to target changes little because most shells fall on those who stand still: with 2
+These numbers are from before smoke hid anybody, and have not been taken again. With 200 battles a difference of a few points is chance. The time to target changes little because most shells fall on those who stand still: with 2
 batteries and 2 teams, 22 % of the directed rounds and 28 % of the others go to a target that moved in the beat.
 
 ## Guided missiles
@@ -138,12 +139,59 @@ and below the last row fewer hits do anything (`GroundBeams`). So a laser weaken
 
 - blasts: shells and strikes, by the cube root of their charge;
 - burning vehicles, 25 a beat for an hour;
-- smoke shells. Artillery that has them (`AlsoFires`) lays them on groups with lasers until the smoke there is thicker than 60, and then fires high explosive again.
+- smoke shells, and the smoke that units hide themselves with. [Who lays it, and when](#who-lays-smoke-and-when), is below.
 
-A beat keeps 70 % of it. Below 0.01 kg/m³ of air none hangs, so on the Moon lasers are at their best. Smoke does nothing to other weapons, nor to who sees whom; for that the
-balance of all battles would have to be set again.
+A beat keeps 70 % of it. Below 0.01 kg/m³ of air none hangs, so on the Moon lasers are at their best, and nobody can hide in smoke.
 
 A `laser-section` of ten has rifles of 100 kJ a pulse, 12 a beat to 1000 m. One hit is about as good as one of a rifle bullet, on the unarmoured and on rifle plates.
+
+### Smoke and sight
+
+Smoke also hides who is in it or behind it. All that lies on the straight line between two groups counts, and 100 m of it (`SightDepthM`) hide as much as a room full. It works both ways.
+
+- **Thin smoke** shortens the range from which a group is spotted (the curve `SightShare`: 70 % is left at 20, 40 % at 40). A group that is spotted already stays spotted.
+- **Thin smoke spoils the aim** of every gun that is aimed straight. In smoke of 100 only `HitShare` (30 %) of the hits would be left, as with `SmokeHitShare` in a room; in less smoke, more.
+- **Thick smoke**, from `BlocksSightAt` (60) on, cuts the line of sight. A group that no enemy sees any more is no longer spotted. Nobody aims at it, artillery does not shell it and no forward observer
+  directs fire at it, until the smoke thins out or somebody gets round it. The log says "is lost from sight in the smoke".
+
+Lasers lose power in smoke as before, on top of this. A mod whose smoke rules lack these numbers keeps smoke that hides nobody.
+
+### Thermal sights, and smoke that hides heat
+
+This is ready for later technology. The game data have neither yet; a mod needs only two values in its data, and no code:
+
+- **`SmokeSeeThrough`** on an item of equipment, from 0 (the default: eyes, and optics that only magnify) to 1. It is the share of ordinary smoke that a thermal sight sees through. With 0.8, smoke of 50
+  is to it as smoke of 10. It counts for spotting, for keeping an enemy in sight, for directing artillery and for the aim. The best item in a group counts.
+- **`BlocksThermal`** on a round that makes smoke, be it a shell, a grenade or a discharger's. False (the default) is ordinary smoke, true is multispectral smoke. That one hides from thermal sights as
+  well as from eyes.
+
+Each cell keeps the two kinds apart, so both can hang in one place. Together they count as 100 at most. Lasers are weakened by both alike. The playback says how much of the smoke hides from thermal
+sights, and the unit designer says what an item or a round does.
+
+### Who lays smoke, and when
+
+**Artillery with smoke shells** (`AlsoFires`) that stood still in the beat lays them
+
+- **before an enemy who could stop an advance.** It covers groups that assault or go round the flank, transports with soldiers too, while they cross ground with less than `OpenCover` (30 %) of cover. The enemy
+  has to be spotted and able to hit them with guns that are aimed straight, from where they are or almost. The smoke comes down `ScreenAheadM` (50 m) before that enemy, up to `ScreenShells` (9) shells a beat. Each
+  battery takes one enemy, the most dangerous first (`ClashState.PlanScreens`);
+- **on groups with lasers**, as before.
+
+It lays none where there is more than `EnoughSmoke` (60) already, and no screen with friends within `Strike.DangerCloseM` of the enemy. Nor does it hide an enemy whom its side outguns: one that loses `OutgunnedAt` (2)
+times the share of its group to the side's direct fire that it could take from those who advance. Then the guns want to see it. Otherwise it fires high explosive.
+
+**Smoke of one's own.** Soldiers can carry smoke grenades, and vehicles have smoke dischargers on the outside, where they take no room. The infantry of the game data has the grenades (riflemen, machine gunners,
+assault and laser troopers), and all three tanks and the troop carrier have the dischargers. A group uses them where it stands (`ClashState.Hide`) when it is spotted, was shot at in the last beat, and
+
+- is pulling back, in good order or not; the smoke stays between it and the enemy; or
+- is pinned or shaken in the open, with nothing dug and less than `OpenCover` of cover; or
+- is a transport whose soldiers get out in this beat.
+
+It uses no more than fills the place with smoke, and none where there is more than `EnoughSmoke`. Getting in needs none: soldiers get into transports only at the start of a clash and away from the enemy. Each item holds
+one charge (`SelfSmokeCharges`), so a section of ten has enough for two times and three tanks for one and a half. Trucks do not bring new ones in a clash; they come with the ammunition between clashes.
+
+One charge, because of what it does to battles. With the coarse tables, a frontal attack on a dug-in position took it 16 times in 100 with smoke that hides nobody, and 22 times with one charge each. With two
+charges it was 45 times: whoever was pinned hid until he could go on. Going round the flank took it about 20 times in all three.
 
 ## Mixed groups
 
@@ -260,6 +308,8 @@ These are first values, set by trying them out. What was learnt on the way:
 - Artillery leaves no craters.
 - Soldiers do not shoot out of a transport, and do not get into one again when the fight has moved on.
 - Smoke stays where it is: there is no wind.
+- A battery that has no high explosive left lays screens, but no smoke on lasers.
+- What is said under [Acceptance](#acceptance-24-december-2026) was measured before smoke hid anybody.
 - A group walks straight at its goal and stops at water or lava. There is no way round.
 - Fuel is counted by the day, not by the distance driven.
 - The test site's ground rises to the east by about 13 m, which helps Blue a little in even fights.

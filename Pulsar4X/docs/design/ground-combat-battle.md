@@ -145,7 +145,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
 - **Transports** with soldiers in them have a row of three heads over their symbol, also in 3D. The sections are not on the map until they get out: then they come out from the vehicles to
   where they stand. The log says who rides in what, why they get out, and who bails out. Of the enemy's transports nobody knows who sits in them.
-- **Smoke** lies on the map as grey clouds, with its thickness under the pointer. A red line is a laser, fainter towards its target the less of it gets there. An arrow
+- **Smoke** lies on the map as grey clouds, with its thickness under the pointer. The log says who lays it and for whom, who hides in it and why, and who is lost from sight in it. A red line is a laser, fainter towards its target the less of it gets there. An arrow
   from above is a missile that comes down on a roof, and one from orbit has its aim point written beside it.
 - **Spotted only or All units**, at the top of the playback. *Spotted only* is what it opens with: an enemy group is on the map from the beat
   in which one's own side first spots it. Out of sight it stays, faint, where it was last seen. The log leaves out what the enemy did unseen,

@@ -90,6 +90,8 @@ internal sealed class ClashState
         /// <summary>What it lobbed, and the suppression of one shell. The hits are worked out when all have fired.</summary>
         public readonly List<(GroupShelled Fire, double Suppression)> Shells = new();
         public readonly List<(int Target, int Member, string Round, HitShot Shot)> Hits = new();
+        /// <summary>For artillery, the enemy before whom it lays a smoke screen in this beat, and who of its own side needs it most.</summary>
+        public (Group Enemy, Group Covers)? Screen;
 
         /// <summary>Whole levels, with room for the rounding of the parts that add up to one.</summary>
         public int DugInLevel => (int)(DugIn + 1e-6);
@@ -361,6 +363,7 @@ internal sealed class ClashState
             foreach (var g in _groups)
                 Resupply(g);
             Look(everyone: false);
+            PlanScreens();
             for (int i = 0; i < _groups.Length; i++)
                 Fire(InTurn(i));
             Settle();
@@ -1180,11 +1183,77 @@ internal sealed class ClashState
         // On the march round the flank a group that has not been found keeps quiet.
         if (!g.Holds || (g.Action == GroupAction.Flank && !g.Spotted))
             return;
-        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
-            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
         foreach (var piece in g.Guns)
             foreach (var weapon in piece.Weapons)
-                Fire(g, weapon, g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m])) * weapon.Gun.RoundsPerBeat * share);
+                Fire(g, weapon, RoundsOf(g, piece, weapon));
+    }
+
+    /// <summary>The rounds that all guns of a kind in a group get off in a beat, as it is now.</summary>
+    double RoundsOf(Group g, ClashRunner.Piece piece, ClashRunner.Weapon weapon)
+    {
+        double share = (Pinned(g) ? _rules.PinnedFireShare : Suppressed(g) ? _rules.SuppressedFireShare : 1) * (g.Moved ? _rules.MovingFireShare : 1)
+            * (g.Mood == GroupMood.Shaken ? _rules.ShakenFireShare : 1);
+        return g.Alive.Count(m => g.Pieces[m] == piece && Usable(g.Conditions[m])) * weapon.Gun.RoundsPerBeat * share;
+    }
+
+    /// <summary>
+    /// Which enemy each battery with smoke shells hides in this beat, so that those of its side who advance over open ground get near: the
+    /// enemies who can hurt them most first, a battery for each. Not one in enough smoke already, nor with friends close to it, nor one whom
+    /// the side outguns. It is settled for all before anybody fires.
+    /// </summary>
+    void PlanScreens()
+    {
+        foreach (var g in _groups)
+            g.Screen = null;
+        if (!_smokeHangs || _rules.Smoke.ScreenShells <= 0)
+            return;
+        for (int side = 0; side < 2; side++)
+        {
+            var batteries = _groups.Where(g => g.Side == side && g.Holds && !g.Moved && g.Guns.Any(p => p.Weapons.Any(w => w.Gun.Indirect && SmokeShell(g, w) != null))).ToList();
+            var advancing = batteries.Count == 0 ? new() : _groups.Where(g => g.Side == side && g.Holds && g.Moved && (g.Task is Task.Assault or Task.Flank || Loaded(g)) && g.Action is GroupAction.Advance or GroupAction.Flank
+                && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover).ToList();
+            if (advancing.Count == 0)
+                continue;
+            var wanted = new List<(Group Enemy, Group Covers, double Threat)>();
+            foreach (var e in _groups)
+            {
+                if (e.Side == side || !e.Holds || !e.Spotted || SmokeIn(_terrain.CellAt(e.At)) > _rules.Smoke.EnoughSmoke || DangerClose(side, e.At, 0))
+                    continue;
+                var (covers, threat) = advancing.Select(g => (Group: g, Threat: Firepower(e, g))).MaxBy(t => t.Threat);
+                if (threat > 0 && _groups.Where(g => g.Side == side).Sum(g => Firepower(g, e)) < _rules.Smoke.OutgunnedAt * threat)
+                    wanted.Add((e, covers, threat));
+            }
+            foreach (var (enemy, covers, _) in wanted.OrderByDescending(w => w.Threat))
+                if (batteries.FirstOrDefault(g => g.Guns.Any(p => p.Weapons.Any(w => w.Gun.Indirect && SmokeShell(g, w) != null && InRange(w.Gun, (enemy.At - g.At).Length)))) is { } battery)
+                {
+                    battery.Screen = (enemy, covers);
+                    batteries.Remove(battery);
+                }
+        }
+    }
+
+    static bool InRange(GroundComponentBlueprint gun, double distance) => distance >= gun.MinRangeM && distance <= gun.RangeM;
+
+    /// <summary>The smoke shell that a group has left for a gun, or null.</summary>
+    static GroundRoundBlueprint? SmokeShell(Group g, ClashRunner.Weapon weapon) => weapon.Shells.FirstOrDefault(s => s.Round.Smoke > 0 && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0)?.Round;
+
+    /// <summary>
+    /// The share of a group that another can be expected to take out in a beat with all its guns that are aimed straight, whichever way they
+    /// point now. One that comes nearer counts as in range a beat before it is.
+    /// </summary>
+    double Firepower(Group by, Group at)
+    {
+        if (!by.Holds || !at.OnMap || !Sees(by, at))
+            return 0;
+        double distance = (at.At - by.At).Length, sum = 0;
+        foreach (var piece in by.Guns)
+            foreach (var weapon in piece.Weapons)
+            {
+                double reach = weapon.Gun.Indirect ? weapon.Gun.DirectRangeM : weapon.Gun.RangeM;
+                if (reach > 0 && distance <= reach + at.MovedBy.Length)
+                    sum += RoundsOf(by, piece, weapon) * Enumerable.Range(0, at.Kinds.Count).Max(kind => BestRound(by, at, kind, Math.Min(distance, reach), weapon).Worth);
+            }
+        return sum / at.Alive.Count;
     }
 
     /// <summary>One kind of gun of a group: a target for the beat and the round for it.</summary>
@@ -1254,19 +1323,30 @@ internal sealed class ClashState
     /// <summary>
     /// One kind of gun of a group lobs its shells at an enemy whom others have spotted, seen by itself or not: one that a forward observer
     /// sees when there is any, and the larger the likelier. Without an observer the shells fall far apart, and fewer are fired. A target that
-    /// moves gets away from where they are aimed (<see cref="AimPoint"/>).
+    /// moves gets away from where they are aimed (<see cref="AimPoint"/>). Before all that comes the smoke screen it is to lay (<see cref="PlanScreens"/>).
     /// </summary>
     void Shell(Group g, ClashRunner.Weapon weapon, int most)
     {
         // A gun has to stand still for it.
-        if (g.Moved || weapon.Shells.FirstOrDefault(s => s.Round.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is not { Round: var round })
+        if (g.Moved)
+            return;
+        var smoke = SmokeShell(g, weapon);
+        if (smoke != null && g.Screen is { } screen && InRange(weapon.Gun, (screen.Enemy.At - g.At).Length))
+        {
+            var (enemy, covers) = screen;
+            var directs = ObserverOf(g.Side, enemy);
+            Lob(g, weapon.Gun, smoke, Math.Min(most, _rules.Smoke.ScreenShells), enemy, directs, weapon.Gun.ScatterM * (directs != null ? _rules.IndirectFire.ObservedScatterShare : 1),
+                enemy.At + Towards(enemy.At, covers.At) * _rules.Smoke.ScreenAheadM, covers);
+            return;
+        }
+        if (weapon.Shells.FirstOrDefault(s => s.Round.Burst is { BlastKg: > 0 } && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is not { Round: var round })
             return;
         var gun = weapon.Gun;
         var targets = new List<(Group Group, Group? Observer, double ScatterM, Vec2d AimM)>();
         foreach (var e in _groups)
         {
             double distance = (e.At - g.At).Length;
-            if (e.Side == g.Side || !e.InFight || e.Alive.Count == 0 || !e.Spotted || distance < gun.MinRangeM || distance > gun.RangeM)
+            if (e.Side == g.Side || !e.InFight || e.Alive.Count == 0 || !e.Spotted || !InRange(gun, distance))
                 continue;
             var observer = ObserverOf(g.Side, e);
             double scatter = gun.ScatterM * (observer != null ? _rules.IndirectFire.ObservedScatterShare : 1);
@@ -1283,10 +1363,16 @@ internal sealed class ClashState
         double pick = g.Random.NextDouble() * targets.Sum(t => t.Group.Alive.Count);
         var (target, by, scatterM, aimM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
         // Those with lasers are blinded first.
-        if (weapon.Shells.FirstOrDefault(s => s.Round.Smoke > 0 && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is { } smoke && _smokeHangs && SmokeIn(_terrain.CellAt(target.At)) <= _rules.Smoke.EnoughSmoke
+        if (smoke != null && _smokeHangs && SmokeIn(_terrain.CellAt(target.At)) <= _rules.Smoke.EnoughSmoke
             && target.Guns.Any(p => p.Weapons.Any(w => w.Shells.Any(s => s.Round.Beam != null))))
-            round = smoke.Round;
+            round = smoke;
+        Lob(g, gun, round, most, target, by, scatterM, aimM);
+    }
 
+    /// <summary>Its shells of one kind come down round a place, fewer without an observer.</summary>
+    /// <param name="covers">For a smoke screen, whom it is for.</param>
+    void Lob(Group g, GroundComponentBlueprint gun, GroundRoundBlueprint round, int most, Group target, Group? by, double scatterM, Vec2d aimM, Group? covers = null)
+    {
         int rounds = Math.Min(by != null ? most : (int)(most * _rules.IndirectFire.UnobservedFireShare + g.Random.NextDouble()), g.Ammo[round.UniqueID]);
         if (rounds <= 0)
             return;
@@ -1295,7 +1381,7 @@ internal sealed class ClashState
             landed[i] = aimM + Direction(360 * g.Random.NextDouble()) * (scatterM * Math.Sqrt(-2 * Math.Log(1 - g.Random.NextDouble())));
         double size = Math.Cbrt(round.Burst?.BlastKg ?? 0);
         g.Shells.Add((new GroupShelled(_beat, g.Start.Id, target.Start.Id, round.UniqueID, rounds, 0, (target.At - g.At).Length, by?.Start.Id, landed,
-            _rules.Strike.LethalMPerCubeRootKg * size, _rules.Strike.SuppressionMPerCubeRootKg * size), gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
+            _rules.Strike.LethalMPerCubeRootKg * size, _rules.Strike.SuppressionMPerCubeRootKg * size) { ScreensId = covers?.Start.Id }, gun.SuppressionPerRound * round.SuppressionShare * _rules.SuppressionScale));
         g.Ammo[round.UniqueID] -= rounds;
     }
 

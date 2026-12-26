@@ -152,6 +152,9 @@
           "ShellRadiusM": 75,
           "EnoughSmoke": 60,
           "OpenCover": 0.3,
+          "ScreenShells": 9,
+          "ScreenAheadM": 50,
+          "OutgunnedAt": 2,
           "WreckPerBeat": 25,
           "WreckBeats": 12
         },
@@ -1305,9 +1308,9 @@
       "UniqueID": "smoke-grenades",
       "Name": "Smoke grenades",
       "Kind": "Equipment",
-      "MassKg": 1.2,
+      "MassKg": 0.6,
       "SelfSmokeRound": "round-smoke-grenade",
-      "SelfSmokeCharges": 2
+      "SelfSmokeCharges": 1
     }
   },
   {
@@ -1322,7 +1325,7 @@
       "Material": "steel",
       "Outside": true,
       "SelfSmokeRound": "round-smoke-discharger",
-      "SelfSmokeCharges": 2
+      "SelfSmokeCharges": 1
     }
   },
   {

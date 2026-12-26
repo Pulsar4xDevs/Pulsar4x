@@ -168,7 +168,7 @@ public class SmokeSpottingTests
         {
             var component = data.GroundComponents[item];
             Assert.That((GroundDesigner.IsEquipment(component), GroundDesigner.ForSoldiers(component)), Is.EqualTo((true, soldiers)));
-            Assert.That(GroundDesigner.Describe(component, data), Does.Match("^2 x smoke (grenade|discharger salvo): a group that is spotted and under fire hides itself in smoke when "));
+            Assert.That(GroundDesigner.Describe(component, data), Does.Match("^1 x smoke (grenade|discharger salvo): a group that is spotted and under fire hides itself in smoke when "));
             foreach (string id in designs)
             {
                 var design = data.GroundDesigns[id];
@@ -206,7 +206,7 @@ public class SmokeSpottingTests
         Assert.That(with.SelectMany(r => r.Events.OfType<GroupSpotted>()).Any(s => s.GroupId == 101 && s.BySmoke));
         foreach (var report in with)
         {
-            Assert.That(report.Events.OfType<GroupSmoked>().Where(s => s.GroupId == 101).Sum(s => s.Rounds), Is.LessThanOrEqualTo(20), "two for each man");
+            Assert.That(report.Events.OfType<GroupSmoked>().Where(s => s.GroupId == 101).Sum(s => s.Rounds), Is.LessThanOrEqualTo(10), "one for each man");
             // The smoke is out at the end of the beat, and what it cost is gone in the playback too.
             foreach (var s in report.Events.OfType<GroupSmoked>())
                 Assert.That(report.Events.OfType<SmokeOnField>().Any(f => f.Beat == s.Beat));
@@ -242,6 +242,50 @@ public class SmokeSpottingTests
         Assert.That(Runs(smoke: 70), Is.Empty, "there is enough smoke");
         field.Rules.Smoke.OpenCover = 0;
         Assert.That(Runs(), Is.Empty, "a mod may do without it");
+    }
+
+    // ----- smoke for others -----
+
+    [Test]
+    public void Artillery_ScreensThoseWhoAdvanceOverOpenGround_NotFromAnEnemyInSmokeAlready_NorFromOneItsSideOutguns()
+    {
+        var field = new ClashTestField(coarse: true);
+        List<ClashReport> Runs(ClashPlan plan = ClashPlan.Frontal, int tanks = 0, double cover = 0, bool backwards = false) => Enumerable.Range(1, 12).Select(seed =>
+        {
+            var red = new[] { Group(field, 1, "smoke-howitzer-battery", 700), Group(field, 2, "forward-observer-team", 2200, 1900), Group(field, 3, "rifle-section", 2300), Group(field, 4, "rifle-section", 2300, 2100) }
+                .Concat(Enumerable.Range(0, tanks).Select(i => Group(field, 5 + i, "tank-squad", 2300, 2200 + 60 * i))).ToArray();
+            var setup = Setup(seed, red, new[] { Group(field, 101, "supported-rifle-section", 3000), Group(field, 102, "supported-rifle-section", 3000, 2150) }, plan, objective: new Vec2d(3000, 2000));
+            var terrain = GroundBattleJson.Copy(setup.Terrain);
+            Array.Fill(terrain.Cover, (float)cover);
+            return (backwards ? field.NewRunner(backwards: true) : field.Runner).Run(setup with { Terrain = terrain });
+        }).ToList();
+        List<GroupShelled> Screens(IEnumerable<ClashReport> reports) => reports.SelectMany(r => r.Events.OfType<GroupShelled>()).Where(s => s.ScreensId != null).ToList();
+
+        var reports = Runs();
+        var screens = Screens(reports);
+        TestContext.Out.WriteLine($"{screens.Count} screens in {reports.Count} clashes; {reports.Sum(r => ClashTestField.Out(r.Sides[0]))} of the attackers lost");
+        Assert.That(screens, Is.Not.Empty.And.All.Matches<GroupShelled>(s => s.GroupId == 1 && s.RoundId == SmokeShell && s.TargetId is 101 or 102 && s.ScreensId is 3 or 4 && s.Rounds <= field.Rules.Smoke.ScreenShells && s.Hits == 0));
+        Assert.That(screens.SelectMany(s => s.LandedM).Average(p => p.X), Is.EqualTo(3000 - field.Rules.Smoke.ScreenAheadM).Within(30), "before the enemy");
+        Assert.That(ClashLog.Write(reports.First(r => Screens(new[] { r }).Count > 0), field.Data), Does.Match("Red howitzer battery with smoke shells 1 lays a smoke screen before Blue supported rifle section 10[12] with [0-9]+ x 105 mm smoke shell, to cover the advance of Red rifle section [34]"));
+        foreach (var report in reports)
+            foreach (var screen in report.Events.OfType<GroupShelled>().Where(s => s.ScreensId != null))
+            {
+                // The enemy holds, so it is where it began. Bursts of the same beat come after the decision.
+                int cell = Flat.Value.CellAt(new Vec2d(3000, screen.TargetId == 101 ? 2000 : 2150));
+                var before = report.Events.OfType<SmokeOnField>().FirstOrDefault(s => s.Beat == screen.Beat - 1);
+                int level = before?.Cells.ToList().IndexOf(cell) is >= 0 and var at ? before.Levels[at] : 0;
+                Assert.That(level * field.Rules.Smoke.KeptPerBeat, Is.LessThanOrEqualTo(field.Rules.Smoke.EnoughSmoke));
+            }
+        Assert.That(JsonConvert.SerializeObject(Runs(backwards: true).Select(r => r.Events)), Is.EqualTo(JsonConvert.SerializeObject(reports.Select(r => r.Events))), "last group first");
+        Assert.That(JsonConvert.SerializeObject(GroundBattleJson.Copy(reports[0]).Events), Is.EqualTo(JsonConvert.SerializeObject(reports[0].Events)), "saved and loaded");
+
+        Assert.That(Screens(Runs(ClashPlan.Hold)), Is.Empty, "nobody advances");
+        Assert.That(Screens(Runs(cover: 0.4)), Is.Empty, "they advance in cover");
+        var withTanks = Screens(Runs(tanks: 4));
+        TestContext.Out.WriteLine($"with four tank squads {withTanks.Count}");
+        Assert.That(withTanks, Has.Count.LessThan(0.2 * screens.Count), "the tanks shoot them to pieces, and want to see them");
+        field.Rules.Smoke.ScreenShells = 0;
+        Assert.That(Screens(Runs()), Is.Empty, "a mod may do without it");
     }
 
     [Test]

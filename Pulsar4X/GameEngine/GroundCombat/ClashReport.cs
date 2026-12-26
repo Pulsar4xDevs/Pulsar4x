@@ -46,7 +46,11 @@ public sealed record GroupFired(int Beat, int GroupId, int TargetId, string Roun
 /// <param name="LandedM">Where each shell came down.</param>
 /// <param name="LethalRadiusM">As for a <see cref="StrikeLanding"/>.</param>
 public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, int? ObserverId, IReadOnlyList<Vec2d> LandedM,
-    double LethalRadiusM, double SuppressionRadiusM) : GroupEvent(Beat, GroupId);
+    double LethalRadiusM, double SuppressionRadiusM) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>For smoke before the target, the group whose advance it covers; null for everything else.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public int? ScreensId { get; init; }
+}
 
 /// <summary>A group hides itself with smoke of its own, where it stands at the start of the beat.</summary>
 /// <param name="Reason">Such as "it is pinned in the open".</param>

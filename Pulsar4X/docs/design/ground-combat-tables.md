@@ -70,6 +70,10 @@ goes into [groups and formations](#groups-and-formations), and those into an arm
   | Supply rack | vehicle | | | 150 | 150 kg |
   | Supply crate | vehicle | | | 400 | 400 kg |
 
+  Smoke grenades (soldier, 0.6 kg) and smoke dischargers (vehicle, 40 kg) let a unit [hide itself](ground-combat-clash.md#who-lays-smoke-and-when): `SelfSmokeRound` is the smoke, and `SelfSmokeCharges` how much of
+  it there is. Dischargers are `Outside`: they take no room in the hull and are not in the shape that is shot at, and a vehicle has one set of them. An item with `SmokeSeeThrough` would be a
+  [thermal sight](ground-combat-clash.md#thermal-sights-and-smoke-that-hides-heat); the game data have none yet.
+
   A soldier can also take a breaching kit (6 kg): two charges for doors and walls, in [fights inside](ground-combat-interiors.md). A sealed suit
   is worn like armour and keeps its own air there. A soldier takes at most 2 items and 25 kg of them (`Raising.MostItemsOnPerson`, `MostItemKgOnPerson`). A vehicle takes what finds room in
   a bay that accepts `Equipment`, and the stats say what there is room left for. The guns' ammunition goes in first.

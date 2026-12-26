@@ -639,6 +639,17 @@ namespace Pulsar4X.Blueprints
         /// as a transport, when soldiers get out of it.
         /// </summary>
         public double OpenCover { get; set; }
+
+        // ----- screens: smoke that artillery lays before an enemy for those of its side who advance on it over open ground -----
+        /// <summary>So many smoke shells a battery fires for it in a beat, at most. 0: no screens, and artillery lays smoke on lasers only.</summary>
+        public int ScreenShells { get; set; }
+        /// <summary>How far before the enemy, on the way to those who advance, it is laid.</summary>
+        public double ScreenAheadM { get; set; }
+        /// <summary>
+        /// No screen before an enemy whom the side hits this many times as hard as that enemy hits those who advance, each by the share of the
+        /// group that a beat of direct fire can be expected to take out: such an enemy is better left in sight.
+        /// </summary>
+        public double OutgunnedAt { get; set; }
         /// <summary>What a burning vehicle adds in a beat, and for how many beats.</summary>
         public double WreckPerBeat { get; set; }
         public int WreckBeats { get; set; }

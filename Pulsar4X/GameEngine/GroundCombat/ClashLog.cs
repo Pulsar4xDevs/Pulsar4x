@@ -128,7 +128,8 @@ public static class ClashLog
                         its = Enumerable.Range(index + 1, x.Hits).ToList();
                         if (data.GroundRounds[x.RoundId].Smoke > 0)
                         {
-                            Tell(string.Create(culture, $"{names[x.GroupId]} lays smoke on the lasers of {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}."));
+                            Tell(x.ScreensId is { } covered ? $"{names[x.GroupId]} lays a smoke screen before {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}, to cover the advance of {names[covered]}."
+                                : $"{names[x.GroupId]} lays smoke on the lasers of {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}.");
                             break;
                         }
                         Tell(string.Create(culture, $"{names[x.GroupId]} shells {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)} from {x.RangeM:0} m, ")
