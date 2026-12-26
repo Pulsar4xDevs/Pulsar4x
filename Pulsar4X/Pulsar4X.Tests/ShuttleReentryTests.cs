@@ -171,6 +171,29 @@ public class ShuttleReentryTests
     }
 
     [Test]
+    public void AShipsSheath_CoversTheWindwardHalfOfItsHull_AndTrailsFurtherTheHotterItBurns()
+    {
+        (float MinX, float MaxX, float MinY, float MaxY, float MinZ, float MaxZ) Box(double heat)
+        {
+            var mesh = ShuttleReentryPlasma.HullSheath(60, 12, heat);
+            Assert.That(mesh.Parts.Any(p => p == DropPodCapsule.ReentryCore) && mesh.Parts.Any(p => p == DropPodCapsule.ReentryOuter), Is.True);
+            float[] Of(int axis) => mesh.Points.Where((_, i) => i % 3 == axis).ToArray();
+            return (Of(0).Min(), Of(0).Max(), Of(1).Min(), Of(1).Max(), Of(2).Min(), Of(2).Max());
+        }
+        var mild = Box(0.2);
+        var hot = Box(1);
+        foreach (var box in new[] { mild, hot })
+        {
+            Assert.That(box.MaxX, Is.InRange(30, 34), "just ahead of the nose");
+            Assert.That(box.MaxY, Is.InRange(6, 9), "just outside the hull");
+            Assert.That(box.MinY, Is.EqualTo(-box.MaxY).Within(1e-3));
+            Assert.That(box.MinZ, Is.InRange(-9, -5.5));
+            Assert.That(box.MaxZ, Is.LessThan(0.1), "stays on the windward side");
+        }
+        Assert.That(hot.MinX, Is.LessThan(mild.MinX - 30));
+    }
+
+    [Test]
     public void ThroughAir_TheFerry_FliesBellyFirst_ThenLandsAsBefore([Values] SpaceportStyle style)
     {
         var route = Offset(style, true);

@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
+using Pulsar4X.Api;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Energy;
 using Pulsar4X.Engine;
+using Pulsar4X.Engine.Api;
 using Pulsar4X.Extensions;
 using Pulsar4X.Factions;
 using Pulsar4X.Galaxy;
@@ -247,6 +249,43 @@ public class AerobrakeCampaignTests
     }
 
     [Test]
+    public void ThePlayer_SeesItInTheOrders_SeesTheShipGlow_AndCanCancelIt()
+    {
+        var ship = Inbound(_mars, "ceramic-armor", 20, 2500);
+        var goal = Order(ship, _mars);
+        var projector = new GameProjector(_game);
+        EntitySnapshot View() => projector.ProjectEntity(ship, _faction.Id);
+        var row = View().GetView<OrdersView>()!.Orders.Single();
+        Assert.That(row.Name, Is.EqualTo("Aerobraking"));
+        Assert.That(View().GetView<ShipView>()!.ReentryHeat, Is.Zero);
+
+        Run(() => ship.HasDataBlob<AerobrakeDB>(), 10, TimeSpan.FromSeconds(20));
+        var heats = new List<double>();
+        bool turned = true;
+        Run(() =>
+        {
+            var view = View();
+            double heat = view.GetView<ShipView>()!.ReentryHeat;
+            heats.Add(heat);
+            if (heat > 0)
+            {
+                var v = OrbitMath.GetStateVectors(Blob<OrbitDB>(ship), ship.StarSysDateTime).Velocity;
+                turned &= Pulsar4X.Client.Rendering.MapHeading.CommandedOf(view, ship.StarSysDateTime) is { } heading
+                    && Math.Abs(Math.IEEERemainder(heading - Math.Atan2(v.Y, v.X), 2 * Math.PI)) < 0.05;
+            }
+            return !ship.HasDataBlob<AerobrakeDB>();
+        }, 1, TimeSpan.FromSeconds(10));
+        Assert.That(heats.Max(), Is.EqualTo(0.8).Within(0.051), "as hot as the captain dares");
+        Assert.That(heats[^1], Is.Zero, "out of the air");
+        Assert.That(turned, Is.True, "nose first through the air");
+
+        var cancelled = new CommandTranslator(_game).Translate(_faction, ship, new CancelOrderCommand(ship.Id, row.OrderId));
+        Assert.That(cancelled.Accepted, Is.True, cancelled.RejectionReason);
+        Assert.That(Braking(ship), Is.Null);
+        Assert.That(goal.Status, Is.EqualTo(GoalStatus.Failed));
+    }
+
+    [Test]
     public void APass_SurvivesASave()
     {
         var ship = Inbound(_mars, "ceramic-armor", 20, 2500);
@@ -281,7 +320,7 @@ public class AerobrakeCampaignTests
         ArrivalStrategy Pick(float greed, float caution)
         {
             var ship = Inbound(_mars, "ceramic-armor", 20, 2500);
-            var captain = CommanderFactory.Create((StarSystem)ship.Manager, _faction.Id, CommanderFactory.CreateShipCaptain(_game));
+            var captain = CommanderFactory.Create((StarSystem)ship.Manager!, _faction.Id, CommanderFactory.CreateShipCaptain(_game));
             captain.SetDataBlob(new AgentDB { Greed = greed, Caution = caution });
             Blob<ShipInfoDB>(ship).CommanderID = captain.Id;
             return MovePlanner.TryAerobrakeHere(ship, _mars, new Pulsar4X.Api.MoveOrderOptions(), ship.StarSysDateTime, out var brake)

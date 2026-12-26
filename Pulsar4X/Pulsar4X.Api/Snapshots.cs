@@ -1556,6 +1556,10 @@ public sealed record ShipView(
     /// </summary>
     public ArmorBreachSegment[]? ArmorBreaches { get; init; }
 
+    /// <summary>How hot the air burns round the hull on an aerobraking pass: the heat flux over what the hull stands, 0..1 in twentieths;
+    /// 0 outside the air. Anyone who sees the ship sees it glow.</summary>
+    public double ReentryHeat { get; init; }
+
     /// <summary>What its owner chose of its livery, its class's choices over its faction's. Null when nothing is chosen, or its colours
     /// are not known to the viewer (a contact not identified).</summary>
     public ShipLiverySpec? Livery { get; init; }

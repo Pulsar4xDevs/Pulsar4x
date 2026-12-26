@@ -465,7 +465,7 @@ namespace Pulsar4X.Client.Rendering
                     shuttles != null && shuttles.PartnerPositionId != shuttles.PartnerId ? FerryGroundOf(shuttles.PartnerId, shuttles.PartnerPositionId, shipId) : null,
                     // A foreign ship wears no colours until the sensors know whose it is.
                     entity.GetView<ContactView>() is { Level: < ContactIdLevelView.Identified } ? null : ShipLivery.Of(entity.FactionId, shipView.Livery),
-                    new ShipDamage(shipId, shipView.ArmorBreaches, shipView.AverageComponentHealth)));
+                    new ShipDamage(shipId, shipView.ArmorBreaches, shipView.AverageComponentHealth), shipView.ReentryHeat));
             }
 
             if (entity.HasView<ProjectileView>() && entity.HasView<PositionView>())
