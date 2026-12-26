@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Serialization;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -272,10 +273,26 @@ public static class GroundSceneBuilder
     /// SHA-256, as hex, of everything in <paramref name="content"/>: any change of shape, part, layer or material number changes it,
     /// and a field added to the contract later is in it without a change here.
     /// </summary>
+
+    sealed class WithoutServiceTemperatureResolver : DefaultContractResolver
+    {
+        public static readonly WithoutServiceTemperatureResolver Instance = new();
+        protected override JsonProperty CreateProperty(System.Reflection.MemberInfo member, MemberSerialization memberSerialization)
+        {
+            var property = base.CreateProperty(member, memberSerialization);
+            if (property.PropertyName == "ServiceTemperatureK")
+                property.Ignored = true;
+            return property;
+        }
+    }
+
     internal static string Hash(object content)
     {
+        // ServiceTemperatureK was added after contract 1.8.0 and is not part of the scene hash.
+        // Ground hashes serialize the scene, so drop that property: a null would still be written
+        // and would change every ground duel seed.
         var text = new StringWriter(CultureInfo.InvariantCulture);
-        JsonSerializer.Create().Serialize(text, content);
+        JsonSerializer.Create(new JsonSerializerSettings { ContractResolver = WithoutServiceTemperatureResolver.Instance }).Serialize(text, content);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
 }
