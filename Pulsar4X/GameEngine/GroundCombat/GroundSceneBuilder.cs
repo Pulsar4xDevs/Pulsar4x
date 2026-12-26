@@ -6,7 +6,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Serialization;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
 using Pulsar4X.Damage.Abstractions;
@@ -273,26 +272,45 @@ public static class GroundSceneBuilder
     /// SHA-256, as hex, of everything in <paramref name="content"/>: any change of shape, part, layer or material number changes it,
     /// and a field added to the contract later is in it without a change here.
     /// </summary>
-
-    sealed class WithoutServiceTemperatureResolver : DefaultContractResolver
+    /// <summary>
+    /// DevBranch's aerobraking data gives materials a service temperature, gives armour steel more physics, and changes the
+    /// emissivity of stainless steel. Ground duels are seeded from this hash, so hash the materials as ground combat had them:
+    /// without the service temperature, armour steel without the added physics, and stainless steel at its earlier emissivity.
+    /// The scenes themselves keep the new data.
+    /// </summary>
+    static void AsGroundCombatMaterials(Newtonsoft.Json.Linq.JToken token)
     {
-        public static readonly WithoutServiceTemperatureResolver Instance = new();
-        protected override JsonProperty CreateProperty(System.Reflection.MemberInfo member, MemberSerialization memberSerialization)
+        if (token is Newtonsoft.Json.Linq.JObject obj)
         {
-            var property = base.CreateProperty(member, memberSerialization);
-            if (property.PropertyName == "ServiceTemperatureK")
-                property.Ignored = true;
-            return property;
+            obj.Remove("ServiceTemperatureK");
+            string? key = obj["Key"]?.Type == Newtonsoft.Json.Linq.JTokenType.String ? (string?)obj["Key"] : null;
+            if (key == "armour-steel")
+                foreach (var field in ArmourSteelAddedFields)
+                    if (obj[field] != null)
+                        obj[field] = Newtonsoft.Json.Linq.JValue.CreateNull();
+            if (key == "stainless-steel" && obj["Emissivity"] != null)
+                obj["Emissivity"] = 0.35;
         }
+        foreach (var child in token.Children())
+            AsGroundCombatMaterials(child);
     }
+
+    static readonly string[] ArmourSteelAddedFields =
+    {
+        "CompressiveStrengthPa", "BoilingPointK", "LatentHeatFusionJKg", "LatentHeatVaporisationJKg", "SoundSpeedMs",
+        "HugoniotC0Ms", "HugoniotS", "MolarMassKgMol", "LiquidDensityKgM3", "LiquidHeatCapacityJKgK",
+        "LiquidConductivityWmK", "LiquidSoundSpeedMs", "VapourHeatCapacityJKgK",
+    };
 
     internal static string Hash(object content)
     {
-        // ServiceTemperatureK was added after contract 1.8.0 and is not part of the scene hash.
-        // Ground hashes serialize the scene, so drop that property: a null would still be written
-        // and would change every ground duel seed.
         var text = new StringWriter(CultureInfo.InvariantCulture);
-        JsonSerializer.Create(new JsonSerializerSettings { ContractResolver = WithoutServiceTemperatureResolver.Instance }).Serialize(text, content);
+        JsonSerializer.Create().Serialize(text, content);
+        var token = Newtonsoft.Json.Linq.JToken.Parse(text.ToString());
+        AsGroundCombatMaterials(token);
+        text.GetStringBuilder().Clear();
+        using (var writer = new JsonTextWriter(text) { Culture = CultureInfo.InvariantCulture })
+            token.WriteTo(writer);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString()))).ToLowerInvariant();
     }
 }
