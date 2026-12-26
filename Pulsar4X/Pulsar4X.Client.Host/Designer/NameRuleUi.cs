@@ -38,6 +38,10 @@ namespace Pulsar4X.Client
             pattern = pattern.TrimEnd();
             return pattern.Length == 0 ? chip : pattern + " " + chip;
         }
+
+        /// <summary>The popover's line under the preview for a place token: what it stands for now.</summary>
+        public static string PlaceLine(string token, string value)
+            => "{" + token + "} = " + (value.Length > 0 ? value : "(none: the token drops out)");
     }
 
     /// <summary>
@@ -58,11 +62,12 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// Draws the button and, while open, the popover. <paramref name="preview"/> gives the name a pattern makes for the design
-        /// on screen. <paramref name="onApplied"/> runs when the server accepted a rule change, so the designer can resume
+        /// on screen. <paramref name="places"/> is what {Body} and {Star} stand for now, shown under the preview; null for ships,
+        /// which have no such tokens. <paramref name="onApplied"/> runs when the server accepted a rule change, so the designer can resume
         /// auto-naming.
         /// </summary>
         public void Draw(NamingRules rules, string? templateId, string? templateName, IReadOnlyList<string> namedAttributeTokens,
-            Func<string, string> preview, int factionId, Action<GameCommand, Action<CommandResult>>? submit, Action onApplied)
+            Func<string, string> preview, (string Body, string Star)? places, int factionId, Action<GameCommand, Action<CommandResult>>? submit, Action onApplied)
         {
             string popupId = _ship ? "###ship-name-rule" : "###component-name-rule";
             if (ImGui.Button(_ship ? "Aa###ship-rule-button" : "Aa###component-rule-button"))
@@ -117,6 +122,15 @@ namespace Pulsar4X.Client
                                  + "An unknown token stays as typed, so a typo shows.\n"
                                  + "{Roman}/{Version}: I, II, III; {Mark}: Mk I, Mk II. The number is one more than the highest\n"
                                  + "version of the same name among the faction's designs.");
+            if (places is { } place)
+            {
+                ImGui.TextUnformatted("  " + AutoNameField.PlaceLine("Body", place.Body));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The world picked in \"Preview at\" over the statistics. Parts without that picker have no {Body} or {Star}.");
+                ImGui.TextUnformatted("  " + AutoNameField.PlaceLine("Star", place.Star));
+                if (ImGui.IsItemHovered())
+                    ImGui.SetTooltip("The star of the \"Preview at\" world, or for sensors and solar panels the star picked in \"Light\".");
+            }
 
             if (ImGui.Button("Apply"))
                 Save(pattern, factionId, templateId, submit, onApplied);

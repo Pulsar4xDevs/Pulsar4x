@@ -64,7 +64,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
             var data = game.StartingGameData;
             int player = lifecycle.Faction?.Id ?? -1;
@@ -73,8 +73,11 @@ namespace Pulsar4X.Client
             (ShipDesign Design, Entity Owner)? Find(string name)
             {
                 foreach (var f in game.Factions.Values)
-                    if (f.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.FirstOrDefault(d => d.Name == name) is { } d)
+                {
+                    if (!f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                    if (factionInfoDB.ShipDesigns.Values.FirstOrDefault(d => d.Name == name) is { } d)
                         return (d, f);
+                }
                 return null;
             }
 
@@ -87,7 +90,7 @@ namespace Pulsar4X.Client
                     continue;
                 }
                 Model3DView view;
-                var info = owner.GetDataBlob<FactionInfoDB>();
+                if (!owner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 var shown = design;
                 if (owner.Id == player)
                 {
@@ -98,7 +101,7 @@ namespace Pulsar4X.Client
                 }
                 else
                 {
-                    if (_state.TryGetUniqueWindow<ShipDesignWindow>(out var designer))
+                    if (_state.WindowManager.TryGetUniqueWindow<ShipDesignWindow>(out var designer))
                         designer.SetActive(false);
                     var window = Designer3DAutotestWindow.GetInstance();
                     window.SetActive();
@@ -167,7 +170,7 @@ namespace Pulsar4X.Client
                 }
                 view.HullAlpha = alpha;
             }
-            if (_state.TryGetUniqueWindow<ShipDesignWindow>(out var open))
+            if (_state.WindowManager.TryGetUniqueWindow<ShipDesignWindow>(out var open))
                 open.SetActive(false);
             Designer3DAutotestWindow.GetInstance().SetActive(false);
 
@@ -179,10 +182,10 @@ namespace Pulsar4X.Client
             {
                 if (Find(name) is not var (design, owner))
                     continue;
-                var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
-                    .First().GetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>().PlanetEntity;
+                var planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<Pulsar4X.Colonies.ColonyInfoDB>())
+                    .First().TryGetDataBlob<Pulsar4X.Colonies.ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(Pulsar4X.Colonies.ColonyInfoDB))).PlanetEntity;
                 var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                               .Where(s => s.GetDataBlob<ShipInfoDB>().Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault()
+                               .Where(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design?.Name == name).OrderBy(s => s.Id).FirstOrDefault()
                            ?? ShipFactory.CreateShip(design, owner, planet, name + " (X-ray)");
                 // Item 5: the ship's stores at two fifths, so a tank's contents fill part of its inside.
                 if (ship.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var cargo))

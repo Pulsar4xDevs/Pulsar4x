@@ -30,7 +30,7 @@ public static class SensorProfileTools
             SetColonyEmissions(parentEntity);
             return;
         }
-        ComponentInstancesDB components = parentEntity.GetDataBlob<ComponentInstancesDB>();
+        if (!parentEntity.TryGetDataBlob<ComponentInstancesDB>(out var components)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         sensorProfileDB.EmittedEMSpectra.Clear();
         
         if (components.TryGetComponentsByAttribute<SensorSignatureAtb>(out var componentInstances))
@@ -224,7 +224,8 @@ public static class SensorProfileTools
     public static double ColonyHeat_W(Entity colony)
     {
         double people = 0;
-        foreach (var count in colony.GetDataBlob<ColonyInfoDB>().Population.Values)
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        foreach (var count in colonyInfoDB.Population.Values)
             people += count;
         double heat_W = people * ColonyPowerPerPerson_W;
         if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid))
@@ -293,7 +294,7 @@ public static class SensorProfileTools
     public static void UpdateReflectionProfile(SensorProfileDB sensorProfileDB, List<Entity> illuminators, DateTime atDateTime, bool force = true)
     {
         var entity = sensorProfileDB.OwningEntity;
-        var position = entity.GetDataBlob<PositionDB>();
+        if (!entity.TryGetDataBlob<PositionDB>(out var position)) throw new KeyNotFoundException(nameof(PositionDB));
 
         if (!force && !NeedsReflectionUpdate(sensorProfileDB, position, illuminators))
             return;
@@ -312,8 +313,10 @@ public static class SensorProfileTools
         {
             if (star == entity)
                 continue;
-            double distance = position.GetDistanceTo_m(star.GetDataBlob<PositionDB>());
-            foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
+            if (!star.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double distance = position.GetDistanceTo_m(positionDB);
+            if (!star.TryGetDataBlob<SensorProfileDB>(out var starSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            foreach (var emitted in starSensorProfileDB.EmittedEMSpectra)
             {
                 // The albedo at the star light's peak: a curve (ships) or the one number (bodies).
                 double albedo = sensorProfileDB.GetAlbedoAt(emitted.WaveForm.WavelengthAverage_nm);
@@ -361,7 +364,8 @@ public static class SensorProfileTools
             var star = illuminators[i];
             if (star.Id != ids[i])
                 return true;
-            double d = position.GetDistanceTo_m(star.GetDataBlob<PositionDB>());
+            if (!star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            double d = position.GetDistanceTo_m(starPositionDB);
             double was = distances[i];
             if (was <= 0 || Math.Abs(d - was) > ReflectionRefreshFraction * was)
                 return true;
@@ -376,7 +380,8 @@ public static class SensorProfileTools
         for (int i = 0; i < illuminators.Count; i++)
         {
             ids[i] = illuminators[i].Id;
-            distances[i] = position.GetDistanceTo_m(illuminators[i].GetDataBlob<PositionDB>());
+            if (!illuminators[i].TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            distances[i] = position.GetDistanceTo_m(positionDB);
         }
         profile.LastStarIds = ids;
         profile.LastStarDistances = distances;
@@ -391,8 +396,11 @@ public static class SensorProfileTools
             foreach (var point in profile.AlbedoCurve)
                 sum += point.Albedo * 3.1 + Math.Log10(point.Wavelength_nm + 1);
         foreach (var star in illuminators)
-            foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
+        {
+            if (!star.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+            foreach (var emitted in sensorProfileDB.EmittedEMSpectra)
                 sum += emitted.Magnitude * 1e-20 + emitted.WaveForm.WavelengthAverage_nm * 1e-3;
+        }
         return sum;
     }
 }

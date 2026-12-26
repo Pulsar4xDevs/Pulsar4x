@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Rendering;
@@ -13,7 +14,7 @@ namespace Pulsar4X.Tests;
 
 /// <summary>
 /// Burn orientation 1220: the map points a ship's nose along its burn's Δv (engines and plume aft) for Newtonian burns and simple
-/// orbit-to-orbit burns (SOI transfer, circularise, match orbit), else along its velocity; the drawn nose turns there smoothly
+/// orbit-to-orbit burns (SOI transfer, circularise, match orbit), and holds it fixed while the ship coasts; the drawn nose turns there smoothly
 /// (ShipAttitude) and the RCS jets puff on the right sides for the turn (RcsPuffs).
 /// </summary>
 [TestFixture]
@@ -65,7 +66,8 @@ public class ShipBurnOrientationTests
     public void SimpleBurn_Capture_ThrustsRetrograde_AndTurnsWithTheShip()
     {
         var kit = OrdnanceTestKit.Quickstart();
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = kit.Game.TimePulse.GameGlobalDateTime;
         var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);
@@ -102,7 +104,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Clockwise Capture");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(planetMassVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         // At (0.6, 0.8) r, moving clockwise and a little inward.
@@ -139,7 +142,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Plane Change");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         var pos = new Vector3(r, 0, 0);
@@ -149,9 +153,11 @@ public class ShipBurnOrientationTests
         var db = new NewtonSimpleMoveDB(kit.Planet, start, target, at);
         ship.SetDataBlob(db);
 
-        double mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double mass = shipMassVolumeDB.MassTotal;
         NewtonSimpleProcessor.ProcessEntity(ship, at + TimeSpan.FromSeconds(1));
-        double ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        double ve = newtonThrustAbilityDB.ExhaustVelocity;
         double dv = 2 * v * Math.Sin(tilt / 2);
         Assert.That(db.FuelTotal, Is.EqualTo(OrbitMath.TsiolkovskyFuelUse(mass, ve, dv)).Within(1e-3 * db.FuelTotal),
             "fuel for the whole 3D Δv of the tilt");
@@ -162,7 +168,8 @@ public class ShipBurnOrientationTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, "Capture Test");
-        double sgp = GeneralMath.StandardGravitationalParameter(kit.Planet.GetDataBlob<MassVolumeDB>().MassTotal);
+        if (!kit.Planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sgp = GeneralMath.StandardGravitationalParameter(massVolumeDB.MassTotal);
         double r = 2e7, v = Math.Sqrt(sgp / r);
         var at = ship.StarSysDateTime;
         var start = OrbitMath.KeplerFromPositionAndVelocity(sgp, new Vector3(r, 0, 0), new Vector3(0, v * 1.2, 0), at);
@@ -234,6 +241,77 @@ public class ShipBurnOrientationTests
         // A jump (a burn lights) is turned to from rest, not matched as a rate.
         h = a.Update(turn * t + 2.0, t + 1.0 / 60)!.Value;
         Assert.That(a.RateRadS, Is.LessThanOrEqualTo(turn + ShipAttitude.MaxAccelRadS2 / 60 + 1e-9));
+    }
+
+    [Test]
+    public void CommandedHeading_IsTheBurnOrTheWarp_AndNoneWhileCoasting()
+    {
+        var burning = new NewtonMoveView(1, 1e9, new Vec3(0, 7000, 0), new Vec3(0, -300, 0), 1e5, NoOrbit) { Burning = true, BurnStartsAt = Now };
+        Assert.That(MapHeading.CommandedOf(Snapshot(burning), Now)!.Value, Is.EqualTo(-Math.PI / 2).Within(1e-12));
+        Assert.That(MapHeading.CommandedOf(Snapshot(burning with { BurnStartsAt = Now + TimeSpan.FromSeconds(MapHeading.BurnLeadSeconds + 5) }), Now), Is.Null, "the burn is far off");
+        Assert.That(MapHeading.CommandedOf(Snapshot(burning with { ManeuverDeltaVMps = default, Burning = false }), Now), Is.Null, "coasting on after it");
+        var warp = new WarpMovingView(1e6) { EntryPointAbsolute = new Vec3(1e9, 1e9, 0), ExitPointAbsolute = new Vec3(0, 1e9, 0) };
+        Assert.That(MapHeading.CommandedOf(Snapshot(warp), Now)!.Value, Is.EqualTo(Math.PI).Within(1e-12), "along the warp");
+        Assert.That(MapHeading.CommandedOf(Snapshot(), Now), Is.Null);
+    }
+
+    /// <summary>Ship visuals 1224: a ship in orbit swings round its planet with its nose fixed among the stars and its jets off.</summary>
+    [Test]
+    public void InOrbit_TheNoseStaysFixed_AndTheJetsQuiet()
+    {
+        var kit = OrdnanceTestKit.Quickstart();
+        var ship = kit.Ship(kit.Faction, "Coaster");
+        var snapshot = new GameProjector(kit.Game).ProjectEntity(ship, kit.Faction.Id);
+        var at = ship.StarSysDateTime;
+        double first = MapHeading.Of(snapshot, at)!.Value;
+        var a = new ShipAttitude();
+        a.Update(first, 0);
+        double swung = 0;
+        for (int i = 1; i <= 600; i++)
+        {
+            var now = at + TimeSpan.FromSeconds(10 * i);
+            swung = Math.Max(swung, Math.Abs(ShipAttitude.AngleDiff(first, MapHeading.Of(snapshot, now)!.Value)));
+            Assert.That(a.Update(MapHeading.CommandedOf(snapshot, now), i / 60.0), Is.EqualTo(first).Within(1e-12));
+            Assert.That((a.Puff, a.RateRadS), Is.EqualTo((0.0, 0.0)));
+        }
+        Assert.That(swung, Is.GreaterThan(0.5), "prograde did turn meanwhile");
+    }
+
+    [Test]
+    public void Attitude_WhenTheBurnEnds_FinishesItsTurn_ThenHolds()
+    {
+        var a = new ShipAttitude();
+        a.Update(0, 0);
+        double t = 0;
+        for (int i = 0; i < 10; i++)
+            a.Update(2.0, t += 1.0 / 60);
+        for (int i = 0; i < 4 * 60; i++)
+            a.Update(null, t += 1.0 / 60);
+        Assert.That(a.Heading!.Value, Is.EqualTo(2.0).Within(1e-9), "a burn shorter than the turn: still ends along it");
+        Assert.That(a.RateRadS, Is.EqualTo(0));
+        Assert.That(a.Puff, Is.LessThan(0.01));
+        Assert.That(a.Update(null, t + 100), Is.EqualTo(2.0).Within(1e-9), "off the map for a while: the same heading");
+    }
+
+    [Test]
+    public void Attitude_ReleasedWhileFollowingATurningBurn_StopsWithoutSwingingBack()
+    {
+        var a = new ShipAttitude();
+        a.Update(0, 0);
+        double t = 0;
+        for (int i = 0; i < 4 * 60; i++)
+        {
+            t += 1.0 / 60;
+            a.Update(0.6 * t, t);
+        }
+        double last = a.Heading!.Value;
+        for (int i = 0; i < 2 * 60; i++)
+        {
+            double h = a.Update(null, t += 1.0 / 60)!.Value;
+            Assert.That(ShipAttitude.AngleDiff(last, h), Is.GreaterThan(-0.002), "never back the other way");
+            last = h;
+        }
+        Assert.That(a.RateRadS, Is.EqualTo(0));
     }
 
     [Test]

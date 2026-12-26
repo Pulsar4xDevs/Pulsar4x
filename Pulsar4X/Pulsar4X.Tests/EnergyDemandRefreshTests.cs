@@ -59,9 +59,9 @@ public class EnergyDemandRefreshTests
         ColonyPowerProcessor.Recalc(_earth);
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    ColonyPowerDB Power => _earth.GetDataBlob<ColonyPowerDB>();
-    IndustryAbilityDB Industry => _earth.GetDataBlob<IndustryAbilityDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    ColonyPowerDB Power => _earth.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
+    IndustryAbilityDB Industry => _earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB));
     CommandTranslator Translator => new(_game);
 
     // ---- industry jobs ----
@@ -146,7 +146,7 @@ public class EnergyDemandRefreshTests
         foreach (var (id, _) in job.ResourcesCosts)
             Remove(id);
         foreach (var (id, _) in job.ResourcesCosts)
-            Assert.That(_earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false), Is.EqualTo(0), $"no {id} left");
+            Assert.That((_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false), Is.EqualTo(0), $"no {id} left");
         double idle = RefineryLine().Nameplate_kW * ColonyPowerProcessor.IndustryIdleShare;
         Assert.That(RefineryLine().Draw_kW, Is.GreaterThan(idle), "a queued job draws before the pass");
         new IndustryProcessor().ProcessEntity(_earth, 0);
@@ -212,7 +212,7 @@ public class EnergyDemandRefreshTests
         var (lineId, _) = Refinery();
         var bigger = TemplateDesign("refinery-site", ("Size", 6000));
         StockAssemble(bigger);
-        var construction = _earth.GetDataBlob<LocalConstructionDB>();
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         construction.BuildQueue.Clear();
         ColonyPowerProcessor.Recalc(_earth);
         Assert.That(Power.Consumers.Any(c => c.DesignId == ColonyPowerProcessor.ScrappingLineId), Is.False);
@@ -249,7 +249,7 @@ public class EnergyDemandRefreshTests
         var (lineId, _) = Refinery();
         var bigger = TemplateDesign("refinery-site", ("Size", 6000));
         StockAssemble(bigger);
-        var construction = _earth.GetDataBlob<LocalConstructionDB>();
+        if (!_earth.TryGetDataBlob<LocalConstructionDB>(out var construction)) throw new KeyNotFoundException(nameof(LocalConstructionDB));
         construction.BuildQueue.Clear();
         Assert.That(Translator.Translate(_player, _earth, new UpgradeFacilityCommand(_earth.Id, lineId, bigger.UniqueID)).Accepted, Is.True);
         var upgrade = construction.BuildQueue.Single();
@@ -317,7 +317,7 @@ public class EnergyDemandRefreshTests
         try
         {
             // Switch most of the generation off so the grid is short.
-            var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+            if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             foreach (var c in instances.AllComponents.Values.Where(c => c.Design.HasAttribute<PowerPlantAtb>()))
                 c.IsEnabled = false;
             ColonyPowerProcessor.RunDay(_earth);
@@ -369,7 +369,7 @@ public class EnergyDemandRefreshTests
     long Units(string id)
     {
         var cargo = Info.Data.CargoGoods.GetAny(id);
-        return cargo == null ? 0 : _earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(cargo, false);
+        return cargo == null ? 0 : (_earth.TryGetDataBlob<CargoStorageDB>(out var earthCargoStorageDB) ? earthCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(cargo, false);
     }
 
     void Accept(GameCommand command)
@@ -393,7 +393,7 @@ public class EnergyDemandRefreshTests
 
     (string lineId, IndustryAbilityDB.ProductionLine line) Refinery()
     {
-        var instances = _earth.GetDataBlob<ComponentInstancesDB>();
+        if (!_earth.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var pair = Industry.ProductionLines.First(l => instances.AllComponents.TryGetValue(l.Key, out var c)
             && c.Design.UniqueID == "default-design-refinery-site");
         return (pair.Key, pair.Value);
@@ -419,14 +419,14 @@ public class EnergyDemandRefreshTests
     }
 
     void Add(string id, long units)
-        => _earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Info.Data.CargoGoods.GetAny(id)!, units);
+        => (_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).AddCargoByUnit(Info.Data.CargoGoods.GetAny(id)!, units);
 
     void Remove(string id)
     {
         var cargo = Info.Data.CargoGoods.GetAny(id);
         if (cargo == null)
             return;
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         long units = storage.GetUnitsStored(cargo, false);
         if (units > 0)
             storage.RemoveCargoByUnit(cargo, units);

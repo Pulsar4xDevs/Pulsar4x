@@ -83,6 +83,21 @@ public static class GroundAttackGuidance
         /// all it may, infinity not at all.
         /// </summary>
         public double BrakeToMs { get; init; }
+        /// <summary>The body's turn: along its pole, radians a second (zero: it does not turn).</summary>
+        public Vector3 Spin { get; init; }
+
+        /// <summary>The same with the site where the body's turn has carried it <paramref name="seconds"/> from now.</summary>
+        public Ground After(double seconds)
+        {
+            double angle = Spin.Length() * seconds;
+            if (angle == 0)
+                return this;
+            var pole = Vector3.Normalise(Spin);
+            return this with
+            {
+                Site = Site * Math.Cos(angle) + Vector3.Cross(pole, Site) * Math.Sin(angle) + pole * (Vector3.Dot(pole, Site) * (1 - Math.Cos(angle)))
+            };
+        }
     }
 
     /// <summary>The speed a coasting missile at <paramref name="p"/>, <paramref name="v"/> reaches the top of the air at (its energy), m/s.</summary>
@@ -335,6 +350,24 @@ public static class GroundAttackGuidance
     }
 
     /// <summary>
+    /// The burn (<see cref="Plan"/>) onto the site where the turning body will have carried it when the missile comes down, for a burn
+    /// <paramref name="waitS"/> from now: planned on a first guess of the fall's time, then again on the time that plan takes.
+    /// </summary>
+    public static LaunchPlan? PlanOnto(Vector3 p, Vector3 v, Ground g, Motor m, double wetMassKg, double budgetMs, double kickMs, double waitS = 0)
+    {
+        double fallS = 600;
+        LaunchPlan? plan = null;
+        for (int i = 0; i < 4; i++)
+        {
+            plan = Plan(p, v, g.After(waitS + fallS), m, wetMassKg, budgetMs, kickMs);
+            if (plan is not { } found || Math.Abs(found.Fall.TimeS - fallS) < 1)
+                break;
+            fallS = found.Fall.TimeS;
+        }
+        return plan;
+    }
+
+    /// <summary>
     /// Launch now, burn later (strike follow-ups 2, item 2): the missile leaves with its kick against its path and coasts round its orbit;
     /// after each <see cref="CoastSamplesPerOrbit"/>th of an orbit (up to <see cref="MaxCoastOrbits"/>) the burn it would then need is
     /// planned (<see cref="Plan"/>, the same reserve rules, with the engine's Δv alone). Of the first run of burn times that hold and
@@ -362,7 +395,7 @@ public static class GroundAttackGuidance
         {
             if (p.Length() <= g.TopR)
                 break;
-            if (Plan(p, v, g, m, wetMassKg, budgetMs, 0) is { } plan && t + plan.Fall.TimeS >= notBeforeS)
+            if (PlanOnto(p, v, g, m, wetMassKg, budgetMs, 0, t) is { } plan && t + plan.Fall.TimeS >= notBeforeS)
             {
                 // Of the burn times that hold, the one with the smallest burn: it keeps the most for the brake.
                 if (best == null || plan.DeltaV.Length() < best.Value.DeltaV.Length())
@@ -672,7 +705,11 @@ public static class GroundAttackGuidance
 
     /// <summary>The body and site of <paramref name="colony"/> as <see cref="Ground"/> (from a strike's geometry), with the fall of <paramref name="design"/> through its air.</summary>
     public static Ground GroundOf(GroundStrike.StrikeGeometry g, OrdnanceDesign design, ModDataStore? data)
-        => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM) { Air = AirPath.For(design, g.Body, data) };
+        => new(g.Mu, g.BodyRadiusM, EntryAir.Of(g.Body)?.TopM ?? 0, g.Up * g.BodyRadiusM)
+        {
+            Air = AirPath.For(design, g.Body, data),
+            Spin = Galaxy.BodyOrientation.Pole(g.Body) * Galaxy.BodyOrientation.SpinRate(g.Body),
+        };
 
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Game, System.Collections.Concurrent.ConcurrentDictionary<(int, int, string, DateTime?), (DateTime At, LaunchPlan? Plan)>> PlansByGame = new();
 
@@ -700,9 +737,11 @@ public static class GroundAttackGuidance
         var motor = new Motor(design.ExaustVelocity * design.BurnRate, design.ExaustVelocity);
         var data = launcher.Manager?.Game.StartingGameData;
         var ground = GroundOf(geometry, design, data) with { BrakeToMs = BrakeToMsFor(design, geometry.Body, data) };
+        if (Colonies.ColonySites.RelativePositionAt(colony, now) is { } site)
+            ground = ground with { Site = site };
         double notBefore = strikeAt is { } at ? (at - now).TotalSeconds : 0;
         LaunchPlan? plan = notBefore <= 0
-            ? Plan(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs)
+            ? PlanOnto(geometry.ShooterOffset, geometry.ShooterVelocity, ground, motor, design.WetMass, design.DeltaV_ms, kickMs)
             : null;
         if (plan == null)
         {

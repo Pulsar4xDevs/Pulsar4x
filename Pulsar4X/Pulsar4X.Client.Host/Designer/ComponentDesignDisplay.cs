@@ -54,13 +54,13 @@ namespace Pulsar4X.Client
         private string? _saveError;
         // The saved design currently loaded into the sliders; used to color improved/worsened stats.
         private ComponentDesignSummary? _baselineDesign;
-        private static byte[] _nameInputBuffer = new byte[128];
+        private byte[] _nameInputBuffer = new byte[128];
         // The Name field follows the faction's naming rule for a new design until the player types a name.
         private readonly AutoNameField _autoName = new();
         private readonly NameRulePopup _nameRule = new(ship: false);
         private static Tech[]? _techSDs;
         private static string[]? _techNames;
-        private static int _techSelectedIndex = -1;
+        private int _techSelectedIndex = -1;
         private static string[]? _listNames;
         // Solar panel stats, the same figures the ship designer shows. Rebuilt when the designer makes a new
         // solar attribute (every input change) or the reference system changes.
@@ -74,15 +74,18 @@ namespace Pulsar4X.Client
         // Each dropdown's value in the saved design being edited, by property name, so its own option stays listed
         // even when new designs hide it (a material the faction has not unlocked). Empty for a new design.
         private readonly Dictionary<string, string> _keptOptionValues = new();
-        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview
-        // only, never part of the design; kept across templates. Null until the first body-dependent template picks the default.
+        // "Preview at": the world the body-dependent rows (solar, cargo transfer, drop pods) are worked out for. A design-time preview,
+        // never part of the design except in an auto name whose rule has {Body} or {Star}; kept across templates. Null until the first body-dependent template picks the default.
         private Entity? _previewBody;
         private bool _previewAllBodies;
         private List<PreviewRow> _previewRows = new();
-        /// <summary>The light a sensor design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
-        private int _sensorStarPreset;
+        /// <summary>The light a sensor or solar design is previewed under: 0 the previewed body's star, else a <see cref="SensorDesignPreview.Presets"/> entry + 1.</summary>
+        private int _lightPreset;
+        private PreviewStar? PresetStar => _lightPreset > 0 ? SensorDesignPreview.Presets[_lightPreset - 1] : null;
         /// <summary>Range, m, the sensor triangle view puts its reference targets at.</summary>
         private double _sensorPlotRange_m = 1e8;
+        /// <summary>The preview row under the mouse last frame, whose triangle is lit, and the triangle under the mouse, whose row is.</summary>
+        private string? _hoveredPreviewRow, _pointedTriangle;
         private (Entity? Body, object? Solar, object? Transfer, object? Pod, long Mass, object? Sensor, int Light) _previewKey;
         /// <summary>Dev autotest: screen points of the "Preview at" dropdown and its "All bodies" checkbox, last drawn.</summary>
         internal static Vector2 AutotestPreviewComboAt, AutotestAllBodiesAt;
@@ -95,8 +98,13 @@ namespace Pulsar4X.Client
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
-        private ComponentDesignDisplay() { }
+        /// <summary>Each instance holds its own draft: the Design panel's Component and Facility tabs have one each.</summary>
+        internal ComponentDesignDisplay() { }
 
+        /// <summary>The saved design being edited, or null for a new one.</summary>
+        internal string? EditedDesignId => _baselineDesign?.Id;
+
+        /// <summary>The Component Designer window's own display.</summary>
         internal static ComponentDesignDisplay GetInstance() {
             lock(padlock)
             {
@@ -246,7 +254,7 @@ namespace Pulsar4X.Client
                         string name = Utils.StringFromBytes(_nameInputBuffer);
                         uiState.GameClient.SubmitCommandAsync(new CreateComponentDesignCommand(
                                 uiState.GameClient.Session.FactionId,
-                                Template.UniqueID,
+                                Template!.UniqueID,
                                 name,
                                 DesignerInputs.Extract(_componentDesigner)))
                             .ContinueWith(task =>
@@ -271,14 +279,15 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The Name field, the naming rule button and the Auto button. While auto-naming, the name follows the faction's rule
-        /// for this template as the sliders move; typing a name pauses that, Auto resumes it.
+        /// for this template as the sliders move (and as the "Preview at" world changes, for a rule with {Body} or {Star}); typing a name pauses that, Auto resumes it.
         /// </summary>
         private void DisplayNameField(GlobalUIState uiState, FactionInfoDB designInfo)
         {
             if (_componentDesigner == null || Template == null)
                 return;
             var rules = designInfo.NamingRules;
-            var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner);
+            var places = TargetBodyPreview.NamePlaces(_componentDesigner, _previewBody, GameLifecycle.Instance?.Faction?.Id ?? -1, PresetStar);
+            var facts = Pulsar4X.Naming.DesignNaming.ComponentFacts(_componentDesigner) with { Body = places.Body, Star = places.Star };
             var existing = designInfo.ComponentDesigns.Values.Select(d => d.Name).ToList();
             string AutoName(string pattern) => Pulsar4X.Naming.AutoNaming.ComponentName(pattern, facts, existing);
 
@@ -299,7 +308,7 @@ namespace Pulsar4X.Client
                         onResult(task.Result);
                 }, System.Threading.Tasks.TaskContinuationOptions.ExecuteSynchronously)
                 : null;
-            _nameRule.Draw(rules, Template.UniqueID, Template.Name, Pulsar4X.Naming.AutoNaming.NamedAttributeTokens(facts), AutoName,
+            _nameRule.Draw(rules, Template.UniqueID, Template.Name, Pulsar4X.Naming.AutoNaming.NamedAttributeTokens(facts), AutoName, places,
                 uiState.GameClient?.Session.FactionId ?? 0, submit, _autoName.Resume);
             ImGui.SameLine();
             bool auto = _autoName.Auto;
@@ -644,7 +653,7 @@ namespace Pulsar4X.Client
                         ImGui.TableNextColumn();
                         ImGui.Text("");
                         ImGui.SameLine();
-                        ImGui.Text(resourceName);
+                        GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
                         ImGui.TableNextColumn();
 
                         double? oldAmount = null;
@@ -735,7 +744,8 @@ namespace Pulsar4X.Client
             bool noColonies = !designInfo.Colonies.Any(c => c is { IsValid: true });
 
             const string previewTip = "Pick a world to see how this part would do there: solar output, whether shuttles and\n"
-                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design.";
+                                      + "spaceports reach orbit, whether drop pods can land. A preview only; it does not change the design\n"
+                                      + "(but a naming rule with {Body} or {Star} names the part by it).";
             ImGui.AlignTextToFramePadding();
             ImGui.Text("Preview at:");
             if (ImGui.IsItemHovered())
@@ -794,28 +804,37 @@ namespace Pulsar4X.Client
             var key = (body, (object?)TargetBodyPreview.Live<EnergySolarGenerationAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<CargoTransferAtb>(_componentDesigner),
                 (object?)TargetBodyPreview.Live<DropPodAtb>(_componentDesigner), _componentDesigner.MassValue,
-                (object?)receiver, _sensorStarPreset);
-            PreviewStar? presetStar = _sensorStarPreset > 0 ? SensorDesignPreview.Presets[_sensorStarPreset - 1] : null;
+                (object?)receiver, _lightPreset);
+            PreviewStar? presetStar = PresetStar;
             if (key != _previewKey)
             {
                 _previewKey = key;
                 _previewRows = TargetBodyPreview.Rows(_componentDesigner, body, GameLifecycle.Instance?.Faction?.Id ?? -1, presetStar);
             }
+            _pointedTriangle = null;
             if (receiver is { IsEnergyGen: false })
                 GuiSensorPreview(body, receiver, presetStar);
+            else if (key.Item2 != null)
+                GuiSolarLight(body, presetStar);
             if (!ImGui.BeginTable("DesignPreviewAtTable", 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
                 return;
             ImGui.TableSetupColumn("At " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) + "###previewAtWorld", ImGuiTableColumnFlags.WidthStretch, 0.45f);
             ImGui.TableSetupColumn("###previewAtValue", ImGuiTableColumnFlags.WidthStretch, 0.55f);
             ImGui.TableHeadersRow();
+            _hoveredPreviewRow = null;
             foreach (var row in _previewRows)
             {
                 ImGui.TableNextColumn();
+                if (row.Label == _pointedTriangle)
+                    ImGui.TableSetBgColor(ImGuiTableBgTarget.RowBg1, ImGui.GetColorU32(ImGuiCol.HeaderHovered));
                 ImGui.Text("");
                 ImGui.SameLine();
                 ImGui.TextUnformatted(row.Label);
                 if (ImGui.IsItemHovered())
+                {
+                    _hoveredPreviewRow = row.Label;
                     ImGui.SetTooltip(row.Tooltip);
+                }
                 ImGui.TableNextColumn();
                 if (row.Verdict != PreviewVerdict.None)
                     ImGui.PushStyleColor(ImGuiCol.Text, row.Verdict == PreviewVerdict.Yes ? Styles.GoodColor : Styles.BadColor);
@@ -823,7 +842,10 @@ namespace Pulsar4X.Client
                 if (row.Verdict != PreviewVerdict.None)
                     ImGui.PopStyleColor();
                 if (ImGui.IsItemHovered())
+                {
+                    _hoveredPreviewRow = row.Label;
                     ImGui.SetTooltip(row.Tooltip);
+                }
             }
             ImGui.EndTable();
         }
@@ -837,20 +859,7 @@ namespace Pulsar4X.Client
         {
             int factionId = GameLifecycle.Instance?.Faction?.Id ?? -1;
             var star = presetStar ?? SensorDesignPreview.StarFor(body, factionId);
-            var labels = new List<string> { "Star of " + body.GetName(factionId) };
-            labels.AddRange(SensorDesignPreview.Presets.Select(p => p.Name + " (1 AU)"));
-            ImGui.Text("Light");
-            ImGui.SameLine();
-            ImGui.SetNextItemWidth(220);
-            if (ImGui.BeginCombo("##sensorLight", labels[Math.Clamp(_sensorStarPreset, 0, labels.Count - 1)]))
-            {
-                for (int i = 0; i < labels.Count; i++)
-                    if (ImGui.Selectable(labels[i], i == _sensorStarPreset))
-                        _sensorStarPreset = i;
-                ImGui.EndCombo();
-            }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The star lighting the reference targets in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
+            LightCombo(body, "The star lighting the reference targets in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
 
             if (_componentDesigner != null
                 && _componentDesigner.ComponentDesignProperties.TryGetValue("Min Detection Wavelength", out var low)
@@ -880,8 +889,41 @@ namespace Pulsar4X.Client
                 if (ImGui.InputDouble("Plot range (km)##sensorPlotRange", ref km, 0, 0, "%.0f"))
                     _sensorPlotRange_m = Math.Clamp(km, 1, 1e13) * 1000;
                 var (signals, names) = SensorDesignPreview.TrianglesAt(star, _sensorPlotRange_m);
-                SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names);
+                _pointedTriangle = SensorTriangleView.Draw("##sensorTriangles", SensorDesignPreview.VOf(receiver, "This design"), signals, names, highlight: _hoveredPreviewRow);
             }
+        }
+
+        /// <summary>The "Light" picker: the previewed body's own star, or a spectral-class preset.</summary>
+        private void LightCombo(Entity body, string tip)
+        {
+            var labels = new List<string> { "Star of " + body.GetName(GameLifecycle.Instance?.Faction?.Id ?? -1) };
+            labels.AddRange(SensorDesignPreview.Presets.Select(p => p.Name + " (1 AU)"));
+            ImGui.Text("Light");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(220);
+            if (ImGui.BeginCombo("##previewLight", labels[Math.Clamp(_lightPreset, 0, labels.Count - 1)]))
+            {
+                for (int i = 0; i < labels.Count; i++)
+                    if (ImGui.Selectable(labels[i], i == _lightPreset))
+                        _lightPreset = i;
+                ImGui.EndCombo();
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
+        }
+
+        /// <summary>For solar panels and farms: the light they are previewed under, and "Tune to star", as a sensor has.</summary>
+        private void GuiSolarLight(Entity body, PreviewStar? presetStar)
+        {
+            LightCombo(body, "The star lighting the panels in the rows below: the \"Preview at\" body's own star at its distance, or a spectral-class preset at the Sun's 1 AU flux. The design does not change with it.");
+            var star = presetStar ?? SensorDesignPreview.StarFor(body, GameLifecycle.Instance?.Faction?.Id ?? -1);
+            if (star == null || _componentDesigner == null || TargetBodyPreview.SolarWavelength(_componentDesigner) is not { } wavelength)
+                return;
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Tune to star"))
+                wavelength.SetValueFromInput(star.Peak_nm);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip($"Set the ideal absorption wavelength to {star.Name}'s peak ({star.Peak_nm:0} nm).");
         }
 
         /// <summary>Sets the band to <see cref="SensorDesignPreview.TuneBand"/> round <paramref name="peak_nm"/>.</summary>
@@ -1481,6 +1523,9 @@ namespace Pulsar4X.Client
             {
                 property.ListSelection = values[selection] - minValue;
                 property.SetValueFromInput(values[selection]);
+                // A seat set back to None closes up, so one empty dropdown follows the filled ones.
+                if (property.EnumType == typeof(GameEngine.People.OfficerSeatRole) && _componentDesigner != null)
+                    GameEngine.People.OfficerSeatsAtb.CloseGaps(_componentDesigner);
             }
 
             ImGui.NewLine();

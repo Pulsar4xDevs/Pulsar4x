@@ -234,10 +234,10 @@ public class BeamOpticsGameTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-        _planet = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .First(c => c.FactionOwnerID == _faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        _planet = (_game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+            .First(c => c.FactionOwnerID == _faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
         _game.Damage.Registry.Register(new Recorder(_seen));
         _game.Settings.DamageEngineId = RecorderId;
         _game.Settings.UseSimpleForOutOfViewNpcCombat = false;
@@ -252,10 +252,11 @@ public class BeamOpticsGameTests
         var firer = ShipFactory.CreateShip(_design, _faction, _planet, "Beam Firer");
         var now = target.StarSysDateTime;
         var targetPos = WeaponUtils.PredictTargetPositionAndTime(0.0, now, target).pos;
-        firer.GetDataBlob<PositionDB>().AbsolutePosition = targetPos + new Vector3(rangeM, 0, 0);
+        if (!firer.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.AbsolutePosition = targetPos + new Vector3(rangeM, 0, 0);
 
         BeamWeaponProcessor.FireBeamWeapon(firer, target, true, 1e6, wavelengthNm, UniversalConstants.Units.SpeedOfLightInMetresPerSecond, 1, apertureM, m2);
-        var beam = target.Manager.GetAllDataBlobsOfType<BeamInfoDB>().Single(b => b.FiredBy == firer.Id);
+        var beam = target.Manager!.GetAllDataBlobsOfType<BeamInfoDB>().Single(b => b.FiredBy == firer.Id);
         Assert.That(beam.WavelengthNm, Is.EqualTo(wavelengthNm));
         Assert.That(beam.ApertureM, Is.EqualTo(apertureM));
         Assert.That(beam.BeamQualityM2, Is.EqualTo(m2));
@@ -288,7 +289,8 @@ public class BeamOpticsGameTests
     [Test]
     public void LaserTemplate_PassesApertureAndBeamQualityToTheAttribute()
     {
-        var laser = _faction.GetDataBlob<FactionInfoDB>().InternalComponentDesigns["default-design-laser-weapon"];
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var laser = factionInfoDB.InternalComponentDesigns["default-design-laser-weapon"];
         Assert.That(laser.TryGetAttribute<GenericBeamWeaponAtb>(out var atb), Is.True);
         Assert.That(atb.ApertureM, Is.EqualTo(0.5));
         Assert.That(atb.BeamQualityM2, Is.EqualTo(1.5));

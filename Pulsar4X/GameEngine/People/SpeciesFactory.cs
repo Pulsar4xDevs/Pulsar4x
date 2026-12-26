@@ -45,7 +45,8 @@ namespace Pulsar4X.People
             Entity species = Entity.Create();
             species.FactionOwnerID = faction.Id;
             systemEntityManager.AddEntity(species, blobs);
-            faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Species.Add(species);
             SpeciesCargo.RegisterOwned(faction);
             return species;
         }
@@ -76,7 +77,8 @@ namespace Pulsar4X.People
             Entity species = Entity.Create();
             species.FactionOwnerID = faction.Id;
             globalManager.AddEntity(species, blobs);
-            faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionFactionInfoDB.Species.Add(species);
             SpeciesCargo.RegisterOwned(faction);
             return species;
         }
@@ -96,7 +98,8 @@ namespace Pulsar4X.People
             Entity species = Entity.Create();
             species.FactionOwnerID = faction.Id;
             systemEntityManager.AddEntity(species, blobs);
-            faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Species.Add(species);
             SpeciesCargo.RegisterOwned(faction);
             return species;
         }
@@ -104,9 +107,9 @@ namespace Pulsar4X.People
         private static SpeciesDB CreateSpeciesDB_FromPlanet(Entity planetEntity, Random rng)
         {
 
-            MassVolumeDB masvolinfo = planetEntity.GetDataBlob<MassVolumeDB>();
-            SystemBodyInfoDB sysbodyinfo = planetEntity.GetDataBlob<SystemBodyInfoDB>();
-            AtmosphereDB atmoinfo = planetEntity.GetDataBlob<AtmosphereDB>();
+            if (!planetEntity.TryGetDataBlob<MassVolumeDB>(out var masvolinfo)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!planetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var sysbodyinfo)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            if (!planetEntity.TryGetDataBlob<AtmosphereDB>(out var atmoinfo)) throw new KeyNotFoundException(nameof(AtmosphereDB));
 
 
             //throw new NotImplementedException();

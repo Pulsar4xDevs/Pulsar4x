@@ -75,7 +75,8 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     public static Entity FireSalvo(Entity shooter, Entity target, KineticWeaponAtb gun, int rounds, Vector3 launchPosition,
         Vector3 velocity, Vector3 impactVelocity, DateTime arrival, double spreadSigmaM, string weaponName)
     {
-        var startPos = (PositionDB)shooter.GetDataBlob<PositionDB>().Clone();
+        if (!shooter.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var startPos = (PositionDB)positionDB.Clone();
         var salvo = new KineticSalvoDB
         {
             FiredBy = shooter.Id,
@@ -152,7 +153,8 @@ public class KineticSalvoProcessor : IFullRateHotloopProcessor
     static void LandOnGround(KineticSalvoDB salvo, Entity colony, DateTime at)
     {
         var body = GroundStrike.BodyOf(colony);
-        var colonyPos = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var colonyPos = colonyPositionDB.AbsolutePosition;
         var up = body != null && body.TryGetDataBlob<PositionDB>(out var bodyPos) && (colonyPos - bodyPos.AbsolutePosition).Length() > 0
             ? Vector3.Normalise(colonyPos - bodyPos.AbsolutePosition)
             : new Vector3(1, 0, 0);

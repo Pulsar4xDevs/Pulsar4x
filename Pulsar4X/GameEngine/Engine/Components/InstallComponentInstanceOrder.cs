@@ -41,15 +41,11 @@ namespace Pulsar4X.Engine.Orders
             throw new NotImplementedException();
         }
 
-        internal override bool IsFinished()
-        {
-            return _isFinished;
-        }
 
         internal override void Execute(DateTime atDateTime)
         {
             EntityCommanding.AddComponent(ComponentInstance);
-            _isFinished = true;
+            Succeed();
         }
 
         internal override bool IsValidCommand(Game game)

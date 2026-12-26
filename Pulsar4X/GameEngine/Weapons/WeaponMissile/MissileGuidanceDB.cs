@@ -181,7 +181,8 @@ namespace Pulsar4X.Weapons
         {
             if (SteersOnEstimate && Estimate.IsValid && missile.Manager != null)
                 return Estimate.AbsolutePositionAt(missile.Manager, now);
-            return target.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+            if (!target.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+            return positionDB.AbsolutePosition;
         }
 
         public override object Clone()

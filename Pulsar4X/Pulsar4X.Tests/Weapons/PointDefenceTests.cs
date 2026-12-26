@@ -48,7 +48,9 @@ namespace Pulsar4X.Tests.Weapons
         static Entity Missile(OrdnanceTestKit kit, OrdnanceDesign design, Entity target, Vector3 from, Vector3 to)
         {
             var missile = kit.MissileInFlight(design, target, from);
-            missile.GetDataBlob<PositionDB>().AbsolutePosition = target.GetDataBlob<PositionDB>().AbsolutePosition + to;
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition = targetPositionDB.AbsolutePosition + to;
             return missile;
         }
 
@@ -117,7 +119,8 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(PointDefenceProcessor.SetMode(ship, PointDefenceMode.AreaDefence), Is.False);
 
             ship.AddComponent(Mount(kit));
-            Assert.That(ship.GetDataBlob<PointDefenceDB>().Mode, Is.EqualTo(PointDefenceDB.DefaultMode), "fitting a mount gives the ship point defence");
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(pointDefenceDB.Mode, Is.EqualTo(PointDefenceDB.DefaultMode), "fitting a mount gives the ship point defence");
         }
 
         // ---- the guidance tick ----
@@ -133,7 +136,8 @@ namespace Pulsar4X.Tests.Weapons
             new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
             Assert.That(sink.Results, Has.Count.EqualTo(1), "the missile detonated");
-            Assert.That(ship.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var shipPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(shipPointDefenceDB.Engagements, Is.Empty);
         }
 
         [Test]
@@ -150,13 +154,15 @@ namespace Pulsar4X.Tests.Weapons
 
             Assert.That(missile.IsValid, Is.False, "shot down");
             Assert.That(sink.Results, Is.Empty, "no detonation, no damage");
-            var record = ship.GetDataBlob<PointDefenceDB>().Engagements.Single();
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            var record = pointDefenceDB.Engagements.Single();
             Assert.That(record.MissileId, Is.EqualTo(missile.Id));
             Assert.That(record.MissileTargetId, Is.EqualTo(ship.Id));
             Assert.That(record.Kills, Is.EqualTo(1));
             Assert.That(record.Destroyed, Is.True);
             Assert.That(record.Shots, Is.GreaterThanOrEqualTo(1));
-            double r = missile.GetDataBlob<MissileGuidanceDB>().BodyRadius_m;
+            if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var missileGuidanceDB)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
+            double r = missileGuidanceDB.BodyRadius_m;
             Assert.That(r, Is.LessThan(PointDefenceProcessor.ReferenceRadius_m));
             Assert.That(record.HitChance, Is.EqualTo(0.25 * System.Math.Pow(r / PointDefenceProcessor.ReferenceRadius_m, 2)).Within(1e-9), "dart closes at 4 km/s, tracked fully, hit by its area");
             Assert.That(events.Count(e => e.EntityId == ship.Id), Is.EqualTo(1), "one log entry for the pass");
@@ -171,15 +177,18 @@ namespace Pulsar4X.Tests.Weapons
             var events = new List<Event>();
             kit.Game.Events.Subscribe(EventType.MissileShotDown, events.Add);
             var missile = kit.MissileInFlight(Dart(kit), ship, new Vector3(20_000, 0, 0));
-            string missileName = missile.GetDataBlob<Pulsar4X.Names.NameDB>().GetName(ship.FactionOwnerID);
-            string mountName = ship.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values
+            if (!missile.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB));
+            string missileName = nameDB.GetName(ship.FactionOwnerID);
+            if (!ship.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
+            string mountName = componentInstancesDB.AllComponents.Values
                 .Single(c => c.Design.AttributesByType.ContainsKey(typeof(PointDefenceAtb))).Design.Name;
             var now = ship.StarSysDateTime;
 
             new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
             Assume.That(missile.IsValid, Is.False, "shot down");
-            var line = ship.GetDataBlob<GameEngine.Engine.Orders.ShipLogDB>().Entries.Single(e => e.Group == GameEngine.Engine.Orders.ShipCombatLog.ShotDownGroup);
+            if (!ship.TryGetDataBlob<GameEngine.Engine.Orders.ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(GameEngine.Engine.Orders.ShipLogDB));
+            var line = shipLogDB.Entries.Single(e => e.Group == GameEngine.Engine.Orders.ShipCombatLog.ShotDownGroup);
             Assert.That(line.Text, Is.EqualTo($"Shot down {missileName} with {mountName}."));
             Assert.That(line.At, Is.EqualTo(now));
             Assert.That(line.OtherEntityId, Is.EqualTo(missile.Id));
@@ -200,7 +209,8 @@ namespace Pulsar4X.Tests.Weapons
             new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
             Assert.That(missile.IsValid, Is.True);
-            Assert.That(ship.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(pointDefenceDB.Engagements, Is.Empty);
         }
 
         [Test]
@@ -219,8 +229,10 @@ namespace Pulsar4X.Tests.Weapons
 
             Assert.That(missile.IsValid, Is.False);
             Assert.That(sink.Results, Is.Empty);
-            Assert.That(self.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
-            Assert.That(area.GetDataBlob<PointDefenceDB>().Engagements.Single().MissileTargetId, Is.EqualTo(escorted.Id));
+            if (!self.TryGetDataBlob<PointDefenceDB>(out var selfPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(selfPointDefenceDB.Engagements, Is.Empty);
+            if (!area.TryGetDataBlob<PointDefenceDB>(out var areaPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(areaPointDefenceDB.Engagements.Single().MissileTargetId, Is.EqualTo(escorted.Id));
         }
 
         [Test]
@@ -234,7 +246,8 @@ namespace Pulsar4X.Tests.Weapons
 
             new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
-            Assert.That(ciws.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
+            if (!ciws.TryGetDataBlob<PointDefenceDB>(out var ciwsPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(ciwsPointDefenceDB.Engagements, Is.Empty);
         }
 
         [Test]
@@ -243,7 +256,8 @@ namespace Pulsar4X.Tests.Weapons
             var kit = OrdnanceTestKit.Quickstart();
             var ally = kit.Enemy("Ally");
             kit.Info.Stances.Remove(ally.Id);
-            ally.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Stances[kit.Faction.Id] = Pulsar4X.Api.FactionStance.Allied;
+            if (!ally.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+            factionInfoDB.Stances[kit.Faction.Id] = Pulsar4X.Api.FactionStance.Allied;
             var mount = Mount(kit, rate: 20);
             var allied = Defender(kit, ally, "Allied", mount, PointDefenceMode.AreaDefence);
             var own = Defender(kit, kit.Faction, "Own", mount, PointDefenceMode.AreaDefence);
@@ -252,10 +266,12 @@ namespace Pulsar4X.Tests.Weapons
             var m1 = kit.MissileInFlight(Dart(kit), allied, new Vector3(20_000, 0, 0));
             var m2 = kit.MissileInFlight(Dart(kit, "dart2"), own, new Vector3(0, 20_000, 0));
 
-            new MissileGuidanceProcessor().ProcessManager(allied.Manager, 5);
+            new MissileGuidanceProcessor().ProcessManager(allied.Manager!, 5);
 
-            Assert.That(allied.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
-            Assert.That(own.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty);
+            if (!allied.TryGetDataBlob<PointDefenceDB>(out var alliedPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(alliedPointDefenceDB.Engagements, Is.Empty);
+            if (!own.TryGetDataBlob<PointDefenceDB>(out var ownPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(ownPointDefenceDB.Engagements, Is.Empty);
             Assert.That(sink.Results, Has.Count.EqualTo(2));
         }
 
@@ -271,9 +287,10 @@ namespace Pulsar4X.Tests.Weapons
             var near = kit.MissileInFlight(dart, ship, new Vector3(20_000, 0, 0));
             Assert.That(far.Id, Is.LessThan(near.Id));
 
-            PointDefenceProcessor.Engage(ship.Manager, ship.StarSysDateTime);
+            PointDefenceProcessor.Engage(ship.Manager!, ship.StarSysDateTime);
 
-            var records = ship.GetDataBlob<PointDefenceDB>().Engagements;
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            var records = pointDefenceDB.Engagements;
             Assert.That(records, Is.Not.Empty);
             Assert.That(records[0].MissileId, Is.EqualTo(near.Id));
             Assert.That(records.Sum(r => r.Shots), Is.LessThanOrEqualTo(5), "one shot a second for a five second tick");
@@ -292,10 +309,12 @@ namespace Pulsar4X.Tests.Weapons
 
             new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
-            var record = first.GetDataBlob<PointDefenceDB>().Engagements.Single();
+            if (!first.TryGetDataBlob<PointDefenceDB>(out var firstPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            var record = firstPointDefenceDB.Engagements.Single();
             Assert.That(record.Destroyed, Is.True);
             Assert.That(record.Kills, Is.EqualTo(1));
-            Assert.That(second.GetDataBlob<PointDefenceDB>().Engagements, Is.Empty, "no shots at a missile already gone");
+            if (!second.TryGetDataBlob<PointDefenceDB>(out var secondPointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(secondPointDefenceDB.Engagements, Is.Empty, "no shots at a missile already gone");
         }
 
         [Test]
@@ -304,11 +323,13 @@ namespace Pulsar4X.Tests.Weapons
             var kit = OrdnanceTestKit.Quickstart();
             var ship = Defender(kit, kit.Enemy(), "Defender", Mount(kit, rate: 20), PointDefenceMode.PointDefence);
             var missile = kit.MissileInFlight(Dart(kit), ship, new Vector3(20_000, 0, 0));
-            missile.GetDataBlob<ProjectileInfoDB>().Count = 3;
+            if (!missile.TryGetDataBlob<ProjectileInfoDB>(out var projectileInfoDB)) throw new KeyNotFoundException(nameof(ProjectileInfoDB));
+            projectileInfoDB.Count = 3;
 
-            PointDefenceProcessor.Engage(ship.Manager, ship.StarSysDateTime);
+            PointDefenceProcessor.Engage(ship.Manager!, ship.StarSysDateTime);
 
-            var record = ship.GetDataBlob<PointDefenceDB>().Engagements.Single();
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            var record = pointDefenceDB.Engagements.Single();
             Assert.That(record.Kills, Is.EqualTo(3));
             Assert.That(record.Destroyed, Is.True);
             Assert.That(missile.IsValid, Is.False);
@@ -327,8 +348,9 @@ namespace Pulsar4X.Tests.Weapons
             new MissileGuidanceProcessor().ProcessEntity(carrier, 5);
 
             Assert.That(carrier.IsValid, Is.False);
-            Assert.That(ship.GetDataBlob<PointDefenceDB>().Engagements.Single().Destroyed, Is.True);
-            Assert.That(ship.Manager.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid), Is.Empty, "nothing released");
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+            Assert.That(pointDefenceDB.Engagements.Single().Destroyed, Is.True);
+            Assert.That(ship.Manager!.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid), Is.Empty, "nothing released");
         }
 
         [Test]
@@ -344,11 +366,11 @@ namespace Pulsar4X.Tests.Weapons
             var carrier = kit.MissileInFlight(bus, ship, new Vector3(20_000, 0, 0));
 
             new MissileGuidanceProcessor().ProcessEntity(carrier, 5);
-            var released = ship.Manager.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
+            var released = ship.Manager!.GetAllEntitiesWithDataBlob<MissileGuidanceDB>().Where(e => e.IsValid).ToList();
             Assert.That(released, Has.Count.EqualTo(4), "point defence off: the bus releases");
 
             // Point defence comes on; the next pass looks at the darts' flight since the release.
-            var db = ship.GetDataBlob<PointDefenceDB>();
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var db)) throw new KeyNotFoundException(nameof(PointDefenceDB));
             PointDefenceProcessor.SetMode(ship, PointDefenceMode.AreaDefence);
             db.LastEngagementTime = DateTime.MinValue;
             PointDefenceProcessor.Engage(ship.Manager, ship.StarSysDateTime);
@@ -371,10 +393,12 @@ namespace Pulsar4X.Tests.Weapons
                 for (int i = 0; i < 4; i++)
                 {
                     var m = kit.MissileInFlight(dart, ship, new Vector3(20_000, 1_000 * i, 0));
-                    m.GetDataBlob<ProjectileInfoDB>().Count = 3;
+                    if (!m.TryGetDataBlob<ProjectileInfoDB>(out var mProjectileInfoDB)) throw new KeyNotFoundException(nameof(ProjectileInfoDB));
+                    mProjectileInfoDB.Count = 3;
                 }
-                PointDefenceProcessor.Engage(ship.Manager, ship.StarSysDateTime);
-                return ship.GetDataBlob<PointDefenceDB>().Engagements.Select(r => (r.Shots, r.Kills)).ToList();
+                PointDefenceProcessor.Engage(ship.Manager!, ship.StarSysDateTime);
+                if (!ship.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+                return pointDefenceDB.Engagements.Select(r => (r.Shots, r.Kills)).ToList();
             }
 
             var a = Run();

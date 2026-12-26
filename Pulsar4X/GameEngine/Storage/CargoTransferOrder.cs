@@ -67,7 +67,7 @@ public class CargoTransferOrder : EntityAction
             else
                 otherEntity = TransferData.PrimaryEntity.GetName(RequestingFactionGuid);
             string detailStr = "With " + otherEntity + ".";
-            if (!IsRunning)
+            if (Status == ActionStatus.Queued)
                 detailStr += " Waiting to start";
             else
             {
@@ -152,7 +152,10 @@ public class CargoTransferOrder : EntityAction
     {
         long amount = 0;
         if (condition == Conditionals.WaitTillFull)
-            amount = CargoMath.GetFreeUnitSpace(receiver.GetDataBlob<CargoStorageDB>(), fuel);
+        {
+            if (!receiver.TryGetDataBlob<CargoStorageDB>(out var receiverCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            amount = CargoMath.GetFreeUnitSpace(receiverCargoStorageDB, fuel);
+        }
 
         var itemList = new List<(ICargoable item, long amount)> { (fuel, amount) };
         var cargoData = new CargoTransferDataDB(receiver, supplier, itemList);
@@ -328,7 +331,8 @@ public class CargoTransferOrder : EntityAction
         long amount = 0;
         if (condition == Conditionals.WaitTillFull)
         {
-            amount = CargoMath.GetFreeUnitSpace(primaryEntity.GetDataBlob<CargoStorageDB>(), item);
+            if (!primaryEntity.TryGetDataBlob<CargoStorageDB>(out var primaryEntityCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            amount = CargoMath.GetFreeUnitSpace(primaryEntityCargoStorageDB, item);
         }
 
         List<(ICargoable item, long amount)> itemList = new List<(ICargoable item, long amount)>();
@@ -360,7 +364,8 @@ public class CargoTransferOrder : EntityAction
     public static bool CreateRefuelFleetCommand(Entity cargoFromEntity, Entity fleet)
     {
         var fleetOwner = fleet.GetFactionOwner;
-        var cargoLibrary = fleetOwner.GetDataBlob<FactionInfoDB>().Data.CargoGoods;
+        if (!fleetOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var cargoLibrary = factionInfoDB.Data.CargoGoods;
         bool anyIssued = false;
         if(fleet.TryGetDataBlob<FleetDB>(out var fleetDB))
         {
@@ -371,7 +376,7 @@ public class CargoTransferOrder : EntityAction
                 if(ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB))
                 {
                     var fuelInfo = ship.GetFuelInfo(cargoLibrary);
-                    ICargoable fuel = fuelInfo.Item1;
+                    ICargoable fuel = fuelInfo.Item1!;
 
                     CreateCommands(fleet.FactionOwnerID, ship, cargoFromEntity, fuel, Conditionals.WaitTillFull);
                     anyIssued = true;
@@ -394,7 +399,7 @@ public class CargoTransferOrder : EntityAction
         {
             // Concurrent transfers 1222: a line beside any transfer this end already runs.
             CargoTransferDB.Start(EntityCommanding, TransferData, atDateTime);
-            IsRunning = true;
+            MarkRunning();
         }
     }
 
@@ -416,25 +421,23 @@ public class CargoTransferOrder : EntityAction
         return false;
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
         if(!IsRunning)
-            return _isFinished = false;
+            return;
 
         switch (Condition)
         {
             case Conditionals.TakeAvailibleAtOrder:
             {
                 if (AmountLeftToXfer() > 0)
-                    _isFinished = false;
-                else
-                    _isFinished = true;
+                    return;
                 break;
             }
             case Conditionals.WaitTillFull:
             {
                 if (AmountLeftToXfer() > 0)
-                    _isFinished = false;
+                    return;
                 else //if we've transfered everything from the inital order, check if we can fit more
                 {
                     for (int index = 0; index < TransferData.OrderedToTransfer.Count; index++)
@@ -444,34 +447,29 @@ public class CargoTransferOrder : EntityAction
                         TransferData.UpdateEscro(tup.item, amount);
                     }
                     if (AmountLeftToXfer() > 0)
-                        _isFinished = false;
-                    else
-                        _isFinished = true;
+                        return;
                 }
                 break;
             }
             case Conditionals.WailTillEmpty:
                 throw new NotImplementedException();
-                break;
             case Conditionals.TakeAvailible:
                 throw new NotImplementedException();
-                break;
             default:
                 throw new ArgumentOutOfRangeException();
         }
-        // ActionQueueProcessor queries IsFinished more than once per pass (status, then
-        // queue removal). The first true result detaches the transfer; later queries must
-        // not look the blob up again.
+        // Finishing detaches the transfer, once: a finished order is not checked again.
         // Prefab drop pods 1219: only this order's own transfer. A finished order asked again after the next transfer on the same
         // entity started took that one's blob away, and the next transfer sat in escrow for ever.
-        if(_isFinished && CargoTransferDB.End(_entityCommanding, TransferData))
+        Succeed();
+        if(CargoTransferDB.End(_entityCommanding, TransferData))
         {
-            _entityCommanding.GetDataBlob<CargoStorageDB>().EscroItems.Remove(TransferData);
+            if (!_entityCommanding.TryGetDataBlob<CargoStorageDB>(out var entityCommandingCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            entityCommandingCargoStorageDB.EscroItems.Remove(TransferData);
             // A salvage crate with nothing left in it goes away, and so does a wreck with nothing left to salvage.
             CargoCrates.DestroyIfEmpty(_entityCommanding);
             Pulsar4X.Salvage.Wrecks.RemoveIfSpent(_entityCommanding);
         }
-        return _isFinished;
     }
 
     long AmountLeftToXfer()
@@ -503,7 +501,7 @@ public class CargoTransferOrder : EntityAction
         if (left < 0)
             left = 0;
         if (total <= 0)
-            return left == 0 && IsRunning ? 1.0 : null;
+            return left == 0 && Status is ActionStatus.Running or ActionStatus.Succeeded ? 1.0 : null;
         if (left > total)
             return null;
         return Pulsar4X.Api.OrderProgress.Fraction(total - left, total);

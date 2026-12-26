@@ -20,6 +20,15 @@
   {
     "Type": "CargoType",
     "Payload": {
+      "UniqueID": "fluid-storage",
+      "Roles": ["fluid-storage"],
+      "Name": "Fluid Tanks",
+      "Description": "Fluid tanks: each tank holds one fluid at a time (waste water today). A fluid takes whole tanks; an emptied tank can take another fluid."
+    }
+  },
+  {
+    "Type": "CargoType",
+    "Payload": {
       "UniqueID": "battery-storage",
       "Name": "Battery",
       "Description": "Storage for energy"

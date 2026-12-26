@@ -37,7 +37,7 @@ public class SensorPhase3Tests
         _player = created.Faction;
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     static SensorReceiverAtb Optical() => new SensorReceiverAtb(500, 200, 1e-12, 1e-11, 1, 3600); // 400-600 nm, ideal 500
 
@@ -74,9 +74,10 @@ public class SensorPhase3Tests
         double before = SensorProfileTools.ColonyHeat_W(colony);
         IndustryTools.ConstructStuff(colony); // one daily pass: the lines burn their recipes' fuel, if any
         ColonyPowerProcessor.Recalc(colony);
-        var grid = colony.GetDataBlob<ColonyPowerDB>();
-        double people = colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
-        var industry = colony.GetDataBlob<IndustryAbilityDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var grid)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        double people = colonyInfoDB.Population.Values.Sum();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         bool IsLifeSupport(ColonyPowerConsumer c) => c.DesignId == ColonyPowerProcessor.LifeSupportLineId;
         double Draw_W(ColonyPowerConsumer c) => c.Draw_kW * grid.TierSatisfaction.GetValueOrDefault(c.Tier, 1) * 1000;
 
@@ -100,7 +101,8 @@ public class SensorPhase3Tests
         Assert.That(plantLoss, Is.GreaterThan(0), "Earth's fuel plants lose heat");
 
         SensorProfileTools.SetColonyEmissions(colony);
-        var emitted = colony.GetDataBlob<SensorProfileDB>().EmittedEMSpectra;
+        if (!colony.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        var emitted = sensorProfileDB.EmittedEMSpectra;
         Assert.That(emitted.Max(e => e.Magnitude), Is.EqualTo(heat).Within(1e-9 * heat), "the IR waste heat");
         Assert.That(emitted.Single(e => e.WaveForm.WavelengthAverage_nm < 700).Magnitude,
             Is.EqualTo(SensorProfileTools.ColonyVisibleShare * heat).Within(1e-9 * heat), "city lights stay 1 %");
@@ -109,7 +111,8 @@ public class SensorPhase3Tests
     ComponentDesigner Designer(string templateId)
     {
         Info.Data.Unlock(templateId); // the missile seeker is locked at the Warp Tech start
-        return new ComponentDesigner(Info.Data.ComponentTemplates[templateId], Info.Data, _player.GetDataBlob<FactionTechDB>(), "phase3-" + templateId);
+        if (!_player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        return new ComponentDesigner(Info.Data.ComponentTemplates[templateId], Info.Data, factionTechDB, "phase3-" + templateId);
     }
 
     static (double min, double max) Track(ComponentDesigner designer)

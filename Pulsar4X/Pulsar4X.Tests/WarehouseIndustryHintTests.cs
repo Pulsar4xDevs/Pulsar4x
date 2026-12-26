@@ -101,7 +101,8 @@ public class WarehouseIndustryHintTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Hint", "HN", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock("warehouse-facility");
         ComponentDesigner.StartResearched = true;
         ComponentDesign design;
@@ -160,14 +161,14 @@ public class WarehouseIndustryHintTests
         var (game, player) = (result!.Value.game, result.Value.faction);
         game.Settings.EnforceSingleThread = true;
         var earth = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-            .Single(c => c.FactionOwnerID == player.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .Single(c => c.FactionOwnerID == player.Id && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         if (IndustrySeat.HasHead(earth))
             Assert.That(IndustrySeat.Unseat(earth, earth.StarSysDateTime), Is.Null);
 
         var projector = new GameProjector(game);
         var before = projector.ProjectEntity(earth, player.Id).GetView<CargoStorageView>()!;
         string cargoId = before.Stores.SelectMany(s => s.Items).First(i => !string.IsNullOrEmpty(i.CargoId)).CargoId;
-        var industry = earth.GetDataBlob<IndustryAbilityDB>();
+        if (!earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         DateTime now = earth.StarSysDateTime;
         DateTime lastMonth = FactionSpending.MonthStart(now).AddMonths(-1).AddDays(5);
         // The record keeps one month back; reset it so this test owns both months.

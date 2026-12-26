@@ -301,7 +301,8 @@ namespace Pulsar4X.Colonies
                 Recalc(colony);
                 return null;
             }
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
             if (count > LabourPool(body, blocId))
                 return $"The labour pool has {LabourPool(body, blocId):N0} people.";
             long target = Math.Max(0, db.Target ?? db.Required);
@@ -334,14 +335,14 @@ namespace Pulsar4X.Colonies
             if (!game.Factions.TryGetValue(colony.FactionOwnerID, out var payer) || !payer.TryGetDataBlob<FactionInfoDB>(out var payerInfo)
                 || !game.Factions.TryGetValue(blocId, out var payee) || !payee.TryGetDataBlob<FactionInfoDB>(out var payeeInfo))
                 return "Faction has no ledger.";
-            var blocInfo = bloc.GetDataBlob<ColonyInfoDB>();
+            if (!bloc.TryGetDataBlob<ColonyInfoDB>(out var blocInfo)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             if (NavalAcademyCourse.PopulationOf(blocInfo) < count)
                 return "The bloc colony does not have that many people.";
             decimal fee = SigningFeePerPerson * count;
             if (payerInfo.Money.GetCurrentFunds() < fee)
                 return $"The signing fee is {fee:N0} cr.";
 
-            var info = colony.GetDataBlob<ColonyInfoDB>();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
             int species = info.Population.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Select(p => p.Key).DefaultIfEmpty(-1).First();
             if (species < 0)
                 return "The colony has no species to join.";

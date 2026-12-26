@@ -538,7 +538,11 @@ public class ShipSceneBuilderLayoutTests
         var design = BiggestDesign().Clone(_info);
         var data = _game.StartingGameData;
         var first = design.GetOrCreateLayout(data);
-        var moved = first.Slots[0] with { Pinned = true, RectM = first.Slots[0].RectM with { Centre = new Vec2(first.Slots[0].RectM.Centre.X + 100, 0) } };
+        // An internal part, not an engine: since the 22 Dec beads-on-a-string rework a pinned stern engine moved into the
+        // spine is pushed aft of it (BeadsOnAStringTests), so it would not stay where it was put.
+        var pick = first.Slots.First(s => s.Side == SlotSide.Inside && ShipDesignLayout.CategoryOf(
+            design.Components.First(c => c.design.UniqueID == s.ComponentDesignId).design) != CoreCategory.Engines);
+        var moved = pick with { Pinned = true, RectM = pick.RectM with { Centre = new Vec2(pick.RectM.Centre.X + 100, 0) } };
         design.Layout = first with { Slots = first.Slots.Select(s => s.SlotId == moved.SlotId ? moved : s).ToList() };
 
         var second = design.Relayout(data);

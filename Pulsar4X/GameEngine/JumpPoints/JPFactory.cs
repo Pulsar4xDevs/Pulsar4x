@@ -29,8 +29,8 @@ namespace Pulsar4X.JumpPoints
             var gravityRoot = starPosition.Root;
             var primaryStarInfoDB = gravityRoot.TryGetDataBlob<StarInfoDB>(out var rootInfo)
                 ? rootInfo
-                : anyStar.GetDataBlob<StarInfoDB>();
-            var jpPositionLimits = system.Game.SystemGenSettings.OrbitalDistanceByStarSpectralType[primaryStarInfoDB.SpectralType];
+                : (anyStar.TryGetDataBlob<StarInfoDB>(out var starInfoDB) ? starInfoDB : throw new KeyNotFoundException(nameof(StarInfoDB)));
+            var jpPositionLimits = system.Game.SystemGenSettings.RangesFor(primaryStarInfoDB.SpectralType, primaryStarInfoDB.LuminosityClass).OrbitalDistance_AU;
 
             var rng = new Pcg32Random(seed);
             double X = GeneralMath.Lerp(jpPositionLimits, rng.NextDouble());
@@ -41,7 +41,7 @@ namespace Pulsar4X.JumpPoints
             var x_km = Distance.AuToKm(X);
             var y_km = Distance.AuToKm(Y);
 
-            NameDB jpNameDB = new NameDB("Jump Point");
+            NameDB jpNameDB = new NameDB(JumpPointNames.PlainName);
             PositionDB jpPositionDB = new PositionDB(x_km * 1000, y_km * 1000, 0, gravityRoot);
             jpPositionDB.MoveType = PositionDB.MoveTypes.None;
             JumpPointDB jpTransitableDB = new JumpPointDB
@@ -66,14 +66,17 @@ namespace Pulsar4X.JumpPoints
             return jumpPoint;
         }
 
-        /// <summary>Links two jump points both ways.</summary>
+        /// <summary>Links two jump points both ways, and names each for the factions that already found it and know the other's system.</summary>
         internal static void LinkJumpPoints(Entity JP1, Entity JP2)
         {
-            var jp1TransitableDB = JP1.GetDataBlob<JumpPointDB>();
-            var jp2TransitableDB = JP2.GetDataBlob<JumpPointDB>();
+            if (!JP1.TryGetDataBlob<JumpPointDB>(out var jp1TransitableDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            if (!JP2.TryGetDataBlob<JumpPointDB>(out var jp2TransitableDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
 
             jp1TransitableDB.DestinationId = JP2.Id;
             jp2TransitableDB.DestinationId = JP1.Id;
+
+            JumpPointNames.NameForFinders(JP1.Manager.Game, JP1);
+            JumpPointNames.NameForFinders(JP2.Manager.Game, JP2);
         }
     }
 }

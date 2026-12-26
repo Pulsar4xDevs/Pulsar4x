@@ -29,7 +29,8 @@ public class ProcessCapacityTemplateTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Capacity", "CAP", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
 

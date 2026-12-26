@@ -41,7 +41,7 @@ public class PostMarketListingAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (_entityCommanding == null)
         {
@@ -56,10 +56,9 @@ public class PostMarketListingAction : EntityAction
         }
 
         _details = _listing.CargoId;
-        _isFinished = true;
+        Succeed();
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -84,10 +83,10 @@ public class PostMarketListingAction : EntityAction
         };
     }
 
-    void Fail(string message)
+    new void Fail(string message)
     {
         base.Fail(message);
         _details = message;
-        _isFinished = true;
+        Succeed();
     }
 }

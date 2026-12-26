@@ -43,10 +43,10 @@ public class WreckPart
 
     /// <summary>
     /// What is left of the part, kg: its mass while it has health (less what a creature ate of it), else the scrap of it
-    /// (<see cref="WreckRules.RawMaterialShare"/> × <see cref="ScrapShare"/>).
+    /// (<see cref="WreckRules.DestroyedPartRemains"/> × <see cref="ScrapShare"/>).
     /// </summary>
     [JsonIgnore]
-    public double MassKg => Health > 0 ? Math.Max(0, Design.MassPerUnit - EatenKg) : Design.MassPerUnit * WreckRules.RawMaterialShare * ScrapShare;
+    public double MassKg => Health > 0 ? Math.Max(0, Design.MassPerUnit - EatenKg) : Design.MassPerUnit * WreckRules.DestroyedPartRemains * ScrapShare;
 }
 
 /// <summary>

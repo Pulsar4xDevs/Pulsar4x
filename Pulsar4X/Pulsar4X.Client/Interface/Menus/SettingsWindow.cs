@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System;
+using Newtonsoft.Json;
 using Vector3 = System.Numerics.Vector3;
 using Pulsar4X.Client.Interface.Widgets;
 
@@ -16,10 +17,11 @@ namespace Pulsar4X.Client
         /// <summary>The running or last damage auto-tune (off the UI thread), and whether its result was applied.</summary>
         private System.Threading.Tasks.Task<string>? _damageAutoTune;
         private bool _damageAutoTuneApplied;
-        private bool _showSelectorWindow = true;
+        private bool _showNavigatorWindow = true;
         private GameLogWindow _logWindow;
         private int _currentResolutionIndex = 0;
         private bool _selectMapTab = false;
+        private readonly SettingsAutoSave _autoSave;
 
         internal void OpenOnMapTab()
         {
@@ -44,15 +46,21 @@ namespace Pulsar4X.Client
                 if (curRes >= 0)
                     _currentResolutionIndex = curRes + 1;
             }
+            _autoSave = new SettingsAutoSave(Snapshot());
         }
+
+        /// <summary>Everything <see cref="SaveSettings"/> writes, as text, to see whether a control changed any of it.</summary>
+        private static string Snapshot()
+            => JsonConvert.SerializeObject(_uiState.GameSettings) + JsonConvert.SerializeObject(_uiState.UserOrbitSettingsMtx);
+
         internal static SettingsWindow GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<SettingsWindow>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<SettingsWindow>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new SettingsWindow());
+            return _uiState.WindowManager.AddUniqueWindow(new SettingsWindow());
         }
 
         internal override void Display()
@@ -134,6 +142,10 @@ namespace Pulsar4X.Client
                     }
                 }
             }
+
+            // Also when the window was just closed with a control still held. A dev autotest saves nothing.
+            if (_autoSave.ShouldSave(IsActive && ImGui.IsAnyItemActive(), Snapshot) && !GameSettings.SaveDisabled)
+                SaveSettings();
         }
 
         private void DisplayVideoSettings()
@@ -382,9 +394,9 @@ namespace Pulsar4X.Client
                 SizesDemo.Display();
             }
 
-            if(ImGui.Checkbox("Show Selector", ref _showSelectorWindow))
+            if(ImGui.Checkbox("Show Navigator", ref _showNavigatorWindow))
             {
-                Selector.GetInstance().SetActive(_showSelectorWindow);
+                Navigator.GetInstance().SetActive(_showNavigatorWindow);
             }
         }
 

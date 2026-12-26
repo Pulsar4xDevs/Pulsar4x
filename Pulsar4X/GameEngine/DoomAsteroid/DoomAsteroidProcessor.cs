@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
@@ -79,7 +80,7 @@ public class DoomAsteroidProcessor : IHotloopProcessor
     /// </summary>
     public static bool Impact(Entity asteroid)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (!doom.IsThreat)
             return false;
         doom.State = DoomAsteroidState.Impacted;

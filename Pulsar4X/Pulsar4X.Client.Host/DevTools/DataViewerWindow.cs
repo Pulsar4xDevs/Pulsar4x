@@ -26,9 +26,9 @@ public class DataViewerWindow : UniquePulsarGuiWindow<DataViewerWindow>
 
     internal static DataViewerWindow GetInstance()
     {
-        if(!_uiState.TryGetUniqueWindow<DataViewerWindow>(out var window))
+        if(!_uiState.WindowManager.TryGetUniqueWindow<DataViewerWindow>(out var window))
         {
-            window = _uiState.AddUniqueWindow(new DataViewerWindow(GameLifecycle.Instance?.Game?.StartingGameData));
+            window = _uiState.WindowManager.AddUniqueWindow(new DataViewerWindow(GameLifecycle.Instance?.Game?.StartingGameData));
         }
 
         if (_uiState.IsGameLoaded && !string.IsNullOrEmpty(_uiState.SelectedStarSystemId))
@@ -42,7 +42,7 @@ public class DataViewerWindow : UniquePulsarGuiWindow<DataViewerWindow>
         return window;
     }
 
-    private DataViewerWindow(ModDataStore modDataStore)
+    private DataViewerWindow(ModDataStore? modDataStore)
     {
         _modDataStore = modDataStore;
     }
@@ -71,7 +71,6 @@ public static class ModDataInspector
     private static int _numLines;
     private static float _heightMultiplyer = ImGui.GetTextLineHeightWithSpacing();
 
-    private static bool _isActive = false;
     private static int _selectedItem = 0;
 
     public static void DisplayDataObj(object dataObj)

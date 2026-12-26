@@ -31,7 +31,8 @@ public class AdminSpaceProcessor : IInstanceProcessor
     internal static void CalcEntityAdminSpace(Entity entity, AdminSpaceDB adminSpaceDB)
     {
         var seats = 0;
-        if (entity.GetDataBlob<ComponentInstancesDB>().TryGetComponentsByAttribute<AdminSpaceAtb>(out var adminSpaces))
+        if (!entity.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        if (componentInstancesDB.TryGetComponentsByAttribute<AdminSpaceAtb>(out var adminSpaces))
         {
             List<AdminSpaceAbilityState> commanderSeats = new List<AdminSpaceAbilityState>();
             adminSpaceDB.CommanderSeats = commanderSeats;

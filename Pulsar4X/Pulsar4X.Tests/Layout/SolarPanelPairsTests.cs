@@ -38,7 +38,7 @@ public class SolarPanelPairsTests
         return game;
     }
 
-    static FactionInfoDB InfoOf(Game game) => game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
+    static FactionInfoDB InfoOf(Game game) => game.Factions[game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     (ShipDesign Design, ModDataStore Data) Starter(string scenario, string name)
     {

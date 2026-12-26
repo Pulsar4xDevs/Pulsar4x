@@ -229,6 +229,20 @@ namespace Pulsar4X.Client
 
             ImGui.Columns(1);
 
+            if (person.Doctrine.Count > 0)
+            {
+                ImGui.NewLine();
+                Header("Doctrine");
+                ImGui.Columns(2, "DoctrineColumns", false);
+                ImGui.SetColumnWidth(0, 120);
+                foreach (var axis in person.Doctrine)
+                {
+                    PrintFormattedCell(axis.Axis + ":", axis.Line);
+                    PrintCell(axis.Label, axis.Line);
+                }
+                ImGui.Columns(1);
+            }
+
             if (person.Domains.Count > 0 || person.Skills.Count > 0)
             {
                 ImGui.NewLine();

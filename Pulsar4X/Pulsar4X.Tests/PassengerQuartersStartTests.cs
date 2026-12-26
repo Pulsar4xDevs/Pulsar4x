@@ -42,7 +42,8 @@ public class PassengerQuartersStartTests
         Assert.That(created, Is.Not.Null);
         created!.Value.game.Settings.EnforceSingleThread = true;
         (_game, _faction) = (created.Value.game, created.Value.faction);
-        _info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
     }
 
@@ -68,12 +69,13 @@ public class PassengerQuartersStartTests
         starshipDesign.GetOrCreateLayout(_game.StartingGameData);
         var earth = Body("Earth");
         var luna = Body("Luna");
-        var earthColony = _info.Colonies.First(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earth);
+        var earthColony = _info.Colonies.First(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earth);
 
+        if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         var ship = ShipFactory.CreateShip(starshipDesign, _faction,
-            new Vector3(earth.GetDataBlob<MassVolumeDB>().RadiusInM + 300_000, 0, 0), earth, "Pax Starship");
+            new Vector3(massVolumeDB.RadiusInM + 300_000, 0, 0), earth, "Pax Starship");
         var people = (SpeciesCargo)_info.Data.CargoGoods.GetAny(_info.Species[0].Id.ToString())!;
-        var store = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         double before = store.GetFreeVolume(people);
         ship.AddComponent(hold, 1);
         Assert.That(store.GetFreeVolume(people) - before, Is.GreaterThanOrEqualTo(100 * SpeciesCargo.VolumePerPerson - 1e-6),
@@ -95,8 +97,11 @@ public class PassengerQuartersStartTests
             infra = ComponentDesignFromJson.Create(_faction, _info.Data, _game.StartingGameData.ComponentDesigns[lunaInfra]);
         }
         colony.AddComponent(infra, 10);
-        ship.GetDataBlob<PositionDB>().SetParent(luna);
-        ship.GetDataBlob<PositionDB>().RelativePosition = new Vector3(luna.GetDataBlob<MassVolumeDB>().RadiusInM + 100_000, 0, 0);
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.SetParent(luna);
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!luna.TryGetDataBlob<MassVolumeDB>(out var lunaMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        shipPositionDB.RelativePosition = new Vector3(lunaMassVolumeDB.RadiusInM + 100_000, 0, 0);
         // On a Luna orbit too: SurfaceLaunch.LegOf reads an orbiting ship's height from its OrbitDB, which still circled Earth.
         ship.SetDataBlob(OrbitDB.FromPosition(luna, ship, ship.StarSysDateTime));
         Assert.That(SurfaceLaunch.Rate(ship, colony), Is.EqualTo(0), "no shuttle way down without a Spaceport");
@@ -107,15 +112,21 @@ public class PassengerQuartersStartTests
 
         var data = new CargoTransferDataDB(ship, colony, new List<(ICargoable, long)> { (people, -20) });
         foreach (var end in new[] { ship, colony })
-            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        {
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = cargoStorageDB });
+        }
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < 3600; t += 60)
         {
-            processor.ProcessEntity(ship.GetDataBlob<CargoTransferDB>(), 60);
-            processor.ProcessEntity(colony.GetDataBlob<CargoTransferDB>(), 60);
+            if (!ship.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(cargoTransferDB, 60);
+            if (!colony.TryGetDataBlob<CargoTransferDB>(out var colonyCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+            processor.ProcessEntity(colonyCargoTransferDB, 60);
         }
         Assert.That(Workforce.PopulationOf(colony), Is.EqualTo(20), "the colonists land on Luna");
         Assert.That(store.GetUnitsStored(people, false), Is.EqualTo(0));
-        Assert.That(colony.GetDataBlob<DropPodLandingsDB>().Landings.Single().People, Is.True);
+        if (!colony.TryGetDataBlob<DropPodLandingsDB>(out var dropPodLandingsDB)) throw new KeyNotFoundException(nameof(DropPodLandingsDB));
+        Assert.That(dropPodLandingsDB.Landings.Single().People, Is.True);
     }
 }

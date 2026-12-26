@@ -52,6 +52,13 @@ namespace Pulsar4X.Damage
                 TessellateSection(centre, axis, across, up, length, section, from, to, contents, tris, rims);
                 return;
             }
+            if (z.Form == SolidForm.Torus && z.Section is { Count: >= 3 } band)
+            {
+                // A big hoop: too few sides show long before they do on a part.
+                TessellateBand(centre, axis, across, up, halfW - (float)band.Max(p => p.X), band, contents, tris,
+                    segments >= PartBandSegments ? Math.Max(36, TorusSegments * segments / RingSegments) : 16);
+                return;
+            }
             if (z.Form == SolidForm.Torus)
             {
                 TessellateTorus(centre, axis, across, up, length / 2, halfW - length / 2, contents, tris,
@@ -330,6 +337,40 @@ namespace Pulsar4X.Damage
                         tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, (a + b + c) / 3 - mid) < 0 ? -normal : normal, contents));
                     }
                 }
+        }
+
+        /// <summary>Under this many sides round a part (the map's coarse model) a machined band has 16 sides round the ship, else at least 36.</summary>
+        const int PartBandSegments = 8;
+
+        /// <summary>
+        /// A ring of its own section round <paramref name="axis"/> (a warp ring's machined band): <paramref name="section"/> is
+        /// counter-clockwise, X out from the axis and Y along it, metres from the ring's middle circle, <paramref name="radius"/> from the
+        /// axis. Each face looks out of its side of the section, so a groove's walls face into the groove.
+        /// </summary>
+        static void TessellateBand(Vector3 centre, Vector3 axis, Vector3 across, Vector3 up, float radius, IReadOnlyList<Vec2d> section, int contents,
+            List<SolidTri> tris, int around)
+        {
+            for (int i = 0; i < around; i++)
+            {
+                float th0 = 2 * MathF.PI * i / around, th1 = 2 * MathF.PI * ((i + 1) % around) / around, mid = 2 * MathF.PI * (i + 0.5f) / around;
+                Vector3 r0 = across * MathF.Cos(th0) + up * MathF.Sin(th0), r1 = across * MathF.Cos(th1) + up * MathF.Sin(th1);
+                var outward = across * MathF.Cos(mid) + up * MathF.Sin(mid);
+                for (int j = 0; j < section.Count; j++)
+                {
+                    Vec2d p = section[j], q = section[(j + 1) % section.Count];
+                    var facing = outward * (float)(q.Y - p.Y) - axis * (float)(q.X - p.X);
+                    Vector3 At(Vector3 r, Vec2d s) => centre + r * (radius + (float)s.X) + axis * (float)s.Y;
+                    Vector3 p0 = At(r0, p), q0 = At(r0, q), p1 = At(r1, p), q1 = At(r1, q);
+                    foreach (var (a, b, c) in new[] { (p0, q0, q1), (p0, q1, p1) })
+                    {
+                        var normal = Vector3.Cross(b - a, c - a);
+                        if (normal.LengthSquared() < 1e-12f)
+                            continue;
+                        normal = Vector3.Normalize(normal);
+                        tris.Add(new SolidTri(a, b, c, Vector3.Dot(normal, facing) < 0 ? -normal : normal, contents));
+                    }
+                }
+            }
         }
 
         /// <summary>A bell's width share at <paramref name="t"/> (0 lip .. 1 inlet), straight between profile stations.</summary>

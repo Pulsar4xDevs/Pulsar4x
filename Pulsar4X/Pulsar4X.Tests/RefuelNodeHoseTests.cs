@@ -37,7 +37,8 @@ public class RefuelNodeHoseTests
         var paths = new[] { mods.Single(m => m.Mod.ModName == "Pulsar4x").Path }.ToList();
         var store = GameLifecycle.LoadModStore(paths, mods.Select(m => m.Path), "Pulsar4x.Scenario.WarpTechStart");
         var created = GameLifecycle.CreateGameCore(store, GameLifecycle.BuildQuickstartRequest(paths, GameLifecycle.BuildCatalog(store), 12345))!.Value;
-        _warp = created.faction.GetDataBlob<FactionInfoDB>();
+        if (!created.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _warp = factionInfoDB;
         _data = created.game.StartingGameData;
     }
 

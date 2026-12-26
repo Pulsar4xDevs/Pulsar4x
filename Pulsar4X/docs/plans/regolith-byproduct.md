@@ -33,7 +33,7 @@ Jon's answers 1–11 (9 Dec 2026) are incorporated: S1, A2, delete the kit, M1, 
 
 **Answer 11 (interim): water.** `ColonyNeeds.LocalWaterCap`: Earth's free water stops at the colony's water IndustryMax when a rule sets one, else at `LocalWaterStock` 30,000.
 
-Tests: `RetiredDesignTests`, `DedicatedMineTests`, `LayerMiningTests`, `RegolithSiftingTests`, `EarthWaterTests`, plus the power and rate tests the 0.25 by-product moves (`MineRateDictTests`, `MiningTechCurveTests`, `MineDesignerDropdownTests`, `ColonyPowerTests`, `FacilityIdleStateTests`, `EarlyTechPowerSizingTests`, `MultiFactionEarthPhase4Tests`).
+Tests: `DedicatedMineTests`, `LayerMiningTests`, `RegolithSiftingTests`, `EarthWaterTests`, plus the power and rate tests the 0.25 by-product moves (`MineRateDictTests`, `MiningTechCurveTests`, `MineDesignerDropdownTests`, `ColonyPowerTests`, `FacilityIdleStateTests`, `EarlyTechPowerSizingTests`, `MultiFactionEarthPhase4Tests`).
 
 ## Concrete (built 2026-12-19)
 

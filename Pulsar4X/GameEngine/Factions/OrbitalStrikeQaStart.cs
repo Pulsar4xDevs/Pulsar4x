@@ -69,8 +69,9 @@ public static class OrbitalStrikeQaStart
     public static Entity Apply(Game game, ModDataStore data, Entity playerFaction, StarSystem system)
     {
         var target = TargetColony(game, data);
-        var body = target.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-        var info = playerFaction.GetDataBlob<FactionInfoDB>();
+        if (!target.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyInfoDB.PlanetEntity;
+        if (!playerFaction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         var railgun = Design(playerFaction, "railgun", "strike-qa-design-railgun", "QA Railgun");
         var magazine = Design(playerFaction, "ordnance-cargo-hold", "strike-qa-design-magazine", "QA Ordnance Magazine");
@@ -97,9 +98,12 @@ public static class OrbitalStrikeQaStart
         var design = new ShipDesign(info, "QA Strike Frigate", parts, gunship.Armor, ShipDesignId);
 
         // Over the colony's site, LeadDeg of longitude short of it, in a circular orbit heading east, so the site is ahead.
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
-        double bodyMass = body.GetDataBlob<MassVolumeDB>().MassDry;
-        var site = Vector3.Normalise(target.GetDataBlob<PositionDB>().RelativePosition);
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double bodyMass = bodyMassVolumeDB.MassDry;
+        if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var site = Vector3.Normalise(positionDB.RelativePosition);
         double turn = -LeadDeg * Math.PI / 180;
         var up = new Vector3(site.X * Math.Cos(turn) - site.Y * Math.Sin(turn), site.X * Math.Sin(turn) + site.Y * Math.Cos(turn), site.Z);
         var east = Vector3.Cross(new Vector3(0, 0, 1), up);
@@ -109,21 +113,23 @@ public static class OrbitalStrikeQaStart
         var orbit = OrbitDB.FromVector(body, design.MassPerUnit, bodyMass, position, velocity, body.StarSysDateTime);
         var ship = ShipFactory.CreateShip(design, playerFaction, orbit, body, ShipName);
         var fleet = FleetFactory.Create(system, playerFaction.Id, FleetName);
-        var fleetDB = fleet.GetDataBlob<FleetDB>();
+        if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
         fleetDB.SetParent(playerFaction);
         fleetDB.AddChild(ship);
         fleetDB.FlagShipID = ship.Id;
 
         var captainDB = CommanderFactory.CreateShipCaptain(game);
         var captain = CommanderFactory.Create(system, playerFaction.Id, captainDB);
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = captain.Id;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.CommanderID = captain.Id;
 
         CargoTransferProcessor.AddRemoveCargoMass(ship, info.Data.CargoGoods[railgun.GetAttribute<KineticWeaponAtb>().MaterialId], AmmoMassKg);
         CargoTransferProcessor.AddStartingCount(ship, missile, Missiles);
         CargoTransferProcessor.AddStartingCount(ship, groundAttack, GroundAttackMissiles);
 
         // One fire control per weapon: railgun, laser, missile tube.
-        var components = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var components = componentInstancesDB.AllComponents.Values.ToList();
         var launcher = components.Single(c => c.Design == tube);
         if (!launcher.GetAbilityState<WeaponState>().AssignOrdnance(missile))
             throw new InvalidOperationException("Orbital Strike QA: the missile does not fit the missile tube.");
@@ -149,7 +155,7 @@ public static class OrbitalStrikeQaStart
         {
             foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                if (game.Factions.TryGetValue(colony.FactionOwnerID, out var owner) && owner.GetDataBlob<NameDB>().DefaultName == blueprint.OwnerFaction)
+                if (game.Factions.TryGetValue(colony.FactionOwnerID, out var owner) && (owner.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == blueprint.OwnerFaction)
                     return colony;
             }
         }
@@ -158,9 +164,11 @@ public static class OrbitalStrikeQaStart
 
     static ComponentDesign Design(Entity faction, string templateId, string id, string name, Action<ComponentDesigner>? set = null)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>(), id) { Name = name };
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB, id) { Name = name };
         set?.Invoke(designer);
         ComponentDesigner.StartResearched = true;
         try { return designer.CreateDesign(faction); }

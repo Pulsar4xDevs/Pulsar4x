@@ -13,7 +13,10 @@
       "Stance": "Hostile",
       "StartingFunds": 1000000,
       "Installations": [
-        { "Id": "default-design-infrastructure", "Amount": 10 },
+        { "Id": "default-design-water-works-site", "Amount": 10 },
+        { "Id": "default-design-farm-site", "Amount": 6 },
+        { "Id": "default-design-waste-water-treatment-town", "Amount": 3 },
+        { "Id": "default-design-infrastructure", "Amount": 20 },
         { "Id": "default-design-warehouse", "Amount": 1 },
         { "Id": "default-design-warehouse-prefab", "Amount": 2 },
         { "Id": "default-design-factory", "Amount": 4 },
@@ -22,16 +25,30 @@
         { "Id": "default-design-beam-fire-control", "Amount": 1 },
         { "Id": "default-design-laser-weapon", "Amount": 2 },
         { "Id": "default-design-fission-plant-15", "Amount": 1 },
-        { "Id": "default-design-grid-battery-50t", "Amount": 1 }
+        { "Id": "default-design-grid-battery-50t", "Amount": 1 },
+        { "Id": "default-design-fuel-tank-3000", "Amount": 1 }
       ],
       "Cargo": [
-        { "Id": "food", "Amount": 20000 },
+        { "Id": "pressure-vessel", "Amount": 15000 },
+        { "Id": "precision-assembly", "Amount": 10000 },
+        { "Id": "structural-steel", "Amount": 15000 },
+        { "Id": "light-structure", "Amount": 5000 },
+        { "Id": "fluid-system", "Amount": 8000 },
+        { "Id": "electric-motor", "Amount": 8000 },
+        { "Id": "drop-pod-parts", "Amount": 5000 },
+        { "Id": "power-harness", "Amount": 5000 },
+        { "Id": "control-unit", "Amount": 4000 },
+        { "Id": "water", "Amount": 6000000 },
+        { "Id": "food", "Amount": 900000 },
         { "Id": "consumer-goods", "Amount": 500 },
         { "Id": "fissile-fuels", "Amount": 100 },
         { "Id": "iron", "Amount": 20000 },
         { "Id": "stainless-steel", "Amount": 5000 }
       ],
       "ComponentDesigns": [
+        "default-design-water-works-site",
+        "default-design-farm-site",
+        "default-design-waste-water-treatment-town",
         "default-design-infrastructure",
         "default-design-warehouse",
         "default-design-warehouse-prefab",
@@ -41,7 +58,8 @@
         "default-design-beam-fire-control",
         "default-design-laser-weapon",
         "default-design-fission-plant-15",
-        "default-design-grid-battery-50t"
+        "default-design-grid-battery-50t",
+        "default-design-fuel-tank-3000"
       ]
     }
   }

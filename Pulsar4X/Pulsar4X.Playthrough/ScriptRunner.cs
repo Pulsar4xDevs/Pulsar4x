@@ -57,7 +57,8 @@ public sealed class EventCollector
 
     public EventCollector(Entity faction, IEnumerable<string> ignored, PlaythroughReport report)
     {
-        _log = faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _log = factionInfoDB.EventLog;
         _ignored = new HashSet<string>(ignored, StringComparer.OrdinalIgnoreCase);
         _report = report;
         _next = _log.Trimmed + _log.GetEvents().Count;
@@ -207,7 +208,8 @@ public sealed class ScriptRunner
     public void Run()
     {
         PlaythroughRunner.Prepare(_game, _faction, _report);
-        var log = _faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         long eventsBefore = log.Trimmed + log.GetEvents().Count;
         _report.StartDate = _game.TimePulse.GameGlobalDateTime;
         _report.DaysRequested = _script.TotalDays;
@@ -308,7 +310,8 @@ public sealed class ScriptRunner
                 var ship = _names.Ship(a!["ship"]);
                 var body = _names.Body(a["to"]);
                 // The client sends GoTo for an empty chair (no captain) and MoveTo for a captained ship.
-                bool captained = ship.GetDataBlob<ShipInfoDB>().CommanderID >= 0;
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                bool captained = shipInfoDB.CommanderID >= 0;
                 GameCommand cmd = captained ? new MoveToBodyCommand(ship.Id, body.Id) : new GoToBodyCommand(ship.Id, body.Id);
                 return (ship, cmd);
             }
@@ -444,12 +447,13 @@ public sealed class ScriptRunner
         if (labToken != null)
         {
             var colony = _names.Colony(labToken);
-            var planetId = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id;
-            labs = labs.Where(l => l.GetDataBlob<ResearcherDB>().LocationId is var loc && (loc == colony.Id || loc == planetId)).ToList();
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var planetId = colonyInfoDB.PlanetEntity.Id;
+            labs = labs.Where(l => (l.TryGetDataBlob<ResearcherDB>(out var researcherDB) ? researcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).LocationId is var loc && (loc == colony.Id || loc == planetId)).ToList();
         }
         if (labs.Count == 0)
             throw new ScriptLookupException("The faction has no research lab" + (labToken != null ? " there." : "."), Array.Empty<string>());
-        return labs.OrderBy(l => l.GetDataBlob<ResearcherDB>().TechQueue.Count).ThenBy(l => l.Id).First();
+        return labs.OrderBy(l => (l.TryGetDataBlob<ResearcherDB>(out var lResearcherDB) ? lResearcherDB : throw new KeyNotFoundException(nameof(ResearcherDB))).TechQueue.Count).ThenBy(l => l.Id).First();
     }
 
     /// <summary>The first faction person (by id) the seat would take: <see cref="IndustrySeat.SeatRefusal"/> is null.</summary>
@@ -460,7 +464,7 @@ public sealed class ScriptRunner
             if (refusal(colony, person) == null)
                 return person;
         throw new ScriptLookupException($"Nobody can be seated as {seat} of {NameOf(colony, _faction)}.",
-            people.Take(10).Select(p => $"{p.GetDataBlob<CommanderDB>().Name} (#{p.Id}): {refusal(colony, p)}").ToList());
+            people.Take(10).Select(p => $"{(p.TryGetDataBlob<CommanderDB>(out var commanderDB) ? commanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Name} (#{p.Id}): {refusal(colony, p)}").ToList());
     }
 
     Entity FirstAvailableHead(Entity colony)
@@ -470,7 +474,7 @@ public sealed class ScriptRunner
             if (IndustrySeat.SeatRefusal(colony, person, person.Id) == null)
                 return person;
         throw new ScriptLookupException($"Nobody can be seated as industry head of {NameOf(colony, _faction)}.",
-            people.Take(10).Select(p => $"{p.GetDataBlob<CommanderDB>().Name} (#{p.Id}): {IndustrySeat.SeatRefusal(colony, p, p.Id)}").ToList());
+            people.Take(10).Select(p => $"{(p.TryGetDataBlob<CommanderDB>(out var pCommanderDB) ? pCommanderDB : throw new KeyNotFoundException(nameof(CommanderDB))).Name} (#{p.Id}): {IndustrySeat.SeatRefusal(colony, p, p.Id)}").ToList());
     }
 
     void Days(ScriptStep step)
@@ -518,7 +522,8 @@ public sealed class ScriptRunner
                 foreach (var line in industry.ProductionLines.Values)
                     foreach (var job in line.Jobs.ToList())
                         jobs.Add(new SnapshotJob(line.Name, job.ItemName(), job.Status.ToString(), job.NumberCompleted, job.NumberOrdered, job.ProductionPointsLeft, job.WaitReason, missing.GetValueOrDefault(job.JobID, "")));
-            long pop = c.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+            if (!c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            long pop = cColonyInfoDB.Population.Values.Sum();
             var stock = new Dictionary<string, long>();
             if (c.TryGetDataBlob<Pulsar4X.Logistics.ColonyStockRulesDB>(out var rules) && c.TryGetDataBlob<Pulsar4X.Storage.CargoStorageDB>(out var store))
                 foreach (var id in rules.Rules.Keys)
@@ -538,13 +543,14 @@ public sealed class ScriptRunner
         var labs = AllWith<ResearcherDB>().Where(l => l.FactionOwnerID == _faction.Id).OrderBy(l => l.Id)
             .Select(l =>
             {
-                var r = l.GetDataBlob<ResearcherDB>();
+                if (!l.TryGetDataBlob<ResearcherDB>(out var r)) throw new KeyNotFoundException(nameof(ResearcherDB));
                 var queue = r.TechQueue.ToList().ToList();
-                string head = queue.Count > 0 && _faction.GetDataBlob<FactionInfoDB>().Data.Techs.TryGetValue(queue[0], out var t) ? $"{t.ResearchProgress}/{t.ResearchCost}" : "";
+                string head = queue.Count > 0 && (_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB) ? factionFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.Techs.TryGetValue(queue[0], out var t) ? $"{t.ResearchProgress}/{t.ResearchCost}" : "";
                 return new SnapshotLab(l.Id, r.LocationId, queue, (int)r.PointsPerDay.GetValue(), ResearchProcessor.ResearchPowerEfficiency(l, r), head);
             })
             .ToList();
-        decimal funds = _faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        decimal funds = factionInfoDB.Money.GetCurrentFunds();
         return new SnapshotRecord(name, _game.TimePulse.GameGlobalDateTime, funds, colonies, ships, labs);
     }
 

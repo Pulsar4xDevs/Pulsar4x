@@ -168,7 +168,8 @@ public static class GroundStrike
         if (body == null || !body.IsValid || !shooter.IsValid || IsGroundTarget(shooter) || !shooter.TryGetDataBlob<PositionDB>(out var pos) || pos.Parent != body
             || !body.TryGetDataBlob<MassVolumeDB>(out var mv) || !colony.TryGetDataBlob<PositionDB>(out var colonyPos))
             return false;
-        var bodyPos = body.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var bodyPos = positionDB.AbsolutePosition;
         var rel = pos.AbsolutePosition - bodyPos;
         double altitude = rel.Length() - mv.RadiusInM;
         var colonyRel = colonyPos.AbsolutePosition - bodyPos;

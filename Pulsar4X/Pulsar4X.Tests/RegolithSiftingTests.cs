@@ -44,22 +44,22 @@ public class RegolithSiftingTests
         _game.Settings.EnforceSingleThread = true;
         _earth = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Single(c => c.FactionOwnerID == _player.Id
-                && c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName == "Earth");
+                && ((c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         foreach (var line in Industry.ProductionLines.Values)
             line.Jobs.Clear();
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    IndustryAbilityDB Industry => _earth.GetDataBlob<IndustryAbilityDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    IndustryAbilityDB Industry => _earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB) ? industryAbilityDB : throw new KeyNotFoundException(nameof(IndustryAbilityDB));
     ProcessedMaterial Recipe => (ProcessedMaterial)Info.IndustryDesigns[Sift];
     IndustryAbilityDB.ProductionLine Refinery => Industry.ProductionLines.Values.First(l => l.IndustryTypeRates.ContainsKey("refining"));
-    Dictionary<int, MineralDeposit> Crust => _earth.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+    Dictionary<int, MineralDeposit> Crust => ((_earth.TryGetDataBlob<ColonyInfoDB>(out var earthColonyInfoDB) ? earthColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB) ? mineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals;
 
-    long Stock(string id) => _earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
+    long Stock(string id) => (_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Info.Data.CargoGoods.GetAny(id)!, false);
 
     void SetStock(string id, long units)
     {
-        var storage = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = Info.Data.CargoGoods.GetAny(id)!;
         long have = storage.GetUnitsStored(good, false);
         if (have > units) storage.RemoveCargoByUnit(good, have - units);

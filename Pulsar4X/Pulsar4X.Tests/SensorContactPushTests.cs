@@ -29,13 +29,14 @@ public class SensorContactPushTests
         var game = created.Game;
         game.Settings.EnforceSingleThread = true;
         var player = created.Faction;
-        var info = player.GetDataBlob<FactionInfoDB>();
-        var earth = info.Colonies.First(c => c.IsValid).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var earth = (info.Colonies.First(c => c.IsValid).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
 
         // Another faction's ship over Earth, inside the home sensors' reach.
         // The bloc shares ship positions with the player at the start; it stops, so only the sensors can show the ship.
-        var stranger = game.Factions.Values.First(f => f.GetDataBlob<NameDB>().DefaultName == "Americas Compact");
-        FactionStanceRules.SetGrant(stranger.GetDataBlob<FactionInfoDB>(), player.Id, FactionGrants.Positions, false);
+        var stranger = game.Factions.Values.First(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Americas Compact");
+        if (!stranger.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        FactionStanceRules.SetGrant(factionInfoDB, player.Id, FactionGrants.Positions, false);
         var design = info.ShipDesigns.Values.First();
         var ship = ShipFactory.CreateShip(design, stranger, earth, "Stranger");
         Assert.That(ship.Manager!.IsEntityVisibleToFaction(ship, player.Id), Is.False, "not seen before the scan");

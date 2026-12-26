@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -22,7 +23,8 @@ public class NoseRuleTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var data = created.Game.StartingGameData;
-        var design = created.Faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values.Single(d => d.Name == "Skiff-class Gunboat");
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var design = factionInfoDB.ShipDesigns.Values.Single(d => d.Name == "Skiff-class Gunboat");
         var styleId = ShipDesignLayout.StyleFor(design).Id;
 
         design.LayoutStyleOverrides = null;
@@ -60,7 +62,7 @@ public class NoseRuleTests
     {
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var data = created.Game.StartingGameData;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.ShipDesigns.Values.Single(d => d.Name == "Skiff-class Gunboat");
         design.LayoutStyleOverrides = null;
         var plain = design.Relayout(data);

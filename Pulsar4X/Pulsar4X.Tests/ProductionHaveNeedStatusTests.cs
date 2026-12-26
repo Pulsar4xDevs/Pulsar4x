@@ -1,11 +1,11 @@
 using NUnit.Framework;
 using Pulsar4X.Client;
-using static Pulsar4X.Client.ColonyProductionDisplay;
+using static Pulsar4X.Client.ProductionPanel;
 
 namespace Pulsar4X.Tests
 {
     /// <summary>
-    /// The production have/need tooltip colours each line by how well stock covers the need.
+    /// The Production window's need bars colour each input by how well stock covers the need.
     /// No ImGui and no game.
     /// </summary>
     public class ProductionHaveNeedStatusTests
@@ -37,13 +37,6 @@ namespace Pulsar4X.Tests
             Assert.That(ClassifyHaveNeed(0, 0), Is.EqualTo(HaveNeedStatus.Enough));
             Assert.That(ClassifyHaveNeed(-3, 0), Is.EqualTo(HaveNeedStatus.Enough));
             Assert.That(ClassifyHaveNeed(0, -5), Is.EqualTo(HaveNeedStatus.Enough));
-        }
-
-        [Test]
-        public void HaveNeedTextIsUnchanged()
-        {
-            Assert.That(HaveNeedText(5, 12), Is.EqualTo("Have 5, need 12"));
-            Assert.That(HaveNeedText(0, 1000), Is.EqualTo("Have 0, need 1,000"));
         }
     }
 }

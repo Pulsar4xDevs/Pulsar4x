@@ -41,6 +41,23 @@ public interface IGameLifecycle
     /// <summary>Load a saved game from disk and bring it up.</summary>
     GameActivation? LoadGame(string filePath);
 
+    // ---- The same three in two halves, for the loading screen ----------------------------------------------------------
+    // A Prepare call does the slow part (mods, building or reading the game) and may run off the UI thread; it touches no
+    // UI state. Activate then binds the prepared game to the UI, on the UI thread. CreateNewGame, Quickstart and LoadGame
+    // are a Prepare followed by Activate.
+
+    /// <summary>Builds the game <see cref="CreateNewGame"/> would. Null when creation fails (no valid starting body).</summary>
+    PreparedGame? PrepareNewGame(NewGameRequest request);
+
+    /// <summary>Builds the game <see cref="Quickstart"/> would. Throws with a player-facing message when it cannot.</summary>
+    PreparedGame PrepareQuickstart(int masterSeed, NewGameGalaxyOptions? galaxy = null, int? galaxySize = null);
+
+    /// <summary>Reads the save <see cref="LoadGame"/> would.</summary>
+    PreparedGame PrepareLoad(string filePath);
+
+    /// <summary>Brings up a prepared game: faction bound, client built. On the UI thread.</summary>
+    GameActivation Activate(PreparedGame prepared);
+
     /// <summary>Save the running game to disk.</summary>
     void SaveGame(string filePath);
 
@@ -61,6 +78,11 @@ public interface IGameLifecycle
     /// line. Null when no game is loaded.
     /// </summary>
     System.Threading.Tasks.Task<string>? AutoTuneDamageEngine();
+}
+
+/// <summary>A game a <see cref="IGameLifecycle"/> Prepare call built, not yet shown: hand it to <see cref="IGameLifecycle.Activate"/>.</summary>
+public abstract class PreparedGame
+{
 }
 
 /// <summary>Engine processing rules a running game exposes for live tweaking.
@@ -114,9 +136,9 @@ public sealed record CatalogOption(string Id, string Name);
 /// <summary>The effective DefaultStart of the applied scenario chain.</summary>
 public sealed record CatalogDefaultStart(
     string SpeciesId,
-    string ColonyId,
-    string SystemId,
-    string BodyId,
+    string? ColonyId,
+    string? SystemId,
+    string? BodyId,
     string? ThemeId = null,
     int? StartingFunds = null,
     int? MaxSystems = null,

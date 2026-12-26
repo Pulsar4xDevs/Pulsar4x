@@ -54,14 +54,16 @@ public class GroundSurveyTests
         // record after founding so this can show mantle completing without crust L2.
         var (game, sys, faction, info, body, colony) = ColonyOn(BodyType.Terrestrial, points: 50, surveyRecordBeforeFounding: false);
         AttachSurvey(body, 50);
-        body.GetDataBlob<MineralsDB>().MantleMinerals[1] = Deposit(100_000, 0.5);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.MantleMinerals[1] = Deposit(100_000, 0.5);
         colony.AddComponent(Station("mantle", 10_000, "test-mantle"));
 
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Mantle), Is.True);
-        Assert.That(body.GetDataBlob<MineralsDB>().MantleMinerals[1].Amount.GetAccess(info.FactionMask),
+        if (!body.TryGetDataBlob<MineralsDB>(out var bodyMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(bodyMineralsDB.MantleMinerals[1].Amount.GetAccess(info.FactionMask),
             Is.EqualTo(AccessLevel.Full));
         Assert.That(geo.HasLevel(faction.Id, 2), Is.False, "mantle is a sibling of crust, not L3");
     }
@@ -70,19 +72,22 @@ public class GroundSurveyTests
     public void SeabedStation_OnLuna_IsRejectedByTheOceanGate()
     {
         var (game, sys, faction, info, body, colony) = ColonyOn(BodyType.Moon, points: 50, ocean: false);
-        body.GetDataBlob<MineralsDB>().SeabedMinerals[1] = Deposit(100_000, 0.5);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.SeabedMinerals[1] = Deposit(100_000, 0.5);
         var design = Station("seabed", 10_000, "test-seabed", drawKw: 100);
         colony.AddComponent(design);
 
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(MiningHelper.HasOcean(body), Is.False);
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Seabed), Is.False);
-        Assert.That(body.GetDataBlob<MineralsDB>().SeabedMinerals[1].Amount.GetAccess(info.FactionMask),
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB2)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(mineralsDB2.SeabedMinerals[1].Amount.GetAccess(info.FactionMask),
             Is.EqualTo(AccessLevel.None));
         Assert.That(ColonyPowerProcessor.SurveyWorking(colony, design.GetAttribute<GroundSurveyAtb>()), Is.False);
-        var instance = colony.GetDataBlob<ComponentInstancesDB>().GetComponentsBySpecificDesign(design.UniqueID).Single();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var instance = componentInstancesDB.GetComponentsBySpecificDesign(design.UniqueID).Single();
         Assert.That(ColonyPowerProcessor.IdleShare(colony, design, instance),
             Is.EqualTo(ColonyPowerProcessor.SurveyIdleShare));
     }
@@ -91,14 +96,17 @@ public class GroundSurveyTests
     public void MantleStation_OnAnAsteroidColony_IsRejected()
     {
         var (game, sys, faction, info, body, colony) = ColonyOn(BodyType.Asteroid, points: 50);
-        body.GetDataBlob<MineralsDB>().MantleMinerals[1] = Deposit(100_000, 0.5);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.MantleMinerals[1] = Deposit(100_000, 0.5);
         colony.AddComponent(Station("mantle", 10_000, "test-mantle-asteroid"));
 
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
         Assert.That(MiningHelper.HasMantle(body), Is.False);
-        Assert.That(body.GetDataBlob<GeoSurveyableDB>().HasLayer(faction.Id, DepositLayer.Mantle), Is.False);
-        Assert.That(body.GetDataBlob<MineralsDB>().MantleMinerals[1].Amount.GetAccess(info.FactionMask),
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        Assert.That(geoSurveyableDB.HasLayer(faction.Id, DepositLayer.Mantle), Is.False);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB2)) throw new KeyNotFoundException(nameof(MineralsDB));
+        Assert.That(mineralsDB2.MantleMinerals[1].Amount.GetAccess(info.FactionMask),
             Is.EqualTo(AccessLevel.None));
     }
 
@@ -110,10 +118,11 @@ public class GroundSurveyTests
         colony.AddComponent(Station("mantle", 10, "test-mantle-a"));
         colony.AddComponent(Station("mantle", 10, "test-mantle-b"));
 
-        Assert.That(colony.GetDataBlob<GroundSurveyAbilityDB>().SpeedFor(DepositLayer.Mantle), Is.EqualTo(20));
+        if (!colony.TryGetDataBlob<GroundSurveyAbilityDB>(out var groundSurveyAbilityDB)) throw new KeyNotFoundException(nameof(GroundSurveyAbilityDB));
+        Assert.That(groundSurveyAbilityDB.SpeedFor(DepositLayer.Mantle), Is.EqualTo(20));
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Mantle), Is.False);
         Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(180u));
     }
@@ -130,7 +139,7 @@ public class GroundSurveyTests
 
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Mantle), Is.False);
         Assert.That(geo.MantlePointsLeft.ContainsKey(faction.Id), Is.False, "an unpowered station applies no points");
     }
@@ -162,8 +171,8 @@ public class GroundSurveyTests
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
         new GeoSurveyProcessor(ship, sameBody).ProcessEntity(ship, sys.StarSysDateTime);
 
-        var stationGeo = body.GetDataBlob<GeoSurveyableDB>();
-        var shipGeo = sameBody.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var stationGeo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        if (!sameBody.TryGetDataBlob<GeoSurveyableDB>(out var shipGeo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(GeoSurveyLevels.PointsApplied(stationGeo, faction.Id),
             Is.GreaterThan(GeoSurveyLevels.PointsApplied(shipGeo, faction.Id)));
         Assert.That(stationGeo.HasLevel(faction.Id, 1), Is.True, "100 points finishes L1 (50) and banks leftover");
@@ -187,7 +196,8 @@ public class GroundSurveyTests
         afterTech.SetDataBlob(new GeoSurveyableDB { PointsRequired = 250 });
         colony2.AddComponent(Station("crust", 10_000, "test-crust-tech"));
         new GroundSurveyProcessor().ProcessEntity(colony2, 86400);
-        Assert.That(afterTech.GetDataBlob<GeoSurveyableDB>().HasLevel(faction.Id, 2), Is.True,
+        if (!afterTech.TryGetDataBlob<GeoSurveyableDB>(out var afterTechGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+        Assert.That(afterTechGeoSurveyableDB.HasLevel(faction.Id, 2), Is.True,
             "with tech-crust-survey the station advances past L1");
     }
 
@@ -195,29 +205,37 @@ public class GroundSurveyTests
     public void Earth_CanSurveyItsMantleAndSeabed()
     {
         var (game, faction) = StartLikeTheMenu("Pulsar4x.Scenario.WarpTechStart");
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var earth = NameLookup.GetFirstEntityWithName(sol, "Earth");
         Assert.That(MiningHelper.HasMantle(earth), Is.True);
         Assert.That(MiningHelper.HasOcean(earth), Is.True);
         var colony = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .Single(c => c.FactionOwnerID == faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earth);
+            .Single(c => c.FactionOwnerID == faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earth);
 
         // No PowerConsumerAtb: Earth already has a grid; these in-test designs just need raw speed.
         colony.AddComponent(Station("mantle", 100_000, "test-earth-mantle"));
         colony.AddComponent(Station("seabed", 100_000, "test-earth-seabed"));
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = earth.GetDataBlob<GeoSurveyableDB>();
+        if (!earth.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.PointsRequired, Is.EqualTo(250u), "Earth had no GeoSurveyPointsRequired");
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Mantle), Is.True);
         Assert.That(geo.HasLayer(faction.Id, DepositLayer.Seabed), Is.True);
-        if (earth.GetDataBlob<MineralsDB>().MantleMinerals.Count > 0)
-            Assert.That(earth.GetDataBlob<MineralsDB>().MantleMinerals.Values.All(d =>
+        if (!earth.TryGetDataBlob<MineralsDB>(out var earthMineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        if (earthMineralsDB.MantleMinerals.Count > 0)
+        {
+            if (!earth.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+            Assert.That(mineralsDB.MantleMinerals.Values.All(d =>
                 d.Amount.GetAccess(info.FactionMask) == AccessLevel.Full));
-        if (earth.GetDataBlob<MineralsDB>().SeabedMinerals.Count > 0)
-            Assert.That(earth.GetDataBlob<MineralsDB>().SeabedMinerals.Values.All(d =>
+        }
+        if (!earth.TryGetDataBlob<MineralsDB>(out var mineralsDB2)) throw new KeyNotFoundException(nameof(MineralsDB));
+        if (mineralsDB2.SeabedMinerals.Count > 0)
+        {
+            if (!earth.TryGetDataBlob<MineralsDB>(out var mineralsDB3)) throw new KeyNotFoundException(nameof(MineralsDB));
+            Assert.That(mineralsDB3.SeabedMinerals.Values.All(d =>
                 d.Amount.GetAccess(info.FactionMask) == AccessLevel.Full));
+        }
     }
 
     [Test]
@@ -231,7 +249,8 @@ public class GroundSurveyTests
         }
 
         var (game, sys, faction, info, body, colony) = ColonyOn(BodyType.Terrestrial, points: 50, store: store);
-        body.GetDataBlob<MineralsDB>().MantleMinerals[1] = Deposit(100_000, 0.5);
+        if (!body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.MantleMinerals[1] = Deposit(100_000, 0.5);
         GeoSurveyLevels.EnsureCrustSurveyTech(info.Data);
         if (info.Data.LockedTechs != null && info.Data.LockedTechs.ContainsKey("tech-mantle-survey"))
             info.Data.Unlock("tech-mantle-survey");
@@ -244,7 +263,7 @@ public class GroundSurveyTests
         }
 
         info.Data.Unlock("mantle-survey-station");
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         ComponentDesigner.StartResearched = true;
         ComponentDesign design;
         try
@@ -268,7 +287,7 @@ public class GroundSurveyTests
 
         new GroundSurveyProcessor().ProcessEntity(colony, 86400);
 
-        var geo = body.GetDataBlob<GeoSurveyableDB>();
+        if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
         Assert.That(geo.MantlePointsLeft[faction.Id], Is.EqualTo(190u), "4P=200, speed 10");
     }
 
@@ -296,8 +315,9 @@ public class GroundSurveyTests
         var store = LoadWarp();
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "Atb", "AT", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var template = new ComponentTemplateBlueprint
         {
             UniqueID = "test-ground-survey-atb",
@@ -362,7 +382,7 @@ public class GroundSurveyTests
         var faction = FactionFactory.CreateBasicFaction(game, "Stations", "ST", 0);
         faction.FactionOwnerID = faction.Id;
         game.Factions[faction.Id] = faction;
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         var blobs = new List<BaseDataBlob>
         {
@@ -432,7 +452,8 @@ public class GroundSurveyTests
         var species = Entity.Create();
         sys.AddEntity(species, new BaseDataBlob[] { new NameDB("Human") });
         species.FactionOwnerID = faction.Id;
-        faction.GetDataBlob<FactionInfoDB>().Species.Add(species);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionFactionInfoDB.Species.Add(species);
         return species;
     }
 

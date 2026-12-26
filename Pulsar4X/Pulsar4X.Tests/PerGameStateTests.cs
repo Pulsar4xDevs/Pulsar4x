@@ -249,9 +249,9 @@ public class PerGameStateTests
     static void Publish(Game game, string message) =>
         game.Events.Publish(Event.Create(EventType.ResearchCompleted, game.TimePulse.GameGlobalDateTime, message, game.LocalHumanFactionId));
 
-    static IEventLog PlayerLog(Game game) => game.Factions[game.LocalHumanFactionId].GetDataBlob<FactionInfoDB>().EventLog;
+    static IEventLog PlayerLog(Game game) => (game.Factions[game.LocalHumanFactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).EventLog;
 
-    static IEventLog MasterLog(Game game) => game.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+    static IEventLog MasterLog(Game game) => (game.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var gameMasterFactionFactionInfoDB) ? gameMasterFactionFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).EventLog;
 
     static List<string> Messages(IEventLog log) => log.GetEvents().Select(e => e.Message).ToList();
 

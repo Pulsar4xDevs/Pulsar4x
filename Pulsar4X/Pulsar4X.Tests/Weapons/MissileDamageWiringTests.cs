@@ -166,10 +166,10 @@ namespace Pulsar4X.Tests.Weapons
             var (game, faction) = (created!.Value.game, created.Value.faction);
             game.Settings.EnforceSingleThread = true;
             game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var design = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-            var planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-                .First(c => c.FactionOwnerID == faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            var planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+                .First(c => c.FactionOwnerID == faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
             return (game, faction, design, planet);
         }
 
@@ -178,10 +178,11 @@ namespace Pulsar4X.Tests.Weapons
         {
             var (game, faction, design, planet) = Quickstart();
             var ship = ShipFactory.CreateShip(design, faction, planet, "Missile Target");
-            var parts = ship.GetDataBlob<ComponentInstancesDB>();
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var parts)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
             float healthBefore = parts.AllComponents.Values.Sum(c => c.HealthPercent);
             DateTime now = ship.StarSysDateTime;
-            Vector3 targetPos = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 targetPos = positionDB.AbsolutePosition;
 
             // A missile that was 20 km out along +X five seconds ago and is now on the target: the closest-approach
             // check of this tick finds a contact.
@@ -202,9 +203,10 @@ namespace Pulsar4X.Tests.Weapons
             guidance.Warheads.Add(Frag());
             var missile = Entity.Create();
             missile.FactionOwnerID = faction.Id;
-            ship.Manager.AddEntity(missile, new List<BaseDataBlob>
+            if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            ship.Manager!.AddEntity(missile, new List<BaseDataBlob>
             {
-                (PositionDB)ship.GetDataBlob<PositionDB>().Clone(),
+                (PositionDB)shipPositionDB.Clone(),
                 MassVolumeDB.NewFromMassAndVolume(250, 0.2),
                 new ProjectileInfoDB(-1, 1),
                 new NameDB("Missile", faction.Id, "Missile"),
@@ -219,7 +221,7 @@ namespace Pulsar4X.Tests.Weapons
             Assert.That(sink.Results[0].Trigger, Is.EqualTo(MissileDetonationTrigger.Contact));
             Assert.That(sink.Results[0].DetonationOffset_m.Length(), Is.EqualTo(sink.Results[0].MissDistance_m).Within(1e-6));
             Assert.That(missile.IsValid, Is.False, "the missile is spent");
-            bool damaged = !ship.IsValid || ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Sum(c => c.HealthPercent) < healthBefore;
+            bool damaged = !ship.IsValid || (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Sum(c => c.HealthPercent) < healthBefore;
             Assert.That(damaged, Is.True, "a 4 km/s, 250 kg missile with 8 kg of TNT damages the ship");
         }
 
@@ -254,10 +256,12 @@ namespace Pulsar4X.Tests.Weapons
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
             var faction = FactionFactory.CreateBasicFaction(game, "Payloads", "PL", 0);
             faction.FactionOwnerID = faction.Id;
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             foreach (var id in OrdnanceTestKit.WarheadTemplates)
                 data.Unlock(id);
-            return (faction, data, faction.GetDataBlob<FactionTechDB>());
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            return (faction, data, factionTechDB);
         }
 
         static ComponentDesign PayloadDesign(string templateId)

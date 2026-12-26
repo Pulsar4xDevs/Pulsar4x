@@ -52,11 +52,11 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            if (_state.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
+            if (_state.WindowManager.TryGetUniqueWindow<OfficerCommsWindow>(out var comms))
                 comms.SetActive(false);
 
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var data = ShipDesignLayout.DataFor(info);
             DesignerUiHooks.Recording = true;
             var designer = ShipDesignWindow.GetInstance();
@@ -68,11 +68,6 @@ namespace Pulsar4X.Client
             var io = ImGui.GetIO();
 
             // ---- input through ImGui's queue, as a player's ----
-            IEnumerable<int> MoveMouse(Vector2 at)
-            {
-                io.AddMousePosEvent(at.X, at.Y);
-                yield return 2;
-            }
             IEnumerable<int> ClickAt(Vector2 at, int button = 0)
             {
                 io.AddMousePosEvent(at.X, at.Y);

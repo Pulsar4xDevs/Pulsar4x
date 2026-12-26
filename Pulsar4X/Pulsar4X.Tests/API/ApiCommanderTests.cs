@@ -49,16 +49,18 @@ namespace Pulsar4X.Tests
             Assert.That(commanders, Is.Not.Null);
             Assert.That(commanders!.Select(c => c.Id), Is.EquivalentTo(new[] { navy.Id, scientist.Id }));
 
-            var navySnapshot = commanders.Single(c => c.Id == navy.Id);
+            var navySnapshot = commanders!.Single(c => c.Id == navy.Id);
             Assert.That(navySnapshot.Kind, Is.EqualTo(CommanderKind.Navy));
             Assert.That(navySnapshot.Rank, Is.EqualTo(6));
             Assert.That(navySnapshot.RankName, Is.EqualTo("Captain"), "expected the theme's title for navy rank 6");
-            Assert.That(navySnapshot.RankedOn, Is.EqualTo(navy.GetDataBlob<CommanderDB>().RankedOn));
-            Assert.That(navySnapshot.CommissionedOn, Is.EqualTo(navy.GetDataBlob<CommanderDB>().CommissionedOn));
+            if (!navy.TryGetDataBlob<CommanderDB>(out var navyCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(navySnapshot.RankedOn, Is.EqualTo(navyCommanderDB.RankedOn));
+            if (!navy.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(navySnapshot.CommissionedOn, Is.EqualTo(commanderDB.CommissionedOn));
             Assert.That(navySnapshot.IsAssigned, Is.False);
             Assert.That(navySnapshot.AssignmentName, Is.Null);
 
-            var scientistSnapshot = commanders.Single(c => c.Id == scientist.Id);
+            var scientistSnapshot = commanders!.Single(c => c.Id == scientist.Id);
             Assert.That(scientistSnapshot.Kind, Is.EqualTo(CommanderKind.Scientist));
             Assert.That(scientistSnapshot.RankName, Is.Null, "only the navy track has theme rank titles");
         }
@@ -75,7 +77,8 @@ namespace Pulsar4X.Tests
             {
                 new NameDB("Mars Administration", session.FactionId, "Mars Administration"),
             });
-            admin.GetDataBlob<CommanderDB>().AssignedTo = post.Id;
+            if (!admin.TryGetDataBlob<CommanderDB>(out var adminCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            adminCommanderDB.AssignedTo = post.Id;
 
             var snapshot = _projector.ProjectCommanders(session.FactionId)!.Single(c => c.Id == admin.Id);
 
@@ -98,7 +101,8 @@ namespace Pulsar4X.Tests
                 shipInfo,
                 new NameDB("ISS Test", session.FactionId, "ISS Test"),
             });
-            _game.Factions[session.FactionId].GetDataBlob<FleetDB>().AddChild(ship);
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
 
             var snapshot = _projector.ProjectCommanders(session.FactionId)!.Single(c => c.Id == captain.Id);
 
@@ -151,7 +155,8 @@ namespace Pulsar4X.Tests
                 new ShipInfoDB { CommanderID = commanderId },
                 new NameDB(name, factionId, name),
             });
-            _game.Factions[factionId].GetDataBlob<FleetDB>().AddChild(ship);
+            if (!_game.Factions[factionId].TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
             return ship;
         }
 
@@ -170,8 +175,10 @@ namespace Pulsar4X.Tests
             var result = _server.SubmitCommand(session, new AssignCaptainCommand(ship.Id, officer.Id));
 
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
-            Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.EqualTo(officer.Id));
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(ship.Id));
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(shipInfoDB.CommanderID, Is.EqualTo(officer.Id));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var officerCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(officerCommanderDB.AssignedTo, Is.EqualTo(ship.Id));
 
             var roster = _projector.ProjectCommanders(session.FactionId)!.Single(c => c.Id == officer.Id);
             Assert.That(roster.IsAssigned, Is.True);
@@ -200,14 +207,18 @@ namespace Pulsar4X.Tests
             // Factory captains record the person on the ship only. AssignedTo stays empty.
             var left = MakeShip(session.FactionId, "ISS Left", officer.Id);
             var right = MakeShip(session.FactionId, "ISS Right");
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
 
             var result = _server.SubmitCommand(session, new AssignCaptainCommand(right.Id, officer.Id));
 
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
-            Assert.That(left.GetDataBlob<ShipInfoDB>().CommanderID, Is.EqualTo(-1));
-            Assert.That(right.GetDataBlob<ShipInfoDB>().CommanderID, Is.EqualTo(officer.Id));
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(right.Id));
+            if (!left.TryGetDataBlob<ShipInfoDB>(out var leftShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(leftShipInfoDB.CommanderID, Is.EqualTo(-1));
+            if (!right.TryGetDataBlob<ShipInfoDB>(out var rightShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(rightShipInfoDB.CommanderID, Is.EqualTo(officer.Id));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB2)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB2.AssignedTo, Is.EqualTo(right.Id));
 
             var roster = _projector.ProjectCommanders(session.FactionId)!.Single(c => c.Id == officer.Id);
             Assert.That(roster.AssignmentName, Is.EqualTo("ISS Right"));
@@ -229,8 +240,10 @@ namespace Pulsar4X.Tests
             var cleared = _server.SubmitCommand(session, new AssignCaptainCommand(ship.Id, -1));
 
             Assert.That(cleared.Accepted, Is.True, cleared.RejectionReason);
-            Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.EqualTo(-1));
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(shipShipInfoDB.CommanderID, Is.EqualTo(-1));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
             Assert.That(_projector.ProjectCommanders(session.FactionId)!.Single(c => c.Id == officer.Id).IsAssigned, Is.False);
 
             var move = _server.SubmitCommand(session, new MoveToBodyCommand(ship.Id, 1));
@@ -255,7 +268,8 @@ namespace Pulsar4X.Tests
             {
                 new NameDB("City Hall", session.FactionId, "City Hall"),
             });
-            posted.GetDataBlob<CommanderDB>().AssignedTo = post.Id;
+            if (!posted.TryGetDataBlob<CommanderDB>(out var postedCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            postedCommanderDB.AssignedTo = post.Id;
 
             Assert.That(_server.SubmitCommand(session, new AssignCaptainCommand(ship.Id, scientist.Id)).RejectionReason,
                 Does.Contain("navy"));
@@ -268,9 +282,12 @@ namespace Pulsar4X.Tests
             Assert.That(_server.SubmitCommand(session, new AssignCaptainCommand(ship.Id, posted.Id)).RejectionReason,
                 Does.Contain("post"));
 
-            Assert.That(ship.GetDataBlob<ShipInfoDB>().CommanderID, Is.EqualTo(-1));
-            Assert.That(posted.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(post.Id));
-            Assert.That(scientist.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            Assert.That(shipInfoDB.CommanderID, Is.EqualTo(-1));
+            if (!posted.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(post.Id));
+            if (!scientist.TryGetDataBlob<CommanderDB>(out var scientistCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(scientistCommanderDB.AssignedTo, Is.EqualTo(-1));
         }
 
         [Test]
@@ -286,7 +303,8 @@ namespace Pulsar4X.Tests
 
             Assert.That(result.Accepted, Is.False);
             Assert.That(result.RejectionReason, Does.Contain("ship"));
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
         }
 
         [Test]
@@ -348,15 +366,19 @@ namespace Pulsar4X.Tests
             var rejected = _server.SubmitCommand(session, new AssignAdministratorCommand(colony.Id, officer.Id));
             Assert.That(rejected.Accepted, Is.False);
             Assert.That(rejected.RejectionReason, Does.Contain("civilian"));
-            Assert.That(officer.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
+            if (!officer.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB.AssignedTo, Is.EqualTo(-1));
 
             var seated = _server.SubmitCommand(session, new AssignAdministratorCommand(colony.Id, civilian.Id));
             Assert.That(seated.Accepted, Is.True, seated.RejectionReason);
-            var seats = colony.GetDataBlob<AdminSpaceDB>().CommanderSeats;
+            if (!colony.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+            var seats = adminSpaceDB.CommanderSeats;
             Assert.That(seats[0].CommanderID, Is.EqualTo(-1), "a ship bridge is not the colony chair");
             Assert.That(seats[1].CommanderID, Is.EqualTo(civilian.Id));
-            Assert.That(civilian.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(colony.Id));
-            Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("took the post"));
+            if (!civilian.TryGetDataBlob<CommanderDB>(out var civilianCommanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(civilianCommanderDB.AssignedTo, Is.EqualTo(colony.Id));
+            if (!colony.TryGetDataBlob<ShipLogDB>(out var shipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            Assert.That(shipLogDB.Entries.Last().Text, Does.Contain("took the post"));
 
             var view = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>();
             Assert.That(view, Is.Not.Null);
@@ -366,11 +388,16 @@ namespace Pulsar4X.Tests
 
             var moved = _server.SubmitCommand(session, new AssignAdministratorCommand(other.Id, civilian.Id));
             Assert.That(moved.Accepted, Is.True, moved.RejectionReason);
-            Assert.That(colony.GetDataBlob<AdminSpaceDB>().CommanderSeats[1].CommanderID, Is.EqualTo(-1));
-            Assert.That(other.GetDataBlob<AdminSpaceDB>().CommanderSeats[1].CommanderID, Is.EqualTo(civilian.Id));
-            Assert.That(civilian.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(other.Id));
-            Assert.That(colony.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("left the post"));
-            Assert.That(other.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("took the post"));
+            if (!colony.TryGetDataBlob<AdminSpaceDB>(out var colonyAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+            Assert.That(colonyAdminSpaceDB.CommanderSeats[1].CommanderID, Is.EqualTo(-1));
+            if (!other.TryGetDataBlob<AdminSpaceDB>(out var otherAdminSpaceDB)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+            Assert.That(otherAdminSpaceDB.CommanderSeats[1].CommanderID, Is.EqualTo(civilian.Id));
+            if (!civilian.TryGetDataBlob<CommanderDB>(out var commanderDB2)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB2.AssignedTo, Is.EqualTo(other.Id));
+            if (!colony.TryGetDataBlob<ShipLogDB>(out var colonyShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            Assert.That(colonyShipLogDB.Entries.Last().Text, Does.Contain("left the post"));
+            if (!other.TryGetDataBlob<ShipLogDB>(out var otherShipLogDB)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            Assert.That(otherShipLogDB.Entries.Last().Text, Does.Contain("took the post"));
 
             var left = _projector.ProjectEntity(colony, session.FactionId).GetView<ColonyView>();
             Assert.That(left!.HasAdministrativePost, Is.True);
@@ -382,9 +409,12 @@ namespace Pulsar4X.Tests
 
             var cleared = _server.SubmitCommand(session, new AssignAdministratorCommand(other.Id, -1));
             Assert.That(cleared.Accepted, Is.True, cleared.RejectionReason);
-            Assert.That(other.GetDataBlob<AdminSpaceDB>().CommanderSeats[1].CommanderID, Is.EqualTo(-1));
-            Assert.That(civilian.GetDataBlob<CommanderDB>().AssignedTo, Is.EqualTo(-1));
-            Assert.That(other.GetDataBlob<ShipLogDB>().Entries.Last().Text, Does.Contain("left the post"));
+            if (!other.TryGetDataBlob<AdminSpaceDB>(out var adminSpaceDB2)) throw new KeyNotFoundException(nameof(AdminSpaceDB));
+            Assert.That(adminSpaceDB2.CommanderSeats[1].CommanderID, Is.EqualTo(-1));
+            if (!civilian.TryGetDataBlob<CommanderDB>(out var commanderDB3)) throw new KeyNotFoundException(nameof(CommanderDB));
+            Assert.That(commanderDB3.AssignedTo, Is.EqualTo(-1));
+            if (!other.TryGetDataBlob<ShipLogDB>(out var shipLogDB2)) throw new KeyNotFoundException(nameof(ShipLogDB));
+            Assert.That(shipLogDB2.Entries.Last().Text, Does.Contain("left the post"));
             var empty = _projector.ProjectEntity(other, session.FactionId).GetView<ColonyView>();
             Assert.That(empty!.AdministratorId, Is.EqualTo(-1));
             Assert.That(empty.AdministratorName, Is.Null);

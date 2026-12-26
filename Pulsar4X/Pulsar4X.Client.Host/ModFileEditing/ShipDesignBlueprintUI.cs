@@ -10,8 +10,8 @@ namespace Pulsar4X.Client.ModFileEditing;
 
 public class ShipDesignBlueprintUI : BluePrintsUI
 {
-    string[] _armorBlueprints;
-    string[] _componentBlueprintIDs;
+    string[] _armorBlueprints = null!;
+    string[] _componentBlueprintIDs = null!;
     public ShipDesignBlueprintUI(ModDataStore modDataStore) : base(modDataStore, ModInstruction.DataType.ShipDesign)
     {
         Dictionary<string, ShipDesignBlueprint> blueprints = _modDataStore.ShipDesigns;
@@ -58,7 +58,6 @@ public class ShipDesignBlueprintUI : BluePrintsUI
         var selectedItem = (ShipDesignBlueprint)_itemBlueprints[selectedIndex];
 
         string name = selectedItem.Name;
-        string editStr;
         ImGui.SetNextWindowSize(new Vector2(1500, 900));
         if (ImGui.Begin("Ship Design Editor: " + name, ref _isActive[selectedIndex]))
         {

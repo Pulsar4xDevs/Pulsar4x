@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
 using Pulsar4X.Events;
@@ -19,7 +20,8 @@ public class MarketTradeDigestTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
         var (game, faction) = (created.Game, created.Faction);
         var earth = ScriptRunner.Colonies(game, faction).Single();
-        var log = faction.GetDataBlob<FactionInfoDB>().EventLog;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var log = factionInfoDB.EventLog;
         int Count(EventType type) => log.GetEvents().Count(e => e.EventType == type);
         int settledBefore = Count(EventType.MarketTradeSettled);
         var day1 = earth.StarSysDateTime;

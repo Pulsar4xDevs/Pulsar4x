@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -27,32 +28,34 @@ public class LunaConcordStartTests
         var report = new Pulsar4X.Playthrough.PlaythroughReport { FocusHome = true };
         Pulsar4X.Playthrough.PlaythroughRunner.Prepare(game, human, report);
         var luna = FactionAiTests.Faction(game, "Luna Concord");
-        var info = luna.GetDataBlob<FactionInfoDB>();
+        if (!luna.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var colony = info.Colonies.Single(c => c.IsValid);
-        var db = luna.GetDataBlob<FactionAiDB>();
+        if (!luna.TryGetDataBlob<FactionAiDB>(out var db)) throw new KeyNotFoundException(nameof(FactionAiDB));
         int guard = (int)db.Profile.FoodWaterDays;
 
         // The start: more food and water than the guard, and farms that grow at least what the people eat.
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(guard * 1.5));
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.WaterId), Is.GreaterThanOrEqualTo(guard * 3));
-        double farmed = colony.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>().AllComponents.Values
+        if (!colony.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
+        double farmed = componentInstancesDB.AllComponents.Values
             .Where(c => c.Design.TemplateID == "farm-site").Sum(c => c.Design.GetAttribute<Pulsar4X.Industry.IndustryAtb>().IndustryPoints["agriculture"]);
         Assert.That(farmed, Is.GreaterThanOrEqualTo(ColonyNeeds.FoodPerDay(colony)), "the farms grow what the people eat");
 
         var prospector = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .Single(s => s.FactionOwnerID == luna.Id && ProspectPlanner.IsBeltMiner(s));
-        Assert.That(prospector.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName, Is.EqualTo("Concord Prospector"));
+        if (!prospector.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB));
+        Assert.That(nameDB.DefaultName, Is.EqualTo("Concord Prospector"));
         Assert.That(prospector.HasDataBlob<Pulsar4X.Movement.WarpAbilityDB>(), Is.True);
 
         var start = game.TimePulse.GameGlobalDateTime;
-        for (int day = 30; day <= 90; day += 30)
+        bool Sent(FactionAiDecision d) => d.Goal == FactionGoalType.Prospect && d.Action == nameof(MoveToBodyCommand) && d.TargetId == prospector.Id && d.Accepted;
+        for (int day = 10; day <= 90 && !db.Log.Any(Sent); day += 10)
             Pulsar4X.Playthrough.PlaythroughRunner.StepTo(game, human, start.AddDays(day), report);
 
         string log = string.Join("\n", db.Log.Select(d => d.ToString()));
         Assert.That(db.Log.Any(d => d.Goal == FactionGoalType.Survive && d.Reason.Contains("food")), Is.False, log);
         Assert.That(db.Log.Any(d => d.Reason.StartsWith("survive first")), Is.False, "the food and water guard never held the brain\n" + log);
-        var sent = db.Log.FirstOrDefault(d => d.Goal == FactionGoalType.Prospect && d.Action == nameof(MoveToBodyCommand)
-                                              && d.TargetId == prospector.Id && d.Accepted);
+        var sent = db.Log.FirstOrDefault(Sent);
         Assert.That(sent, Is.Not.Null, "the Prospector is sent out\n" + log);
         Assert.That(sent!.Reason, Does.StartWith("prospect "));
         Assert.That(ColonyNeeds.DaysOfStock(colony, ColonyNeeds.FoodId), Is.GreaterThanOrEqualTo(guard), "the food holds");

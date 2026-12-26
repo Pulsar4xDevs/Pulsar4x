@@ -19,15 +19,21 @@ namespace Pulsar4X.Factions.Ai
     {
         /// <summary>
         /// A ship with no unfinished goal of its own and nothing queued. A given order stays on the ship once it is done
-        /// (<see cref="AgentProcessor"/>), so a completed or failed goal counts as idle.
+        /// (<see cref="AgentProcessor"/>), so a completed or failed goal counts as idle. So does a job the captain chose: an order
+        /// replaces it, or the brain could no longer command its own ships.
         /// </summary>
         internal static bool IsIdle(Entity ship)
         {
-            if (ship.TryGetDataBlob<GoalsDB>(out var goals) && (Unfinished(goals.ActiveGoal) || Unfinished(goals.GivenGoal)))
-                return false;
-            if (ship.TryGetDataBlob<ActionQueueDB>(out var orders) && orders.ActionList.Count > 0)
-                return false;
-            return true;
+            string? ownWorkId = null;
+            if (ship.TryGetDataBlob<GoalsDB>(out var goals))
+            {
+                if (goals.ActiveGoal is { SelfChosen: true } own)
+                    ownWorkId = own.Id;
+                else if (Unfinished(goals.ActiveGoal) || Unfinished(goals.GivenGoal))
+                    return false;
+            }
+            return !ship.TryGetDataBlob<ActionQueueDB>(out var orders)
+                || orders.ActionList.All(action => ownWorkId != null && action.ParentGoalId == ownWorkId);
         }
 
         static bool Unfinished(Goal? goal) => goal != null && goal.Status is not (GoalStatus.Completed or GoalStatus.Failed);
@@ -57,6 +63,20 @@ namespace Pulsar4X.Factions.Ai
                 }
             }
             return needed;
+        }
+
+        /// <summary>
+        /// Everything the colony must have in stock to put one <paramref name="design"/> up, in id order: its recipe, and for an orbital
+        /// facility the launch fuel that lifts it (<see cref="OrbitalAtb.LiftFuel"/>), on top of the power plants' reserve of that fuel.
+        /// </summary>
+        internal static IEnumerable<KeyValuePair<string, long>> BuildNeeds(FactionInfoDB info, Entity colony, ComponentDesign design)
+        {
+            var needs = new Dictionary<string, long>(design.ResourceCosts ?? new Dictionary<string, long>(), StringComparer.Ordinal);
+            var (fuelId, kg) = OrbitalAtb.LiftFuel(design, colony);
+            if (kg > 0 && LocalConstructionProcessor.TryResolve(info, fuelId, out var fuel))
+                needs[fuelId] = needs.GetValueOrDefault(fuelId) + (long)Math.Ceiling(kg / Math.Max(1, fuel.MassPerUnit))
+                    + ColonyPowerProcessor.FuelReserveUnits(colony, fuelId);
+            return needs.OrderBy(kv => kv.Key, StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -97,10 +117,10 @@ namespace Pulsar4X.Factions.Ai
                && LineFor(colony, design) != null
                && GameEngine.People.IndustrySeat.HasHead(colony);
 
-        /// <summary>A held design whose template id is <paramref name="templateId"/>, site-only first, then by id.</summary>
+        /// <summary>A held, researched design whose template id is <paramref name="templateId"/>, site-only first, then by id.</summary>
         internal static ComponentDesign? DesignOfTemplate(FactionInfoDB info, string templateId)
             => info.ComponentDesigns.Values
-                .Where(d => d != null && !d.IsObsolete && string.Equals(d.TemplateID, templateId, StringComparison.Ordinal))
+                .Where(d => d != null && !d.IsObsolete && LocalConstructionJob.ResearchRefusal(info, d) == null && string.Equals(d.TemplateID, templateId, StringComparison.Ordinal))
                 .OrderBy(d => LocalConstructionJob.IsSiteOnly(d) ? 0 : 1)
                 .ThenBy(d => d.UniqueID, StringComparer.Ordinal)
                 .FirstOrDefault();

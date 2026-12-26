@@ -35,7 +35,7 @@ public class OfferStockTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -48,7 +48,8 @@ public class OfferStockTests
 
         AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
 
-        var goal = colony.GetDataBlob<GoalsDB>().ActiveGoal!;
+        if (!colony.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var goal = goalsDB.ActiveGoal!;
         Assert.That(goal.Type, Is.EqualTo(GoalType.OfferStock));
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active));
         var row = Row(colony, "iron");
@@ -69,7 +70,7 @@ public class OfferStockTests
     static long Worth(Entity colony, string cargoId, decimal times = 1m)
         => (long)Math.Ceiling(MarketRotation.PileMinValue * times / SeedAsk(colony, cargoId));
 
-    static FactionDataStore Data(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
+    static FactionDataStore Data(Entity colony) => (colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
     static decimal SeedAsk(Entity colony, string cargoId) => Pulsar4X.Energy.EnergyPricing.SeedAsk(Game, Data(colony), cargoId);
 
     [Test]
@@ -116,9 +117,11 @@ public class OfferStockTests
         var colony = Colony(world, Body(world.System), capacity: 5);
         Stock(world, colony, world.Iron, Worth(colony, "iron"));
         AgentProcessor.AssignGoal(colony, new Goal(GoalType.OfferStock));
-        colony.GetDataBlob<ColonyMarketPolicyDB>().Rows.Remove("iron");
+        if (!colony.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        colonyMarketPolicyDB.Rows.Remove("iron");
 
-        var plan = new OfferStockPlan().Plan(colony, colony.GetDataBlob<GoalsDB>().ActiveGoal!, colony.StarSysDateTime);
+        if (!colony.TryGetDataBlob<GoalsDB>(out var colonyGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var plan = new OfferStockPlan().Plan(colony, colonyGoalsDB.ActiveGoal!, colony.StarSysDateTime);
 
         Assert.That(plan.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(HasRow(colony, "iron"), Is.True);
@@ -168,7 +171,7 @@ public class OfferStockTests
     static World NewSystem()
     {
         var faction = FactionFactory.CreateFaction(Game, "Offer-" + Guid.NewGuid().ToString("N"));
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock("iron");
         info.Data.Unlock("titanium");
         var system = new StarSystem();
@@ -177,8 +180,8 @@ public class OfferStockTests
         {
             System = system,
             Faction = faction,
-            Iron = info.Data.CargoGoods.GetAny("iron"),
-            Titanium = info.Data.CargoGoods.GetAny("titanium"),
+            Iron = info.Data.CargoGoods.GetAny("iron")!,
+            Titanium = info.Data.CargoGoods.GetAny("titanium")!,
         };
     }
 
@@ -227,7 +230,8 @@ public class OfferStockTests
 
     static void Stock(World world, Entity colony, ICargoable cargo, long units)
     {
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().AddCargoByUnit(cargo, units), Is.EqualTo(units));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(cargo, units), Is.EqualTo(units));
     }
 
     static MarketPolicyRow Row(Entity colony, string cargoId)

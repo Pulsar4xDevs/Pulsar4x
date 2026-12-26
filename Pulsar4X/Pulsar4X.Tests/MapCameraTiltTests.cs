@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -323,7 +324,7 @@ public class MapCameraTiltTests
     {
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 5).Game;
         var earth = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>())
-            .First(b => b.GetDataBlob<NameDB>().DefaultName == "Earth");
+            .First(b => (b.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == "Earth");
         var projector = new GameProjector(game);
         int faction = game.Factions.Keys.First();
         var before = projector.ProjectEntity(earth, faction);

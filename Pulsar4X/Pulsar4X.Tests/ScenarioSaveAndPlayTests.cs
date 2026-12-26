@@ -111,8 +111,10 @@ public class ScenarioSaveAndPlayTests
 
         var species = SaveAndCreateGame(draft);
 
-        Assert.That(species.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Nitrofolk"));
-        AssertSpeciesMatches(species.GetDataBlob<SpeciesDB>(), draft.Race);
+        if (!species.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.EqualTo("Nitrofolk"));
+        if (!species.TryGetDataBlob<SpeciesDB>(out var speciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        AssertSpeciesMatches(speciesDB, draft.Race);
     }
 
     [Test]
@@ -130,8 +132,10 @@ public class ScenarioSaveAndPlayTests
 
         var species = SaveAndCreateGame(draft);
 
-        Assert.That(species.GetDataBlob<NameDB>().DefaultName, Is.EqualTo(draft.Race.Name));
-        AssertSpeciesMatches(species.GetDataBlob<SpeciesDB>(), draft.Race);
+        if (!species.TryGetDataBlob<NameDB>(out var speciesNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(speciesNameDB.DefaultName, Is.EqualTo(draft.Race.Name));
+        if (!species.TryGetDataBlob<SpeciesDB>(out var speciesSpeciesDB)) throw new KeyNotFoundException(nameof(SpeciesDB));
+        AssertSpeciesMatches(speciesSpeciesDB, draft.Race);
     }
 
     /// <summary>Save and play's whole path without the GUI: save through the coordinator, list
@@ -159,7 +163,8 @@ public class ScenarioSaveAndPlayTests
         var result = GameLifecycle.CreateGameCore(modStore, request);
         Assert.That(result, Is.Not.Null);
 
-        var factionSpecies = result!.Value.faction.GetDataBlob<FactionInfoDB>().Species;
+        if (!result!.Value.faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var factionSpecies = factionInfoDB.Species;
         Assert.That(factionSpecies, Is.Not.Empty);
         return factionSpecies[0];
     }

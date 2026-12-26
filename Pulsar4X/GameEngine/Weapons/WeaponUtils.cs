@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -28,7 +29,8 @@ public class WeaponUtils
 
     public static (Vector3 pos, double seconds) PredictTargetPositionAndTime(Vector3 ourPos, DateTime atTime, Entity targetEntity, double weaponVelocity)
     {
-        var tgtPos = targetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!targetEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var tgtPos = positionDB.AbsolutePosition;
         var vectorToTarget = ourPos - tgtPos;
         var timeToTarget = TimeToTarget(vectorToTarget, weaponVelocity);
         return PredictTargetPositionAndTime(timeToTarget, atTime, targetEntity);
@@ -42,7 +44,8 @@ public class WeaponUtils
     /// </summary>
     public static (Vector3 pos, double seconds) PredictTargetPositionAndTime(double timeToTarget, DateTime atTime, Entity targetEntity)
     {
-        var now = targetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!targetEntity.TryGetDataBlob<PositionDB>(out var targetEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var now = targetEntityPositionDB.AbsolutePosition;
         if (!(timeToTarget > 0))
             return (now, timeToTarget);
         var futureDate = atTime + TimeSpan.FromSeconds(timeToTarget);

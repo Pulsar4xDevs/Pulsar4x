@@ -105,8 +105,7 @@ public static class MissileEntry
         var casing = CasingOf(design.Components, data);
         if (!(design.ArmorThickness_m > 0) || data == null)
             return casing;
-        string resource = design.Armor.type.ResourceID;
-        string? partMat = data.ParticleMaterials.ContainsKey(resource) ? resource : MaterialTable.PartMatIdOf(data, resource);
+        string? partMat = MaterialTable.PartMatOf(data, design.Armor.type)?.UniqueID;
         double inner = Math.Max(design.Body.Diameter_m, 1e-3);
         return casing with
         {

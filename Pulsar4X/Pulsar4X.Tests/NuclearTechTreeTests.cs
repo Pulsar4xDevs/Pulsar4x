@@ -100,7 +100,7 @@ public class NuclearTechTreeTests
                     .Select(t => (string?)t).Where(t => t != null && t.StartsWith("tech-")).ToList();
                 Assert.That(items, Is.All.Not.EqualTo("tech-modern-technology").And.Not.EqualTo("tech-early-technology"), scenario);
                 foreach (var id in items)
-                    Assert.That(store.Techs.ContainsKey(id), Is.True, id);
+                    Assert.That(store.Techs.ContainsKey(id!), Is.True, id);
                 // Nuclear Power is researched only where Nuclear Theory is too.
                 if (items.Contains("tech-early-nuclear-power"))
                     Assert.That(items, Does.Contain("tech-nuclear-theory"), scenario);

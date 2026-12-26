@@ -77,8 +77,8 @@ public static class ThrumbroodBody
     public static void Step(Entity creature, ThrumbroodDB db, ThrumbroodSettings settings)
     {
         var factionDB = ThrumbroodFactory.FactionDBOf(creature);
-        var info = creature.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-        var instances = creature.GetDataBlob<ComponentInstancesDB>();
+        if (!creature.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!creature.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var armour = info.Data.Armor[settings.ArmorId];
 
         // The old plates, to carry their damage over when the outline changes (read before anything moves).
@@ -97,7 +97,8 @@ public static class ThrumbroodBody
 
         if (!factionDB.Bodies.TryGetValue(creature.Id, out var body))
         {
-            body = new ShipDesign(info, creature.GetDataBlob<NameDB>().OwnersName + " body", new List<(ComponentDesign design, int count)>(),
+            if (!creature.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            body = new ShipDesign(info, nameDB.OwnersName + " body", new List<(ComponentDesign design, int count)>(),
                 (armour, 0f), id: "thrumbrood-body-" + creature.Id)
             {
                 SupportMaterialId = settings.ArmorId, // chitin struts
@@ -131,7 +132,7 @@ public static class ThrumbroodBody
             living[row].SlotId = ShipFactory.SlotIdFor(body.Components, row, 0);
         instances.ReKeySlots();
 
-        var shipInfo = creature.GetDataBlob<ShipInfoDB>();
+        if (!creature.TryGetDataBlob<ShipInfoDB>(out var shipInfo)) throw new KeyNotFoundException(nameof(ShipInfoDB));
         if (!ReferenceEquals(shipInfo.Design, body))
             shipInfo.SetDesign(body);
 

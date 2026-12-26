@@ -55,7 +55,7 @@ namespace Pulsar4X.Energy
         {
             if (parentEntity.HasDataBlob<Colonies.ColonyInfoDB>() || !(Draw_kW > 0))
                 return;
-            EnergyGenAbilityDB genDB;
+            EnergyGenAbilityDB? genDB;
             if (!parentEntity.TryGetDataBlob(out genDB))
             {
                 genDB = new EnergyGenAbilityDB(parentEntity.StarSysDateTime);

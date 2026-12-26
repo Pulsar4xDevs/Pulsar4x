@@ -50,6 +50,21 @@ namespace Pulsar4X.Client
             PickedColonies[shipId] = colonyId;
         }
 
+        /// <summary>Where a ship's Construction Bay can build: the colonies in range, and for a station itself first.</summary>
+        public static List<ConstructionColonyView> Targets(int shipId, ConstructionView construction)
+        {
+            var targets = new List<ConstructionColonyView>(construction.ColoniesInRange);
+            if (construction.IsStation)
+                targets.Insert(0, new ConstructionColonyView(shipId, "This station"));
+            return targets;
+        }
+
+        /// <summary>The view for the picked target. A station building onto itself queues as a colony does: no target to name.</summary>
+        public static ConstructionView AtTarget(int shipId, ConstructionView construction)
+            => construction.IsStation && PickedColony(shipId, Targets(shipId, construction).ConvertAll(t => t.EntityId)) == shipId
+                ? construction with { IsShip = false, Crates = construction.OwnParts, SiteDesigns = construction.OwnDesigns }
+                : construction;
+
         public void Display(int entityId, ConstructionView? construction, GlobalUIState uiState)
         {
             if (construction == null)
@@ -70,6 +85,7 @@ namespace Pulsar4X.Client
 
             if (construction.IsShip)
                 DisplayColonyPicker(entityId, construction);
+            construction = AtTarget(entityId, construction);
 
             // Header with construction points
             DisplayConstructionHeader(construction);
@@ -99,13 +115,12 @@ namespace Pulsar4X.Client
 
         private static void DisplayColonyPicker(int entityId, ConstructionView construction)
         {
-            var ids = new List<int>(construction.ColoniesInRange.Count);
-            foreach (var colony in construction.ColoniesInRange)
-                ids.Add(colony.EntityId);
+            var targets = Targets(entityId, construction);
+            var ids = targets.ConvertAll(t => t.EntityId);
 
             int picked = PickedColony(entityId, ids);
             string label = "No colony in transfer range";
-            foreach (var colony in construction.ColoniesInRange)
+            foreach (var colony in targets)
             {
                 if (colony.EntityId == picked)
                     label = colony.Name;
@@ -113,9 +128,9 @@ namespace Pulsar4X.Client
 
             if (ids.Count == 0)
                 ImGui.BeginDisabled();
-            if (ImGui.BeginCombo("Colony##construction-target", label))
+            if (ImGui.BeginCombo((construction.IsStation ? "Build at" : "Colony") + "##construction-target", label))
             {
-                foreach (var colony in construction.ColoniesInRange)
+                foreach (var colony in targets)
                 {
                     if (ImGui.Selectable(colony.Name + "##colony" + colony.EntityId, colony.EntityId == picked))
                         PickColony(entityId, colony.EntityId);
@@ -165,7 +180,7 @@ namespace Pulsar4X.Client
                     ImGui.TextUnformatted($"(working: {construction.EffectivePointsPerDay.ToString(Styles.IntFormat)})");
                     ImGui.PopStyleColor();
                     if (ImGui.IsItemHovered())
-                        ImGui.SetTooltip("What the offices build today: their points times the colony's Industry staffing and power shares.");
+                        ImGui.SetTooltip(construction.IsStation ? "What the crew builds today: fewer aboard than needed build less." : "What the offices build today: their points times the colony's Industry staffing and power shares.");
                 }
 
                 ImGui.SameLine(ImGui.GetWindowWidth() - 200);
@@ -376,7 +391,7 @@ namespace Pulsar4X.Client
         {
             DisplayHelpers.Header("Installations");
 
-            string where = construction.IsShip ? "hold" : "warehouse";
+            string where = construction.IsShip || construction.IsStation ? "hold" : "warehouse";
             ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
             PlainText.Wrapped($"Mount a {where} crate, or assemble a design that cannot be cargo.");
             ImGui.PopStyleColor();
@@ -404,12 +419,12 @@ namespace Pulsar4X.Client
 
             if (ImGui.BeginChild("DesignsTableArea", tableSize, ImGuiChildFlags.None))
             {
-                DisplayHelpers.Header(construction.IsShip ? "Hold" : "Warehouse Crates");
+                DisplayHelpers.Header(where == "hold" ? "Hold" : "Warehouse Crates");
                 if (construction.Crates.Count == 0)
                 {
                     ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
-                    PlainText.Wrapped(construction.IsShip
-                        ? "No installation crates in the hold."
+                    PlainText.Wrapped(where == "hold"
+                        ? "Nothing to mount in the hold."
                         : "No installation crates in the warehouse.");
                     ImGui.PopStyleColor();
                 }
@@ -440,7 +455,7 @@ namespace Pulsar4X.Client
                 }
 
                 ImGui.Spacing();
-                DisplayHelpers.Header("Site-only Designs");
+                DisplayHelpers.Header(construction.IsStation && !construction.IsShip ? "Parts to build" : "Site-only Designs");
                 if (ObsoleteDesignUi.AnyObsolete(construction.SiteDesigns, s => s.IsObsolete))
                     ImGui.Checkbox(ObsoleteDesignUi.HideLabel + "##hide-obsolete-sites", ref _hideObsoleteSites);
                 var siteDesigns = ObsoleteDesignUi.Visible(construction.SiteDesigns, s => s.IsObsolete, _hideObsoleteSites);

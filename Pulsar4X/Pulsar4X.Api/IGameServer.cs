@@ -42,6 +42,13 @@ public interface IGameServer
     /// </summary>
     ProfitHintsView GetProfitHints(PlayerSession session, int colonyId);
 
+    /// <summary>
+    /// The good inspector's page for a mineral, material, recipe or design: the ways to get it and what takes it, one hop each
+    /// way. <paramref name="placeId"/> is an own colony or ship whose stock, lines and rates to give, or null for reference
+    /// only. Null when the faction knows no such good. Does not change any state.
+    /// </summary>
+    GoodInfoView? GetGoodInfo(PlayerSession session, string goodId, int? placeId);
+
     /// <summary>Time until the next transfer window, with a rough Δv, from one body to every other body in this
     /// star system. A null <paramref name="originBodyId"/> uses the faction's start colony body (its first colony
     /// in this system). Cached in the engine, so it is cheap to ask again. Does not change any state.</summary>

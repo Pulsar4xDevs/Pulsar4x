@@ -34,14 +34,14 @@ namespace Pulsar4X.Client
             {typeof(ZoomToThisBlankMenuHelper), "Zoom to this"},
             {typeof(PinCameraBlankMenuHelper), "Pin camera"},
             {typeof(WarpOrderWindow), "Warp to a new orbit"},
-            {typeof(ChangeCurrentOrbitWindow), "Change current orbit"},
+            {typeof(ChangeCurrentOrbitWindow), "Burn now..."},
             {typeof(FireControlBlankMenuHelper), "Fire Control" },
             {typeof(RenameWindow), "Rename"},
             {typeof(CreateTransferWindow), "Cargo"},
             {typeof(GotoSystemBlankMenuHelper), "Go to system"},
             {typeof(SelectPrimaryBlankMenuHelper), "Select as primary"},
-            {typeof(NavWindow), "Nav Window"},
-            {typeof(OrdersListWindow), "Orders Window"}
+            {typeof(NavWindow), "Burn planner..."},
+            {typeof(OrdersListWindow), "Orders"}
         };
         internal bool IsGameLoaded => GameClient != null;
 
@@ -96,10 +96,11 @@ namespace Pulsar4X.Client
                 Camera.ZoomLevel = zoom;
 
             RaiseGameLoaded();
-            TimeControl.GetInstance().SetActive();
+            TimeControl.GetInstance().SetActive(false);
+            StatusStrip.GetInstance().SetActive();
+            FunctionBar.GetInstance().SetActive();
             ToolBarWindow.GetInstance().SetActive();
-            Selector.GetInstance().SetActive();
-            EntityFilterBar.GetInstance().SetActive();
+            Navigator.GetInstance().SetActive();
         }
 
         internal bool ShowMetrixWindow;
@@ -293,7 +294,7 @@ namespace Pulsar4X.Client
             this.Img_Up();
 
             var mainWin = (PulsarMainWindow)ViewPort;
-            mainWin.MouseButtonDownOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseButtonDownOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Button.Button == 3 && !mainWin.PlatformBackend.WantsMouseCapture())
                 {
@@ -321,7 +322,7 @@ namespace Pulsar4X.Client
                     }
                 }
             };
-            mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseButtonUpOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Button.Button == 3)
                 {
@@ -354,14 +355,14 @@ namespace Pulsar4X.Client
                     }
                 }
             };
-            mainWin.MouseWheelOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseWheelOccured += (object? sender, SDL.Event e) =>
             {
                 if (e.Wheel.Y > 0)
                     Camera.ZoomIn((int)e.Wheel.MouseX, (int)e.Wheel.MouseY);
                 else if (e.Wheel.Y < 0)
                     Camera.ZoomOut((int)e.Wheel.MouseX, (int)e.Wheel.MouseY);
             };
-            mainWin.MouseMoveOccured += (object sender, SDL.Event e) =>
+            mainWin.MouseMoveOccured += (object? sender, SDL.Event e) =>
             {
                 if (_rightDown)
                 {
@@ -393,11 +394,11 @@ namespace Pulsar4X.Client
         }
 
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal NamedPulsarGuiWindow? GetNamedWindow(string name) => GetNamedWindow(name);
+        internal NamedPulsarGuiWindow? GetNamedWindow(string name) => WindowManager.GetNamedWindow(name);
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window) => TryGetNamedWindow(name, out window);
+        internal bool TryGetNamedWindow(string name, [NotNullWhen(true)] out NamedPulsarGuiWindow? window) => WindowManager.TryGetNamedWindow(name, out window);
         [Obsolete("Use WindowManager directly", DiagnosticId = "P4X0001")]
-        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow => TryGetNamedWindow(name, out window);
+        internal bool TryGetNamedWindow<T>(string name, [NotNullWhen(true)] out T? window) where T : NamedPulsarGuiWindow => WindowManager.TryGetNamedWindow(name, out window);
 
         /// <summary>
         /// Gets a unique window of type T. Only one instance of a unique window can exist at a time. 
@@ -507,6 +508,7 @@ namespace Pulsar4X.Client
                     _savedCameraStates[SelectedStarSystemId] = Camera.SaveState();
 
                 SelectedStarSystemId = activeSysID;
+                Camera.ForgetView();
 
                 // Tell the server we're watching this system so the engine prioritises it.
                 GameClient?.SetSystemFocusAsync(activeSysID);

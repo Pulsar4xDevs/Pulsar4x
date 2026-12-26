@@ -30,7 +30,7 @@ public class ExpanseMissileFlightTests
         return created;
     }
 
-    static string NameOf(Entity missile) => missile.GetDataBlob<NameDB>().GetName(missile.FactionOwnerID).Split(" x")[0];
+    static string NameOf(Entity missile) => (missile.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(missile.FactionOwnerID).Split(" x")[0];
 
     [Test]
     public void BackgroundSystem_RunsMissileMovementAndGuidanceEverySecond()
@@ -51,7 +51,9 @@ public class ExpanseMissileFlightTests
             {
                 var m = db.OwningEntity!;
                 if (!created.System.TryGetGlobalEntityById(db.TargetId, out var t)) continue;
-                double r = (m.GetDataBlob<PositionDB>().AbsolutePosition - t.GetDataBlob<PositionDB>().AbsolutePosition).Length();
+                if (!m.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!t.TryGetDataBlob<PositionDB>(out var tPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double r = (positionDB.AbsolutePosition - tPositionDB.AbsolutePosition).Length();
                 if (lastRange.TryGetValue(m.Id, out var before))
                 {
                     samples++;
@@ -89,7 +91,9 @@ public class ExpanseMissileFlightTests
                 if (db.NestingLevel > 0 && seenDarts.Add(m.Id))
                     dartsReleased++;
                 if (!created.System.TryGetGlobalEntityById(db.TargetId, out var t)) continue;
-                double r = (m.GetDataBlob<PositionDB>().AbsolutePosition - t.GetDataBlob<PositionDB>().AbsolutePosition).Length();
+                if (!m.TryGetDataBlob<PositionDB>(out var mPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!t.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                double r = (mPositionDB.AbsolutePosition - positionDB.AbsolutePosition).Length();
                 double min = Math.Min(minRange.TryGetValue(m.Id, out var mr) ? mr : double.MaxValue, r);
                 minRange[m.Id] = min;
                 // Gone well past its closest approach and still flying.

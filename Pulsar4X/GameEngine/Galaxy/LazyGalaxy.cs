@@ -220,7 +220,7 @@ public sealed class LazyGalaxy
             var otherSystem = SystemFor(other);
             if (otherSystem == null) continue;
             var farSide = otherSystem.GetAllEntitiesWithDataBlob<JumpPointDB>()
-                .FirstOrDefault(e => e.GetDataBlob<JumpPointDB>().TargetStarId == graphId);
+                .FirstOrDefault(e => (e.TryGetDataBlob<JumpPointDB>(out var jumpPointDB) ? jumpPointDB : throw new KeyNotFoundException(nameof(JumpPointDB))).TargetStarId == graphId);
             if (farSide != null)
                 JPFactory.LinkJumpPoints(jumpPoint, farSide);
         }

@@ -202,7 +202,7 @@ public class EarthDetailTests
     }
 
     /// <summary>A premade picture's tile: land texels take the picture's land colours and sea texels its sea, right up to the
-    /// fine coast, under the clouds.</summary>
+    /// fine coast.</summary>
     [Test]
     public void PhotoTile_ColoursEachSideFromItsOwnSideOfThePicture()
     {
@@ -220,7 +220,7 @@ public class EarthDetailTests
         var photo = new SurfacePhoto(w, h, rgba);
         // A tile across the coast at latitude 0, longitude 40.
         var b = BodyDetailTiles.BoundsFor(0, 40, 2);
-        var pixels = EarthDetail.FillPhoto(photo, coast, null, b);
+        var pixels = EarthDetail.FillPhoto(photo, coast, b);
         int size = EarthDetail.TileSize, octaves = coast.Octaves(b, size), land = 0;
         for (int j = 0; j < size; j += 7)
             for (int i = 0; i < size; i += 7)
@@ -236,9 +236,28 @@ public class EarthDetailTests
                     land++;
             }
         Assert.That(land, Is.GreaterThan(0), "the tile has land");
+    }
 
-        var cloudy = EarthDetail.FillPhoto(photo, coast, new CloudField(EarthLike.Seed), b);
-        Assert.That(cloudy, Is.Not.EqualTo(pixels), "clouds over it");
+    /// <summary>The clouds' own tile: see-through where the sky is clear, as covered as the field says elsewhere.</summary>
+    [Test]
+    public void CloudTile_IsTheFieldsCover()
+    {
+        var clouds = new CloudField(EarthLike.Seed);
+        var b = BodyDetailTiles.BoundsFor(5, 40, 20);
+        var pixels = EarthDetail.FillClouds(clouds, b);
+        int size = EarthDetail.TileSize, extra = CloudField.ExtraOctaves(b, size), clear = 0, covered = 0;
+        for (int j = 0; j < size; j += 31)
+            for (int i = 0; i < size; i += 31)
+            {
+                var (x, y, z) = BodySurface.ToUnit(b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / size,
+                    b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / size);
+                float cover = clouds.At(x, y, z, extra).cover;
+                Assert.That(pixels[4 * (j * size + i) + 3], Is.EqualTo(cover * 255).Within(1));
+                clear += cover <= 0 ? 1 : 0;
+                covered += cover > 0.5f ? 1 : 0;
+            }
+        Assert.That(clear, Is.GreaterThan(0));
+        Assert.That(covered, Is.GreaterThan(0));
     }
 
     /// <summary>The generated look's tile with a mask: sea where the fine coast says sea, land where it says land.</summary>
@@ -249,7 +268,7 @@ public class EarthDetailTests
         var coast = new CoastField(w, h, grey, EarthLike.Seed);
         var surface = new BodySurface(EarthLike, new SurfaceMask(w, h, grey));
         var b = BodyDetailTiles.BoundsFor(0, 40, 2);
-        var pixels = EarthDetail.FillGenerated(surface, coast, null, b);
+        var pixels = EarthDetail.FillGenerated(surface, coast, b);
         var detailed = new BodySurface(EarthLike, coast.Detailed(coast.Octaves(b, EarthDetail.TileSize)));
         int size = EarthDetail.TileSize;
         for (int j = 3; j < size; j += 61)

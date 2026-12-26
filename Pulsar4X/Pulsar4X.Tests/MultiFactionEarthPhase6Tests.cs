@@ -47,20 +47,15 @@ public class MultiFactionEarthPhase6Tests
         (_game, _player) = (result!.Value.game, result.Value.faction);
         _game.Settings.EnforceSingleThread = true;
         _company = Colonies().Single(c => c.FactionOwnerID == _player.Id && BodyName(c) == "Earth");
-        _earthBody = _company.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_company.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        _earthBody = colonyInfoDB.PlanetEntity;
     }
 
     List<Entity> Colonies() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
-    static string BodyName(Entity c) => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<NameDB>().DefaultName;
-    Entity Named(string name) => Colonies().Single(c => c.GetDataBlob<NameDB>().DefaultName == name);
-    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.GetDataBlob<FactionInfoDB>();
-    static ICargoable Iron(Entity colony) => Info(colony).Data.CargoGoods["iron"];
-
-    static long Stock(Entity colony, int mineralId) =>
-        colony.GetDataBlob<CargoStorageDB>().TypeStores.Values
-            .Sum(s => s.CurrentStoreInUnits.TryGetValue(mineralId, out var v) ? v : 0);
-
-    static ColonyWorkforceDB Wf(Entity c) => c.GetDataBlob<ColonyWorkforceDB>();
+    static string BodyName(Entity c) => c.Blob<ColonyInfoDB>().PlanetEntity.Blob<NameDB>().DefaultName;
+    Entity Named(string name) => Colonies().Single(c => c.Blob<NameDB>().DefaultName == name);
+    static FactionInfoDB Info(Entity colony) => colony.GetFactionOwner.Blob<FactionInfoDB>();
+    static ColonyWorkforceDB Wf(Entity c) => c.Blob<ColonyWorkforceDB>();
     static List<Transaction> Lines(Entity c, TransactionCategory cat) => Info(c).Money.GetTransactionsByCategory(cat);
     static DateTime NextFirst(DateTime d) => new DateTime(d.Year, d.Month, 1, 0, 0, 0, d.Kind).AddMonths(1);
 
@@ -106,8 +101,8 @@ public class MultiFactionEarthPhase6Tests
         decimal before = Info(amc).Money.GetCurrentFunds();
         PayDaily(t0, first);
         var tax = Lines(amc, TransactionCategory.Tax).Single();
-        Assert.That(tax.Amount, Is.EqualTo(FactionSpending.Residents(Info(amc)) * 2m));
-        Assert.That(tax.Amount, Is.EqualTo(2_000_000m), "1M people x 2 cr");
+        Assert.That(tax.Amount, Is.EqualTo(FactionSpending.Residents(Info(amc)) * 3m));
+        Assert.That(tax.Amount, Is.EqualTo(3_000_000m), "1M people x 3 cr, the Earth blocs' own rate: it pays for their water and food staff");
         decimal staff = -Lines(amc, TransactionCategory.StaffWages).Single().Amount;
         decimal crew = -Lines(amc, TransactionCategory.Wages).Single().Amount;
         Assert.That(staff, Is.EqualTo(Wf(amc).Employed * 2m * (first - t0).Days));
@@ -140,7 +135,7 @@ public class MultiFactionEarthPhase6Tests
         TestContext.Out.WriteLine($"SPC reserve {reserve:N0} (3 x {FactionSpending.MonthlyRunningCosts(_game, spc.FactionOwnerID):N0}/month)");
         info.Money.AddExpense(spc.StarSysDateTime, TransactionCategory.Trade, "test", info.Money.GetCurrentFunds() - reserve + 1m);
         var iron = Info(spc).Data.CargoGoods.GetAny("iron")!;
-        var db = spc.GetDataBlob<CargoStorageDB>();
+        if (!spc.TryGetDataBlob<CargoStorageDB>(out var db)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         db.RemoveCargoByUnit(iron, db.GetUnitsStored(iron, false));
         // Stainless above the warehouse's runway hold (its output now sets an IndustryMin of 30 days' output).
         db.AddCargoByUnit(Info(spc).Data.CargoGoods.GetAny("stainless-steel")!, 200_000);
@@ -198,7 +193,7 @@ public class MultiFactionEarthPhase6Tests
         var snap = new GameProjector(_game).ProjectFaction(_player.Id)!;
         decimal lab = snap.LabCostsPerDay * (second - first).Days;
         decimal full = crew + staff + lab;
-        var instances = _company.GetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>();
+        if (!_company.TryGetDataBlob<Pulsar4X.Datablobs.ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(Pulsar4X.Datablobs.ComponentInstancesDB));
         long laidOff = instances.DesignsAndComponentCount.Where(d => d.Key.UniqueID is "default-design-shipyard" or "default-design-start-iron-mine" or "default-design-start-aluminium-mine" or "default-design-start-copper-mine")
             .Sum(d => (long)d.Key.CrewReq * d.Value);
         decimal lean = full - laidOff * 2m * (second - first).Days;

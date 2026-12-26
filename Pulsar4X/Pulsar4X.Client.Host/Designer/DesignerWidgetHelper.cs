@@ -195,7 +195,7 @@ public static class DesignerWidgetHelper
             if (!designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(CargoStorageAtb)))
                 return false;
             designer.SetAttributes();
-            if (!designer.TryGetAttribute(out storage))
+            if (!designer.TryGetAttribute<CargoStorageAtb>(out storage))
                 return false;
         }
         if (storage.StoreTypeID != CoreIds.FuelStorage)

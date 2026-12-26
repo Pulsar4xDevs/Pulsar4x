@@ -130,6 +130,68 @@ public class ColonyGroundPatchTests
     }
 
     [Test]
+    public void TheSpaceportsLook_AddsARunwayOrATower_AndMovesNothingElse()
+    {
+        var view = TwoLots();
+        var plain = ColonyGroundPatchBuilder.Build(view);
+        var runway = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.Runway);
+        var tower = ColonyGroundPatchBuilder.Build(view, SpaceportStyle.CatchTower);
+        foreach (var p in new[] { runway, tower })
+        {
+            Assert.That(p.Pad, Is.EqualTo(plain.Pad), "launched from the same pad");
+            Assert.That((p.HalfLengthM, p.HalfWidthM), Is.EqualTo((plain.HalfLengthM, plain.HalfWidthM)));
+            Assert.That(p.Mesh.TriangleCount, Is.GreaterThan(plain.Mesh.TriangleCount));
+        }
+
+        Assert.That(runway.Strip!.Value.NorthM, Is.EqualTo(plain.HalfWidthM + ColonyGroundPatchBuilder.StripOffM).Within(1e-9), "north of the colony");
+        Assert.That(runway.TopM, Is.EqualTo(plain.TopM), "flat on the ground");
+        Assert.That(runway.ReachM, Is.GreaterThan(ColonyGroundPatchBuilder.StripLengthM / 2));
+        Assert.That(Has(runway.Mesh, ColonyGroundPatchBuilder.StripLengthM / 2, runway.Strip.Value.NorthM + ColonyGroundPatchBuilder.StripWidthM / 2, 0), Is.True);
+
+        Assert.That(tower.Strip, Is.Null);
+        Assert.That(tower.TopM, Is.EqualTo(plain.Pad.UpM + ColonyGroundPatchBuilder.TowerHeightM).Within(1e-6));
+        // The arms: past the pad's middle on both sides of it, clear of a ferry between them, their tops at the catching height.
+        var arms = Points(tower.Mesh).Where(p => Math.Abs(p.Z - plain.Pad.UpM - ColonyGroundPatchBuilder.ArmsHeightM) < 1e-3
+            && Math.Abs(p.X - plain.Pad.EastM) < 3).ToList();
+        Assert.That(arms.Any(p => p.Y > plain.Pad.NorthM) && arms.Any(p => p.Y < plain.Pad.NorthM), Is.True);
+        Assert.That(arms.Min(p => Math.Abs(p.Y - plain.Pad.NorthM)), Is.GreaterThan(0.09 * SpaceportShuttle.LengthM));
+
+        var noPort = view with { Lots = view.Lots.Skip(1).ToList() };
+        Assert.That(ColonyGroundPatchBuilder.Build(noPort, SpaceportStyle.Runway).Strip, Is.Null, "no Spaceport, no runway");
+
+        var cache = new ColonyGroundPatchCache();
+        Assert.That(cache.Get(1, view, SpaceportStyle.Runway).Strip, Is.Not.Null);
+        Assert.That(cache.Get(1, view, SpaceportStyle.CatchTower).Strip, Is.Null, "built again when the look is changed");
+    }
+
+    [Test]
+    public void ThePatch_IsTextured_ByWhatEachFacilityIs()
+    {
+        foreach (var style in new SpaceportStyle?[] { null, SpaceportStyle.Runway, SpaceportStyle.CatchTower })
+        {
+            var patch = ColonyGroundPatchBuilder.Build(TwoLots(), style);
+            var tiles = new HashSet<ColonyTile>();
+            for (int k = 0; k < patch.Mesh.TriangleCount; k++)
+            {
+                Assert.That(patch.Skin.On(k).Length, Is.GreaterThan(0), $"triangle {k} has its pieces");
+                foreach (var piece in patch.Skin.On(k))
+                {
+                    tiles.Add(piece.Tile);
+                    foreach (var uv in new[] { piece.A.Uv, piece.B.Uv, piece.C.Uv })
+                    {
+                        Assert.That(uv.X, Is.InRange(0f, 1f));
+                        Assert.That(uv.Y, Is.InRange(0f, 1f));
+                    }
+                }
+            }
+            Assert.That(tiles, Does.Contain(ColonyTile.PadTop), "the pad's blast marks");
+            Assert.That(tiles, Does.Contain(ColonyTile.TankWall).And.Contain(ColonyTile.TankTop), "the tanks' plates");
+            Assert.That(tiles, Does.Contain(ColonyTile.Truss), "the crane's lattice");
+            Assert.That(tiles, Does.Contain(ColonyTile.Concrete), "the aprons");
+        }
+    }
+
+    [Test]
     public void ThePad_IsTheSpaceportsPadZone_ElseItsCell_ElseTheSite()
     {
         var pad = ColonyGroundPatchBuilder.PadOf(TwoLots());
@@ -265,6 +327,51 @@ public class ColonyGroundPatchTests
     }
 
     [Test]
+    public void SeenWithItsUpUpTheScreen_AFacilitysRoofIsOverItsNearWall_AndBothAreLit()
+    {
+        // The crane alone (a box 4 by 8 m, 12 high): seen from the south, 38° over the horizon (Camera.FacingOrbit).
+        var view = TwoLots();
+        var port = view.Lots[0];
+        var crane = new ColonyLayoutView(80, 22, new List<ColonyLotView> { port with { Zones = port.Zones.Skip(1).ToList() } });
+        var patch = ColonyGroundPatchBuilder.Build(crane);
+        double s = Math.Sin(38 * Math.PI / 180), c = Math.Cos(38 * Math.PI / 180);
+        var frame = new ColonySurfaceFrame(new Vector3(0, c, s), new Vector3(1, 0, 0), new Vector3(0, s, -c), 6.4e6);
+        var renderer = new ColonyPatchRenderer();
+        // Small enough to be drawn untextured; the site in the middle; the star behind the viewer.
+        const double Ppm = 0.4;
+        renderer.Build(patch, frame, 0, c * 6.4e6 * Ppm, Ppm, (0, 0, 1), (180, 120, 90), 1f);
+        var drawn = renderer.Vertices.ToArray();
+
+        double Screen(double north, double up) => -(north * s + up * c) * Ppm;
+        double top = patch.TopM, foot = ColonyGroundPatchBuilder.ApronHeightM;
+        double roofFar = Screen(4, top), roofNear = Screen(-4, top), wallFoot = Screen(-4, foot);
+        Assert.That(roofFar, Is.LessThan(roofNear), "up the screen: the roof's far edge, its near edge, the near wall's foot");
+        Assert.That(roofNear, Is.LessThan(wallFoot));
+
+        // What is drawn last over a point of the crane's (its middle is 15 m west of the site).
+        (double Lo, double Hi, float Light) LastAt(double y)
+        {
+            for (int t = drawn.Length - 3; t >= 0; t -= 3)
+            {
+                var (p, q, r) = (drawn[t].Position, drawn[t + 1].Position, drawn[t + 2].Position);
+                double Side(SDL3.SDL.FPoint a, SDL3.SDL.FPoint b) => (b.X - a.X) * (y - a.Y) - (b.Y - a.Y) * (-15.1 * Ppm - a.X);
+                double d1 = Side(p, q), d2 = Side(q, r), d3 = Side(r, p);
+                if (d1 >= 0 && d2 >= 0 && d3 >= 0 || d1 <= 0 && d2 <= 0 && d3 <= 0)
+                    return (Math.Min(p.Y, Math.Min(q.Y, r.Y)), Math.Max(p.Y, Math.Max(q.Y, r.Y)), drawn[t].Color.R);
+            }
+            return default;
+        }
+        var roof = LastAt((roofFar + roofNear) / 2);
+        Assert.That(roof.Lo, Is.EqualTo(roofFar).Within(0.02));
+        Assert.That(roof.Hi, Is.EqualTo(roofNear).Within(0.02), "the roof is over what stands behind it");
+        var wall = LastAt((roofNear + wallFoot) / 2);
+        Assert.That(wall.Lo, Is.EqualTo(roofNear).Within(0.02));
+        Assert.That(wall.Hi, Is.EqualTo(wallFoot).Within(0.02), "the wall toward the viewer is the one that shows");
+        Assert.That(roof.Light, Is.GreaterThan(0.2f));
+        Assert.That(wall.Light, Is.GreaterThan(0.2f));
+    }
+
+    [Test]
     public void OnASmallMoon_TheDrawnPatch_BendsDownWithTheGround()
     {
         var frame = new ColonySurfaceFrame(new Vector3(0, 0, 1), new Vector3(1, 0, 0), new Vector3(0, 1, 0), 10_000);
@@ -336,8 +443,9 @@ public class ColonyGroundPatchLayoutTests
         var (game, faction) = (created!.Value.game, created.Value.faction);
         var colony = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID == faction.Id)
-            .OrderByDescending(c => c.GetDataBlob<ComponentInstancesDB>().AllComponents.Count).First();
-        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colony.GetDataBlob<ComponentInstancesDB>(), game.StartingGameData));
+            .OrderByDescending(c => (c.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Count).First();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var view = ColonyLayoutViews.Of(ColonyLayoutBuilder.Build(colonyComponentInstancesDB, game.StartingGameData));
 
         var patch = ColonyGroundPatchBuilder.Build(view);
         var points = new List<(double X, double Y, double Z)>();

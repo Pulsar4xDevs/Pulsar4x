@@ -38,7 +38,7 @@ namespace Pulsar4X.Tests
         GameProjector _projector = null!;
         int _designs;
 
-        FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+        FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
         FactionDataStore Data => Info.Data;
 
         [SetUp]
@@ -58,7 +58,8 @@ namespace Pulsar4X.Tests
             _sys.Initialize(_game, "Power Tab");
             TestingUtilities.BasicSol(_sys);
             _planet = TestingUtilities.BasicEarth(_sys);
-            _planet.GetDataBlob<PositionDB>().AbsolutePosition = new Vector3(1.496e11, 0, 0);
+            if (!_planet.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition = new Vector3(1.496e11, 0, 0);
             _projector = new GameProjector(_game);
         }
 
@@ -96,7 +97,8 @@ namespace Pulsar4X.Tests
             var ship = ShipFactory.CreateShip(design, _faction, _planet, "Tabby");
             // The test hull has a bridge but no quarters, so it would sail with nobody aboard; crew it fully
             // so its miner runs (crew plan phase 3).
-            ship.GetDataBlob<ShipCrewDB>().Aboard = ShipCrew.SplitOf(ship).Required;
+            if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+            shipCrewDB.Aboard = ShipCrew.SplitOf(ship).Required;
 
             // The cells' propellant in the hold.
             var fuel = Data.CargoGoods.GetAny(parts.Cell.GetAttribute<EnergyGenerationAtb>().FuelType)!;
@@ -116,7 +118,7 @@ namespace Pulsar4X.Tests
         public void Owner_SeesEachSource_WithDecay_FuelLeft_AndPropellant()
         {
             var (ship, parts) = BuildShip();
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
 
             // Age the RTGs by one half-life: their output now is half their output new.
             var rtg = parts.Rtg.GetAttribute<EnergyGenerationAtb>();
@@ -172,7 +174,8 @@ namespace Pulsar4X.Tests
 
             // Spent reactor and an empty hold: both give nothing and say why.
             power.LocalFuel = 0;
-            ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(propellant, 10);
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.RemoveCargoByUnit(propellant, 10);
             var dry = _projector.ProjectEntity(ship, _faction.Id).GetView<ShipPowerView>()!;
             var dryReactor = dry.Sources.Single(s => s.Kind == "Reactor");
             Assert.That(dryReactor.Output_kW, Is.EqualTo(0));
@@ -188,7 +191,7 @@ namespace Pulsar4X.Tests
         public void Owner_SeesLoadGroups_WithTheirSupply()
         {
             var (ship, parts) = BuildShip();
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             FillBatteries(power);
             double sensorKw = parts.Sensor.GetAttribute<PowerConsumerAtb>().Draw_kW;
             Assert.That(sensorKw, Is.GreaterThan(0));
@@ -254,7 +257,7 @@ namespace Pulsar4X.Tests
         public void EmptyBatteries_WithSpareOutput_AreCharging_NotNoPower()
         {
             var (ship, _) = BuildShip();
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             string id = power.EnergyType.UniqueID;
             power.EnergyStored[id] = 0;
             double generation = power.TotalOutputMax;
@@ -304,7 +307,8 @@ namespace Pulsar4X.Tests
             Data.Unlock("iron");
             var iron = Data.CargoGoods.GetMineral("iron");
             _planet.SetDataBlob(new MineralsDB());
-            _planet.GetDataBlob<MineralsDB>().Minerals[iron.ID] = new MineralDeposit
+            if (!_planet.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+            mineralsDB.Minerals[iron.ID] = new MineralDeposit
             {
                 Amount = new Masked<long>(1_000_000, AccessLevel.Full),
                 HalfOriginalAmount = 500_000,
@@ -323,8 +327,9 @@ namespace Pulsar4X.Tests
         void MinerGroupAfterADay(bool powered, out ShipPowerLoadGroup group)
         {
             var (ship, _) = BuildShip();
-            ship.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"] = new TypeStore(1e9);
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            shipCargoStorageDB.TypeStores["general-storage"] = new TypeStore(1e9);
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             if (powered)
                 FillBatteries(power);
             else
@@ -334,12 +339,14 @@ namespace Pulsar4X.Tests
                 power.DecaySources.Clear();
                 power.LocalFuel = 0;
                 var cell = power.CellFuelUseAtMax.type;
-                ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(Data.CargoGoods.GetAny(cell)!, 10);
+                if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                cargoStorageDB.RemoveCargoByUnit(Data.CargoGoods.GetAny(cell)!, 10);
                 power.EnergyStored[power.EnergyType.UniqueID] = 0;
                 Assert.That(power.TotalOutputMax, Is.EqualTo(0));
             }
             var order = new Pulsar4X.Industry.AsteroidMineOrder(ship, _planet);
-            ship.GetDataBlob<GameEngine.Engine.Orders.ActionQueueDB>().Enqueue(order);
+            if (!ship.TryGetDataBlob<GameEngine.Engine.Orders.ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(GameEngine.Engine.Orders.ActionQueueDB));
+            actionQueueDB.Enqueue(order);
             DateTime at = power.dateTimeLastProcess;
             order.Execute(at);
             order.Execute(at + TimeSpan.FromDays(1));
@@ -365,7 +372,8 @@ namespace Pulsar4X.Tests
         public void Owner_SeesCrewPerCopyTimesCopies_AddingUpToTheTotal()
         {
             var (ship, parts) = BuildShip();
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             var view = _projector.ProjectEntity(ship, _faction.Id).GetView<ShipView>()!;
 
             Assert.That(view.CrewRequired, Is.EqualTo(design.CrewReq));

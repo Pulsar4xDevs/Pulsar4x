@@ -62,17 +62,18 @@ public class WarpStartIonShipTests
     private static Entity ShipNamed(Game game, Entity faction, string name)
         => game.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(ship => ship.FactionOwnerID == faction.Id && ship.GetDataBlob<NameDB>().GetName(faction.Id) == name);
+            .Single(ship => ship.FactionOwnerID == faction.Id && (ship.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == name);
 
     private static void AssertLowThrustStats(Entity ship, string label, string designId, string engineTemplate, int engineCount, double minKw, double ve, double thrust)
     {
-        var design = ship.GetDataBlob<ShipInfoDB>().Design;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         Assert.That(design.UniqueID, Is.EqualTo(designId));
         Assert.That(design.Components.Where(c => c.design.TemplateID == engineTemplate).Sum(c => c.count), Is.EqualTo(engineCount), engineTemplate);
 
-        var mass = ship.GetDataBlob<MassVolumeDB>();
-        var thrustDb = ship.GetDataBlob<NewtonThrustAbilityDB>();
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrustDb)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double accel = thrustDb.ThrustInNewtons / mass.MassTotal;
         double handDv = thrustDb.ExhaustVelocity * Math.Log(mass.MassTotal / mass.MassDry);
 
@@ -94,7 +95,8 @@ public class WarpStartIonShipTests
     {
         var (game, faction) = StartTesting();
         var ship = ShipNamed(game, faction, "Ion Test Ship");
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.Components.Any(c => c.design.UniqueID == "default-design-reactor-280t"), Is.True);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipShipInfoDB.Design.Components.Any(c => c.design.UniqueID == "default-design-reactor-280t"), Is.True);
         AssertLowThrustStats(ship, "ION", "default-ship-design-ion-test", "ion-engine", 2, 9142, 40000, 320);
     }
 
@@ -103,27 +105,42 @@ public class WarpStartIonShipTests
     {
         var (game, faction) = StartTesting();
         var before = ShipNamed(game, faction, "Ion Test Ship");
-        var beforeKw = before.GetDataBlob<EnergyGenAbilityDB>().TotalOutputMax;
-        var beforeThrust = before.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons;
-        var beforeVe = before.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
-        var beforeDv = before.GetDataBlob<NewtonThrustAbilityDB>().DeltaV;
-        var beforeDry = before.GetDataBlob<MassVolumeDB>().MassDry;
-        var beforeWet = before.GetDataBlob<MassVolumeDB>().MassTotal;
+        if (!before.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        var beforeKw = energyGenAbilityDB.TotalOutputMax;
+        if (!before.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        var beforeThrust = newtonThrustAbilityDB.ThrustInNewtons;
+        if (!before.TryGetDataBlob<NewtonThrustAbilityDB>(out var beforeNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        var beforeVe = beforeNewtonThrustAbilityDB.ExhaustVelocity;
+        if (!before.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB2)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        var beforeDv = newtonThrustAbilityDB2.DeltaV;
+        if (!before.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var beforeDry = massVolumeDB.MassDry;
+        if (!before.TryGetDataBlob<MassVolumeDB>(out var beforeMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var beforeWet = beforeMassVolumeDB.MassTotal;
 
         var json = Game.Save(game);
         var loaded = Game.Load(json);
-        var loadedFaction = loaded.Factions.Values.Single(f => f.GetDataBlob<NameDB>().DefaultName == faction.GetDataBlob<NameDB>().DefaultName);
+        var loadedFaction = loaded.Factions.Values.Single(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName == (faction.TryGetDataBlob<NameDB>(out var factionNameDB) ? factionNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
         var after = ShipNamed(loaded, loadedFaction, "Ion Test Ship");
 
-        Assert.That(after.GetDataBlob<ShipInfoDB>().Design.UniqueID, Is.EqualTo("default-ship-design-ion-test"));
-        Assert.That(after.GetDataBlob<ShipInfoDB>().Design.Components.Where(c => c.design.TemplateID == "ion-engine").Sum(c => c.count), Is.EqualTo(2));
-        Assert.That(after.GetDataBlob<EnergyGenAbilityDB>().TotalOutputMax, Is.EqualTo(beforeKw));
-        Assert.That(after.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.EqualTo(beforeThrust));
-        Assert.That(after.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity, Is.EqualTo(beforeVe));
-        Assert.That(after.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.EqualTo(beforeDv).Within(1));
-        Assert.That(after.GetDataBlob<MassVolumeDB>().MassDry, Is.EqualTo(beforeDry));
-        Assert.That(after.GetDataBlob<MassVolumeDB>().MassTotal, Is.EqualTo(beforeWet));
-        Assert.That(after.GetDataBlob<NewtonThrustAbilityDB>().DeltaV, Is.InRange(MinDeltaV, MaxDeltaV));
+        if (!after.TryGetDataBlob<ShipInfoDB>(out var afterShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(afterShipInfoDB.Design.UniqueID, Is.EqualTo("default-ship-design-ion-test"));
+        if (!after.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.Components.Where(c => c.design.TemplateID == "ion-engine").Sum(c => c.count), Is.EqualTo(2));
+        if (!after.TryGetDataBlob<EnergyGenAbilityDB>(out var afterEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(afterEnergyGenAbilityDB.TotalOutputMax, Is.EqualTo(beforeKw));
+        if (!after.TryGetDataBlob<NewtonThrustAbilityDB>(out var afterNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(afterNewtonThrustAbilityDB.ThrustInNewtons, Is.EqualTo(beforeThrust));
+        if (!after.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB3)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB3.ExhaustVelocity, Is.EqualTo(beforeVe));
+        if (!after.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB4)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB4.DeltaV, Is.EqualTo(beforeDv).Within(1));
+        if (!after.TryGetDataBlob<MassVolumeDB>(out var afterMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(afterMassVolumeDB.MassDry, Is.EqualTo(beforeDry));
+        if (!after.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        Assert.That(massVolumeDB2.MassTotal, Is.EqualTo(beforeWet));
+        if (!after.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB5)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assert.That(newtonThrustAbilityDB5.DeltaV, Is.InRange(MinDeltaV, MaxDeltaV));
     }
 
     [Test]
@@ -131,7 +148,8 @@ public class WarpStartIonShipTests
     {
         var (game, faction) = StartTesting();
         var ship = ShipNamed(game, faction, "Plasma Test Ship");
-        Assert.That(ship.GetDataBlob<ShipInfoDB>().Design.Components.Where(c => c.design.UniqueID == "default-design-reactor-445t").Sum(c => c.count), Is.EqualTo(2));
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        Assert.That(shipInfoDB.Design.Components.Where(c => c.design.UniqueID == "default-design-reactor-445t").Sum(c => c.count), Is.EqualTo(2));
         AssertLowThrustStats(ship, "PLASMA", "default-ship-design-plasma-test", "plasma-engine", 2, 33334, 50000, 800);
     }
 }

@@ -4,6 +4,8 @@ Status: stub from 2026-10-15. The checkbox pass is in. Do not build this until a
 
 The landed pass is one-way grants on the granter. Status (Hostile, Neutral, Friendly, Allied) is map colour only and does not tick the boxes. Trade shows their market and, for now, their colonies. Ships shows their ships only. A trade finishes only when both granted Trade. Geo, Grav, and Research are saved and do nothing. A Friendly or Allied blueprint seeds Trade and Ships both ways. `Game.Load` fills that pair once where a Friendly or Allied stance has no grant entry yet. A stored None stays None.
 
+**Sensors** landed 2026-12-25. It shows us the granter's sensor contacts and ghosts, with no lock from them. Ships also silences "new contact" for the granter's ships. No stance seeds Sensors. See "Ghost contacts" in [sensor-rework.md](sensor-rework.md).
+
 ## Next slice: colony locations, separate from ships
 
 Add a one-way **Colonies** box beside Ships. Theirs shows you their colony locations. Yours shows them yours. The two directions can disagree. Ships does not reveal a colony. Colonies does not reveal a ship.

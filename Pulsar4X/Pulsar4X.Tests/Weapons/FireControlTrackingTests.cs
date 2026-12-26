@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -29,7 +30,8 @@ namespace Pulsar4X.Tests.Weapons
             kit.Info.Data.Unlock("beam-fire-control");
             var design = kit.Part("beam-fire-control", d => d.ComponentDesignProperties["Range"].SetValueFromInput(range_kkm));
             shooter.AddComponent(design);
-            var fc = shooter.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == design).GetAbilityState<FireControlAbilityState>();
+            if (!shooter.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.AllComponents.Values.Single(c => c.Design == design).GetAbilityState<FireControlAbilityState>();
             var target = kit.Ship(enemy, "Target");
             fc.SetTarget(target);
             return new Setup(kit, shooter, fc, target);
@@ -37,8 +39,12 @@ namespace Pulsar4X.Tests.Weapons
 
         static FireControlTorch TorchOf(Setup s) => s.Fc.ComponentInstance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
 
+        /// <summary>The lock range on the target at the torch's own wavelength, as the tracking uses.</summary>
+        static double LockRangeOf(Setup s)
+            => TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target, wavelength_nm: TorchOf(s).Band.WavelengthAverage_nm));
+
         static void PlaceTarget(Setup s, double range_m)
-            => s.Target.GetDataBlob<PositionDB>().AbsolutePosition = s.Shooter.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(range_m, 0, 0);
+            => (s.Target.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition = (s.Shooter.TryGetDataBlob<PositionDB>(out var shooterPositionDB) ? shooterPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition + new Vector3(range_m, 0, 0);
 
         [Test]
         public void Template_TorchLocksTheReferenceTargetAtTheRange()
@@ -60,7 +66,7 @@ namespace Pulsar4X.Tests.Weapons
             Pulsar4X.Api.FireControlSnapshot Snapshot()
                 => projector.ProjectEntity(s.Shooter, s.Kit.Faction.Id).GetView<Pulsar4X.Api.FireControlView>()!.FireControls.Single(f => f.Id == s.Fc.ComponentInstance.UniqueID);
 
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             PlaceTarget(s, lockRange / 2);
             FireControlTracking.Update(s.Shooter, s.Fc, now);
             var fc = Snapshot();
@@ -94,7 +100,7 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             Assert.That(lockRange, Is.GreaterThan(0));
 
             PlaceTarget(s, lockRange / 2);
@@ -116,12 +122,13 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            double lockRange = TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target));
+            double lockRange = LockRangeOf(s);
             double range = lockRange / 2;
             PlaceTarget(s, range);
             var track = FireControlTracking.Update(s.Shooter, s.Fc, now);
 
-            Vector3 truth = s.Target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!s.Target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 truth = targetPositionDB.AbsolutePosition;
             double off = (track.Estimate.AbsolutePositionAt(s.Shooter.Manager!, now) - truth).Length();
             double expected = range * FireControlTracking.ActiveAngularError_rad / Math.Sqrt(track.SignalToNoise);
             Assert.That(off, Is.GreaterThan(0), "the track is an estimate, not the entity");
@@ -133,7 +140,7 @@ namespace Pulsar4X.Tests.Weapons
         {
             var s = Make();
             DateTime now = s.Shooter.StarSysDateTime;
-            PlaceTarget(s, TorchOf(s).LockRange_m(FireControlTracking.EchoSigmaRho(s.Target)) / 2);
+            PlaceTarget(s, LockRangeOf(s) / 2);
             var late = now + TimeSpan.FromSeconds(FireControlTracking.CueWindow_s + 1);
             Assert.That(FireControlTracking.Update(s.Shooter, s.Fc, late).ActiveLock, Is.False,
                 "with no faction contact the fire control does not know where to point");

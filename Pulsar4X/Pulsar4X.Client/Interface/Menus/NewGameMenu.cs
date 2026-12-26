@@ -65,12 +65,12 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
 
     internal static NewGameMenu GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<NewGameMenu>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new NewGameMenu());
+        return _uiState.WindowManager.AddUniqueWindow(new NewGameMenu());
     }
 
     internal override void Display()
@@ -516,28 +516,28 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
                 MaxSystems = _galaxySize > 0 ? _galaxySize : request.MaxSystems,
             };
 
-            var activation = _uiState.Lifecycle.CreateNewGame(request);
-            if (activation == null)
-            {
-                _errorMessage = "Could not create the game: the chosen system and starting location were not found.";
-                return;
-            }
-
-            _uiState.ActivateGameUI(activation);
+            var lifecycle = _uiState.Lifecycle;
+            string company = Utils.StringFromBytes(_corporationNameBuffer);
+            LoadingScreen.Start("Creating your game", company,
+                () => lifecycle.PrepareNewGame(request),
+                onShown: () =>
+                {
+                    _errorMessage = "";
+                    IsActive = false;
+                    // Reload and refill the corporation fields the next time the window opens.
+                    _catalog = null;
+                    _catalogScenarioId = null;
+                    _catalogModPaths = null;
+                },
+                onFailed: message => _errorMessage = message,
+                nullMessage: "Could not create the game: the chosen system and starting location were not found.",
+                messageFor: ex => $"Could not create the game: {ex.Message}");
         }
         catch (Exception ex)
         {
             Console.WriteLine($"New game: failed to create the game: {ex}");
             _errorMessage = $"Could not create the game: {ex.Message}";
-            return;
         }
-
-        _errorMessage = "";
-        IsActive = false;
-        // Reload and refill the corporation fields the next time the window opens.
-        _catalog = null;
-        _catalogScenarioId = null;
-        _catalogModPaths = null;
     }
 
     private void CancelButton()
@@ -550,28 +550,23 @@ public class NewGameMenu : UniquePulsarGuiWindow<NewGameMenu>
     }
 
     /// <summary>
-    /// Creates a new game instantly with default settings, bypassing the wizard.
-    /// Returns a player-facing error message, or null when the game was created.
+    /// Creates a new game with default settings, bypassing the wizard, under the loading screen. <paramref name="onShown"/>
+    /// runs once the game is up; <paramref name="onFailed"/> gets a player-facing line when it cannot start.
     /// </summary>
-    public static string? QuickstartGame()
+    public static void QuickstartGame(Action? onShown = null, Action<string>? onFailed = null)
     {
-        try
+        var lifecycle = _uiState.Lifecycle;
+        if (lifecycle == null)
         {
-            // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
-            int seed = _uiState.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
-            var activation = screen != null
-                ? _uiState.Lifecycle?.Quickstart(seed, screen._galaxy.Clone(), screen._galaxySize > 0 ? screen._galaxySize : null)
-                : _uiState.Lifecycle?.Quickstart(seed);
-            if (activation == null)
-                return "Quickstart: could not create the game.";
-
-            _uiState.ActivateGameUI(activation);
-            return null;
+            onFailed?.Invoke("Quickstart: could not create the game.");
+            return;
         }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Quickstart: {ex}");
-            return ex.Message;
-        }
+        // The seed this screen shows (typed or rerolled), or the default if the screen was never opened.
+        int seed = _uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var screen) ? screen._masterSeed : NewGameRequests.DefaultMasterSeed;
+        var galaxy = screen?._galaxy.Clone();
+        int? galaxySize = screen != null && screen._galaxySize > 0 ? screen._galaxySize : null;
+        LoadingScreen.Start("Quickstart", $"Default start  ·  seed {seed}",
+            () => lifecycle.PrepareQuickstart(seed, galaxy, galaxySize),
+            onShown, onFailed, "Quickstart: could not create the game.");
     }
 }

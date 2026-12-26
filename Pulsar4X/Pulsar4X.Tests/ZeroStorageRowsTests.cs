@@ -28,7 +28,8 @@ namespace Pulsar4X.Tests
 
         private Mineral FactionMineral(PlayerSession session)
         {
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             var mineral = data.LockedCargoGoods.GetMineralsList().First();
             data.Unlock(mineral.UniqueID);
             return mineral;
@@ -68,7 +69,7 @@ namespace Pulsar4X.Tests
             _mineral = FactionMineral(session);
             var station = MakeStorageEntity(session, "Station", 1000000, 10000);
             var ship = MakeStorageEntity(session, "Ship", 1000100, 5000);
-            var shipStore = ship.GetDataBlob<CargoStorageDB>();
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             shipStore.AddCargoByUnit(_mineral, 40);
 
             var result = _server.SubmitCommand(session, new TransferCargoCommand(
@@ -84,7 +85,8 @@ namespace Pulsar4X.Tests
             _server.SetTimeControl(session,
                 new TimeControlRequest(TimeControlAction.StepOnce, StepLength: TimeSpan.FromDays(1)));
 
-            Assert.That(station.GetDataBlob<CargoStorageDB>().GetUnitsStored(_mineral, false), Is.EqualTo(40));
+            if (!station.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.GetUnitsStored(_mineral, false), Is.EqualTo(40));
             Assert.That(Row(ship, session), Is.Null, "an emptied item must not be listed at 0");
             var type = shipStore.TypeStores[_mineral.CargoTypeID];
             Assert.That(type.CurrentStoreInUnits.ContainsKey(_mineral.ID), Is.False, "the emptied entry should be removed");
@@ -98,7 +100,7 @@ namespace Pulsar4X.Tests
             var session = Connect();
             _mineral = FactionMineral(session);
             var ship = MakeStorageEntity(session, "Ship", 1000100, 5000);
-            var shipStore = ship.GetDataBlob<CargoStorageDB>();
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipStore)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             shipStore.AddCargoByUnit(_mineral, 40);
 
             shipStore.AddCargoByUnit(_mineral, -15);
@@ -115,7 +117,8 @@ namespace Pulsar4X.Tests
             _mineral = FactionMineral(session);
             var ship = MakeStorageEntity(session, "Ship", 1000100, _mineral.VolumePerUnit * 0.5);
 
-            Assert.That(ship.GetDataBlob<CargoStorageDB>().AddCargoByUnit(_mineral, 10), Is.EqualTo(0));
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(shipCargoStorageDB.AddCargoByUnit(_mineral, 10), Is.EqualTo(0));
 
             Assert.That(Row(ship, session), Is.Null);
         }

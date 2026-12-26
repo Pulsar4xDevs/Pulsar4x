@@ -205,7 +205,8 @@ public class ColonyFacilityShapesTests
         const string template = "fuel-tank";
         var game = new Pulsar4X.Engine.Game(new Pulsar4X.Engine.NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
         var faction = Pulsar4X.Factions.FactionFactory.CreateBasicFaction(game, "Test Faction", "TF", 0);
-        var data = faction.GetDataBlob<Pulsar4X.Factions.FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(template);
         Pulsar4X.Components.ComponentDesign Tank(double aspect)
         {

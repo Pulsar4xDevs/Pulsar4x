@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -36,7 +37,9 @@ public class MissileSensorProfileTests
         var shooterDesign = new ShipDesign(_kit.Info, "Profile Shooter", parts, _kit.ShipDesign.Armor, "profile-shooter-" + Guid.NewGuid().ToString("N"));
         _enemyShip = ShipFactory.CreateShip(shooterDesign, _kit.Faction, _kit.Planet, 0, "Enemy Shooter");
         _enemyShip.FactionOwnerID = enemy.Id;
-        enemy.GetDataBlob<FactionInfoDB>().Data.Unlock(_enemyShip.GetDataBlob<NewtonThrustAbilityDB>().FuelType);
+        if (!enemy.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!_enemyShip.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        factionInfoDB.Data.Unlock(newtonThrustAbilityDB.FuelType);
         _playerShip = ShipFactory.CreateShip(_kit.ShipDesign, _kit.Faction, _kit.Planet, 0.0005, "Player Target");
     }
 
@@ -53,7 +56,7 @@ public class MissileSensorProfileTests
     public void ALaunchedMissile_ReflectsSunlight_AndShowsItsPlume_AndTheTorchGetsItsEcho()
     {
         var missile = Launch();
-        var profile = missile.GetDataBlob<SensorProfileDB>();
+        if (!missile.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         Assert.That(profile.ReflectedEMSpectra, Is.Not.Empty, "sunlight off its body from the moment it is launched");
         Assert.That(profile.ReflectedEMSpectra.Sum(r => r.Magnitude), Is.GreaterThan(1), "watts");
         Assert.That(profile.EmittedEMSpectra, Is.Not.Empty, "its booster is lit");
@@ -67,19 +70,22 @@ public class MissileSensorProfileTests
     public void PlumeGoesOut_WhenTheEngineStops_AndComesBack_WhenItBurns()
     {
         var missile = Launch();
-        var move = missile.GetDataBlob<NewtonMoveDB>();
+        if (!missile.TryGetDataBlob<NewtonMoveDB>(out var move)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
         var processor = new MissileGuidanceProcessor();
 
         move.ManuverDeltaV = Vector3.Zero;
         processor.ProcessEntity(missile, 1);
         Assume.That(missile.IsValid, Is.True);
-        Assert.That(missile.GetDataBlob<SensorProfileDB>().EmittedEMSpectra, Is.Empty, "coasting: no plume");
-        Assert.That(missile.GetDataBlob<SensorProfileDB>().ReflectedEMSpectra, Is.Not.Empty, "still lit by the Sun");
+        if (!missile.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB.EmittedEMSpectra, Is.Empty, "coasting: no plume");
+        if (!missile.TryGetDataBlob<SensorProfileDB>(out var missileSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(missileSensorProfileDB.ReflectedEMSpectra, Is.Not.Empty, "still lit by the Sun");
 
         move.ManuverDeltaV = new Vector3(10, 0, 0);
         processor.ProcessEntity(missile, 1);
         Assume.That(missile.IsValid, Is.True);
-        Assert.That(missile.GetDataBlob<SensorProfileDB>().EmittedEMSpectra, Is.Not.Empty, "burning again: the plume is back");
+        if (!missile.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB2)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assert.That(sensorProfileDB2.EmittedEMSpectra, Is.Not.Empty, "burning again: the plume is back");
     }
 
     [Test]
@@ -90,7 +96,8 @@ public class MissileSensorProfileTests
         Assert.That(MissileTargeting.Sees(_playerShip, missile), Is.True, "its sensors detect the missile a few km off");
 
         // Blind the target: no sensor, no contact. Neither point defence nor the map knows the missile is there.
-        foreach (var sensor in _playerShip.GetDataBlob<SensorAbilityDB>().InstanceStates)
+        if (!_playerShip.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+        foreach (var sensor in sensorAbilityDB.InstanceStates)
             sensor.ComponentInstance.IsEnabled = false;
         Assert.That(_playerShip.Manager.IsEntityVisibleToFaction(missile, _kit.Faction.Id), Is.False, "no map rule: aimed at the player is not seen");
         Assert.That(MissileTargeting.Sees(_playerShip, missile), Is.False, "no sensor, no contact: point defence does not see it");

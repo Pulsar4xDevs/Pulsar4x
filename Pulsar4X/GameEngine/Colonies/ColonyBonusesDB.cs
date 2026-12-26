@@ -11,7 +11,7 @@ namespace Pulsar4X.Colonies
     {
         public new static List<Type> GetDependencies() => new List<Type>() { typeof(ColonyInfoDB) };
 
-        private Dictionary<AbilityType, float> FactionBonus => OwningEntity != Entity.InvalidEntity && OwningEntity.HasDataBlob<FactionAbilitiesDB>() ? OwningEntity.GetDataBlob<FactionAbilitiesDB>().AbilityBonuses : new Dictionary<AbilityType, float>();
+        private Dictionary<AbilityType, float> FactionBonus => OwningEntity != Entity.InvalidEntity && OwningEntity.HasDataBlob<FactionAbilitiesDB>() ? (OwningEntity.TryGetDataBlob<FactionAbilitiesDB>(out var factionAbilitiesDB) ? factionAbilitiesDB : throw new KeyNotFoundException(nameof(FactionAbilitiesDB))).AbilityBonuses : new Dictionary<AbilityType, float>();
 
         /// <summary>
         /// Returns the Bonus Modifier for a given ability

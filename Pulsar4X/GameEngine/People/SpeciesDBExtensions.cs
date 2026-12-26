@@ -17,7 +17,7 @@ namespace Pulsar4X.People
 
         public static bool CanSurviveGravityOn(this SpeciesDB species, Entity planet)
         {
-            SystemBodyInfoDB sysBody = planet.GetDataBlob<SystemBodyInfoDB>();
+            if (!planet.TryGetDataBlob<SystemBodyInfoDB>(out var sysBody)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             double planetGravity = sysBody.Gravity;
             double maxGravity = species.MaximumGravityConstraint;
             double minGravity = species.MinimumGravityConstraint;
@@ -118,8 +118,8 @@ namespace Pulsar4X.People
         public static double ColonyTemperatureCost(this SpeciesDB species, Entity planet)
         {
 
-            SystemBodyInfoDB sysBody = planet.GetDataBlob<SystemBodyInfoDB>();
-            OrbitDB orbitDB = planet.GetDataBlob<OrbitDB>();
+            if (!planet.TryGetDataBlob<SystemBodyInfoDB>(out var sysBody)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+            if (!planet.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
 
             double planetTemp = sysBody.BaseTemperature;
             if (planet.TryGetDataBlob<AtmosphereDB>(out var atmosphereDB))

@@ -409,7 +409,8 @@ namespace Pulsar4X.Colonies
                 {
                     if (!ship.HasDataBlob<ShipInfoDB>())
                         continue;
-                    var goal = ship.GetDataBlob<GoalsDB>().ActiveGoal;
+                    if (!ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+                    var goal = goalsDB.ActiveGoal;
                     if (goal is not { Type: GoalType.Passengers } || goal.DestEntityId < 0
                         || goal.Status is GoalStatus.Completed or GoalStatus.Failed || goal.PlayerCancelled)
                         continue;
@@ -440,7 +441,7 @@ namespace Pulsar4X.Colonies
             if (berths < MinimumRoom)
                 return false;
             var queued = ship.TryGetDataBlob<ActionQueueDB>(out var queue)
-                ? queue.ActionList.Where(a => a.ParentGoalId == goal.Id && !a.IsFinished()).ToList()
+                ? queue.ActionList.Where(a => a.ParentGoalId == goal.Id && !a.PollFinished()).ToList()
                 : new List<EntityAction>();
             var board = queued.OfType<PassengerExchangeAction>()
                 .FirstOrDefault(a => a.Side == PassengerSide.Board && a.OtherColonyId == goal.DestEntityId);
@@ -466,7 +467,7 @@ namespace Pulsar4X.Colonies
         /// </summary>
         public static long PlacesLeft(Entity destination, int speciesId, Entity? boarding = null, Entity? origin = null)
         {
-            var committed = Committed(destination.Manager);
+            var committed = Committed(destination.Manager!);
             long jobs = committed.JobsAt(destination.Id);
             long room = committed.RoomAt(destination.Id, speciesId);
             if (boarding != null && committed.ByShip.TryGetValue(boarding.Id, out var own)

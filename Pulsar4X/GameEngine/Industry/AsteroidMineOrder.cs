@@ -55,40 +55,39 @@ public class AsteroidMineOrder : EntityAction
             CreatedDate = CreatedDate,
             ActionOnDate = ActionOnDate,
             ActionedOnDate = ActionedOnDate,
-            IsRunning = IsRunning,
+            Status = Status,
             PreviousUpdate = PreviousUpdate,
         };
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished)
-            return true;
         if (!IsRunning || _entityCommanding == null || Target == null)
-            return false;
-        return !CanTakeMore(_entityCommanding, Target);
+            return;
+        if (!CanTakeMore(_entityCommanding, Target))
+            Succeed();
     }
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (_entityCommanding == null || Target == null)
         {
-            _isFinished = true;
+            Succeed();
             return;
         }
 
         if (!OnSite(_entityCommanding, Target))
         {
             _details = "Not at the asteroid";
-            _isFinished = true;
+            Succeed();
             return;
         }
 
         if (!IsRunning)
         {
-            IsRunning = true;
+            MarkRunning();
             PreviousUpdate = atDateTime;
             _details = "Mining";
             return;
@@ -144,7 +143,7 @@ public class AsteroidMineOrder : EntityAction
 
         PreviousUpdate = atDateTime;
         if (!CanTakeMore(_entityCommanding, Target))
-            _isFinished = true;
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)
@@ -253,25 +252,24 @@ public class UnloadWaitOrder : EntityAction
             CreatedDate = CreatedDate,
             ActionOnDate = ActionOnDate,
             ActionedOnDate = ActionedOnDate,
-            IsRunning = IsRunning,
+            Status = Status,
         };
     }
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         if (!IsRunning)
         {
-            IsRunning = true;
+            MarkRunning();
             _started = atDateTime;
             return;
         }
 
         if (_started != null && atDateTime - _started >= TimeSpan.FromDays(1))
-            _isFinished = true;
+            Succeed();
     }
 
     internal override bool IsValidCommand(Game game)

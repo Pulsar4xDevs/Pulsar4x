@@ -18,7 +18,7 @@ namespace Pulsar4X.Galaxy
         /// seed and its id.</summary>
         public static BodySurfaceParams ParamsFor(Entity body)
         {
-            var info = body.GetDataBlob<SystemBodyInfoDB>();
+            if (!body.TryGetDataBlob<SystemBodyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
             double radius = body.TryGetDataBlob<MassVolumeDB>(out var mv) ? mv.RadiusInM : 0;
             body.TryGetDataBlob<AtmosphereDB>(out var air);
             string name = body.TryGetDataBlob<NameDB>(out var n) ? n.DefaultName : body.Id.ToString();

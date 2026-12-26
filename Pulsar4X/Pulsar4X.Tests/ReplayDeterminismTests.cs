@@ -252,6 +252,9 @@ public class ReplayDeterminismTests
     public void ThreadedRun_EqualsSingleThreadedRun()
     {
         var game = WakeAll(GameSetup.NewFromScenario("Data", Scenario, 9002).Game);
+        // A load ends with a migration pass, which gives each species that may move its cargo id. Run it before the save, so both runs start alike.
+        foreach (var system in game.Systems)
+            Pulsar4X.Logistics.MigrationBook.Refresh(system, accrueVoluntary: false);
         string start = Game.Save(game);
         int active = game.Systems.Count(sys => sys.ActivityState != SystemActivityState.Stasis);
         var atStart = StateFingerprint(game);
@@ -296,7 +299,8 @@ public class ReplayDeterminismTests
     {
         var created = GameSetup.NewFromScenario("Data", Scenario, 781);
         var game = created.Game;
-        var designs = created.Faction.GetDataBlob<FactionInfoDB>().ShipDesigns;
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var designs = factionInfoDB.ShipDesigns;
         Assert.That(designs, Is.Not.Empty, "the scenario has a ship design to launch");
         var parent = created.Body;
         var system = parent.Manager!;
@@ -307,7 +311,8 @@ public class ReplayDeterminismTests
             ship = ShipFactory.CreateShip(designs.Values.First(), created.Faction, parent, "");
         Assert.That(RngState(game.GlobalManager), Is.EqualTo(globalBefore), "ship naming must not draw from the global stream");
         Assert.That(RngState(system), Is.Not.EqualTo(systemBefore), "it draws from the system's stream");
-        Assert.That(ship.GetDataBlob<NameDB>().DefaultName, Is.Not.EqualTo(ship.Id.ToString()),
+        if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(nameDB.DefaultName, Is.Not.EqualTo(ship.Id.ToString()),
             "the default name is the rolled name, not the process-wide id");
     }
 
@@ -320,7 +325,7 @@ public class ReplayDeterminismTests
         var sysB = b.GalaxyGen.StarSystemFactory.CreateSystem(b, "Twin", 42);
         Assert.That(sysA.SeedNode, Is.Not.EqualTo(sysB.SeedNode));
         static List<double> Masses(EntityManager system) =>
-            system.GetAllEntitiesWithDataBlob<MassVolumeDB>().Select(e => e.GetDataBlob<MassVolumeDB>().MassDry).OrderBy(x => x).ToList();
+            system.GetAllEntitiesWithDataBlob<MassVolumeDB>().Select(e => (e.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry).OrderBy(x => x).ToList();
         Assert.That(Masses(sysA), Is.Not.EqualTo(Masses(sysB)), "the same system seed must still mix in the master seed");
 
         var s1 = a.GalaxyGen.StarSystemFactory.CreateSystem(a, "One", -1);
@@ -350,56 +355,6 @@ public class ReplayDeterminismTests
         Assert.That(LoadGame.MessageFor(ex), Is.EqualTo(ex.Message));
         Assert.That(LoadGame.MessageFor(ex), Is.Not.EqualTo(ex.ToString()));
         Assert.That(LoadGame.MessageFor(ex), Does.Not.Contain("at Pulsar4X"));
-    }
-
-    [Test]
-    public void AnOldSave_WithoutASeedTree_LoadsAndStartsAFreshRuntimeStream()
-    {
-        string? path = FindLunaAttempt();
-        if (path == null)
-            Assert.Ignore("lunaAttempt-20261128.sav was not in the team saves folder or Pulsar4X.Tests/TestSaves.");
-
-        string copy = Path.Combine(Path.GetTempPath(), "lunaAttempt-load-test-" + Guid.NewGuid().ToString("N") + ".sav");
-        File.Copy(path, copy, overwrite: true);
-        try
-        {
-            var (game, faction) = GameSetup.LoadSave(copy);
-            Assert.That(game.Systems.Count, Is.EqualTo(10), "lunaAttempt has 10 systems");
-            Assert.That(game.Factions.Count, Is.EqualTo(11), "lunaAttempt has 11 factions");
-            Assert.That(faction.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("United Earth Corp"));
-            Assert.That(game.TimePulse.GameGlobalDateTime, Is.EqualTo(new DateTime(2055, 6, 13, 14, 0, 0)));
-
-            var managers = new List<EntityManager> { game.GlobalManager };
-            managers.AddRange(game.Systems);
-            Assert.That(managers.Select(m => m.SeedNode).Distinct().Count(), Is.EqualTo(managers.Count));
-            Assert.That(managers.Select(m => m.RNG), Is.All.InstanceOf<Pcg32Random>());
-            foreach (var manager in managers)
-            {
-                var fresh = new Pcg32Random(SeedTree.Derive(manager.SeedNode, "runtime", 0));
-                Assert.That(RngState(manager), Is.EqualTo($"{fresh.State:x16}/{fresh.Increment:x16}"),
-                    "an old save starts a fresh runtime stream from the migrated node");
-            }
-
-            string json = Game.Save(game);
-            Assert.That(json, Does.Contain("RngStateForSave"));
-            var reloaded = Reload(json);
-            Assert.That(reloaded.Systems.Count, Is.EqualTo(game.Systems.Count));
-        }
-        finally
-        {
-            File.Delete(copy);
-        }
-    }
-
-    static string? FindLunaAttempt()
-    {
-        var names = new[]
-        {
-            "/workspace/pulsar4x-team/saves/lunaAttempt-20261128.sav",
-            Path.Combine(TestContext.CurrentContext.TestDirectory, "TestSaves", "lunaAttempt-20261128.sav"),
-            Path.GetFullPath(Path.Combine(TestContext.CurrentContext.TestDirectory, "..", "..", "..", "TestSaves", "lunaAttempt-20261128.sav")),
-        };
-        return names.FirstOrDefault(File.Exists);
     }
 
     [Test]

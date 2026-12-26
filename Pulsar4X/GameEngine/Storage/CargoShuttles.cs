@@ -117,6 +117,14 @@ public static class CargoShuttles
                     double tankY = Math.Max(Math.Abs(placement.RectM.MinY), Math.Abs(placement.RectM.MaxY));
                     foreach (int side in new[] { 1, -1 })
                     {
+                        // With no armour there is no skin: the node is on the tank itself, on the side of the ship the tank is on.
+                        if (design.IsUnarmoured)
+                        {
+                            double face = side > 0 ? placement.RectM.MaxY : -placement.RectM.MinY;
+                            if (face > 0)
+                                points.Add(new DockingPoint(x, side * (face + DockStandOffM), placement.ZM, side, true) { HullY = side * face });
+                            continue;
+                        }
                         double z = placement.ZM;
                         double skin = Pulsar4X.Damage.HullSection.SideReach(ring, z, side);
                         if (!(skin > 0))
@@ -154,6 +162,7 @@ public static class CargoShuttles
         SurfaceLaunch.Leg leg = default;
         double totalKg = 0, leftKg = 0;
         bool anyFuel = false, anyCargo = false;
+        var manifest = new List<CargoManifestLine>();
         foreach (var line in transfer.Lines)
         {
             var data = line.TransferData;
@@ -175,6 +184,11 @@ public static class CargoShuttles
             foreach (var (item, amount) in data.OrderedToTransfer)
                 if (item != null)
                     totalKg += Math.Abs(amount) * item.MassPerUnit;
+            // A positive amount goes into the primary end.
+            foreach (var (item, amount) in data.OrderedToTransfer)
+                if (item != null && amount != 0)
+                    manifest.Add(new CargoManifestLine(item.Name, Math.Abs(amount), Math.Abs(amount) * (double)item.MassPerUnit,
+                        amount > 0 == (data.PrimaryEntity == ship)));
             foreach (var held in data.EscroHeldInPrimary)
                 leftKg += Math.Max(0, held.mass);
             foreach (var held in data.EscroHeldInSecondary)
@@ -222,6 +236,7 @@ public static class CargoShuttles
         {
             Fuel = anyFuel && !anyCargo,
             FuelAlongside = anyFuel && anyCargo,
+            Manifest = manifest,
         };
     }
 

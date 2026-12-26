@@ -212,7 +212,7 @@ public class SmGalaxyPreviewTests
         new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
 
     static readonly System.Text.RegularExpressions.Regex TimingPattern =
-        new("(\"Last(?:Processing|Subtick)Time\":)\"[^\"]*\"");
+        new("(\"(?:Last(?:Processing|Subtick)Time|(?:Last|Total)PassMicroseconds)\":)(?:\"[^\"]*\"|[0-9.E+-]+)");
 
     [Test]
     public void TwoRunsWithoutAnyPreview_NeedTheSameNormalising()

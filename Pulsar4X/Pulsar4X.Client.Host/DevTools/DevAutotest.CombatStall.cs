@@ -31,7 +31,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var client = _state.GameClient ?? throw new InvalidOperationException("no game client");
             var start = game.TimePulse.GameGlobalDateTime;

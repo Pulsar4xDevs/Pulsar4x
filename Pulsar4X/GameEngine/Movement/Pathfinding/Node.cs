@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -109,10 +109,10 @@ namespace Pulsar4X.Movement
             Entity otherJP1 = otherJPNode.Data.Item1;
             Entity otherJP2 = otherJPNode.Data.Item2;
 
-            var jp1PositionDB = thisJP1.GetDataBlob<PositionDB>();
-            var jp2PositionDB = thisJP2.GetDataBlob<PositionDB>();
-            var otherJP1PositionDB = otherJP1.GetDataBlob<PositionDB>();
-            var otherJP2PositionDB = otherJP2.GetDataBlob<PositionDB>();
+            if (!thisJP1.TryGetDataBlob<PositionDB>(out var jp1PositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!thisJP2.TryGetDataBlob<PositionDB>(out var jp2PositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!otherJP1.TryGetDataBlob<PositionDB>(out var otherJP1PositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!otherJP2.TryGetDataBlob<PositionDB>(out var otherJP2PositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
 
             if (jp1PositionDB == null || jp2PositionDB == null || otherJP1PositionDB == null || otherJP2PositionDB == null)
             {

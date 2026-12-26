@@ -14,7 +14,7 @@ namespace Pulsar4X.Client
 
         private SDL.FRect _dropDownRect = new ();
 
-        private IOrderedEnumerable<IGrouping<UserOrbitSettings.OrbitBodyType, EntityLabel>> _subEntities;
+        private IOrderedEnumerable<IGrouping<UserOrbitSettings.OrbitBodyType, EntityLabel>> _subEntities = null!;
 
         public EntityLabelExtCombo(GlobalUIState state, EntitySnapshot entity, string systemId, IEnumerable<EntityLabel>? subEntities = null)
             : base(state, entity, systemId)
@@ -128,7 +128,7 @@ namespace Pulsar4X.Client
                         {
                             DisplayHelpers.DescriptiveTooltipRaw(
                                     s.Name,
-                                    s.BodyType.ToString(),
+                                    s.TypeName,
                                     "",
                                     TooltipCallback(s.EntityId),
                                     hideDescriptionColor: true);
@@ -164,7 +164,7 @@ namespace Pulsar4X.Client
                 // Display the tooltip
                 DisplayHelpers.DescriptiveTooltipRaw(
                         _name,
-                        BodyType.ToString(),
+                        TypeName,
                         "",
                         TooltipCallback(EntityId),
                         hideDescriptionColor: true);

@@ -51,10 +51,10 @@ public class OrderPauseOnCompleteTests
         _game.Settings.EnforceSingleThread = true;
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _ship = _sol.GetAllEntitiesWithDataBlob<ShipInfoDB>()
-            .Single(s => s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Starship I");
+            .Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Starship I");
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _hq = _sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
-            .First(c => c.FactionOwnerID == _faction.Id && c.GetDataBlob<ColonyInfoDB>().PlanetEntity == earth);
+            .First(c => c.FactionOwnerID == _faction.Id && (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity == earth);
         Assert.That(FuelSituation.TryGetFuelMass(_ship, out _fuel, out _, out _), Is.True);
         _translator = new CommandTranslator(_game);
     }
@@ -64,20 +64,21 @@ public class OrderPauseOnCompleteTests
     [Test, Timeout(300000)]
     public void Refuel_PauseBoxTickedWhileRunning_PausesWhenItCompletes()
     {
-        _ship.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(_fuel, 100_000);
+        if (!_ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.RemoveCargoByUnit(_fuel, 100_000);
         CargoTransferProcessor.UpdateMassFuelAndDeltaV(_ship);
         var goal = new Goal(GoalType.RefuelAt) { Name = "Refuel", TargetEntityID = _hq.Id };
         AgentProcessor.AssignGoal(_ship, goal);
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
 
         RunUntil(() => Queue().Any(a => a.IsRunning), TimeSpan.FromHours(2), TimeSpan.FromMinutes(1));
-        var order = Queue().First(a => a.IsRunning && !a.IsFinished());
+        var order = Queue().First(a => a.IsRunning && !a.PollFinished());
         Tick(order);
 
         RunUntil(() => goal.Status is GoalStatus.Completed or GoalStatus.Failed || HaltedOn(order), TimeSpan.FromDays(5), TimeSpan.FromMinutes(30));
 
         Assert.That(HaltedOn(order), Is.True, $"no OrdersHalt for {order.Name}; goal {goal.Status} '{goal.Message}'");
-        Assert.That(order.IsFinished() || order.Status == ActionStatus.Succeeded, Is.True, "the pause is at completion, not before");
+        Assert.That(order.PollFinished() || order.Status == ActionStatus.Succeeded, Is.True, "the pause is at completion, not before");
         Assert.That(_game.TimePulse.GetPauseReason(_faction.Id), Is.Not.Null, "the clock was told to stop");
         Assert.That(order.PauseOnAction, Is.False, "the box clears once it fires");
     }
@@ -102,11 +103,11 @@ public class OrderPauseOnCompleteTests
         while (second.Runs == 0 && Now < limit)
             Step();
         Assert.That(second.Runs, Is.GreaterThan(0));
-        Assert.That(second.IsFinished(), Is.False);
+        Assert.That(second.PollFinished(), Is.False);
         Assert.That(HaltedOn(second), Is.False, "starting is not the end");
         Assert.That(second.PauseOnAction, Is.True);
 
-        while (!second.IsFinished() && Now < limit)
+        while (!second.PollFinished() && Now < limit)
             Step();
         Assert.That(second.Runs, Is.GreaterThanOrEqualTo(3));
         Assert.That(HaltedOn(second), Is.True, "the box on a queued order fires when it finishes, not when it starts");
@@ -124,14 +125,14 @@ public class OrderPauseOnCompleteTests
         Assert.That(order.IsRunning, Is.True);
         Tick(order);
 
-        while (!order.IsFinished() && Now < limit)
+        while (!order.PollFinished() && Now < limit)
             Step();
-        Assert.That(order.IsFinished(), Is.True);
+        Assert.That(order.PollFinished(), Is.True);
         Assert.That(HaltedOn(order), Is.True);
         Assert.That(_game.TimePulse.GetPauseReason(_faction.Id)?.OrderName, Is.EqualTo(order.Name));
     }
 
-    IEnumerable<Event> Halts() => _faction.GetDataBlob<FactionInfoDB>().EventLog.GetEvents()
+    IEnumerable<Event> Halts() => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).EventLog.GetEvents()
         .Where(e => e.EventType == EventType.OrdersHalt);
 
     void Step()
@@ -141,7 +142,7 @@ public class OrderPauseOnCompleteTests
         Assert.That(_game.TimePulse.LastFault, Is.Null, _game.TimePulse.LastFault?.Report);
     }
 
-    IEnumerable<EntityAction> Queue() => _ship.GetDataBlob<ActionQueueDB>().ActionList;
+    IEnumerable<EntityAction> Queue() => (_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB) ? actionQueueDB : throw new KeyNotFoundException(nameof(ActionQueueDB))).ActionList;
 
     void Tick(EntityAction order)
     {
@@ -184,14 +185,13 @@ public class OrderPauseOnCompleteTests
         public override string Details => Name;
         internal override Entity EntityCommanding => _entity;
         internal override bool IsValidCommand(Game game) => true;
-        internal override bool IsFinished() => _isFinished;
 
         internal override void Execute(DateTime atDateTime)
         {
             Runs++;
-            IsRunning = true;
+            MarkRunning();
             if (Runs >= _steps)
-                _isFinished = true;
+                Succeed();
         }
 
         public override EntityAction Clone() => throw new NotImplementedException();

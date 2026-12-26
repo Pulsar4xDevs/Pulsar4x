@@ -16,10 +16,16 @@ namespace Pulsar4X.JumpPoints
         {
             if(ringSettings == null)
             {
+                // Round a supergiant that reaches the inner ring, both rings move out together.
+                double largestStar_m = 0;
+                foreach (var star in system.GetAllEntitiesWithDataBlob<StarInfoDB>())
+                    if (star.TryGetDataBlob<MassVolumeDB>(out var massVolume))
+                        largestStar_m = Math.Max(largestStar_m, massVolume.RadiusInM);
+                double scale = Math.Max(1, StarFactory.ClearOfStar * largestStar_m / Distance.AuToMt(2));
                 ringSettings = new Dictionary<double, int>
                 {
-                    { Distance.AuToMt(2), 6 },
-                    { Distance.AuToMt(10), 8 }
+                    { Distance.AuToMt(2 * scale), 6 },
+                    { Distance.AuToMt(10 * scale), 8 }
                 };
             }
 

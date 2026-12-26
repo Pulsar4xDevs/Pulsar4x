@@ -25,7 +25,7 @@ namespace Pulsar4X.Industry
 
         public int NumberOfMines { get; set;} = 0;
         [JsonIgnore]
-        public Dictionary<int, MineralDeposit> MineralDeposit => OwningEntity.GetDataBlob<ColonyInfoDB>().PlanetEntity.GetDataBlob<MineralsDB>().Minerals;
+        public Dictionary<int, MineralDeposit> MineralDeposit => ((OwningEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.TryGetDataBlob<MineralsDB>(out var mineralsDB) ? mineralsDB : throw new KeyNotFoundException(nameof(MineralsDB))).Minerals;
 
         public MiningDB()
         {

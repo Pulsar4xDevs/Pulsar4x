@@ -12,7 +12,7 @@ namespace Pulsar4X.Client.Rendering
     /// <summary>
     /// Close-up detail tiles for Earth-like bodies on the map (Earth detail job, 18 Dec 2026): the map-zoom detail tile
     /// (<see cref="BodyDetailTiles"/>) with a fine coastline (<see cref="CoastField"/>) where the body has a land/sea mask, and
-    /// clouds (<see cref="CloudField"/>) composited over the ground. For the generated look and for a premade picture (Sol's
+    /// a tile of its clouds alone (<see cref="FillClouds"/>), drawn over the ground a little above it. For the generated look and for a premade picture (Sol's
     /// Earth). Tiles are <see cref="TileSize"/> texels square, so a coast stays a few pixels sharp on screen. The fills run on a
     /// worker thread; the loaders here start their work in the background and answer null until it is done.
     /// </summary>
@@ -66,25 +66,21 @@ namespace Pulsar4X.Client.Rendering
         }
 
         /// <summary>The generated look's tile: <see cref="BodyDetailTiles.Fill"/> (with the coast made fine by
-        /// <paramref name="coast"/> when the body has a mask), then <paramref name="clouds"/> over it when it has them.</summary>
-        public static byte[] FillGenerated(BodySurface surface, CoastField? coast, CloudField? clouds, DetailBounds b)
+        /// <paramref name="coast"/> when the body has a mask).</summary>
+        public static byte[] FillGenerated(BodySurface surface, CoastField? coast, DetailBounds b)
         {
             // A surface whose mask is the fine coast: the same params, so the same sea level and ground.
             var detailed = coast != null ? new BodySurface(surface.Params, coast.Detailed(coast.Octaves(b, TileSize))) : surface;
-            var pixels = BodyDetailTiles.Fill(detailed, b, TileSize);
-            if (clouds != null)
-                AddClouds(pixels, clouds, b, TileSize);
-            return pixels;
+            return BodyDetailTiles.Fill(detailed, b, TileSize);
         }
 
         /// <summary>
         /// A premade picture's tile: land or sea from the fine coast, each texel coloured from the picture's nearby pixels of its
-        /// own kind (so the land keeps the picture's land colours right up to the fine coast and the sea its sea), then the clouds
-        /// over it. A picture pixel is sea when the mask says sea and it looks like open water (blue), land when the mask says
+        /// own kind (so the land keeps the picture's land colours right up to the fine coast and the sea its sea). A picture pixel is sea when the mask says sea and it looks like open water (blue), land when the mask says
         /// land and it does not; where the two disagree (the picture's coast and the mask's differ by a pixel here and there) it
         /// is neither, so it does not print the mask's pixel steps along the coast.
         /// </summary>
-        public static byte[] FillPhoto(SurfacePhoto photo, CoastField coast, CloudField? clouds, DetailBounds b)
+        public static byte[] FillPhoto(SurfacePhoto photo, CoastField coast, DetailBounds b)
         {
             const int size = TileSize;
             int octaves = coast.Octaves(b, size);
@@ -117,8 +113,6 @@ namespace Pulsar4X.Client.Rendering
                     pixels[o + 3] = 255;
                 }
             });
-            if (clouds != null)
-                AddClouds(pixels, clouds, b, size);
             return pixels;
         }
 
@@ -157,10 +151,12 @@ namespace Pulsar4X.Client.Rendering
             return (0, 0, 0);
         }
 
-        /// <summary>The clouds over a tile's ground, with the octaves the tile's texels can show.</summary>
-        static void AddClouds(byte[] pixels, CloudField clouds, DetailBounds b, int size)
+        /// <summary>A tile of the clouds alone (alpha is the cover), with the octaves its texels can show.</summary>
+        public static byte[] FillClouds(CloudField clouds, DetailBounds b)
         {
+            const int size = TileSize;
             int extra = CloudField.ExtraOctaves(b, size);
+            var pixels = new byte[size * size * 4];
             Parallel.For(0, size, Workers, j =>
             {
                 double lat = b.LatMaxDeg - (j + 0.5) * (b.LatMaxDeg - b.LatMinDeg) / size;
@@ -169,15 +165,12 @@ namespace Pulsar4X.Client.Rendering
                     double lon = b.CentreLonDeg - b.HalfLonDeg + (i + 0.5) * 2 * b.HalfLonDeg / size;
                     var (x, y, z) = BodySurface.ToUnit(lat, lon);
                     var (cover, shade) = clouds.At(x, y, z, extra);
-                    if (cover <= 0)
-                        continue;
-                    var (cr, cg, cb) = CloudField.Colour(shade);
                     int o = 4 * (j * size + i);
-                    pixels[o] = (byte)Math.Round(pixels[o] + cover * (cr - pixels[o]));
-                    pixels[o + 1] = (byte)Math.Round(pixels[o + 1] + cover * (cg - pixels[o + 1]));
-                    pixels[o + 2] = (byte)Math.Round(pixels[o + 2] + cover * (cb - pixels[o + 2]));
+                    (pixels[o], pixels[o + 1], pixels[o + 2]) = CloudField.Colour(shade);
+                    pixels[o + 3] = (byte)Math.Round(cover * 255);
                 }
             });
+            return pixels;
         }
     }
 }

@@ -60,12 +60,8 @@ public class PassengerPlan : IGoalPlanner
         if (!managedEntity.HasDataBlob<ShipInfoDB>())
             return PlanResult.Fail("Non supported entity");
 
-        if (managedEntity.TryGetDataBlob<GoalsDB>(out var goals)
-            && GoalWeighting.ShouldInterruptForRefuel(goals, goal))
-            return PlanResult.Fail("low on fuel");
-
         if (!HasBerths(managedEntity))
-            return PlanResult.Fail(NoBerths);
+            return PlanResult.Fail(NoBerths, FailCause.Unit);
 
         var ship = managedEntity;
         bool handed = !string.IsNullOrEmpty(goal.ParentGoalId);
@@ -76,13 +72,15 @@ public class PassengerPlan : IGoalPlanner
             if (!TryColony(ship, goal.DestEntityId, out var landAt))
                 return PlanResult.Fail("Nowhere to land the passengers aboard.");
             var land = Leg(ship, landAt, goal.SourceEntityId, aboardSpecies, PassengerSide.Land, aboard, goal);
-            return handed && land.Status == GoalStatus.Active ? land.WithMessage(MarketRun.ShareInFlight) : land;
+            return (handed || goal.SelfChosen) && land.Status == GoalStatus.Active ? land.WithMessage(MarketRun.ShareInFlight) : land;
         }
+
+        // A fleet's share, or a run the captain chose, is one trip.
+        if ((handed || goal.SelfChosen) && goal.Message == MarketRun.ShareInFlight)
+            return PlanResult.Done(MarketRun.ShareDelivered);
 
         if (handed)
         {
-            if (goal.Message == MarketRun.ShareInFlight)
-                return PlanResult.Done("share delivered");
             if (!TryColony(ship, goal.SourceEntityId, out var from) || !TryColony(ship, goal.DestEntityId, out var to)
                 || !int.TryParse(goal.CargoId, NumberStyles.None, CultureInfo.InvariantCulture, out int species))
                 return PlanResult.Done("share closed");
@@ -105,7 +103,7 @@ public class PassengerPlan : IGoalPlanner
                 return PlanResult.Fail(SameBodyRoute);
             if (!FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, from.FactionOwnerID)
                 || !FactionStanceRules.CanTrade(ship.Manager.Game, ship.FactionOwnerID, to.FactionOwnerID))
-                return PlanResult.Fail("Trade is not mutual.");
+                return PlanResult.Fail("Trade is not mutual.", FailCause.RouteClosed);
             if (!TryChoose(ship, ship, goal, new Dictionary<(int, int, int), long>(), out var fixedRun))
                 return HoldAt(ship, from, goal);
             return Leg(ship, from, to.Id, fixedRun.SpeciesId, PassengerSide.Board, fixedRun.People, goal);
@@ -113,7 +111,12 @@ public class PassengerPlan : IGoalPlanner
 
         // Free-roaming: keep a route while people still wait on it, else pick the best one in reach.
         if (!TryChoose(ship, ship, goal, new Dictionary<(int, int, int), long>(), out var run))
+        {
+            // A captain does not wait for passengers of their own accord.
+            if (goal.SelfChosen)
+                return PlanResult.Fail(NobodyWaiting, FailCause.RouteClosed);
             return PlanResult.Continue(new List<EntityAction> { WaitOrder.ForDuration(ship, WaitStep) }, NobodyWaiting);
+        }
         var board = Leg(ship, run.Origin, run.Destination.Id, run.SpeciesId, PassengerSide.Board, run.People, goal);
         if (board.Status != GoalStatus.Active)
             return board;
@@ -123,6 +126,26 @@ public class PassengerPlan : IGoalPlanner
             SourceEntityId = run.Origin.Id,
             DestEntityId = run.Destination.Id,
         });
+    }
+
+    /// <summary>The best waiting run the ship can fly. One it cannot fly is counted as taken, and the next best is tried.</summary>
+    public bool TryOffer(Entity unit, DateTime at, out GoalOffer offer)
+    {
+        var claimed = new Dictionary<(int Origin, int Dest, int Species), long>();
+        for (int i = 0; i < OwnWork.MaxCandidates && TryChoose(unit, unit, new Goal(Type), claimed, out var run); i++)
+        {
+            var goal = new Goal(Type)
+            {
+                CargoId = run.SpeciesId.ToString(CultureInfo.InvariantCulture),
+                SourceEntityId = run.Origin.Id,
+                DestEntityId = run.Destination.Id,
+            };
+            if (OwnWork.TryPrice(unit, goal, at, out offer))
+                return true;
+            claimed[(run.Origin.Id, run.Destination.Id, run.SpeciesId)] = long.MaxValue;
+        }
+        offer = default;
+        return false;
     }
 
     /// <summary>
@@ -141,6 +164,7 @@ public class PassengerPlan : IGoalPlanner
         bool fixedRoute = goal.FixedPassengerRoute && goal.SourceEntityId >= 0 && goal.DestEntityId >= 0;
         double bestScore = 0;
         double bestApproach = double.MaxValue;
+        var now = ship.StarSysDateTime;
         foreach (var origin in Origins(reachUnit))
         {
             if (fixedRoute && origin.Id != goal.SourceEntityId)
@@ -165,16 +189,21 @@ public class PassengerPlan : IGoalPlanner
                     continue;
                 if (!LogisticsSpan.ContractReaches(reachUnit, origin, dest))
                     continue;
+                string species = row.SpeciesId.ToString(CultureInfo.InvariantCulture);
+                // The player's own route is flown whatever the ship remembers.
+                if (!fixedRoute && GoalMemory.AvoidsRoute(ship, origin.Id, dest.Id, species, now))
+                    continue;
                 if (!TradePlan.TryHours(ship, origin, dest, out var hours))
                     continue;
                 if (!double.IsFinite(hours) || hours > NoWarpHours)
                     hours = NoWarpHours;
 
                 long people = Math.Min(left, berths);
-                double score = people * (double)SpeciesCargo.FareCreditsPerPerson / (1.0 + Math.Max(0, hours));
+                double score = people * (double)SpeciesCargo.FareCreditsPerPerson / (1.0 + Math.Max(0, hours))
+                    * GoalMemory.RouteFactor(ship, origin, dest, species, now);
                 // A free ship stays on the route it is flying while people still wait there.
                 if (!fixedRoute && goal.SourceEntityId == origin.Id && goal.DestEntityId == dest.Id
-                    && goal.CargoId == row.SpeciesId.ToString(CultureInfo.InvariantCulture))
+                    && goal.CargoId == species)
                     score = double.MaxValue;
                 double approach = MarketRun.DistanceMeters(ship, origin);
                 if (score < bestScore || (score == bestScore && approach >= bestApproach))
@@ -226,8 +255,10 @@ public class PassengerPlan : IGoalPlanner
 
     static PlanResult Move(Entity ship, Entity colony, Goal goal)
     {
+        if (MoveRefuelStop.TryPlan(ship, colony, goal, ship.StarSysDateTime, out var refuel))
+            return refuel;
         if (!MovePlanner.TryBuildMoveActions(ship, colony, out var actions, out var reason, goal) || actions.Count == 0)
-            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason);
+            return PlanResult.Fail(string.IsNullOrEmpty(reason) ? "Out of range" : reason, FailCause.Unreachable);
         return PlanResult.Continue(actions);
     }
 

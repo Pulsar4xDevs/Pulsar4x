@@ -47,9 +47,11 @@ namespace Pulsar4X.Tests.Weapons
         {
             Game = game;
             Faction = faction;
-            Info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Info = factionInfoDB;
             _data = Info.Data;
-            _techs = faction.GetDataBlob<FactionTechDB>();
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            _techs = factionTechDB;
             foreach (var id in WarheadTemplates)
                 _data.Unlock(id);
             _data.Unlock("missile-srb");
@@ -86,8 +88,8 @@ namespace Pulsar4X.Tests.Weapons
             game.Settings.DamageEngineId = SimpleDamageEngine.EngineId;
             var kit = new OrdnanceTestKit(game, faction);
             kit.ShipDesign = kit.Info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
-            kit.Planet = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
-                .First(c => c.FactionOwnerID == faction.Id).GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            kit.Planet = (game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
+                .First(c => c.FactionOwnerID == faction.Id).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity;
             return kit;
         }
 
@@ -165,7 +167,7 @@ namespace Pulsar4X.Tests.Weapons
         public Entity MissileInFlight(OrdnanceDesign design, Entity target, Vector3 startOffset_m, int nestingLevel = 0)
         {
             DateTime now = target.StarSysDateTime;
-            var targetPos = target.GetDataBlob<PositionDB>();
+            if (!target.TryGetDataBlob<PositionDB>(out var targetPos)) throw new KeyNotFoundException(nameof(PositionDB));
             Vector3 velocity = -startOffset_m / 5;
             var guidance = new MissileGuidanceDB
             {
@@ -190,7 +192,7 @@ namespace Pulsar4X.Tests.Weapons
             var missile = Entity.Create();
             missile.FactionOwnerID = Faction.Id;
             var position = (PositionDB)targetPos.Clone();
-            target.Manager.AddEntity(missile, new List<BaseDataBlob>
+            target.Manager!.AddEntity(missile, new List<BaseDataBlob>
             {
                 position,
                 MassVolumeDB.NewFromMassAndVolume(design.WetMass, MissileBody.ComputeVolume_m3(design)),
@@ -201,7 +203,8 @@ namespace Pulsar4X.Tests.Weapons
                 new Pulsar4X.Sensors.SensorProfileDB(),
             });
             // As a launched missile (MissileProcessor.CreateMissile): seen by the sunlight off its body.
-            Pulsar4X.Sensors.SensorProfileTools.UpdateReflectionProfile(missile.GetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(),
+            if (!missile.TryGetDataBlob<Pulsar4X.Sensors.SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Sensors.SensorProfileDB));
+            Pulsar4X.Sensors.SensorProfileTools.UpdateReflectionProfile(sensorProfileDB,
                 Pulsar4X.Sensors.SensorProfileTools.Illuminators(target.Manager), now);
             return missile;
         }

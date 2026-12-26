@@ -50,14 +50,17 @@ namespace Pulsar4X.Client
             var tachi = ships.Single(s => NameOf(s) == OwnShip);
             var sun = system.GetAllEntitiesWithDataBlob<StarInfoDB>().First();
             var earth = Body("Earth");
-            double earthR = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthR = massVolumeDB.RadiusInM;
             Log($"Start {game.TimePulse.GameGlobalDateTime:u}");
 
             // Two ships 400 km up over Earth's equator in the map plane: one at +y (the far side of the disc once the camera tilts:
             // the tilted camera looks from -y), one at -y (the near side).
-            var design = tachi.GetDataBlob<ShipInfoDB>().Design;
+            if (!tachi.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             var faction = game.Factions[tachi.FactionOwnerID];
-            double earthMass = earth.GetDataBlob<MassVolumeDB>().MassDry;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthMass = earthMassVolumeDB.MassDry;
             double r = earthR + 400_000;
             double v = Math.Sqrt(GeneralMath.StandardGravitationalParameter(earthMass + design.MassPerUnit) / r);
             var farOrbit = OrbitDB.FromVector(earth, design.MassPerUnit, earthMass, new Vector3(0, r, 0), new Vector3(-v, 0, 0), game.TimePulse.GameGlobalDateTime);
@@ -69,7 +72,7 @@ namespace Pulsar4X.Client
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
 
-            static float ZoomFor(Entity body, double px) => (float)(px / (body.GetDataBlob<MassVolumeDB>().RadiusInM / UniversalConstants.Units.MetersPerAu));
+            static float ZoomFor(Entity body, double px) => (float)(px / ((body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB) ? bodyMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM / UniversalConstants.Units.MetersPerAu));
 
             IEnumerable<int> View(string name, Entity focus, float zoom, int settle = 120, bool timed = false)
             {
@@ -114,7 +117,7 @@ namespace Pulsar4X.Client
             // Colony markers on Earth at two game times, two hours apart (stepped ten minutes at a time: the scenario's fights run).
             foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                var info = colony.GetDataBlob<ColonyInfoDB>();
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
                 if (info.PlanetEntity?.Id == earth.Id)
                     Log(FormattableString.Invariant($"Earth colony {NameOf(colony)}: site {info.SiteLatitudeDeg:0.0}, {info.SiteLongitudeDeg:0.0}"));
             }
@@ -171,7 +174,7 @@ namespace Pulsar4X.Client
             {
                 _state.SetActiveSystem(other.ID);
                 yield return 30;
-                var si = star.GetDataBlob<StarInfoDB>();
+                if (!star.TryGetDataBlob<StarInfoDB>(out var si)) throw new KeyNotFoundException(nameof(StarInfoDB));
                 Log($"Other star {NameOf(star)}: {si.SpectralType}{si.SpectralSubDivision} {si.LuminosityClass}, {si.Temperature:0} C");
                 _state.Camera.PinToEntity(star.Id, other.ID, _state);
                 _state.Camera.SetZoomLevel(ZoomFor(star, 330));
@@ -200,14 +203,15 @@ namespace Pulsar4X.Client
             game.Settings.EnforceSingleThread = true;
             var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
             var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+                .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            var fc = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.BySlot.Values
                 .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>())
                 .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
-            var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+            if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var missileDesign = factionInfo.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
             fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(missileDesign);
             var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse");
@@ -227,7 +231,9 @@ namespace Pulsar4X.Client
                 {
                     systemId = m.Manager!.ManagerID;
                     string tag = burning ? $"burn{burnShots + 1}" : "coast";
-                    Log(FormattableString.Invariant($"Missile {tag} at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: phase {flying!.Phase}, Δv left {m.GetDataBlob<NewtonThrustAbilityDB>().DeltaV:0} m/s, manoeuvre {m.GetDataBlob<NewtonMoveDB>().ManuverDeltaV.Length():0} m/s"));
+                    if (!m.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                    if (!m.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
+                    Log(FormattableString.Invariant($"Missile {tag} at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: phase {flying!.Phase}, Δv left {newtonThrustAbilityDB.DeltaV:0} m/s, manoeuvre {newtonMoveDB.ManuverDeltaV.Length():0} m/s"));
                     _state.Camera.PinToEntity(m.Id, systemId, _state);
                     foreach (var zoom in burning && burnShots == 0 ? new[] { 1e10f, 1e11f, 4e11f, 1.2e12f, 2.9e12f } : new[] { 4e11f, 2.9e12f })
                     {
@@ -249,8 +255,10 @@ namespace Pulsar4X.Client
                 Log("The missile never burned while followed");
 
             // Item 9: colony markers on the turning Earth at two game times two hours apart, with the engine's site positions.
-            var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
-            double radiusM = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var body = colonyInfoDB.PlanetEntity;
+            if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double radiusM = massVolumeDB.RadiusInM;
             float earthZoom = (float)(330 / (radiusM / UniversalConstants.Units.MetersPerAu));
             foreach (var tag in new[] { "t0", "t2h" })
             {
@@ -268,10 +276,11 @@ namespace Pulsar4X.Client
                 yield return 120;
                 Shot($"mapzoom-colonies-{tag}");
                 yield return 2;
-                foreach (var c in body.Manager!.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity?.Id == body.Id))
+                foreach (var c in body.Manager!.GetAllEntitiesWithDataBlob<ColonyInfoDB>().Where(c => (c.TryGetDataBlob<ColonyInfoDB>(out var cColonyInfoDB) ? cColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity?.Id == body.Id))
                 {
-                    var info = c.GetDataBlob<ColonyInfoDB>();
-                    var rel = c.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition;
+                    if (!c.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                    if (!c.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+                    var rel = positionDB.RelativePosition;
                     var site = info.SiteLatitudeDeg is { } lat && info.SiteLongitudeDeg is { } lon
                         ? Pulsar4X.Colonies.ColonySites.UpAt(body, lat, lon, game.TimePulse.GameGlobalDateTime) * radiusM : rel;
                     Log(FormattableString.Invariant($"Colonies {tag} {game.TimePulse.GameGlobalDateTime:u}: {NameOf(c)} site {info.SiteLatitudeDeg:0.0}, {info.SiteLongitudeDeg:0.0}; engine position ({rel.X / 1000:0}, {rel.Y / 1000:0}, {rel.Z / 1000:0}) km, turned site now ({site.X / 1000:0}, {site.Y / 1000:0}, {site.Z / 1000:0}) km"));

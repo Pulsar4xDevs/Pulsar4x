@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Client;
@@ -50,9 +51,9 @@ public class CrewAboardTests
             .First(c => c.FactionOwnerID == _player.Id && c.HasDataBlob<NavalAcademyDB>());
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     ColonyCrewPoolDB Pool => ColonyCrewPoolDB.Of(_earth);
-    int Human => _earth.GetDataBlob<ColonyInfoDB>().Population.Keys.First();
+    int Human => (_earth.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Keys.First();
 
     ShipDesign Design(string id) => Info.ShipDesigns[id];
 
@@ -65,7 +66,7 @@ public class CrewAboardTests
     /// <summary>Puts the design on a free Earth pad and launches it.</summary>
     Entity Launch(ShipDesign design, string name)
     {
-        var launch = _earth.GetDataBlob<LaunchComplexDB>();
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
         var pad = launch.Pads.First(p => p.Value.ShipDesignId == null && p.Value.MaxTonnage >= design.MassPerUnit);
         pad.Value.ShipDesignId = design.UniqueID;
         pad.Value.ShipName = name;
@@ -81,7 +82,7 @@ public class CrewAboardTests
         => _earth.Manager!.GetAllEntitiesWithDataBlob<ShipInfoDB>().Single(s => !before.Contains(s.Id));
 
     Entity Spawn(ShipDesign design, string name, Entity? faction = null, Entity? colony = null)
-        => ShipFactory.CreateShip(design, faction ?? _player, (colony ?? _earth).GetDataBlob<ColonyInfoDB>().PlanetEntity, name);
+        => ShipFactory.CreateShip(design, faction ?? _player, ((colony ?? _earth).TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity, name);
 
     [Test]
     public void EveryScenarioShip_StartsFullyCrewed()
@@ -90,7 +91,8 @@ public class CrewAboardTests
         Assert.That(ships, Is.Not.Empty);
         foreach (var ship in ships)
         {
-            var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             Assert.That(ShipCrew.Tracked(ship), Is.True, design.Name);
             // Every bridged scenario ship comes with a captain; the Sensor Sat has no bridge, so it is automated (crew rules).
             bool captained = design.Name != "Sensor Sat";
@@ -108,7 +110,7 @@ public class CrewAboardTests
             Assert.That(ShipCrew.EngineFactor(ship), Is.EqualTo(1), design.Name);
             Assert.That(ShipCrew.Note(ship), Is.Empty, design.Name);
         }
-        Assert.That(Pool.Total, Is.EqualTo(100), "scenario ships draw nobody");
+        Assert.That(Pool.Total, Is.EqualTo(10), "scenario ships draw nobody");
     }
 
     [Test]
@@ -116,7 +118,7 @@ public class CrewAboardTests
     {
         var ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .First(s => s.FactionOwnerID == _player.Id && ShipCrew.HasCaptain(s) && s.HasDataBlob<EnergyGenAbilityDB>());
-        var info = ship.GetDataBlob<ShipInfoDB>();
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ShipInfoDB));
         int crew = info.Design.CrewReq;
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(crew + 1));
         Assert.That(ShipCrew.LifeSupport(ship), Is.EqualTo((crew + 1) * ShipCrew.KWPerCrew(ship)).Within(1e-9));
@@ -150,7 +152,7 @@ public class CrewAboardTests
         var courier = Design("default-ship-design-courier");
         var ship = Launch(courier, "Crewtest Full");
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(courier.CrewReq));
-        Assert.That(Pool.Total, Is.EqualTo(100 - courier.CrewReq));
+        Assert.That(Pool.Total, Is.EqualTo(10 - courier.CrewReq));
         var view = new GameProjector(_game).ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
         Assert.That(view.CrewTracked, Is.True);
         Assert.That(view.CrewAboard, Is.EqualTo(courier.CrewReq));
@@ -166,7 +168,7 @@ public class CrewAboardTests
         SetPool(5);
 
         // The pad says so before the launch.
-        var launch = _earth.GetDataBlob<LaunchComplexDB>();
+        if (!_earth.TryGetDataBlob<LaunchComplexDB>(out var launch)) throw new KeyNotFoundException(nameof(LaunchComplexDB));
         var pad = launch.Pads.First(p => p.Value.ShipDesignId == null && p.Value.MaxTonnage >= courier.MassPerUnit);
         pad.Value.ShipDesignId = courier.UniqueID;
         pad.Value.ShipName = "Crewtest Short";
@@ -218,9 +220,9 @@ public class CrewAboardTests
     {
         var courier = Design("default-ship-design-courier");
         var ship = Launch(courier, "Crewtest Scrap");
-        Assert.That(Pool.Total, Is.EqualTo(100 - courier.CrewReq));
+        Assert.That(Pool.Total, Is.EqualTo(10 - courier.CrewReq));
         Assert.That(ShipCrew.Scrap(ship, _earth), Is.EqualTo(courier.CrewReq));
-        Assert.That(Pool.Total, Is.EqualTo(100));
+        Assert.That(Pool.Total, Is.EqualTo(10));
         Assert.That(ship.IsValid, Is.False);
     }
 
@@ -274,19 +276,21 @@ public class CrewAboardTests
     [Test]
     public void Engines_FillFirst_AndScaleWarpByTheirOwnCrew()
     {
-        var courier = Design("default-ship-design-courier");
-        var ship = Spawn(courier, "Crewtest Engines");
+        // The Miner's four warp drives need a crew each (the Courier's one 880 kg drive needs one crew since the
+        // two-tier warp resize, 24 Dec 2026, which cannot be halved).
+        var miner = Design("default-ship-design-miner");
+        var ship = Spawn(miner, "Crewtest Engines");
         var split = ShipCrew.SplitOf(ship);
-        Assert.That(split.Engine, Is.GreaterThan(1), "the warp drive is crewed");
-        var warp = ship.GetDataBlob<WarpAbilityDB>();
+        Assert.That(split.Engine, Is.GreaterThan(1), "the warp drives are crewed");
+        if (!ship.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
         double full = warp.MaxSpeed;
         Assert.That(full, Is.GreaterThan(0));
 
-        var crew = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var crew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         crew.Aboard = split.Engine / 2;
         Assert.That(ShipCrew.EngineFactor(ship), Is.EqualTo((split.Engine / 2) / (double)split.Engine));
         Assert.That(warp.MaxSpeed, Is.EqualTo(WarpMath.MaxSpeedCalc(warp.TotalWarpPower * ShipCrew.EngineFactor(ship),
-            ship.GetDataBlob<MassVolumeDB>().MassDry)));
+            (ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)));
         Assert.That(warp.MaxSpeed, Is.LessThan(full));
 
         crew.Aboard = 0;
@@ -303,7 +307,7 @@ public class CrewAboardTests
         var split = ShipCrew.SplitOf(ship);
         Assert.That(split.Work, Is.GreaterThan(1));
         Assert.That(split.Bridge, Is.GreaterThan(0));
-        var crew = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var crew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
 
         crew.Aboard = split.Engine;
         Assert.That(ShipCrew.WorkFactor(ship), Is.EqualTo(0), "the bridge is filled before any work part");
@@ -325,7 +329,7 @@ public class CrewAboardTests
         var ship = Spawn(Design("default-ship-design-surveyor"), "Crewtest Survey");
         var split = ShipCrew.SplitOf(ship);
         // Exactly half the work crew: F = 0.5, F² = 0.25 when the work crew is even.
-        var crew = ship.GetDataBlob<ShipCrewDB>();
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var crew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         crew.Aboard = split.Engine + split.Bridge + split.Work / 2;
         double rate = ShipCrew.WorkRate(ship);
         uint total = 0;
@@ -346,12 +350,13 @@ public class CrewAboardTests
             .First(c => c.FactionOwnerID != _player.Id);
         var npc = _game.Factions[npcColony.FactionOwnerID];
         var design = Design("default-ship-design-courier");
-        Assert.That(NavalAcademyCourse.PopulationOf(npcColony.GetDataBlob<ColonyInfoDB>()), Is.GreaterThan(design.CrewReq));
+        if (!npcColony.TryGetDataBlob<ColonyInfoDB>(out var npcColonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(NavalAcademyCourse.PopulationOf(npcColonyColonyInfoDB), Is.GreaterThan(design.CrewReq));
         Assert.That(ShipCrew.CrewsFromPopulation(npcColony), Is.True);
         Assert.That(ShipCrew.CrewsFromPopulation(_earth), Is.False);
 
         var ship = Spawn(design, "Crewtest Npc", npc, npcColony);
-        var info = npcColony.GetDataBlob<ColonyInfoDB>();
+        if (!npcColony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         long before = NavalAcademyCourse.PopulationOf(info);
         long poolBefore = ColonyCrewPoolDB.Of(npcColony).Total;
         int boarded = ShipCrew.BoardAtLaunch(ship, npcColony, npcColony.StarSysDateTime);
@@ -366,7 +371,8 @@ public class CrewAboardTests
         Assert.That(ShipCrew.TopUp(ship, npcColony), Is.EqualTo(3), "a top-up takes them from the population again");
         Assert.That(NavalAcademyCourse.PopulationOf(info), Is.EqualTo(before - design.CrewReq));
 
-        var quarters = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var quarters = componentInstancesDB.AllComponents.Values
             .First(i => i.Design.UniqueID == "default-design-crew-quarters-10");
         ship.RemoveComponent(quarters);
         int excess = ShipCrew.AfterRefit(ship, npcColony);
@@ -401,7 +407,7 @@ public class CrewAboardTests
         var ship = Spawn(courier, "Crewtest Refit");
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(courier.CrewReq));
         // Take out the big quarters (as a refit that drops them would).
-        var instances = ship.GetDataBlob<ComponentInstancesDB>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var quarters = instances.AllComponents.Values.First(i => i.Design.UniqueID == "default-design-crew-quarters-10");
         ship.RemoveComponent(quarters);
         var split = ShipCrew.SplitOf(ship);
@@ -410,7 +416,7 @@ public class CrewAboardTests
         int excess = ShipCrew.AfterRefit(ship, _earth);
         Assert.That(excess, Is.EqualTo(courier.CrewReq - split.Capacity));
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(split.Capacity));
-        Assert.That(Pool.Total, Is.EqualTo(100 + excess));
+        Assert.That(Pool.Total, Is.EqualTo(10 + excess));
         Assert.That(ShipCrew.AfterRefit(ship, _earth), Is.EqualTo(0));
     }
 
@@ -421,7 +427,8 @@ public class CrewAboardTests
         // Capacity must let the captain board over the berths so aboard can reach needed and the ship is not flagged.
         var starship = Design("default-ship-design-starship");
         var ship = Spawn(starship, "Refit Geo Crew");
-        ship.GetDataBlob<ShipInfoDB>().CommanderID = 4242;
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipShipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipShipInfoDB.CommanderID = 4242;
         ShipCrew.SyncCaptain(ship);
         Assert.That(ShipCrew.HasCaptain(ship), Is.True);
 
@@ -429,7 +436,7 @@ public class CrewAboardTests
         var quarters6 = Info.ComponentDesigns.Values.FirstOrDefault(d => ShipCrew.BerthsPer(d) == 6 && d.CrewReq == 0);
         var bunk = Info.ComponentDesigns["default-design-crew-quarters-1"];
         // Drop the original bunks and other crewed work/cargo so the new layout's berths equal its part crew, like GeoS.
-        var instances = ship.GetDataBlob<ComponentInstancesDB>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         foreach (var inst in instances.AllComponents.Values.Where(i => ShipCrew.BerthsPer(i.Design) > 0 && !ShipCrew.IsBridge(i.Design)).ToList())
             ship.RemoveComponent(inst);
         // Cargo holds and similar work/cargo crew: drop them so the added surveyor plus the kept sensor and bridge set the need.
@@ -477,19 +484,22 @@ public class CrewAboardTests
     public void Launch_DrawsTheLargestSpeciesPoolFirst()
     {
         int other = Human + 100_000;
+        var courier = Design("default-ship-design-courier");
+        Assert.That(courier.CrewReq, Is.GreaterThan(1), "the larger pool has to fall below the other one");
+        // The other pool is the larger by CrewReq - 1, so the launch leaves it one below the human pool.
+        int otherStart = 20 + courier.CrewReq - 1;
         Pool.Trained.Clear();
         Pool.Add(Human, 20);
-        Pool.Add(other, 30);
-        var courier = Design("default-ship-design-courier");
+        Pool.Add(other, otherStart);
         Launch(courier, "Crewtest Species");
-        // 14 from the 30, the 20 untouched.
-        Assert.That(Pool.Trained[other], Is.EqualTo(30 - courier.CrewReq));
+        // The crew all come from the larger pool, the 20 untouched.
+        Assert.That(Pool.Trained[other], Is.EqualTo(otherStart - courier.CrewReq));
         Assert.That(Pool.Trained[Human], Is.EqualTo(20));
 
         Assert.That(Pool.Take(10, out int first), Is.EqualTo(10));
         Assert.That(first, Is.EqualTo(Human), "now the larger");
         Assert.That(Pool.Trained[Human], Is.EqualTo(10));
-        Assert.That(Pool.Trained[other], Is.EqualTo(30 - courier.CrewReq));
+        Assert.That(Pool.Trained[other], Is.EqualTo(otherStart - courier.CrewReq));
     }
 
     [Test]
@@ -498,13 +508,14 @@ public class CrewAboardTests
         var courier = Design("default-ship-design-courier");
         SetPool(6);
         var ship = Launch(courier, "Crewtest Save");
-        ship.GetDataBlob<ShipCrewDB>().GeoSurveyCarry = 0.25;
+        if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+        shipCrewDB.GeoSurveyCarry = 0.25;
         int shipId = ship.Id;
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
 
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var after), Is.True);
-        var crew = after.GetDataBlob<ShipCrewDB>();
+        if (!after.TryGetDataBlob<ShipCrewDB>(out var crew)) throw new KeyNotFoundException(nameof(ShipCrewDB));
         Assert.That(crew.Aboard, Is.EqualTo(6));
         Assert.That(crew.GeoSurveyCarry, Is.EqualTo(0.25));
         Assert.That(ShipCrew.EngineFactor(after), Is.EqualTo(ShipCrew.EngineFactor(ship)));

@@ -64,7 +64,8 @@ namespace Pulsar4X.Tests
             Assert.That(row.OwnedByViewer, Is.False);
             Assert.That(friendlyView.CanEdit, Is.False);
 
-            other.GetDataBlob<FactionInfoDB>().Stances.Remove(session.FactionId);
+            if (!other.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            factionInfoDB.Stances.Remove(session.FactionId);
             FactionOf(session.FactionId).Stances.Remove(other.Id);
             Assert.That(_projector.ProjectEntity(colony, other.Id).GetView<IntelBookView>(), Is.Not.Null);
 
@@ -113,14 +114,14 @@ namespace Pulsar4X.Tests
             var seller = _game.Factions[session.FactionId];
             var sellerInfo = FactionOf(session.FactionId);
             var body = SurveyBody(colony);
-            var minerals = body.GetDataBlob<MineralsDB>();
+            if (!body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
             minerals.GrantFactionAccess(sellerInfo.FactionMask);
             FinishGeo(body, session.FactionId);
             var deposit = minerals.Minerals.Values.First();
             Assert.That(deposit.Amount.GetAccess(sellerInfo.FactionMask), Is.EqualTo(AccessLevel.Full));
 
             var buyer = OtherFaction(session.FactionId);
-            var buyerInfo = buyer.GetDataBlob<FactionInfoDB>();
+            if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Befriend(session.FactionId, buyer.Id);
             Fund(buyerInfo, 500m);
             Fund(sellerInfo, 10m);
@@ -135,8 +136,10 @@ namespace Pulsar4X.Tests
 
             var bought = commands.Translate(buyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo));
             Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(buyer.Id), Is.True);
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(session.FactionId), Is.True);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB.IsSurveyComplete(buyer.Id), Is.True);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var bodyGeoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(bodyGeoSurveyableDB.IsSurveyComplete(session.FactionId), Is.True);
             Assert.That(deposit.Amount.GetAccess(buyerInfo.FactionMask), Is.EqualTo(AccessLevel.Full), "buying an L2 chart grants exact readings");
             Assert.That(deposit.Amount.GetAccess(sellerInfo.FactionMask), Is.EqualTo(AccessLevel.Full));
             Assert.That(buyerInfo.Money.GetCurrentFunds(), Is.EqualTo(buyerBefore - 25m));
@@ -152,21 +155,23 @@ namespace Pulsar4X.Tests
             Assert.That(commands.Translate(seller, colony, new SetIntelListingCommand(colony.Id, subject, IntelKind.Geo, 0m, true)).Accepted, Is.True);
             var freeBuyer = ExtraFaction(session.FactionId, buyer.Id);
             Befriend(session.FactionId, freeBuyer.Id);
-            var freeInfo = freeBuyer.GetDataBlob<FactionInfoDB>();
+            if (!freeBuyer.TryGetDataBlob<FactionInfoDB>(out var freeInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             int lines = freeInfo.Money.GetAllTransactions().Count;
             Assert.That(commands.Translate(freeBuyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo)).Accepted, Is.True);
             Assert.That(freeInfo.Money.GetAllTransactions().Count, Is.EqualTo(lines));
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(freeBuyer.Id), Is.True);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB2)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB2.IsSurveyComplete(freeBuyer.Id), Is.True);
 
             var poor = ExtraFaction(session.FactionId, buyer.Id, freeBuyer.Id);
             Befriend(session.FactionId, poor.Id);
-            var poorInfo = poor.GetDataBlob<FactionInfoDB>();
+            if (!poor.TryGetDataBlob<FactionInfoDB>(out var poorInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             decimal poorFunds = poorInfo.Money.GetCurrentFunds();
             Assert.That(commands.Translate(seller, colony, new SetIntelListingCommand(colony.Id, subject, IntelKind.Geo, poorFunds + 1m, true)).Accepted, Is.True);
             var broke = commands.Translate(poor, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo));
             Assert.That(broke.Accepted, Is.False);
             Assert.That(broke.RejectionReason, Is.EqualTo("Cannot afford that price."));
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(poor.Id), Is.False);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB3)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB3.IsSurveyComplete(poor.Id), Is.False);
 
             buyerInfo.Stances.Remove(session.FactionId);
             buyerInfo.Grants.Remove(session.FactionId);
@@ -175,11 +180,13 @@ namespace Pulsar4X.Tests
             Assert.That(oneSided.RejectionReason, Is.EqualTo("Trade is not mutual."));
 
             var fresh = ExtraFaction(session.FactionId, buyer.Id, freeBuyer.Id, poor.Id);
-            fresh.GetDataBlob<FactionInfoDB>().Stances[session.FactionId] = FactionStance.Friendly;
+            if (!fresh.TryGetDataBlob<FactionInfoDB>(out var freshFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            freshFactionInfoDB.Stances[session.FactionId] = FactionStance.Friendly;
             var sided = commands.Translate(fresh, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo));
             Assert.That(sided.Accepted, Is.False);
             Assert.That(sided.RejectionReason, Is.EqualTo("Trade is not mutual."));
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(fresh.Id), Is.False);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB4)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB4.IsSurveyComplete(fresh.Id), Is.False);
 
             var own = commands.Translate(seller, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo));
             Assert.That(own.Accepted, Is.False);
@@ -198,7 +205,7 @@ namespace Pulsar4X.Tests
             var body = SurveyBody(colony);
             FinishGeo(body, session.FactionId);
             var buyer = OtherFaction(session.FactionId);
-            var buyerInfo = buyer.GetDataBlob<FactionInfoDB>();
+            if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Befriend(session.FactionId, buyer.Id);
             Fund(buyerInfo, 500m);
             string subject = body.Id.ToString(CultureInfo.InvariantCulture);
@@ -210,7 +217,8 @@ namespace Pulsar4X.Tests
             var blocked = commands.Translate(buyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Geo));
             Assert.That(blocked.Accepted, Is.False);
             Assert.That(blocked.RejectionReason, Is.EqualTo(FactionSpending.FundsNegative));
-            Assert.That(body.GetDataBlob<GeoSurveyableDB>().IsSurveyComplete(buyer.Id), Is.False);
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geoSurveyableDB)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
+            Assert.That(geoSurveyableDB.IsSurveyComplete(buyer.Id), Is.False);
             Assert.That(buyerInfo.Money.GetCurrentFunds(), Is.EqualTo(-100m));
         }
 
@@ -222,30 +230,34 @@ namespace Pulsar4X.Tests
             Office(colony);
             var system = _game.Systems[0];
             var pin = system.GetAllEntitiesWithDataBlob<JPSurveyableDB>().First();
-            pin.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[session.FactionId] = 0;
+            if (!pin.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            jPSurveyableDB.SurveyPointsRemaining[session.FactionId] = 0;
             var buyer = OtherFaction(session.FactionId);
             Befriend(session.FactionId, buyer.Id);
-            Fund(buyer.GetDataBlob<FactionInfoDB>(), 100m);
+            if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            Fund(buyerFactionInfoDB, 100m);
             string subject = pin.Id.ToString(CultureInfo.InvariantCulture);
             var commands = new CommandTranslator(_game);
             Assert.That(commands.Translate(_game.Factions[session.FactionId], colony,
                 new SetIntelListingCommand(colony.Id, subject, IntelKind.Pin, 5m, true)).Accepted, Is.True);
 
             var discoveredBefore = system.GetAllDataBlobsOfType<JumpPointDB>()
-                .Select(jump => jump.OwningEntity.Id)
-                .Where(id => system.GetDataBlob<JumpPointDB>(id).IsDiscovered.Contains(buyer.Id))
+                .Select(jump => jump.OwningEntity!.Id)
+                .Where(id => (system.TryGetDataBlob<JumpPointDB>(id, out var jumpPointDB) ? jumpPointDB : throw new KeyNotFoundException(nameof(JumpPointDB))).IsDiscovered.Contains(buyer.Id))
                 .ToList();
             system.SetupDefaultNeutralEntitiesForFaction(buyer.Id);
             Assert.That(system.IsEntityVisibleToFaction(pin, buyer.Id), Is.True);
 
             var bought = commands.Translate(buyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Pin));
             Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
-            Assert.That(pin.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(buyer.Id), Is.True);
-            Assert.That(pin.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(session.FactionId), Is.True);
+            if (!pin.TryGetDataBlob<JPSurveyableDB>(out var pinJPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            Assert.That(pinJPSurveyableDB.IsSurveyComplete(buyer.Id), Is.True);
+            if (!pin.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB2)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            Assert.That(jPSurveyableDB2.IsSurveyComplete(session.FactionId), Is.True);
             Assert.That(system.IsEntityVisibleToFaction(pin, buyer.Id), Is.False);
             var discoveredAfter = system.GetAllDataBlobsOfType<JumpPointDB>()
                 .Where(jump => jump.IsDiscovered.Contains(buyer.Id))
-                .Select(jump => jump.OwningEntity.Id)
+                .Select(jump => jump.OwningEntity!.Id)
                 .ToList();
             Assert.That(discoveredAfter, Is.EquivalentTo(discoveredBefore));
         }
@@ -259,14 +271,17 @@ namespace Pulsar4X.Tests
             var system = _game.Systems[0];
             var near = MakeJump(system, "Near Gate");
             var far = MakeJump(system, "Far Gate Secret");
-            near.GetDataBlob<JumpPointDB>().DestinationId = far.Id;
-            far.GetDataBlob<JumpPointDB>().DestinationId = near.Id;
+            if (!near.TryGetDataBlob<JumpPointDB>(out var jumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            jumpPointDB.DestinationId = far.Id;
+            if (!far.TryGetDataBlob<JumpPointDB>(out var farJumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            farJumpPointDB.DestinationId = near.Id;
             var sellerInfo = FactionOf(session.FactionId);
-            near.GetDataBlob<JumpPointDB>().IsDiscovered.Add(session.FactionId);
+            if (!near.TryGetDataBlob<JumpPointDB>(out var nearJumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            nearJumpPointDB.IsDiscovered.Add(session.FactionId);
             sellerInfo.RememberJumpPoint(near);
 
             var buyer = OtherFaction(session.FactionId);
-            var buyerInfo = buyer.GetDataBlob<FactionInfoDB>();
+            if (!buyer.TryGetDataBlob<FactionInfoDB>(out var buyerInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Befriend(session.FactionId, buyer.Id);
             Fund(buyerInfo, 200m);
             buyerInfo.KnownSystems.Remove(system.ID);
@@ -286,14 +301,18 @@ namespace Pulsar4X.Tests
 
             var bought = commands.Translate(buyer, colony, new BuyIntelCommand(colony.Id, subject, IntelKind.Jump));
             Assert.That(bought.Accepted, Is.True, bought.RejectionReason);
-            Assert.That(near.GetDataBlob<JumpPointDB>().IsDiscovered, Does.Contain(buyer.Id));
-            Assert.That(far.GetDataBlob<JumpPointDB>().IsDiscovered, Does.Contain(buyer.Id));
+            if (!near.TryGetDataBlob<JumpPointDB>(out var jumpPointDB2)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            Assert.That(jumpPointDB2.IsDiscovered, Does.Contain(buyer.Id));
+            if (!far.TryGetDataBlob<JumpPointDB>(out var jumpPointDB3)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            Assert.That(jumpPointDB3.IsDiscovered, Does.Contain(buyer.Id));
             Assert.That(buyerInfo.KnownSystems, Does.Contain(system.ID));
             Assert.That(buyerInfo.KnownJumpPoints[system.ID].Contains(near), Is.True);
             Assert.That(buyerInfo.KnownJumpPoints[system.ID].Contains(far), Is.True);
             Assert.That(system.IsEntityVisibleToFaction(near, buyer.Id), Is.True);
-            Assert.That(pin.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(buyer.Id), Is.False);
-            Assert.That(near.GetDataBlob<JumpPointDB>().IsDiscovered, Does.Contain(session.FactionId));
+            if (!pin.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+            Assert.That(jPSurveyableDB.IsSurveyComplete(buyer.Id), Is.False);
+            if (!near.TryGetDataBlob<JumpPointDB>(out var jumpPointDB4)) throw new KeyNotFoundException(nameof(JumpPointDB));
+            Assert.That(jumpPointDB4.IsDiscovered, Does.Contain(session.FactionId));
         }
 
         [Test]
@@ -334,26 +353,30 @@ namespace Pulsar4X.Tests
             var after = _projector.ProjectEntity(colony, session.FactionId).GetView<MarketView>();
             Assert.That(after!.Capacity, Is.EqualTo(capacity));
             Assert.That(after.Goods, Has.Count.EqualTo(goods));
-            Assert.That(colony.GetDataBlob<LogiBaseDB>().Intel, Has.Count.EqualTo(1));
+            if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+            Assert.That(logiBaseDB.Intel, Has.Count.EqualTo(1));
 
             new OfferStockPlan().Plan(colony, new Goal(GoalType.OfferStock), _game.TimePulse.GameGlobalDateTime);
             new RunMarketPlan().Plan(colony, new Goal(GoalType.RunMarket), _game.TimePulse.GameGlobalDateTime);
-            Assert.That(colony.GetDataBlob<LogiBaseDB>().Intel, Has.Count.EqualTo(1));
-            Assert.That(colony.GetDataBlob<LogiBaseDB>().Intel.Values.Single().Subject, Is.EqualTo(subject));
+            if (!colony.TryGetDataBlob<LogiBaseDB>(out var colonyLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+            Assert.That(colonyLogiBaseDB.Intel, Has.Count.EqualTo(1));
+            if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB2)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+            Assert.That(logiBaseDB2.Intel.Values.Single().Subject, Is.EqualTo(subject));
         }
 
         void Office(Entity colony) => colony.SetDataBlob(new LogiBaseDB { Capacity = 5 });
 
         void FinishGeo(Entity body, int factionId)
         {
-            var geo = body.GetDataBlob<GeoSurveyableDB>();
+            if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
             geo.GeoSurveyStatus[factionId] = 0;
         }
 
         Entity SurveyBody(Entity colony)
         {
             var system = (StarSystem)colony.Manager!;
-            int planetId = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            int planetId = colonyInfoDB.PlanetEntity.Id;
             var body = system.GetAllEntitiesWithDataBlob<GeoSurveyableDB>()
                 .FirstOrDefault(entity => entity.Id != planetId);
             if (body == null)

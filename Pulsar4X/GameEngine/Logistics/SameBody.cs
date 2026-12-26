@@ -45,11 +45,8 @@ public static class SameBody
                 take = 0;
             if (take > 0)
             {
-                take = from.RemoveCargoByUnit(item, take);
-                long added = to.AddCargoByUnit(item, take);
-                if (added < take)
-                    from.AddCargoByUnit(item, take - added);   // put back what did not fit
-                take = added;
+                // A blended good carries the source pile's shares (Blends.Move puts back what did not fit).
+                take = Blends.Move(from, to, item, take);
             }
             moved.Add(Math.Max(0, take));
         }

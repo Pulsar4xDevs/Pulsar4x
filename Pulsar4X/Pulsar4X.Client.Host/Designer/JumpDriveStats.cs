@@ -95,7 +95,7 @@ namespace Pulsar4X.Client
             if (!designer.ComponentDesignProperties.Values.Any(p => p.AttributeType == typeof(JumpDriveAtb) && p.IsEnabled))
                 return null;
             designer.SetAttributes();
-            return designer.TryGetAttribute(out drive) ? drive : null;
+            return designer.TryGetAttribute<JumpDriveAtb>(out drive) ? drive : null;
         }
     }
 }

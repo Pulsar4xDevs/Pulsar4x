@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Engine;
@@ -19,7 +20,8 @@ public class MarketBookTests
 
         Assert.That(MarketBook.SetListing(colony, Listing("iron", sell: 10, ask: 1)), Is.True);
         Assert.That(MarketBook.SetListing(colony, Listing("copper", sell: 1, ask: 1)), Is.False);
-        Assert.That(colony.GetDataBlob<LogiBaseDB>().Listings.Keys, Is.EquivalentTo(new[] { "iron" }));
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Listings.Keys, Is.EquivalentTo(new[] { "iron" }));
 
         Assert.That(MarketBook.SetListing(colony, Listing("iron", sell: 25, ask: 4)), Is.True);
         Assert.That(MarketBook.TryGet(colony, "iron", out var iron), Is.True);
@@ -39,7 +41,7 @@ public class MarketBookTests
             MassPerUnit = 1,
             VolumePerUnit = 1,
         };
-        var storage = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         storage.TypeStores["minerals"].CurrentStoreInUnits[mineral.ID] = 10;
 
         Assert.That(MarketBook.SetListing(colony, Listing("iron", sell: 1, ask: -1)), Is.False);
@@ -64,10 +66,12 @@ public class MarketBookTests
         var colony = Office(capacity: 2);
         MarketBook.SetListing(colony, Listing("iron", sell: 8, ask: 3));
 
-        var copy = (LogiBaseDB)colony.GetDataBlob<LogiBaseDB>().Clone();
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var colonyLogiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        var copy = (LogiBaseDB)colonyLogiBaseDB.Clone();
         copy.Listings["iron"].SellQuantity = 1;
 
-        Assert.That(colony.GetDataBlob<LogiBaseDB>().Listings["iron"].SellQuantity, Is.EqualTo(8));
+        if (!colony.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Listings["iron"].SellQuantity, Is.EqualTo(8));
     }
 
     static MarketListing Listing(string id, long sell, decimal ask) => new()

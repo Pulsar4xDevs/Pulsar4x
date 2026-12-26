@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using NUnit.Framework;
 using Pulsar4X.Client;
@@ -53,10 +54,11 @@ public class MoveCostCalculatorTests
         var player = created.Value.faction;
         var ships = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
             .Where(s => s.FactionOwnerID == player.Id).ToList();
-        _prospector = ships.Single(s => s.GetDataBlob<NameDB>().GetName(player.Id) == "Prospector I");
-        _sensorSat = ships.Single(s => s.GetDataBlob<NameDB>().GetName(player.Id) == "SensorSat I");
+        _prospector = ships.Single(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "Prospector I");
+        _sensorSat = ships.Single(s => (s.TryGetDataBlob<NameDB>(out var sNameDB) ? sNameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(player.Id) == "SensorSat I");
 
-        var design = _prospector.GetDataBlob<ShipInfoDB>().Design;
+        if (!_prospector.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         double holdVolume_m3 = StorageSpaceProcessor.CalculatedMaxStorage(design)[GeneralHold];
         _fullHold_kg = holdVolume_m3 * WaterKgPerCubicMetre;
         Assert.That(_fullHold_kg, Is.GreaterThan(0));
@@ -76,9 +78,9 @@ public class MoveCostCalculatorTests
     public void FromEntity_ReadsTheShipBlobs()
     {
         var spec = MoveCostShip.FromEntity(_prospector);
-        var mass = _prospector.GetDataBlob<MassVolumeDB>();
-        var thrust = _prospector.GetDataBlob<NewtonThrustAbilityDB>();
-        var warp = _prospector.GetDataBlob<WarpAbilityDB>();
+        if (!_prospector.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        if (!_prospector.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!_prospector.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
 
         Assert.That(spec.MassTotal_kg, Is.EqualTo(mass.MassTotal).Within(1e-6));
         Assert.That(spec.FuelMass_kg, Is.EqualTo(thrust.TotalFuel_kg));
@@ -94,27 +96,18 @@ public class MoveCostCalculatorTests
     [Test]
     public void MaxSpeed_IsDerivedFromWarpPowerAndDryMass_AndIgnoresCargo()
     {
-        var warp = _prospector.GetDataBlob<WarpAbilityDB>();
-        var mass = _prospector.GetDataBlob<MassVolumeDB>();
+        if (!_prospector.TryGetDataBlob<WarpAbilityDB>(out var warp)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        if (!_prospector.TryGetDataBlob<MassVolumeDB>(out var mass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         Assert.That(mass.MassTotal, Is.GreaterThan(mass.MassDry * 2), "tanks are full");
         Assert.That(warp.MaxSpeed, Is.EqualTo(WarpMath.MaxSpeedCalc(warp.TotalWarpPower, mass.MassDry)));
-    }
-
-    [Test]
-    public void MaxSpeed_OldSaveValueLoads_WhenThereIsNoWarpPower()
-    {
-        var settings = new JsonSerializerSettings { ContractResolver = new NonPublicResolver() };
-        var loaded = JsonConvert.DeserializeObject<WarpAbilityDB>("{\"MaxSpeed\":12345.0,\"TotalWarpPower\":0.0}", settings)!;
-        Assert.That(loaded.MaxSpeed, Is.EqualTo(12345.0));
-        var copy = (WarpAbilityDB)loaded.Clone();
-        Assert.That(copy.MaxSpeed, Is.EqualTo(12345.0));
     }
 
     [Test]
     public void Warp_OpenSpace_FliesAtTheLiveDriveSpeed_AndCargoDoesNotChangeEnergy()
     {
         double distance = UniversalConstants.Units.MetersPerAu;
-        double liveSpeed = _prospector.GetDataBlob<WarpAbilityDB>().MaxSpeed;
+        if (!_prospector.TryGetDataBlob<WarpAbilityDB>(out var warpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+        double liveSpeed = warpAbilityDB.MaxSpeed;
         var costs = HoldFill.Select(f => MoveCostCalculator.Warp(Loaded(f), distance)).ToArray();
 
         foreach (var cost in costs)
@@ -141,12 +134,13 @@ public class MoveCostCalculatorTests
     }
 
     [Test]
-    public void Warp_ClimbingFar_IsPlantLimited_AndCostsMoreWithCargo()
+    public void Warp_ClimbingAt1Au_IsPlantLimited_AndCostsMoreWithCargo()
     {
-        // At 5 AU the pull is 1/25 of Earth's, so the plant holds several km/s.
+        // Two-tier warp (24 Dec 2026): at 1 AU, full tanks aboard, the plant holds about 100 km/s, far under the
+        // drive's 2,300 km/s, and less with cargo.
         double distance = UniversalConstants.Units.MetersPerAu;
         var costs = HoldFill
-            .Select(f => MoveCostCalculator.Warp(Loaded(f), distance, SunPullAt(5), radial: 1))
+            .Select(f => MoveCostCalculator.Warp(Loaded(f), distance, SunPullAt(1), radial: 1))
             .ToArray();
 
         for (int i = 0; i < costs.Length; i++)
@@ -156,7 +150,10 @@ public class MoveCostCalculatorTests
             Assert.That(costs[i].Note, Does.Contain("Plant holds"));
             Assert.That(costs[i].Speed, Is.GreaterThanOrEqualTo(WarpMath.MinWarpSpeed_ms));
             if (i == 0)
+            {
+                Assert.That(costs[i].Speed, Is.GreaterThanOrEqualTo(100_000), "the stock miner climbs out of 1 AU with its start fuel");
                 continue;
+            }
             Assert.That(costs[i].Speed, Is.LessThan(costs[i - 1].Speed), $"hold {HoldFill[i]}");
             Assert.That(costs[i].Duration_s, Is.GreaterThan(costs[i - 1].Duration_s), $"hold {HoldFill[i]}");
             Assert.That(costs[i].EnergyUsed_kJ, Is.GreaterThan(costs[i - 1].EnergyUsed_kJ), $"hold {HoldFill[i]}");
@@ -164,13 +161,15 @@ public class MoveCostCalculatorTests
     }
 
     [Test]
-    public void Warp_ClimbingAt1Au_BelowMinimumSpeed_IsRefused()
+    public void Warp_ClimbingAt1Au_WithAHugeLoad_BelowMinimumSpeed_IsRefused()
     {
-        var cost = MoveCostCalculator.Warp(Loaded(1), UniversalConstants.Units.MetersPerAu, SunPullAt(1), radial: 1);
+        // The stock miner climbs at 1 AU (above); 500,000 t aboard drags the plant-held speed under the minimum.
+        var huge = Loaded(1) with { CargoMass_kg = 5e8 };
+        var cost = MoveCostCalculator.Warp(huge, UniversalConstants.Units.MetersPerAu, SunPullAt(1), radial: 1);
 
         Assert.That(cost.Speed, Is.LessThan(WarpMath.MinWarpSpeed_ms));
         Assert.That(cost.Feasible, Is.False);
-        Assert.That(cost.Reason, Is.EqualTo(WarpMath.WarpRefusal(cost.Speed, Loaded(1).EnergyOutputMax, Loaded(1).EnergyOutputMax)));
+        Assert.That(cost.Reason, Is.EqualTo(WarpMath.WarpRefusal(cost.Speed, huge.EnergyOutputMax, huge.EnergyOutputMax)));
         Assert.That(cost.Reason, Does.Contain("minimum"));
     }
 
@@ -271,7 +270,8 @@ public class MoveCostCalculatorTests
     [Test]
     public void Hohmann_FuelRisesWithCargo_DeltaVDoesNot()
     {
-        var earthMass = _prospector.GetDataBlob<OrbitDB>().Parent!.GetDataBlob<MassVolumeDB>();
+        if (!_prospector.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!orbitDB.Parent!.TryGetDataBlob<MassVolumeDB>(out var earthMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double r1 = earthMass.RadiusInM + 400_000;
         double r2 = r1 * 3;
         var costs = HoldFill
@@ -292,7 +292,8 @@ public class MoveCostCalculatorTests
     [Test]
     public void Hohmann_NotEnoughFuel_IsInfeasibleAndSaysHowShort()
     {
-        var earthMass = _prospector.GetDataBlob<OrbitDB>().Parent!.GetDataBlob<MassVolumeDB>();
+        if (!_prospector.TryGetDataBlob<OrbitDB>(out var prospectorOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!prospectorOrbitDB.Parent!.TryGetDataBlob<MassVolumeDB>(out var earthMass)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         double r1 = earthMass.RadiusInM + 400_000;
         var ship = Loaded(0) with { FuelMass_kg = 1000 };
 
@@ -306,13 +307,13 @@ public class MoveCostCalculatorTests
     [Test]
     public void Hohmann_FromEntity_MatchesChangeOrbitalAltitudeBurns()
     {
-        var orbit = _prospector.GetDataBlob<OrbitDB>();
+        if (!_prospector.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double r2 = orbit.SemiMajorAxis * 2;
         var cost = MoveCostCalculator.Hohmann(_prospector, r2);
         Assert.That(cost.Feasible, Is.True, cost.Reason);
 
         var spec = MoveCostCalculator.Hohmann(MoveCostShip.FromEntity(_prospector),
-            orbit.Parent!.GetDataBlob<MassVolumeDB>().MassTotal, orbit.SemiMajorAxis, r2);
+            (orbit.Parent!.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassTotal, orbit.SemiMajorAxis, r2);
         string fuel = spec.FuelUsed_kg.Keys.Single();
         Assert.That(cost.DeltaV, Is.EqualTo(spec.DeltaV));
         Assert.That(cost.Duration_s, Is.EqualTo(spec.Duration_s));
@@ -329,8 +330,9 @@ public class MoveCostCalculatorTests
     [Test]
     public void Hohmann_FromEntity_RefusesWhatChangeOrbitalAltitudeRefuses()
     {
-        var orbit = _prospector.GetDataBlob<OrbitDB>();
-        double inside = orbit.Parent!.GetDataBlob<MassVolumeDB>().RadiusInM * 0.5;
+        if (!_prospector.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!orbit.Parent!.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double inside = massVolumeDB.RadiusInM * 0.5;
         var now = _prospector.StarSysDateTime;
 
         var insideCost = MoveCostCalculator.Hohmann(_prospector, inside);

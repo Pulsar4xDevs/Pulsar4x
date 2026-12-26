@@ -49,7 +49,7 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var starship = system.GetAllEntitiesWithDataBlob<ShipInfoDB>()
@@ -61,8 +61,9 @@ namespace Pulsar4X.Client
             }
 
             // ---- a prograde burn, centred so the ship is a minute into it when shot ----
-            var thrust = starship.GetDataBlob<NewtonThrustAbilityDB>();
-            double mass = starship.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!starship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            if (!starship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = massVolumeDB.MassTotal;
             double dv = Math.Min(1500, 0.6 * thrust.DeltaV);
             double fuel = OrbitalMath.TsiolkovskyFuelUse(mass, thrust.ExhaustVelocity, dv);
             double burnS = thrust.FuelBurnRate > 0 ? fuel / thrust.FuelBurnRate : 0;
@@ -117,7 +118,8 @@ namespace Pulsar4X.Client
             yield return 10;
 
             // ---- the Ship Design window's 3D view, with the Burn preview ----
-            var design = starship.GetDataBlob<ShipInfoDB>().Design;
+            if (!starship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+            var design = shipInfoDB.Design;
             var designer = ShipDesignWindow.GetInstance();
             designer.SetActive();
             var view3D = designer.AutotestOpen3D(design);
@@ -148,15 +150,16 @@ namespace Pulsar4X.Client
             game.Settings.EnforceSingleThread = true;
             var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
             var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-                .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+                .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 30;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
-            var fc = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
+            if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.BySlot.Values
                 .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>())
                 .First(f => f.GetChildrenInstances().Length == 1 && f.GetChildrenInstances()[0].Design.HasAttribute<MissileLauncherAtb>());
-            var factionInfo = game.Factions[ship.FactionOwnerID].GetDataBlob<FactionInfoDB>();
+            if (!game.Factions[ship.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var missileDesign = factionInfo.MissileDesigns[OrbitalStrikeQaStart.GroundAttackMissileId];
             fc.GetChildrenInstances()[0].GetAbilityState<WeaponState>().AssignOrdnance(missileDesign);
             var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse");
@@ -171,7 +174,8 @@ namespace Pulsar4X.Client
                     && mv.ActionOnDateTime <= game.TimePulse.GameGlobalDateTime;
                 if (burning)
                 {
-                    Log(FormattableString.Invariant($"Missile burning at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: phase {flying!.Phase}, thrust {m!.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons:0} N"));
+                    if (!m!.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                    Log(FormattableString.Invariant($"Missile burning at {game.TimePulse.GameGlobalDateTime:HH:mm:ss}: phase {flying!.Phase}, thrust {newtonThrustAbilityDB.ThrustInNewtons:0} N"));
                     _state.Camera.PinToEntity(m.Id, m.Manager!.ManagerID, _state);
                     foreach (var zoom in new[] { 4e11f, 2.9e12f })
                     {

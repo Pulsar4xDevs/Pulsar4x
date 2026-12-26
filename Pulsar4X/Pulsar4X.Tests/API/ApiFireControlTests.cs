@@ -25,7 +25,7 @@ namespace Pulsar4X.Tests
         /// and one beam weapon exist; returns them.</summary>
         private (ComponentDesign FireControl, ComponentDesign Weapon) SetUpWeaponDesigns(PlayerSession session)
         {
-            var info = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             var data = info.Data;
             foreach (var id in data.LockedComponentTemplates.Keys.ToList())
                 data.Unlock(id);
@@ -163,7 +163,7 @@ namespace Pulsar4X.Tests
                 PointDefenceModeChoice.AreaDefence, TargetingPriorityChoice.Closest, InterceptorDoctrineChoice.Tight, 20));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
 
-            var db = ship.GetDataBlob<PointDefenceDB>();
+            if (!ship.TryGetDataBlob<PointDefenceDB>(out var db)) throw new KeyNotFoundException(nameof(PointDefenceDB));
             Assert.That(db.Mode, Is.EqualTo(PointDefenceMode.AreaDefence));
             Assert.That(db.Priority, Is.EqualTo(TargetingPriority.Closest));
             Assert.That(db.Doctrine, Is.EqualTo(InterceptorDoctrine.Tight));

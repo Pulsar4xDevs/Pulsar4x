@@ -20,7 +20,7 @@ namespace Pulsar4X.Client
         internal static readonly Vector4 Up = new(0.298f, 0.686f, 0.416f, 1f);
         internal static readonly Vector4 Down = new(0.769f, 0.357f, 0.357f, 1f);
 
-        static readonly Vector4 Background = new(0.078f, 0.078f, 0.078f, 1f);
+        internal static readonly Vector4 Background = new(0.078f, 0.078f, 0.078f, 1f);
         static readonly Vector4 Grid = new(0.165f, 0.165f, 0.165f, 1f);
         static readonly Vector4 Axis = new(0.541f, 0.541f, 0.541f, 1f);
         static readonly Vector4 Guide = new(0.75f, 0.75f, 0.75f, 0.45f);

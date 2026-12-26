@@ -249,7 +249,7 @@ namespace Pulsar4X.Weapons
             if (count > 1 && (hit.Outcome == MissileHitOutcome.MissionKill || hit.FuelLost > 0))
                 return true;
 
-            var guidance = missile.GetDataBlob<MissileGuidanceDB>();
+            if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var guidance)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
             if (hit.WarheadYield < 1)
             {
                 double share = count > 1 ? (count - 1 + hit.WarheadYield) / count : hit.WarheadYield;

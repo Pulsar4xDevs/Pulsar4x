@@ -58,6 +58,30 @@ namespace Pulsar4X.Client
         /// <summary>0..1 up, for a flux (0 at the floor).</summary>
         public double Y(double flux) => flux > 0 ? Math.Clamp((Math.Log10(flux) - MinLogFlux) / (MaxLogFlux - MinLogFlux), 0, 1) : 0;
 
+        /// <summary>
+        /// The signal whose triangle is under (<paramref name="x"/> across, <paramref name="y"/> up, both 0..1), or -1. Of several,
+        /// the one with the lowest top there, so a small triangle inside a big one can still be pointed at.
+        /// </summary>
+        public int SignalAt(IReadOnlyList<SpectrumTriangle> signals, double x, double y)
+        {
+            int found = -1;
+            double lowest = double.MaxValue;
+            for (int i = 0; i < signals.Count; i++)
+            {
+                var s = signals[i];
+                double left = X(Math.Max(s.Min_nm, 0.01)), peak = X(s.Peak_nm), right = X(s.Max_nm);
+                if (x < left || x > right)
+                    continue;
+                double share = x <= peak ? (peak > left ? (x - left) / (peak - left) : 1) : (right > peak ? (right - x) / (right - peak) : 1);
+                double top = Y(s.Magnitude) * share;
+                if (y > top || top >= lowest)
+                    continue;
+                lowest = top;
+                found = i;
+            }
+            return found;
+        }
+
         /// <summary>The receiver's threshold at <paramref name="nm"/>: best at the ideal wavelength, rising linearly to worst at the edges; infinite outside.</summary>
         public static double Threshold(SensorV sensor, double nm)
         {
@@ -80,9 +104,16 @@ namespace Pulsar4X.Client
         static readonly uint SensorColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 0.8f, 1f, 1));
         static readonly uint SeenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(0.3f, 1f, 0.3f, 1));
         static readonly uint UnseenColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 0.6f, 0.2f, 1));
+        static readonly uint HighlightColour = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 0.75f, 1));
+        static readonly uint HighlightFill = ImGui.ColorConvertFloat4ToU32(new Vector4(1f, 1f, 0.75f, 0.28f));
 
-        /// <summary>Draws the plot, <paramref name="height"/> pixels tall and as wide as the region; <paramref name="names"/> label the signals in their tooltips.</summary>
-        public static void Draw(string id, SensorV? sensor, IReadOnlyList<SpectrumTriangle> signals, IReadOnlyList<string>? names = null, float height = 140)
+        /// <summary>
+        /// Draws the plot, <paramref name="height"/> pixels tall and as wide as the region; <paramref name="names"/> label the signals
+        /// in their tooltips. The triangle under the mouse, or else the one named <paramref name="highlight"/>, is filled and
+        /// labelled. Returns the name of the one under the mouse, or null.
+        /// </summary>
+        public static string? Draw(string id, SensorV? sensor, IReadOnlyList<SpectrumTriangle> signals, IReadOnlyList<string>? names = null, float height = 140,
+            string? highlight = null)
         {
             var layout = new SensorTriangleLayout(sensor, signals);
             var draw = ImGui.GetWindowDrawList();
@@ -97,9 +128,26 @@ namespace Pulsar4X.Client
             Vector2 Floor(double nm) => new(origin.X + (float)(layout.X(nm) * width), origin.Y + height);
             Vector2 Top(double nm) => new(origin.X + (float)(layout.X(nm) * width), origin.Y);
 
+            var mouse = ImGui.GetMousePos() - origin;
+            int pointed = hovered ? layout.SignalAt(signals, mouse.X / width, 1 - mouse.Y / height) : -1;
+            string? NameOf(int i) => names != null && i >= 0 && i < names.Count ? names[i] : null;
+
             for (int i = 0; i < signals.Count; i++)
             {
                 var s = signals[i];
+                if (pointed >= 0 ? i == pointed : highlight != null && NameOf(i) == highlight)
+                {
+                    var peak = P(s.Peak_nm, s.Magnitude);
+                    draw.AddTriangleFilled(Floor(Math.Max(s.Min_nm, 0.01)), peak, Floor(s.Max_nm), HighlightFill);
+                    draw.AddTriangle(Floor(Math.Max(s.Min_nm, 0.01)), peak, Floor(s.Max_nm), HighlightColour, 3.5f);
+                    if (NameOf(i) is { } label)
+                    {
+                        var labelSize = ImGui.CalcTextSize(label);
+                        draw.AddText(new Vector2(Math.Clamp(peak.X - labelSize.X / 2, origin.X + 4, Math.Max(origin.X + 4, origin.X + width - labelSize.X - 4)),
+                            Math.Max(origin.Y + 2, peak.Y - labelSize.Y - 4)), HighlightColour, label);
+                    }
+                    continue;
+                }
                 bool seen = sensor != null && s.Magnitude > SensorTriangleLayout.Threshold(sensor, Math.Clamp(s.Peak_nm, sensor.Min_nm, sensor.Max_nm));
                 draw.AddTriangle(Floor(Math.Max(s.Min_nm, 0.01)), P(s.Peak_nm, s.Magnitude), Floor(s.Max_nm), seen ? SeenColour : UnseenColour, 1.5f);
             }
@@ -128,6 +176,7 @@ namespace Pulsar4X.Client
                 }
                 PlainText.Tooltip(string.Join("\n", lines));
             }
+            return NameOf(pointed);
         }
     }
 }

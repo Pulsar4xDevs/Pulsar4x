@@ -26,13 +26,14 @@ namespace Pulsar4X.Tests
         private Entity MakeManeuverShip(PlayerSession session)
         {
             var ship = Entity.Create(session.FactionId);
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             var energyGood = data.CargoGoods.GetAll().Values.Concat(data.LockedCargoGoods.GetAll().Values).First();
             data.Unlock("methalox");
             var fuel = data.CargoGoods.GetAny("methalox");
             Assert.That(fuel, Is.Not.Null, "test universe has methalox after Unlock");
 
-            var thrustAbility = new Pulsar4X.Movement.NewtonThrustAbilityDB(fuel.UniqueID)
+            var thrustAbility = new Pulsar4X.Movement.NewtonThrustAbilityDB(fuel!.UniqueID)
             {
                 ThrustInNewtons = 100000,
                 ExhaustVelocity = 3000,
@@ -67,8 +68,9 @@ namespace Pulsar4X.Tests
 
             // Put the ship in a real orbit so the engine's movement prediction has a state to work from.
             var star = _game.Systems[0].GetFirstEntityWithDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             ship.SetDataBlob(OrbitDB.FromAsteroidFormat_r(
-                star, star.GetDataBlob<MassVolumeDB>().MassTotal, wetKg,
+                star, massVolumeDB.MassTotal, wetKg,
                 semiMajorAxis_m: 1.5e11, eccentricity: 0, inclination: 0,
                 longitudeOfAscendingNode: 0, argumentOfPeriapsis: 0, meanAnomaly: 0,
                 epoch: _game.Systems[0].StarSysDateTime));
@@ -230,8 +232,9 @@ namespace Pulsar4X.Tests
             var session = Connect();
             var ship = MakeManeuverShip(session);
             var star = _game.Systems[0].GetFirstEntityWithDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var starMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             ship.SetDataBlob(OrbitDB.FromAsteroidFormat_r(
-                star, star.GetDataBlob<MassVolumeDB>().MassTotal, 12000,
+                star, starMassVolumeDB.MassTotal, 12000,
                 semiMajorAxis_m: 1.5e11, eccentricity: 0.2, inclination: 0,
                 longitudeOfAscendingNode: 0, argumentOfPeriapsis: 0, meanAnomaly: 0,
                 epoch: _game.Systems[0].StarSysDateTime));
@@ -250,8 +253,9 @@ namespace Pulsar4X.Tests
             var ship = MakeManeuverShip(session);
             ship.SetDataBlob(new ShipInfoDB { CommanderID = 1 });
             var star = _game.Systems[0].GetFirstEntityWithDataBlob<StarInfoDB>();
+            if (!star.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
             ship.SetDataBlob(OrbitDB.FromAsteroidFormat_r(
-                star, star.GetDataBlob<MassVolumeDB>().MassTotal, 12000,
+                star, massVolumeDB.MassTotal, 12000,
                 semiMajorAxis_m: 1.5e11, eccentricity: 0.2, inclination: 0,
                 longitudeOfAscendingNode: 0, argumentOfPeriapsis: 0, meanAnomaly: 0,
                 epoch: _game.Systems[0].StarSysDateTime));

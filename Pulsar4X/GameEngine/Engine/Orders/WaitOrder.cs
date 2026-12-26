@@ -136,7 +136,7 @@ public class WaitOrder : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (Status == ActionStatus.Failed || _isFinished)
+        if (IsFinished)
             return;
 
         if (_kind == Kind.UntilDate)
@@ -156,7 +156,7 @@ public class WaitOrder : EntityAction
                 Begin(atDateTime);
                 var pulses = _entityCommanding?.Manager?.ManagerSubpulses;
                 if (pulses != null && _until > pulses.NextSafeInterruptTime)
-                    pulses.AddEntityInterupt(_until, nameof(ActionQueueProcessor), _entityCommanding);
+                    pulses.AddEntityInterupt(_until, nameof(ActionQueueProcessor), _entityCommanding!);
                 if (atDateTime >= _until)
                     Finish(atDateTime);
                 return;
@@ -170,14 +170,12 @@ public class WaitOrder : EntityAction
         if (_entityCommanding == null)
         {
             Fail("The ship is gone.");
-            _isFinished = true;
             return;
         }
         var game = _entityCommanding.Manager?.Game;
         if (game == null || !game.GlobalManager.TryGetGlobalEntityById(_colonyId, out var colony))
         {
             Fail("The colony is gone.");
-            _isFinished = true;
             return;
         }
 
@@ -195,8 +193,7 @@ public class WaitOrder : EntityAction
         {
             Begin(atDateTime);
             _waitingStock = true;
-            IsRunning = true;
-            Status = ActionStatus.Running;
+            MarkRunning();
             string item = LoadStock.ItemName(colony, _itemId);
             _waitStatus = "Waiting for stock: " + item + " in production";
             if (have > 0)
@@ -213,25 +210,18 @@ public class WaitOrder : EntityAction
             // Job left the queue mid-wait, or it was never queued.
         }
         Fail(reason);
-        _isFinished = true;
         _waitingStock = false;
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (_isFinished || Status == ActionStatus.Failed)
-            return _isFinished = Status == ActionStatus.Failed || _isFinished;
         if (_kind == Kind.UntilStock)
-            return false; // Execute decides on each 10-minute pass
+            return; // Execute decides on each 10-minute pass
         if (!_begun)
-            return false;
+            return;
         var now = _entityCommanding?.Manager != null ? _entityCommanding.StarSysDateTime : ActionOnDate;
         if (now >= _until)
-        {
             Finish(now);
-            return true;
-        }
-        return false;
     }
 
     /// <summary>
@@ -255,8 +245,7 @@ public class WaitOrder : EntityAction
             return;
         _begun = true;
         _startedAt = at;
-        IsRunning = true;
-        Status = ActionStatus.Running;
+        MarkRunning();
         if (_startLogged || _entityCommanding == null)
             return;
         _startLogged = true;
@@ -265,11 +254,10 @@ public class WaitOrder : EntityAction
 
     void Finish(DateTime at)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
-        _isFinished = true;
+        Succeed();
         _waitingStock = false;
-        Status = ActionStatus.Succeeded;
         if (_endLogged || !_begun || _entityCommanding == null)
             return;
         _endLogged = true;

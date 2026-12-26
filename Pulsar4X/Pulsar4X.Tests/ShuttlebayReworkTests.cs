@@ -26,7 +26,7 @@ public class ShuttlebayReworkTests
     Entity _faction = null!;
     int _designs;
 
-    FactionInfoDB Info => _faction.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
     FactionDataStore Data => Info.Data;
 
     [SetUp]
@@ -127,9 +127,10 @@ public class ShuttlebayReworkTests
         double MaxClass()
         {
             Data.Unlock("cargo-Shuttlebay");
-            var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, _faction.GetDataBlob<FactionTechDB>());
+            if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(Data.ComponentTemplates["cargo-Shuttlebay"], Data, factionTechDB);
             Assert.That(designer.TryGetProperty("Shuttle Class", out var property));
-            property.SetMax();
+            property!.SetMax();
             return property.MaxValue;
         }
         Assert.That(MaxClass(), Is.EqualTo(2), "without Composite Materials the class dropdown stops at Standard");
@@ -176,7 +177,7 @@ public class ShuttlebayReworkTests
     static CargoStorageDB StoreWith(params (double Rate, double Range)[] bays)
     {
         var store = new CargoStorageDB("general-storage", 1000);
-        store.SetTransferBays(bays.ToList());
+        store.SetTransferBays(bays.Select(b => new TransferBay(b.Rate, b.Range)).ToList());
         return store;
     }
 
@@ -195,7 +196,7 @@ public class ShuttlebayReworkTests
     [Test]
     public void NoWorkingBay_FallsBackToOneKgPerSecondAtOneHundredMetresPerSecond()
     {
-        var (rate, range) = StorageSpaceProcessor.Combine(new List<(double, double)>());
+        var (rate, range) = StorageSpaceProcessor.Combine(new List<TransferBay>());
         Assert.That(rate, Is.EqualTo(1));
         Assert.That(range, Is.EqualTo(100));
         Assert.That(double.IsNaN(range), Is.False);
@@ -222,7 +223,7 @@ public class ShuttlebayReworkTests
     public void DesignOverload_CountsEveryInstance()
     {
         var bay = Bay(1, 1);
-        var bays = Enumerable.Repeat((bay.GetAttribute<CargoTransferAtb>().TransferRate_kgs, bay.GetAttribute<CargoTransferAtb>().TransferRange_ms), 3).ToList();
+        var bays = Enumerable.Repeat(bay.GetAttribute<CargoTransferAtb>().Bay, 3).ToList();
         var (rate, range) = StorageSpaceProcessor.Combine(bays);
         Assert.That(rate, Is.EqualTo(3 * 3000 / 3600.0).Within(1e-9));
         Assert.That(range, Is.EqualTo(500));

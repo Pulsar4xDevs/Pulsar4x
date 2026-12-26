@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
@@ -19,10 +20,12 @@ public class LockedTechQueueTests
         var created = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.EarlyTech", 12345678);
         var (game, faction) = (created.Game, created.Faction);
         game.Settings.EnforceSingleThread = true;
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         Assert.That(data.LockedTechs.ContainsKey("tech-geo-surveyor") && !data.Techs.ContainsKey("tech-geo-surveyor"), "precondition: locked");
         var lab = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ResearcherDB>()).First(l => l.FactionOwnerID == faction.Id);
-        var queue = lab.GetDataBlob<ResearcherDB>().TechQueue;
+        if (!lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        var queue = researcherDB.TechQueue;
 
         CommandResult result = null!;
         Assert.DoesNotThrow(() => result = new CommandTranslator(game).Translate(faction, lab, new AddTechToQueueCommand(lab.Id, "tech-geo-surveyor")));

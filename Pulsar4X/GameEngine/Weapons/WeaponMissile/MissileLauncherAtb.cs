@@ -104,7 +104,7 @@ namespace Pulsar4X.Weapons
         public void FireWeapon(Entity launchingEntity, Entity tgtEntity, int count, WeaponState state)
         {
             var fc = state.ParentState as FireControlAbilityState;
-            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance, count, fc?.Track, fc?.ID, fc?.AimSlotId, fc?.GroundStrikeAt);
+            MissileProcessor.LaunchMissile(launchingEntity, tgtEntity, this, state.AssignedOrdnance!, count, fc?.Track, fc?.ID, fc?.AimSlotId, fc?.GroundStrikeAt);
         }
 
         /// <summary>

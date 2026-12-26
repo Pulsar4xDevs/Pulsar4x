@@ -89,28 +89,24 @@ public static class IndustrySeatDisplay
             person => person.Name);
     }
 
-    public static void DrawProduction(
-        int colonyId,
-        IndustryView industry,
-        IClientGalaxy? galaxy,
-        GlobalUIState uiState,
-        ref string? refusal)
+    /// <summary>Opens the shared assignment chooser for the colony's industry seat (drawn by <see cref="DrawChooser"/>).</summary>
+    public static void OpenChooser(int colonyId) => _chooserColonyId = colonyId;
+
+    /// <summary>True when some civilian could take an industry seat.</summary>
+    public static bool AnyCandidate(IClientGalaxy galaxy)
+        => IndustrySeatUi.Candidates(galaxy.Commanders, IndustrySeatUi.CityHallIds(IndustrySeatUi.ColonyViews(galaxy))).Count > 0;
+
+    /// <summary>Empties the colony's industry seat; a refusal arrives through <paramref name="refusal"/>.</summary>
+    public static void Unseat(int colonyId, GlobalUIState uiState, ref string? refusal)
+    {
+        Submit(uiState, new UnseatIndustryHeadCommand(colonyId));
+        TakePendingRefusal(ref refusal);
+    }
+
+    /// <summary>A refusal from the last seat command, in red, when there is one.</summary>
+    public static void DrawRefusalLine(ref string? refusal)
     {
         TakePendingRefusal(ref refusal);
-        PortraitRenderer.For(uiState).Draw(PortraitIdentity.IndustryHead(industry), PortraitRenderer.SmallSize);
-        HeadCardWindow.PortraitClick(colonyId, industry.IndustryHeadId, HeadSeat.IndustryHead);
-        ImGui.SameLine();
-        ImGui.BeginGroup();
-        ImGui.TextUnformatted(IndustrySeatUi.HolderText(industry.IndustryHeadId, industry.IndustryHeadName));
-        ImGui.TextUnformatted("Industry head");
-        ImGui.EndGroup();
-        if (galaxy != null)
-        {
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            DrawSeatButtons(colonyId, industry.IndustryHeadId, galaxy, uiState, ref refusal);
-            ImGui.EndGroup();
-        }
         DrawRefusal(refusal);
     }
 

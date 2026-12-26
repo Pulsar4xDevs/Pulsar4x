@@ -183,23 +183,40 @@ public class Displays
         ImGui.SetColumnWidth(0, 140);
 
         TooltipLabel("Spectral Type");
-        ImGui.TextUnformatted(star.SpectralType + star.SpectralSubDivision.ToString() + " " + star.LuminosityClass);
+        ImGui.TextUnformatted(StarText.Kind(star));
         ImGui.NextColumn();
 
         TooltipLabel("Class");
         ImGui.TextUnformatted(star.SpectralClass ?? "");
         ImGui.NextColumn();
 
-        TooltipLabel("Temperature");
-        ImGui.TextUnformatted(star.SurfaceTemperatureC.ToString("#,##0") + " °C");
-        ImGui.NextColumn();
+        if (!star.IsBlackHole)
+        {
+            TooltipLabel("Temperature");
+            ImGui.TextUnformatted(star.SurfaceTemperatureC.ToString("#,##0") + " °C");
+            ImGui.NextColumn();
+        }
 
         TooltipLabel("Luminosity");
-        ImGui.TextUnformatted(star.Luminosity.ToString("0.###") + " L☉");
+        ImGui.TextUnformatted(StarText.Luminosity(star.Luminosity) + (star.Luminosity > 0 ? " L☉" : ""));
         ImGui.NextColumn();
 
+        if (star.HighEnergyLuminosity > 0)
+        {
+            TooltipLabel(star.IsPulsar ? "Beams" : "X-rays");
+            ImGui.TextUnformatted(StarText.Luminosity(star.HighEnergyLuminosity) + " L☉");
+            ImGui.NextColumn();
+        }
+
+        if (star.SpinPeriodS > 0)
+        {
+            TooltipLabel("Spin");
+            ImGui.TextUnformatted(StarText.Spin(star.SpinPeriodS));
+            ImGui.NextColumn();
+        }
+
         TooltipLabel("Habitable Zone");
-        ImGui.TextUnformatted(star.MinHabitableRadiusAu.ToString("0.##") + " – " + star.MaxHabitableRadiusAu.ToString("0.##") + " AU");
+        ImGui.TextUnformatted(StarText.HabitableZone(star));
         ImGui.NextColumn();
 
         ImGui.Columns(1);

@@ -30,7 +30,13 @@ public static class MissingInputsPanel
         float line = ImGui.GetTextLineHeightWithSpacing();
         int rows = 0;
         foreach (var job in pinnedJobs)
+        {
             rows += Math.Max(1, job.MissingInputs.Count);
+            // and a bottleneck line (often two when wrapped) under the table for each input
+            foreach (var input in job.MissingInputs)
+                if (input.Bottleneck.Length > 0)
+                    rows += 2;
+        }
         float wanted = line * (rows + 3 + pinnedJobs.Count * 2) + 24f;
         float max = Math.Max(line * 6f, availableHeight * 0.4f);
         return Math.Clamp(wanted, line * 6f, max);
@@ -75,6 +81,8 @@ public static class MissingInputsPanel
                     {
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted(input.Name);
+                        if (input.Bottleneck.Length > 0 && ImGui.IsItemHovered())
+                            PlainText.Tooltip(input.Bottleneck);
                         ImGui.TableNextColumn();
                         ImGui.TextUnformatted(MissingInputsPin.StockText(input));
                         if (MissingInputsPin.QueuedText(input) is { Length: > 0 } queued)
@@ -93,6 +101,10 @@ public static class MissingInputsPanel
                         ImGui.TableNextRow();
                     }
                     ImGui.EndTable();
+                    // The bottleneck lines: building and trade routes side by side (plan v1 item 6).
+                    foreach (var input in job.MissingInputs)
+                        if (input.Bottleneck.Length > 0)
+                            PlainText.Wrapped(input.Bottleneck);
                 }
 
                 ImGui.PopID();

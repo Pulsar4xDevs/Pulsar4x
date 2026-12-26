@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Engine;
 using Pulsar4X.Factions;
@@ -30,7 +31,7 @@ public class MoonTemperatureTests
     }
 
     static SystemBodyInfoDB Body(Game game, string name)
-        => NameLookup.GetFirstEntityWithName(game.Systems.Single(s => s.ID == "system-sol"), name).GetDataBlob<SystemBodyInfoDB>();
+        => NameLookup.GetFirstEntityWithName(game.Systems.Single(s => s.ID == "system-sol"), name).TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
 
     [Test]
     public void SolMoons_TakeTheirPlanetsSunDistance()

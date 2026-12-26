@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Engine;
 using Pulsar4X.Interfaces;
 using Pulsar4X.Storage;
@@ -43,13 +44,13 @@ public class WreckProcessor : IHotloopProcessor
             return;
         var decaying = wrecks
             .OrderBy(w => Wrecks.MassKg(w))
-            .ThenBy(w => w.GetDataBlob<WreckDB>().DiedAt)
+            .ThenBy(w => (w.TryGetDataBlob<WreckDB>(out var wreckDB) ? wreckDB : throw new KeyNotFoundException(nameof(WreckDB))).DiedAt)
             .ThenBy(w => w.Id)
             .Take(excess)
             .ToList();
         foreach (var wreck in decaying)
         {
-            var db = wreck.GetDataBlob<WreckDB>();
+            if (!wreck.TryGetDataBlob<WreckDB>(out var db)) throw new KeyNotFoundException(nameof(WreckDB));
             Wrecks.Take(wreck, WreckRules.ExcessDecayPerDay * db.InitialMassKg * days, WreckTakeOrder.Decay);
             // Crew still aboard a wreck that is falling apart are lost with it; a spent wreck goes.
             if (db.Parts.Count == 0 && db.HullMassKg < 1 && Wrecks.CargoMassKg(wreck) <= 0)

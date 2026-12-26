@@ -48,12 +48,12 @@ public static class LoadStock
         return false;
     }
 
-    public static bool TryResolveCargo(Entity entity, int itemId, out ICargoable cargo)
+    public static bool TryResolveCargo(Entity entity, int itemId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out ICargoable? cargo)
     {
         if (entity != null && MoveGoodsPlan.TryCargo(entity, itemId, out cargo))
             return true;
 
-        cargo = null!;
+        cargo = null;
         if (entity == null)
             return false;
         var game = entity.Manager?.Game;

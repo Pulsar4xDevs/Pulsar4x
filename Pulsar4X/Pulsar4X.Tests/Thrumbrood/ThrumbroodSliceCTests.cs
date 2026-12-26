@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -41,12 +42,13 @@ public class ThrumbroodSliceCTests
     /// <summary>An unarmed ship of the player, on the creature's circular orbit, <paramref name="distance_m"/> ahead of it.</summary>
     static Entity Freighter(ThrumbroodScene s, Entity creature, double distance_m)
     {
-        var info = s.Player.GetDataBlob<FactionInfoDB>();
+        if (!s.Player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.ShipDesigns.Values
             .Where(d => !d.Components.Any(c => c.design.HasAttribute<GenericWeaponAtb>() || c.design.HasAttribute<PointDefenceAtb>()))
             .OrderByDescending(d => d.Components.Count).ThenBy(d => d.UniqueID)
             .First();
-        double r = 2 * s.Body.GetDataBlob<MassVolumeDB>().RadiusInM; // where SpawnLarva puts the creature
+        if (!s.Body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = 2 * massVolumeDB.RadiusInM; // where SpawnLarva puts the creature
         var ship = ShipFactory.CreateShip(design, s.Player, s.Body, 2 * Math.Asin(distance_m / (2 * r)), "Freighter");
         Assert.That(Distance(creature, ship), Is.EqualTo(distance_m).Within(distance_m * 0.01));
         return ship;
@@ -60,13 +62,13 @@ public class ThrumbroodSliceCTests
 
     static double Distance(Entity a, Entity b) => (MoveMath.GetAbsolutePosition(a) - MoveMath.GetAbsolutePosition(b)).Length();
 
-    static ICargoable Good(ThrumbroodScene s, string id) => s.Brood.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id);
+    static ICargoable Good(ThrumbroodScene s, string id) => (s.Brood.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.CargoGoods.GetAny(id)!;
 
     static long Units(ThrumbroodScene s, Entity creature, string id)
-        => creature.GetDataBlob<CargoStorageDB>().GetUnitsStored(Good(s, id), false);
+        => (creature.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(Good(s, id), false);
 
     static double Health(Entity ship)
-        => ship.IsValid ? ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Sum(c => (double)c.HealthPercent) : 0;
+        => ship.IsValid ? (ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).AllComponents.Values.Sum(c => (double)c.HealthPercent) : 0;
 
     static KineticWeaponState Spine(Entity creature) => Part(creature, "spine-launcher")!.GetAbilityState<KineticWeaponState>();
 
@@ -75,7 +77,8 @@ public class ThrumbroodSliceCTests
     {
         var s = Build();
         var larva = s.Creature(1);
-        double room = larva.GetDataBlob<CargoStorageDB>().TypeStores["general-storage"].MaxVolume;
+        if (!larva.TryGetDataBlob<CargoStorageDB>(out var larvaCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        double room = larvaCargoStorageDB.TypeStores["general-storage"].MaxVolume;
         Assert.That(room, Is.EqualTo(Organ(larva, "solar-skin").Mass_kg * s.Settings.SkinStore_m3PerKg).Within(1e-9));
         Assert.That(Units(s, larva, s.Settings.BiomassId), Is.Zero, "born empty");
         double growth = Db(larva).GrowthMass_kg;
@@ -94,7 +97,8 @@ public class ThrumbroodSliceCTests
         var s = Fight();
         var creature = s.Creature(8);
         var target = Freighter(s, creature, 50_000);
-        creature.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Good(s, s.Settings.ChitinId), 200);
+        if (!creature.TryGetDataBlob<CargoStorageDB>(out var creatureCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        creatureCargoStorageDB.AddCargoByUnit(Good(s, s.Settings.ChitinId), 200);
         double health = Health(target);
         long chitin = Units(s, creature, s.Settings.ChitinId);
 
@@ -113,7 +117,8 @@ public class ThrumbroodSliceCTests
         var creature = s.Creature(8);
         var spine = Spine(creature);
         spine.RoundsLoaded = 0;
-        creature.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Good(s, s.Settings.BiomassId), 200);
+        if (!creature.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(Good(s, s.Settings.BiomassId), 200);
         Assert.That(Units(s, creature, s.Settings.ChitinId), Is.Zero);
 
         ThrumbroodProcessor.Step(s.System, s.Day(1));
@@ -175,9 +180,11 @@ public class ThrumbroodSliceCTests
         var kit = OrdnanceTestKit.Quickstart();
         var brood = ThrumbroodFactory.CreateFaction(kit.Game, new ThrumbroodSettings { VentShots_perSPerKg = 1, VentEffectiveness = 1 });
         kit.Info.Stances[brood.Id] = Pulsar4X.Api.FactionStance.Hostile;
-        brood.GetDataBlob<FactionInfoDB>().Stances[kit.Faction.Id] = Pulsar4X.Api.FactionStance.Hostile;
+        if (!brood.TryGetDataBlob<FactionInfoDB>(out var broodFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        broodFactionInfoDB.Stances[kit.Faction.Id] = Pulsar4X.Api.FactionStance.Hostile;
         var creature = ThrumbroodFactory.SpawnLarva(brood, kit.Planet);
-        var settings = brood.GetDataBlob<ThrumbroodFactionDB>().Settings;
+        if (!brood.TryGetDataBlob<ThrumbroodFactionDB>(out var thrumbroodFactionDB)) throw new KeyNotFoundException(nameof(ThrumbroodFactionDB));
+        var settings = thrumbroodFactionDB.Settings;
         ThrumbroodGrowth.Grow(creature, settings.StageThresholds_kg[9]); // stage 10: heat vents
         Assert.That(creature.HasDataBlob<PointDefenceDB>(), Is.True, "the vents give it point defence");
         Assert.That(PointDefenceProcessor.SetMode(creature, PointDefenceMode.PointDefence), Is.True);
@@ -187,7 +194,8 @@ public class ThrumbroodSliceCTests
         new MissileGuidanceProcessor().ProcessEntity(missile, 5);
 
         Assert.That(missile.IsValid, Is.False, "shot down");
-        Assert.That(creature.GetDataBlob<PointDefenceDB>().Engagements.Single().Kills, Is.EqualTo(1));
+        if (!creature.TryGetDataBlob<PointDefenceDB>(out var pointDefenceDB)) throw new KeyNotFoundException(nameof(PointDefenceDB));
+        Assert.That(pointDefenceDB.Engagements.Single().Kills, Is.EqualTo(1));
     }
 
     [Test]
@@ -196,7 +204,7 @@ public class ThrumbroodSliceCTests
         var s = Fight();
         var creature = s.Creature(12);
         var target = Freighter(s, creature, 50_000);
-        var gen = creature.GetDataBlob<EnergyGenAbilityDB>();
+        if (!creature.TryGetDataBlob<EnergyGenAbilityDB>(out var gen)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double draw = Part(creature, "resonance-crown")!.Design.GetAttribute<PowerConsumerAtb>().Draw_kW;
         Assert.That(draw, Is.GreaterThan(0));
         Assert.That(gen.AuxDemand, Is.Zero, "idle");
@@ -224,7 +232,7 @@ public class ThrumbroodSliceCTests
 
         Assert.That(gun.MagazineRounds, Is.EqualTo((int)(Organ(creature, "spine-launcher").Mass_kg * s.Settings.SpineMagazine_perKg)));
         Assert.That(gun.MagazineRounds, Is.GreaterThan(magazine));
-        var firing = creature.GetDataBlob<GenericFiringWeaponsDB>();
+        if (!creature.TryGetDataBlob<GenericFiringWeaponsDB>(out var firing)) throw new KeyNotFoundException(nameof(GenericFiringWeaponsDB));
         Assert.That(firing.WpnIDs.Count(id => id == spinePart.UniqueID), Is.EqualTo(1), "re-added once");
         Assert.That(spinePart.GetAbilityState<WeaponState>().ParentState, Is.InstanceOf<FireControlAbilityState>(), "still on the fire control");
     }

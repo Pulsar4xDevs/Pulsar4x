@@ -90,6 +90,10 @@ namespace Pulsar4X.Engine
         [JsonIgnore]
         public IOrderHandler OrderHandler { get; internal set; }
 
+        /// <summary>What each faction's sensor watch can do: how long ghosts last, how many contacts it tracks, what it reports. Not saved.</summary>
+        [JsonIgnore]
+        public Pulsar4X.Sensors.ISensorWatchProvider SensorWatch { get; internal set; } = new Pulsar4X.Sensors.DefaultSensorWatch();
+
         [JsonProperty]
         public Entity GameMasterFaction { get; internal set; }
 
@@ -119,6 +123,10 @@ namespace Pulsar4X.Engine
         /// </summary>
         [JsonIgnore]
         internal PendingTransfers Transfers { get; } = new();
+
+        /// <summary>What the player's captains reported during a step, posted on the main thread at the end of it. Not saved.</summary>
+        [JsonIgnore]
+        internal Pulsar4X.Comms.CaptainReports CaptainReports { get; } = new();
 
         [JsonProperty]
         public Dictionary<int, Entity> Factions { get; } = new ();
@@ -241,6 +249,12 @@ namespace Pulsar4X.Engine
         /// <summary>Makes this game <see cref="Current"/> on this thread until the returned scope is disposed.</summary>
         public Scope EnterScope() => new(this);
 
+        /// <summary>
+        /// Makes this game the last one made on this thread (the <see cref="Current"/> fallback), as if it had been made or
+        /// loaded here. For a game built on a worker thread and then handed to the UI thread.
+        /// </summary>
+        public void AdoptOnThisThread() => t_lastMade = new WeakReference<Game>(this);
+
         public readonly struct Scope : IDisposable
         {
             readonly Game? _previous;
@@ -253,8 +267,6 @@ namespace Pulsar4X.Engine
         }
 
         #endregion
-
-        internal event EventHandler PostLoad;
 
         /// <summary>
         /// The game-wide stream, except on a system's processing thread, where it is that system's own stream. A
@@ -508,10 +520,21 @@ namespace Pulsar4X.Engine
             loadedGame.Settings.Retention ??= new DataRetentionSettings();
             foreach(var (id, faction) in loadedGame.Factions)
             {
-                var info = faction.GetDataBlob<FactionInfoDB>();
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 FactionStanceRules.MigrateGrants(info);
                 if (info.EventLog is FactionEventLog factionLog)
+                {
                     factionLog.AttachTimePulse(loadedGame.TimePulse);
+                    // Saves from before these halt defaults were added have no setting for them: take the default (pause), as a new game does.
+                    foreach (var defaultPauseEvent in new[] { EventType.JumpExited, EventType.ContactGained, EventType.BeingPainted, EventType.TrackedContactAlert })
+                    {
+                        if (!factionLog.HaltSettings.ContainsKey(defaultPauseEvent))
+                        {
+                            bool halt = !loadedGame.Settings.DefaultHaltOnEvents.TryGetValue(defaultPauseEvent, out var saved) || saved;
+                            factionLog.SetHaltsOn(defaultPauseEvent, halt);
+                        }
+                    }
+                }
                 info.EventLog.Retention = loadedGame.Settings.Retention.EventLog;
                 info.EventLog.Subscribe(loadedGame.Events);
             }
@@ -519,7 +542,8 @@ namespace Pulsar4X.Engine
             // subscribed its log. Subscribing again would log every event twice.
             if (!loadedGame.Factions.ContainsKey(loadedGame.GameMasterFaction.Id))
             {
-                var masterLog = loadedGame.GameMasterFaction.GetDataBlob<FactionInfoDB>().EventLog;
+                if (!loadedGame.GameMasterFaction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var masterLog = factionInfoDB.EventLog;
                 masterLog.Retention = loadedGame.Settings.Retention.EventLog;
                 masterLog.Subscribe(loadedGame.Events);
             }
@@ -562,6 +586,9 @@ namespace Pulsar4X.Engine
             // A save from before the jump drive was its own component: warp ships keep jumping, warp builders can build one.
             Pulsar4X.JumpPoints.JumpDriveMigration.AfterLoad(loadedGame);
 
+            // A save from before jump points were named after their destination: each faction sees the names of those it found.
+            Pulsar4X.JumpPoints.JumpPointNames.AfterLoad(loadedGame);
+
             // A save from before the blocs made food and stainless steel: their Sell rows get the data's output.
             Pulsar4X.Logistics.BlocProductionMigration.AfterLoad(loadedGame);
 
@@ -577,10 +604,19 @@ namespace Pulsar4X.Engine
             // A save from before portraits has no seeds: each person gets the one derived from their id.
             Pulsar4X.People.Portraits.AfterLoad(loadedGame);
 
+            // The Thrumbrood expedition save: captain skills, a seated Flag Officer and a free officer of the opposite Caution.
+            Pulsar4X.People.ThrumbroodExpeditionOfficers.AfterLoad(loadedGame);
+
             // A save from before captains counted as crew boards each seated captain once; a bridgeless ship is automated and carries no crew.
             foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
                 foreach (var ship in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.ShipCrewDB>())
                     Pulsar4X.Ships.ShipCrew.AfterLoad(ship);
+
+            // A station extended in place has a design of its own that no faction lists.
+            foreach (var manager in loadedGame.GlobalManagerDictionary.Values)
+                foreach (var station in manager.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.SurfaceLinkDB>())
+                    if (station.TryGetDataBlob<Pulsar4X.Ships.ShipInfoDB>(out var shipInfo) && station.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var owner))
+                        shipInfo.Design.LayoutFaction ??= owner;
 
             foreach (var system in loadedGame.Systems)
                 system.UpdateActivityState();
@@ -605,7 +641,7 @@ namespace Pulsar4X.Engine
         {
             foreach (var entity in manager.GetAllEntitiesWithDataBlob<ActionQueueDB>())
             {
-                var queue = entity.GetDataBlob<ActionQueueDB>();
+                if (!entity.TryGetDataBlob<ActionQueueDB>(out var queue)) throw new KeyNotFoundException(nameof(ActionQueueDB));
                 foreach (var action in queue.ActionList)
                     action.Rehydrate(game);
             }
@@ -748,12 +784,9 @@ namespace Pulsar4X.Engine
             return info.EventLog.HaltsOn(eventType);
         }
 
-        static bool IsDone(EntityAction action)
-        {
-            if (action.Status == ActionStatus.Succeeded || action.Status == ActionStatus.Failed)
-                return true;
-            return action.IsFinished();
-        }
+        // Status only: planning the halts must not run an action's progress check (a finished cargo
+        // transfer detaches itself there), nor end it before the ActionQueueProcessor reports it.
+        static bool IsDone(EntityAction action) => action.IsFinished;
     }
 
     // public class GameConverter : JsonConverter

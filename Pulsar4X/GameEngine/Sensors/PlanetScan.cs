@@ -91,7 +91,8 @@ namespace Pulsar4X.Sensors
         public static Dictionary<EMWaveForm, double> BodySignal(Entity body, Vector3 sensorPosition, List<Entity> illuminators, out EMWaveForm? thermal)
         {
             thermal = null;
-            var bodyPosition = body.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var bodyPosition = positionDB.AbsolutePosition;
             body.TryGetDataBlob<SystemBodyInfoDB>(out var info);
             if (body.TryGetDataBlob<SensorProfileDB>(out var profile) && (profile.EmittedEMSpectra.Count > 0 || profile.ReflectedEMSpectra.Count > 0))
             {
@@ -110,9 +111,11 @@ namespace Pulsar4X.Sensors
             {
                 if (star == body)
                     continue;
-                var starPosition = star.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!star.TryGetDataBlob<PositionDB>(out var starPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var starPosition = starPositionDB.AbsolutePosition;
                 double phase = SensorTools.ReflectionPhase(starPosition, bodyPosition, sensorPosition);
-                foreach (var emitted in star.GetDataBlob<SensorProfileDB>().EmittedEMSpectra)
+                if (!star.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+                foreach (var emitted in sensorProfileDB.EmittedEMSpectra)
                 {
                     double reflected = SensorTools.AttenuationCalc(emitted.Magnitude, (starPosition - bodyPosition).Length()) * Math.PI * r * r * albedo;
                     dict.TryGetValue(emitted.WaveForm, out double sum);
@@ -133,7 +136,8 @@ namespace Pulsar4X.Sensors
         /// <summary>What <paramref name="receiver"/> at <paramref name="sensorPosition"/> reads off <paramref name="body"/> now.</summary>
         public static PlanetScanReading Read(SensorReceiverAtb receiver, Entity body, Vector3 sensorPosition, List<Entity> illuminators)
         {
-            var bodyPosition = body.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var bodyPosition = bodyPositionDB.AbsolutePosition;
             double range = (bodyPosition - sensorPosition).Length();
             double elements = SensorResolution.ResolutionElements(receiver, Diameter_m(body), range);
             var signal = BodySignal(body, sensorPosition, illuminators, out var thermal);
@@ -257,7 +261,7 @@ namespace Pulsar4X.Sensors
                 double diameter = Diameter_m(body);
                 if (diameter <= 0)
                     continue;
-                var geo = body.GetDataBlob<GeoSurveyableDB>();
+                if (!body.TryGetDataBlob<GeoSurveyableDB>(out var geo)) throw new KeyNotFoundException(nameof(GeoSurveyableDB));
                 double range = (bodyPosition.AbsolutePosition - position).Length();
                 for (int i = 0; i < ability.InstanceAtributes.Count; i++)
                 {
@@ -303,7 +307,7 @@ namespace Pulsar4X.Sensors
                 var position = SensorScan.ScannerPosition(scanner);
                 if (position == null)
                     continue;
-                var ability = scanner.GetDataBlob<SensorAbilityDB>();
+                if (!scanner.TryGetDataBlob<SensorAbilityDB>(out var ability)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
                 foreach (var receiver in ability.InstanceAtributes)
                 {
                     if (receiver.IsEnergyGen)
@@ -327,7 +331,8 @@ namespace Pulsar4X.Sensors
             {
                 if (scanner.FactionOwnerID != factionId || scanner.HasDataBlob<ColonyInfoDB>())
                     continue;
-                foreach (var receiver in scanner.GetDataBlob<SensorAbilityDB>().InstanceAtributes)
+                if (!scanner.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+                foreach (var receiver in sensorAbilityDB.InstanceAtributes)
                     if (!receiver.IsEnergyGen)
                         best = Math.Max(best, GateRange_m(receiver, body));
             }

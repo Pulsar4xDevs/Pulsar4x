@@ -253,14 +253,15 @@ namespace Pulsar4X.Client.Rendering
                 var (at, heading, visible) = Pose(phase, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length);
                 if (!visible)
                     continue;
+                var model = phase >= Arrive && phase < Leave ? Stopped : Model;
                 placed?.Add(new PlacedShuttle(i, at, phase));
                 if (refuel is { } hold)
                 {
                     var arriving = Pose(Arrive - 1e-6, (sx, bay.Y, sz), bay.DoorY + length / 2, side, target, laneM, landsAtTarget, hull, length).Heading;
-                    RefuelHose.AddHeld(b, Model, length, phase, Arrive, Leave, at, heading, arriving, hold);
+                    RefuelHose.AddHeld(b, model, length, phase, Arrive, Leave, at, heading, arriving, hold);
                 }
                 else
-                    b.AddPlaced(Model, at.X, at.Y, at.Z, heading, length);
+                    b.AddPlaced(model, at.X, at.Y, at.Z, heading, length);
                 added++;
             }
             return added;
@@ -330,10 +331,10 @@ namespace Pulsar4X.Client.Rendering
         /// Shuttle travel 1220: the map view a ship's shuttles are drawn in, as <see cref="ShipModelRenderer.Build"/> draws its model: the
         /// ship's middle on screen (<paramref name="CentreX"/>, <paramref name="CentreY"/>, px), its nose's turn on screen
         /// (<paramref name="Heading"/>, radians: the ship's heading plus the camera's azimuth), pixels per metre, the camera's tilt
-        /// (radians) and the window's size (px).
+        /// (radians), the window's size (px) and the camera's roll (radians).
         /// </summary>
         public readonly record struct ScreenFrame(double CentreX, double CentreY, double Heading, double Ppm, double Tilt,
-            double WidthPx, double HeightPx)
+            double WidthPx, double HeightPx, double Roll = 0)
         {
             /// <summary>
             /// How far (m) from <paramref name="from"/> (ship frame) along the ship-frame direction (<paramref name="ux"/>,
@@ -343,9 +344,11 @@ namespace Pulsar4X.Client.Rendering
             public double ReachM((double X, double Y, double Z) from, double ux, double uy, double lengthM)
             {
                 double ch = Math.Cos(Heading), sh = Math.Sin(Heading), ct = Math.Cos(Tilt), st = Math.Sin(Tilt);
-                double wx = from.X * ch - from.Y * sh, wy = from.X * sh + from.Y * ch;
-                double sx = CentreX + wx * Ppm, sy = CentreY - (wy * ct + from.Z * st) * Ppm;
-                double dx = (ux * ch - uy * sh) * Ppm, dy = -(ux * sh + uy * ch) * ct * Ppm;
+                double cr = Math.Cos(Roll), sr = Math.Sin(Roll);
+                double x = from.X * ch - from.Y * sh, y = (from.X * sh + from.Y * ch) * ct + from.Z * st;
+                double sx = CentreX + (x * cr - y * sr) * Ppm, sy = CentreY - (x * sr + y * cr) * Ppm;
+                double vx = ux * ch - uy * sh, vy = (ux * sh + uy * ch) * ct;
+                double dx = (vx * cr - vy * sr) * Ppm, dy = -(vx * sr + vy * cr) * Ppm;
                 return MetresToLeave(sx, sy, dx, dy, WidthPx, HeightPx, lengthM * Ppm);
             }
         }
@@ -640,9 +643,12 @@ namespace Pulsar4X.Client.Rendering
         /// a blunt nose with a windscreen wrapped round its top, a yellow band round the tail, two stubby engine pods beside the tail
         /// with a glow behind each. Small and fairly blocky; the chamfers and the sloped nose keep it from being a box.
         /// </summary>
-        public static readonly Mesh3D Model = BuildModel();
+        public static readonly Mesh3D Model = BuildModel(true);
 
-        static Mesh3D BuildModel()
+        /// <summary><see cref="Model"/> with its engines off: a shuttle held at the ship or the ground it serves.</summary>
+        public static readonly Mesh3D Stopped = BuildModel(false);
+
+        static Mesh3D BuildModel(bool lit)
         {
             var b = new ModelMeshBuilder();
             // Body: x, half width, half height, middle's height, chamfer share.
@@ -668,7 +674,8 @@ namespace Pulsar4X.Client.Rendering
                 var (px, py, pz) = Sections(pod, side * 0.22);
                 b.Loft(px, py, pz, (k, j) => Trim, Body);
                 // The engine's glow behind the pod.
-                b.RevolveAlong(-0.52, side * 0.22, -0.03, -1, 0, 0, new[] { 0, 0.05, 0.12 }, new[] { 0.035, 0.03, 0 }, Glow);
+                if (lit)
+                    b.RevolveAlong(-0.52, side * 0.22, -0.03, -1, 0, 0, new[] { 0, 0.05, 0.12 }, new[] { 0.035, 0.03, 0 }, Glow);
             }
             return b.ToMesh();
         }

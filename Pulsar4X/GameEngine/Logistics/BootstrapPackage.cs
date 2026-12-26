@@ -91,7 +91,7 @@ internal static class BootstrapPackage
             reason = "The fleet has no faction.";
             return false;
         }
-        var stock = source.GetDataBlob<CargoStorageDB>();
+        if (!source.TryGetDataBlob<CargoStorageDB>(out var stock)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         string order = OrderPrefix + goal.Id;
 
         // Crates, in the player's priority order.
@@ -193,7 +193,7 @@ internal static class BootstrapPackage
             return 0;
         foreach (var ship in ships)
         {
-            var hold = ship.GetDataBlob<CargoStorageDB>();
+            if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
             if (!hold.Accepts(item) || !hold.TypeStores.TryGetValue(item.CargoTypeID, out var store))
                 continue;
             best = Math.Max(best, (long)Math.Floor((store.MaxVolume + 1e-9) / item.VolumePerUnit));

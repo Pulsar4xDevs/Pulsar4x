@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Api.Surfaces;
@@ -56,7 +57,8 @@ public class ColonySolarDayNightTests
         _sol = _game.Systems.Single(s => s.ID == "system-sol");
         _species = SpeciesFactory.CreateFromBlueprint(_sol, _store.Species["species-human"]);
         _species.FactionOwnerID = _player.Id;
-        _player.GetDataBlob<FactionInfoDB>().Species.Add(_species);
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        factionInfoDB.Species.Add(_species);
         _earthBody = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         _lunaBody = NameLookup.GetFirstEntityWithName(_sol, "Luna");
     }
@@ -67,7 +69,7 @@ public class ColonySolarDayNightTests
     public void DaySide_GivesSolarAndCharges_NightSide_GivesNoneAndDrainsTheBatteries()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 2);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double peak = power.SolarPeak_kW;
         Assert.That(peak, Is.GreaterThan(0));
 
@@ -96,7 +98,7 @@ public class ColonySolarDayNightTests
     public void Batteries_DrainedOvernight_RechargeTheNextDay()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 2);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         ColonyPowerProcessor.FillBatteries(colony);
         double full = power.Stored_kJ;
 
@@ -115,7 +117,7 @@ public class ColonySolarDayNightTests
     public void EarthDay_OneDailyPass_ChargesByDayAndDischargesByNight()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 2);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         power.Stored_kJ = power.StoreMax_kJ / 2;
         AtHourAngle(colony, 0);                                     // noon to noon: half a day, a night, half a day
 
@@ -135,7 +137,8 @@ public class ColonySolarDayNightTests
     public void Luna_HasNightsOfAboutTwoWeeks_EvenOnOneDayPasses()
     {
         var colony = SolarColony(_lunaBody, demandShareOfPeak: 0.3, packs: 0);
-        double lunarDay = _lunaBody.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalDays;
+        if (!_lunaBody.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        double lunarDay = systemBodyInfoDB.LengthOfDay.TotalDays;
         Assert.That(lunarDay, Is.EqualTo(27.3).Within(0.1), "the game's Luna turns once in 27.3 days, its day length by the map's convention");
 
         // Sixty one-day windows: whole days of sun and whole days of dark, not half a day of sun every day.
@@ -156,7 +159,7 @@ public class ColonySolarDayNightTests
         // A one-day pass at lunar midnight: no solar at all.
         AtHourAngle(colony, 180);
         ColonyPowerProcessor.RunDay(colony);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         Assert.That(power.Dispatched_kW, Is.EqualTo(0));
         Assert.That(power.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(0), "no packs, no sun");
         Assert.That(power.NextSunChange!.Value - colony.StarSysDateTime, Is.GreaterThan(TimeSpan.FromDays(6)), "dawn is a week off");
@@ -168,7 +171,7 @@ public class ColonySolarDayNightTests
     public void FiveDayPass_OnEarth_IsNeitherAllDayNorAllNight_AndNoPacksMeansNoNightPower()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 0);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         foreach (double hourAngle in new[] { 0.0, 90, 180, 270 })
         {
             AtHourAngle(colony, hourAngle);
@@ -187,7 +190,7 @@ public class ColonySolarDayNightTests
     public void FiveDayPass_OnEarth_OnePackCoversOnlyThePartOfEachNightItHolds()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 1);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         AtHourAngle(colony, 0);
         double nightHoursCovered = PackStore_kJ / power.Demand_kW / 3600;
         Assert.That(nightHoursCovered, Is.LessThan(12), "the test wants a pack smaller than a night");
@@ -206,8 +209,9 @@ public class ColonySolarDayNightTests
     public void NonRotatingBody_FacingSideIsAlwaysLit_FarSideAlwaysDark()
     {
         var colony = SolarColony(_lunaBody, demandShareOfPeak: 0.3, packs: 0);
-        _lunaBody.GetDataBlob<SystemBodyInfoDB>().LengthOfDay = TimeSpan.Zero;
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!_lunaBody.TryGetDataBlob<SystemBodyInfoDB>(out var lunaBodySystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        lunaBodySystemBodyInfoDB.LengthOfDay = TimeSpan.Zero;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         info.SiteLatitudeDeg = 0;
         var now = colony.StarSysDateTime;
         var star = BodyOrientation.StarDirection(_lunaBody, now.AddDays(0.5));
@@ -221,7 +225,8 @@ public class ColonySolarDayNightTests
         Assert.That(lit.SunlitShare, Is.EqualTo(1));
         Assert.That(lit.NextChange, Is.Null);
         ColonyPowerProcessor.RunDay(colony);
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyPowerDB.TierSatisfaction[PowerTier.LifeSupport], Is.EqualTo(1));
         Assert.That(StatusOf(colony), Is.EqualTo("Day (sun never sets)"));
 
         info.SiteLongitudeDeg = facing + 180;
@@ -229,7 +234,8 @@ public class ColonySolarDayNightTests
         Assert.That(dark.UpNow, Is.False);
         Assert.That(dark.SunlitShare, Is.EqualTo(0));
         ColonyPowerProcessor.RunDay(colony);
-        Assert.That(colony.GetDataBlob<ColonyPowerDB>().Dispatched_kW, Is.EqualTo(0));
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var colonyColonyPowerDB)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
+        Assert.That(colonyColonyPowerDB.Dispatched_kW, Is.EqualTo(0));
         Assert.That(StatusOf(colony), Is.EqualTo("Night (occluded, no sunrise)"));
     }
 
@@ -239,7 +245,7 @@ public class ColonySolarDayNightTests
     public void SolarFarm_NameplateIsFullSun_OutputIsTheDayAverage_AboutHalf()
     {
         var colony = SolarColony(_earthBody, demandShareOfPeak: 0.3, packs: 0);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         var farm = power.Plants.Single(p => p.Kind == ColonyPowerPlantKind.Solar);
         Assert.That(farm.Nameplate_kW, Is.EqualTo(power.SolarPeak_kW).Within(1e-6), "an undamaged farm: full sun");
         Assert.That(farm.Output_kW, Is.EqualTo(power.SolarPeak_kW * power.SunlitShare).Within(1e-6));
@@ -257,18 +263,18 @@ public class ColonySolarDayNightTests
     Entity SolarColony(Entity body, double demandShareOfPeak, int packs)
     {
         var colony = ColonyFactory.CreateFromBlueprint(_game, _player, _species, _sol, body, _store.Colonies["colony-earth"]);
-        var instances = colony.GetDataBlob<ComponentInstancesDB>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         foreach (var (design, _) in instances.DesignsAndComponentCount.ToList())
             foreach (var c in instances.GetComponentsBySpecificDesign(design.UniqueID).ToList())
                 colony.RemoveComponent(c);
         colony.AddComponent(TemplateDesign("solar-farm"));
         if (packs > 0)
             colony.AddComponent(TemplateDesign("grid-battery", ("Mass", 100000)), packs);
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         info.SiteLatitudeDeg = 0;
         info.Population[_species.Id] = 1000;
         ColonyPowerProcessor.Recalc(colony);
-        var power = colony.GetDataBlob<ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
         double perPerson = power.LifeSupport_kW / power.LifeSupportColonists;
         long others = power.LifeSupportColonists - 1000;
         info.Population[_species.Id] = Math.Max(1, (long)(demandShareOfPeak * power.SolarPeak_kW / perPerson) - others);
@@ -280,8 +286,9 @@ public class ColonySolarDayNightTests
     /// <summary>Moves the colony's site to <paramref name="hourAngleDeg"/> from local noon now (0 noon, 180 midnight) and recalcs.</summary>
     static void AtHourAngle(Entity colony, double hourAngleDeg)
     {
-        var info = colony.GetDataBlob<ColonyInfoDB>();
-        double day = info.PlanetEntity.GetDataBlob<SystemBodyInfoDB>().LengthOfDay.TotalSeconds;
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        if (!info.PlanetEntity.TryGetDataBlob<SystemBodyInfoDB>(out var planetEntitySystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        double day = planetEntitySystemBodyInfoDB.LengthOfDay.TotalSeconds;
         info.SiteLongitudeDeg = BodySpin.SubStellarLongitude(colony.StarSysDateTime, day) * 180 / Math.PI + hourAngleDeg;
         ColonyPowerProcessor.Recalc(colony);
     }
@@ -292,7 +299,8 @@ public class ColonySolarDayNightTests
 
     ComponentDesign TemplateDesign(string templateId, params (string key, double value)[] properties)
     {
-        var data = _player.GetDataBlob<FactionInfoDB>().Data;
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = playerFactionInfoDB.Data;
         data.Unlock(templateId);
         var blueprint = new ComponentDesignBlueprint
         {

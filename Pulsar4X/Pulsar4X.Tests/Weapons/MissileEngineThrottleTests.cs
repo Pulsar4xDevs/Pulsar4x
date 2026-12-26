@@ -55,7 +55,7 @@ namespace Pulsar4X.Tests.Weapons
                 new MissileGuidanceDB(),
             });
             missile.AddComponent(engine, 1);
-            var thrust = missile.GetDataBlob<NewtonThrustAbilityDB>();
+            if (!missile.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
             thrust.SetFuel(design.WetMass - design.DryMass, design.WetMass);
             return (missile, move, thrust);
         }
@@ -76,19 +76,6 @@ namespace Pulsar4X.Tests.Weapons
 
             Assert.That(MissileStackView.ThrottleNote(_kit.Srb()), Does.Contain("cannot shut off"));
             Assert.That(MissileStackView.ThrottleNote(_kit.LiquidEngine()), Does.Contain("relights"));
-        }
-
-        [Test]
-        public void OldSavedEngineAndAbility_WithoutTheFlag_StayThrottleable()
-        {
-            var atb = JsonConvert.DeserializeObject<NewtonionThrustAtb>("{\"ExhaustVelocity\":3000,\"FuelType\":\"rp-1\",\"FuelBurnRate\":2}")!;
-            Assert.That(atb.CanThrottle, Is.True);
-            Assert.That(new NewtonionThrustAtb(3000, "rp-1", 2, 5).CanThrottle, Is.True);
-
-            var ability = new NewtonThrustAbilityDB("rp-1");
-            Assert.That(ability.CanThrottle, Is.True);
-            var burn = new Vector3(3, 0, 0);
-            Assert.That(ability.HeldBurn(burn), Is.EqualTo(burn), "a throttleable engine flies exactly what it is asked");
         }
 
         [Test]

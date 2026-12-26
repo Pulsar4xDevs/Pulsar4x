@@ -41,9 +41,10 @@ namespace Pulsar4X.Movement
         [JsonProperty]
         private List<EntityAction> _shipCommands = new List<EntityAction>();
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
-            return _isFinished = ShipsFinishedWarping();
+            if (ShipsFinishedWarping())
+                Succeed();
         }
 
         internal override void Execute(DateTime atDateTime)
@@ -105,12 +106,14 @@ namespace Pulsar4X.Movement
                 if(!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) continue;
                 if(shipPositionDB.Parent == targetEntityPositionDB.OwningEntity) continue;
 
-                var shipMass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+                if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var shipMass = massVolumeDB.MassTotal;
 
+                if (!targetEntity.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
                 (Vector3 position, DateTime _) = WarpMath.GetInterceptPosition
                 (
                     ship,
-                    targetEntity.GetDataBlob<OrbitDB>(),
+                    orbitDB,
                     EntityCommanding.StarSysDateTime
                 );
 
@@ -125,7 +128,7 @@ namespace Pulsar4X.Movement
                 ship.Manager.Game.OrderHandler.HandleOrder(cmd);
             }
 
-            IsRunning = true;
+            MarkRunning();
         }
 
         private bool ShipsFinishedWarping()
@@ -134,7 +137,8 @@ namespace Pulsar4X.Movement
 
             foreach(var command in _shipCommands)
             {
-                if(!command.IsFinished())
+                // A ship whose warp failed holds the fleet order, as before.
+                if(!command.PollFinished() || command.Status == ActionStatus.Failed)
                     return false;
             }
             return true;
@@ -172,7 +176,7 @@ namespace Pulsar4X.Movement
                 CreatedDate = this.CreatedDate,
                 ActionOnDate = this.ActionOnDate,
                 ActionedOnDate = this.ActionedOnDate,
-                IsRunning = this.IsRunning,
+                Status = this.Status,
                 TargetSelector = this.TargetSelector
             };
 

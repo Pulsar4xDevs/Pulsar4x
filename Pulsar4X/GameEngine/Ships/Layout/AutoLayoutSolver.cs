@@ -9,7 +9,8 @@ namespace Pulsar4X.Ships.Layout;
 /// <para>Stages:</para>
 /// <list type="number">
 /// <item>Classify every slot (internal, surface, external, straddle), its allowed faces and clear arc (<see cref="LayoutRules"/>).</item>
-/// <item>Lay the internal spine fore to aft in the style's CoreOrderForeToAft, engines always aft-most. Each row is symmetric:
+/// <item>Lay the internal spine fore to aft in the parts list's order (<see cref="LayoutSlotInput.ListOrder"/>), or, when that is not
+/// known, in the style's CoreOrderForeToAft with the engines last. Each row is symmetric:
 /// one slot on the centreline (the most protected lone one), and pairs of one design mirrored port and starboard outward.</item>
 /// <item>Size a working box round the internals with the armour clearance (BulkheadGapM plus ArmorStandoffM) plus the armor; the exposed slots are placed against it.</item>
 /// <item>Place straddlers across the armor line: aft and fore in centred rows, port and starboard along the sides. With a rounded or
@@ -25,6 +26,10 @@ namespace Pulsar4X.Ships.Layout;
 /// always be laid out cleanly (a gun whose arc covers everything in front of it); the validator then reports it, and the designer's
 /// valid-spot snap and Fix all move the part in the way. <see cref="ShipLayout.Ends"/> says which ends it used.</para>
 /// <para>The style's own <see cref="LayoutSettings"/> knobs (<see cref="ResolvedLayoutStyle.ApplyTo"/>) go on top of <see cref="Settings"/>.</para>
+/// <para>Ship designer 1224: with a known list order the outer parts follow it too, each placed where its centre along the ship lies
+/// between those of the rows before and after it. A gun the list puts behind an inside part goes to a side instead of the bow, and
+/// pairs of thrusters it puts ahead of one stand out on the sides as pods, far enough out that their plumes pass the hull. An odd
+/// number of thrusters (a lone one, a ring of three) keeps the stern: the odd one on a side would push the ship round.</para>
 /// <para>Pinned slots keep their placement; the rest flow around them. Inputs are sorted by SlotId (ordinal) first and no randomness
 /// is used, so the same inputs in any order give the same layout.</para>
 /// </summary>
@@ -136,9 +141,8 @@ public sealed class AutoLayoutSolver
         private double _sternBase = double.NegativeInfinity, _noseBase = double.PositiveInfinity;
         // One large weapon on the bow centreline (AssignFaces): the side weapons then cluster toward the bow round it, not amidships.
         private bool _spinal;
-        // Job solar-mounts-layout-1219: the style puts the fuel last before the engines (the default style does), so the fuel tanks
-        // go right in front of the engines whatever the parts list's order. A style that orders the fuel elsewhere keeps its order.
-        private readonly bool _fuelAft;
+        // Ship designer 1224: the parts list's order is known (its rows differ), so every part keeps to it.
+        private readonly bool _ordered;
 
         // Everything placed so far: footprints and clear-arc regions.
         private readonly List<RectM> _rects = new();
@@ -164,7 +168,7 @@ public sealed class AutoLayoutSolver
             _gap = Math.Max(0, style.BulkheadGapM);
             _clear = style.ArmorClearanceM;
             _armor = Math.Max(0, hull.ArmorThicknessM);
-            _fuelAft = style.CoreOrderForeToAft.Where(c => c != CoreCategory.Engines).Select(c => (CoreCategory?)c).LastOrDefault() == CoreCategory.Fuel;
+            _ordered = slots.Select(s => s.ListOrder).Distinct().Count() > 1;
             _items = slots.OrderBy(s => s.SlotId, StringComparer.Ordinal).Select(s => new Item(s)).ToList();
             foreach (var item in _items)
             {
@@ -188,7 +192,7 @@ public sealed class AutoLayoutSolver
             var exposed = _items.Where(i => !i.IsPinned && !i.IsMount && i.Kind != LayoutMountKind.Internal).ToList();
 
             var box = LayInternals(internals);
-            SettleSternEngines();
+            SettleThrusters();
             AssignFaces(exposed);
             BuildOutline(box, exposed);
             PlaceRow(exposed, LayoutFace.Aft);
@@ -225,6 +229,7 @@ public sealed class AutoLayoutSolver
                 Held = i.Input.Held && !i.Input.Pinned && i.IsPinned,
                 ZM = i.Z,
                 HeightM = i.Height,
+                SideBySide = i.Input.SideBySide,
             }).ToList();
 
             return new ShipLayout
@@ -253,13 +258,37 @@ public sealed class AutoLayoutSolver
             }
         }
 
-        /// <summary>Ship designer 1222b: an engine through the stern (an aft straddler), which the internals never pass.</summary>
-        private static bool IsSternEngine(Item item)
+        /// <summary>Ship designer 1222b: an engine through the armour, which the internals never pass.</summary>
+        private static bool IsThruster(Item item)
             => item.Input.Category == CoreCategory.Engines && item.Kind == LayoutMountKind.Straddle && (item.Faces & LayoutFace.Aft) != 0;
 
-        // Ship designer 1222b: the pinned stern engines, placed after the internals (SettleSternEngines) so they are never in the
-        // spine's way and always stand aft of it.
-        private readonly List<Item> _sternPinned = new();
+        /// <summary>
+        /// Ship designer 1224: how far the parts list lets <paramref name="item"/>'s centre stand along the ship: no further fore than
+        /// the placed parts of earlier rows, no further aft than those of later rows. Null when it says nothing, or the placed
+        /// parts are themselves out of its order so that no spot fits.
+        /// </summary>
+        private (double Lo, double Hi)? Window(Item item)
+        {
+            if (!_ordered || item.Input.AnyOrder)
+                return null;
+            double lo = double.NegativeInfinity, hi = double.PositiveInfinity;
+            foreach (var other in _items.Where(i => i.Rect != null && !i.Input.AnyOrder && i.Input.ListOrder != item.Input.ListOrder))
+            {
+                if (other.Input.ListOrder < item.Input.ListOrder)
+                    hi = Math.Min(hi, other.Rect!.Value.Centre.X);
+                else
+                    lo = Math.Max(lo, other.Rect!.Value.Centre.X);
+            }
+            return lo > hi + _s.DistanceToleranceM ? null : (Math.Min(lo, hi), hi);
+        }
+
+        /// <summary>Whether a placed inside part stands in an earlier (<paramref name="earlier"/>) or later row than <paramref name="item"/>: the list keeps it off the bow, or off the stern.</summary>
+        private bool HasInternal(Item item, bool earlier)
+            => _ordered && !item.Input.AnyOrder && _items.Any(i => i.Rect != null && i.Kind == LayoutMountKind.Internal
+                                           && (earlier ? i.Input.ListOrder < item.Input.ListOrder : i.Input.ListOrder > item.Input.ListOrder));
+
+        // Ship designer 1222b: the pinned thrusters, placed after the internals (SettleThrusters) so they are never in the spine's way.
+        private readonly List<Item> _thrustersPinned = new();
 
         private void Pin()
         {
@@ -275,25 +304,26 @@ public sealed class AutoLayoutSolver
                 item.Tilt = item.Input.PinnedPlacement?.TiltDeg ?? previous!.TiltDeg;
                 item.Z = item.Input.PinnedPlacement?.ZM ?? previous!.ZM;
                 item.IsPinned = true;
-                if (IsSternEngine(item))
-                    _sternPinned.Add(item);
+                if (IsThruster(item))
+                    _thrustersPinned.Add(item);
                 else
                     AddPlaced(item, rect.Value, LayoutFace.None);
             }
         }
 
         /// <summary>
-        /// Ship designer 1222b (beads on a string): the pinned stern engines keep their spot across the ship and their height, but
-        /// none is left standing in the spine: when one overlaps an internal part (along, across and up and down; a part tucked
-        /// inside an engine ring, clear of its engines, may stay alongside them), that engine design's pinned engines move aft
-        /// together until they are clear of every internal part they would meet, the armour clearance kept. One pinned wholly
-        /// clear of the internals (off the nose, say) stays where it was put.
+        /// Ship designer 1222b (beads on a string): the pinned thrusters keep their height, but none is left standing in the spine:
+        /// when one overlaps an internal part (along, across and up and down; a part tucked inside an engine ring, clear of its
+        /// engines, may stay alongside them), that engine design's pinned engines move aft together until they are clear of every
+        /// internal part they would meet, the armour clearance kept; or, when all of them stand off the centreline (side pods) and
+        /// that is the shorter way, straight out from it. One pinned wholly clear of the internals (a nacelle beside the hull)
+        /// stays where it was put.
         /// </summary>
-        private void SettleSternEngines()
+        private void SettleThrusters()
         {
             const double Tol = 1e-6;
             var internals = _items.Where(i => i.Rect != null && i.Kind == LayoutMountKind.Internal).ToList();
-            foreach (var group in _sternPinned.GroupBy(i => i.Input.ComponentDesignId))
+            foreach (var group in _thrustersPinned.GroupBy(i => i.Input.ComponentDesignId))
             {
                 bool Meets(Item engine, Item part)
                 {
@@ -305,14 +335,26 @@ public sealed class AutoLayoutSolver
                 }
                 bool inSpine = group.Any(e => internals.Any(p => Meets(e, p) && Math.Min(e.Rect!.Value.MaxX, p.Rect!.Value.MaxX)
                                                                 - Math.Max(e.Rect!.Value.MinX, p.Rect!.Value.MinX) > Tol));
-                double deficit = 0;
+                double deficit = 0, outward = 0;
                 if (inSpine)
                     foreach (var engine in group)
                         foreach (var part in internals.Where(p => Meets(engine, p)))
-                            deficit = Math.Max(deficit, engine.Rect!.Value.MaxX - (part.Rect!.Value.MinX - _clear));
+                        {
+                            var e = engine.Rect!.Value;
+                            var p = part.Rect!.Value;
+                            deficit = Math.Max(deficit, e.MaxX - (p.MinX - _clear));
+                            outward = Math.Max(outward, e.Centre.Y >= 0 ? p.MaxY + _clear + _armor - e.MinY : e.MaxY - (p.MinY - _clear - _armor));
+                        }
+                bool pods = inSpine && outward < deficit && group.All(e => Math.Abs(e.Rect!.Value.Centre.Y) > e.Width / 2 - Tol)
+                            && group.Select(e => Math.Round(e.Z, 3)).Distinct().Count() == 1;
                 foreach (var engine in group)
                 {
-                    if (deficit > Tol)
+                    if (pods)
+                    {
+                        var e = engine.Rect!.Value;
+                        engine.Rect = new RectM(e.Centre.X, e.Centre.Y + (e.Centre.Y >= 0 ? outward : -outward), e.Length, e.Width);
+                    }
+                    else if (deficit > Tol)
                     {
                         var e = engine.Rect!.Value;
                         engine.Rect = new RectM(e.Centre.X - deficit, e.Centre.Y, e.Length, e.Width);
@@ -380,6 +422,9 @@ public sealed class AutoLayoutSolver
         {
             if (category == CoreCategory.Engines)
                 return int.MaxValue;
+            // A style with the fuel last before the engines (the default) has it there, aft of the parts it does not name too (drives, batteries).
+            if (category == CoreCategory.Fuel && _style.CoreOrderForeToAft.Where(c => c != CoreCategory.Engines).Select(c => (CoreCategory?)c).LastOrDefault() == category)
+                return int.MaxValue - 1;
             int index = -1;
             for (int i = 0; i < _style.CoreOrderForeToAft.Count; i++)
             {
@@ -398,7 +443,8 @@ public sealed class AutoLayoutSolver
         /// stand in stacks, as many to a stack as the height holds, the stacks as even as can be (copies still pair port and
         /// starboard when there are two or more stacks). Only identical copies stack (designer-fixes item 4): different parts never
         /// stand on one another, they go one after another along the spine. Each stack is laid out as its first part
-        /// (<see cref="Item.Deck"/> holds the rest, at its spot). A part laid across the ship (a shuttlebay) stands alone.
+        /// (<see cref="Item.Deck"/> holds the rest, at its spot). A part laid across the ship (a shuttlebay) stands alone. Copies the
+        /// player stood side by side (<see cref="LayoutSlotInput.SideBySide"/>) make a stack each side, alike, and an odd one in the middle.
         /// </summary>
         private List<Item> StackDecks(List<Item> internals, double budget)
         {
@@ -406,7 +452,7 @@ public sealed class AutoLayoutSolver
             double gapZ = Math.Max(0, _s.InternalSpacingM);
             foreach (var group in internals
                          .GroupBy(i => (i.Input.Category, i.Input.ComponentDesignId, i.Length, i.Width, i.Height,
-                             LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority, i.Input.SpansBeam))
+                             LayoutRules.ProtectRank(i.Input, _style), i.Input.ProtectPriority, i.Input.SpansBeam, i.Input.ListOrder, i.Input.SideBySide))
                          .OrderBy(g => g.Key.ComponentDesignId, StringComparer.Ordinal).ThenBy(g => g.First().Id, StringComparer.Ordinal))
             {
                 var members = group.OrderBy(i => i.Id, StringComparer.Ordinal).ToList();
@@ -417,7 +463,12 @@ public sealed class AutoLayoutSolver
                     stacks.AddRange(members);
                     continue;
                 }
-                int count = (members.Count + per - 1) / per;
+                if (group.Key.SideBySide && members.Count % 2 == 1)
+                {
+                    stacks.Add(members[0]);
+                    members.RemoveAt(0);
+                }
+                int count = group.Key.SideBySide ? 2 * ((members.Count / 2 + per - 1) / per) : (members.Count + per - 1) / per;
                 int next = 0;
                 for (int k = 0; k < count; k++)
                 {
@@ -465,29 +516,17 @@ public sealed class AutoLayoutSolver
                 i.Deck?.Count ?? 0);
 
         /// <summary>
-        /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2), except that the rules come first:
-        /// engines always go aft, and the fuel tanks right in front of them when the style has them there (job solar-mounts-layout-1219:
-        /// wherever they are in the list; among themselves they keep its order). Then the style's sections, most protected first,
-        /// biggest, and by id.
+        /// Spine items fore to aft: in the design's list order (designer overhaul phase 4, Q2; ship designer 1224: before any rule of
+        /// the style), then, when that is not known, the style's sections (<see cref="SectionRank"/>: the engines last), most
+        /// protected first, biggest, and by id.
         /// </summary>
         List<Item> SpineOrder(IEnumerable<Item> items)
-            => items.OrderBy(AftRank).ThenBy(i => i.Input.ListOrder)
+            => items.OrderBy(i => i.Input.ListOrder)
                 .ThenBy(i => SectionRank(i.Input.Category)).ThenBy(i => (int)i.Input.Category)
                 .ThenBy(i => i, Comparer<Item>.Create((a, b) => LayoutRules.CompareProtection(a.Input, b.Input, _style)))
                 .ThenByDescending(i => FootLength(i) * FootWidth(i))
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
                 .ToList();
-
-        /// <summary>
-        /// Where the rules put a spine item: 2 for engines (aft-most), 1 for fuel tanks (just fore of them) when the style's own
-        /// order has them there (<see cref="_fuelAft"/>), 0 for the rest.
-        /// </summary>
-        int AftRank(Item item) => item.Input.Category switch
-        {
-            CoreCategory.Engines => 2,
-            CoreCategory.Fuel when _fuelAft => 1,
-            _ => 0,
-        };
 
         private RectM? LayInternals(List<Item> parts)
         {
@@ -506,6 +545,14 @@ public sealed class AutoLayoutSolver
                 width = Math.Max(width, Math.Min(innerD > 0 ? innerD : double.PositiveInfinity, internals.Max(StackHeight)));
             foreach (var item in internals)
                 width = Math.Max(width, item.Input.SpansBeam ? item.Width : Math.Min(FootLength(item), FootWidth(item)));
+            // Copies the player stood side by side share a row, however narrow the hull would be without them.
+            foreach (var group in internals.Where(i => i.Input.SideBySide).GroupBy(i => (i.Input.ListOrder, i.Input.ComponentDesignId)))
+            {
+                var first = group.First();
+                double across = Math.Min(FootLength(first), FootWidth(first));
+                int abreast = Math.Min(2 + group.Count() % 2, group.Count());
+                width = Math.Max(width, abreast * across + (abreast - 1) * _s.InternalSpacingM);
+            }
             foreach (var item in internals)
             {
                 // A part across the ship (a shuttlebay) keeps its own size, on the centreline (a lone slot in its row), never turned.
@@ -524,7 +571,7 @@ public sealed class AutoLayoutSolver
             // Sections in spine order (a list row, or a category where the list order is not known); inside a section, most
             // protected first, then biggest, then by id.
             var sections = SpineOrder(internals)
-                .GroupBy(i => (AftRank(i), i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
+                .GroupBy(i => (i.Input.ListOrder, SectionRank(i.Input.Category), (int)i.Input.Category))
                 .Select(g => g.ToList())
                 .ToList();
 
@@ -617,43 +664,74 @@ public sealed class AutoLayoutSolver
             }
 
             // Fore to aft, centred on X = 0 when nothing is pinned. A row that would hit a pinned slot moves aft past it; never past a
-            // pinned stern engine (ship designer 1222b), which moves aft of the spine instead (SettleSternEngines).
-            var pinnedRects = _items.Where(i => i.IsPinned && !_sternPinned.Contains(i)).Select(i => i.Rect!.Value).ToList();
-            double cursor = totalLength / 2;
+            // pinned thruster (ship designer 1222b), which moves out of the spine instead (SettleThrusters). Ship designer 1224: a row
+            // listed after a pinned inside part starts no further fore than level with it, and the whole spine starts further fore when a
+            // row listed before one would otherwise end up aft of it.
+            var pinnedRects = _items.Where(i => i.IsPinned && !_thrustersPinned.Contains(i)).Select(i => i.Rect!.Value).ToList();
+            var pinnedRows = !_ordered ? new List<(int Order, double X)>()
+                : _items.Where(i => i.IsPinned && i.Kind == LayoutMountKind.Internal).Select(i => (Order: i.Input.ListOrder, X: i.Rect!.Value.Centre.X)).ToList();
+            double begin = totalLength / 2;
+            double[] centres = Stations(begin);
+            for (int tries = 0; tries < 50; tries++)
+            {
+                double late = 0;
+                for (int r = 0; r < rows.Count; r++)
+                    foreach (var pin in pinnedRows.Where(p => p.Order > rows[r].Items[0].Input.ListOrder))
+                        late = Math.Max(late, pin.X - centres[r]);
+                if (late <= _s.DistanceToleranceM)
+                    break;
+                begin += late;
+                centres = Stations(begin);
+            }
+
+            // Each row's centre along the ship, the first starting at `from`.
+            double[] Stations(double from)
+            {
+                var at = new double[rows.Count];
+                double cursor = from;
+                for (int r = 0; r < rows.Count; r++)
+                {
+                    var row = rows[r];
+                    if (r > 0)
+                        cursor -= row.NewSection ? _gap : _s.InternalSpacingM;
+                    double rowLength = row.Items.Max(FootLength);
+                    foreach (var pin in pinnedRows.Where(p => p.Order < row.Items[0].Input.ListOrder))
+                        cursor = Math.Min(cursor, pin.X + rowLength / 2);
+                    while (true)
+                    {
+                        double centreX = cursor - rowLength / 2;
+                        double pushTo = double.PositiveInfinity;
+                        for (int k = 0; k < row.Items.Count; k++)
+                        {
+                            var rect = new RectM(centreX, row.Ys[k], FootLength(row.Items[k]), FootWidth(row.Items[k]));
+                            foreach (var pinned in pinnedRects)
+                            {
+                                if (pinned.Expanded(_gap).OverlapArea(rect) > _s.AreaToleranceM2)
+                                    pushTo = Math.Min(pushTo, pinned.MinX - _gap);
+                            }
+                        }
+                        if (double.IsPositiveInfinity(pushTo))
+                            break;
+                        cursor = pushTo;
+                    }
+                    at[r] = cursor - rowLength / 2;
+                    cursor -= rowLength;
+                }
+                return at;
+            }
+
             for (int r = 0; r < rows.Count; r++)
             {
-                var row = rows[r];
-                if (r > 0)
-                    cursor -= row.NewSection ? _gap : _s.InternalSpacingM;
-                double rowLength = row.Items.Max(FootLength);
-                while (true)
-                {
-                    double centreX = cursor - rowLength / 2;
-                    double pushTo = double.PositiveInfinity;
-                    for (int k = 0; k < row.Items.Count; k++)
-                    {
-                        var rect = new RectM(centreX, row.Ys[k], FootLength(row.Items[k]), FootWidth(row.Items[k]));
-                        foreach (var pinned in pinnedRects)
-                        {
-                            if (pinned.Expanded(_gap).OverlapArea(rect) > _s.AreaToleranceM2)
-                                pushTo = Math.Min(pushTo, pinned.MinX - _gap);
-                        }
-                    }
-                    if (double.IsPositiveInfinity(pushTo))
-                        break;
-                    cursor = pushTo;
-                }
-                for (int k = 0; k < row.Items.Count; k++)
+                for (int k = 0; k < rows[r].Items.Count; k++)
                 {
                     // Each part of a stack or column at its own size, centred on the same spot.
-                    foreach (var part in Members(row.Items[k]))
+                    foreach (var part in Members(rows[r].Items[k]))
                     {
-                        var rect = new RectM(cursor - rowLength / 2, row.Ys[k], part.Length, part.Width);
+                        var rect = new RectM(centres[r], rows[r].Ys[k], part.Length, part.Width);
                         part.Rect = rect;
                         AddPlaced(part, rect, LayoutFace.None);
                     }
                 }
-                cursor -= rowLength;
             }
 
             RectM? box = null;
@@ -674,39 +752,42 @@ public sealed class AutoLayoutSolver
             // exactly one large weapon is a spinal mount, alone in the fore row on the centreline. Small ones stay on the sides.
             double total = _items.Sum(i => i.Input.VolumeM3);
             var large = exposed.Where(i => i.Input.Category == CoreCategory.Weapons && i.Kind == LayoutMountKind.Straddle
-                                           && (i.Faces & LayoutFace.Fore) != 0 && i.Input.VolumeM3 >= _s.LargeWeaponShare * total && total > 0)
+                                           && (i.Faces & LayoutFace.Fore) != 0 && !HasInternal(i, earlier: true) && i.Input.VolumeM3 >= _s.LargeWeaponShare * total && total > 0)
                 .OrderBy(i => i.Input.ComponentDesignId, StringComparer.Ordinal).ThenBy(i => i.Id, StringComparer.Ordinal).ToList();
             _spinal = large.Count == 1;
             for (int k = 0; k < large.Count; k++)
-                large[k].Face = k / 2 % 2 == 1 && (large[k].Faces & LayoutFace.Aft) != 0 ? LayoutFace.Aft : LayoutFace.Fore;
+                large[k].Face = k / 2 % 2 == 1 && (large[k].Faces & LayoutFace.Aft) != 0 && !HasInternal(large[k], earlier: false) ? LayoutFace.Aft : LayoutFace.Fore;
             var groups = exposed
                 .Where(i => !large.Contains(i))
                 .OrderBy(i => i.Input.ComponentDesignId, StringComparer.Ordinal)
                 .ThenBy(i => i.Id, StringComparer.Ordinal)
-                .GroupBy(i => (i.Input.ComponentDesignId, i.Kind, i.Faces, i.Length, i.Width));
+                .GroupBy(i => (i.Input.ComponentDesignId, i.Kind, i.Faces, i.Length, i.Width, i.Input.ListOrder));
             foreach (var group in groups)
             {
                 var members = group.ToList();
                 if (members[0].Input.Category == CoreCategory.Engines && (members[0].Faces & LayoutFace.Aft) != 0)
                 {
+                    // At the stern, the style's place for them, unless the list puts them ahead of a part inside the hull: pairs
+                    // of them then stand out on the sides as pods. An odd number cannot thrust evenly there and keeps the stern.
                     foreach (var m in members)
                         m.Face = LayoutFace.Aft;
+                    if (members.Count % 2 == 0 && IsThruster(members[0]) && HasInternal(members[0], earlier: false))
+                        for (int k = 0; k + 1 < members.Count; k += 2)
+                        {
+                            Pair(members[k], members[k + 1]);
+                            members[k].Kind = members[k + 1].Kind = LayoutMountKind.External;
+                        }
                     continue;
                 }
                 if (_style.Symmetric && (members[0].Faces & LayoutFace.Both) == LayoutFace.Both)
                 {
                     for (int k = 0; k + 1 < members.Count; k += 2)
-                    {
-                        members[k].Face = LayoutFace.Port;
-                        members[k + 1].Face = LayoutFace.Starboard;
-                        members[k].Twin = members[k + 1];
-                        members[k + 1].IsTwin = true;
-                    }
+                        Pair(members[k], members[k + 1]);
                     if (members.Count % 2 == 1)
                     {
                         var last = members[^1];
-                        last.Face = (last.Faces & LayoutFace.Fore) != 0 ? LayoutFace.Fore
-                            : (last.Faces & LayoutFace.Aft) != 0 ? LayoutFace.Aft
+                        last.Face = (last.Faces & LayoutFace.Fore) != 0 && !HasInternal(last, earlier: true) ? LayoutFace.Fore
+                            : (last.Faces & LayoutFace.Aft) != 0 && !HasInternal(last, earlier: false) ? LayoutFace.Aft
                             : LayoutFace.Port;
                     }
                     continue;
@@ -738,10 +819,18 @@ public sealed class AutoLayoutSolver
                 }
             }
 
-            // Each exposed slot turns to point out of its face; a quarter turn swaps its length and width.
+            static void Pair(Item port, Item starboard)
+            {
+                port.Face = LayoutFace.Port;
+                starboard.Face = LayoutFace.Starboard;
+                port.Twin = starboard;
+                starboard.IsTwin = true;
+            }
+
+            // Each exposed slot turns to point out of its face (an engine always fires aft); a quarter turn swaps its length and width.
             foreach (var item in exposed)
             {
-                item.Rotation = LayoutRules.RotationFor(LayoutRules.NaturalFace(item.Input), item.Face);
+                item.Rotation = LayoutRules.RotationOn(item.Input, item.Face);
                 if (item.Rotation % 180 != 0)
                     (item.Length, item.Width) = (item.Width, item.Length);
             }
@@ -970,6 +1059,10 @@ public sealed class AutoLayoutSolver
                 double standoff = surface ? 0 : _s.ExternalStandoffM;
                 if (item.Face is LayoutFace.Port or LayoutFace.Starboard)
                 {
+                    // An engine pod starts out where its plume, however far the hull runs on aft of it, passes clear of the hull; it
+                    // then settles in as far as the plume allows.
+                    if (LayoutRules.HasPlume(item.Input) && LayoutRules.EffectiveArc(item.Input, item.Kind, new RectM(0, 0, item.Length, item.Width), item.Face, _s) is { } plume)
+                        standoff += plume.RangeM * Math.Tan(plume.HalfAngleDeg * Math.PI / 180);
                     double baseY = (surface ? _halfY : _skinBox.MaxY) + standoff;
                     double sign = item.Face == LayoutFace.Port ? 1 : -1;
                     RectM? found = null;
@@ -1143,8 +1236,12 @@ public sealed class AutoLayoutSolver
         private RectM? TryAlongSide(Item item, double centreY)
         {
             var (lo, hi, start) = SideRange(item);
-            return Scan(v => new RectM(v, centreY, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face, mirrored: item.Twin != null,
-                nearStart: Amidships(item));
+            RectM? Along(List<RectM>? keepOff) => Scan(v => new RectM(v, centreY, item.Length, item.Width), start, lo, hi, alongX: true, item, item.Face,
+                mirrored: item.Twin != null, nearStart: Amidships(item), keepOff: keepOff);
+            // A gun keeps off the sides of the cargo holds and fuel tanks, where shuttles come alongside, when it finds room elsewhere.
+            var docks = item.Input.Category != CoreCategory.Weapons ? new List<RectM>()
+                : _items.Where(i => i.Rect != null && i.Kind == LayoutMountKind.Internal && i.Input.Category is CoreCategory.Cargo or CoreCategory.Fuel).Select(i => i.Rect!.Value).ToList();
+            return (docks.Count > 0 ? Along(docks) : null) ?? Along(null);
         }
 
         /// <summary>
@@ -1156,6 +1253,20 @@ public sealed class AutoLayoutSolver
         /// of them, centred on the hull, begins; otherwise the second pair would be pushed out past the tips of the first.
         /// </summary>
         private (double Lo, double Hi, double Start) SideRange(Item item)
+        {
+            var (lo, hi, start) = StyleRange(item);
+            if (Window(item) is not { } window)
+                return (lo, hi, start);
+            // Ship designer 1224: only where the parts list lets it stand, off the straight part of the side if it must. An engine pod
+            // goes as far aft as it may.
+            double least = Math.Max(lo, window.Lo), most = Math.Min(hi, window.Hi);
+            if (least > most)
+                least = most = Math.Clamp((lo + hi) / 2, window.Lo, window.Hi);
+            return (least, most, LayoutRules.HasPlume(item.Input) ? least : Math.Clamp(start, least, most));
+        }
+
+        /// <summary><see cref="SideRange"/> as the style has it, without the parts list's order.</summary>
+        private (double Lo, double Hi, double Start) StyleRange(Item item)
         {
             double lo = _aftX + _chamfer + item.Length / 2;
             double hi = _foreX - _chamfer - item.Length / 2;
@@ -1200,11 +1311,11 @@ public sealed class AutoLayoutSolver
 
         /// <summary>
         /// A part on a side placed from its start out (nearest it first) instead of from the bow: a small weapon (amidships) or a
-        /// solar panel (the middle of the fuel tanks).
+        /// solar panel (the middle of the fuel tanks), or an engine pod (as far aft as the list lets it stand).
         /// </summary>
         private bool Amidships(Item item)
             => item.Face is LayoutFace.Port or LayoutFace.Starboard
-               && (item.Input.Category == CoreCategory.Solar || item.Input.Category == CoreCategory.Weapons && !_spinal);
+               && (item.Input.Category == CoreCategory.Solar || LayoutRules.HasPlume(item.Input) || item.Input.Category == CoreCategory.Weapons && !_spinal);
 
         private void Commit(Item item, RectM rect)
         {
@@ -1269,8 +1380,11 @@ public sealed class AutoLayoutSolver
             => HullContour.Outline(Parts(), _clear, _armor, _s.StraddleInsideFraction, extra, _ends);
 
         /// <summary>Every placed slot as the contour sees it.</summary>
-        private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i => new HullPart(i.Rect!.Value, i.Kind,
-            i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box), i.Input.Pinned)).ToList();
+        private List<HullPart> Parts() => _items.Where(i => i.Rect != null).Select(i =>
+        {
+            var face = i.Kind != LayoutMountKind.Straddle ? LayoutFace.None : i.Face != LayoutFace.None ? i.Face : LayoutRules.FaceOf(i.Rect!.Value, _box);
+            return new HullPart(i.Rect!.Value, i.Kind == LayoutMountKind.Straddle ? LayoutRules.HullKind(i.Input, face) : i.Kind, face, i.Input.Pinned);
+        }).ToList();
 
         // ---- Free-space search ----
 
@@ -1332,9 +1446,10 @@ public sealed class AutoLayoutSolver
         /// positions just past either end of it. Along X the fore-most candidate is tried first; along Y the one nearest the centreline
         /// (port before starboard). With <paramref name="mirrored"/> the mirror image across the centreline must be free too.
         /// </summary>
+        /// <param name="keepOff">Along X, parts whose whole stretch of the ship is kept clear of too.</param>
         /// <param name="nearStart">Along X, try the candidate nearest <paramref name="start"/> first (fore of two as far), not the fore-most.</param>
         private RectM? Scan(Func<double, RectM> rectAt, double start, double lo, double hi, bool alongX, Item item, LayoutFace face, bool mirrored,
-            bool slotsOnly = false, bool nearStart = false)
+            bool slotsOnly = false, bool nearStart = false, List<RectM>? keepOff = null)
         {
             var candidates = new List<double> { Math.Clamp(start, lo, hi) };
             var seen = new List<double>(candidates);
@@ -1351,6 +1466,8 @@ public sealed class AutoLayoutSolver
                     var mirrorFace = face == LayoutFace.Port ? LayoutFace.Starboard : face == LayoutFace.Starboard ? LayoutFace.Port : face;
                     blockers.AddRange(Blockers(rect.MirroredY, item, mirrorFace, alongX, slotsOnly).Select(b => b.MirroredY));
                 }
+                if (keepOff != null)
+                    blockers.AddRange(keepOff.Where(k => Math.Min(k.MaxX, rect.MaxX) - Math.Max(k.MinX, rect.MinX) > _s.DistanceToleranceM));
                 if (blockers.Count == 0)
                     return rect;
                 foreach (var b in blockers)

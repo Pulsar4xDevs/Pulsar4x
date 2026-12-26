@@ -46,9 +46,9 @@ namespace Pulsar4X.Client
 
         public static NavWindow GetInstance(EntityState orderEntity)
         {
-            if(!_uiState.TryGetUniqueWindow<NavWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<NavWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new NavWindow(orderEntity.Id, orderEntity.StarSystemId!));
+                window = _uiState.WindowManager.AddUniqueWindow(new NavWindow(orderEntity.Id, orderEntity.StarSystemId!));
                 window.HardRefresh();
                 return window;
             }
@@ -314,7 +314,7 @@ namespace Pulsar4X.Client
                     ImGui.NewLine();
                     double fuelMass = thrust.TotalFuelKg;
                     double cargoMass = entity.GetView<CargoStorageView>()?.TotalStoredMassKg ?? 0;
-                    ImGui.TextUnformatted("Availible Δv: " + Stringify.Velocity(thrust.DeltaVMps));
+                    ImGui.TextUnformatted("Available Δv: " + Stringify.Velocity(thrust.DeltaVMps));
                     ImGui.TextUnformatted("Dry Mass:" + Stringify.Mass(massVolume.DryMassKg, "0.######"));
                     ImGui.TextUnformatted("Total Mass: " + Stringify.Mass(massVolume.MassKg));
                     ImGui.TextUnformatted("Non Fuel Cargo: " + Stringify.Mass(cargoMass - fuelMass));
@@ -409,7 +409,7 @@ namespace Pulsar4X.Client
             } ImGui.SameLine();
             if (ImGui.Button("+Apsis##t"))
             {
-                _atDatetime -= TimeSpan.FromSeconds(halfPeriod);
+                _atDatetime += TimeSpan.FromSeconds(halfPeriod);
                 tseconds += halfPeriod;
                 changes = true;
             } ImGui.SameLine();
@@ -491,7 +491,7 @@ namespace Pulsar4X.Client
             } ImGui.SameLine();
             if (ImGui.Button("+Apsis##t"))
             {
-                _atDatetime -= TimeSpan.FromSeconds(halfPeriod);
+                _atDatetime += TimeSpan.FromSeconds(halfPeriod);
                 tseconds += halfPeriod;
                 changes = true;
             } //ImGui.SameLine();

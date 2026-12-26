@@ -43,7 +43,7 @@ namespace Pulsar4X.Client
 
         private NewtonionRadialOrderUI? _newtonUI;
 
-        string _displayText;
+        string _displayText = null!;
         string _tooltipText = "";
 
         WarpMoveOrderWidget? _moveWidget;
@@ -94,7 +94,7 @@ namespace Pulsar4X.Client
             };
 
             var mainWin = (PulsarMainWindow)_uiState.ViewPort;
-            mainWin.MouseButtonUpOccured += (object sender, SDL.Event e) => {
+            mainWin.MouseButtonUpOccured += (object? sender, SDL.Event e) => {
                 if (e.Button.Button == 1)
                     fsm[(byte)CurrentState, (byte)Events.SelectedPosition].Invoke();
                 else if (e.Button.Button == 3)
@@ -114,9 +114,9 @@ namespace Pulsar4X.Client
 
         internal static WarpOrderWindow GetInstance(EntityState entity, bool SMMode = false)
         {
-            if(!_uiState.TryGetUniqueWindow<WarpOrderWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<WarpOrderWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new WarpOrderWindow(entity.Id, entity.StarSystemId!));
+                window = _uiState.WindowManager.AddUniqueWindow(new WarpOrderWindow(entity.Id, entity.StarSystemId!));
                 return window;  // Entity is set from ctor.
             }
 

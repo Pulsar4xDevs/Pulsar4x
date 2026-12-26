@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Datablobs;
@@ -20,7 +21,7 @@ namespace Pulsar4X.Tests
     public class NewtonSimpleProcessorTests
     {
         private static readonly Game Game = InitializeGame();
-        private StarSystem _sys;
+        private StarSystem _sys = null!;
         private DateTime _epoch;
 
         static Game InitializeGame()
@@ -36,7 +37,7 @@ namespace Pulsar4X.Tests
         public void SetUp()
         {
             foreach (var sys in Game.Systems)
-                sys.SetActivityState(SystemActivityState.Stasis);
+                sys.SetActivityStateInternal(SystemActivityState.Stasis);
             _sys = new StarSystem();
             _sys.Initialize(Game, "SimpleNewt", -1);
             _sys.IncrementExternalObserver(priority: true);
@@ -53,7 +54,7 @@ namespace Pulsar4X.Tests
             Assert.IsTrue(db.IsComplete, "enough fuel in one pulse should snap to the target orbit");
             Assert.IsFalse(db.IsFailed);
             Assert.IsTrue(ship.TryGetDataBlob<OrbitDB>(out var orbit));
-            Assert.Less(orbit.Eccentricity, 0.05, "target was circularise");
+            Assert.Less(orbit!.Eccentricity, 0.05, "target was circularise");
             Assert.AreEqual(targetKE.SemiMajorAxis, orbit.SemiMajorAxis, targetKE.SemiMajorAxis * 0.02);
         }
 
@@ -63,8 +64,10 @@ namespace Pulsar4X.Tests
             var (ship, startKE, targetKE, db) = MakeCirculariseBurn(fuelBurnRateKgS: 50, deltaVBudget: 20_000);
 
             var dv = DeltaVBetween(startKE, targetKE, _epoch);
-            var mass = ship.GetDataBlob<MassVolumeDB>().MassTotal;
-            var ve = ship.GetDataBlob<NewtonThrustAbilityDB>().ExhaustVelocity;
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var mass = massVolumeDB.MassTotal;
+            if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+            var ve = newtonThrustAbilityDB.ExhaustVelocity;
             var fuelTotal = OrbitMath.TsiolkovskyFuelUse(mass, ve, dv);
             var tBurn = TimeSpan.FromSeconds(fuelTotal / 50);
             Assert.Greater(tBurn.TotalSeconds, 60, "precondition: burn does not fit in one 30s pulse");
@@ -85,7 +88,7 @@ namespace Pulsar4X.Tests
             Assert.IsTrue(db.IsComplete, "after t_burn the interpolation should reach the target");
             Assert.IsFalse(db.IsFailed);
             Assert.IsTrue(ship.TryGetDataBlob<OrbitDB>(out var orbit));
-            Assert.Less(orbit.Eccentricity, 0.05);
+            Assert.Less(orbit!.Eccentricity, 0.05);
         }
 
         [Test]
@@ -130,7 +133,8 @@ namespace Pulsar4X.Tests
             var sol = TestingUtilities.BasicSol(_sys);
             var planet = Entity.Create();
             var planetMass = 0.64174e24;
-            var planetOrbit = OrbitDB.FromAsteroidFormat(sol, sol.GetDataBlob<MassVolumeDB>().MassDry,
+            if (!sol.TryGetDataBlob<MassVolumeDB>(out var solMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var planetOrbit = OrbitDB.FromAsteroidFormat(sol, solMassVolumeDB.MassDry,
                 planetMass, 1.524, 0, 0, 0, 0, 0, _epoch);
             _sys.AddEntity(planet, new BaseDataBlob[]
             {
@@ -166,17 +170,19 @@ namespace Pulsar4X.Tests
             Assert.Greater(startKE.Eccentricity, 0.2, "precondition: start is not circular");
             Assert.Less(targetKE.Eccentricity, 0.01, "precondition: target is circular");
 
-            var data = faction.GetDataBlob<FactionInfoDB>().Data;
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             data.Unlock("methalox");
             var fuel = data.CargoGoods.GetAny("methalox");
             Assert.IsNotNull(fuel);
-            var thrust = new NewtonThrustAbilityDB(fuel.UniqueID)
+            var thrust = new NewtonThrustAbilityDB(fuel!.UniqueID)
             {
                 ThrustInNewtons = fuelBurnRateKgS * 10_000,
                 ExhaustVelocity = 10_000,
                 FuelBurnRate = fuelBurnRateKgS
             };
-            double wet = ship.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double wet = shipMassVolumeDB.MassTotal;
             double dry = wet / Math.Exp(deltaVBudget / thrust.ExhaustVelocity);
             thrust.SetFuel(Math.Max(wet - dry, 1), wet);
             ship.SetDataBlob(thrust);

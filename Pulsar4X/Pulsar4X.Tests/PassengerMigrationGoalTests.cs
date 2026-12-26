@@ -74,13 +74,16 @@ public class PassengerMigrationGoalTests
         Assert.That(MigrationPlanner.OpenJobs(sol.Luna), Is.EqualTo(Sol.LunaJobs));
 
         // Raising the wage refreshes the ledger at once: the route's first batch signs up.
-        var row = sol.Earth.GetDataBlob<ColonyMigrationDB>().Waiting.Single();
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        var row = colonyMigrationDB.Waiting.Single();
         Assert.That(row.DestinationId, Is.EqualTo(sol.Luna.Id));
         Assert.That(row.Pushed, Is.EqualTo(0), "nobody is pushed out of Earth");
         long expected = (long)Math.Floor(Sol.EarthPeople * MigrationPlanner.VoluntaryDailyShare * 0.5);
         Assert.That(row.Voluntary, Is.EqualTo(expected), "a batch: 1 % of civilians times the 0.5 pull gain (200 % against 100 %)");
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(expected));
-        Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("waiting to leave"));
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var lunaColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(lunaColonyMigrationDB.Accepting, Is.EqualTo(expected));
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var earthColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(earthColonyMigrationDB.Status, Does.Contain("waiting to leave"));
 
         // One game day of the live path: the daily workforce pass refreshes the ledgers and adds the day's batch.
         sol.Day();
@@ -112,7 +115,8 @@ public class PassengerMigrationGoalTests
         // Cutting the wage to Earth's drops the volunteers, and the status says why.
         sol.FrontierWage(1.0);
         Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0));
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("Wages here match other colonies"));
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Status, Does.Contain("Wages here match other colonies"));
 
         // The daily pass still adds its batch.
         sol.FrontierWage(2.0);
@@ -136,7 +140,8 @@ public class PassengerMigrationGoalTests
         Assert.That(earth.HasDataBlob<ColonyMigrationDB>(), Is.True, "the ledger is made on load");
         long expected = (long)Math.Floor(Sol.EarthPeople * MigrationPlanner.VoluntaryDailyShare * 0.5);
         Assert.That(MigrationBook.Waiting(earth, luna.Id, sol.Species.Id), Is.EqualTo(expected));
-        Assert.That(luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(expected));
+        if (!luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Accepting, Is.EqualTo(expected));
 
         // Loading the same save again does not add a second batch.
         var again = Game.Load(Game.Save(loaded));
@@ -150,19 +155,23 @@ public class PassengerMigrationGoalTests
         // The playtest scene (lunaAttemptPax.sav): Luna with 200 support of Prefab Infra, a 250 % wage and 14 open jobs.
         var sol = Sol.Build();
         sol.RealOrbits();
-        var moon = sol.Luna.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!sol.Luna.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var moon = colonyInfoDB.PlanetEntity;
         // As saved before the fix: the moon's orbit around Earth read as its distance from the sun.
-        moon.GetDataBlob<SystemBodyInfoDB>().BaseTemperature = 5481;
+        if (!moon.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        systemBodyInfoDB.BaseTemperature = 5481;
         Assert.That(MigrationPlanner.Room(sol.Luna, sol.Species.Id), Is.LessThan(5), "thousands of degrees leave almost no room");
 
         MoonTemperatureFix.AfterLoad(sol.Game);
-        Assert.That(moon.GetDataBlob<SystemBodyInfoDB>().BaseTemperature, Is.InRange(-10f, 10f), "Earth-distance blackbody");
+        if (!moon.TryGetDataBlob<SystemBodyInfoDB>(out var moonSystemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        Assert.That(moonSystemBodyInfoDB.BaseTemperature, Is.InRange(-10f, 10f), "Earth-distance blackbody");
         Assert.That(MigrationPlanner.Room(sol.Luna, sol.Species.Id), Is.EqualTo(Sol.LunaRoom / 2), "airless: colony cost 2");
 
         Workforce.SetTarget(sol.Luna, 14);
         sol.FrontierWage(2.5);
         Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(14), "capped by Luna's open jobs");
-        Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("waiting to leave"));
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Status, Does.Contain("waiting to leave"));
     }
 
     [Test]
@@ -175,9 +184,12 @@ public class PassengerMigrationGoalTests
             sol.Day();
 
         Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0));
-        Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Waiting, Is.Empty);
-        Assert.That(sol.Earth.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("no colony offering higher wages or open jobs"));
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("Wages here match other colonies"));
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Waiting, Is.Empty);
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB2)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB2.Status, Does.Contain("no colony offering higher wages or open jobs"));
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB3)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB3.Status, Does.Contain("Wages here match other colonies"));
     }
 
     [Test]
@@ -188,13 +200,15 @@ public class PassengerMigrationGoalTests
         Workforce.SetTarget(sol.Luna, 0);
         MigrationBook.Refresh(sol.Manager);
         Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0), "no open jobs, no volunteers");
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("No open jobs here"));
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Status, Does.Contain("No open jobs here"));
 
         Workforce.SetTarget(sol.Luna, Sol.LunaJobs);
         sol.Population(sol.Luna, Sol.LunaRoom);
         MigrationBook.Refresh(sol.Manager);
         Assert.That(MigrationBook.Waiting(sol.Earth, sol.Luna.Id, sol.Species.Id), Is.EqualTo(0), "no housing room, no volunteers");
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Status, Does.Contain("No housing room here"));
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB2)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB2.Status, Does.Contain("No housing room here"));
     }
 
     // ------------------------------------------------------------------ Trade and Haul never carry colonists
@@ -324,7 +338,8 @@ public class PassengerMigrationGoalTests
         Assert.That(sol.Funds() - before, Is.EqualTo(SpeciesCargo.FareCreditsPerPerson * boarded));
 
         // Everyone who signed up is moved; the next wake holds and looks again rather than failing.
-        sol.Earth.GetDataBlob<ColonyMigrationDB>().Waiting.Clear();
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        colonyMigrationDB.Waiting.Clear();
         var idle = new PassengerPlan().Plan(sol.Ship, goal, sol.Now);
         Assert.That(idle.Status, Is.EqualTo(GoalStatus.Active));
         Assert.That(idle.Message, Is.EqualTo(PassengerPlan.NobodyWaiting));
@@ -451,12 +466,14 @@ public class PassengerMigrationGoalTests
 
         var parent = new Goal(GoalType.FleetPassengers);
         AgentProcessor.AssignGoal(fleet, parent);
-        var child = sol.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+        if (!sol.Ship.TryGetDataBlob<GoalsDB>(out var goalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+        var child = goalsDB.ActiveGoal;
         if (child == null || child.ParentGoalId != parent.Id || child.Status == GoalStatus.Planning)
         {
             // The hand-down pays the fleet's relay delay (about a second): run the ship's agent once it is handed.
             AgentProcessor.RunAgentNow(sol.Ship, start + TimeSpan.FromSeconds(2));
-            child = sol.Ship.GetDataBlob<GoalsDB>().ActiveGoal;
+            if (!sol.Ship.TryGetDataBlob<GoalsDB>(out var shipGoalsDB)) throw new KeyNotFoundException(nameof(GoalsDB));
+            child = shipGoalsDB.ActiveGoal;
         }
         Assert.That(child, Is.Not.Null, "the fleet handed the run down");
         Assert.That(child!.ParentGoalId, Is.EqualTo(parent.Id));
@@ -483,7 +500,8 @@ public class PassengerMigrationGoalTests
 
         Assert.That(sol.Now - start, Is.LessThan(TimeSpan.FromMinutes(1)), "no game time passed");
         Assert.That(sol.Aboard(), Is.EqualTo(0), "landed at Luna");
-        var queue = sol.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!sol.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queue = actionQueueDB.ActionList;
         Assert.That(queue.Any(a => a is PassengerExchangeAction && a.Status == ActionStatus.Succeeded), Is.False,
             "the finished landing is checked off straight away, not left sitting for 30 minutes");
         Assert.That(queue.Any(a => a.Status is ActionStatus.Queued or ActionStatus.Running && a is not PassengerExchangeAction), Is.True,
@@ -500,7 +518,7 @@ public class PassengerMigrationGoalTests
         // Same colony at both ends: every board and land is instant and in range, so each pass wakes the agent again.
         var goal = new Goal(GoalType.Passengers) { FixedPassengerRoute = true, SourceEntityId = sol.Earth.Id, DestEntityId = sol.Earth.Id };
         sol.AtEarth();
-        var ledger = sol.Earth.GetDataBlob<ColonyMigrationDB>();
+        if (!sol.Earth.TryGetDataBlob<ColonyMigrationDB>(out var ledger)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
         ledger.Waiting.Clear();
         ledger.Waiting.Add(new PassengerQueue { DestinationId = sol.Earth.Id, SpeciesId = sol.Species.Id, Voluntary = 1_000_000 });
 
@@ -513,7 +531,8 @@ public class PassengerMigrationGoalTests
 
     static void AssertBoardedThenMoving(Sol sol, Goal goal, DateTime start)
     {
-        var queue = sol.Ship.GetDataBlob<ActionQueueDB>().ActionList;
+        if (!sol.Ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var queue = shipActionQueueDB.ActionList;
         Assert.That(sol.Now - start, Is.LessThan(TimeSpan.FromMinutes(1)), "no game time passed");
         Assert.That(sol.Aboard(), Is.GreaterThan(0), "boarded at Earth");
         Assert.That(goal.Status, Is.EqualTo(GoalStatus.Active), goal.Message);
@@ -530,8 +549,8 @@ public class PassengerMigrationGoalTests
     static Entity NpcEarthColony(Sol sol, long people = 6000)
     {
         var npc = FactionFactory.CreateFaction(sol.Game, "Rivals");
-        var npcInfo = npc.GetDataBlob<FactionInfoDB>();
-        var info = sol.Faction.GetDataBlob<FactionInfoDB>();
+        if (!npc.TryGetDataBlob<FactionInfoDB>(out var npcInfo)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!sol.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Stances[npc.Id] = FactionStance.Friendly;
         npcInfo.Stances[sol.Faction.Id] = FactionStance.Friendly;
         FactionStanceRules.SetGrant(info, npc.Id, FactionGrants.Trade, true);
@@ -542,6 +561,7 @@ public class PassengerMigrationGoalTests
         var colonyInfo = new ColonyInfoDB { PlanetEntity = sol.EarthBody };
         colonyInfo.Population[sol.Species.Id] = people;
         var colony = Entity.Create(npc.Id);
+        if (!sol.EarthBody.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
         sol.System.AddEntity(colony, new List<BaseDataBlob>
         {
             new NameDB("Rival Earth"),
@@ -549,7 +569,7 @@ public class PassengerMigrationGoalTests
             new ColonyLifeSupportDB { MaxPopulation = 20000 },
             new CargoStorageDB("general-storage", 1000),
             new ComponentInstancesDB(),
-            new PositionDB(sol.EarthBody.GetDataBlob<PositionDB>().AbsolutePosition, sol.Star),
+            new PositionDB(positionDB.AbsolutePosition, sol.Star),
             MassVolumeDB.NewFromMassAndRadius_m(5.972e24, 6.371e6),
             new ActionQueueDB(),
             new GoalsDB(),
@@ -567,7 +587,8 @@ public class PassengerMigrationGoalTests
         colony.AddComponent(design);
         Workforce.Ensure(colony);
         ColonyNeeds.Ensure(colony);
-        colony.GetDataBlob<ColonyNeedsDB>().Satisfaction = 82;
+        if (!colony.TryGetDataBlob<ColonyNeedsDB>(out var colonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+        colonyNeedsDB.Satisfaction = 82;
         Assert.That(colony.Id, Is.GreaterThan(sol.Earth.Id), "the NPC colony comes after the player Earth colony in id order");
         return colony;
     }
@@ -590,7 +611,8 @@ public class PassengerMigrationGoalTests
         Assert.That(earth, Is.EqualTo(places), "the lower-id Earth colony queues up to Luna's places");
         Assert.That(rival, Is.GreaterThan(0), "the higher-id NPC colony also has passengers waiting for Luna");
         Assert.That(rival, Is.EqualTo(places), "each origin may queue up to Luna's places while nobody is committed");
-        Assert.That(sol.Luna.GetDataBlob<ColonyMigrationDB>().Accepting, Is.EqualTo(places), "Luna still only takes its own places");
+        if (!sol.Luna.TryGetDataBlob<ColonyMigrationDB>(out var colonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        Assert.That(colonyMigrationDB.Accepting, Is.EqualTo(places), "Luna still only takes its own places");
     }
 
     [Test]
@@ -637,18 +659,24 @@ public class PassengerMigrationGoalTests
         Assert.That(MigrationPlanner.PlacesLeft(sol.Luna, sol.Species.Id), Is.EqualTo(0));
 
         // Even if the NPC queue were stale, a ship boarding there cannot overfill Luna.
-        npc.GetDataBlob<ColonyMigrationDB>().Waiting.Add(new PassengerQueue { DestinationId = sol.Luna.Id, SpeciesId = sol.Species.Id, Voluntary = 100 });
+        if (!npc.TryGetDataBlob<ColonyMigrationDB>(out var npcColonyMigrationDB)) throw new KeyNotFoundException(nameof(ColonyMigrationDB));
+        npcColonyMigrationDB.Waiting.Add(new PassengerQueue { DestinationId = sol.Luna.Id, SpeciesId = sol.Species.Id, Voluntary = 100 });
         var third = sol.Liner("Third liner");
-        third.GetDataBlob<PositionDB>().RelativePosition = npc.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!third.TryGetDataBlob<PositionDB>(out var thirdPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!npc.TryGetDataBlob<PositionDB>(out var npcPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        thirdPositionDB.RelativePosition = npcPositionDB.AbsolutePosition;
         foreach (var holder in new[] { npc, third })
         {
-            holder.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
-            holder.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+            if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.TransferRate = 1_000_000;
+            if (!holder.TryGetDataBlob<CargoStorageDB>(out var holderCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            holderCargoStorageDB.TransferRangeDv_mps = 1e12;
         }
         var board = PassengerExchangeAction.Create(third, npc.Id, sol.Luna.Id, sol.Species.Id, PassengerSide.Board, 100);
         Assert.That(board.IsValidCommand(sol.Game), Is.True);
         board.Execute(sol.Now);
-        Assert.That(third.GetDataBlob<CargoStorageDB>().GetUnitsStored(sol.People, false), Is.EqualTo(0), "nobody boards for a destination whose places are taken");
+        if (!third.TryGetDataBlob<CargoStorageDB>(out var thirdCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(thirdCargoStorageDB.GetUnitsStored(sol.People, false), Is.EqualTo(0), "nobody boards for a destination whose places are taken");
         Assert.That(board.Details, Does.Contain("already taken"));
     }
 
@@ -791,7 +819,7 @@ public class PassengerMigrationGoalTests
 
             var system = new StarSystem();
             system.Initialize(game, "Sol", -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             var star = Entity.Create();
             system.AddEntity(star, new List<BaseDataBlob>
             {
@@ -799,7 +827,7 @@ public class PassengerMigrationGoalTests
             });
             var species = Entity.Create(faction.Id);
             system.AddEntity(species, new List<BaseDataBlob> { new NameDB("Humans"), Habitable() });
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Species.Add(species);
             SpeciesCargo.Register(info.Data, info.Species);
 
@@ -807,7 +835,8 @@ public class PassengerMigrationGoalTests
             sol.People = (SpeciesCargo)info.Data.CargoGoods.GetAny(species.Id.ToString())!;
             sol.EarthBody = sol.Body("Earth", new Vector3(1.496e11, 0, 0), star);
             sol.Earth = sol.Colony("Earth HQ", sol.EarthBody, EarthPeople, EarthRoom);
-            sol.Earth.GetDataBlob<ColonyNeedsDB>().Satisfaction = 82;
+            if (!sol.Earth.TryGetDataBlob<ColonyNeedsDB>(out var earthColonyNeedsDB)) throw new KeyNotFoundException(nameof(ColonyNeedsDB));
+            earthColonyNeedsDB.Satisfaction = 82;
             var moon = sol.Body("Moon", new Vector3(3.844e8, 0, 0), sol.EarthBody);
             sol.Luna = sol.Colony("Luna", moon, 0, LunaRoom);
             Assert.That(MarketRun.DistanceMeters(sol.Earth, sol.Luna), Is.EqualTo(3.844e8).Within(1), "Luna is a moon of Earth");
@@ -820,10 +849,12 @@ public class PassengerMigrationGoalTests
         public void RealOrbits()
         {
             var now = Game.TimePulse.GameGlobalDateTime;
-            Star.GetDataBlob<StarInfoDB>().Temperature = 5505; // the Sun's surface, in C
+            if (!Star.TryGetDataBlob<StarInfoDB>(out var starInfoDB)) throw new KeyNotFoundException(nameof(StarInfoDB));
+            starInfoDB.Temperature = 5505; // the Sun's surface, in C
             Star.SetDataBlob(new OrbitDB());
             EarthBody.SetDataBlob(OrbitDB.FromMajorPlanetFormat(Star, 1.989e30, 5.972e24, 1.0, 0.0167, 0, 0, 0, 0, now));
-            var moon = Luna.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!Luna.TryGetDataBlob<ColonyInfoDB>(out var lunaColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var moon = lunaColonyInfoDB.PlanetEntity;
             moon.SetDataBlob(OrbitDB.FromMajorPlanetFormat(EarthBody, 5.972e24, 7.35e22, 384399e3 / UniversalConstants.Units.MetersPerAu, 0.0549, 0, 0, 0, 0, now));
         }
 
@@ -835,14 +866,14 @@ public class PassengerMigrationGoalTests
         /// <summary>One game day of the live path: the daily workforce pass, which refreshes the migration ledgers.</summary>
         public void Day() => new WorkforceProcessor().ProcessManager(System, 86400);
 
-        public decimal Funds() => Faction.GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds();
+        public decimal Funds() => (Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Money.GetCurrentFunds();
 
         public long Population(Entity colony)
-            => colony.GetDataBlob<ColonyInfoDB>().Population.TryGetValue(Species.Id, out var people) ? people : 0;
+            => (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB) ? colonyColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.TryGetValue(Species.Id, out var people) ? people : 0;
 
-        public void Population(Entity colony, long people) => colony.GetDataBlob<ColonyInfoDB>().Population[Species.Id] = people;
+        public void Population(Entity colony, long people) => (colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population[Species.Id] = people;
 
-        public long Aboard() => Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(People, false);
+        public long Aboard() => (Ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB) ? shipCargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetUnitsStored(People, false);
 
 
         /// <summary>Give the liner a warp drive, so it can fly the move to Luna.</summary>
@@ -850,7 +881,8 @@ public class PassengerMigrationGoalTests
         {
             if (!Ship.HasDataBlob<WarpAbilityDB>())
                 Ship.SetDataBlob(new WarpAbilityDB { MaxSpeed = 1e6 });
-            Ship.GetDataBlob<WarpAbilityDB>().EnergyType = "electricity";
+            if (!Ship.TryGetDataBlob<WarpAbilityDB>(out var warpAbilityDB)) throw new KeyNotFoundException(nameof(WarpAbilityDB));
+            warpAbilityDB.EnergyType = "electricity";
             if (!Ship.HasDataBlob<EnergyGenAbilityDB>())
                 Ship.SetDataBlob(new EnergyGenAbilityDB(Game.TimePulse.GameGlobalDateTime)
                 {
@@ -861,7 +893,10 @@ public class PassengerMigrationGoalTests
             RealOrbits();
             // Ordinary transfer range, so Luna is not in reach from Earth orbit the way the scene's huge test range makes it.
             foreach (var holder in new Entity[] { Ship, Earth, Luna })
-                holder.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 0;
+            {
+                if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                cargoStorageDB.TransferRangeDv_mps = 0;
+            }
         }
 
         public void AtEarth() => Place(Earth);
@@ -869,10 +904,12 @@ public class PassengerMigrationGoalTests
 
         void Place(Entity colony)
         {
-            Ship.GetDataBlob<PositionDB>().RelativePosition = colony.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!Ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!colony.TryGetDataBlob<PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            shipPositionDB.RelativePosition = colonyPositionDB.AbsolutePosition;
             foreach (var holder in new[] { colony, Ship })
             {
-                var hold = holder.GetDataBlob<CargoStorageDB>();
+                if (!holder.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
                 hold.TransferRate = 1_000_000;
                 hold.TransferRangeDv_mps = 1e12;
             }
@@ -916,15 +953,20 @@ public class PassengerMigrationGoalTests
                 MassVolumeDB.NewFromMassAndRadius_m(1e6, 20),
             });
             if (captain)
-                ship.GetDataBlob<ShipInfoDB>().CommanderID = 1;
+            {
+                if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+                shipInfoDB.CommanderID = 1;
+            }
             return ship;
         }
 
         public Entity FleetOf(Entity ship)
         {
             var fleet = Entity.Create(Faction.Id);
-            System.AddEntity(fleet, new List<BaseDataBlob> { new NameDB("Fleet of " + ship.GetDataBlob<NameDB>().DefaultName), new FleetDB() });
-            fleet.GetDataBlob<FleetDB>().AddChild(ship);
+            if (!ship.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            System.AddEntity(fleet, new List<BaseDataBlob> { new NameDB("Fleet of " + nameDB.DefaultName), new FleetDB() });
+            if (!fleet.TryGetDataBlob<FleetDB>(out var fleetDB)) throw new KeyNotFoundException(nameof(FleetDB));
+            fleetDB.AddChild(ship);
             if (!ship.HasDataBlob<WarpAbilityDB>() && !ship.HasDataBlob<NewtonThrustAbilityDB>())
                 ship.SetDataBlob(new WarpAbilityDB { MaxSpeed = 1e6 });
             return fleet;
@@ -952,6 +994,7 @@ public class PassengerMigrationGoalTests
             var info = new ColonyInfoDB { PlanetEntity = body };
             if (people > 0)
                 info.Population[Species.Id] = people;
+            if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
             System.AddEntity(colony, new List<BaseDataBlob>
             {
                 new NameDB(name),
@@ -960,7 +1003,7 @@ public class PassengerMigrationGoalTests
                 new CargoStorageDB("general-storage", 1000),
                 new ComponentInstancesDB(),
                 // Placed over its body in the star's frame, like the ship, so a ship parked here is in transfer range.
-                new PositionDB(body.GetDataBlob<PositionDB>().AbsolutePosition, Star),
+                new PositionDB(bodyPositionDB.AbsolutePosition, Star),
                 MassVolumeDB.NewFromMassAndRadius_m(5.972e24, 6.371e6),
                 new ActionQueueDB(),
                 new GoalsDB(),

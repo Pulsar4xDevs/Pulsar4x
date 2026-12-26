@@ -30,15 +30,18 @@ public class ManoeuvreBurnSensorTests
     /// <summary>Everything a sensor <paramref name="distance_m"/> off receives from <paramref name="ship"/>, summed over the waveforms.</summary>
     static double TotalFlux(Entity ship, double distance_m)
     {
-        var at = ship.GetDataBlob<PositionDB>().AbsolutePosition;
-        return SensorTools.AttenuatedForDistance(ship.GetDataBlob<SensorProfileDB>(), at, at + new Vector3(distance_m, 0, 0)).Values.Sum();
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var at = positionDB.AbsolutePosition;
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var sensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        return SensorTools.AttenuatedForDistance(sensorProfileDB, at, at + new Vector3(distance_m, 0, 0)).Values.Sum();
     }
 
     /// <summary>The furthest the receiver still detects <paramref name="ship"/> (signal above zero), by bisection on a log scale.</summary>
     static double DetectionRange(Entity ship, SensorReceiverAtb receiver)
     {
-        var profile = ship.GetDataBlob<SensorProfileDB>();
-        var at = ship.GetDataBlob<PositionDB>().AbsolutePosition;
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var at = shipPositionDB.AbsolutePosition;
         bool Seen(double d) => SensorTools.DetectonQuality(receiver,
             SensorTools.AttenuatedForDistance(profile, at, at + new Vector3(d, 0, 0))).SignalStrength_W > 0;
         double lo = 1e3, hi = 1e15;
@@ -59,17 +62,20 @@ public class ManoeuvreBurnSensorTests
     {
         var kit = OrdnanceTestKit.Quickstart();
         var ship = kit.Ship(kit.Faction, name);
-        Assume.That(ship.GetDataBlob<NewtonThrustAbilityDB>().ThrustInNewtons, Is.GreaterThan(0));
-        Assume.That(ship.GetDataBlob<SensorProfileDB>().EmittedEMSpectra.Any(e => e.Kind == EmissionKind.Drive), "the design's engines show a plume");
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        Assume.That(newtonThrustAbilityDB.ThrustInNewtons, Is.GreaterThan(0));
+        if (!ship.TryGetDataBlob<SensorProfileDB>(out var shipSensorProfileDB)) throw new KeyNotFoundException(nameof(SensorProfileDB));
+        Assume.That(shipSensorProfileDB.EmittedEMSpectra.Any(e => e.Kind == EmissionKind.Drive), "the design's engines show a plume");
         var receiver = kit.Info.InternalComponentDesigns[Optical].GetAttribute<SensorReceiverAtb>();
         return (kit, ship, receiver);
     }
 
     static void Fuel(OrdnanceTestKit kit, Entity ship, double kg)
     {
-        var thrust = ship.GetDataBlob<NewtonThrustAbilityDB>();
-        var fuel = kit.Faction.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(thrust.FuelType);
-        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel, kg);
+        if (!ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        if (!kit.Faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var fuel = factionInfoDB.Data.CargoGoods.GetAny(thrust.FuelType);
+        Pulsar4X.Storage.CargoTransferProcessor.AddRemoveCargoMass(ship, fuel!, kg);
     }
 
     [Test]
@@ -83,7 +89,8 @@ public class ManoeuvreBurnSensorTests
         Assert.That(SensorTools.DriveLoad(ship), Is.EqualTo(0), "parked in orbit");
 
         var parent = ship.GetSOIParentEntity()!;
-        double r = ship.GetDataBlob<OrbitDB>().SemiMajorAxis;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double r = orbitDB.SemiMajorAxis;
         Assert.That(ChangeOrbitalAltitudeAction.TryPlanBurns(ship, r * 1.05, now, out var burns, out string reason), Is.True, reason);
         var (start, end, _) = burns[0];
 
@@ -133,7 +140,8 @@ public class ManoeuvreBurnSensorTests
         double coastFlux = TotalFlux(ship, near);
         double coastRange = DetectionRange(ship, receiver);
         var parent = ship.GetSOIParentEntity()!;
-        double r = ship.GetDataBlob<OrbitDB>().SemiMajorAxis;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double r = shipOrbitDB.SemiMajorAxis;
         Assert.That(ChangeOrbitalAltitudeAction.TryPlanBurns(ship, r * 1.05, now, out var burns, out string reason), Is.True, reason);
         var (start, end, _) = burns[0];
 
@@ -157,7 +165,8 @@ public class ManoeuvreBurnSensorTests
         double coastRange = DetectionRange(ship, receiver);
 
         Fuel(kit, ship, 5000);
-        var orbitVelocity = ship.GetDataBlob<OrbitDB>().InstantaneousOrbitalVelocityVector_m(now);
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var orbitVelocity = orbitDB.InstantaneousOrbitalVelocityVector_m(now);
         var move = new NewtonMoveDB(kit.Planet, orbitVelocity);
         ship.SetDataBlob(move);
         move.ActionOnDateTime = now + TimeSpan.FromHours(1);

@@ -59,10 +59,10 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
 
     internal static ScenarioCreatorWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<ScenarioCreatorWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<ScenarioCreatorWindow>(out var window))
             return window;
 
-        return _uiState.AddUniqueWindow(new ScenarioCreatorWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new ScenarioCreatorWindow());
     }
 
     /// <summary>Opens the window on a new draft over the default shipped scenario.</summary>
@@ -1077,7 +1077,7 @@ public class ScenarioCreatorWindow : UniquePulsarGuiWindow<ScenarioCreatorWindow
     /// saved scenario (when hidden, it does so the next time it shows, so its list is not stale).</summary>
     private void RefreshNewGame(string scenarioId)
     {
-        if (_uiState.TryGetUniqueWindow<NewGameMenu>(out var newGame))
+        if (_uiState.WindowManager.TryGetUniqueWindow<NewGameMenu>(out var newGame))
             newGame.RefreshScenarios(scenarioId);
     }
 

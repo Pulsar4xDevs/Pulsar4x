@@ -19,6 +19,7 @@ namespace Pulsar4X.Client
             public int Reserve;
             public int Ask;
             public readonly Dictionary<(int SellerColonyId, int SpeciesId), int> Counts = new();
+            public int DischargeCount = 1;
         }
 
         static readonly Dictionary<int, Draft> _drafts = new();
@@ -104,6 +105,8 @@ namespace Pulsar4X.Client
 
                 DrawListing(view, draft, colonyId, uiState);
                 ImGui.Spacing();
+                DrawDischarge(view, draft, colonyId, uiState);
+                ImGui.Spacing();
                 DrawOffers(view, draft, colonyId, uiState);
             }
             ImGui.EndChild();
@@ -187,6 +190,35 @@ namespace Pulsar4X.Client
 
                 ImGui.EndTable();
             }
+        }
+
+        /// <summary>Discharge idle pool crew back into the colony's population, where they stop costing crew wages.</summary>
+        static void DrawDischarge(CrewMarketView view, Draft draft, int colonyId, GlobalUIState uiState)
+        {
+            const string tip = "Discharged crew return to this colony's population and stop costing daily crew wages.";
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Styles.DescriptiveColor, "Discharge idle crew");
+            ImGui.SameLine();
+            bool empty = view.PoolTotal <= 0;
+            if (empty)
+                ImGui.BeginDisabled();
+            ImGui.SetNextItemWidth(120f);
+            ImGui.InputInt("##crew-discharge-count", ref draft.DischargeCount);
+            if (draft.DischargeCount < 1)
+                draft.DischargeCount = 1;
+            if (draft.DischargeCount > view.PoolTotal && view.PoolTotal > 0)
+                draft.DischargeCount = (int)Math.Min(view.PoolTotal, int.MaxValue);
+            Tip(tip);
+            ImGui.SameLine();
+            if (ImGui.Button("Discharge##crew-discharge"))
+                uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, draft.DischargeCount));
+            Tip(tip);
+            ImGui.SameLine();
+            if (ImGui.Button("Discharge all##crew-discharge-all"))
+                uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, -1));
+            Tip("Discharge every idle crew in this colony's pool. " + tip);
+            if (empty)
+                ImGui.EndDisabled();
         }
 
         static void DrawOffers(CrewMarketView view, Draft draft, int colonyId, GlobalUIState uiState)

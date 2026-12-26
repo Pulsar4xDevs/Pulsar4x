@@ -23,7 +23,6 @@ public readonly struct FuelSnapshot
     public readonly string? SourceReason;
 
     public bool HasFuelSystem => FuelType != null;
-    public bool IsCritical => HasFuelSystem && Fraction < 0.15f;
     public bool IsLow => HasFuelSystem && Fraction < 0.45f;
 
     public FuelSnapshot(ICargoable? fuelType, double stored, double capacity, int? sourceId, string? sourceReason)
@@ -155,9 +154,9 @@ public static class FuelSituation
 
     /// <summary>
     /// Context multiplier for <see cref="GoalType.RefuelAt"/> from tank state (drive DontRunOutOfFuel).
-    /// 1 = no urgency; rises sharply as fraction falls. Scaled by commander Caution if provided.
+    /// Need only: rises sharply as the fraction falls. The captain's Caution is in the base weight.
     /// </summary>
-    public static float RefuelContextMultiplier(FuelSnapshot snap, float caution = 1f)
+    public static float RefuelContextMultiplier(FuelSnapshot snap)
     {
         if (!snap.HasFuelSystem)
             return 0f; // cannot refuel what we don't burn
@@ -166,12 +165,8 @@ public static class FuelSituation
         if (snap.Fraction >= 0.5f)
             return 0.05f + (1f - snap.Fraction) * 0.2f;
 
-        // Below half: climb toward high urgency; critical &lt;15% is maxed.
+        // Below half: climb steadily towards 3 at empty.
         float scarcity = (0.5f - snap.Fraction) / 0.5f; // 0 at 50%, 1 at empty
-        float urgency = 0.5f + scarcity * 2.5f;          // ~0.5 .. 3.0
-        if (snap.IsCritical)
-            urgency = Math.Max(urgency, 3.5f);
-
-        return urgency * Math.Max(0.25f, caution);
+        return 0.5f + scarcity * 2.5f;
     }
 }

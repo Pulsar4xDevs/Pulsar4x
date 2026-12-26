@@ -69,18 +69,20 @@ public class LazyGalaxyTests
     /// </summary>
     static void Survey(Game game, int faction, Entity anomaly)
     {
-        var system = (StarSystem)anomaly.Manager;
+        var system = (StarSystem)anomaly.Manager!;
         var probe = Entity.Create();
         probe.FactionOwnerID = faction;
         var position = new PositionDB();
-        system.AddEntity(probe, new BaseDataBlob[] { position, new NameDB("survey probe"), MassVolumeDB.NewFromMassAndRadius_m(1, 1) });
+        system!.AddEntity(probe, new BaseDataBlob[] { position, new NameDB("survey probe"), MassVolumeDB.NewFromMassAndRadius_m(1, 1) });
         position.SetParent(anomaly);
         position.RelativePosition = Pulsar4X.Orbital.Vector3.Zero;
-        anomaly.GetDataBlob<JPSurveyableDB>().SurveyPointsRemaining[faction] = 1;
+        if (!anomaly.TryGetDataBlob<JPSurveyableDB>(out var jPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+        jPSurveyableDB.SurveyPointsRemaining[faction] = 1;
         probe.SetDataBlob(new JPSurveyAbilityDB { Speed = 1000 });
         probe.SetDataBlob(new JPSurveyDB { TargetId = anomaly.Id });
         new JPSurveyProcessor().ProcessEntity(probe, 3600);
-        Assert.That(anomaly.GetDataBlob<JPSurveyableDB>().IsSurveyComplete(faction), Is.True, "the survey should have finished");
+        if (!anomaly.TryGetDataBlob<JPSurveyableDB>(out var anomalyJPSurveyableDB)) throw new KeyNotFoundException(nameof(JPSurveyableDB));
+        Assert.That(anomalyJPSurveyableDB.IsSurveyComplete(faction), Is.True, "the survey should have finished");
     }
 
     /// <summary>Everything the galaxy decided, keyed by graph id: systems, bodies, jump points and what the faction knows.</summary>
@@ -93,19 +95,21 @@ public class LazyGalaxyTests
             var system = galaxy.SystemFor(id)!;
             lines.Add($"system {id}: {system.ManagerID} '{system.NameDB.DefaultName}'");
             foreach (var body in system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                         .Select(b => $"  body {b.GetDefaultName()} mass={F(b.GetDataBlob<MassVolumeDB>().MassDry)}")
+                         .Select(b => $"  body {b.GetDefaultName()} mass={F((b.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry)}")
                          .OrderBy(x => x, StringComparer.Ordinal))
                 lines.Add(body);
             foreach (var jp in JumpPoints(system))
             {
-                var pos = jp.OwningEntity.GetDataBlob<PositionDB>().RelativePosition;
+                if (!jp.OwningEntity!.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var pos = positionDB.RelativePosition;
                 string destination = jp.DestinationId > 0 && game.GlobalManager.TryGetGlobalEntityById(jp.DestinationId, out var d)
-                    ? galaxy.GraphIdOf((StarSystem)d.Manager)?.ToString() ?? "?"
+                    ? galaxy.GraphIdOf((StarSystem)d.Manager!)?.ToString() ?? "?"
                     : "stub";
                 lines.Add($"  jp -> {jp.TargetStarId} at ({F(pos.X)},{F(pos.Y)}) dest={destination} anomaly={Anomaly(system, jp).GetDefaultName()} found={jp.IsDiscovered.Contains(faction)}");
             }
         }
-        var known = game.Factions[faction].GetDataBlob<FactionInfoDB>().KnownSystems
+        if (!game.Factions[faction].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var known = factionInfoDB.KnownSystems
             .Select(id => game.Systems.First(s => s.ManagerID == id))
             .Select(s => galaxy.GraphIdOf(s)?.ToString() ?? s.ManagerID)
             .OrderBy(x => x, StringComparer.Ordinal);
@@ -199,7 +203,8 @@ public class LazyGalaxyTests
         Assert.That(gate.IsStub, Is.False);
         Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var farSide), Is.True);
         Assert.That(farSide.Manager, Is.SameAs(built));
-        Assert.That(farSide.GetDataBlob<JumpPointDB>().DestinationId, Is.EqualTo(gate.OwningEntity.Id), "linked both ways");
+        if (!farSide.TryGetDataBlob<JumpPointDB>(out var jumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+        Assert.That(jumpPointDB.DestinationId, Is.EqualTo(gate.OwningEntity!.Id), "linked both ways");
         Assert.That(ship.Manager, Is.SameAs(built), "the ship went through");
     }
 
@@ -262,7 +267,7 @@ public class LazyGalaxyTests
             var lines = Fingerprint(game, faction);
             foreach (int id in game.Galaxy!.BuiltIds)
                 lines.Add($"ids {id}: " + string.Join(",", game.Galaxy.SystemFor(id)!.GetAllEntites().Select(e => e.Id - firstId).OrderBy(x => x)));
-            lines.Add($"ship in {game.Galaxy.GraphIdOf((StarSystem)ship.Manager)}");
+            lines.Add($"ship in {game.Galaxy.GraphIdOf((StarSystem)ship.Manager!)}");
             return lines;
         }
 
@@ -299,7 +304,7 @@ public class LazyGalaxyTests
                 lines.Add($"ids {id}: " + string.Join(",", galaxy.SystemFor(id)!.GetAllEntites().Select(e => e.Id - firstId).OrderBy(x => x)));
             foreach (int id in ids)
                 foreach (var jp in JumpPoints(galaxy.SystemFor(id)!))
-                    lines.Add($"jp {id} -> {jp.TargetStarId}: entity {jp.OwningEntity.Id - firstId} dest {(jp.DestinationId > 0 ? jp.DestinationId - firstId : 0)}");
+                    lines.Add($"jp {id} -> {jp.TargetStarId}: entity {jp.OwningEntity!.Id - firstId} dest {(jp.DestinationId > 0 ? jp.DestinationId - firstId : 0)}");
             lines.Add("systems " + string.Join(",", game.Systems.Select(s => s.ManagerID)));
             return lines;
         }
@@ -355,7 +360,8 @@ public class LazyGalaxyTests
         var alpha = game.Systems.Single(s => s.ManagerID == "system-alpha-centauri");
         Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var far), Is.True, "both ends built, so linked");
         Assert.That(far.Manager, Is.SameAs(alpha));
-        Assert.That(far.GetDataBlob<JumpPointDB>().DestinationId, Is.EqualTo(gate.OwningEntity.Id));
+        if (!far.TryGetDataBlob<JumpPointDB>(out var farJumpPointDB)) throw new KeyNotFoundException(nameof(JumpPointDB));
+        Assert.That(farJumpPointDB.DestinationId, Is.EqualTo(gate.OwningEntity!.Id));
 
         var (reloaded, _) = Reload(Game.Save(game));
         var g2 = reloaded.Galaxy!.Graph;
@@ -368,14 +374,16 @@ public class LazyGalaxyTests
     {
         var game = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 1).Game;
         var alpha = game.Systems.Single(s => s.ManagerID == "system-alpha-centauri");
-        var stars = alpha.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(s => s.GetDataBlob<NameDB>().DefaultName, StringComparer.Ordinal).ToList();
+        var stars = alpha.GetAllEntitiesWithDataBlob<StarInfoDB>().OrderBy(s => (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName, StringComparer.Ordinal).ToList();
         Assert.That(stars, Has.Count.EqualTo(2));
         var (a, b) = (stars[0], stars[1]);
-        var orbit = b.GetDataBlob<OrbitDB>();
+        if (!b.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(orbit.Parent, Is.SameAs(a));
         Assert.That(orbit.SemiMajorAxis / UniversalConstants.Units.MetersPerAu, Is.EqualTo(23.3).Within(0.01));
         Assert.That(orbit.Eccentricity, Is.EqualTo(0.52).Within(0.01));
-        double apart = (b.GetDataBlob<PositionDB>().AbsolutePosition - a.GetDataBlob<PositionDB>().AbsolutePosition).Length() / UniversalConstants.Units.MetersPerAu;
+        if (!b.TryGetDataBlob<PositionDB>(out var bPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!a.TryGetDataBlob<PositionDB>(out var aPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        double apart = (bPositionDB.AbsolutePosition - aPositionDB.AbsolutePosition).Length() / UniversalConstants.Units.MetersPerAu;
         Assert.That(apart, Is.InRange(23.3 * (1 - 0.52), 23.3 * (1 + 0.52)), "B between its periapsis and apoapsis from A");
     }
 

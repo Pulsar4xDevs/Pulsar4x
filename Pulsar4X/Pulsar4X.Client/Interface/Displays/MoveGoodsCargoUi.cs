@@ -172,7 +172,8 @@ public static class MoveGoodsCargoUi
     /// to the stock, and, when packed in drop pods and the item can be packed, rounded to whole packs with the shell added to mass
     /// and volume (<see cref="DropPodPacking"/>), as the drop-pod box counts it.
     /// </summary>
-    public static (long Units, double GoodsKg, double ShellKg, double Volume) LoadOf(CargoPickRow row, long asked, bool pack)
+    public static (long Units, double GoodsKg, double ShellKg, double Volume) LoadOf(CargoPickRow row, long asked, bool pack,
+        double shellShare = DropPodPacking.ShellShare)
     {
         long units = Math.Max(0, Math.Min(asked, row.Units));
         if (units <= 0)
@@ -182,17 +183,27 @@ public static class MoveGoodsCargoUi
             var (packs, packed) = DropPodPacking.Packed(units, row.Units, row.MassPerUnitKg);
             if (packed <= 0)
                 return (0, 0, 0, 0);
-            return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg),
-                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit));
+            return (packed, packed * row.MassPerUnitKg, DropPodPacking.ShellKg(packed, row.MassPerUnitKg, shellShare),
+                packs * DropPodPacking.PackVolumeM3(row.MassPerUnitKg, row.VolumePerUnit, shellShare));
         }
         return (units, units * row.MassPerUnitKg, 0, units * row.VolumePerUnit);
+    }
+
+    /// <summary>
+    /// Drop pod parts 1224: what the packing takes: "Takes 120 Drop Pod Parts; Earth has 20,000.", and whether that is too few.
+    /// </summary>
+    public static (string Text, bool Short) PartsLine(IEnumerable<CargoItemView> piles, long needed, string sourceName)
+    {
+        long have = piles.Where(item => item.CargoId == DropPodPacking.PartsId).Sum(item => item.Units);
+        return ($"Takes {Stringify.Quantity(needed)} Drop Pod Parts; {sourceName} has {Stringify.Quantity(have)}.", needed > have);
     }
 
     /// <summary>
     /// Totals of the queued amounts. Packed goods go aboard as general cargo (<see cref="CoreIds.GeneralStorage"/>); everything else
     /// into the store type it came from.
     /// </summary>
-    public static CargoTotals Totals(IEnumerable<CargoPickRow>? rows, IReadOnlyDictionary<int, int>? amounts, bool pack)
+    public static CargoTotals Totals(IEnumerable<CargoPickRow>? rows, IReadOnlyDictionary<int, int>? amounts, bool pack,
+        double shellShare = DropPodPacking.ShellShare)
     {
         double goods = 0, shell = 0, volume = 0;
         var byStore = new Dictionary<string, (string TypeName, double Volume, double MassKg)>();
@@ -201,7 +212,7 @@ public static class MoveGoodsCargoUi
             int asked = AmountOf(amounts, row.Id);
             if (asked <= 0)
                 continue;
-            var load = LoadOf(row, asked, pack);
+            var load = LoadOf(row, asked, pack, shellShare);
             if (load.Units <= 0)
                 continue;
             goods += load.GoodsKg;

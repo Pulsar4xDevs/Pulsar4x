@@ -17,7 +17,7 @@ namespace Pulsar4X.Names
         {
             foreach (var item in entitiesWithNameDB)
             {
-                NameDB namedb = item.GetDataBlob<NameDB>();
+                if (!item.TryGetDataBlob<NameDB>(out var namedb)) throw new KeyNotFoundException(nameof(NameDB));
                 if (namedb.DefaultName == name)
                 {
                     entity = item;
@@ -38,7 +38,7 @@ namespace Pulsar4X.Names
         {
             foreach (var item in entitiesWithNameDB)
             {
-                NameDB namedb = item.GetDataBlob<NameDB>();
+                if (!item.TryGetDataBlob<NameDB>(out var namedb)) throw new KeyNotFoundException(nameof(NameDB));
                 if (namedb.DefaultName == name)
                 {
                     return item;

@@ -19,7 +19,7 @@ namespace Pulsar4X.Industry;
 
 /// <summary>
 /// Spends an entity's installation points on the head of its construction queue.
-/// A colony mounts on itself. A ship mounts on the colony named by the job.
+/// A colony mounts on itself, and so does a station (<see cref="Stations.Extend"/>). A ship mounts on the colony named by the job.
 /// Cargo and resources come from the actor. The colony does not need a warehouse or its own rate.
 /// </summary>
 public class LocalConstructionProcessor : IHotloopProcessor
@@ -73,7 +73,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
                 continue;
             }
             long before = job.PointsAccumulated;
-            if (!TryAdvance(entity, storage, job, ref pointsLeft))
+            if (!TryAdvance(entity, target, storage, job, ref pointsLeft))
                 break;
             job.ChargeScrap(job.PointsAccumulated - before);
 
@@ -299,6 +299,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         }
 
+        var engineFuelsBefore = EngineFuelTypes(ship);
+
         var taken = new List<ComponentInstance>();
         foreach (var part in job.Mount)
         {
@@ -343,6 +345,9 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // What is done is done: the job now only holds the removals still waiting on their hold.
         job.Mount = new List<ComponentInstance>();
         job.Remove = job.Remove.Where(part => held.Contains(part)).ToList();
+        // Engines swapped for ones burning another propellant (or taken off): the old propellant left in the tanks is
+        // unloaded, so the ship can take on the new one.
+        UnloadIncompatibleFuel(yard, storage, ship, engineFuelsBefore);
         if (held.Count > 0)
         {
             waitReason = string.Join("; ", heldReasons);
@@ -354,6 +359,69 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // Crew plan phase 3: crew the refitted ship cannot berth (or no longer needs) go to the yard's pool.
         Pulsar4X.Ships.ShipCrew.AfterRefit(ship, yard);
         return true;
+    }
+
+    /// <summary>The propellants the ship's installed newton engines burn (usually one).</summary>
+    static HashSet<string> EngineFuelTypes(Entity ship)
+    {
+        var fuels = new HashSet<string>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var components))
+            return fuels;
+        foreach (var (design, count) in components.DesignsAndComponentCount)
+            if (count > 0 && design.TryGetAttribute<Pulsar4X.Movement.NewtonionThrustAtb>(out var engine) && !string.IsNullOrEmpty(engine.FuelType))
+                fuels.Add(engine.FuelType);
+        return fuels;
+    }
+
+    /// <summary>
+    /// After a refit that changed which propellants the ship's engines burn: each propellant an engine burned before and
+    /// none burns now, still in the ship's fuel tanks, is moved to the yard's store as far as it has room, and any rest is
+    /// drained from the tanks, so the tanks have room for the new engines' propellant. A propellant no engine burned
+    /// before (fuel carried as cargo) stays. Logs what moved.
+    /// </summary>
+    static void UnloadIncompatibleFuel(Entity yard, CargoStorageDB colonyStore, Entity ship, HashSet<string> engineFuelsBefore)
+    {
+        if (engineFuelsBefore.Count == 0 || !ship.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            return;
+        var engineFuelsNow = EngineFuelTypes(ship);
+        if (engineFuelsBefore.SetEquals(engineFuelsNow))
+            return;
+        var cargoLib = ship.GetFactionCargoDefinitions();
+        bool changed = false;
+        foreach (var fuelId in engineFuelsBefore)
+        {
+            if (engineFuelsNow.Contains(fuelId) || cargoLib.GetAny(fuelId) is not { } fuel)
+                continue;
+            long aboard = cargo.GetUnitsStored(fuel, false);
+            if (aboard <= 0)
+                continue;
+            long moved = Math.Max(0, colonyStore.AddCargoByUnit(fuel, aboard));
+            long drained = aboard - moved;
+            if (moved + drained > 0)
+                cargo.RemoveCargoByUnit(fuel, moved + drained);
+            changed = true;
+            PublishFuelUnloaded(yard, ship, fuel, moved, drained);
+        }
+        if (changed)
+            CargoTransferProcessor.UpdateMassFuelAndDeltaV(ship);
+    }
+
+    static void PublishFuelUnloaded(Entity yard, Entity ship, ICargoable fuel, long moved, long drained)
+    {
+        string shipName = ship.GetName(yard.FactionOwnerID);
+        string what = drained > 0
+            ? $"unloaded {moved} {fuel.Name} to {yard.GetName(yard.FactionOwnerID)} and drained {drained} that did not fit"
+            : $"unloaded {moved} {fuel.Name} to {yard.GetName(yard.FactionOwnerID)}";
+        if (moved == 0)
+            what = $"drained {drained} {fuel.Name}, which the yard had no room for";
+        yard.Manager.Game.Events.Publish(
+            Event.Create(
+                EventType.ShipRefitUnloaded,
+                yard.StarSysDateTime,
+                $"Refit of {shipName} changed its engine fuel: {what}",
+                yard.FactionOwnerID,
+                yard.Manager.ManagerID,
+                ship.Id));
     }
 
     /// <summary>
@@ -467,7 +535,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return;
         if (!CountsMatch(ship, design))
             return;
-        ship.GetDataBlob<ShipInfoDB>().SetDesign(design);
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        shipInfoDB.SetDesign(design);
         // The armour may have changed, and with it the hull's albedo.
         if (ship.TryGetDataBlob<SensorProfileDB>(out var profile))
             profile.Reflectivity = SensorProfileTools.ShipAlbedo(design);
@@ -550,7 +619,7 @@ public class LocalConstructionProcessor : IHotloopProcessor
         return entities.Count;
     }
 
-    static bool TryAdvance(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvance(Entity entity, Entity target, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
         if (job.PointCost <= 0)
             return false;
@@ -558,6 +627,11 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // An upgrade whose facility is gone spends nothing. Removing the job is the player's call.
         if (job.UpgradeLineId != null && !FacilityUpgrade.TryFindFacility(entity, job.UpgradeLineId, out _))
             return false;
+
+        if (Stations.IsStation(target))
+            return job.Instance != null
+                ? TryAdvanceMount(entity, storage, job, ref pointsLeft)
+                : TryAdvanceAssemble(entity, target, storage, job, ref pointsLeft);
 
         // A queued site-only mount cannot advance. The factory already spent the
         // recipe and the build points, so this follow-up is the mount cost.
@@ -582,20 +656,21 @@ public class LocalConstructionProcessor : IHotloopProcessor
         }
 
         if (job.Instance != null)
-            return TryAdvanceMount(storage, job, ref pointsLeft);
+            return LocalConstructionJob.IsCrate(job.Design) && TryAdvanceMount(entity, storage, job, ref pointsLeft);
 
         if (LocalConstructionJob.IsSiteOnly(job.Design))
-            return TryAdvanceAssemble(entity, storage, job, ref pointsLeft);
+            return TryAdvanceAssemble(entity, target, storage, job, ref pointsLeft);
 
         return false;
     }
 
-    static bool TryAdvanceMount(CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvanceMount(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
-        var instance = job.Instance!;
-        if (!LocalConstructionJob.IsCrate(instance.Design))
+        if (storage.GetUnitsStored(job.Instance!, false) < 1)
             return false;
-        if (storage.GetUnitsStored(instance, false) < 1)
+        // Only a station's mount has inputs: the structure that carries the part.
+        FactionInfoDB? factionInfo = null;
+        if (job.ResourcesRemaining.Count > 0 && (!TryGetFaction(entity, out factionInfo) || !ResourcesOnHand(storage, factionInfo, job)))
             return false;
 
         long needed = job.PointCost - job.PointsAccumulated;
@@ -605,13 +680,15 @@ public class LocalConstructionProcessor : IHotloopProcessor
         long spend = Math.Min(pointsLeft, needed);
         if (spend <= 0)
             return false;
+        if (factionInfo != null && !ConsumeShare(storage, factionInfo, job, spend, needed, spend == needed))
+            return false;
 
         job.PointsAccumulated += spend;
         pointsLeft -= spend;
         return true;
     }
 
-    static bool TryAdvanceAssemble(Entity entity, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
+    static bool TryAdvanceAssemble(Entity entity, Entity target, CargoStorageDB storage, LocalConstructionJob job, ref long pointsLeft)
     {
         if (!TryGetFaction(entity, out var factionInfo))
             return false;
@@ -622,13 +699,15 @@ public class LocalConstructionProcessor : IHotloopProcessor
         if (needed <= 0)
             return ResourcesSettled(job);
 
-        long spend = Math.Min(pointsLeft, needed);
+        // An orbital facility goes up as it is assembled, on the launch fuel of the colony it hangs over.
+        long spend = OrbitalAtb.PointsFuelled(job, target, Math.Min(pointsLeft, needed));
         if (spend <= 0)
             return false;
 
         if (!ConsumeShare(storage, factionInfo, job, spend, needed, spend == needed))
             return false;
 
+        OrbitalAtb.BurnLift(job, target, spend);
         job.PointsAccumulated += spend;
         pointsLeft -= spend;
         return true;
@@ -711,11 +790,23 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return FacilityUpgrade.TrySwap(target, storage, factionInfo, job);
         }
 
+        bool station = Stations.IsStation(target);
         if (job.Instance != null)
         {
             if (storage.RemoveCargoByUnit(job.Instance, 1) < 1)
                 return false;
-            target.AddComponent(job.Instance);
+            if (station)
+                Stations.Extend(target, job.Instance);
+            else
+                target.AddComponent(job.Instance);
+            return true;
+        }
+
+        if (station)
+        {
+            if (!ResourcesSettled(job))
+                return false;
+            Stations.Extend(target, new ComponentInstance(job.Design));
             return true;
         }
 

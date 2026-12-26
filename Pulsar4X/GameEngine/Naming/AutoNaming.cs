@@ -42,13 +42,17 @@ namespace Pulsar4X.Naming
     public sealed record NameAttribute(string Name, string Text, bool IsSlider);
 
     /// <summary>What a component design's name can be made from.</summary>
+    /// <param name="Body">The designer's "Preview at" body; empty when the template has no such picker.</param>
+    /// <param name="Star">The star that body is previewed under; empty likewise.</param>
     public sealed record ComponentNameFacts(
         string TemplateId,
         string TemplateName,
         IReadOnlyList<NameAttribute> Attributes,
         double MassKg,
         double VolumeM3,
-        double BuildPoints);
+        double BuildPoints,
+        string Body = "",
+        string Star = "");
 
     /// <summary>What a ship design's name can be made from. <see cref="Role"/> and <see cref="Class"/> may be empty.</summary>
     public sealed record ShipNameFacts(string Role, string Class, double MassKg, double DeltaV, double BuildPoints);
@@ -66,7 +70,7 @@ namespace Pulsar4X.Naming
     /// </summary>
     public static class AutoNaming
     {
-        public static readonly string[] ComponentTokens = { "Template", "Attr1", "Attr2", "Mass", "Volume", "Cost", "Roman", "Mark", "Version" };
+        public static readonly string[] ComponentTokens = { "Template", "Attr1", "Attr2", "Mass", "Volume", "Cost", "Body", "Star", "Roman", "Mark", "Version" };
         public static readonly string[] ShipTokens = { "Role", "Class", "Tonnage", "Speed", "DeltaV", "Cost", "Roman", "Mark", "Version" };
 
         // Stand-ins while rendering: an empty token, and the place a version numeral goes.
@@ -162,6 +166,8 @@ namespace Pulsar4X.Naming
                 case "mass": return FormatQuantity(facts.MassKg, "kg");
                 case "volume": return FormatQuantity(facts.VolumeM3, "m³");
                 case "cost": return FormatPoints(facts.BuildPoints);
+                case "body": return facts.Body;
+                case "star": return facts.Star;
             }
             if (VersionToken(token, version) is { } numbered)
                 return numbered;

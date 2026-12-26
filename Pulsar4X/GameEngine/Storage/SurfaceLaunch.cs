@@ -37,9 +37,9 @@ public static class SurfaceLaunch
     /// </summary>
     public readonly record struct Leg(double Dv_mps, double DeorbitDv_mps, Entity? Surface, Entity? Body, bool Atmosphere, bool NeedsSpaceport);
 
-    /// <summary>The body a colony stands on, or null when <paramref name="entity"/> is not a colony.</summary>
+    /// <summary>The body a colony stands on, or null when <paramref name="entity"/> is not a colony. A station is a ship: never a surface.</summary>
     public static Entity? SurfaceBodyOf(Entity entity)
-        => entity.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity is { IsValid: true } body ? body : null;
+        => !Pulsar4X.Ships.Stations.IsStation(entity) && entity.TryGetDataBlob<ColonyInfoDB>(out var colony) && colony.PlanetEntity is { IsValid: true } body ? body : null;
 
     /// <summary>
     /// Ground to a circular orbit at the body's radius, m/s: its circular speed there plus a tenth for gravity losses, plus
@@ -54,7 +54,8 @@ public static class SurfaceLaunch
         return 1.1 * circular + 700 * Math.Min(Math.Sqrt(PressureAtm(body)), 10);
     }
 
-    static double PressureAtm(Entity body)
+    /// <summary>Surface pressure, atm; 0 with no air.</summary>
+    internal static double PressureAtm(Entity body)
         => body.TryGetDataBlob<AtmosphereDB>(out var air) && air.Exists ? Math.Max(0, air.Pressure) : 0;
 
     /// <summary>True when the body has air enough to aerobrake in (and to climb through).</summary>
@@ -72,8 +73,9 @@ public static class SurfaceLaunch
             return new Leg(double.PositiveInfinity, double.PositiveInfinity, null, null, false, false);
 
         double sgp = GeneralMath.StandardGravitationalParameter(parentMass.MassDry);
-        double rA = RangeFromParent(a);
-        double rB = RangeFromParent(b);
+        // A hull in tow is where its tug is.
+        double rA = RangeFromParent(Pulsar4X.Towing.Tow.TugOf(a) ?? a);
+        double rB = RangeFromParent(Pulsar4X.Towing.Tow.TugOf(b) ?? b);
         var hohmann = OrbitalMath.Hohmann(sgp, rA, rB);
         double dv = hohmann[0].deltaV.Length() + hohmann[1].deltaV.Length();
 
@@ -109,7 +111,7 @@ public static class SurfaceLaunch
 
     /// <summary>
     /// One end's own rate (kg/s, before crew) for cargo going from <paramref name="from"/> to <paramref name="to"/> across
-    /// <paramref name="leg"/>: the bays of <paramref name="end"/> whose range covers it, by the rules in the class summary.
+    /// <paramref name="leg"/>: what the bays of <paramref name="end"/> give at its delta-v (<see cref="CargoStorageDB.RateAt"/>), by the rules in the class summary.
     /// </summary>
     public static double EndRate(Entity end, CargoStorageDB store, Entity from, Entity to, Leg leg)
     {

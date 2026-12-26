@@ -36,7 +36,7 @@ public class SpaceportFuelTests
 
     static readonly TestCargoItem Iron = new() { ID = 9301, UniqueID = "port-iron", Name = "Iron", CargoTypeID = "general-storage", MassPerUnit = 1, VolumePerUnit = 0.001 };
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
     ICargoable Fuel(string id) => (Data.CargoGoods.GetAny(id) ?? Data.LockedCargoGoods.GetAny(id))!;
 
@@ -58,11 +58,12 @@ public class SpaceportFuelTests
     (Entity colony, Entity ship) ColonyAndShip(string bodyName, double fuelKg)
     {
         var body = NameLookup.GetFirstEntityWithName(_sol, bodyName);
-        double radius = body.GetDataBlob<MassVolumeDB>().RadiusInM;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double radius = massVolumeDB.RadiusInM;
 
         var ground = new CargoStorageDB("general-storage", 1e6);
         ground.TypeStores.Add("fuel-storage", new TypeStore(1e7));
-        ground.SetTransferBays(new List<(double, double)> { (55.0, 14000.0) });
+        ground.SetTransferBays(new List<TransferBay> { new(55.0, 14000.0) });
         var colony = Entity.Create();
         _sol.AddEntity(colony, new BaseDataBlob[]
         {
@@ -75,7 +76,7 @@ public class SpaceportFuelTests
                 CargoTransferProcessor.AddRemoveCargoMass(colony, Fuel(id), fuelKg);
 
         var hold = new CargoStorageDB("general-storage", 1e6);
-        hold.SetTransferBays(new List<(double, double)> { (0.001, 1.0) });
+        hold.SetTransferBays(new List<TransferBay> { new(0.001, 1.0) });
         var ship = Entity.Create();
         _sol.AddEntity(ship, new BaseDataBlob[]
         {
@@ -86,7 +87,7 @@ public class SpaceportFuelTests
         return (colony, ship);
     }
 
-    double FuelKg(Entity colony, string id) => colony.GetDataBlob<CargoStorageDB>().GetMassStored(Fuel(id), false);
+    double FuelKg(Entity colony, string id) => (colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB) ? cargoStorageDB : throw new KeyNotFoundException(nameof(CargoStorageDB))).GetMassStored(Fuel(id), false);
 
     /// <summary>Moves <paramref name="units"/> of iron from <paramref name="from"/> to <paramref name="to"/> through the processor on both ends.</summary>
     static void Transfer(Entity from, Entity to, long units, int seconds)
@@ -94,11 +95,17 @@ public class SpaceportFuelTests
         var data = new CargoTransferDataDB(from, to, new List<(ICargoable, long)> { (Iron, -units) });
         var ends = new[] { from, to };
         foreach (var end in ends)
-            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = end.GetDataBlob<CargoStorageDB>() });
+        {
+            if (!end.TryGetDataBlob<CargoStorageDB>(out var endCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            end.SetDataBlob(new CargoTransferDB(data) { ParentStorageDB = endCargoStorageDB });
+        }
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < seconds; t += 60)
             foreach (var end in ends)
-                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
+            {
+                if (!end.TryGetDataBlob<CargoTransferDB>(out var cargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+                processor.ProcessEntity(cargoTransferDB, 60);
+            }
     }
 
     [Test]
@@ -137,12 +144,14 @@ public class SpaceportFuelTests
     public void LiftingCargoOffEarth_BurnsLaunchFuel_ByTheRocketEquation()
     {
         var (earth, ship) = ColonyAndShip("Earth", 1e6);
-        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var earthCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        earthCargoStorageDB.AddCargoByUnit(Iron, 1000);
         double rp1 = FuelKg(earth, "rp-1"), methalox = FuelKg(earth, "methalox");
 
         Transfer(earth, ship, 1000, 3600);
 
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(1000), "the iron went up");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.GetUnitsStored(Iron, false), Is.EqualTo(1000), "the iron went up");
         var leg = SurfaceLaunch.LegOf(earth, ship);
         double expected = 1000 * SpaceportFuel.FuelPerKg(SpaceportFuel.UpDv_mps(leg), 3510);
         Assert.That(expected, Is.GreaterThan(10_000), "over ten kg of RP-1 a kg off Earth");
@@ -154,39 +163,100 @@ public class SpaceportFuelTests
     public void WithoutLaunchFuel_CargoWaitsOnTheGround_AndGoesWhenFuelComes()
     {
         var (earth, ship) = ColonyAndShip("Earth", 0);
-        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 100);
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(Iron, 100);
         Transfer(earth, ship, 100, 3600);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(0), "nothing to burn: nothing goes up");
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(Iron, false), Is.EqualTo(0), "nothing to burn: nothing goes up");
 
         CargoTransferProcessor.AddRemoveCargoMass(earth, Fuel("rp-1"), 1e5);
         var processor = new CargoTransferProcessor();
         for (int t = 0; t < 600; t += 60)
             foreach (var end in new[] { earth, ship })
-                processor.ProcessEntity(end.GetDataBlob<CargoTransferDB>(), 60);
-        Assert.That(ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(100));
+            {
+                if (!end.TryGetDataBlob<CargoTransferDB>(out var endCargoTransferDB)) throw new KeyNotFoundException(nameof(CargoTransferDB));
+                processor.ProcessEntity(endCargoTransferDB, 60);
+            }
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB3)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB3.GetUnitsStored(Iron, false), Is.EqualTo(100));
     }
 
     [Test]
     public void LandingOnEarth_IsCheap_LandingOnLuna_PaysAPoweredLanding()
     {
         var (earth, earthShip) = ColonyAndShip("Earth", 1e6);
-        earthShip.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        if (!earthShip.TryGetDataBlob<CargoStorageDB>(out var earthShipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        earthShipCargoStorageDB.AddCargoByUnit(Iron, 1000);
         double before = FuelKg(earth, "rp-1");
         Transfer(earthShip, earth, 1000, 3600);
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().GetUnitsStored(Iron, false), Is.EqualTo(1000));
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(Iron, false), Is.EqualTo(1000));
         var earthLeg = SurfaceLaunch.LegOf(earthShip, earth);
         double earthBurn = before - FuelKg(earth, "rp-1");
         Assert.That(earthBurn, Is.EqualTo(1000 * SpaceportFuel.FuelPerKg(earthLeg.DeorbitDv_mps, 3510)).Within(1), "the deorbit burn only");
         Assert.That(earthBurn, Is.LessThan(100), "aerobraking: under a tenth of a kg a kg");
 
         var (luna, lunaShip) = ColonyAndShip("Luna", 1e6);
-        lunaShip.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        if (!lunaShip.TryGetDataBlob<CargoStorageDB>(out var lunaShipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        lunaShipCargoStorageDB.AddCargoByUnit(Iron, 1000);
         before = FuelKg(luna, "rp-1");
         Transfer(lunaShip, luna, 1000, 3600);
         var lunaLeg = SurfaceLaunch.LegOf(lunaShip, luna);
         double lunaBurn = before - FuelKg(luna, "rp-1");
         Assert.That(lunaBurn, Is.EqualTo(1000 * SpaceportFuel.FuelPerKg(lunaLeg.Dv_mps, 3510)).Within(1), "a powered landing");
         Assert.That(lunaBurn, Is.GreaterThan(10 * earthBurn));
+    }
+
+    // The Spaceport's look: a runway unless picked (what a save from before loads with), kept by a copy, only its owner's to pick, and
+    // nothing to the cargo it moves or the fuel that takes.
+    [Test]
+    public void TheSpaceportsStyle_IsPickedByItsOwner_AndIsOnlyLooks()
+    {
+        var (earth, ship) = ColonyAndShip("Earth", 1e6);
+        Assert.That(earth.TryGetDataBlob<ColonyInfoDB>(out var info), Is.True);
+        Assert.That(earth.TryGetDataBlob<CargoStorageDB>(out var store), Is.True);
+        Assert.That(info!.SpaceportStyle, Is.EqualTo(SpaceportStyle.Runway));
+        double FuelFor()
+        {
+            store!.AddCargoByUnit(Iron, 1000);
+            double before = FuelKg(earth, SpaceportFuel.FuelIdOf(earth)!);
+            Transfer(earth, ship, 1000, 600);
+            return before - FuelKg(earth, SpaceportFuel.FuelIdOf(earth)!);
+        }
+        double runway = FuelFor();
+        var leg = SurfaceLaunch.LegOf(earth, ship);
+
+        var translator = new CommandTranslator(_game);
+        var other = FactionFactory.CreateBasicFaction(_game, "Other", "OTH", 0);
+        Assert.That(translator.Translate(other, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.False, "not theirs");
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, (SpaceportStyle)9)).Accepted, Is.False);
+        Assert.That(info!.SpaceportStyle, Is.EqualTo(SpaceportStyle.Runway));
+        Assert.That(translator.Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.True);
+        Assert.That(info.SpaceportStyle, Is.EqualTo(SpaceportStyle.CatchTower));
+        Assert.That(((ColonyInfoDB)info.Clone()).SpaceportStyle, Is.EqualTo(SpaceportStyle.CatchTower));
+
+        Assert.That(runway, Is.GreaterThan(0));
+        Assert.That(FuelFor(), Is.EqualTo(runway).Within(1e-6 * runway), "the same fuel");
+        Assert.That(SurfaceLaunch.LegOf(earth, ship), Is.EqualTo(leg), "the same leg");
+    }
+
+    // A save from before there were styles has no word of one; one from after keeps it.
+    [Test]
+    public void TheSpaceportsStyle_IsSaved_AndMissingFromAnOldSaveIsARunway()
+    {
+        var (earth, _) = ColonyAndShip("Earth", 0);
+        Assert.That(new CommandTranslator(_game).Translate(_faction, earth, new SetSpaceportStyleCommand(earth.Id, SpaceportStyle.CatchTower)).Accepted, Is.True);
+        string json = Game.Save(_game);
+        Assert.That(StyleIn(json), Is.EqualTo(SpaceportStyle.CatchTower));
+        string old = System.Text.RegularExpressions.Regex.Replace(json, "\"SpaceportStyle\":\\s*[^,}]+,?", "");
+        Assert.That(old, Does.Not.Contain("\"SpaceportStyle\""));
+        Assert.That(StyleIn(old), Is.EqualTo(SpaceportStyle.Runway));
+
+        SpaceportStyle StyleIn(string save)
+        {
+            var system = Game.Load(save).Systems.Single(s => s.ID == "system-sol");
+            return system.GetAllDataBlobsOfType<ColonyInfoDB>().Single().SpaceportStyle;
+        }
     }
 
     [Test]
@@ -203,7 +273,8 @@ public class SpaceportFuelTests
         Assert.That(SpaceportFuel.FuelIdOf(earth), Is.EqualTo("hydrolox"));
         Assert.That(pad.LaunchFuel, Is.EqualTo("hydrolox"), "the pads follow");
 
-        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Iron, 1000);
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.AddCargoByUnit(Iron, 1000);
         double rp1 = FuelKg(earth, "rp-1"), hydrolox = FuelKg(earth, "hydrolox");
         Transfer(earth, ship, 1000, 3600);
         var leg = SurfaceLaunch.LegOf(earth, ship);

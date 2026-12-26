@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, cryogenic steel alloys, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -42,12 +42,19 @@
           "tech-construction-automation",
           "tech-industrial-energy-efficiency",
           "tech-composite-materials",
+          "tech-armour-steel",
           "tech-cryogenic-steel-alloys",
           "tech-academy-larger-classes",
           "tech-academy-better-instruction",
           "tech-academy-candidate-search",
           "tech-administration-level",
-          "tech-salvage-operations"
+          "tech-salvage-operations",
+          "tech-advanced-recycling",
+          "tech-precision-manufacturing",
+          "tech-munitions-production",
+          "tech-orbital-industry",
+          "tech-colony-automation",
+          "tech-construction-yards"
         ]
       }
     }
@@ -72,7 +79,8 @@
           "tech-infra-pressure-max-extension",
           "tech-infra-temperature-range",
           "tech-infra-temperature-min-extension",
-          "tech-infra-temperature-max-extension"
+          "tech-infra-temperature-max-extension",
+          "tech-agronomy"
         ]
       }
     }
@@ -141,11 +149,16 @@
     "Payload": {
       "UniqueID": "tech-life-support-efficiency",
       "Name": "Closed-Loop Life Support",
-      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Needs Life Sciences.",
+      "Description": "Better air and water recycling, heat recovery and lighting. Multiplies a ship's life support per crew aboard (1 kW at level 0) and the hostile-world term of a sealed colony's life support: x1 at level 0, x0.85 a level, to about x0.27 at level 8. Applies at once to every ship and colony. Also raises waste water treatment recovery from 80 % to 95 % at level 8, and level 2 opens the Atmospheric Moisture Harvester. Needs Life Sciences.",
       "Category": "tech-category-biology-genetics",
       "MaxLevel": 8,
       "DataFormula": "Pow(0.85, [Level])",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "2": [
+          "moisture-harvester"
+        ]
+      }
     }
   },
   {
@@ -436,9 +449,9 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-bubble-creation-cost",
       "Name": "Alcubierre Bubble Creation Cost",
-      "Description": "Better ways to shape the warp bubble cut the energy the Alcubierre Warp Drive needs to create it. Needs Alcubierre Warp Drive.",
+      "Description": "Better ways to shape the warp bubble cut the energy the Alcubierre Warp Drive needs to create it: 12% less each level. Needs Alcubierre Warp Drive.",
       "MaxLevel": 10,
-      "DataFormula": "1.0 - [Level] * 0.05",
+      "DataFormula": "Pow(0.88, [Level])",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500",
       "Unlocks": {
@@ -453,15 +466,18 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-sustain-cost",
       "Name": "Alcubierre Sustain Cost",
-      "Description": "Better ways to hold the warp bubble cut the power the Alcubierre Warp Drive draws to sustain it. Needs Alcubierre Warp Drive. Level 4 opens Alcubierre Bleed and Gravitational Coupling.",
+      "Description": "Better ways to hold the warp bubble cut the power the Alcubierre Warp Drive draws to sustain it: 12% less each level. Needs Alcubierre Warp Drive. Level 4 opens Alcubierre Bleed and Gravitational Coupling; level 6 opens Superluminal Metric Theory.",
       "MaxLevel": 10,
-      "DataFormula": "1.0 - [Level] * 0.05 ",
+      "DataFormula": "Pow(0.88, [Level])",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500",
       "Unlocks": {
         "4": [
           "tech-alcubierre-bleed",
           "tech-alcubierre-gravitational-coupling"
+        ],
+        "6": [
+          "tech-superluminal-metric-theory"
         ]
       }
     }
@@ -488,9 +504,9 @@
     "Payload": {
       "UniqueID": "tech-alcubierre-bleed",
       "Name": "Alcubierre Bleed",
-      "Description": "How much of its drive speed the Alcubierre Warp Drive may keep on a downhill warp. Needs Alcubierre Sustain Cost level 4.",
+      "Description": "How much of its drive speed a warp drive may keep on a downhill warp: 70% at level 0, +3 points a level, to 100%. Shared by the Alcubierre and Superluminal drives. Needs Alcubierre Sustain Cost level 4.",
       "MaxLevel": 10,
-      "DataFormula": "0.5 + [Level] * 0.05",
+      "DataFormula": "0.7 + [Level] * 0.03",
       "Category": "tech-category-power-propulsion",
       "CostFormula": "500 + [Level] * 500"
     }
@@ -512,7 +528,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-max-power",
       "Name": "Rocket Engine Maximum Power",
-      "Description": "Raises the upper end of the engine power range. In this build only the Alcubierre Warp Drive's Efficiency vs Power slider reads it. Needs Chemical Rocketry.",
+      "Description": "Raises the upper end of the engine power range. In this build only the warp drives' Efficiency vs Power slider reads it (Alcubierre and Superluminal). Needs Chemical Rocketry.",
       "MaxLevel": 7,
       "DataFormula": "1 + ([Level] * 1.5)",
       "Category": "tech-category-power-propulsion",
@@ -524,7 +540,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-min-power",
       "Name": "Rocket Engine Minimum Power",
-      "Description": "Lowers the bottom of the engine power range. In this build only the Alcubierre Warp Drive's Efficiency vs Power slider reads it. Needs Chemical Rocketry.",
+      "Description": "Lowers the bottom of the engine power range. In this build only the warp drives' Efficiency vs Power slider reads it (Alcubierre and Superluminal). Needs Chemical Rocketry.",
       "MaxLevel": 7,
       "DataFormula": "0.9 - [Level] * 0.1",
       "Category": "tech-category-power-propulsion",
@@ -572,7 +588,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-exhaust-velocity",
       "Name": "Rocket Engine Exhaust Velocity",
-      "Description": "Higher exhaust velocities make the Conventional Engine more efficient. Needs Chemical Rocketry.",
+      "Description": "Higher exhaust velocities make the Conventional Engine more efficient, and the landing rockets of drop pods packed for an airless world lighter. Needs Chemical Rocketry.",
       "MaxLevel": 10,
       "DataFormula": "[Level] * 100",
       "Category": "tech-category-power-propulsion",
@@ -584,7 +600,7 @@
     "Payload": {
       "UniqueID": "tech-conventional-engine-fuel-consumption",
       "Name": "Rocket Engine Fuel Consumption",
-      "Description": "Better plumbing and pump layouts improve the Conventional Engine's fuel efficiency (and the SRB's). Needs Chemical Rocketry.",
+      "Description": "Better plumbing, pumps and injectors get the same thrust from less fuel: each level cuts the fuel burn by 1% of the original and raises the exhaust velocity to match. Applies to the Conventional Engine, the SRB and the Missile Liquid Engine, and lengthens the reach of Spaceport vehicles and cargo shuttles. Drop pods packed for an airless world need less landing propellant. Needs Chemical Rocketry.",
       "MaxLevel": 20,
       "DataFormula": "1 - [Level] * 0.01",
       "Category": "tech-category-power-propulsion",
@@ -693,7 +709,8 @@
         "1": [
           "ion-engine",
           "xenon-propellant",
-          "tech-plasma-engine"
+          "tech-plasma-engine",
+          "magnet-coil"
         ]
       }
     }
@@ -711,7 +728,11 @@
       "Unlocks": {
         "1": [
           "plasma-engine",
-          "argon-propellant"
+          "argon-propellant",
+          "tech-fusion-power",
+          "magnet-coil",
+          "advanced-control-unit",
+          "superalloy"
         ]
       }
     }
@@ -1037,7 +1058,8 @@
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "active-sensor"
+          "active-sensor",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1059,7 +1081,7 @@
     "Payload": {
       "UniqueID": "tech-shipyard-slip-max-size",
       "Name": "Shipyard Slip Maximum Size",
-      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard. Needs Industrial Base.",
+      "Description": "Research into the logistics and design of larger slips. Raises the maximum size of the Shipyard, up to 220 t on the ground of Earth (more where the climb to orbit is easier), and of the Orbital Drydock at four times the rate. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 100,
       "DataFormula": "(1 + [Level]) * 5000",
@@ -1137,7 +1159,8 @@
           "crust-surveyor",
           "crust-survey-station",
           "tech-mantle-survey",
-          "tech-seabed-survey"
+          "tech-seabed-survey",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1228,7 +1251,9 @@
       "Unlocks": {
         "1": [
           "gravitational-surveyor",
-          "tech-jumppoint-stabilization"
+          "tech-jumppoint-stabilization",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1289,7 +1314,8 @@
           "tech-early-directed-energy",
           "tech-fission-power-plant",
           "tech-reactor-power-density",
-          "tech-power-conversion"
+          "tech-power-conversion",
+          "superalloy"
         ]
       }
     }
@@ -1308,7 +1334,8 @@
         "1": [
           "laser-weapon",
           "beam-fire-control",
-          "tech-laser-warheads"
+          "tech-laser-warheads",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1328,7 +1355,9 @@
           "alcubierre-warp-drive",
           "tech-alcubierre-bubble-creation-cost",
           "tech-alcubierre-sustain-cost",
-          "tech-jump-drive"
+          "tech-jump-drive",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1345,9 +1374,112 @@
       "CostFormula": "(1 + [Level]) * 6000",
       "Unlocks": {
         "1": [
-          "jump-drive"
+          "jump-drive",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-fusion-power",
+      "Name": "Fusion Power",
+      "Description": "Magnetically confined deuterium-lithium fusion: opens the Fusion Reactor, a large ship plant with its fuel built in, and Deuterium-Lithium Fusion Fuel. Needs Reactor Power Density level 4 or Plasma Drive Technology.",
+      "Category": "tech-category-power",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 20000",
+      "Unlocks": {
+        "1": [
+          "fusion-reactor",
+          "fusion-fuel",
+          "magnet-coil",
+          "advanced-control-unit",
+          "superalloy"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-casimir-lattice",
+      "Name": "Casimir Lattices",
+      "Description": "Stacks of zero-g crystal plates held nanometres apart by tungsten and rare-earth frames, each gap a Casimir cavity: opens Casimir Lattice, made only in orbit. The Superluminal Warp Drive is built from it. Needs Zero-G Crystal Growth.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 12000",
+      "Unlocks": {
+        "1": [
+          "casimir-lattice"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-superluminal-metric-theory",
+      "Name": "Superluminal Metric Theory",
+      "Description": "Warp metrics whose bubble outruns light. They need a wall of negative energy density, which only Casimir-type structures give. Opens Superluminal Warp Drive research. Needs Alcubierre Sustain Cost level 6.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 40000",
+      "Unlocks": {
+        "1": [
+          "tech-ftl-warp-drive"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-warp-drive",
+      "Name": "Superluminal Warp Drive",
+      "Description": "The Superluminal Warp Drive, a large drive walled with Casimir Lattice that can pass light speed, and its research lines: field efficiency and exotic wall density. It has no gravitational coupling, so it does not slow uphill. Needs Superluminal Metric Theory; building it needs Casimir Lattice.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 30000",
+      "Unlocks": {
+        "1": [
+          "ftl-warp-drive",
+          "tech-ftl-field-efficiency",
+          "tech-ftl-exotic-wall-density",
+          "magnet-coil",
+          "advanced-control-unit",
+          "carbon-fibre"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-field-efficiency",
+      "Name": "Superluminal Field Efficiency",
+      "Description": "Cuts the energy the Superluminal Warp Drive needs to create and to sustain its bubble: 15% less each level. Needs Superluminal Warp Drive.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 10,
+      "DataFormula": "Pow(0.85, [Level])",
+      "CostFormula": "5000 + [Level] * 2500"
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ftl-exotic-wall-density",
+      "Name": "Superluminal Exotic Wall Density",
+      "Description": "Denser negative-energy walls give the Superluminal Warp Drive more power per tonne: +20% a level, to x3. Needs Superluminal Warp Drive.",
+      "Category": "tech-category-power-propulsion",
+      "MaxLevel": 10,
+      "DataFormula": "1 + [Level] * 0.2",
+      "CostFormula": "5000 + [Level] * 2500"
     }
   },
   {
@@ -1405,7 +1537,12 @@
       "Category": "tech-category-power",
       "MaxLevel": 10,
       "DataFormula": "1 + [Level] * 0.25",
-      "CostFormula": "(1 + [Level]) * 1000"
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "4": [
+          "tech-fusion-power"
+        ]
+      }
     }
   },
   {
@@ -1449,14 +1586,69 @@
     "Payload": {
       "UniqueID": "tech-composite-materials",
       "Name": "Composite Materials",
-      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Needs Industrial Base.",
+      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells, and opens Composite Armour. Heat shields and shells of drop pods packed for a world with air weigh a fifth less. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "carbon-fibre"
+          "carbon-fibre",
+          "tech-composite-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-armour-steel",
+      "Name": "Armour Steel",
+      "Description": "Quenched and tempered armour plate: opens Armour Steel and the armour rolled from it, twice as strong as stainless steel for its thickness. Needs Industrial Base.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "armour-steel",
+          "armour-steel-armor"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-composite-armour",
+      "Name": "Composite Armour",
+      "Description": "Hull plate laid up from carbon fibre: opens Composite armour, the strongest for its mass, but its resin softens early in heat. Needs Composite Materials.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "carbon-fibre-armor",
+          "tech-ceramic-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ceramic-armour",
+      "Name": "Ceramic Armour",
+      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere. Needs Composite Armour.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "ceramic",
+          "ceramic-armor"
         ]
       }
     }
@@ -1537,6 +1729,193 @@
       "Unlocks": {
         "1": [
           "salvage-module"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-advanced-recycling",
+      "Name": "Advanced Recycling",
+      "Description": "Hydrometallurgy, electronics stripping and rare-earth separation: opens the Advanced Recycler, which reclaims every scrap constituent with no residue and reprocesses Recycler Residue from the dumps. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "advanced-recycler",
+          "advanced-recycling",
+          "scrap-reclamation",
+          "residue-reprocessing"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-precision-manufacturing",
+      "Name": "Precision Manufacturing",
+      "Description": "Clean halls, five-axis machining and electron-beam welding: opens the Precision Works, the specialist for pressure vessels and precision assemblies. A Factory makes both without it, slower. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "precision-works"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-agronomy",
+      "Name": "Agronomy",
+      "Description": "Soil chemistry and stacked growing: opens fertiliser (from hydrocarbons, from waste-water biosolids, or leached from regolith), the Hydroponics Hall and the Bio-lab. Needs Life Sciences.",
+      "Category": "tech-category-biology-genetics",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "fertiliser",
+          "fertiliser-leaching",
+          "hydroponics",
+          "bio-lab"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-munitions-production",
+      "Name": "Munitions Production",
+      "Description": "Safe bulk handling of high explosive: opens explosives and the Munitions Plant. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1500",
+      "Unlocks": {
+        "1": [
+          "explosives",
+          "munitions-plant"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-industry",
+      "Name": "Orbital Industry",
+      "Description": "Workshops that hang in orbit over a colony with a Spaceport: opens the Zero-G Module and Zero-G Alloy. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-module",
+          "zero-g-alloy",
+          "tech-orbital-drydock",
+          "tech-zero-g-armor",
+          "tech-zero-g-crystals",
+          "carbon-fibre"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-orbital-drydock",
+      "Name": "Orbital Drydock",
+      "Description": "A slip in orbit builds hulls far too heavy for one on the ground, and needs no launch pad: opens the Orbital Drydock. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 5000",
+      "Unlocks": {
+        "1": [
+          "orbital-drydock",
+          "carbon-fibre",
+          "zero-g-alloy"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-armor",
+      "Name": "Zero-G Armour",
+      "Description": "Rolling and welding Zero-G Alloy into hull plate: opens Zero-G Alloy armour. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "zero-g-armor"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-zero-g-crystals",
+      "Name": "Zero-G Crystal Growth",
+      "Description": "Slow growth of large flawless crystals without convection: opens Zero-G Crystal. Needs Orbital Industry.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "zero-g-crystal",
+          "tech-lab-instruments",
+          "tech-casimir-lattice"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-lab-instruments",
+      "Name": "Laboratory Instruments",
+      "Description": "Detectors and optics cut from zero-g crystal: opens Zero-G Optics and the Laboratory Instruments made with them, which labs use up for 20 % more research points. Needs Zero-G Crystal Growth.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 3000",
+      "Unlocks": {
+        "1": [
+          "zero-g-optics",
+          "lab-instruments"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-construction-yards",
+      "Name": "Construction Yards",
+      "Description": "Standing yards with their own batching plant: opens the Construction Yard, the specialist for installations and Concrete. Needs Industrial Base.",
+      "Category": "tech-category-construction-production",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "construction-yard"
         ]
       }
     }

@@ -68,7 +68,7 @@ public class PassengerExchangeAction : EntityAction
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (_isFinished)
+        if (IsFinished)
             return;
         var ship = _entityCommanding;
         if (ship == null)
@@ -125,7 +125,7 @@ public class PassengerExchangeAction : EntityAction
             // Somebody else's ship took them first: nothing to do, not a failed order. The goal plans again.
             _details = boarded > 0 ? "Boarded " + Count(boarded)
                 : capped ? "The destination's places are already taken" : "Nobody waiting";
-            _isFinished = true;
+            Succeed();
             // The people aboard are now committed to the destination: other origins' queues shrink to what is left.
             RefreshLedgers(colony, OtherColonyId);
             return;
@@ -149,7 +149,7 @@ public class PassengerExchangeAction : EntityAction
             carrierInfo.Money.AddIncome(atDateTime, TransactionCategory.Trade, $"passenger fare {SpeciesId} {landed}", fare);
         }
         _details = "Landed " + Count(landed);
-        _isFinished = true;
+        Succeed();
         // Landed people are no longer committed, but they fill jobs and room: recount the queues.
         RefreshLedgers(colony, OtherColonyId);
     }
@@ -157,7 +157,7 @@ public class PassengerExchangeAction : EntityAction
     /// <summary>Recount the passenger ledgers of the systems holding either colony, without adding a daily batch.</summary>
     static void RefreshLedgers(Entity colony, int otherColonyId)
     {
-        MigrationBook.Refresh(colony.Manager, accrueVoluntary: false, signUp: false);
+        MigrationBook.Refresh(colony.Manager!, accrueVoluntary: false, signUp: false);
         if (colony.Manager.Game != null && colony.Manager.Game.GlobalManager.TryGetGlobalEntityById(otherColonyId, out var other)
             && other.Manager != null && other.Manager != colony.Manager)
             MigrationBook.Refresh(other.Manager, accrueVoluntary: false, signUp: false);
@@ -181,7 +181,6 @@ public class PassengerExchangeAction : EntityAction
 
     static string Count(long people) => people.ToString("N0", CultureInfo.InvariantCulture);
 
-    internal override bool IsFinished() => _isFinished;
 
     internal override bool IsValidCommand(Game game)
     {
@@ -206,10 +205,10 @@ public class PassengerExchangeAction : EntityAction
         };
     }
 
-    void Fail(string message)
+    new void Fail(string message)
     {
         base.Fail(message);
         _details = message;
-        _isFinished = true;
+        Succeed();
     }
 }

@@ -22,9 +22,9 @@ namespace Pulsar4X.Tests;
 [NonParallelizable]
 public class MarketRotationTests : WarehouseRangeFixture
 {
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
-    LogiBaseDB Book => _earth.GetDataBlob<LogiBaseDB>();
-    ColonyMarketPolicyDB Policy => _earth.GetDataBlob<ColonyMarketPolicyDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
+    LogiBaseDB Book => _earth.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB) ? logiBaseDB : throw new KeyNotFoundException(nameof(LogiBaseDB));
+    ColonyMarketPolicyDB Policy => _earth.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB) ? colonyMarketPolicyDB : throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
     DateTime Now => _earth.StarSysDateTime;
 
     void Clean(int capacity)
@@ -35,7 +35,8 @@ public class MarketRotationTests : WarehouseRangeFixture
         Book.Listings.Clear();
         Book.PriceHistory.Clear();
         Book.Capacity = capacity;
-        foreach (var line in _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values)
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        foreach (var line in industryAbilityDB.ProductionLines.Values)
             line.Jobs.Clear();
         if (!MarketSeat.HasHead(_earth))
             Assert.That(MarketSeat.Seat(_earth, CommanderFactory.Create(_earth.Manager!, _player.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian)), Now), Is.Null);
@@ -43,7 +44,7 @@ public class MarketRotationTests : WarehouseRangeFixture
 
     static void Stock(Entity colony, FactionInfoDB info, string id, long units)
     {
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var good = info.Data.CargoGoods.GetAny(id)!;
         long have = store.GetUnitsStored(good, false);
         if (units > have)
@@ -74,7 +75,7 @@ public class MarketRotationTests : WarehouseRangeFixture
         return listings.Select(l => l.CargoId).ToList();
     }
 
-    IEnumerable<string> Log => _earth.GetDataBlob<ShipLogDB>().Entries.Select(e => e.Text);
+    IEnumerable<string> Log => (_earth.TryGetDataBlob<ShipLogDB>(out var shipLogDB) ? shipLogDB : throw new KeyNotFoundException(nameof(ShipLogDB))).Entries.Select(e => e.Text);
 
     [Test]
     public void Holding_ARecentHolderKeepsItsSlot_UntilAChallengerClearlyBeatsIt_OrItsMinimumTimeIsUp()
@@ -158,7 +159,8 @@ public class MarketRotationTests : WarehouseRangeFixture
         Assert.That(fuel.Score, Is.EqualTo(2_000));
         Assert.That(fuel.Note, Does.Contain("plant fuel 2"));
 
-        _earth.GetDataBlob<IndustryAbilityDB>().ProductionLines.Values.First().Jobs.Add(new IndustryJob(Info, "stainless-steel"));
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var earthIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        earthIndustryAbilityDB.ProductionLines.Values.First().Jobs.Add(new IndustryJob(Info, "stainless-steel"));
         string input = MarketRotation.JobInputs(_earth, "iron") > 0 ? "iron" : MarketRotation.JobInputs(_earth, "chromium") > 0 ? "chromium" : "";
         Assume.That(input, Is.Not.Empty);
         Assert.That(MarketRotation.Score(_earth, row, input, 1_000m, 2, false, Now).Score, Is.EqualTo(1_500));
@@ -196,12 +198,12 @@ public class MarketRotationTests : WarehouseRangeFixture
     {
         var npc = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .First(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<LogiBaseDB>() && c.HasDataBlob<CargoStorageDB>());
-        var info = npc.GetFactionOwner.GetDataBlob<FactionInfoDB>();
+        if (!npc.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(StockRules.SetAdminManagesWarehouse(npc, false), Is.Null);
         if (!npc.HasDataBlob<ColonyMarketPolicyDB>())
             npc.SetDataBlob(new ColonyMarketPolicyDB());
-        var policy = npc.GetDataBlob<ColonyMarketPolicyDB>();
-        var book = npc.GetDataBlob<LogiBaseDB>();
+        if (!npc.TryGetDataBlob<ColonyMarketPolicyDB>(out var policy)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+        if (!npc.TryGetDataBlob<LogiBaseDB>(out var book)) throw new KeyNotFoundException(nameof(LogiBaseDB));
         book.Listings.Clear();
         book.Capacity = 50;
         decimal ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(_game, info.Data, "stainless-steel");

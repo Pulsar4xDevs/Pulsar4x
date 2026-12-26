@@ -20,13 +20,6 @@ public interface IDataBlobContainer
     public void SetDataBlob<T>(T dataBlob) where T : BaseDataBlob;
 
     /// <summary>
-    /// Retrieves the data blob of the specified type.
-    /// </summary>
-    /// <typeparam name="T">The type of data blob to retrieve.</typeparam>
-    /// <returns>The data blob of type <typeparamref name="T"/>.</returns>
-    public T GetDataBlob<T>() where T : BaseDataBlob;
-
-    /// <summary>
     /// Attempts to retrieve the data blob of the specified type.
     /// </summary>
     /// <typeparam name="T">The type of data blob to retrieve.</typeparam>

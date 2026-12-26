@@ -360,7 +360,7 @@ namespace Pulsar4X.Client
                 if (m.Category == "Structure")
                     mesh.Struts = solids.Select(x =>
                     {
-                        var axis = Vector3.Normalize(new Vector3((float)x.Solid.AxisM.X, (float)x.Solid.AxisM.Y, 0));
+                        var axis = Vector3.Normalize(V(x.Solid.AxisM));
                         var half = axis * (float)(x.Solid.LengthM / 2);
                         return (V(x.Solid.CenterM) - half, V(x.Solid.CenterM) + half);
                     }).ToArray();

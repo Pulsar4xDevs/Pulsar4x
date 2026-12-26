@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
@@ -31,11 +32,13 @@ public class OrbitalStrikeQaStartTests
         var player = created.Faction;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB) ? shipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
 
         // The colony: hostile, on Earth, with the installations to strike and a turret.
-        Assert.That(colony.GetDataBlob<ColonyInfoDB>().PlanetEntity, Is.SameAs(created.Body), "on Earth, the player's start");
-        Assert.That(player.GetDataBlob<FactionInfoDB>().Stances[colony.FactionOwnerID], Is.EqualTo(FactionStance.Hostile));
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(colonyInfoDB.PlanetEntity, Is.SameAs(created.Body), "on Earth, the player's start");
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionInfoDB.Stances[colony.FactionOwnerID], Is.EqualTo(FactionStance.Hostile));
         var installations = GroundStrike.Installations(colony);
         foreach (var name in new[] { "Warehouse", "Prefab Factory", "Iron Mine", "Beam Fire Control", "Laser Weapon", "Fission Plant 15 MW" })
             Assert.That(installations.Any(i => i.Design.Name == name), Is.True, name);
@@ -44,7 +47,8 @@ public class OrbitalStrikeQaStartTests
         Assert.That(ship.FactionOwnerID, Is.EqualTo(player.Id));
         Assert.That(GroundStrike.TryGetGeometry(ship, colony, out var g), Is.True, "low enough to strike");
         Assert.That(g.AltitudeM, Is.EqualTo(OrbitalStrikeQaStart.AltitudeM).Within(5000));
-        var fireControls = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fireControls = componentInstancesDB.AllComponents.Values
             .Where(c => c.HasAblity<FireControlAbilityState>()).Select(c => c.GetAbilityState<FireControlAbilityState>()).ToList();
         var armed = fireControls.Where(f => f.GetChildrenInstances().Length == 1).Select(f => f.GetChildrenInstances()[0].Design).ToList();
         Assert.That(armed, Has.Count.EqualTo(3), "railgun, laser and missile tube, each on its own fire control");
@@ -52,8 +56,8 @@ public class OrbitalStrikeQaStartTests
         Assert.That(armed.Count(d => d.HasAttribute<MissileLauncherAtb>()), Is.EqualTo(1));
         Assert.That(armed.Count(d => d.Name == "Laser Weapon"), Is.EqualTo(1));
         var railgun = armed.Single(d => d.HasAttribute<KineticWeaponAtb>()).GetAttribute<KineticWeaponAtb>();
-        var cargo = ship.GetDataBlob<CargoStorageDB>();
-        var info = player.GetDataBlob<FactionInfoDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(cargo.GetUnitsStored(info.Data.CargoGoods[railgun.MaterialId], false), Is.GreaterThan(0), "slugs aboard");
         Assert.That(cargo.GetUnitsStored(info.MissileDesigns[OrbitalStrikeQaStart.MissileId], false), Is.EqualTo(OrbitalStrikeQaStart.Missiles), "missiles aboard");
 
@@ -65,7 +69,8 @@ public class OrbitalStrikeQaStartTests
 
         // The colony's turret engages the ship on its own.
         PlanetaryDefenceProcessor.Defend(colony);
-        var turret = colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.HasAblity<FireControlAbilityState>()).GetAbilityState<FireControlAbilityState>();
+        if (!colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var turret = colonyComponentInstancesDB.AllComponents.Values.Single(c => c.HasAblity<FireControlAbilityState>()).GetAbilityState<FireControlAbilityState>();
         Assert.That(turret.Target, Is.SameAs(ship));
         Assert.That(turret.ComponentInstance.IsWorking, Is.True, "the turret works: the colony has a fission plant, fuel and a battery");
         Assert.That(turret.ChildrenStates.OfType<WeaponState>().Count(w => w.ComponentInstance.IsWorking), Is.EqualTo(2), "both lasers joined it");
@@ -79,10 +84,11 @@ public class OrbitalStrikeQaStartTests
         for (int s = 0; s <= 600 && fired == 0; s += 5)
             fired = railgun.TryFire(ship, colony, gun, ship.StarSysDateTime + TimeSpan.FromSeconds(s));
         Assert.That(fired, Is.GreaterThan(0), "the railgun charges from the ship and fires");
-        var salvo = ship.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Single(k => k.TargetEntity == colony);
+        var salvo = ship.Manager!.GetAllDataBlobsOfType<KineticSalvoDB>().Single(k => k.TargetEntity == colony);
         Assert.That(salvo.AimSlotId, Is.EqualTo(warehouse.SlotId));
         Assert.DoesNotThrow(() => KineticSalvoProcessor.UpdateSalvo(salvo, (int)Math.Ceiling((salvo.ArrivalTime - salvo.FiredAt).TotalSeconds) + 1));
-        Assert.That(colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(fired));
+        if (!colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+        Assert.That(colonyStrikeDB.Impacts, Is.EqualTo(fired));
     }
 
     /// <summary>
@@ -98,12 +104,13 @@ public class OrbitalStrikeQaStartTests
         game.Settings.EnforceSingleThread = true;
         var colony = OrbitalStrikeQaStart.TargetColony(game, game.StartingGameData);
         var ship = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.GetDataBlob<ShipInfoDB>().Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
-        var fc = ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
+            .Single(s => (s.TryGetDataBlob<ShipInfoDB>(out var sShipInfoDB) ? sShipInfoDB : throw new KeyNotFoundException(nameof(ShipInfoDB))).Design.UniqueID == OrbitalStrikeQaStart.ShipDesignId);
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fc = shipComponentInstancesDB.AllComponents.Values.Where(c => c.HasAblity<FireControlAbilityState>())
             .Select(c => c.GetAbilityState<FireControlAbilityState>()).First(f => f.GetChildrenInstances().Length == 1);
         var torch = fc.ComponentInstance.Design.GetAttribute<BeamFireControlAtbDB>().Torch;
         var now = ship.StarSysDateTime;
-        double range = (FireControlTracking.PositionOf(ship) - colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition).Length();
+        double range = (FireControlTracking.PositionOf(ship) - (colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB))).AbsolutePosition).Length();
 
         fc.SetTarget(colony);
         var track = FireControlTracking.Update(ship, fc, now);
@@ -117,16 +124,19 @@ public class OrbitalStrikeQaStartTests
 
         // A tiny outpost: one warehouse, next to the colony.
         var owner = game.Factions[colony.FactionOwnerID];
-        var species = owner.GetDataBlob<FactionInfoDB>().Species[0];
-        var body = colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!owner.TryGetDataBlob<FactionInfoDB>(out var ownerFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var species = ownerFactionInfoDB.Species[0];
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        var body = colonyColonyInfoDB.PlanetEntity;
         var outpost = ColonyFactory.CreateColony(owner, species, body, 10);
-        var info = colony.GetDataBlob<ColonyInfoDB>();
+        if (!colony.TryGetDataBlob<ColonyInfoDB>(out var info)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
         ColonySites.Place(outpost, info.SiteLatitudeDeg, info.SiteLongitudeDeg + 1);
         var warehouse = GroundStrike.Installations(colony).First(i => i.Design.Name == "Warehouse").Design;
-        foreach (var c in outpost.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.ToList())
+        if (!outpost.TryGetDataBlob<ComponentInstancesDB>(out var outpostComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        foreach (var c in outpostComponentInstancesDB.AllComponents.Values.ToList())
             outpost.RemoveComponent(c);
         outpost.AddComponent(warehouse, 1);
-        double outpostRange = (FireControlTracking.PositionOf(ship) - outpost.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition).Length();
+        double outpostRange = (FireControlTracking.PositionOf(ship) - (outpost.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var outpostPositionDB) ? outpostPositionDB : throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB))).AbsolutePosition).Length();
         double outpostEcho = FireControlTracking.EchoSigmaRho(outpost, outpostRange, torch.Beam_sr);
         double outpostLock = torch.LockRange_m(outpostEcho);
         TestContext.Out.WriteLine(FormattableString.Invariant(

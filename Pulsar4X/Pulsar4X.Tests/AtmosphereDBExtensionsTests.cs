@@ -55,10 +55,10 @@ namespace Pulsar4X.Tests
         [TearDown]
         public void Cleanup()
         {
-            _game = null;
-            _entityManager = null;
-            _gasDictionary = null;
-            _humans = null;
+            _game = null!;
+            _entityManager = null!;
+            _gasDictionary = null!;
+            _humans = null!;
         }
 
         [Test]

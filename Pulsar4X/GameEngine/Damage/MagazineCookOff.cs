@@ -22,7 +22,10 @@ public class MagazineAtb : IComponentDesignAttribute
 {
     [JsonProperty] public bool Ejectable { get; private set; }
 
+    // A save holds Ejectable as a bool; the designer's constructor takes the template's number.
     [JsonConstructor]
+    private MagazineAtb() { }
+
     public MagazineAtb(double ejectable)
     {
         Ejectable = ejectable >= 0.5;
@@ -128,7 +131,7 @@ public static class MagazineCookOff
         if (ship.TryGetDataBlob<CargoStorageDB>(out var cargo) && cargo.TypeStores.TryGetValue(OrdnanceStoreTypeId, out var store) && store.MaxVolume > 0)
         {
             double share = Math.Clamp(atb.MaxVolume / store.MaxVolume, 0, 1);
-            var faction = ship.Manager.Game.Factions.TryGetValue(ship.FactionOwnerID, out var f) ? f.GetDataBlob<FactionInfoDB>() : null;
+            var faction = ship.Manager.Game.Factions.TryGetValue(ship.FactionOwnerID, out var f) ? (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))) : null;
             OrdnanceDesign? Lookup(string id) => faction != null && faction.MissileDesigns.TryGetValue(id, out var d) ? d : null;
             var cargoables = store.GetCargoables();
             foreach (var (id, units) in store.CurrentStoreInUnits.ToList())

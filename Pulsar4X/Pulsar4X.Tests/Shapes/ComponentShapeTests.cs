@@ -38,8 +38,10 @@ public class ComponentShapeTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", _store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, _store);
         var faction = FactionFactory.CreateBasicFaction(game, "Shapes", "SH", 0);
-        _data = faction.GetDataBlob<FactionInfoDB>().Data;
-        _techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _data = factionInfoDB.Data;
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _techs = factionTechDB;
         foreach (var id in _store.ProcessedMaterials.Keys)
             _data.Unlock(id);
 

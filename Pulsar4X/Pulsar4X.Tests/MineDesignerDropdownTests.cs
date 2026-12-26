@@ -97,7 +97,7 @@ public class MineDesignerDropdownTests
     {
         var (faction, data, store) = LoadFaction();
         data.Unlock("dedicated-mine");
-        var techs = faction.GetDataBlob<FactionTechDB>();
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = DesignerInputs.Build(data, techs, store.ComponentTemplates["dedicated-mine"],
             new[] { new DesignerInput("Mineral Type", StringValue: "Nickel (copper, cobalt by-products)") });
 
@@ -140,8 +140,9 @@ public class MineDesignerDropdownTests
     {
         var (faction, data, store) = LoadFaction();
         data.Unlock("dedicated-mine");
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = new ComponentDesigner(store.ComponentTemplates["dedicated-mine"], data,
-            faction.GetDataBlob<FactionTechDB>());
+            factionTechDB);
         return (designer, designer.ComponentDesignProperties["Mineral Type"]);
     }
 
@@ -153,7 +154,8 @@ public class MineDesignerDropdownTests
         loader.LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "MineDropdown", "MD", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(c => c.UniqueID).ToList())
             data.Unlock(good);
         return (faction, data, store);

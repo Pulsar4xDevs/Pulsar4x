@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -31,9 +32,9 @@ public class CanopusSpiceUiTests
     {
         var created = CanopusSpiceTests.NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var arrakis = CanopusSpiceTests.Arrakis(game);
-        var minerals = arrakis.GetDataBlob<MineralsDB>();
+        if (!arrakis.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
 
         string[] Names() => Projector(created).ProjectEntity(arrakis, created.Faction.Id)
             .GetView<MineralDepositsView>()!.Deposits.Select(d => d.Name).ToArray();
@@ -56,9 +57,9 @@ public class CanopusSpiceUiTests
         // Test-only setup: an unsurveyed spice deposit on Earth, where the faction has a colony.
         var created = CanopusSpiceTests.NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = CanopusSpiceTests.EarthColony(created);
-        var minerals = created.Body.GetDataBlob<MineralsDB>();
+        if (!created.Body.TryGetDataBlob<MineralsDB>(out var minerals)) throw new KeyNotFoundException(nameof(MineralsDB));
         var deposit = new MineralDeposit { Accessibility = 0.3, Amount = new Masked<long>(1_000_000, AccessLevel.None), HalfOriginalAmount = 500_000 };
         minerals.Minerals[CanopusSpiceTests.SpiceId(game)] = deposit;
 
@@ -82,12 +83,13 @@ public class CanopusSpiceUiTests
     public void SpiceInTheWarehouse_IsAMineral_FromMining()
     {
         var created = CanopusSpiceTests.NewGame(12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         info.Data.Unlock(Spice.TechId);
         info.Data.IncrementTechLevel(Spice.TechId);
         var earth = CanopusSpiceTests.EarthColony(created);
         var spice = info.Data.CargoGoods.GetAny(Spice.MineralId);
-        Assert.That(earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spice, 50), Is.EqualTo(50));
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.AddCargoByUnit(spice!, 50), Is.EqualTo(50));
 
         var storage = Projector(created).ProjectEntity(earth, created.Faction.Id).GetView<CargoStorageView>();
         var row = WarehouseStockUi.Rows(storage).Single(r => r.CargoId == Spice.MineralId);
@@ -102,7 +104,7 @@ public class CanopusSpiceUiTests
     public void SpiceHarvester_IsInTheDesigner_OnlyAfterTheResearch_AsAColonyFacility()
     {
         var created = CanopusSpiceTests.NewGame(12345678);
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         bool Listed() => Projector(created).ProjectComponentDesigns(created.Faction.Id)!.Templates.Any(t => t.Id == Spice.HarvesterTemplateId);
         Assert.That(Listed(), Is.False, "locked until Spice Harvesting");
@@ -125,7 +127,7 @@ public class CanopusSpiceUiTests
     {
         var created = CanopusSpiceTests.NewGame(12345678);
         var game = created.Game;
-        var info = created.Faction.GetDataBlob<FactionInfoDB>();
+        if (!created.Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var earth = CanopusSpiceTests.EarthColony(created);
         ColonyNeeds.Ensure(earth);
         var now = game.TimePulse.GameGlobalDateTime;
@@ -142,7 +144,8 @@ public class CanopusSpiceUiTests
         game.Settings.SpicePer1000PerMonth = 0.001;
         var spice = info.Data.CargoGoods.GetAny(Spice.MineralId);
         double need = ColonyNeeds.People(earth) / 1000.0 * 0.001;
-        earth.GetDataBlob<CargoStorageDB>().AddCargoByUnit(spice, 2 * (long)Math.Ceiling(need) + 10);
+        if (!earth.TryGetDataBlob<CargoStorageDB>(out var earthCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        earthCargoStorageDB.AddCargoByUnit(spice!, 2 * (long)Math.Ceiling(need) + 10);
         ColonyNeeds.RunDay(earth, now);
         ColonyNeeds.RunDay(earth, now.AddDays(30));
 
@@ -161,7 +164,8 @@ public class CanopusSpiceUiTests
         var amount = deposit.Amount;
         amount.GrantFull(info.FactionMask);
         deposit.Amount = amount;
-        created.Body.GetDataBlob<MineralsDB>().Minerals[CanopusSpiceTests.SpiceId(game)] = deposit;
+        if (!created.Body.TryGetDataBlob<MineralsDB>(out var mineralsDB)) throw new KeyNotFoundException(nameof(MineralsDB));
+        mineralsDB.Minerals[CanopusSpiceTests.SpiceId(game)] = deposit;
         game.Settings.SpiceWormOutputLoss = 0.5;
         game.Settings.SpiceWormChancePerDay = 1;
         var struck = Needs();

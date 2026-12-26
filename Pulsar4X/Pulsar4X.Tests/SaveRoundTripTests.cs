@@ -27,10 +27,11 @@ public class SaveRoundTripTests
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         sol.UpdateActivityState();
-        // The player's colony refines only toward its warehouse Make settings (no automatic refining): ask for steel.
+        // The player's colony refines nothing by itself: ask for steel.
         var colony = sol.GetAllEntitiesWithDataBlob<ColonyInfoDB>().First();
-        Assert.That(Pulsar4X.Logistics.StockRules.Set(colony, "stainless-steel", 1_000_000, null), Is.Null);
-        Assert.That(Pulsar4X.Logistics.StockRules.QueueTowardMin(colony), Is.GreaterThan(0));
+        var steel = new IndustryJob(colony.GetFactionOwner.Blob<FactionInfoDB>().IndustryDesigns["stainless-steel"]);
+        steel.InitialiseJob(1000, false);
+        Assert.That(IndustryTools.SetJobToFastest(colony.Blob<IndustryAbilityDB>(), steel), Is.True);
         game.TimePulse.TimeStep();
 
         var saved = TakeSnapshot(game);
@@ -81,7 +82,7 @@ public class SaveRoundTripTests
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         var colony = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Energy.ColonyPowerDB>().First();
-        var power = colony.GetDataBlob<Pulsar4X.Energy.ColonyPowerDB>();
+        if (!colony.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(Pulsar4X.Energy.ColonyPowerDB));
         var day0 = new DateTime(2100, 1, 1);
         power.RecordDay(new Pulsar4X.Energy.ColonyPowerSample(day0, 300, 400, 250, 0));
         power.RecordDay(new Pulsar4X.Energy.ColonyPowerSample(day0.AddDays(1), 320, 400, 320, 0));
@@ -93,19 +94,21 @@ public class SaveRoundTripTests
 
         var loadedSol = loaded.Systems.Single(s => s.ID == "system-sol");
         Assert.That(loadedSol.TryGetEntityById(colonyId, out var loadedColony), Is.True);
-        Assert.That(loadedColony!.GetDataBlob<Pulsar4X.Energy.ColonyPowerDB>().History, Is.EqualTo(saved));
+        if (!loadedColony!.TryGetDataBlob<Pulsar4X.Energy.ColonyPowerDB>(out var colonyPowerDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Energy.ColonyPowerDB));
+        Assert.That(colonyPowerDB.History, Is.EqualTo(saved));
     }
 
     [Test]
-    public void LaunchPadFuel_RoundTrips_AndAnOldSaveFallsBackToRp1()
+    public void LaunchPadFuel_RoundTrips()
     {
         var game = BuildEarth();
         var sol = game.Systems.Single(s => s.ID == "system-sol");
         // Earth's Spaceport pads (one per Spaceport launch pad).
         var colony = sol.GetAllEntitiesWithDataBlob<Pulsar4X.Ships.LaunchComplexDB>()
-            .First(c => c.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().LaunchQueue.Count > 0);
+            .First(c => (c.TryGetDataBlob<Pulsar4X.Ships.LaunchComplexDB>(out var launchComplexDB) ? launchComplexDB : throw new KeyNotFoundException(nameof(Pulsar4X.Ships.LaunchComplexDB))).LaunchQueue.Count > 0);
         int colonyId = colony.Id;
-        var pads = colony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads;
+        if (!colony.TryGetDataBlob<Pulsar4X.Ships.LaunchComplexDB>(out var colonyLaunchComplexDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Ships.LaunchComplexDB));
+        var pads = colonyLaunchComplexDB.Pads;
         Assert.That(pads.Count, Is.EqualTo(4), "the default Spaceport's 4 launch pads");
         foreach (var pad in pads.Values)
             pad.LaunchFuelId = "methalox";
@@ -115,21 +118,10 @@ public class SaveRoundTripTests
         Assert.That(json, Does.Contain("\"PadCount\""), "the Spaceport design's pad count is saved");
         var loaded = Game.Load(json);
         var loadedColony = SolEntity(loaded, colonyId);
-        var loadedPads = loadedColony.GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads;
+        if (!loadedColony.TryGetDataBlob<Pulsar4X.Ships.LaunchComplexDB>(out var loadedColonyLaunchComplexDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Ships.LaunchComplexDB));
+        var loadedPads = loadedColonyLaunchComplexDB.Pads;
         Assert.That(loadedPads.Keys, Is.EquivalentTo(pads.Keys));
         Assert.That(loadedPads.Values.Select(p => p.LaunchFuel), Is.All.EqualTo("methalox"));
-
-        // A save with no LaunchFuelId on pads or designs falls back to RP-1.
-        string old = System.Text.RegularExpressions.Regex.Replace(json, @",\s*""LaunchFuelId""\s*:\s*(""[^""]*""|null)", "");
-        Assert.That(old, Does.Not.Contain("LaunchFuelId"));
-        var oldLoaded = Game.Load(old);
-        var oldPads = SolEntity(oldLoaded, colonyId).GetDataBlob<Pulsar4X.Ships.LaunchComplexDB>().Pads.Values;
-        Assert.That(oldPads.Select(p => p.LaunchFuelId), Is.All.Null);
-        Assert.That(oldPads.Select(p => p.LaunchFuel), Is.All.EqualTo(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel));
-        Assert.That(Pulsar4X.Ships.LaunchComplexAtb.DefaultLaunchFuel, Is.EqualTo("rp-1"));
-        var faction = oldLoaded.Factions[oldLoaded.LocalHumanFactionId].GetDataBlob<FactionInfoDB>();
-        if (faction.ComponentDesigns.TryGetValue("default-design-spaceport", out var design))
-            Assert.That(design.GetAttribute<Pulsar4X.Ships.LaunchComplexAtb>().LaunchFuel, Is.EqualTo("rp-1"));
     }
 
     static Entity SolEntity(Game game, int id)
@@ -200,7 +192,9 @@ public class SaveRoundTripTests
             Weight = 0.8f,
             PlayerCancelled = true,
         };
-        fleet.SetDataBlob(new GoalsDB { ActiveGoal = goal, GivenGoal = goal });
+        var savedGoals = new GoalsDB { ActiveGoal = goal, GivenGoal = goal };
+        var remembered = savedGoals.Remember(MemoryKind.RouteClosed, new DateTime(2100, 1, 1), 5, 9, "methalox");
+        fleet.SetDataBlob(savedGoals);
 
         string json = Game.Save(game);
         var loaded = Game.Load(json);
@@ -209,6 +203,10 @@ public class SaveRoundTripTests
         Assert.That(loadedSol.TryGetEntityById(fleet.Id, out var loadedFleet), Is.True);
         Assert.That(loadedFleet.TryGetDataBlob<GoalsDB>(out var goals), Is.True);
         Assert.That(goals!.ActiveGoal, Is.SameAs(goals.GivenGoal));
+        var entry = goals.Memory!.Find(MemoryKind.RouteClosed, 5, 9, "methalox")!;
+        Assert.That(entry.Strength, Is.EqualTo(remembered.Strength));
+        Assert.That(entry.At, Is.EqualTo(remembered.At));
+        Assert.That(entry.Times, Is.EqualTo(1));
         var back = goals.GivenGoal!;
         Assert.That(back.Id, Is.EqualTo(goal.Id));
         Assert.That(back.ParentGoalId, Is.EqualTo("parent-goal"));

@@ -57,7 +57,7 @@ namespace Pulsar4X.Factions
         /// founded to supply a short market, so it lists what it makes (a 0-day runway) and keeps making
         /// toward <see cref="ManageWarehousePlan.OutputMakeDays"/>.
         /// </summary>
-        public const int CompanySellDays = 0;
+        public static readonly int CompanySellDays = 0;
         public const int CooldownDays = 180;
         public const int FoldDays = 180;
         public const int SeedPeople = 5000;
@@ -102,8 +102,9 @@ namespace Pulsar4X.Factions
 
         static void ConsiderSpawn(Game game, StarSystem system, DateTime now)
         {
-            if (!CanSpawnIn(game, system, now, out _))
-                return;
+            // Keep tracking unmet goods while the system is in cooldown (or at a cap), so a shortage that starts
+            // during the wait has served its UnmetDays by the time a charter is allowed again.
+            bool canSpawn = CanSpawnIn(game, system, now, out _);
 
             var unmet = UnmetPremiumGoods(game, system, now);
             var book = game.NpcCompanies;
@@ -131,7 +132,7 @@ namespace Pulsar4X.Factions
                     chosen = cargoId;
                 }
             }
-            if (chosen == null)
+            if (chosen == null || !canSpawn)
                 return;
             var sponsor = unmet[chosen].Sponsor;
             if (sponsor == null)
@@ -183,6 +184,7 @@ namespace Pulsar4X.Factions
             var buys = new Dictionary<string, DemandState>(StringComparer.Ordinal);
             var premium = new HashSet<string>(StringComparer.Ordinal);
             var playerDemand = new HashSet<string>(StringComparer.Ordinal);
+            var npcDemand = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var colony in Colonies(system))
             {
@@ -217,6 +219,24 @@ namespace Pulsar4X.Factions
                             premium.Add(row.CargoId);
                     }
                 }
+                // An NPC colony whose warehouse buy has stayed unfilled long enough to bid above the seed ask
+                // (StockRules.SustainedNpcBid) is a shortage the market has not covered, like a bloc at full premium.
+                if (!StockRules.IsPlayerColony(colony) && colony.TryGetDataBlob<LogiBaseDB>(out var npcBook)
+                    && game.Factions.TryGetValue(colony.FactionOwnerID, out var npcFaction)
+                    && npcFaction.TryGetDataBlob<FactionInfoDB>(out var npcInfo))
+                {
+                    foreach (var listing in npcBook.Listings.Values)
+                    {
+                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                            continue;
+                        decimal seedAsk = EnergyPricing.SeedAsk(game, npcInfo, listing.CargoId);
+                        if (seedAsk > 0 && listing.Bid > seedAsk)
+                        {
+                            premium.Add(listing.CargoId);
+                            npcDemand.Add(listing.CargoId);
+                        }
+                    }
+                }
                 // The player's demand counts like a bloc's: a buy listing that is still unfilled at the full seed ask or
                 // better is the player's "this market cannot cover me" (the same flag as a bloc's full premium). The
                 // UnmetDays wait then applies as it does for a bloc.
@@ -244,7 +264,7 @@ namespace Pulsar4X.Factions
             {
                 // A player-only shortage has no bloc buying the good to sponsor the charter: the system's richest bloc
                 // colony (lowest id on a tie) stands in, as the sponsor of a charter it pays for.
-                if (state.Sponsor == null && playerDemand.Contains(id))
+                if (state.Sponsor == null && (playerDemand.Contains(id) || npcDemand.Contains(id)))
                     state.Sponsor = fallbackSponsor ??= PlayerDemandSponsor(game, system);
                 // A seller no longer blocks the charter: the trigger is a price that has stayed at
                 // the full shortage premium, not the absence of a listing.
@@ -266,7 +286,7 @@ namespace Pulsar4X.Factions
                     && game.Factions.TryGetValue(c.FactionOwnerID, out var f)
                     && f.TryGetDataBlob<FactionInfoDB>(out var fi)
                     && fi.Money.GetCurrentFunds() >= SeedFunds)
-                .OrderByDescending(c => game.Factions[c.FactionOwnerID].GetDataBlob<FactionInfoDB>().Money.GetCurrentFunds())
+                .OrderByDescending(c => (game.Factions[c.FactionOwnerID].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Money.GetCurrentFunds())
                 .ThenBy(c => c.Id)
                 .FirstOrDefault();
 
@@ -321,9 +341,14 @@ namespace Pulsar4X.Factions
             if (!TryTakePeople(sponsorColony, people, out var species, out _))
                 return null;
             var installations = ScaledInstallations(game, kit, scale);
-            var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>()).ToList();
+            // The kit's food and water are for one seed population, so they grow with the people sent.
+            var cargo = (kit.Cargo ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
+                .Select(i => i.Id is ColonyNeeds.FoodId or ColonyNeeds.WaterId
+                    ? new ColonyBlueprint.StartingItemBlueprint { Id = i.Id, Amount = i.Amount * (uint)scale, Type = i.Type } : i)
+                .ToList();
             double targetPerDay = Math.Max(1, EstimateKitOutputPerDay(game, sponsorInfo, body, cargoId, kit, layer) * scale);
 
+            if (!body.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
             var blueprint = new ColonyBlueprint
             {
                 UniqueID = "npc-company-" + cargoId,
@@ -331,7 +356,7 @@ namespace Pulsar4X.Factions
                 OwnerFaction = companyName,
                 StartingPopulation = people,
                 StartingCrewPool = 0,
-                Body = body.GetDataBlob<NameDB>().DefaultName,
+                Body = nameDB.DefaultName,
                 System = system.ID,
                 Installations = installations,
                 Cargo = cargo,
@@ -351,15 +376,16 @@ namespace Pulsar4X.Factions
                 // CreateBasicFaction allocates a mask index and throws once 32 have ever been handed out.
                 company = FactionFactory.CreateBasicFaction(game, companyName, abbr, 0);
                 company.FactionOwnerID = company.Id;
-                var info = company.GetDataBlob<FactionInfoDB>();
+                if (!company.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
                 info.AutoHires = true;
                 // Jon, 2 Dec 2026: companies run the player's economy rules: they pay crew and staff wages and their labs'
                 // daily cost, and collect the residents' tax, like the Earth blocs (FactionSpending.PaysWages).
                 info.NpcEconomy = true;
                 info.SponsorFactionId = sponsor.Id;
                 info.SpawnedGood = cargoId;
+                if (!sponsor.TryGetDataBlob<NameDB>(out var sponsorNameDB)) throw new KeyNotFoundException(nameof(NameDB));
                 info.Money.AddIncome(now, TransactionCategory.Charter,
-                    $"Seed funds from {sponsor.GetDataBlob<NameDB>().DefaultName}", SeedFunds);
+                    $"Seed funds from {sponsorNameDB.DefaultName}", SeedFunds);
                 if (!info.KnownSystems.Contains(system.ID))
                     info.KnownSystems.Add(system.ID);
                 if (!info.Species.Contains(species))
@@ -418,7 +444,8 @@ namespace Pulsar4X.Factions
                 SpawnedAt = now,
             });
 
-            string message = $"{sponsor.GetDataBlob<NameDB>().DefaultName} has chartered {companyName} to supply {goodName}.";
+            if (!sponsor.TryGetDataBlob<NameDB>(out var nameDB2)) throw new KeyNotFoundException(nameof(NameDB));
+            string message = $"{nameDB2.DefaultName} has chartered {companyName} to supply {goodName}.";
             game.Events.Publish(Event.Create(
                 EventType.NpcCompanySpawned, now, message, company.Id, system.ID, colony.Id,
                 game.Factions.Keys.ToList()));
@@ -480,11 +507,14 @@ namespace Pulsar4X.Factions
             if (leftover > 0)
             {
                 info.Money.AddExpense(now, TransactionCategory.Charter, "Fold back into sponsor", leftover);
+                if (!company.TryGetDataBlob<NameDB>(out var companyNameDB)) throw new KeyNotFoundException(nameof(NameDB));
                 sponsorInfo.Money.AddIncome(now, TransactionCategory.Charter,
-                    $"Fold of {company.GetDataBlob<NameDB>().DefaultName}", leftover);
+                    $"Fold of {companyNameDB.DefaultName}", leftover);
             }
 
-            string message = $"{company.GetDataBlob<NameDB>().DefaultName} has folded back into {sponsor.GetDataBlob<NameDB>().DefaultName}.";
+            if (!company.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            if (!sponsor.TryGetDataBlob<NameDB>(out var nameDB2)) throw new KeyNotFoundException(nameof(NameDB));
+            string message = $"{nameDB.DefaultName} has folded back into {nameDB2.DefaultName}.";
             game.Events.Publish(Event.Create(
                 EventType.NpcCompanyFolded, now, message, sponsor.Id, record.SystemId, colony?.Id,
                 game.Factions.Keys.ToList()));
@@ -550,8 +580,10 @@ namespace Pulsar4X.Factions
 
         static void Rehome(Entity entity, Entity from, Entity to)
         {
-            from.GetDataBlob<FactionOwnerDB>().RemoveEntity(entity);
-            to.GetDataBlob<FactionOwnerDB>().SetOwned(entity);
+            if (!from.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+            factionOwnerDB.RemoveEntity(entity);
+            if (!to.TryGetDataBlob<FactionOwnerDB>(out var toFactionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+            toFactionOwnerDB.SetOwned(entity);
             entity.FactionOwnerID = to.Id;
             if (entity.TryGetDataBlob<NameDB>(out var names))
             {
@@ -570,11 +602,12 @@ namespace Pulsar4X.Factions
             {
                 if (entity == null || entity.Id == company.Id || !seen.Add(entity.Id))
                     return;
-                if (entity.FactionOwnerID == company.Id || company.GetDataBlob<FactionOwnerDB>().OwnedEntities.ContainsKey(entity.Id))
+                if (entity.FactionOwnerID == company.Id || (company.TryGetDataBlob<FactionOwnerDB>(out var companyFactionOwnerDB) ? companyFactionOwnerDB : throw new KeyNotFoundException(nameof(FactionOwnerDB))).OwnedEntities.ContainsKey(entity.Id))
                     Rehome(entity, company, sponsor);
             }
 
-            foreach (var entity in company.GetDataBlob<FactionOwnerDB>().OwnedEntities.Values.ToList())
+            if (!company.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+            foreach (var entity in factionOwnerDB.OwnedEntities.Values.ToList())
                 Take(entity);
             foreach (var system in game.Systems)
             {
@@ -610,7 +643,7 @@ namespace Pulsar4X.Factions
             {
                 foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyWorkforceDB>())
                 {
-                    var db = colony.GetDataBlob<ColonyWorkforceDB>();
+                    if (!colony.TryGetDataBlob<ColonyWorkforceDB>(out var db)) throw new KeyNotFoundException(nameof(ColonyWorkforceDB));
                     if (!db.Commuters.TryGetValue(companyId, out var n) || n == 0)
                     {
                         db.Commuters.Remove(companyId);
@@ -667,11 +700,12 @@ namespace Pulsar4X.Factions
 
         static Placement? PlaceOn(Game game, StarSystem system, Entity sponsor, Entity sponsorColony, string cargoId, NpcCompanyKitBlueprint kit)
         {
-            var sponsorBody = sponsorColony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+            if (!sponsorColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var sponsorBody = colonyInfoDB.PlanetEntity;
             if (CanProduce(sponsor, sponsorBody, cargoId, kit)
                 && GeoSurveyLevels.CanFoundColony(sponsorBody, sponsor.Id))
                 return new Placement(sponsorBody, DepositLayer.Crust, null);
-            var info = sponsor.GetDataBlob<FactionInfoDB>();
+            if (!sponsor.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Entity? best = null;
             long bestAmount = -1;
             foreach (var body in system.GetAllEntitiesWithDataBlob<MineralsDB>())
@@ -781,7 +815,10 @@ namespace Pulsar4X.Factions
             if (!GeoSurveyLevels.CanFoundColony(body, sponsor.Id))
                 return false;
             if (IsCategory(kit, NpcCompanyKitBlueprint.Mining))
-                return HasDeposit(sponsor.GetDataBlob<FactionInfoDB>(), body, cargoId, out _);
+            {
+                if (!sponsor.TryGetDataBlob<FactionInfoDB>(out var sponsorFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                return HasDeposit(sponsorFactionInfoDB, body, cargoId, out _);
+            }
             // Refining, farming and manufacturing can be done on the sponsor's body.
             return true;
         }
@@ -932,7 +969,7 @@ namespace Pulsar4X.Factions
             Refinery = 2,
             Factory = 4,
             Farm = 8,
-            /// <summary>A city hall or logistics office: one per company, whatever the kit's scale.</summary>
+            /// <summary>A Colony Admin (city hall), with or without logistics: one per company, whatever the kit's scale.</summary>
             ColonyOffice = 16,
         }
 
@@ -969,6 +1006,27 @@ namespace Pulsar4X.Factions
                 }
             }
             return role;
+        }
+
+        /// <summary>A kit installation that generates or stores grid power (a fuel plant, a solar farm, a battery).</summary>
+        static bool IsKitPowerGear(Game game, string? designId)
+        {
+            var data = game.StartingGameData;
+            if (data == null || string.IsNullOrEmpty(designId) || !data.ComponentDesigns.TryGetValue(designId, out var design))
+                return false;
+            string templateId = design.TemplateId ?? "";
+            if (!data.ComponentTemplates.TryGetValue(templateId, out var template) || template?.Properties == null)
+                return false;
+            foreach (var property in template.Properties)
+            {
+                string type = property.AttributeType ?? "";
+                if (type == typeof(PowerPlantAtb).FullName
+                    || type == typeof(EnergyStoreAtb).FullName
+                    || type == typeof(Pulsar4X.Energy.EnergyGenerationAtb).FullName
+                    || type == typeof(Pulsar4X.Energy.EnergySolarGenerationAtb).FullName)
+                    return true;
+            }
+            return false;
         }
 
         /// <summary>The industry type that plays <paramref name="role"/> (refining, manufacturing, agriculture) in the game's data.</summary>
@@ -1038,7 +1096,9 @@ namespace Pulsar4X.Factions
             foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
             {
                 uint amount = item.Amount;
-                if (scale > 1 && !RoleOf(game, item.Id).HasFlag(KitInstallationRole.ColonyOffice))
+                // Power plants and grid batteries stay at the kit's count: one kit plant (75 MW) already covers a
+                // MaxKitScale company (about 15 MW of demand), so scaling them with the mines only hoarded fuel.
+                if (scale > 1 && !RoleOf(game, item.Id).HasFlag(KitInstallationRole.ColonyOffice) && !IsKitPowerGear(game, item.Id))
                     amount = (uint)Math.Min(uint.MaxValue, (long)item.Amount * scale);
                 list.Add(new ColonyBlueprint.StartingItemBlueprint { Id = item.Id, Amount = amount, Type = item.Type });
             }
@@ -1127,8 +1187,10 @@ namespace Pulsar4X.Factions
                 return;
             var existing = StockRules.Get(colony, inputId);
             long marketMin = Math.Max(existing?.MarketMin ?? 0, hold);
+            // A kit's reserve sets Max to what the kit held; a hold above it would be refused, so the Max goes up with it.
+            long? marketMax = existing?.Max is long max ? Math.Max(max, marketMin) : null;
             Issue(game, colony, new SetStockRangeCommand(
-                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, existing?.Max));
+                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, marketMax));
 
             // The warehouse command is the range; the market policy command is the bid, same as the player's market UI.
             // OpeningBid is the player's rule (the best available ask, the seed ask if no one sells). An existing higher bid is left alone.
@@ -1183,7 +1245,7 @@ namespace Pulsar4X.Factions
             if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power) || power.Plants == null)
                 return;
             var fuelIds = power.Plants
-                .Select(p => p.FuelId)
+                .Select(p => p.FuelId!)
                 .Where(id => !string.IsNullOrEmpty(id))
                 .Distinct(StringComparer.Ordinal);
             if (!colony.TryGetDataBlob<CargoStorageDB>(out var storage))
@@ -1297,7 +1359,8 @@ namespace Pulsar4X.Factions
         {
             species = null!;
             speciesId = 0;
-            var pop = colony.GetDataBlob<ColonyInfoDB>().Population;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var pop = colonyColonyInfoDB.Population;
             var pair = pop.OrderByDescending(p => p.Value).ThenBy(p => p.Key).FirstOrDefault(p => p.Value >= count);
             if (pair.Value < count)
                 return false;
@@ -1312,7 +1375,8 @@ namespace Pulsar4X.Factions
         {
             if (colony == null || species == null)
                 return;
-            var pop = colony.GetDataBlob<ColonyInfoDB>().Population;
+            if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+            var pop = colonyInfoDB.Population;
             pop.TryGetValue(species.Id, out long have);
             pop[species.Id] = have + count;
         }
@@ -1321,7 +1385,8 @@ namespace Pulsar4X.Factions
         {
             var settings = Settings(game);
             string template = string.IsNullOrEmpty(settings?.NameTemplate) ? "{Region} {Good} Co." : settings.NameTemplate;
-            string sponsorName = sponsor.GetDataBlob<NameDB>().DefaultName;
+            if (!sponsor.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string sponsorName = nameDB.DefaultName;
             string region = sponsorName;
             if (settings?.Regions != null && settings.Regions.TryGetValue(sponsorName, out var mapped) && !string.IsNullOrEmpty(mapped))
                 region = mapped;
@@ -1332,12 +1397,12 @@ namespace Pulsar4X.Factions
 
         static string UniqueName(Game game, string name)
         {
-            if (game.Factions.Values.All(f => f.GetDataBlob<NameDB>().DefaultName != name))
+            if (game.Factions.Values.All(f => (f.TryGetDataBlob<NameDB>(out var fNameDB) ? fNameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName != name))
                 return name;
             for (int n = 2; n < 100; n++)
             {
                 string candidate = name + " " + n;
-                if (game.Factions.Values.All(f => f.GetDataBlob<NameDB>().DefaultName != candidate))
+                if (game.Factions.Values.All(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName != candidate))
                     return candidate;
             }
             return name + " " + game.Factions.Count;

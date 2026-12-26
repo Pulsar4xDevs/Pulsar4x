@@ -206,7 +206,7 @@ namespace Pulsar4X.Tests
 
                 var push = received.LastOrDefault(e => e.Type == GameEventType.FleetsChanged);
                 Assert.That(push, Is.Not.Null, "expected a FleetsChanged push");
-                Assert.That(push!.UnattachedShips.Select(s => s.Id), Does.Contain(ship.Id));
+                Assert.That(push!.UnattachedShips!.Select(s => s.Id), Does.Contain(ship.Id));
             }
 
             var (afterDetach, loose) = _projector.ProjectFleetHierarchy(session.FactionId);

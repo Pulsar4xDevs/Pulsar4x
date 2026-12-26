@@ -102,6 +102,9 @@ public sealed class InProcessAdapter : IGameClient
         return _server.GetProfitHints(Session, colonyId);
     }
 
+    public GoodInfoView? GetGoodInfo(string goodId, int? placeId)
+        => IsConnected ? _server.GetGoodInfo(Session, goodId, placeId) : null;
+
     public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null)
     {
         if (!IsConnected)
@@ -193,6 +196,7 @@ public sealed class InProcessAdapter : IGameClient
 
             case GameEventType.CommandersChanged:
                 if (evt.Commanders != null) _galaxy.SetCommanders(evt.Commanders);
+                if (evt.FreeAgents != null) _galaxy.SetFreeAgents(evt.FreeAgents);
                 return;
 
             case GameEventType.StancesChanged:

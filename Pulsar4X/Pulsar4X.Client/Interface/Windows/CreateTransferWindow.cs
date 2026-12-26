@@ -35,12 +35,12 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
 
     internal static CreateTransferWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<CreateTransferWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<CreateTransferWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new CreateTransferWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new CreateTransferWindow());
     }
 
     public void SetLeft(int entityId, string systemId)
@@ -262,7 +262,7 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             if (SelectedPeople(from, selected))
                 PlainText.Wrapped($"Colonists land as far as {colony} has room for them (its infrastructure's support); the rest stay aboard.");
             if (SelectedPacked(from, selected))
-                PlainText.Wrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the pod shells are left on the ground.");
+                PlainText.Wrapped($"Packed cargo unpacks into {colony}'s stores where it lands (over capacity if need be); the spent pod shells become scrap there.");
         }
         else
         {
@@ -334,10 +334,13 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
             lines.Add($"{Stringify.Quantity(units)} {item.Name}");
             goodsKg += units * item.MassPerUnitKg;
             pods += DropPodPacking.Pods(units, item.MassPerUnitKg);
-            shellKg += DropPodPacking.ShellKg(units, item.MassPerUnitKg);
+            shellKg += DropPodPacking.ShellKg(units, item.MassPerUnitKg, ShellShare(to));
         }
         return (lines, goodsKg, pods, shellKg, others);
     }
+
+    /// <summary>Drop pod parts 1224: the shell share of goods packed for <paramref name="to"/>, a ship: a transfer names no destination.</summary>
+    static double ShellShare(EntitySnapshot? to) => to?.GetView<CargoStorageView>()?.DropPodShellShare ?? DropPodPacking.ShellShare;
 
     /// <summary>What the green line says once the engine takes a load packed in drop pods; null when nothing packs.</summary>
     string? PackNote(EntitySnapshot? from, EntitySnapshot? to, Dictionary<int, long> selected)
@@ -360,21 +363,28 @@ public class CreateTransferWindow : UniquePulsarGuiWindow<CreateTransferWindow>
         TutorialHighlight.Item("transfer-pack");
         if (ImGui.IsItemHovered())
             PlainText.Tooltip("Pack the goods loaded from " + GetName(from) + " into drop pods, to drop onto a colony with no Spaceport.\n"
-                + $"{DropPodPacking.KgPerPod:0} kg to a pod; shells add {DropPodPacking.ShellShare * 100:0}% mass, padding {DropPodPacking.PackingVoidShare * 100:0}% hold space.");
+                + $"{DropPodPacking.KgPerPod:0} kg to a pod; shells add {ShellShare(to) * 100:0}% mass, padding {DropPodPacking.PackingVoidShare * 100:0}% hold space.");
         if (!_packInDropPods)
             return;
         var (lines, goodsKg, pods, shellKg, others) = SelectedPacking(from, to, selected);
         ImGui.PushStyleColor(ImGuiCol.Text, DropPodColour);
         if (lines.Count > 0)
             PlainText.Wrapped($"Packed in drop pods: {string.Join(", ", lines)}: {pods} drop {(pods == 1 ? "pod" : "pods")}, "
-                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({DropPodPacking.ShellShare * 100:0} per cent more mass, and more hold space for padding and shells). "
+                + $"{Stringify.Mass(goodsKg)} of goods + {Stringify.Mass(shellKg)} of pod shells ({100 * shellKg / goodsKg:0} per cent more mass, and more hold space for padding and shells). "
                 + "One way down onto a colony with no Spaceport; it unpacks where it lands.");
         else
             PlainText.Wrapped($"Goods loaded from {GetName(from)} go aboard packed in drop pods ({DropPodPacking.KgPerPod:0} kg of goods to a pod, "
-                + $"+{DropPodPacking.ShellShare * 100:0} per cent for the shells). Add goods with +.");
+                + $"+{ShellShare(to) * 100:0} per cent for the shells). Add goods with +.");
         if (others)
             ImGui.TextWrapped("Colonists and prefab facilities are drop pods already: they go aboard as they are.");
         ImGui.PopStyleColor();
+        if (shellKg > 0)
+        {
+            var (text, tooFew) = MoveGoodsCargoUi.PartsLine(ItemsById(from!).Values, shellKg, GetName(from)!);
+            ImGui.PushStyleColor(ImGuiCol.Text, tooFew ? Styles.MediocreColor : DropPodColour);
+            PlainText.Wrapped(text);
+            ImGui.PopStyleColor();
+        }
     }
 
     /// <summary>True when colonists are among <paramref name="selected"/>.</summary>

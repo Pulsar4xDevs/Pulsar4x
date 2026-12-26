@@ -9,6 +9,7 @@ using Pulsar4X.Engine;
 using Pulsar4X.Factions;
 using Pulsar4X.Industry;
 using Pulsar4X.Interfaces;
+using Pulsar4X.Ships;
 using Pulsar4X.Storage;
 
 namespace Pulsar4X.Logistics;
@@ -22,6 +23,7 @@ namespace Pulsar4X.Logistics;
 /// not held back from sale: the market sells above its own Max even when Make is higher.
 /// Max (Sell above): sell if above. A sale threshold, not a cap: mines and factories do not stop at it. With the market seat filled (<see cref="MarketSeat.ManagesMarket"/>) the market lists the
 /// stock above it for sale (<see cref="RunMarketPlan"/>).
+/// On a station both belong to its surface link (<see cref="SurfaceLink"/>): it brings up to Min and sends down what is above Max.
 /// </summary>
 public static class StockRules
 {
@@ -32,8 +34,8 @@ public static class StockRules
     /// <summary>Why this rule cannot be set, or null when it can. Both bounds null is a clear and is fine.</summary>
     public static string? Refusal(Entity colony, string? cargoId, long? min, long? max)
     {
-        if (!colony.HasDataBlob<ColonyInfoDB>())
-            return "Stock rules belong to a colony.";
+        if (!colony.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(colony))
+            return "Stock rules belong to a colony or a station.";
         if (string.IsNullOrEmpty(cargoId))
             return "Cargo id is required.";
         if (min < 0 || max < 0)
@@ -52,8 +54,8 @@ public static class StockRules
     /// </summary>
     public static string? RangeRefusal(Entity colony, string? cargoId, long? marketMin, long? industryMin, long? industryMax, long? marketMax)
     {
-        if (!colony.HasDataBlob<ColonyInfoDB>())
-            return "Stock rules belong to a colony.";
+        if (!colony.HasDataBlob<ColonyInfoDB>() && !Stations.IsStation(colony))
+            return "Stock rules belong to a colony or a station.";
         if (string.IsNullOrEmpty(cargoId))
             return "Cargo id is required.";
         if (marketMin < 0 || industryMin < 0 || industryMax < 0 || marketMax < 0)
@@ -77,11 +79,14 @@ public static class StockRules
 
     /// <summary>
     /// True when the item may have an IndustryMax: a component or installation (recycled above it), a good a refining
-    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (an ocean world's
-    /// free water stops at it: <see cref="Pulsar4X.Colonies.ColonyNeeds.LocalWaterDays"/>; interim, regolith answer 11).
+    /// recipe sifts (regolith, sifted above it: <see cref="Sifting.QueueAboveIndustryMax"/>), or water (the colony's
+    /// water buildings stop at it: <see cref="Pulsar4X.Colonies.WaterSector.Ceiling"/>), waste water (its buffer cap:
+    /// <see cref="Pulsar4X.Colonies.WaterSector.WasteCap"/>), or scrap and residue (above it they go to the dump: <see cref="Dumps"/>).
     /// </summary>
     public static bool HasIndustryMax(Entity colony, string cargoId)
-        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId);
+        => IsRecyclable(colony, cargoId) || Sifting.Sifts(colony, cargoId) || cargoId == Pulsar4X.Colonies.ColonyNeeds.Good(colony, Pulsar4X.Colonies.ColonyNeeds.WaterId)
+           || cargoId == Pulsar4X.Colonies.WaterSector.WasteWaterId || Array.IndexOf(Dumps.DumpedIds, cargoId) >= 0
+           || Pulsar4X.Colonies.AirSeparation.Products.Values.Contains(cargoId);
 
     /// <summary>
     /// Sets the item's IndustryMin (<paramref name="min"/>) and MarketMax (<paramref name="max"/>), keeping its
@@ -194,7 +199,7 @@ public static class StockRules
     public static int QueueTowardMin(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage)
             || Info(colony) is not { } info)
@@ -253,7 +258,7 @@ public static class StockRules
     public static int RecycleAboveIndustryMax(Entity colony)
     {
         if (!colony.TryGetDataBlob<ColonyStockRulesDB>(out var db) || db.Rules.Count == 0
-            || !IndustrySeat.HasHead(colony)
+            || !ColonyAutomation.RunsIndustry(colony)
             || !colony.TryGetDataBlob<CargoStorageDB>(out var storage))
             return 0;
         int queued = 0;
@@ -406,7 +411,8 @@ public static class StockRules
                 {
                     CargoId = rule.CargoId,
                     // A warehouse-held part is priced from its build cost (the goods-only seed ask is 0 for a design).
-                    Ask = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId),
+                    // Scrap and residue start at the melt value of the colony's own pile (industry-water slice 3).
+                    Ask = ScrapRecycling.SeedAsk(colony, info, rule.CargoId),
                     AutoPriced = true,
                 };
                 policy.Rows[rule.CargoId] = row;
@@ -420,9 +426,17 @@ public static class StockRules
                 // best ask the colony can reach (else the full seed ask) and follows it. An NPC colony keeps the seed bid
                 // (SeedBidShare of the ask): its holds are raised by NpcGeoPlan.EscalateHoldBid, and its tests pin that.
                 if (IsPlayerColony(colony))
-                    row.Bid = OpeningBid(game, colony, info, rule.CargoId);
-                else if (row.Bid <= 0)
-                    row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+                    row.Bid = ShortageBid(game, colony, info, rule);
+                else
+                {
+                    if (row.Bid <= 0)
+                        row.Bid = Pulsar4X.Energy.EnergyPricing.SeedBid(game, info, rule.CargoId);
+                    // An NPC colony still short of its MarketMin after a sustained buy raises its bid above the seed
+                    // ask, up to the full shortage premium, so the shortage can charter a supplier by itself.
+                    decimal sustained = SustainedNpcBid(game, colony, info, rule, colony.StarSysDateTime);
+                    if (sustained > row.Bid)
+                        row.Bid = sustained;
+                }
             }
         }
     }
@@ -452,6 +466,55 @@ public static class StockRules
                 return ask;
         }
         return Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, cargoId);
+    }
+
+    /// <summary>Most a shortage raises an auto-priced bid: this many times the opening bid (player) or seed ask (NPC).</summary>
+    public const double ShortageBidCap = 3;
+
+    /// <summary>Days of an NPC colony's unfilled warehouse buy after which its bid starts rising above the seed ask.</summary>
+    public const double NpcBidRiseAfterDays = 30;
+
+    /// <summary>Days of rise from the seed ask to <see cref="ShortageBidCap"/> times it.</summary>
+    public const double NpcBidRiseDays = 90;
+
+    /// <summary>
+    /// The player's auto-priced warehouse bid: <see cref="OpeningBid"/> while stock is at the MarketMin, rising
+    /// linearly as stock falls toward zero, up to <see cref="ShortageBidCap"/> times the opening bid when empty.
+    /// </summary>
+    internal static decimal ShortageBid(Game? game, Entity colony, FactionInfoDB info, StockRule rule)
+    {
+        decimal opening = OpeningBid(game, colony, info, rule.CargoId);
+        if (rule.MarketMin is not long min || min <= 0 || opening <= 0)
+            return opening;
+        var item = Item(colony, rule.CargoId);
+        long stock = item != null && colony.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage.GetUnitsStored(item, false) : 0;
+        if (stock >= min)
+            return opening;
+        double missing = 1 - Math.Max(0, stock) / (double)min;
+        return Math.Round(opening * (decimal)(1 + (ShortageBidCap - 1) * missing), 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// An NPC colony's warehouse bid once its buy has gone unfilled for a while: the seed ask after
+    /// <see cref="NpcBidRiseAfterDays"/> days of buying, rising linearly to <see cref="ShortageBidCap"/> times the seed
+    /// ask over the next <see cref="NpcBidRiseDays"/>. 0 when the colony is not short or has not been buying that long.
+    /// </summary>
+    internal static decimal SustainedNpcBid(Game? game, Entity colony, FactionInfoDB info, StockRule rule, DateTime now)
+    {
+        if (rule.MarketMin is not long min || min <= 0 || rule.BuySince is not DateTime since)
+            return 0;
+        double days = (now - since).TotalDays - NpcBidRiseAfterDays;
+        if (days < 0)
+            return 0;
+        var item = Item(colony, rule.CargoId);
+        long stock = item != null && colony.TryGetDataBlob<CargoStorageDB>(out var storage) ? storage.GetUnitsStored(item, false) : 0;
+        if (stock >= min)
+            return 0;
+        decimal seedAsk = Pulsar4X.Energy.EnergyPricing.SeedAsk(game, info, rule.CargoId);
+        if (seedAsk <= 0)
+            return 0;
+        double factor = 1 + (ShortageBidCap - 1) * Math.Min(1, days / NpcBidRiseDays);
+        return Math.Round(seedAsk * (decimal)factor, 2, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>

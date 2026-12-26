@@ -30,13 +30,13 @@ public static class CrewRules
         "An automated ship (no bridge) cannot be a flagship. It may follow one.";
 
     /// <summary>One design component for the designer totals and warn-only checks.</summary>
-    public readonly record struct DesignPart(int CrewRequired, int Berths, int OfficerSlots, bool IsBridge, int Count = 1);
+    public readonly record struct DesignPart(int CrewRequired, int Berths, int OfficerSlots, bool IsBridge, int Count = 1, bool HasCaptainSeat = true);
 
     /// <summary>
     /// Designer totals. Crew is the parts' crew when any part is a bridge, else 0.
     /// Bunks and officer slots are the sums of those fields. Warnings never block saving.
     /// </summary>
-    public readonly record struct DesignTotals(int Crew, int Bunks, int OfficerSlots, bool HasBridge)
+    public readonly record struct DesignTotals(int Crew, int Bunks, int OfficerSlots, bool HasBridge, bool HasCaptainSeat = true)
     {
         public bool Automated => !HasBridge;
 
@@ -47,24 +47,27 @@ public static class CrewRules
     public static DesignTotals Totals(IEnumerable<DesignPart> parts)
     {
         int crew = 0, bunks = 0, slots = 0;
-        bool hasBridge = false;
+        bool hasBridge = false, hasCaptainSeat = false;
         foreach (var p in parts ?? Enumerable.Empty<DesignPart>())
         {
             if (p.Count <= 0)
                 continue;
             if (p.IsBridge)
+            {
                 hasBridge = true;
+                hasCaptainSeat |= p.HasCaptainSeat;
+            }
             crew += p.CrewRequired * p.Count;
             bunks += p.Berths * p.Count;
             slots += p.OfficerSlots * p.Count;
         }
         if (!hasBridge)
             crew = 0;
-        return new DesignTotals(crew, bunks, slots, hasBridge);
+        return new DesignTotals(crew, bunks, slots, hasBridge, hasCaptainSeat || !hasBridge);
     }
 
     /// <summary>
-    /// Warn-only: bunks fewer than crew, and a bridge with no officer slot. Empty when automated.
+    /// Warn-only: bunks fewer than crew, a bridge with no officer slot, and no Captain seat. Empty when automated.
     /// Wording matches <c>ShipCrew.DesignCrewWarnings</c>.
     /// </summary>
     public static IReadOnlyList<string> DesignWarnings(DesignTotals totals)
@@ -76,6 +79,8 @@ public static class CrewRules
             list.Add($"Crew {totals.Crew} but only {totals.Bunks} crew bunks: add crew quarters for {totals.Crew - totals.Bunks} more.");
         if (totals.OfficerSlots < 1)
             list.Add("The bridge has no officer slot for a captain.");
+        if (!totals.HasCaptainSeat)
+            list.Add(CrewText.NoCaptainSeatDesign);
         return list;
     }
 
@@ -164,7 +169,7 @@ public static class CrewRules
     }
 
     public static string? AssignCaptainRefusal(ShipSnapshot ship)
-        => AssignCaptainRefusal(ship.Automated, ship.OfficerSlots);
+        => AssignCaptainRefusal(ship.Automated, ship.OfficerSlots) ?? (ship.HasCaptainSeat ? null : CrewText.NoCaptainSeat);
 
     public static string? AssignCaptainRefusal(ShipView ship)
         => AssignCaptainRefusal(ship.Automated, ship.OfficerSlots);

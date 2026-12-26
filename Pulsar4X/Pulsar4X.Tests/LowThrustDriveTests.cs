@@ -1,6 +1,7 @@
 using System;
 using Newtonsoft.Json;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Engine;
@@ -39,22 +40,6 @@ public class LowThrustDriveTests
     };
 
     [Test]
-    public void OldFormatThrustAtb_DeserializesWithoutPowerDraw()
-    {
-        // Shape of a pre-PowerDraw save: ExhaustVelocity, FuelType, FuelBurnRate only
-        // (RefitStuckWaitingForParts, early-ship-design-starship).
-        const string json = """
-            {"ExhaustVelocity":3615.0,"FuelType":"methalox","FuelBurnRate":600.0}
-            """;
-        var atb = JsonConvert.DeserializeObject<NewtonionThrustAtb>(json, SaveSettings());
-        Assert.That(atb, Is.Not.Null);
-        Assert.That(atb!.ExhaustVelocity, Is.EqualTo(3615.0));
-        Assert.That(atb.FuelType, Is.EqualTo("methalox"));
-        Assert.That(atb.FuelBurnRate, Is.EqualTo(600.0));
-        Assert.That(atb.PowerDraw_kW, Is.EqualTo(0), "missing PowerDraw_kW must default to 0, not throw");
-    }
-
-    [Test]
     public void ThrustAtb_RoundTripsPowerDraw()
     {
         var original = new NewtonionThrustAtb(40000, "xenon-propellant", 0.004, 4571.428);
@@ -88,7 +73,8 @@ public class LowThrustDriveTests
     public void IonAndPlasmaTemplates_PassPowerDrawIntoTheAtb()
     {
         var (game, faction, _) = StartSol();
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         UnlockCatalogue(faction);
 
         ComponentDesigner.StartResearched = true;
@@ -119,7 +105,8 @@ public class LowThrustDriveTests
 
     static ComponentDesign Design(Entity faction, FactionDataStore data, string templateId)
     {
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, faction.GetDataBlob<FactionTechDB>());
+        if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB);
         designer.EvalAll();
         return designer.CreateDesign(faction);
     }
@@ -140,7 +127,8 @@ public class LowThrustDriveTests
 
     static void UnlockCatalogue(Entity faction)
     {
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionFactionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         foreach (var id in data.LockedComponentTemplates.Keys.ToList())

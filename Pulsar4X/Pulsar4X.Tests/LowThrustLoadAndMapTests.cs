@@ -56,14 +56,15 @@ public class LowThrustLoadAndMapTests
         _game.Settings.EnforceSingleThread = true;
         _faction = result.Value.faction;
         _ship = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.FactionOwnerID == _faction.Id && s.GetDataBlob<NameDB>().GetName(_faction.Id) == "Ion Test Ship");
+            .Single(s => s.FactionOwnerID == _faction.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(_faction.Id) == "Ion Test Ship");
         _earth = _ship.GetSOIParentEntity()!;
-        Assert.That(_earth.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Earth"));
+        if (!_earth.TryGetDataBlob<NameDB>(out var earthNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(earthNameDB.DefaultName, Is.EqualTo("Earth"));
     }
 
     DateTime Now => _earth.StarSysDateTime;
-    EnergyGenAbilityDB Power => _ship.GetDataBlob<EnergyGenAbilityDB>();
-    double DrivePowerDraw => _ship.GetDataBlob<NewtonThrustAbilityDB>().PowerDraw_kW;
+    EnergyGenAbilityDB Power => _ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB) ? energyGenAbilityDB : throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+    double DrivePowerDraw => (_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB) ? newtonThrustAbilityDB : throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB))).PowerDraw_kW;
     double LifeSupport => ShipCrew.LifeSupport(_ship);
 
     void Step(TimeSpan span)
@@ -92,9 +93,11 @@ public class LowThrustLoadAndMapTests
         // MoveTo treats a ship this close as already at Earth, so issue the spiral order directly.
         Assert.That(LowThrustPlanner.IsLowThrustShip(_ship), Is.True);
         var action = LowThrustTransferAction.CreateCommand(_ship, _earth, Now);
-        _ship.GetDataBlob<ActionQueueDB>().Enqueue(action!);
+        if (!_ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        actionQueueDB.Enqueue(action!);
         RunUntil(() => _ship.TryGetDataBlob<LowThrustSpiralDB>(out var l) && l.Status == LowThrustSpiralStatus.Burning, TimeSpan.FromDays(2));
-        Assert.That(_ship.GetDataBlob<LowThrustSpiralDB>().Status, Is.EqualTo(LowThrustSpiralStatus.Burning), action.DetailText);
+        if (!_ship.TryGetDataBlob<LowThrustSpiralDB>(out var lowThrustSpiralDB)) throw new KeyNotFoundException(nameof(LowThrustSpiralDB));
+        Assert.That(lowThrustSpiralDB.Status, Is.EqualTo(LowThrustSpiralStatus.Burning), action.DetailText);
         return action!;
     }
 
@@ -109,7 +112,8 @@ public class LowThrustLoadAndMapTests
 
     ShipPowerLoadRow IonRow(ShipPowerLoadGroup group)
     {
-        var ion = _ship.GetDataBlob<ShipInfoDB>().Design.Components.Single(c => c.design.TemplateID == "ion-engine").design;
+        if (!_ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var ion = shipInfoDB.Design.Components.Single(c => c.design.TemplateID == "ion-engine").design;
         var row = group.Loads.SingleOrDefault(r => r.DesignId == ion.UniqueID);
         Assert.That(row, Is.Not.Null, "the ion drive is listed among the loads");
         return row!;
@@ -128,7 +132,7 @@ public class LowThrustLoadAndMapTests
         Assert.That(Power.Demand, Is.EqualTo(lifeSupport).Within(1e-6));
 
         var action = OrderShortDescend();
-        var leg = _ship.GetDataBlob<LowThrustSpiralDB>();
+        if (!_ship.TryGetDataBlob<LowThrustSpiralDB>(out var leg)) throw new KeyNotFoundException(nameof(LowThrustSpiralDB));
         double expected = Math.Min(DrivePowerDraw, Power.TotalOutputMax - lifeSupport);
         Assert.That(expected, Is.GreaterThan(0));
 
@@ -158,18 +162,20 @@ public class LowThrustLoadAndMapTests
 
         // The plant loses output mid-burn: demand and throttle follow at the next tick, never above supply.
         double cut = Power.TotalOutputMax;
-        _ship.GetDataBlob<NewtonThrustAbilityDB>().PowerDraw_kW = DrivePowerDraw * 4;
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var shipNewtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        shipNewtonThrustAbilityDB.PowerDraw_kW = DrivePowerDraw * 4;
         Step(TimeSpan.FromHours(2));
         double spare = cut - lifeSupport;
         Assert.That(leg.DriveDemand_kW, Is.EqualTo(Math.Min(DrivePowerDraw, spare)).Within(1e-6));
         Assert.That(leg.LastThrottle, Is.EqualTo(Math.Min(1, spare / DrivePowerDraw)).Within(1e-6));
         Assert.That(Power.Demand, Is.LessThanOrEqualTo(Power.TotalOutputMax + 1e-6), "never booked past the plant");
-        _ship.GetDataBlob<NewtonThrustAbilityDB>().PowerDraw_kW = DrivePowerDraw / 4;
+        if (!_ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+        newtonThrustAbilityDB.PowerDraw_kW = DrivePowerDraw / 4;
         Step(TimeSpan.FromHours(2));
 
         // Arrived: the load comes off the plant.
-        RunUntil(() => action.GetIsFinished, TimeSpan.FromDays(120));
-        Assert.That(action.GetIsFinished, Is.True, action.DetailText);
+        RunUntil(() => action.IsFinished, TimeSpan.FromDays(120));
+        Assert.That(action.IsFinished, Is.True, action.DetailText);
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.DetailText);
         Assert.That(_ship.HasDataBlob<LowThrustSpiralDB>(), Is.False);
         Assert.That(Power.Demand, Is.EqualTo(lifeSupport).Within(1e-6));
@@ -195,7 +201,7 @@ public class LowThrustLoadAndMapTests
         double lifeSupport = LifeSupport;
         OrderShortDescend();
         Step(TimeSpan.FromHours(5));
-        var leg = _ship.GetDataBlob<LowThrustSpiralDB>();
+        if (!_ship.TryGetDataBlob<LowThrustSpiralDB>(out var leg)) throw new KeyNotFoundException(nameof(LowThrustSpiralDB));
         double booked = leg.DriveDemand_kW;
         Assert.That(booked, Is.GreaterThan(0));
 
@@ -217,16 +223,20 @@ public class LowThrustLoadAndMapTests
             if (_game.NextEntityID < nextId) _game.NextEntityID = nextId;
         }
         Assert.That(loaded.GlobalManager.TryGetGlobalEntityById(shipId, out var copy), Is.True);
-        Assert.That(copy.GetDataBlob<LowThrustSpiralDB>().DriveDemand_kW, Is.EqualTo(booked));
-        Assert.That(copy.GetDataBlob<EnergyGenAbilityDB>().Demand, Is.EqualTo(Power.Demand).Within(1e-9));
+        if (!copy.TryGetDataBlob<LowThrustSpiralDB>(out var copyLowThrustSpiralDB)) throw new KeyNotFoundException(nameof(LowThrustSpiralDB));
+        Assert.That(copyLowThrustSpiralDB.DriveDemand_kW, Is.EqualTo(booked));
+        if (!copy.TryGetDataBlob<EnergyGenAbilityDB>(out var copyEnergyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(copyEnergyGenAbilityDB.Demand, Is.EqualTo(Power.Demand).Within(1e-9));
 
         _game = loaded;
         _ship = copy;
         _earth = copy.GetSOIParentEntity()!;
-        var action = copy.GetDataBlob<ActionQueueDB>().ActionList.OfType<LowThrustTransferAction>().Single();
-        RunUntil(() => action.GetIsFinished, TimeSpan.FromDays(120));
+        if (!copy.TryGetDataBlob<ActionQueueDB>(out var copyActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var action = copyActionQueueDB.ActionList.OfType<LowThrustTransferAction>().Single();
+        RunUntil(() => action.IsFinished, TimeSpan.FromDays(120));
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.DetailText);
-        Assert.That(copy.GetDataBlob<EnergyGenAbilityDB>().Demand, Is.EqualTo(lifeSupport).Within(1e-6));
+        if (!copy.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.Demand, Is.EqualTo(lifeSupport).Within(1e-6));
     }
 
     [Test, Timeout(600_000)]
@@ -250,14 +260,15 @@ public class LowThrustLoadAndMapTests
         Assert.That(newton.Trajectory.Eccentricity, Is.LessThan(1e-6));
 
         // The map's own classification: the trajectory icon for this view is Newtonian thrust.
-        var pos = _ship.GetDataBlob<PositionDB>();
+        if (!_ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (!_earth.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
         var icon = new NewtonMoveIcon(newton, new FixedPosition(pos.AbsolutePosition, pos.RelativePosition),
-            new FixedPosition(_earth.GetDataBlob<PositionDB>().AbsolutePosition, Vector3.Zero),
+            new FixedPosition(positionDB.AbsolutePosition, Vector3.Zero),
             UserOrbitSettings.OrbitBodyType.Ship, Settings());
         Assert.That(icon.TrajectoryType, Is.EqualTo(UserOrbitSettings.OrbitTrajectoryType.NewtonionThrust));
 
         // Done: a plain orbit again.
-        RunUntil(() => action.GetIsFinished, TimeSpan.FromDays(120));
+        RunUntil(() => action.IsFinished, TimeSpan.FromDays(120));
         Assert.That(action.Status, Is.Not.EqualTo(ActionStatus.Failed), action.DetailText);
         Assert.That(new GameProjector(_game).ProjectEntity(_ship, _faction.Id).HasView<NewtonMoveView>(), Is.False);
     }

@@ -55,16 +55,19 @@ namespace Pulsar4X.Client
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var earth = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().First(b => NameOf(b) == "Earth");
             var sun = system.GetAllEntitiesWithDataBlob<StarInfoDB>().First();
-            double R = earth.GetDataBlob<MassVolumeDB>().RadiusInM;
-            double earthMass = earth.GetDataBlob<MassVolumeDB>().MassDry;
-            var faction = game.Factions.Values.First(f => f.GetDataBlob<FactionInfoDB>().ShipDesigns.ContainsKey("default-ship-design-gunship"));
-            var design = faction.GetDataBlob<FactionInfoDB>().ShipDesigns["default-ship-design-gunship"];
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double R = massVolumeDB.RadiusInM;
+            if (!earth.TryGetDataBlob<MassVolumeDB>(out var earthMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double earthMass = earthMassVolumeDB.MassDry;
+            var faction = game.Factions.Values.First(f => (f.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).ShipDesigns.ContainsKey("default-ship-design-gunship"));
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var design = factionFactionInfoDB.ShipDesigns["default-ship-design-gunship"];
             const double AU = 1.495978707e11;
 
             _state.ActivateGameUI(activation with { CameraPositionM = new Vec3(0, 0, 0), CameraZoom = 100f });
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
 
             var body = _state.GameClient?.Galaxy.GetSystem(activation.SystemId)?.Entities.FirstOrDefault(e => e.Id == earth.Id)?.GetView<BodyView>()
                 ?? throw new InvalidOperationException("no BodyView for Earth");
@@ -74,7 +77,9 @@ namespace Pulsar4X.Client
 
             (double x, double y, double z) SunDir()
             {
-                var d = sun.GetDataBlob<PositionDB>().AbsolutePosition - earth.GetDataBlob<PositionDB>().AbsolutePosition;
+                if (!sun.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                if (!earth.TryGetDataBlob<PositionDB>(out var earthPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                var d = positionDB.AbsolutePosition - earthPositionDB.AbsolutePosition;
                 double l = Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z);
                 return (d.X / l, d.Y / l, d.Z / l);
             }

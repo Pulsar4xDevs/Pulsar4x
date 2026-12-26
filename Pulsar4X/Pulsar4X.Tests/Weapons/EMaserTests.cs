@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Pulsar4X.Blueprints;
@@ -29,7 +30,7 @@ public class EMaserTests
     Entity _faction = null!;
     int _designs;
 
-    FactionDataStore Data => _faction.GetDataBlob<FactionInfoDB>().Data;
+    FactionDataStore Data => (_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data;
 
     [SetUp]
     public void SetUp()
@@ -71,7 +72,7 @@ public class EMaserTests
         if (plantKw > 0)
         {
             new EnergyGenerationAtb("fissile-fuels", 0.001, "electricity", plantKw, 1e9).OnComponentInstallation(ship, null!);
-            var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+            if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
             power.EnergyStored["electricity"] = power.EnergyStoreMax["electricity"];
         }
         return ship;
@@ -134,7 +135,8 @@ public class EMaserTests
         var ship = Ship(10_000);
         ship.AddComponent(new ComponentInstance(laser));
         // Lasers draw only while engaged (Jon, 17 Dec 2026): newly installed, it is idle.
-        Assert.That(ship.GetDataBlob<EnergyGenAbilityDB>().AuxDemand, Is.EqualTo(0).Within(1e-6), "installing it idle adds nothing to the ship's loads");
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var energyGenAbilityDB)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
+        Assert.That(energyGenAbilityDB.AuxDemand, Is.EqualTo(0).Within(1e-6), "installing it idle adds nothing to the ship's loads");
     }
 
     [Test]
@@ -159,7 +161,7 @@ public class EMaserTests
         var lasers = new[] { new ComponentInstance(laser), new ComponentInstance(laser) };
         foreach (var l in lasers)
             ship.AddComponent(l);
-        var power = ship.GetDataBlob<EnergyGenAbilityDB>();
+        if (!ship.TryGetDataBlob<EnergyGenAbilityDB>(out var power)) throw new KeyNotFoundException(nameof(EnergyGenAbilityDB));
         double sensors = power.AuxDemand;
         double fcDraw = fcDesign.GetAttribute<PowerConsumerAtb>().Draw_kW;
         Assert.That(sensors, Is.EqualTo(fcDraw).Within(1e-6), "idle lasers add nothing: only the fire control draws");
@@ -248,7 +250,8 @@ public class EMaserTests
     public void StockLaserDesigns_BuildInTheirScenarios()
     {
         var warp = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.WarpTechStart", 12345);
-        var stock = warp.Faction.GetDataBlob<FactionInfoDB>().InternalComponentDesigns["default-design-laser-weapon"];
+        if (!warp.Faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var stock = factionFactionInfoDB.InternalComponentDesigns["default-design-laser-weapon"];
         Assert.That(stock.GetAttribute<GenericBeamWeaponAtb>().Energy, Is.EqualTo(1_000_000));
         Assert.That(stock.GetAttribute<GenericWeaponAtb>().AmountPerShot, Is.EqualTo(5));
         Assert.That(stock.MassPerUnit, Is.InRange(1300, 1325));
@@ -256,7 +259,7 @@ public class EMaserTests
 
         var expanse = GameSetup.NewFromScenario("Data", "Pulsar4x.Scenario.ExpanseFlashpoint", 12345);
         var designs = expanse.Game.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>())
-            .SelectMany(f => f.GetDataBlob<FactionInfoDB>().InternalComponentDesigns.Values).ToList();
+            .SelectMany(f => (f.TryGetDataBlob<FactionInfoDB>(out var fFactionInfoDB) ? fFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).InternalComponentDesigns.Values).ToList();
         var ir = designs.First(d => d.UniqueID == "flashpoint-design-laser-ir");
         var precision = designs.First(d => d.UniqueID == "flashpoint-design-laser-precision");
         Assert.That(ir.GetAttribute<GenericBeamWeaponAtb>().WaveLength, Is.EqualTo(10000));
@@ -277,7 +280,9 @@ public class EMaserTests
     static void PrintLaserShips(Game game)
     {
         foreach (var faction in game.Factions.Values.Where(f => f.HasDataBlob<FactionInfoDB>()))
-            foreach (var ship in faction.GetDataBlob<FactionInfoDB>().ShipDesigns.Values)
+        {
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            foreach (var ship in factionInfoDB.ShipDesigns.Values)
             {
                 double lasers = 0, other = 0, plant = 0;
                 foreach (var (design, count) in ship.Components)
@@ -293,7 +298,11 @@ public class EMaserTests
                     }
                 }
                 if (lasers > 0)
-                    TestContext.Out.WriteLine($"{faction.GetDataBlob<NameDB>().DefaultName}: {ship.Name}: lasers {lasers:0} kW, other loads {other:0.#} kW, plant {plant:0.#} kW: {(plant >= lasers + other ? "covers it" : "SHORT")}");
+                {
+                    if (!faction.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                    TestContext.Out.WriteLine($"{nameDB.DefaultName}: {ship.Name}: lasers {lasers:0} kW, other loads {other:0.#} kW, plant {plant:0.#} kW: {(plant >= lasers + other ? "covers it" : "SHORT")}");
+                }
             }
+        }
     }
 }

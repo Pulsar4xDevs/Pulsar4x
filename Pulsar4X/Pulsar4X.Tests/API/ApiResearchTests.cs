@@ -20,7 +20,8 @@ namespace Pulsar4X.Tests
         /// <summary>Unlocks the first locked tech for the session's faction and returns its id.</summary>
         private string UnlockATech(PlayerSession session)
         {
-            var data = _game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>().Data;
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             string techId = data.LockedTechs.Keys.First();
             data.Unlock(techId);
             return techId;
@@ -55,6 +56,27 @@ namespace Pulsar4X.Tests
             var tech = research.Techs.FirstOrDefault(t => t.Id == techId);
             Assert.That(tech, Is.Not.Null, "expected the unlocked tech in the snapshot");
             Assert.That(tech!.IsResearchable, Is.True);
+        }
+
+        [Test]
+        public void ProjectResearch_Tree_HoldsLockedTechs_AndWhatEachLevelOpens()
+        {
+            var session = Connect();
+            if (!_game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
+            var research = _projector.ProjectResearch(session.FactionId)!;
+
+            // Every tech, held or locked, once.
+            Assert.That(research.Tree.Select(e => e.Id), Is.Unique);
+            Assert.That(research.Tree.Count(e => e.Locked), Is.EqualTo(data.LockedTechs.Keys.Count(id => !data.Techs.ContainsKey(id))));
+            Assert.That(research.Tree.Count(e => !e.Locked), Is.EqualTo(data.Techs.Count));
+
+            // A tech's Opens are its blueprint's unlocks, level by level, named.
+            var source = data.Techs.Values.Concat(data.LockedTechs.Values).First(t => t.Unlocks.Count > 0);
+            var entry = research.Tree.Single(e => e.Id == source.UniqueID);
+            var expected = source.Unlocks.SelectMany(u => u.Value.Select(id => (u.Key, id))).OrderBy(x => x.Key).ThenBy(x => x.id).ToList();
+            Assert.That(entry.Opens.Select(o => (o.Level, o.Id)).OrderBy(x => x.Level).ThenBy(x => x.Id).ToList(), Is.EqualTo(expected));
+            Assert.That(entry.Opens.All(o => o.Name.Length > 0), Is.True, "every opened id has a name, or its id");
         }
 
         [Test]
@@ -118,7 +140,8 @@ namespace Pulsar4X.Tests
             _server.SetTimeControl(session,
                 new TimeControlRequest(TimeControlAction.StepOnce, StepLength: TimeSpan.FromDays(2)));
 
-            Assert.That(lab.GetDataBlob<ResearcherDB>().TechQueue, Does.Not.Contain(techId),
+            if (!lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+            Assert.That(labResearcherDB.TechQueue, Does.Not.Contain(techId),
                 "expected the engine to dequeue the completed tech");
 
             // The completion is dequeued mid-tick with no engine message, so the engine publishes an

@@ -67,28 +67,26 @@ public class JPSurveyOrder : EntityAction
             CreatedDate = this.CreatedDate,
             ActionOnDate = this.ActionOnDate,
             ActionedOnDate = this.ActionedOnDate,
-            IsRunning = this.IsRunning
+            Status = this.Status
         };
 
         return command;
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        return _isFinished = TargetSurveyDB == null ? true : TargetSurveyDB.IsSurveyComplete(EntityCommanding.FactionOwnerID);
+        if (TargetSurveyDB == null || TargetSurveyDB.IsSurveyComplete(EntityCommanding.FactionOwnerID))
+            Succeed();
     }
 
     internal override void Execute(DateTime atDateTime)
     {
-        if (IsFinished())
-        {
-            Status = ActionStatus.Succeeded;
+        if (PollFinished())
             return;
-        }
 
         if(Status != ActionStatus.Running)
         {
-            Status = ActionStatus.Running;
+            MarkRunning();
             PreviousUpdate = atDateTime;
             _entityCommanding.SetDataBlob(new JPSurveyDB() { TargetId = Target.Id });
         }

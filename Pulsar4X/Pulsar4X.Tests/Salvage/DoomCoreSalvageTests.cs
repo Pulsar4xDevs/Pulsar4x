@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Comms;
 using Pulsar4X.Components;
@@ -38,10 +39,11 @@ public class DoomCoreSalvageTests : SalvageTestBase
         else
         {
             // On the rock's own orbit, 2 km ahead of it: alongside, as a ship that matched it would be.
-            var rockOrbit = alongside.GetDataBlob<OrbitDB>();
+            if (!alongside.TryGetDataBlob<OrbitDB>(out var rockOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             var at = OrbitMath.GetPosition(rockOrbit, Now);
             var velocity = OrbitMath.InstantaneousOrbitalVelocityVector_m(rockOrbit, Now);
-            var orbit = OrbitDB.FromVector(Sun, _design.MassPerUnit, Sun.GetDataBlob<MassVolumeDB>().MassDry,
+            if (!Sun.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            var orbit = OrbitDB.FromVector(Sun, _design.MassPerUnit, massVolumeDB.MassDry,
                 at + Vector3.Normalise(velocity) * 2000, velocity, Now);
             ship = ShipFactory.CreateShip(_design, owner, orbit, Sun, name);
         }
@@ -84,7 +86,7 @@ public class DoomCoreSalvageTests : SalvageTestBase
         for (int day = 0; day < 2000 && salvor.HasDataBlob<SalvageJobDB>(); day++)
             SalvageOps.Work(salvor, 1);
         Assert.That(site.Parts, Is.Empty, "every core part cut out");
-        var hold = salvor.GetDataBlob<CargoStorageDB>();
+        if (!salvor.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var dug = hold.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>()
             .Where(c => designs.Contains(c.Design)).ToList();
         Assert.That(dug.Select(c => c.Design).Distinct(), Is.EquivalentTo(designs));
@@ -125,7 +127,8 @@ public class DoomCoreSalvageTests : SalvageTestBase
         var atEarth = MoveCostCalculator.Warp(nearEarth, 1.5e11);
         Assert.That(atEarth.Feasible, Is.True, atEarth.Reason);
         var ceres = Pulsar4X.Names.NameLookup.GetFirstEntityWithName(_sol, "Ceres");
-        double r = ceres.GetDataBlob<MassVolumeDB>().RadiusInM * 4;
+        if (!ceres.TryGetDataBlob<MassVolumeDB>(out var ceresMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double r = ceresMassVolumeDB.RadiusInM * 4;
         var inTheBelt = ShipFactory.CreateShip(refit, _faction, new Vector3(r, 0, 0), ceres, "Belt Warper");
         var atCeres = MoveCostCalculator.Warp(inTheBelt, 1.5e11);
         Assert.That(atCeres.Feasible, Is.True, atCeres.Reason);
@@ -139,7 +142,8 @@ public class DoomCoreSalvageTests : SalvageTestBase
     public void ACoreDestroyedByWeapons_LeavesNothingToCutOut()
     {
         var rock = DoomAsteroidBeltSightingTests.SolStartRock(_sol, _earth, 10);
-        rock.GetDataBlob<DoomsdayAsteroidDB>().AlienCoreDestroyed = true;
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        doomsdayAsteroidDB.AlienCoreDestroyed = true;
         Assert.That(DoomAsteroidScan.Scan(rock, _faction.Id, Now), Is.True, "the survey still finds its remains");
         Assert.That(Artefacts.FoundSite(rock, _faction.Id), Is.Null, "nothing to dig");
         Assert.That(FactionComms.Of(_faction).Messages.Single(m => m.DedupeKey == $"doom-alien-tech:{rock.Id}").Body,
@@ -153,7 +157,8 @@ public class DoomCoreSalvageTests : SalvageTestBase
         DoomAsteroidScan.Scan(rock, _faction.Id, Now);
         var salvor = Salvor(_faction, "Late Cutter", rock);
         Assert.That(Artefacts.StartRecovery(salvor, rock), Is.Null);
-        rock.GetDataBlob<DoomsdayAsteroidDB>().AlienCoreDestroyed = true;
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var rockDoomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        rockDoomsdayAsteroidDB.AlienCoreDestroyed = true;
         SalvageOps.Work(salvor, 1);
         Assert.That(salvor.HasDataBlob<SalvageJobDB>(), Is.False, "the job ends");
         Assert.That(Artefacts.RecoverRefusal(salvor, rock), Is.EqualTo(Artefacts.CoreDestroyed));

@@ -169,10 +169,10 @@ public static class BlocDemand
             long cap = Pulsar4X.Logistics.StockRules.Get(colony, row.CargoId) is { } rule
                 ? rule.Min ?? 0
                 : row.Max > 0 ? row.Max : (long)Math.Ceiling(PremiumDays * rate);
-            long room = cap - storage.GetUnitsStored(cargo, false);
+            long room = cap - storage.GetUnitsStored(cargo!, false);
             long add = Math.Min(whole, room);
             if (add > 0)
-                storage.AddCargoByUnit(cargo, add);
+                storage.AddCargoByUnit(cargo!, add);
         }
     }
 

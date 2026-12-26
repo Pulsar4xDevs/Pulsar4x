@@ -69,9 +69,9 @@ namespace Pulsar4X.Client
         }
         internal static PerformanceWindow GetInstance()
         {
-            if(!_uiState.TryGetUniqueWindow<PerformanceWindow>(out var window))
+            if(!_uiState.WindowManager.TryGetUniqueWindow<PerformanceWindow>(out var window))
             {
-                window = _uiState.AddUniqueWindow(new PerformanceWindow());
+                window = _uiState.WindowManager.AddUniqueWindow(new PerformanceWindow());
             }
 
             if (_uiState.IsGameLoaded && !string.IsNullOrEmpty(_uiState.SelectedStarSystemId))
@@ -376,16 +376,16 @@ namespace Pulsar4X.Client
                                             ));
 
                                 _sw.Restart();
-                                ent.GetDataBlob<OrbitDB>();
+                                ent.TryGetDataBlob<OrbitDB>(out _);
                                 _sw.Stop();
                                 _callData.Add((
-                                                "Using entity.GetDataBlob<T>()\n {0,0} ticks to get db",
+                                                "Using entity.TryGetDataBlob<T>()\n {0,0} ticks to get db",
                                                 _sw.Elapsed.Ticks,
                                                 1
                                                 ));
 
                                 _sw.Restart();
-                                ent.GetDataBlob<OrbitDB>();
+                                ent.TryGetDataBlob<OrbitDB>(out _);
                                 _sw.Stop();
                                 _callData.Add((
                                                 "Using entity.GetDataBlob<T>(typeIndex)\n {0,0} ticks to get db",

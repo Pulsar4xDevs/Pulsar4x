@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -13,14 +14,13 @@ using Pulsar4X.Factions;
 namespace Pulsar4X.Tests
 {
     /// <summary>
-    /// Jon, 11 Dec 2026: a component design is a prototype when its DesignVersion is 0, as a ship design is. A save from
-    /// before the field loads each design still locked (research not done) at 0 and every other one at 1, so the
-    /// prototype marks stay as they were. A save with the field keeps its values. See docs/plans/ship-design-copy-on-save.md.
+    /// Jon, 11 Dec 2026: a component design is a prototype when its DesignVersion is 0, as a ship design is, and a save keeps
+    /// the value. See docs/plans/ship-design-copy-on-save.md.
     /// </summary>
     [TestFixture]
     public class ComponentDesignVersionLoadTests : ApiTestBase
     {
-        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].GetDataBlob<FactionInfoDB>();
+        FactionInfoDB Info(Game game, PlayerSession session) => game.Factions[session.FactionId].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
         /// <summary>A costly design (locked, a prototype) and a free one (researched at once).</summary>
         (ComponentDesign locked, ComponentDesign open) TwoDesigns(PlayerSession session)
@@ -51,41 +51,6 @@ namespace Pulsar4X.Tests
         Game Reload(string json)
         {
             return Game.Load(json);
-        }
-
-        /// <summary>The save as an old one: DesignVersion removed from every component design (ship designs keep theirs).</summary>
-        static string WithoutComponentDesignVersion(string json)
-        {
-            using var reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None };
-            var root = JObject.Load(reader);
-            int removed = 0;
-            foreach (var obj in root.DescendantsAndSelf().OfType<JObject>().ToList())
-            {
-                if (obj["$type"]?.Value<string>()?.StartsWith("Pulsar4X.Components.ComponentDesign,") == true
-                    && obj.Remove("DesignVersion"))
-                    removed++;
-            }
-            Assert.That(removed, Is.GreaterThan(0), "the save wrote DesignVersion on its component designs");
-            return root.ToString(Formatting.None);
-        }
-
-        [Test]
-        public void An_old_save_loads_a_locked_design_at_0_and_an_unlocked_one_at_1()
-        {
-            var session = Connect();
-            var (locked, open) = TwoDesigns(session);
-
-            var loaded = Reload(WithoutComponentDesignVersion(Game.Save(_game)));
-
-            var info = Info(loaded, session);
-            var lockedAfter = info.ComponentDesigns[locked.UniqueID];
-            var openAfter = info.ComponentDesigns[open.UniqueID];
-            Assert.That(info.Data.LockedCargoGoods.Contains(lockedAfter.UniqueID), Is.True, "still not researched");
-            Assert.That(lockedAfter.DesignVersion, Is.EqualTo(0), "still a prototype");
-            Assert.That(openAfter.DesignVersion, Is.EqualTo(1), "researched: not a prototype");
-            // Every component design of the old save is either a locked prototype or at 1; none is left unfilled.
-            foreach (var design in info.ComponentDesigns.Values)
-                Assert.That(design.DesignVersion, Is.EqualTo(info.Data.LockedCargoGoods.Contains(design.UniqueID) ? 0 : 1), design.Name);
         }
 
         [Test]

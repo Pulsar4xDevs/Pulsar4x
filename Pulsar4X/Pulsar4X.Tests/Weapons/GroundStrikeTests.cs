@@ -44,10 +44,11 @@ public class GroundStrikeTests
         Assert.That(created, Is.Not.Null);
         (_game, _faction) = (created!.Value.game, created.Value.faction);
         _game.Settings.EnforceSingleThread = true;
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         _hull = info.ShipDesigns.Values.Where(d => d.Components.Count >= 2).OrderByDescending(d => d.Components.Sum(c => c.count)).First();
         _colony = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).First(c => c.FactionOwnerID == _faction.Id);
-        _planet = _colony.GetDataBlob<ColonyInfoDB>().PlanetEntity;
+        if (!_colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        _planet = colonyInfoDB.PlanetEntity;
         _autocannon = Design("autocannon");
     }
 
@@ -60,15 +61,17 @@ public class GroundStrikeTests
 
     ComponentDesign Design(string templateId)
     {
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         data.Unlock(templateId);
-        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, _faction.GetDataBlob<FactionTechDB>());
+        if (!_faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        var designer = new ComponentDesigner(data.ComponentTemplates[templateId], data, factionTechDB);
         ComponentDesigner.StartResearched = true;
         try { return designer.CreateDesign(_faction); }
         finally { ComponentDesigner.StartResearched = false; }
     }
 
-    double Radius => _planet.GetDataBlob<MassVolumeDB>().RadiusInM;
+    double Radius => (_planet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM;
 
     /// <summary>
     /// A ship over the colony (straight above its site on the body, or <paramref name="westDeg"/> of longitude west of it, so
@@ -76,11 +79,13 @@ public class GroundStrikeTests
     /// </summary>
     Entity ShipOver(double altitudeM, Entity? faction = null, double westDeg = 0)
     {
-        var site = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        if (!_colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var site = Vector3.Normalise(positionDB.RelativePosition);
         double turn = -westDeg * Math.PI / 180;
         var up = new Vector3(site.X * Math.Cos(turn) - site.Y * Math.Sin(turn), site.X * Math.Sin(turn) + site.Y * Math.Cos(turn), site.Z);
         var position = up * (Radius + altitudeM);
-        double planetMass = _planet.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_planet.TryGetDataBlob<MassVolumeDB>(out var planetMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double planetMass = planetMassVolumeDB.MassDry;
         var east = Vector3.Normalise(Vector3.Cross(new Vector3(0, 0, 1), up));
         var velocity = east * Math.Sqrt(GeneralMath.StandardGravitationalParameter(planetMass + _hull.MassPerUnit) / position.Length());
         var orbit = OrbitDB.FromVector(_planet, _hull.MassPerUnit, planetMass, position, velocity, _planet.StarSysDateTime);
@@ -98,7 +103,7 @@ public class GroundStrikeTests
 
     List<ShipLogEntry> Log() => _colony.TryGetDataBlob<ShipLogDB>(out var book) ? book.Entries : new List<ShipLogEntry>();
 
-    long Population => _colony.GetDataBlob<ColonyInfoDB>().Population.Values.Sum();
+    long Population => (_colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB) ? colonyColonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).Population.Values.Sum();
 
     // ---- rules and geometry ----
 
@@ -108,7 +113,8 @@ public class GroundStrikeTests
         var low = ShipOver(0.1 * Radius);
         Assert.That(GroundStrike.TryGetGeometry(low, _colony, out var g), Is.True);
         Assert.That(g.AltitudeM, Is.EqualTo(0.1 * Radius).Within(1000));
-        var site = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        if (!_colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var colonyPositionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var site = Vector3.Normalise(colonyPositionDB.RelativePosition);
         Assert.That((g.Up - site).Length(), Is.LessThan(1e-9), "up is towards the colony's own site on the body");
 
         // A fast round fired from straight overhead comes down on the site, steeply, after falling the altitude.
@@ -139,7 +145,7 @@ public class GroundStrikeTests
         Assert.That(slice.Blocks.Any(b => b.SlotId == ColonyStrikeSite.RegolithSlot) && slice.Blocks.Any(b => b.SlotId == ColonyStrikeSite.RockSlot), Is.True);
         Assert.That(slice.Blocks.Any(b => b.SlotId == target.SlotId), Is.True, "the struck column carries the struck installation's slot");
         Assert.That(site.Health.Keys, Does.Contain(target.SlotId));
-        Assert.That(site.Health.Keys.All(k => _colony.GetDataBlob<ComponentInstancesDB>().BySlot.ContainsKey(k)), Is.True, "only installations have health");
+        Assert.That(site.Health.Keys.All(k => (_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.ContainsKey(k)), Is.True, "only installations have health");
         Assert.That(site.SlotName(ColonyStrikeSite.RockSlot), Is.EqualTo("Bedrock"));
         Assert.That(site.SlotName(target.SlotId!), Is.EqualTo(target.Design.Name));
 
@@ -163,9 +169,10 @@ public class GroundStrikeTests
         var site = ColonyStrikeSite.Build(_colony, new[] { SomeInstallation().SlotId! });
         var env = site.Scene.Environment!;
         Assert.That(env, Is.Not.Null);
-        double g = _planet.GetDataBlob<SystemBodyInfoDB>().Gravity;
+        if (!_planet.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB)) throw new KeyNotFoundException(nameof(SystemBodyInfoDB));
+        double g = systemBodyInfoDB.Gravity;
         Assert.That((env.GravityMs2.X, env.GravityMs2.Y), Is.EqualTo((0.0, -g)), "the body's surface gravity, down");
-        var air = _planet.GetDataBlob<AtmosphereDB>();
+        if (!_planet.TryGetDataBlob<AtmosphereDB>(out var air)) throw new KeyNotFoundException(nameof(AtmosphereDB));
         Assert.That(env.AirPressurePa, Is.EqualTo(air.Pressure * ColonySceneBuilder.PaPerAtm).Within(1e-6));
         Assert.That(env.AirPressurePa, Is.GreaterThan(0), "the quickstart colony has air");
         Assert.That(env.AirTemperatureK, Is.EqualTo(air.SurfaceTemperature + 273.15).Within(1e-3));
@@ -208,7 +215,8 @@ public class GroundStrikeTests
 
         Assert.That(outcome.Impacts, Is.EqualTo(1));
         Assert.That(outcome.InstallationsDamaged + outcome.InstallationsDestroyed, Is.GreaterThan(0));
-        bool gone = !_colony.GetDataBlob<ComponentInstancesDB>().BySlot.ContainsKey(slot);
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var colonyComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        bool gone = !colonyComponentInstancesDB.BySlot.ContainsKey(slot);
         Assert.That(gone || installation.HealthPercent < 1, Is.True);
         Assert.That(outcome.Casualties, Is.GreaterThan(0));
         Assert.That(Population, Is.EqualTo(people - outcome.Casualties));
@@ -221,7 +229,7 @@ public class GroundStrikeTests
         Assert.That(replay.TargetId, Is.EqualTo(_colony.Id));
         Assert.That(replay.Slots.Select(s => s.Name), Does.Contain("Bedrock"));
 
-        var record = _colony.GetDataBlob<ColonyStrikeDB>();
+        if (!_colony.TryGetDataBlob<ColonyStrikeDB>(out var record)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
         Assert.That(record.RecentlyStruck(_colony.StarSysDateTime), Is.True);
         var breakdown = ColonyNeeds.Breakdown(_colony, new ColonyNeedsDB());
         Assert.That(breakdown, Does.Contain(("Bombarded from orbit", GroundStrike.BombardedSatisfaction)));
@@ -231,7 +239,8 @@ public class GroundStrikeTests
     public void OpenGroundImpact_KillsByItsLethalArea_AndDamagesNoInstallation()
     {
         long people = Population;
-        int parts = _colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Count;
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        int parts = componentInstancesDB.AllComponents.Count;
         var hit = GroundStrike.KineticRound(1000, 10000, 0, "tungsten", 0.25, "x"); // 50 GJ at the top of the air
         // It kills by what reaches the ground: slowed and worn by the air, less than it brought.
         var landed = GroundStrike.ThroughTheAir(_colony, new GroundImpact(hit, null, 0)).Hit;
@@ -243,13 +252,14 @@ public class GroundStrikeTests
         Assert.That(outcome.OpenGroundImpacts, Is.EqualTo(1));
         Assert.That(outcome.Casualties, Is.InRange((long)Math.Floor(expected), (long)Math.Ceiling(expected)));
         Assert.That(Population, Is.EqualTo(people - outcome.Casualties));
-        Assert.That(_colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Count, Is.EqualTo(parts));
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB2)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        Assert.That(componentInstancesDB2.AllComponents.Count, Is.EqualTo(parts));
     }
 
     [Test]
     public void AColonyOutlivesItsLastInstallation()
     {
-        var instances = _colony.GetDataBlob<ComponentInstancesDB>();
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var instances)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
         var keep = instances.BySlot.ToList();
         var result = new DamageResult(DamageStatus.Completed, "test",
             new[] { new ComponentDamage(keep[0].Key, 1, 0, true) }, Array.Empty<Breach>(), Array.Empty<DebrisBody>());
@@ -309,22 +319,24 @@ public class GroundStrikeTests
         var atb = railgun.GetAttribute<KineticWeaponAtb>();
         var aim = SomeInstallation();
         AimFireControl(shooter, instance, aim.SlotId);
-        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r0) ? r0.Impacts : 0;
+        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r.Impacts : 0;
 
         gun.CapacitorJ = atb.EnergyPerShotJ * atb.BurstRounds; // charged
         Assert.That(atb.ToHitChance(shooter, _colony), Is.EqualTo(1));
         Assert.That(atb.TryFire(shooter, _colony, gun, shooter.StarSysDateTime), Is.EqualTo(atb.BurstRounds),
             "the gun's ship range does not apply to the ground");
-        var salvo = shooter.Manager.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
+        var salvo = shooter.Manager!.GetAllDataBlobsOfType<KineticSalvoDB>().Last();
         Assert.That(salvo.TargetEntity, Is.SameAs(_colony));
         Assert.That(salvo.AimSlotId, Is.EqualTo(aim.SlotId));
-        var up = Vector3.Normalise(_colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().RelativePosition);
+        if (!_colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var up = Vector3.Normalise(positionDB.RelativePosition);
         Assert.That(Vector3.Dot(salvo.ImpactVelocity, up), Is.LessThan(0), "coming down");
 
         KineticSalvoProcessor.UpdateSalvo(salvo, (int)Math.Ceiling((salvo.ArrivalTime - salvo.FiredAt).TotalSeconds) + 1);
 
-        Assert.That(salvo.OwningEntity.IsValid, Is.False);
-        Assert.That(_colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(impactsBefore + atb.BurstRounds));
+        Assert.That(salvo.OwningEntity!.IsValid, Is.False);
+        if (!_colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+        Assert.That(colonyStrikeDB.Impacts, Is.EqualTo(impactsBefore + atb.BurstRounds));
 
         var high = ShipFactory.CreateShip(_hull, _faction, _planet, "High");
         var (_, highGun) = Mount(high, railgun);
@@ -355,19 +367,22 @@ public class GroundStrikeTests
         var weapon = new ComponentInstance(_autocannon); // any weapon component carries the fire control's aim
         shooter.AddComponent(weapon);
         AimFireControl(shooter, weapon, null);
-        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r0) ? r0.Impacts : 0;
-        int beamsBefore = shooter.Manager.GetAllDataBlobsOfType<BeamInfoDB>().Count;
+        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r.Impacts : 0;
+        int beamsBefore = shooter.Manager!.GetAllDataBlobsOfType<BeamInfoDB>().Count;
 
         beamAtb.FireWeapon(shooter, _colony, 1, weapon.GetAbilityState<WeaponState>());
         var beams = shooter.Manager.GetAllDataBlobsOfType<BeamInfoDB>();
         Assert.That(beams.Count, Is.EqualTo(beamsBefore + 1));
         var beam = beams.Last();
-        for (int i = 0; i < 10 && beam.OwningEntity.IsValid; i++)
+        for (int i = 0; i < 10 && beam.OwningEntity!.IsValid; i++)
             BeamWeaponProcessor.UpdateBeam(beam, 1);
 
-        Assert.That(beam.OwningEntity.IsValid, Is.False);
+        Assert.That(beam.OwningEntity!.IsValid, Is.False);
         if (beam.HitsTarget)
-            Assert.That(_colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(impactsBefore + 1));
+        {
+            if (!_colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyColonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+            Assert.That(colonyColonyStrikeDB.Impacts, Is.EqualTo(impactsBefore + 1));
+        }
 
         var high = ShipFactory.CreateShip(_hull, _faction, _planet, "High");
         int before = shooter.Manager.GetAllDataBlobsOfType<BeamInfoDB>().Count;
@@ -394,9 +409,10 @@ public class GroundStrikeTests
         Assert.That(events.OfType<KineticHit>().All(k => k.RelativeVelocityMs.Y < 0), Is.True, "coming down (-Y in the side cut)");
         Assert.That(events.OfType<BlastHit>().All(b => b.IsContact), Is.True);
 
-        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r0) ? r0.Impacts : 0;
+        long impactsBefore = _colony.TryGetDataBlob<ColonyStrikeDB>(out var r) ? r.Impacts : 0;
         new DamageMissileImpactSink(_game).OnMissileDetonation(result);
-        Assert.That(_colony.GetDataBlob<ColonyStrikeDB>().Impacts, Is.EqualTo(impactsBefore + 4));
+        if (!_colony.TryGetDataBlob<ColonyStrikeDB>(out var colonyStrikeDB)) throw new KeyNotFoundException(nameof(ColonyStrikeDB));
+        Assert.That(colonyStrikeDB.Impacts, Is.EqualTo(impactsBefore + 4));
     }
 
     [Test]
@@ -407,7 +423,8 @@ public class GroundStrikeTests
         var fc = new ComponentInstance(Design("beam-fire-control"));
         shooter.AddComponent(fc);
         shooter.FactionOwnerID = enemy.Id;
-        enemy.GetDataBlob<FactionOwnerDB>().SetOwned(shooter);
+        if (!enemy.TryGetDataBlob<FactionOwnerDB>(out var factionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+        factionOwnerDB.SetOwned(shooter);
         var aim = SomeInstallation();
 
         var view = new Pulsar4X.Engine.Api.GameProjector(_game).ProjectEntity(shooter, enemy.Id).GetView<Pulsar4X.Api.FireControlView>()!;
@@ -433,9 +450,12 @@ public class GroundStrikeTests
         var far = ShipOver(0.1 * Radius, westDeg: 180);
         var near = ShipOver(0.1 * Radius);
         far.FactionOwnerID = enemy.Id;
-        enemy.GetDataBlob<FactionOwnerDB>().SetOwned(far);
-        var farPos = far.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
-        var colonyPos = _colony.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+        if (!enemy.TryGetDataBlob<FactionOwnerDB>(out var enemyFactionOwnerDB)) throw new KeyNotFoundException(nameof(FactionOwnerDB));
+        enemyFactionOwnerDB.SetOwned(far);
+        if (!far.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var farPositionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var farPos = farPositionDB.AbsolutePosition;
+        if (!_colony.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var colonyPos = positionDB.AbsolutePosition;
 
         Assert.That(GroundStrike.TryGetGeometry(far, _colony, out _, out var block), Is.False);
         Assert.That(block, Is.EqualTo(GroundStrike.StrikeBlock.BelowHorizon), "low enough, but the planet is in the way");
@@ -460,7 +480,8 @@ public class GroundStrikeTests
         // A sensor does not see through the planet; the same sensor from the near side does.
         var sensor = Design("passive-sensor").GetAttribute<Pulsar4X.Sensors.SensorReceiverAtb>();
         var targets = new List<Entity> { _colony };
-        var nearPos = near.GetDataBlob<Pulsar4X.Movement.PositionDB>().AbsolutePosition;
+        if (!near.TryGetDataBlob<Pulsar4X.Movement.PositionDB>(out var nearPositionDB)) throw new KeyNotFoundException(nameof(Pulsar4X.Movement.PositionDB));
+        var nearPos = nearPositionDB.AbsolutePosition;
         var blocked = Pulsar4X.Sensors.SensorTools.GetDetectedEntites(sensor, farPos, targets, far.StarSysDateTime, -1, false, false, far);
         var clear = Pulsar4X.Sensors.SensorTools.GetDetectedEntites(sensor, nearPos, targets, near.StarSysDateTime, -1, false, false, near);
         Assert.That(blocked[0].SignalStrength_W, Is.Zero);
@@ -473,7 +494,7 @@ public class GroundStrikeTests
     public void PlanetaryDefences_EngageAHostileShipThatCanStrikeTheColony_AndFireAtIt()
     {
         // Other tests leave hostile ships over the colony: only this test's raiders are about.
-        foreach (var leftover in _colony.Manager.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(e => e.FactionOwnerID != _faction.Id).ToList())
+        foreach (var leftover in _colony.Manager!.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(e => e.FactionOwnerID != _faction.Id).ToList())
             leftover.Destroy();
         var enemy = FactionFactory.CreateBasicFaction(_game, "Defence Test Raiders", "DTR", 0);
         var raider = ShipOver(0.1 * Radius);
@@ -488,7 +509,8 @@ public class GroundStrikeTests
         var laser = Design("laser-weapon");
         _colony.AddComponent(fcDesign, 1);
         _colony.AddComponent(laser, 1);
-        var fc = _colony.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == fcDesign).GetAbilityState<FireControlAbilityState>();
+        if (!_colony.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fc = componentInstancesDB.AllComponents.Values.Single(c => c.Design == fcDesign).GetAbilityState<FireControlAbilityState>();
 
         PlanetaryDefenceProcessor.Defend(_colony);
         Assert.That(fc.Target, Is.SameAs(raider), "the nearest hostile ship that can strike the colony");

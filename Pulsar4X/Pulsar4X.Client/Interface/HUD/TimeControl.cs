@@ -40,124 +40,130 @@ namespace Pulsar4X.Client
         private TimeControl()
         {
             IsActive = true;
-            ReadTimeSpan();
-            ReadFreqency();
+            SyncFromGame();
         }
 
         internal static TimeControl GetInstance()
         {
-            if(_uiState.TryGetUniqueWindow<TimeControl>(out var window))
+            if(_uiState.WindowManager.TryGetUniqueWindow<TimeControl>(out var window))
             {
                 return window;
             }
 
-            return _uiState.AddUniqueWindow(new TimeControl());
+            return _uiState.WindowManager.AddUniqueWindow(new TimeControl());
         }
 
         private void Submit(TimeControlRequest request) => _uiState.GameClient?.SetTimeControlAsync(request);
 
         internal override void Display()
         {
-            var time = Time;
-            bool isPaused = !(time?.IsRunning ?? false);
-            bool isStopping = time?.IsStopping ?? false;
-            var buttonTexture = isPaused ? _uiState.Img_Play() : _uiState.Img_Pause();
-
             ImGui.SetNextWindowSize(_windowSize, ImGuiCond.FirstUseEver);
             ImGui.SetNextWindowPos(_windowPosition, ImGuiCond.Appearing);
 
             using (var w = Window.Scope("TimeControl", ref IsActive, _flags))
             {
                 if (w.Visible)
-                {
-                ImGui.PushItemWidth(100);
+                    DrawContent();
+            }
+        }
 
-                DateTime currenttime = time?.GameDateTime ?? default;
+        /// <summary>The date, tick length, play and step buttons and the pause reason, drawn into the current window.</summary>
+        internal void DrawContent()
+        {
+            SyncFromGame();
+            var time = Time;
+            bool isPaused = !(time?.IsRunning ?? false);
+            bool isStopping = time?.IsStopping ?? false;
+            var buttonTexture = isPaused ? _uiState.Img_Play() : _uiState.Img_Pause();
 
-                // Small arrow button for expanding time frequency menu
-                if (ImGui.ArrowButton("##expand", _expanded ? ImGuiDir.Down : ImGuiDir.Right))
-                    _expanded = !_expanded;
+            ImGui.PushItemWidth(100);
 
-                // Date display
-                ImGui.SameLine();
-                ImGui.TextUnformatted(DateDisplay.FormatDate(currenttime));
+            DateTime currenttime = time?.GameDateTime ?? default;
 
-                // Time span slider. Safe to change while running: SetTickLength is applied
-                // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
-                ImGui.SameLine();
-                if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
-                    AdjustTimeSpan();
+            // Small arrow button for expanding time frequency menu
+            if (ImGui.ArrowButton("##expand", _expanded ? ImGuiDir.Down : ImGuiDir.Right))
+                _expanded = !_expanded;
 
-                // Time duration combo
-                ImGui.SameLine();
-                if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
-                    AdjustTimeSpan();
+            // Date display
+            ImGui.SameLine();
+            ImGui.TextUnformatted(DateDisplay.FormatDate(currenttime));
 
-                ImGui.SameLine();
+            // Time span slider. Safe to change while running: SetTickLength is applied
+            // at the next pulse boundary, and PeriodicTimer cannot overlap ticks.
+            ImGui.SameLine();
+            if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
+                AdjustTimeSpan();
 
-                if (isStopping) ImGui.BeginDisabled();
+            // Time duration combo
+            ImGui.SameLine();
+            if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                AdjustTimeSpan();
+
+            ImGui.SameLine();
+
+            if (isStopping) ImGui.BeginDisabled();
             
-                if (ImGui.ImageButton("playpause", buttonTexture.ToTextureRef(), _iconSize))
+            if (ImGui.ImageButton("playpause", buttonTexture.ToTextureRef(), _iconSize))
+            {
+                PausePlayPressed();
+            }
+
+            if (isStopping) ImGui.EndDisabled();
+
+            // Step button only shown when paused; the invisible placeholder keeps the layout
+            // from jumping while time runs.
+            if (isPaused)
+            {
+                ImGui.SameLine();
+                if (ImGui.ImageButton("onestep", _uiState.Img_OneStep().ToTextureRef(), _iconSize))
                 {
-                    PausePlayPressed();
-                }
-
-                if (isStopping) ImGui.EndDisabled();
-
-                // Step button only shown when paused; the invisible placeholder keeps the layout
-                // from jumping while time runs.
-                if (isPaused)
-                {
-                    ImGui.SameLine();
-                    if (ImGui.ImageButton("onestep", _uiState.Img_OneStep().ToTextureRef(), _iconSize))
-                    {
-                        OneStepPressed();
-                    }
-                }
-                else
-                {
-                    ImGui.SameLine();
-                    ImGui.InvisibleButton("##onestep_invisbtn", _iconSize);
-                }
-
-                // Pause reason goes last on the row so a long reason only widens the window to the
-                // right and never covers or displaces the play/pause and step buttons.
-                if (isPaused)
-                    DisplayPauseReason();
-
-                DisplayStepProgress(time, currenttime, isPaused, isStopping);
-
-                //When the submenu is expanded allow the user to adjust time frequency
-                if (_expanded)
-                {
-                    ImGui.PushItemWidth(100);
-                    ImGui.Indent();
-                    ImGui.TextUnformatted(DateDisplay.FormatTime(currenttime, seconds: true));
-
-                    ImGui.SameLine();
-                    float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
-                    float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
-                    if (_freqTimeSpanValue > freqSliderMax)
-                        freqSliderMax = _freqTimeSpanValue;
-                    if (_freqTimeSpanValue > 0 && _freqTimeSpanValue < freqSliderMin)
-                        freqSliderMin = _freqTimeSpanValue;
-
-                    string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
-                    if (DotSlider.SliderFloatLadder("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, _freqSpanType == 0, freqFormat))
-                    {
-                        _freqTimeSpanValue = _freqSpanType == 0
-                            ? (float)Math.Round(_freqTimeSpanValue)
-                            : (float)Math.Round(_freqTimeSpanValue, 3);
-                        AdjustFreqency();
-                    }
-
-                    ImGui.SameLine();
-                    if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
-                        ReadFreqency();
-                }
-            
+                    OneStepPressed();
                 }
             }
+            else
+            {
+                ImGui.SameLine();
+                ImGui.InvisibleButton("##onestep_invisbtn", _iconSize);
+            }
+
+            // Pause reason goes last on the row so a long reason only widens the window to the
+            // right and never covers or displaces the play/pause and step buttons.
+            if (isPaused)
+                DisplayPauseReason();
+
+            DisplayStepProgress(time, currenttime, isPaused, isStopping);
+
+            //When the submenu is expanded allow the user to adjust time frequency
+            if (_expanded)
+            {
+                ImGui.PushItemWidth(100);
+                ImGui.Indent();
+                ImGui.TextUnformatted(DateDisplay.FormatTime(currenttime, seconds: true));
+
+                ImGui.SameLine();
+                float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
+                float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
+                if (_freqTimeSpanValue > freqSliderMax)
+                    freqSliderMax = _freqTimeSpanValue;
+                if (_freqTimeSpanValue > 0 && _freqTimeSpanValue < freqSliderMin)
+                    freqSliderMin = _freqTimeSpanValue;
+
+                string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
+                if (DotSlider.SliderFloatLadder("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, _freqSpanType == 0, freqFormat))
+                {
+                    _freqTimeSpanValue = _freqSpanType == 0
+                        ? (float)Math.Round(_freqTimeSpanValue)
+                        : (float)Math.Round(_freqTimeSpanValue, 3);
+                    AdjustFreqency();
+                }
+
+                ImGui.SameLine();
+                if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                    ReadFreqency();
+                ImGui.Unindent();
+                ImGui.PopItemWidth();
+            }
+            ImGui.PopItemWidth();
         }
 
         // Converts a (value, unit-index) pair from the combo boxes into a TimeSpan.
@@ -176,30 +182,131 @@ namespace Pulsar4X.Client
 
         void AdjustTimeSpan()
         {
-            Submit(new TimeControlRequest(TimeControlAction.SetTickLength, TickLength: ToTimeSpan(_timeSpanValue, _timeSpanType)));
+            var length = ToTimeSpan(_timeSpanValue, _timeSpanType);
+            // The galaxy model only shows the new length once the server's TimeChanged delta is drained, so until then
+            // the sync must not put the old length back (and must keep the unit the player picked, e.g. 24 hours).
+            _pendingTickLength = length;
+            Submit(new TimeControlRequest(TimeControlAction.SetTickLength, TickLength: length));
         }
 
-        void ReadTimeSpan()
-        {
-            if (Time is not { } time) return;
+        // The step length and frequency the controls last took from the game, and a change the player made that the
+        // game has not echoed back yet.
+        TimeSpan? _seenTickLength;
+        TimeSpan? _pendingTickLength;
+        TimeSpan? _seenTickFrequency;
+        TimeSpan? _pendingTickFrequency;
 
-            _timeSpanValue = _timeSpanType switch
+        /// <summary>
+        /// Follows the game's tick length and frequency: after a save is loaded (the client galaxy starts at its default
+        /// 1 hour until the first push, and the controls are built once), or when anything else changes them. A change the
+        /// player just made is left alone until the game echoes it, so the unit they picked stays.
+        /// </summary>
+        internal void SyncFromGame()
+        {
+            if (Time is not { } time)
             {
-                0 => (int)time.TickLength.TotalMilliseconds,
-                1 => (int)time.TickLength.TotalSeconds,
-                2 => (int)time.TickLength.TotalMinutes,
-                3 => (int)time.TickLength.TotalHours,
-                4 => (int)time.TickLength.TotalDays,
-                5 => (int)time.TickLength.TotalDays / 7,
-                6 => (int)time.TickLength.TotalDays / 30,
-                7 => (int)time.TickLength.TotalDays / 365,
-                _ => _timeSpanValue,
-            };
+                // No game: the next game's clock is read afresh.
+                _seenTickLength = null;
+                _pendingTickLength = null;
+                _seenTickFrequency = null;
+                _pendingTickFrequency = null;
+                return;
+            }
+
+            if (ModelChanged(time.TickLength, ref _seenTickLength, ref _pendingTickLength))
+            {
+                (_timeSpanValue, _timeSpanType) = SplitStep(time.TickLength);
+            }
+            if (ModelChanged(time.TickFrequency, ref _seenTickFrequency, ref _pendingTickFrequency))
+            {
+                (_freqTimeSpanValue, _freqSpanType) = SplitFrequency(time.TickFrequency);
+            }
+        }
+
+        /// <summary>Whether the controls should take <paramref name="model"/>: it changed since they last took it, and it is not
+        /// still the old value while a change the player made is on its way.</summary>
+        static bool ModelChanged(TimeSpan model, ref TimeSpan? seen, ref TimeSpan? pending)
+        {
+            if (pending is { } waiting)
+            {
+                if (model == waiting)
+                {
+                    // Echoed: keep what the player chose.
+                    pending = null;
+                    seen = model;
+                    return false;
+                }
+                if (seen is { } before && model == before)
+                    return false; // still waiting
+                pending = null; // the game moved to something else, e.g. a save was loaded
+            }
+            if (seen is { } last && last == model)
+                return false;
+            seen = model;
+            return true;
+        }
+
+        static readonly TimeSpan[] _unitSizes =
+        {
+            TimeSpan.FromMilliseconds(1),
+            TimeSpan.FromSeconds(1),
+            TimeSpan.FromMinutes(1),
+            TimeSpan.FromHours(1),
+            TimeSpan.FromDays(1),
+            TimeSpan.FromDays(7),
+            TimeSpan.FromDays(30),
+            TimeSpan.FromDays(365),
+        };
+
+        /// <summary>
+        /// A step length as the slider and unit combo show it: the largest unit that gives a whole number from 1 to 60
+        /// (1 day, not 24 hours), else the largest whole number, else the closest whole number in the unit that fits.
+        /// </summary>
+        internal static (int Value, int Unit) SplitStep(TimeSpan span)
+        {
+            double ms = span.TotalMilliseconds;
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = (long)Math.Round(n);
+                if (whole >= 1 && whole <= 60 && Math.Abs(n - whole) < 1e-6)
+                    return ((int)whole, unit);
+            }
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = (long)Math.Round(n);
+                if (whole >= 1 && Math.Abs(n - whole) < 1e-6 && whole <= int.MaxValue)
+                    return ((int)whole, unit);
+            }
+            for (int unit = 7; unit >= 0; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                long whole = Math.Max(1, (long)Math.Round(n));
+                if (whole <= 60)
+                    return ((int)whole, unit);
+            }
+            return (Math.Max(1, (int)Math.Round(ms)), 0);
+        }
+
+        /// <summary>The real-time step interval as its slider and unit combo show it (fractions allowed, e.g. 0.5 seconds).</summary>
+        internal static (float Value, int Unit) SplitFrequency(TimeSpan span)
+        {
+            double ms = span.TotalMilliseconds;
+            for (int unit = 7; unit >= 1; unit--)
+            {
+                double n = ms / _unitSizes[unit].TotalMilliseconds;
+                if (n >= 1 && n <= 60 && Math.Abs(n * 1000 - Math.Round(n * 1000)) < 1e-6)
+                    return ((float)(Math.Round(n * 1000) / 1000), unit);
+            }
+            return ((float)Math.Round(ms), 0);
         }
 
         void AdjustFreqency()
         {
-            Submit(new TimeControlRequest(TimeControlAction.SetTickFrequency, TickFrequency: ToTimeSpan(_freqTimeSpanValue, _freqSpanType)));
+            var frequency = ToTimeSpan(_freqTimeSpanValue, _freqSpanType);
+            _pendingTickFrequency = frequency;
+            Submit(new TimeControlRequest(TimeControlAction.SetTickFrequency, TickFrequency: frequency));
         }
 
         void ReadFreqency()
@@ -226,10 +333,30 @@ namespace Pulsar4X.Client
         // sub-step clock, pushed by the server) and how long the step has taken so far.
         void DisplayStepProgress(TimeState? time, DateTime globalDate, bool isPaused, bool isStopping)
         {
+            if (!StepProgress(out float fraction, out string text))
+                return;
+            ImGui.ProgressBar(fraction, new Vector2(Math.Max(ImGui.CalcTextSize(text).X + 16, 260), 0), text);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(StepProgressTip);
+        }
+
+        internal const string StepProgressTip = "The date moves when a whole step is done; a shorter step updates it more often.";
+
+        /// <summary>
+        /// While time runs and the date has not moved for a moment: how far the focused system is through the step (0 when
+        /// unknown) and a line saying so. Call once a frame.
+        /// </summary>
+        internal bool StepProgress(out float fraction, out string text)
+        {
+            fraction = 0;
+            text = "";
+            var time = Time;
+            bool isPaused = !(time?.IsRunning ?? false);
+            DateTime globalDate = time?.GameDateTime ?? default;
             if (isPaused || time == null)
             {
                 _stepClock.Reset();
-                return;
+                return false;
             }
             if (globalDate != _stepStartDate || !_stepClock.IsRunning)
             {
@@ -237,12 +364,10 @@ namespace Pulsar4X.Client
                 _stepClock.Restart();
             }
             if (_stepClock.Elapsed < StepBusyAfter)
-                return;
+                return false;
 
             string waited = TransferWindowUi.FormatDuration(_stepClock.Elapsed);
             var systemDate = _uiState.SelectedSystemTime;
-            string text;
-            float fraction;
             if (systemDate > globalDate && time.TickLength > TimeSpan.Zero)
             {
                 var done = systemDate - globalDate;
@@ -253,16 +378,78 @@ namespace Pulsar4X.Client
             {
                 // The focused system is not ahead of the date (another system is still working, or none is focused): busy,
                 // amount unknown. Before the tick interval has passed, the clock may just be waiting for its next tick.
-                fraction = 0;
                 text = $"Processing a {TransferWindowUi.FormatDuration(time.TickLength)} step ({waited})";
             }
             else
-                return;
-            if (isStopping)
+                return false;
+            if (time.IsStopping)
                 text += ", pausing when it ends";
-            ImGui.ProgressBar(fraction, new Vector2(Math.Max(ImGui.CalcTextSize(text).X + 16, 260), 0), text);
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip("The date moves when a whole step is done; a shorter step updates it more often.");
+            return true;
+        }
+
+        static readonly string[] _unitNames = { "millisecond", "second", "minute", "hour", "day", "week", "month", "year" };
+
+        /// <summary>The step length in words: "1 hour", "5 days".</summary>
+        internal string StepLengthText => _timeSpanValue == 1
+            ? "1 " + _unitNames[Math.Clamp(_timeSpanType, 0, 7)]
+            : $"{_timeSpanValue} {_unitNames[Math.Clamp(_timeSpanType, 0, 7)]}s";
+
+        /// <summary>Steps shorter than a day: the clock shows the time of day as well as the date.</summary>
+        internal bool ShowsTimeOfDay => _timeSpanType <= 3;
+
+        /// <summary>The settings behind the clock's step chip: how long a step is, and how often one is taken.</summary>
+        internal void DrawStepSettings()
+        {
+            SyncFromGame();
+            var time = Time;
+            ImGui.PushItemWidth(150);
+            ImGui.TextDisabled("Each step moves the clock by");
+            if (DotSlider.SliderInt("##spnSldr", ref _timeSpanValue, 1, 60, _timeSpanValue.ToString()))
+                AdjustTimeSpan();
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("##spnCmbo", ref _timeSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                AdjustTimeSpan();
+
+            ImGui.Spacing();
+            ImGui.TextDisabled("Take a step every (real time)");
+            float freqSliderMin = _freqSpanType == 0 ? 1 : 0.001f;
+            float freqSliderMax = _freqSpanType == 0 ? 1000 : 60;
+            if (_freqTimeSpanValue > freqSliderMax)
+                freqSliderMax = _freqTimeSpanValue;
+            if (_freqTimeSpanValue > 0 && _freqTimeSpanValue < freqSliderMin)
+                freqSliderMin = _freqTimeSpanValue;
+            string freqFormat = _freqSpanType == 0 ? "%.0f" : "%.3g";
+            if (DotSlider.SliderFloatLadder("##freqSldr", ref _freqTimeSpanValue, freqSliderMin, freqSliderMax, _freqSpanType == 0, freqFormat))
+            {
+                _freqTimeSpanValue = _freqSpanType == 0
+                    ? (float)Math.Round(_freqTimeSpanValue)
+                    : (float)Math.Round(_freqTimeSpanValue, 3);
+                AdjustFreqency();
+            }
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(120);
+            if (ImGui.Combo("##freqCmbo", ref _freqSpanType, _timespanTypeSelection, _timespanTypeSelection.Length))
+                ReadFreqency();
+            ImGui.PopItemWidth();
+
+            if (time != null)
+            {
+                ImGui.Spacing();
+                PlainText.Disabled("Game time " + DateDisplay.FormatDateTime(time.GameDateTime, seconds: true));
+            }
+        }
+
+        /// <summary>"Order: Move to Mars: Endeavour arrived (and 2 more)", the words after "Paused".</summary>
+        internal static string PauseReasonText(PauseReasonSnapshot reason)
+        {
+            string label = reason.OrderName != null
+                ? $"Order: {reason.OrderName}"
+                : GameLogWindow.FriendlyLabel(reason.EventType);
+            string text = $"{label}: {reason.Message}";
+            if (reason.OthersCount > 0)
+                text += $" (and {reason.OthersCount} more)";
+            return text;
         }
 
         static readonly TimeSpan StepBusyAfter = TimeSpan.FromSeconds(0.5);
@@ -294,7 +481,7 @@ namespace Pulsar4X.Client
                 ImGui.SetTooltip("Show on the map and in the game log");
         }
 
-        void PauseReasonClicked(PauseReasonSnapshot reason)
+        internal void PauseReasonClicked(PauseReasonSnapshot reason)
         {
             // Select, zoom to and pin only an entity this faction can see: its system must be in the
             // client's galaxy model and the entity in that system's snapshot. Like the entity list's click: centring

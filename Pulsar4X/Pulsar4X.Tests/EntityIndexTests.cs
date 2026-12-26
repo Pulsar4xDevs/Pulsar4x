@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -62,7 +63,7 @@ public class EntityIndexTests
 
         // A datablob removed from one entity and set on another.
         var body = sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>().Last();
-        var profile = body.GetDataBlob<SensorProfileDB>();
+        if (!body.TryGetDataBlob<SensorProfileDB>(out var profile)) throw new KeyNotFoundException(nameof(SensorProfileDB));
         body.RemoveDataBlob<SensorProfileDB>();
         AssertAll(sol, "after a datablob was removed");
         body.SetDataBlob(profile);

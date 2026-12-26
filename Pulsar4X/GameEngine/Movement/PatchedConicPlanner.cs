@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Engine;
 using Pulsar4X.Extensions;
@@ -129,8 +130,8 @@ internal static class PatchedConicPlanner
             return Fail("transfer did not converge");
         if (!ship.TryGetDataBlob<MassVolumeDB>(out var shipMassDb))
             return Fail("transfer did not converge");
-        var homeOrbit = home.GetDataBlob<OrbitDB>();
-        var arrivalOrbit = arrival.GetDataBlob<OrbitDB>();
+        if (!home.TryGetDataBlob<OrbitDB>(out var homeOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!arrival.TryGetDataBlob<OrbitDB>(out var arrivalOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         if (multiLevel && timing == DepartureTiming.PickOnPorkchop)
             timing = DepartureTiming.BestWindow;
 
@@ -152,7 +153,7 @@ internal static class PatchedConicPlanner
         parkingNormal = Vector3.Normalise(parkingNormal);
 
         // A moon's states over one of its months: the porkchop prices the best phase of it.
-        var climbPhases = climb.Count > 1 ? Phases(planet.GetDataBlob<OrbitDB>(), now) : null;
+        var climbPhases = climb.Count > 1 ? Phases(planet.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB)), now) : null;
         var descentPhases = descent.Count > 1 ? Phases(targetOrbit, now) : null;
         double homeLow = OrbitMath.LowOrbitRadius(home);
         double arrivalLow = OrbitMath.LowOrbitRadius(arrival);
@@ -225,7 +226,7 @@ internal static class PatchedConicPlanner
         TransferWindow window;
         if (haveHint && !priceAlternative)
         {
-            window = hint.Value;
+            window = hint.GetValueOrDefault();
         }
         else
         {
@@ -263,7 +264,7 @@ internal static class PatchedConicPlanner
 
         if (haveHint)
         {
-            window = hint.Value;
+            window = hint.GetValueOrDefault();
         }
         else
         {
@@ -444,7 +445,8 @@ internal static class PatchedConicPlanner
             if (moonExitAim == default && !TryChooseClimb(w, leaveHomeAt, out moonExitAim, out climbLongWay))
                 return false;
 
-            var moonState = PlanetState(planet.GetDataBlob<OrbitDB>(), moonExitAim);
+            if (!planet.TryGetDataBlob<OrbitDB>(out var planetOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+            var moonState = PlanetState(planetOrbitDB, moonExitAim);
             var (shortWay, longWay) = OutboundVelocities(muHome, moonState.pos, w, homeLow);
             Vector3 wMoon = (climbLongWay ? longWay : shortWay) - moonState.vel;
             if (!Finite(wMoon))
@@ -486,7 +488,7 @@ internal static class PatchedConicPlanner
         {
             aim = default;
             longWay = false;
-            var moonOrbit = planet.GetDataBlob<OrbitDB>();
+            if (!planet.TryGetDataBlob<OrbitDB>(out var moonOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             double month = moonOrbit.OrbitalPeriod.TotalSeconds;
             double travel = (home.GetSOI_m() - moonOrbit.SemiMajorAxis) / w.Length();
             double best = double.NaN;

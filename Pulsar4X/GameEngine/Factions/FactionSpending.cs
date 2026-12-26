@@ -66,10 +66,16 @@ public static class FactionSpending
         {
             foreach (var ship in system.GetAllEntitiesWithDataBlob<ShipCrewDB>())
                 if (ship.FactionOwnerID == factionId)
-                    crew += ship.GetDataBlob<ShipCrewDB>().Aboard;
+                {
+                    if (!ship.TryGetDataBlob<ShipCrewDB>(out var shipCrewDB)) throw new KeyNotFoundException(nameof(ShipCrewDB));
+                    crew += shipCrewDB.Aboard;
+                }
             foreach (var colony in system.GetAllEntitiesWithDataBlob<ColonyCrewPoolDB>())
                 if (colony.FactionOwnerID == factionId)
-                    crew += colony.GetDataBlob<ColonyCrewPoolDB>().Total;
+                {
+                    if (!colony.TryGetDataBlob<ColonyCrewPoolDB>(out var colonyCrewPoolDB)) throw new KeyNotFoundException(nameof(ColonyCrewPoolDB));
+                    crew += colonyCrewPoolDB.Total;
+                }
         }
         return crew;
     }

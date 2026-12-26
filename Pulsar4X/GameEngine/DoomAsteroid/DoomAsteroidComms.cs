@@ -93,7 +93,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static bool Detected(Entity asteroid, int factionId, DateTime now, Entity? announcedBy = null, Entity? sightedBy = null)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (doom.DetectedBy.ContainsKey(factionId) || !asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
             return false;
         doom.DetectedBy[factionId] = now;
@@ -181,7 +181,7 @@ public static class DoomAsteroidComms
         if (!game.Factions.TryGetValue(by, out var npc))
             return null;
         var observatory = NpcColony(asteroid, by);
-        var info = npc.GetDataBlob<FactionInfoDB>();
+        if (!npc.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         doom.LateDiscoveryBy = by;
         doom.LateDiscoveryDate = null;
         foreach (var faction in game.Factions.Values.ToList())
@@ -258,7 +258,7 @@ public static class DoomAsteroidComms
         return asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>()
             .Where(c => c.FactionOwnerID != game.LocalHumanFactionId && c.FactionOwnerID != game.GameMasterFaction.Id
                         && game.Factions.ContainsKey(c.FactionOwnerID))
-            .OrderByDescending(c => c.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id == doom.TargetBodyId)
+            .OrderByDescending(c => (c.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB) ? colonyInfoDB : throw new KeyNotFoundException(nameof(ColonyInfoDB))).PlanetEntity.Id == doom.TargetBodyId)
             .ThenByDescending(c => c.HasDataBlob<SensorAbilityDB>())
             .ThenBy(c => c.FactionOwnerID)
             .Select(c => game.Factions[c.FactionOwnerID])
@@ -327,7 +327,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static void AlienTechFound(Entity asteroid, int factionId, Entity? surveyor, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         if (!asteroid.Manager.Game.Factions.TryGetValue(factionId, out var faction))
             return;
         Detected(asteroid, factionId, now);
@@ -355,9 +355,9 @@ public static class DoomAsteroidComms
     /// </summary>
     public static string SplitText(Entity asteroid, DoomsdayAsteroidDB doom, DoomSplitOutcome split, DateTime at)
     {
-        var docs = split.Pieces.Select(p => p.GetDataBlob<DoomsdayAsteroidDB>()).ToList();
+        var docs = split.Pieces.Select(p => p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).ToList();
         string largest = docs.Count > 0 ? $", the largest {2 * docs.Max(d => d.RadiusM):N0} m" : "";
-        string cloud = split.Cloud?.GetDataBlob<DebrisCloudDB>() is { } c ? $"; a debris cloud of {c.TotalMassKg / 1000:N0} t spreading at {c.DispersalMs:0.##} m/s" : "";
+        string cloud = split.Cloud != null && split.Cloud.TryGetDataBlob<DebrisCloudDB>(out var c) ? $"; a debris cloud of {c.TotalMassKg / 1000:N0} t spreading at {c.DispersalMs:0.##} m/s" : "";
         return $"{asteroid.GetDefaultName()} split into {split.Pieces.Count} tracked pieces{largest}{cloud}. Each piece's chance of hitting {doom.TargetName} firms up as it is tracked";
     }
 
@@ -368,7 +368,7 @@ public static class DoomAsteroidComms
     /// </summary>
     public static List<int> Outcome(Entity asteroid, int? byFactionId, DateTime now)
     {
-        var doom = asteroid.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!asteroid.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var briefed = new List<int>();
         if (doom.IsThreat)
             return briefed;
@@ -381,7 +381,8 @@ public static class DoomAsteroidComms
         {
             foreach (var colony in asteroid.Manager.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             {
-                if (colony.GetDataBlob<ColonyInfoDB>().PlanetEntity.Id == doom.TargetBodyId)
+                if (!colony.TryGetDataBlob<ColonyInfoDB>(out var colonyColonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+                if (colonyColonyInfoDB.PlanetEntity.Id == doom.TargetBodyId)
                     told.Add(colony.FactionOwnerID);
             }
         }

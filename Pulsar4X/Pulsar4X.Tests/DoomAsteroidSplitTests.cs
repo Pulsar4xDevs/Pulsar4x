@@ -140,7 +140,8 @@ public class DoomAsteroidSplitTests
     public void ASplit_SpawnsPiecesOnTheirOwnOrbits_AndACloud_AndConservesMass()
     {
         var rock = Doom(365 * 5);
-        double mass = rock.GetDataBlob<DoomsdayAsteroidDB>().MassKg;
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
+        double mass = doomsdayAsteroidDB.MassKg;
         int rootId = rock.Id;
 
         var applied = DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
@@ -151,16 +152,17 @@ public class DoomAsteroidSplitTests
         var clouds = Clouds();
         Assert.That(pieces.Count, Is.InRange(2, 20));
         Assert.That(clouds.Count, Is.EqualTo(1));
-        double total = pieces.Sum(p => p.GetDataBlob<DoomsdayAsteroidDB>().MassKg) + clouds[0].GetDataBlob<DebrisCloudDB>().TotalMassKg;
+        double total = pieces.Sum(p => (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var pDoomsdayAsteroidDB) ? pDoomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).MassKg) + (clouds[0].TryGetDataBlob<DebrisCloudDB>(out var debrisCloudDB) ? debrisCloudDB : throw new KeyNotFoundException(nameof(DebrisCloudDB))).TotalMassKg;
         Assert.That(total, Is.EqualTo(mass).Within(mass * 1e-6));
-        var smas = pieces.Select(p => p.GetDataBlob<OrbitDB>().SemiMajorAxis).ToList();
+        var smas = pieces.Select(p => (p.TryGetDataBlob<OrbitDB>(out var orbitDB) ? orbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).SemiMajorAxis).ToList();
         Assert.That(smas.Distinct().Count(), Is.EqualTo(pieces.Count), "each piece on its own orbit");
         foreach (var p in pieces)
         {
-            var piece = p.GetDataBlob<DoomFragmentDB>();
+            if (!p.TryGetDataBlob<DoomFragmentDB>(out var piece)) throw new KeyNotFoundException(nameof(DoomFragmentDB));
             Assert.That((piece.RootId, piece.ParentId, piece.Generation), Is.EqualTo((rootId, rootId, 1)));
             Assert.That(p.HasDataBlob<AsteroidInteriorDB>(), Is.True);
-            Assert.That(p.GetDataBlob<NameDB>().DefaultName, Does.StartWith("Ellie-"));
+            if (!p.TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            Assert.That(nameDB.DefaultName, Does.StartWith("Ellie-"));
         }
     }
 
@@ -196,7 +198,7 @@ public class DoomAsteroidSplitTests
         // 1,000 t at 10 km/s: about 12 kt, far under Q*D,eff × mass (about 90 kt of coupled energy for stony rubble).
         var slug = new KineticHit(ShipFacing.GetFacing(rock, rock.StarSysDateTime).ImpactFrom(new Vector3(1, 0, 0)), 1e6, new Vec3d(-10000, 0, 0), SourceId: "slug");
         DoomAsteroidDamage.Apply(rock, new DamageEvent[] { slug });
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         Assert.That(rock.IsValid, Is.True);
         Assert.That(doom.LastHitOutcome, Is.EqualTo("Cratered"));
         Assert.That(doom.State, Is.AnyOf(DoomAsteroidState.Inbound, DoomAsteroidState.Deflected));
@@ -211,12 +213,14 @@ public class DoomAsteroidSplitTests
     {
         // The orbit-from-state-vector round trip, checked against the rock's own two-body orbit: a piece with no kick must still hit.
         var rock = Doom(365 * 10);
-        var orbit = rock.GetDataBlob<OrbitDB>();
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var now = _sys.StarSysDateTime;
-        var copy = OrbitDB.FromVector(orbit.Parent!, doom.MassKg, orbit.Parent!.GetDataBlob<MassVolumeDB>().MassDry,
+        if (!orbit.Parent!.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        var copy = OrbitDB.FromVector(orbit.Parent!, doom.MassKg, massVolumeDB.MassDry,
             OrbitMath.GetPosition(orbit, now), OrbitMath.InstantaneousOrbitalVelocityVector_m(orbit, now), now);
-        var e = DoomTracking.Encounter(copy, _earth.GetDataBlob<OrbitDB>(), now, doom.PredictedImpactDate)!.Value;
+        if (!_earth.TryGetDataBlob<OrbitDB>(out var earthOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var e = DoomTracking.Encounter(copy, earthOrbitDB, now, doom.PredictedImpactDate)!.Value;
         TestContext.Out.WriteLine($"closest approach {e.DistanceM / 1000:N0} km at {e.At:u} (impact {doom.PredictedImpactDate:u}), {e.RelativeSpeedMs:N0} m/s");
         Assert.That(e.DistanceM, Is.LessThan(EarthRadiusM));
         Assert.That(Math.Abs((e.At - doom.PredictedImpactDate).TotalHours), Is.LessThan(1));
@@ -227,7 +231,7 @@ public class DoomAsteroidSplitTests
     {
         var early = Doom(365 * 10);
         DoomAsteroidDamage.Apply(early, new[] { ContactNuke(early) });
-        var earlyPieces = Pieces().Select(p => p.GetDataBlob<DoomsdayAsteroidDB>()).ToList();
+        var earlyPieces = Pieces().Select(p => p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).ToList();
         double earlyHit = earlyPieces.Where(d => d.State == DoomAsteroidState.Inbound).Sum(d => d.MassKg) / earlyPieces.Sum(d => d.MassKg);
         int earlyMisses = earlyPieces.Count(d => d.State == DoomAsteroidState.Deflected);
         foreach (var p in Pieces())
@@ -235,7 +239,7 @@ public class DoomAsteroidSplitTests
 
         var late = Doom(3);
         DoomAsteroidDamage.Apply(late, new[] { ContactNuke(late) });
-        var latePieces = Pieces().Select(p => p.GetDataBlob<DoomsdayAsteroidDB>()).ToList();
+        var latePieces = Pieces().Select(p => p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB2) ? doomsdayAsteroidDB2 : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).ToList();
         double lateHit = latePieces.Where(d => d.State == DoomAsteroidState.Inbound).Sum(d => d.MassKg) / latePieces.Sum(d => d.MassKg);
         TestContext.Out.WriteLine($"early: {earlyMisses} of {earlyPieces.Count} miss, {earlyHit:P0} of the mass hits; late: {lateHit:P0} of the mass hits "
             + $"(misses {string.Join(", ", latePieces.Select(d => (d.BaseMissM / 1000).ToString("N0")))} km)");
@@ -249,7 +253,7 @@ public class DoomAsteroidSplitTests
     public void TheChanceOfHitting_StartsRough_AndFirmsUpWithTracking()
     {
         var rock = Doom(365 * 2);
-        var doom = rock.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!rock.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         doom.TrackedSince = _sys.StarSysDateTime;
         var first = DoomTracking.ChanceOf(rock, _sys.StarSysDateTime);
         var later = DoomTracking.ChanceOf(rock, _sys.StarSysDateTime.AddDays(200));
@@ -264,7 +268,7 @@ public class DoomAsteroidSplitTests
         DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
         foreach (var p in Pieces())
         {
-            var d = p.GetDataBlob<DoomsdayAsteroidDB>();
+            if (!p.TryGetDataBlob<DoomsdayAsteroidDB>(out var d)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
             var at = DoomTracking.ChanceOf(p, _sys.StarSysDateTime);
             var firm = DoomTracking.ChanceOf(p, _sys.StarSysDateTime.AddDays(365));
             Assert.That(at.SigmaM, Is.GreaterThan(firm.SigmaM));
@@ -290,7 +294,7 @@ public class DoomAsteroidSplitTests
         var rock = Doom(2);
         DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
         var pieces = Pieces();
-        int onCourse = pieces.Count(p => p.GetDataBlob<DoomsdayAsteroidDB>().State == DoomAsteroidState.Inbound);
+        int onCourse = pieces.Count(p => (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).State == DoomAsteroidState.Inbound);
         Assume.That(onCourse, Is.GreaterThan(0));
         var impacts = new List<string>();
         var showers = new List<string>();
@@ -303,7 +307,7 @@ public class DoomAsteroidSplitTests
         Assert.That(impacts.Count, Is.EqualTo(onCourse), "each piece on course hits on its own date");
         Assert.That(showers.Count, Is.EqualTo(1));
         Assert.That(Clouds(), Is.Empty, "the cloud is gone once it has passed");
-        Assert.That(Pieces().Count(p => p.GetDataBlob<DoomsdayAsteroidDB>().State == DoomAsteroidState.Impacted), Is.EqualTo(0),
+        Assert.That(Pieces().Count(p => (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB2) ? doomsdayAsteroidDB2 : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).State == DoomAsteroidState.Impacted), Is.EqualTo(0),
             "a piece that hit is removed an hour later");
     }
 
@@ -332,7 +336,7 @@ public class DoomAsteroidSplitTests
         var rock = Doom(30);
         DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
         var entity = Clouds().Single();
-        var cloud = entity.GetDataBlob<DebrisCloudDB>();
+        if (!entity.TryGetDataBlob<DebrisCloudDB>(out var cloud)) throw new KeyNotFoundException(nameof(DebrisCloudDB));
         var s = AsteroidInteriorGenerator.Settings(_game);
         Assert.That(cloud.EarthShare, Is.EqualTo(DoomTracking.CloudShare(cloud.RadiusAt(cloud.PassageDate), cloud.CentreMissM, cloud.CaptureRadiusM)));
         DebrisCloudProcessor.Pass(entity);
@@ -352,7 +356,7 @@ public class DoomAsteroidSplitTests
         var rock = Doom(365);
         DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
         Assert.That(Pieces().Count, Is.LessThanOrEqualTo(8));
-        var largest = Pieces().OrderByDescending(p => p.GetDataBlob<DoomsdayAsteroidDB>().MassKg).First();
+        var largest = Pieces().OrderByDescending(p => (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).MassKg).First();
         int largestId = largest.Id;
 
         var applied = DoomAsteroidDamage.Apply(largest, new[] { ContactNuke(largest) });
@@ -360,8 +364,8 @@ public class DoomAsteroidSplitTests
         Assert.That(applied.ShipDestroyed, Is.True, "the piece split too");
         var pieces = Pieces();
         Assert.That(pieces.Count, Is.LessThanOrEqualTo(8), "the global cap holds across re-splits");
-        Assert.That(pieces.Any(p => p.GetDataBlob<DoomFragmentDB>().Generation == 2 && p.GetDataBlob<DoomFragmentDB>().ParentId == largestId), Is.True);
-        Assert.That(pieces.All(p => p.GetDataBlob<DoomFragmentDB>().RootId == rock.Id), Is.True);
+        Assert.That(pieces.Any(p => (p.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).Generation == 2 && (p.TryGetDataBlob<DoomFragmentDB>(out var pDoomFragmentDB) ? pDoomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).ParentId == largestId), Is.True);
+        Assert.That(pieces.All(p => (p.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB2) ? doomFragmentDB2 : throw new KeyNotFoundException(nameof(DoomFragmentDB))).RootId == rock.Id), Is.True);
         Assert.That(Clouds().Count, Is.EqualTo(2), "a cloud per split");
     }
 
@@ -372,11 +376,11 @@ public class DoomAsteroidSplitTests
         s.MissedPieceRemovalYears = 1 / 365.25;
         var rock = Doom(60);
         DoomAsteroidDamage.Apply(rock, new[] { ContactNuke(rock) });
-        var missing = Pieces().Where(p => p.GetDataBlob<DoomsdayAsteroidDB>().State == DoomAsteroidState.Deflected).ToList();
+        var missing = Pieces().Where(p => (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB) ? doomsdayAsteroidDB : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).State == DoomAsteroidState.Deflected).ToList();
         Assume.That(missing, Is.Not.Empty, "two months out some pieces miss");
-        var last = missing.Max(p => p.GetDataBlob<DoomFragmentDB>().RemoveAfter);
-        Assert.That(missing.All(p => p.GetDataBlob<DoomFragmentDB>().RemoveAfter
-            == p.GetDataBlob<DoomsdayAsteroidDB>().PredictedImpactDate.AddDays(1)), Is.True, "removed the set time after the closest approach");
+        var last = missing.Max(p => (p.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB) ? doomFragmentDB : throw new KeyNotFoundException(nameof(DoomFragmentDB))).RemoveAfter);
+        Assert.That(missing.All(p => (p.TryGetDataBlob<DoomFragmentDB>(out var doomFragmentDB2) ? doomFragmentDB2 : throw new KeyNotFoundException(nameof(DoomFragmentDB))).RemoveAfter
+            == (p.TryGetDataBlob<DoomsdayAsteroidDB>(out var doomsdayAsteroidDB2) ? doomsdayAsteroidDB2 : throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB))).PredictedImpactDate.AddDays(1)), Is.True, "removed the set time after the closest approach");
 
         _sys.ManagerSubpulses.ProcessSystem(last + TimeSpan.FromHours(2));
 

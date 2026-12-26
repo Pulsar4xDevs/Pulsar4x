@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.DataStructures;
@@ -46,7 +47,8 @@ public class PlayfixTests
     [Test]
     public void Research_FocusedHomeGainsItsDailyPoints_AndAHiredLabTechnicianTakesTheEmptyLab()
     {
-        var data = _faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         var report = Run(@"{ ""research"": ""Electromagnetic Sensors"" }, { ""days"": 10 }");
         Assert.That(report.FocusedSystem, Is.Not.Null);
         // The lab makes 5 points a day at full power (unfocused/background it was 5 every 10 days). Its 1.5 MW, with the
@@ -57,25 +59,29 @@ public class PlayfixTests
         Assert.That(progress, Is.InRange(45, 50), "ten days of a lab with nothing else running: full output, about 50 points");
 
         Recruitment.Refresh(_earth, _game.TimePulse.GameGlobalDateTime.AddMonths(1));
-        var candidate = _earth.GetDataBlob<CandidatePoolDB>().Candidates.First();
-        Assert.That(Lab.GetDataBlob<ResearcherDB>().ScientistId, Is.EqualTo(-1), "precondition: the start lab is empty");
+        if (!_earth.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        var candidate = candidatePoolDB.Candidates.First();
+        if (!Lab.TryGetDataBlob<ResearcherDB>(out var researcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        Assert.That(researcherDB.ScientistId, Is.EqualTo(-1), "precondition: the start lab is empty");
         Assert.That(Recruitment.Hire(_faction, _earth, candidate.Id, HireRole.LabTechnician, out _, out _), Is.Null);
 
-        int seated = Lab.GetDataBlob<ResearcherDB>().ScientistId;
+        if (!Lab.TryGetDataBlob<ResearcherDB>(out var labResearcherDB)) throw new KeyNotFoundException(nameof(ResearcherDB));
+        int seated = labResearcherDB.ScientistId;
         Assert.That(_game.GlobalManager.TryGetGlobalEntityById(seated, out var person), Is.True, "the lab took the hire");
-        var db = person.GetDataBlob<CommanderDB>();
+        if (!person.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
         Assert.That((db.Type, db.Name, db.AssignedTo), Is.EqualTo((CommanderTypes.Scientist, candidate.Name, Lab.Id)));
-        Assert.That(_faction.GetDataBlob<FactionInfoDB>().Commanders, Does.Contain(person), "listed with the faction's scientists");
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var factionFactionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        Assert.That(factionFactionInfoDB.Commanders, Does.Contain(person), "listed with the faction's scientists");
     }
 
     [Test]
     public void SteelBelowItsStockRuleMin_IsRefinedBackUp_AndTheSnapshotShowsTheStockAndNextIndustryPass()
     {
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Run(@"{ ""seatHead"": { ""colony"": ""Earth"", ""commander"": ""first-available"" } },
               { ""stockRule"": { ""colony"": ""Earth"", ""item"": ""Stainless Steel"", ""min"": 200, ""max"": 5000 } }, { ""days"": 1 }");
         var steel = info.Data.CargoGoods.GetAny("stainless-steel")!;
-        var store = _earth.GetDataBlob<CargoStorageDB>();
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         store.RemoveCargoByUnit(steel, CargoMath.GetUnitsStoredByDesign(store, steel, false));
         Assert.That(CargoMath.GetUnitsStoredByDesign(store, steel, false), Is.Zero, "precondition: drained, as the Fuel Tank left it");
 
@@ -90,16 +96,17 @@ public class PlayfixTests
     [Test]
     public void BuiltShip_IsNamedAfterItsDesignAndNumbered_SoItCanBeTracedToTheJob()
     {
-        var info = _faction.GetDataBlob<FactionInfoDB>();
+        if (!_faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         var design = info.IndustryDesigns.Values.OfType<ShipDesign>().First();
-        var industry = _earth.GetDataBlob<IndustryAbilityDB>();
+        if (!_earth.TryGetDataBlob<IndustryAbilityDB>(out var industry)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         string lineId = industry.ProductionLines.First(l => l.Value.IndustryTypeRates.ContainsKey(design.IndustryTypeID)).Key;
         var names = new System.Collections.Generic.List<string>();
         for (int i = 0; i < 2; i++)
         {
             var job = new IndustryJob(info, design.UniqueID);
             job.InitialiseJob(1, false);
-            design.OnConstructionComplete(_earth, _earth.GetDataBlob<CargoStorageDB>(), lineId, job, design);
+            if (!_earth.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            design.OnConstructionComplete(_earth, cargoStorageDB, lineId, job, design);
             names.Add(industry.ProductionLines[lineId].Hulls.Last().Name);
         }
         // The start fleet already has "<design> I", so the numbering carries on from there.
@@ -123,7 +130,8 @@ public class PlayfixTests
     {
         var now = _earth.StarSysDateTime;
         Recruitment.Refresh(_earth, now.AddDays(-90)); // a roll long ago, as in a slowed background system
-        _earth.GetDataBlob<CandidatePoolDB>().Candidates.Clear();
+        if (!_earth.TryGetDataBlob<CandidatePoolDB>(out var earthCandidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+        earthCandidatePoolDB.Candidates.Clear();
         string? reason = Recruitment.EmptyReason(_earth);
         Assert.That(reason, Does.Match(@"^Next candidates on \d{1,2} [A-Z][a-z]{2} \d{4}\.$"));
         var date = DateTime.ParseExact(reason!["Next candidates on ".Length..^1], "d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);

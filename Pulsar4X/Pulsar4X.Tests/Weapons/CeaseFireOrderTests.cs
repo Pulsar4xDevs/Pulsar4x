@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -24,12 +25,13 @@ public class CeaseFireOrderTests
         game.Settings.EnforceSingleThread = true;
         var ship = created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>()
             .Where(s => s.HasDataBlob<GenericFiringWeaponsDB>())
-            .First(s => s.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Count(c => c.HasAblity<FireControlAbilityState>()) >= 2);
-        var fireControls = ship.GetDataBlob<ComponentInstancesDB>().BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()).ToList();
+            .First(s => (s.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB) ? componentInstancesDB : throw new KeyNotFoundException(nameof(ComponentInstancesDB))).BySlot.Values.Count(c => c.HasAblity<FireControlAbilityState>()) >= 2);
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var shipComponentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+        var fireControls = shipComponentInstancesDB.BySlot.Values.Where(c => c.HasAblity<FireControlAbilityState>()).ToList();
 
         foreach (var fc in fireControls)
             Assert.DoesNotThrow(() => SetOpenFireControlOrder.CreateCmd(game, ship.FactionOwnerID, ship.Id, fc.UniqueID,
-                SetOpenFireControlOrder.FireModes.CeaseFire), ship.GetDataBlob<NameDB>().DefaultName);
+                SetOpenFireControlOrder.FireModes.CeaseFire), (ship.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName);
 
         Assert.That(ship.HasDataBlob<GenericFiringWeaponsDB>(), Is.False);
         Assert.That(fireControls.All(fc => !fc.GetAbilityState<FireControlAbilityState>().IsEngaging), Is.True);

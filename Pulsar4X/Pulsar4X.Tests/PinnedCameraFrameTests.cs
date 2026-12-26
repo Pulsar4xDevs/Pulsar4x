@@ -125,6 +125,7 @@ public class PinnedCameraFrameTests
         public ComponentDesignsSnapshot? ComponentDesigns => null;
         public IReadOnlyList<CommanderSnapshot> Commanders => Array.Empty<CommanderSnapshot>();
         public IReadOnlyList<FactionStanceRow> Stances => Array.Empty<FactionStanceRow>();
+        public IReadOnlyList<FreeAgentSnapshot> FreeAgents => Array.Empty<FreeAgentSnapshot>();
         public IReadOnlyList<LogEvent> EventLog => Array.Empty<LogEvent>();
         public CommsSnapshot Comms => CommsSnapshot.Empty;
     }
@@ -143,6 +144,7 @@ public class PinnedCameraFrameTests
         public GoodAppraisal AppraiseGood(int colonyId, string cargoId, long quantity = 1) => throw new NotSupportedException();
         public PriceIntelView GetPriceIntel(int colonyId) => throw new NotSupportedException();
         public ProfitHintsView GetProfitHints(int colonyId) => throw new NotSupportedException();
+        public GoodInfoView? GetGoodInfo(string goodId, int? placeId) => throw new NotSupportedException();
         public TransferWindowTable PreviewTransferWindows(string systemId, int? originBodyId = null) => throw new NotSupportedException();
         public DeltaVMapView PreviewDeltaVMap(string systemId) => throw new NotSupportedException();
         public ShipMapModel? GetShipModel(int shipId) => null;

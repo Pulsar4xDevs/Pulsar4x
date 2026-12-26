@@ -37,9 +37,14 @@ public static class SnapshotMoves
         return orbit is { SoiRadiusM: > 0 } ? orbit.SoiRadiusM : double.PositiveInfinity;
     }
 
-    /// <summary>The lowest sensible orbit over a body (metres from its centre).</summary>
+    /// <summary>The lowest sensible orbit over a body (metres from its centre): 1.1 radii, or further out where that would go
+    /// faster than 1% of light (a neutron star or black hole). The engine's OrbitMath.LowOrbitRadius is the same sum.</summary>
     public static double LowOrbitRadiusM(this EntitySnapshot body)
-        => (body.GetView<MassVolumeView>()?.RadiusMetres ?? 0) * 1.1;
+    {
+        var mass = body.GetView<MassVolumeView>();
+        double fastest = 0.01 * UniversalConstants.Units.SpeedOfLightInMetresPerSecond;
+        return Math.Max((mass?.RadiusMetres ?? 0) * 1.1, GeneralMath.StandardGravitationalParameter(mass?.MassKg ?? 0) / (fastest * fastest));
+    }
 
     /// <summary>Position and velocity relative to the orbit parent at the given time. Entities
     /// without elements use their last pushed position and zero velocity (at most a tick old).</summary>
@@ -51,6 +56,9 @@ public static class SnapshotMoves
             var state = OrbitalMath.GetStateVectors(orbit.ToKeplerElements(), atTime);
             return (state.position, new Vector3(state.velocity.X, state.velocity.Y, 0));
         }
+
+        if (entity.GetView<LinearMotionView>() is { } line)
+            return (line.RelativePositionM(atTime), new Vector3(line.Velocity.X, line.Velocity.Y, line.Velocity.Z));
 
         var position = entity.GetView<PositionView>();
         return position != null
@@ -74,7 +82,16 @@ public static class SnapshotMoves
             return (pos, vel);
         }
 
+        if (entity.HasView<LinearMotionView>())
+            return (entity.AbsolutePositionM(system, atTime), vel);
+
         var position = entity.GetView<PositionView>();
+        // A hull in tow hangs off its tug.
+        if (position?.ParentId is int tugId && system.GetEntity(tugId) is { Kind: BodyKind.Ship } tug)
+        {
+            var tugState = tug.GetAbsoluteState(system, atTime);
+            return (tugState.pos + pos, tugState.vel);
+        }
         return position != null
             ? (new Vector3(position.AbsolutePosition.X, position.AbsolutePosition.Y, position.AbsolutePosition.Z), vel)
             : (pos, vel);

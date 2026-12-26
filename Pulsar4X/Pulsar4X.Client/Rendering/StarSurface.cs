@@ -17,10 +17,10 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>Generated map width (height is half).</summary>
         public const int Width = 1024;
 
-        /// <summary>Number of spots by spectral type index (O, B, A, F, G, K, M, ...): none on hot stars.</summary>
+        /// <summary>Number of spots by spectral type index (O, B, A, F, G, K, M, then <see cref="StarLook"/>'s): none on hot stars.</summary>
         public static int SpotCount(int spectralTypeIndex) => spectralTypeIndex switch
         {
-            <= 2 => 0,
+            <= 2 or StarLook.WhiteDwarf or StarLook.WolfRayet or StarLook.NeutronStar => 0,
             3 => 3,
             4 => 7,
             5 => 10,
@@ -28,7 +28,12 @@ namespace Pulsar4X.Client.Rendering
         };
 
         /// <summary>How strongly granulation shows by type: faint on hot stars (thin convection), strong on cool ones.</summary>
-        public static double GranulationAmplitude(int spectralTypeIndex) => spectralTypeIndex <= 2 ? 0.03 : spectralTypeIndex == 3 ? 0.07 : 0.1;
+        public static double GranulationAmplitude(int spectralTypeIndex) => spectralTypeIndex switch
+        {
+            <= 2 or StarLook.WhiteDwarf or StarLook.WolfRayet or StarLook.NeutronStar => 0.03,
+            3 => 0.07,
+            _ => 0.1,
+        };
 
         /// <summary>Fills <paramref name="pixels"/> (RGBA, <paramref name="width"/> × width/2) with the star's surface.</summary>
         public static void Fill(byte[] pixels, int width, int seed, int spectralTypeIndex, (byte r, byte g, byte b) colour)

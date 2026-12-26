@@ -9,5 +9,5 @@ namespace Pulsar4X.Client;
 public static class MissingInputsUi
 {
     /// <summary>When false, the Production tab hides Missing Inputs, Queue buttons, pin toggle and highlight.</summary>
-    public const bool Enabled = false;
+    public static readonly bool Enabled = false;
 }

@@ -109,6 +109,8 @@ namespace Pulsar4X.Technology
             if(!Pulsar4X.Factions.FactionSpending.TryAccrueResearch(entity.Manager.Game, entity.FactionOwnerID, factionInfoDB, at, cost))
                 return;
 
+            // Instruments are spent only on a day the lab really ran (paid for and powered).
+            rawPoints *= LabInstruments.UseDay(entity, researcherDB, factionInfoDB);
             double total = rawPoints + researcherDB.ResearchPointCarry;
             int pointsToAdd = (int)total;   // the whole points; always >= 0 here
             researcherDB.ResearchPointCarry = total - pointsToAdd;
@@ -124,6 +126,10 @@ namespace Pulsar4X.Technology
                 if (tech.Unlocks != null && tech.Unlocks.TryGetValue(tech.Level, out var unlocked))
                 {
                     var game = entity.Manager?.Game ?? _game;
+                    // An unlocked recipe (carbon fibre) is something the lines can make now, as a start's recipes are.
+                    foreach (var id in unlocked)
+                        if (factionDataStore.CargoGoods.GetAny(id) is Pulsar4X.Industry.ProcessedMaterial { IndustryTypeID.Length: > 0 } recipe)
+                            RegisterConstructableDesign(factionInfoDB, recipe);
                     Pulsar4X.Factions.NpcCatalogDesigns.AfterTechLevelUp(game, factionInfoDB, unlocked);
                     // Ship survey scanners: the player is not an AutoHires NPC, so AfterTechLevelUp
                     // would leave Early Tech without a Crust Surveyor design after researching the tech.
@@ -183,9 +189,9 @@ namespace Pulsar4X.Technology
 
         // The dequeue mutates the lab in place (no DataBlob add/remove), so signal the change
         // explicitly for any observers (e.g. the API layer).
-        private static void PublishQueueChanged(Entity lab)
+        internal static void PublishQueueChanged(Entity lab)
         {
-            lab.Manager.Game.Messages.Publish(Message.Create(
+            _ = lab.Manager.Game.Messages.Publish(Message.Create(
                 MessageTypes.EntityChanged,
                 entityId: lab.Id,
                 systemId: lab.Manager.ManagerID,

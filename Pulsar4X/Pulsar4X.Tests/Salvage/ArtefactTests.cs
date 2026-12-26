@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
@@ -77,7 +78,8 @@ public class ArtefactTests : SalvageTestBase
         Artefacts.OnCrustSurveyed(luna, _faction.Id, GeoSurveyLevels.CrustLevel, Now);
         Assert.That(Artefacts.FoundSite(luna, _faction.Id), Is.SameAs(db.Site));
         Assert.That(Artefacts.FoundSite(luna, rival.Id), Is.Null, "the rival has not surveyed Luna's crust");
-        Assert.That(luna.GetDataBlob<ArtefactDB>(), Is.SameAs(db), "not rolled again");
+        if (!luna.TryGetDataBlob<ArtefactDB>(out var artefactDB)) throw new KeyNotFoundException(nameof(ArtefactDB));
+        Assert.That(artefactDB, Is.SameAs(db), "not rolled again");
 
         var gasGiant = NameLookup.GetFirstEntityWithName(_sol, "Jupiter");
         Artefacts.OnCrustSurveyed(gasGiant, _faction.Id, GeoSurveyLevels.CrustLevel, Now);
@@ -98,7 +100,8 @@ public class ArtefactTests : SalvageTestBase
 
         var ship = Salvor(_faction, "Digger");
         Assert.That(SalvageOrder.Give(_game, _faction.Id, ship, SalvageOrder.Kinds.RecoverArtefact, _earth.Id), Is.Null);
-        Assert.That(ship.GetDataBlob<SalvageJobDB>().Artefact, Is.True);
+        if (!ship.TryGetDataBlob<SalvageJobDB>(out var salvageJobDB)) throw new KeyNotFoundException(nameof(SalvageJobDB));
+        Assert.That(salvageJobDB.Artefact, Is.True);
 
         for (int day = 0; day < 1000 && ship.HasDataBlob<SalvageJobDB>(); day++)
             SalvageOps.Work(ship, 1);
@@ -106,7 +109,7 @@ public class ArtefactTests : SalvageTestBase
         Assert.That(site.Parts, Is.Empty);
         Assert.That(Artefacts.RecoverRefusal(ship, _earth), Is.EqualTo(Artefacts.NothingLeft));
 
-        var hold = ship.GetDataBlob<CargoStorageDB>();
+        if (!ship.TryGetDataBlob<CargoStorageDB>(out var hold)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         var dug = hold.TypeStores.Values.SelectMany(t => t.Cargoables.Values).OfType<ComponentInstance>()
             .Where(c => designs.Contains(c.Design)).ToList();
         Assert.That(dug.Select(c => c.Design).Distinct(), Is.EquivalentTo(designs.Distinct()), "every precursor part is in the hold");
@@ -122,7 +125,7 @@ public class ArtefactTests : SalvageTestBase
     public void InTheSolStart_NoBodyIsMarkedBeforeASurvey_AndCrustSurveysFindRuinsOnlyRarely()
     {
         var bodies = _sol.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-            .Where(b => b.GetDataBlob<SystemBodyInfoDB>().BodyType is BodyType.Terrestrial or BodyType.DwarfPlanet or BodyType.Moon)
+            .Where(b => (b.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType is BodyType.Terrestrial or BodyType.DwarfPlanet or BodyType.Moon)
             .OrderBy(b => b.Id).ToList();
         Assert.That(bodies.Count, Is.GreaterThan(20));
         Assert.That(bodies.Any(b => b.HasDataBlob<ArtefactDB>()), Is.False, "nothing is rolled or marked before a crust survey");
@@ -130,7 +133,7 @@ public class ArtefactTests : SalvageTestBase
         foreach (var body in bodies)
             Artefacts.OnCrustSurveyed(body, _faction.Id, GeoSurveyLevels.CrustLevel, Now);
         var found = bodies.Where(b => Artefacts.FoundSite(b, _faction.Id) != null).ToList();
-        TestContext.Out.WriteLine($"{found.Count} of {bodies.Count} crust-surveyed bodies hold ruins: {string.Join(", ", found.Select(b => b.GetDataBlob<Pulsar4X.Names.NameDB>().DefaultName))}");
+        TestContext.Out.WriteLine($"{found.Count} of {bodies.Count} crust-surveyed bodies hold ruins: {string.Join(", ", found.Select(b => (b.TryGetDataBlob<Pulsar4X.Names.NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(Pulsar4X.Names.NameDB))).DefaultName))}");
         Assert.That(found.Count, Is.LessThanOrEqualTo(bodies.Count / 5), "rare, not clutter");
         Assert.That(bodies.All(b => b.HasDataBlob<ArtefactDB>()), Is.True, "each surveyed body is rolled once");
     }
@@ -182,7 +185,7 @@ public class ArtefactTests : SalvageTestBase
         {
             Game.SaveToFile(_game, path);
             var loaded = Game.LoadFromFile(path);
-            var back = NameLookup.GetFirstEntityWithName(loaded.Systems.Single(s => s.ID == "system-sol"), "Mars").GetDataBlob<ArtefactDB>().Site!;
+            var back = (NameLookup.GetFirstEntityWithName(loaded.Systems.Single(s => s.ID == "system-sol"), "Mars").TryGetDataBlob<ArtefactDB>(out var artefactDB) ? artefactDB : throw new KeyNotFoundException(nameof(ArtefactDB))).Site!;
             Assert.That(back.Name, Is.EqualTo(site.Name));
             Assert.That(back.Parts.Select(p => p.UniqueID), Is.EqualTo(site.Parts.Select(p => p.UniqueID)));
             Assert.That(back.FoundBy, Is.EquivalentTo(new[] { _faction.Id }));

@@ -14,6 +14,7 @@ namespace Pulsar4X.Client.Rendering
         readonly List<int> _tris = new();
         readonly List<float> _normals = new();
         readonly List<byte> _parts = new();
+        readonly List<float> _uvs = new();
 
         public int Point(double x, double y, double z)
         {
@@ -243,6 +244,7 @@ namespace Pulsar4X.Client.Rendering
                 _normals.Add((float)(x * fy + y * sy + z * uy));
                 _normals.Add((float)(x * fz + y * sz + z * uz));
             }
+            AddUvs(mesh.Uvs);
             _parts.AddRange(mesh.Parts);
         }
 
@@ -253,9 +255,44 @@ namespace Pulsar4X.Client.Rendering
             foreach (int t in mesh.Triangles)
                 _tris.Add(t + offset);
             _normals.AddRange(mesh.Normals);
+            AddUvs(mesh.Uvs);
             _parts.AddRange(mesh.Parts);
         }
 
-        public Mesh3D ToMesh() => new(_points.ToArray(), _tris.ToArray(), _normals.ToArray(), _parts.ToArray());
+        /// <summary>Adds one textured piece of a triangle that faces <paramref name="normal"/>, its corners in their own order.</summary>
+        public void TexturedTri(in SkinPiece piece, System.Numerics.Vector3 normal, byte part)
+        {
+            AddUvs(new[] { piece.A.Uv.X, piece.A.Uv.Y, piece.B.Uv.X, piece.B.Uv.Y, piece.C.Uv.X, piece.C.Uv.Y });
+            foreach (var at in new[] { piece.A.At, piece.B.At, piece.C.At })
+                _tris.Add(Point(at.X, at.Y, at.Z));
+            _normals.Add(normal.X);
+            _normals.Add(normal.Y);
+            _normals.Add(normal.Z);
+            _parts.Add(part);
+        }
+
+        // The texture coordinates of triangles about to be added; the ones before them with none are marked so (NaN).
+        void AddUvs(float[]? uvs)
+        {
+            if (uvs == null)
+                return;
+            PadUvs();
+            _uvs.AddRange(uvs);
+        }
+
+        void PadUvs()
+        {
+            while (_uvs.Count < 6 * _parts.Count)
+                _uvs.Add(float.NaN);
+        }
+
+        public int TriangleCount => _parts.Count;
+
+        public Mesh3D ToMesh()
+        {
+            if (_uvs.Count > 0)
+                PadUvs();
+            return new(_points.ToArray(), _tris.ToArray(), _normals.ToArray(), _parts.ToArray()) { Uvs = _uvs.Count > 0 ? _uvs.ToArray() : null };
+        }
     }
 }

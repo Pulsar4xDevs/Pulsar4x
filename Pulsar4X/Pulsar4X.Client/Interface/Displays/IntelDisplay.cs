@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using System.Globalization;
 using ImGuiNET;
@@ -21,7 +22,8 @@ namespace Pulsar4X.Client
         static readonly Dictionary<int, int> AddIndex = new();
         static readonly Dictionary<int, double> AddAsk = new();
 
-        public static void Display(EntitySnapshot colony, IntelBookView? book, string officeSystemId, GlobalUIState uiState)
+        /// <param name="header">False to draw the book open, without its collapsing header (the Market panel's Intel page).</param>
+        public static void Display(EntitySnapshot colony, IntelBookView? book, string officeSystemId, GlobalUIState uiState, bool header = true)
         {
             if (book == null)
                 return;
@@ -32,7 +34,7 @@ namespace Pulsar4X.Client
                 if (row.Kind != IntelKind.Haul)
                     listedCount++;
             }
-            if (!ImGui.CollapsingHeader("Intel · " + listedCount.ToString(CultureInfo.InvariantCulture) + " listed###intel-" + colony.Id))
+            if (header && !ImGui.CollapsingHeader("Intel · " + listedCount.ToString(CultureInfo.InvariantCulture) + " listed###intel-" + colony.Id))
                 return;
 
             bool all = ShowAll.TryGetValue(colony.Id, out bool show) && show;
@@ -167,18 +169,33 @@ namespace Pulsar4X.Client
         /// Claim takes the selected ship, or fleet, as the carrier. The office owner may take the row down
         /// while it is unclaimed, which cancels the shipment.
         /// </summary>
-        internal static void HaulButtons(int officeId, IntelRowView row, bool isOwner, GlobalUIState uiState)
+        /// <summary>Claim (with a pick of your ships in the office's system) and, for the office's owner, Cancel.</summary>
+        internal static void HaulButtons(int officeId, IntelRowView row, bool isOwner, IClientSystem? system, GlobalUIState uiState)
         {
             if (row.ClaimantId >= 0)
             {
                 ImGui.Text("Claimed");
                 return;
             }
-            var carrier = uiState.PrimaryEntity;
-            if (carrier != null && row.ForSale)
+            if (row.ForSale)
             {
-                if (ImGui.Button("Claim with " + carrier.Name))
-                    uiState.GameClient?.SubmitCommandAsync(new ClaimHaulCommand(officeId, row.Subject, carrier.Id));
+                if (ImGui.Button("Claim with..."))
+                    ImGui.OpenPopup("##claim-haul");
+                if (ImGui.BeginPopup("##claim-haul"))
+                {
+                    bool any = false;
+                    foreach (var ship in system?.Entities ?? Enumerable.Empty<EntitySnapshot>())
+                    {
+                        if (ship.Kind != BodyKind.Ship || ship.Relation != OwnerRelation.Owned || ship.GetView<CargoStorageView>() == null)
+                            continue;
+                        any = true;
+                        if (ImGui.MenuItem((ship.GetView<NameView>()?.Name ?? "Ship") + "##claim-" + ship.Id))
+                            uiState.GameClient?.SubmitCommandAsync(new ClaimHaulCommand(officeId, row.Subject, ship.Id));
+                    }
+                    if (!any)
+                        ImGui.TextDisabled("No ship of yours with a hold in this system.");
+                    ImGui.EndPopup();
+                }
                 if (isOwner)
                     ImGui.SameLine();
             }

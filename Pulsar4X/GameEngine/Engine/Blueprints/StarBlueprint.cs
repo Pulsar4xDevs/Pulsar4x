@@ -12,6 +12,15 @@ public class StarBlueprint : Blueprint
         public double? Luminosity { get; set; }
         public string? LuminosityClass { get; set; }
         public string? SpectralType { get; set; }
+
+        /// <summary>Makes a neutron star (spectral type NS) a pulsar with this time of one turn, s.</summary>
+        public double? PulsarPeriod_s { get; set; }
+
+        /// <summary>A pulsar's surface magnetic field, tesla (1e8 when left out). With the period it sets how brightly it beams.</summary>
+        public double? MagneticField_T { get; set; }
+
+        /// <summary>Gives a black hole (spectral type BH) an accretion disk this bright in X-rays, Sun = 1.</summary>
+        public double? AccretionLuminosity { get; set; }
     }
 
     public string Name { get; set; }

@@ -33,8 +33,13 @@ namespace Pulsar4X.Engine
             { EventType.PlantOutOfFuel, true },
             { EventType.PowerShortage, false },
             { EventType.WarpExited, true },
+            { EventType.JumpExited, true },
             { EventType.OrdersCompleted, false },
             { EventType.LifeSupportFailing, true },
+            { EventType.ContactGained, true },
+            { EventType.BeingPainted, true },
+            { EventType.TrackedContactAlert, true },
+            { EventType.ContactTrackLost, false },
         };
 
         public string CurrentTheme { get; set; } = "default-theme";

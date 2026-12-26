@@ -104,36 +104,32 @@ public class ShedSpeedAction : EntityAction
         }
 
         WakeTime = wake;
-        IsRunning = true;
-        Status = ActionStatus.Running;
+        MarkRunning();
         _entityCommanding.Manager.ManagerSubpulses.AddEntityInterupt(
             WakeTime, nameof(ActionQueueProcessor), _entityCommanding);
     }
 
-    internal override bool IsFinished()
+    protected override void CheckProgress()
     {
-        if (Status == ActionStatus.Failed)
-            return true;
         if (!IsRunning || _entityCommanding == null)
-            return false;
+            return;
 
         var parent = _entityCommanding.GetSOIParentEntity();
         if (parent == null || parent.Id != ParentId)
         {
             Fail("left the gravity well");
-            return true;
+            return;
         }
 
         if (_entityCommanding.StarSysDateTime < WakeTime)
-            return false;
+            return;
 
         double speed = MoveMath.GetRelativeState(_entityCommanding).Velocity.Length();
         double radius = MoveMath.GetRelativeState(_entityCommanding).pos.Length();
         if (speed <= SpeedAtExecute - 1 && radius + 1 >= CapRadius * 0.99)
-            return _isFinished = true;
-
-        Fail("speed did not fall");
-        return true;
+            Succeed();
+        else
+            Fail("speed did not fall");
     }
 
     internal override bool IsValidCommand(Game game)

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Client.Host;
@@ -38,7 +39,7 @@ public class FacilityShareOfDemandTests
         // The fuel runway at the start: 730 days at full nameplate load, for every colony on the grid.
         foreach (var colony in game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyPowerDB>()))
         {
-            var power = colony.GetDataBlob<ColonyPowerDB>();
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             foreach (var fuel in power.Plants.Where(p => p.FuelId != null).Select(p => p.FuelId!).Distinct())
             {
                 double kgPerDay = power.Plants.Where(p => p.FuelId == fuel).Sum(p => p.Nameplate_kW * p.FuelKgPerKJ * 86400);
@@ -52,7 +53,7 @@ public class FacilityShareOfDemandTests
 
         foreach (var colony in Colonies())
         {
-            var power = colony.GetDataBlob<ColonyPowerDB>();
+            if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             double facilities = power.Consumers.Where(c => c.DesignId != ColonyPowerProcessor.LifeSupportLineId).Sum(c => c.Draw_kW);
             double share = facilities / power.Demand_kW;
             TestContext.Out.WriteLine($"{scenario} {Name(colony)}: demand {power.Demand_kW:N1} kW, life support {power.LifeSupport_kW:N1}, facilities {facilities:N1} ({share:P1}), delivered {power.Delivered_kW:N1}");
@@ -60,31 +61,32 @@ public class FacilityShareOfDemandTests
             // Crew plan phase 4: garden-world life support fell 0.05 -> 0.01 kW a head. Multi-faction phase 0
             // then shrank the company to 8,000 people (~81 kW of life support), so Earth HQ's demand is
             // almost all facilities (~98 %). Sealed outposts can run higher than the old 10-30 % band now
-            // the starter mines and construction offices are on the industry draw scale (Mars ~55 %).
+            // the starter mines and construction offices are on the industry draw scale, with water and treatment (Mars ~61 %).
             bool garden = power.LifeSupportColonists > 0
                 && power.LifeSupport_kW / power.LifeSupportColonists <= ColonyPowerProcessor.LifeSupportBase_kWPerColonist + 1e-9;
             if (garden)
                 Assert.That(share, Is.InRange(0.95, 0.99), $"{Name(colony)} facility share");
             else
-                Assert.That(share, Is.InRange(0.10, 0.60), $"{Name(colony)} facility share");
+                Assert.That(share, Is.InRange(0.10, 0.65), $"{Name(colony)} facility share");
             Assert.That(power.Delivered_kW, Is.GreaterThanOrEqualTo(power.Demand_kW), $"{Name(colony)}: the plants cover day 1");
             Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1), $"{Name(colony)}: every tier served");
         }
 
         // Life support oracles: 0.01 kW a head on Earth (crew plan phase 4; the trained pool counts);
         // on Mars (colony cost 2) the sealed 0.05 + 0.6 x 2.
-        var earth = Colonies().Single(c => Name(c) == "Earth HQ").GetDataBlob<ColonyPowerDB>();
+        var earth = Colonies().Single(c => Name(c) == "Earth HQ").TryGetDataBlob<ColonyPowerDB>(out var colonyPowerDB) ? colonyPowerDB : throw new KeyNotFoundException(nameof(ColonyPowerDB));
         Assert.That(earth.LifeSupport_kW, Is.EqualTo(earth.LifeSupportColonists * 0.01).Within(1e-6));
         var earthEntity = Colonies().Single(c => Name(c) == "Earth HQ");
         long pooled = earthEntity.TryGetDataBlob<ColonyCrewPoolDB>(out var pool) ? pool.Trained.Values.Sum() : 0;
         Assert.That(pooled, Is.GreaterThan(0), "Earth starts with trained crew in its pool");
         // The pool moves during the day (graduations, launches), so check it is counted, not its exact size.
-        Assert.That(earth.LifeSupportColonists, Is.GreaterThan(earthEntity.GetDataBlob<ColonyInfoDB>().Population.Values.Sum()),
+        if (!earthEntity.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        Assert.That(earth.LifeSupportColonists, Is.GreaterThan(colonyInfoDB.Population.Values.Sum()),
             "the trained crew in the pool count as residents");
-        var mars = Colonies().SingleOrDefault(c => Name(c) == "Mars HQ")?.GetDataBlob<ColonyPowerDB>();
-        if (mars != null)
+        var marsColony = Colonies().SingleOrDefault(c => Name(c) == "Mars HQ");
+        if (marsColony != null && marsColony.TryGetDataBlob<ColonyPowerDB>(out var mars))
             Assert.That(mars.LifeSupport_kW, Is.EqualTo(mars.LifeSupportColonists * (0.05 + 0.6 * 2)).Within(1e-6));
     }
 
-    static string Name(Entity colony) => colony.GetDataBlob<NameDB>().DefaultName;
+    static string Name(Entity colony) => (colony.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName;
 }

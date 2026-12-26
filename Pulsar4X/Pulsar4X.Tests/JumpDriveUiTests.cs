@@ -205,11 +205,4 @@ public class JumpDriveUiTests
         Assert.That(JumpDriveSnapshotStats.ForShip(Ship(JumpRefusalReason.BatteriesTooSmall))[2].Short, Is.True);
         Assert.That(JumpDriveSnapshotStats.ForShip(Ship(JumpRefusalReason.NoDrive)), Is.Empty);
     }
-
-    [Test]
-    public void ShipSnapshotStats_OlderSaveDrive_HasNoLimit()
-    {
-        var ship = Ship(JumpRefusalReason.None) with { JumpDrive = Drive with { MaxJumpMassKg = double.MaxValue } };
-        Assert.That(JumpDriveSnapshotStats.ForShip(ship)[0].Value, Is.EqualTo("no limit"));
-    }
 }

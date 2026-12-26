@@ -44,7 +44,7 @@ public class MapZoomToTests
         Assert.That(fit, Is.EqualTo(MapZoomTo.LocalNeighborhoodRadiusM).Within(1));
         float? zoom = MapZoomTo.ZoomLevelForWorldRadiusM(fit, Viewport);
         Assert.That(zoom, Is.Not.Null);
-        Assert.That(zoom.Value, Is.LessThan(200_000f));
+        Assert.That(zoom!.Value, Is.LessThan(200_000f));
         Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
     }
 
@@ -160,8 +160,8 @@ public class MapZoomToTests
         float? eightTimesZoom = MapZoomTo.ZoomLevelForWorldRadiusM(17_500d * MapZoomTo.BodyRadiusFactor, Viewport);
         Assert.That(zoom, Is.Not.Null);
         Assert.That(eightTimesZoom, Is.Not.Null);
-        Assert.That(eightTimesZoom.Value, Is.GreaterThan(1_000_000f), "8× Sinope is the deep zoom that froze the map");
-        Assert.That(zoom.Value, Is.LessThan(eightTimesZoom.Value));
+        Assert.That(eightTimesZoom!.Value, Is.GreaterThan(1_000_000f), "8× Sinope is the deep zoom that froze the map");
+        Assert.That(zoom!.Value, Is.LessThan(eightTimesZoom.Value));
         Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
     }
 
@@ -205,7 +205,7 @@ public class MapZoomToTests
         float? eightMetreZoom = MapZoomTo.ZoomLevelForWorldRadiusM(1d * MapZoomTo.BodyRadiusFactor, Viewport);
         Assert.That(zoom, Is.Not.Null);
         Assert.That(eightMetreZoom, Is.EqualTo((float)Camera.MaxZoomLevel).Within(1e-3f));
-        Assert.That(zoom.Value, Is.LessThan((float)Camera.MaxZoomLevel));
+        Assert.That(zoom!.Value, Is.LessThan((float)Camera.MaxZoomLevel));
         Assert.That(zoom.Value, Is.GreaterThan((float)Camera.MinZoomLevel));
     }
 

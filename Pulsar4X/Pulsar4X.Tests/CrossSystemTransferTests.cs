@@ -121,7 +121,7 @@ public class CrossSystemTransferTests
         game.Settings.EnforceSingleThread = true;
         game.Settings.EnableMultiThreading = false;
         var (from, to) = (systems[0], systems[1]);
-        from.SetActivityState(SystemActivityState.Foreground);
+        from.SetActivityStateInternal(SystemActivityState.Foreground);
         var entity = AddNamed(from, "queued");
         var boom = AddNamed(from, "boom");
         from.ManagerSubpulses.AddEntityInterupt(from.ManagerSubpulses.StarSysDateTime, "NotAProcessor", boom);
@@ -300,14 +300,15 @@ public class CrossSystemTransferTests
         }
 
         Assert.That(game.Transfers.Count, Is.EqualTo(1), "one transit queued");
-        Assert.That(jump.IsFinished(), Is.False, "not finished while the ship is still at the near gate");
+        Assert.That(jump.PollFinished(), Is.False, "not finished while the ship is still at the near gate");
         Assert.That(ship.Manager, Is.SameAs(sol));
 
         game.Transfers.ApplyPending();
 
-        Assert.That(jump.IsFinished(), Is.True);
+        Assert.That(jump.PollFinished(), Is.True);
         Assert.That(ship.Manager, Is.SameAs(farSide.Manager));
-        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(farSide));
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.Parent, Is.SameAs(farSide));
     }
 
     [Test]
@@ -337,7 +338,8 @@ public class CrossSystemTransferTests
 
         Assert.That(game.GlobalManager.TryGetGlobalEntityById(gate.DestinationId, out var farSide), Is.True);
         Assert.That(ship.Manager, Is.SameAs(farSide.Manager), "the ship went through");
-        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(farSide), "the ship is parked at the far gate");
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(shipPositionDB.Parent, Is.SameAs(farSide), "the ship is parked at the far gate");
         Assert.That(ship.HasDataBlob<WarpMovingDB>(), Is.False);
         Assert.That(game.Transfers.Count, Is.Zero, "nothing stays queued after a step");
     }

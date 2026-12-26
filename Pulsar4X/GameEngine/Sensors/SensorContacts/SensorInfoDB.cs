@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
 using Pulsar4X.Engine.Sensors;
+using Pulsar4X.Ships;
 
 namespace Pulsar4X.Sensors
 {
@@ -53,6 +54,18 @@ namespace Pulsar4X.Sensors
         /// <summary>One of its torches reached us at main-beam strength (it is painting us) at this time.</summary>
         [JsonProperty] public DateTime PaintingUsAt { get; internal set; }
 
+        /// <summary>How a ship contact was moving at its last detection, for its ghost (<see cref="GhostContact"/>). Null for anything else.</summary>
+        [JsonProperty] public ContactMotion? Motion { get; private set; }
+
+        /// <summary>What a ship contact showed at its last detection that it cannot switch off. Null for anything else.</summary>
+        [JsonProperty] internal ContactSignature? Signature { get; private set; }
+
+        /// <summary>
+        /// When a contact made by a scan is lost unless something detects it again (<see cref="SensorScan.ContactHold"/> after
+        /// each detection). Default for one made any other way (a missile's, a tracked doom asteroid's), which a scan does not drop.
+        /// </summary>
+        [JsonProperty] internal DateTime HeldUntil;
+
         /// <summary>A second scanner within this long of the first gives a baseline for range.</summary>
         public static readonly TimeSpan TriangulationWindow = TimeSpan.FromHours(1);
 
@@ -81,6 +94,30 @@ namespace Pulsar4X.Sensors
                 RangeKnown = false;
             LastScannerId = scannerId;
             LastScannerAt = at;
+        }
+
+        /// <summary>
+        /// Notes a ship's motion and signature as a detection at <paramref name="at"/> saw them. False when there is nothing new:
+        /// not a ship, or another sensor saw it at the same time.
+        /// </summary>
+        internal bool Track(Entity ship, DateTime at)
+        {
+            if (Motion?.At == at || !ship.HasDataBlob<ShipInfoDB>())
+                return false;
+            Motion = ContactMotion.Capture(ship, at);
+            Signature = ContactSignature.Capture(ship);
+            return true;
+        }
+
+        /// <summary>Takes over what was known of the same contact before it was lost, when it is found again on its predicted course.</summary>
+        internal void CarryFrom(SensorInfoDB before)
+        {
+            if (before.IdLevel > IdLevel)
+                IdLevel = before.IdLevel;
+            BestElements = Math.Max(BestElements, before.BestElements);
+            BestSignalToNoise = Math.Max(BestSignalToNoise, before.BestSignalToNoise);
+            HighestDetectionQuality.SignalQuality = Math.Max(HighestDetectionQuality.SignalQuality, before.HighestDetectionQuality.SignalQuality);
+            HighestDetectionQuality.SignalStrength_W = Math.Max(HighestDetectionQuality.SignalStrength_W, before.HighestDetectionQuality.SignalStrength_W);
         }
 
         /// <summary>Relative error, 0-1, of the mass, thrust and speed estimates (<see cref="ContactIdentification.RelativeError"/>).</summary>
@@ -130,6 +167,9 @@ namespace Pulsar4X.Sensors
             LastScannerId = db.LastScannerId;
             LastScannerAt = db.LastScannerAt;
             PaintingUsAt = db.PaintingUsAt;
+            Motion = db.Motion;
+            Signature = db.Signature;
+            HeldUntil = db.HeldUntil;
         }
     }
 }

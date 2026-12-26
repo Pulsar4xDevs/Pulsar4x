@@ -17,8 +17,17 @@ public static class WreckRules
     /// <summary>A part at or above this health comes out of a wreck whole (spec item 5.1).</summary>
     public const double IntactPartHealth = 0.5;
 
-    /// <summary>Raw materials a damaged or destroyed part, or the hull, gives: this share of its build resources, until a scrap resource exists (spec item 5.2).</summary>
-    public const double RawMaterialShare = 0.15;
+    /// <summary>
+    /// What is left of a destroyed part in a wreck: this share of its mass (spec item 5.2; it was also the raw-material share
+    /// before scrap existed).
+    /// </summary>
+    public const double DestroyedPartRemains = 0.15;
+
+    /// <summary>
+    /// Scrap a damaged or destroyed part, or the hull, gives when salvaged: this share of its mass in the wreck, with the
+    /// part's build composition (industry-water slice 3; it replaced the 15 % direct raw-material return).
+    /// </summary>
+    public const double SalvageScrapShare = 0.6;
 
     /// <summary>A hull at or above this integrity can be claimed (spec item 5).</summary>
     public const double ClaimHullIntegrity = 0.6;

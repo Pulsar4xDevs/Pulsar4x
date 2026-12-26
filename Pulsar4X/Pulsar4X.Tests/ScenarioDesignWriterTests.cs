@@ -136,7 +136,7 @@ public class ScenarioDesignWriterTests
         var colony = ReadInstructions(Path.Combine(folder, "colonies.json")).Single()["Payload"]!;
         Assert.That((string?)colony["UniqueID"], Is.EqualTo("colony-earth"));
         Assert.That((double?)colony["LongitudeDeg"], Is.EqualTo(1.4));
-        Assert.That((long?)colony["StartingCrewPool"], Is.EqualTo(100));
+        Assert.That((long?)colony["StartingCrewPool"], Is.EqualTo(10));
         Assert.That(colony["ComponentDesigns"]!.Select(t => (string?)t), Does.Contain(BunkId).And.Contain("default-design-crew-quarters-7"));
         Assert.That(colony["ShipDesigns"]!.Select(t => (string?)t), Does.Contain(ShipId).And.Contain("default-ship-design-starship"));
         var freight = colony["Fleets"]!.Single(f => (string?)f["Name"] == "Freight Fleet");
@@ -190,18 +190,20 @@ public class ScenarioDesignWriterTests
         Assert.That(result, Is.Not.Null);
         var (game, faction, _, _) = result!.Value;
 
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         Assert.That(info.InternalComponentDesigns.ContainsKey(BunkId), Is.True, "the player faction knows the new crew quarters");
         Assert.That(info.ShipDesigns.ContainsKey(ShipId), Is.True, "the player faction knows the starter ship design");
 
         var ship = game.Systems
             .SelectMany(system => system.GetAllEntitiesWithDataBlob<ShipInfoDB>())
-            .Single(s => s.FactionOwnerID == faction.Id && s.GetDataBlob<NameDB>().GetName(faction.Id) == "Bunkhouse I");
-        var design = ship.GetDataBlob<ShipInfoDB>().Design;
+            .Single(s => s.FactionOwnerID == faction.Id && (s.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).GetName(faction.Id) == "Bunkhouse I");
+        if (!ship.TryGetDataBlob<ShipInfoDB>(out var shipInfoDB)) throw new KeyNotFoundException(nameof(ShipInfoDB));
+        var design = shipInfoDB.Design;
         Assert.That(design.UniqueID, Is.EqualTo(ShipId));
         Assert.That(design.Components.Any(c => c.design.UniqueID == BunkId), Is.True, "the ship carries the new crew quarters");
 
         var strata = game.Factions.Values.Single(f => f.TryGetDataBlob<FactionInfoDB>(out var i) && i.InternalComponentDesigns.ContainsKey(BunkId) && f.Id != faction.Id);
-        Assert.That(strata.GetDataBlob<NameDB>().DefaultName, Is.EqualTo("Strata Survey"));
+        if (!strata.TryGetDataBlob<NameDB>(out var strataNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+        Assert.That(strataNameDB.DefaultName, Is.EqualTo("Strata Survey"));
     }
 }

@@ -30,7 +30,8 @@ public class ZeroCostResourceTests
         new ModLoader().LoadScenario("Data/scenarios/warp-tech-start/scenarioInfo.json", store);
         var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
         var faction = FactionFactory.CreateBasicFaction(game, "ZeroCost", "ZC", 0);
-        var data = faction.GetDataBlob<FactionInfoDB>().Data;
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var data = factionInfoDB.Data;
         foreach (var good in data.LockedCargoGoods.GetAll().Values.Select(cargo => cargo.UniqueID).ToList())
             data.Unlock(good);
         return (faction, data);
@@ -104,7 +105,7 @@ public class ZeroCostResourceTests
         Assert.That(design.MassPerUnit, Is.EqualTo(1200));
         Assert.That(design.ResourceCosts, Is.EquivalentTo(new Dictionary<string, long>
         {
-            ["aluminium"] = 540, ["titanium"] = 360, ["plastic"] = 180, ["copper"] = 120,
+            ["light-structure"] = 900, ["electric-motor"] = 120, ["power-harness"] = 60, ["control-unit"] = 120,
         }));
     }
 
@@ -123,7 +124,8 @@ public class ZeroCostResourceTests
         RunUntilDone(colony, line, job);
 
         Assert.That(line.Jobs, Does.Not.Contain(job), "the zero-cost job finished");
-        Assert.That(colony.GetDataBlob<CargoStorageDB>().GetUnitsStoredByDesign(design, false), Is.EqualTo(1));
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStoredByDesign(design, false), Is.EqualTo(1));
     }
 
     [Test]
@@ -132,7 +134,7 @@ public class ZeroCostResourceTests
         var (faction, data) = Faction();
         var design = Design(faction, data, "warehouse-facility", ("Storage Volume", 100));
         var (colony, line) = ColonyWithLine(faction, design.IndustryTypeID);
-        var store = colony.GetDataBlob<CargoStorageDB>();
+        if (!colony.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         foreach (var (id, units) in design.ResourceCosts)
             store.AddCargoByUnit(data.CargoGoods.GetAny(id)!, units);
 

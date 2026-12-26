@@ -126,7 +126,7 @@ public static class Portraits
 
     /// <summary>
     /// After a load: a person saved before seeds existed (stored seed 0) gets the seed derived from their id, so the face is the same
-    /// on every load of that save. Covers commanders, candidates in colony pools and lab technicians.
+    /// on every load of that save. A commander saved before <see cref="OfficerDoctrine"/> existed gets that from the seed. Covers commanders, candidates in colony pools and lab technicians.
     /// </summary>
     internal static void AfterLoad(Game game)
     {
@@ -134,13 +134,15 @@ public static class Portraits
         {
             foreach (var person in manager.GetAllEntitiesWithDataBlob<CommanderDB>())
             {
-                var db = person.GetDataBlob<CommanderDB>();
+                if (!person.TryGetDataBlob<CommanderDB>(out var db)) throw new KeyNotFoundException(nameof(CommanderDB));
                 if (db.PortraitSeed == 0)
                     db.PortraitSeed = FromId(person.Id);
+                db.Doctrine ??= OfficerDoctrine.FromSeed(db.PortraitSeed);
             }
             foreach (var colony in manager.GetAllEntitiesWithDataBlob<CandidatePoolDB>())
             {
-                foreach (var candidate in colony.GetDataBlob<CandidatePoolDB>().Candidates)
+                if (!colony.TryGetDataBlob<CandidatePoolDB>(out var candidatePoolDB)) throw new KeyNotFoundException(nameof(CandidatePoolDB));
+                foreach (var candidate in candidatePoolDB.Candidates)
                 {
                     if (candidate.PortraitSeed == 0)
                         candidate.PortraitSeed = FromId(candidate.Id);

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -37,7 +38,7 @@ public static class ReverseEngineering
     public static string? StudyRefusal(Entity holder, ComponentInstance part)
     {
         var faction = holder.Manager.Game.Factions[holder.FactionOwnerID];
-        var info = faction.GetDataBlob<FactionInfoDB>();
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
         if (IsOrgan(part.Design))
             return OrganPart;
         if (!holder.TryGetDataBlob<CargoStorageDB>(out var store) || store.GetUnitsStored(part, false) < 1)
@@ -70,8 +71,9 @@ public static class ReverseEngineering
         if (StudyRefusal(holder, part) != null)
             return false;
         var faction = holder.Manager.Game.Factions[holder.FactionOwnerID];
-        var info = faction.GetDataBlob<FactionInfoDB>();
-        holder.GetDataBlob<CargoStorageDB>().RemoveCargoByUnit(part, 1);
+        if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        if (!holder.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        cargoStorageDB.RemoveCargoByUnit(part, 1);
         Learn(info, part.Design);
         SalvageFactionDB.Of(faction).StudiedDesigns.Add(part.Design.UniqueID);
         holder.Manager.Game.Events.Publish(Event.Create(EventType.SalvageReport, holder.StarSysDateTime,

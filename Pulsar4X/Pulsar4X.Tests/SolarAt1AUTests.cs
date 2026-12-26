@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Client;
 using Pulsar4X.Colonies;
@@ -45,8 +46,10 @@ public class SolarAt1AUTests
         var earth = NameLookup.GetFirstEntityWithName(_sol, "Earth");
         ColonyFactory.CreateFromBlueprint(game, player, species, _sol, earth, store.Colonies["colony-earth"]);
 
-        _info = player.GetDataBlob<FactionInfoDB>();
-        _techs = player.GetDataBlob<FactionTechDB>();
+        if (!player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        _info = factionInfoDB;
+        if (!player.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+        _techs = factionTechDB;
         _factionId = player.Id;
     }
 
@@ -97,7 +100,7 @@ public class SolarAt1AUTests
         Assert.That(solar.StarName, Is.EqualTo(star!.GetName(_factionId)));
         Assert.That(solar.Output, Is.GreaterThan(0));
         Assert.That(double.IsFinite(solar.Output), Is.True);
-        Assert.That(solar.Output, Is.EqualTo(SolarAt1AU.AtDistance(star,
+        Assert.That(solar.Output, Is.EqualTo(SolarAt1AU.AtDistance(star!,
             Pulsar4X.Orbital.UniversalConstants.Units.MetersPerAu, Installed(panel, 1))));
         Assert.That(solar.Label, Is.EqualTo("Solar Output (1 AU, " + solar.StarName + ")"));
     }

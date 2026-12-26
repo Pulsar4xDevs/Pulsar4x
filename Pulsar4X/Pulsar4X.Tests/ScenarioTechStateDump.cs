@@ -37,10 +37,12 @@ public class ScenarioTechStateDump
             var created = GameLifecycle.CreateGameCore(store, request);
             Assert.That(created, Is.Not.Null);
             var game = created!.Value.game;
-            foreach (var faction in game.Factions.Values.OrderBy(f => f.GetDataBlob<NameDB>().DefaultName))
+            foreach (var faction in game.Factions.Values.OrderBy(f => (f.TryGetDataBlob<NameDB>(out var nameDB) ? nameDB : throw new KeyNotFoundException(nameof(NameDB))).DefaultName))
             {
-                var data = faction.GetDataBlob<FactionInfoDB>().Data;
-                result[scenario + " / " + faction.GetDataBlob<NameDB>().DefaultName] = new SortedDictionary<string, object>
+                if (!faction.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+                var data = factionInfoDB.Data;
+                if (!faction.TryGetDataBlob<NameDB>(out var factionNameDB)) throw new KeyNotFoundException(nameof(NameDB));
+                result[scenario + " / " + factionNameDB.DefaultName] = new SortedDictionary<string, object>
                 {
                     ["techs"] = data.Techs.ToDictionary(kv => kv.Key, kv => kv.Value.Level).OrderBy(kv => kv.Key).ToDictionary(kv => kv.Key, kv => kv.Value),
                     ["lockedTechCount"] = data.LockedTechs.Count,

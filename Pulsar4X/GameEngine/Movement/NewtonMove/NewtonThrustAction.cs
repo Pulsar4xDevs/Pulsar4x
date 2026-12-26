@@ -58,7 +58,7 @@ namespace Pulsar4X.Movement
 
         public List<(string item, double value)> DebugDetails = new List<(string, double)>();
 
-        public static NewtonThrustAction CreateCommand(int faction, Entity orderEntity, DateTime manuverNodeTime, Vector3 expendDeltaV_m, double burnTime, string name = null)
+        public static NewtonThrustAction CreateCommand(int faction, Entity orderEntity, DateTime manuverNodeTime, Vector3 expendDeltaV_m, double burnTime, string? name = null)
         {
             var cmd = new NewtonThrustAction()
             {
@@ -206,8 +206,10 @@ namespace Pulsar4X.Movement
                  if(parent == null) throw new NullReferenceException("parent cannot be null");
                  var currentVel = MoveMath.GetRelativeFutureVelocity(_entityCommanding, atDateTime);
 
-                var parentMass = _entityCommanding.GetSOIParentEntity().GetDataBlob<MassVolumeDB>().MassTotal;
-                var myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassTotal;
+                if (!_entityCommanding.GetSOIParentEntity().TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var parentMass = massVolumeDB.MassTotal;
+                if (!_entityCommanding.TryGetDataBlob<MassVolumeDB>(out var entityCommandingMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var myMass = entityCommandingMassVolumeDB.MassTotal;
                 var sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
 
                 var futurePosition = (Vector3)MoveMath.GetRelativeFuturePosition(_entityCommanding, _vectorDateTime);
@@ -223,7 +225,7 @@ namespace Pulsar4X.Movement
                 _entityCommanding.SetDataBlob(_db);
 
                 UpdateDetailString();
-                IsRunning = true;
+                MarkRunning();
             }
         }
 
@@ -232,9 +234,12 @@ namespace Pulsar4X.Movement
             if (_entityCommanding == null || _db == null || _db.SOIParent == null)
                 return;
             var parent = _db.SOIParent;
-            var pos = _entityCommanding.GetDataBlob<PositionDB>().RelativePosition;
-            double myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassTotal;
-            double parentMass = parent.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!_entityCommanding.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            var pos = positionDB.RelativePosition;
+            if (!_entityCommanding.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double myMass = massVolumeDB.MassTotal;
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double parentMass = parentMassVolumeDB.MassTotal;
             double sgp = GeneralMath.StandardGravitationalParameter(myMass + parentMass);
             var ke = OrbitMath.KeplerFromPositionAndVelocity(sgp, pos, _db.CurrentVector_ms, at);
             _entityCommanding.SetDataBlob(OrbitDB.FromKeplerElements(parent, myMass, ke, at));
@@ -245,17 +250,14 @@ namespace Pulsar4X.Movement
             if(_entityCommanding != null && ActionOnDate > _entityCommanding.StarSysDateTime)
                 _details = "Waiting " + (ActionOnDate - _entityCommanding.StarSysDateTime).ToString("d'd 'h'h 'm'm 's's'") + "\n"
                 + "   to expend  " + Stringify.Velocity(OrbitrelativeDeltaV.Length()) + " Δv";
-            else if(IsRunning)
+            else if(Status is ActionStatus.Running or ActionStatus.Succeeded)
                 _details = "Expending " + Stringify.Velocity(_db.ManuverDeltaVLen) + " Δv";
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
             if (IsRunning && _db.ManuverDeltaV.Length() == 0)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
+                Succeed();
         }
 
         internal override bool IsValidCommand(Game game)
@@ -404,18 +406,19 @@ namespace Pulsar4X.Movement
 
             if (!IsRunning)
             {
-                IsRunning = true;
-                _newtonAbilityDB = _entityCommanding.GetDataBlob<NewtonThrustAbilityDB>();
+                MarkRunning();
+                if (!_entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                _newtonAbilityDB = newtonThrustAbilityDB;
                 _startDV = _newtonAbilityDB.DeltaV;
                 var soiParentEntity = _entityCommanding.GetSOIParentEntity();
                 var currentVel = MoveMath.GetRelativeFutureVelocity(_entityCommanding, atDateTime);
-                if (_entityCommanding.HasDataBlob<NewtonMoveDB>())
+                if (_entityCommanding.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB))
                 {
-                    _newtonMovedb = _entityCommanding.GetDataBlob<NewtonMoveDB>();
+                    _newtonMovedb = newtonMoveDB;
                 }
                 else
                 {
-                    _newtonMovedb = new NewtonMoveDB(soiParentEntity, currentVel);
+                    _newtonMovedb = new NewtonMoveDB(soiParentEntity!, currentVel);
                 }
 
                 _entityCommanding.SetDataBlob(_newtonMovedb);
@@ -448,12 +451,14 @@ namespace Pulsar4X.Movement
             // velocity is not how it moves on the map, and steering by it threw the missile hundreds of m/s off. A target
             // in combat (OrbitUpdateCombatDB) moves every second, and the samples give its orbital velocity.
             Entity frame = _newtonMovedb.SOIParent;
-            Vector3 framePosition = frame.GetDataBlob<PositionDB>().AbsolutePosition;
-            Vector3 ourPosition = _entityCommanding.GetDataBlob<PositionDB>().AbsolutePosition - framePosition;
+            if (!frame.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 framePosition = positionDB.AbsolutePosition;
+            if (!_entityCommanding.TryGetDataBlob<PositionDB>(out var entityCommandingPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 ourPosition = entityCommandingPositionDB.AbsolutePosition - framePosition;
             // A missile steers on its estimate of the target (MissileGuidanceDB.AimPosition), not on where it really is.
             Vector3 targetAbsolute = _entityCommanding.TryGetDataBlob<Pulsar4X.Weapons.MissileGuidanceDB>(out var guidance)
                 ? guidance.AimPosition(_entityCommanding, _targetEntity, atDateTime)
-                : _targetEntity.GetDataBlob<PositionDB>().AbsolutePosition;
+                : (_targetEntity.TryGetDataBlob<PositionDB>(out var targetEntityPositionDB) ? targetEntityPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
             Vector3 targetPosition = targetAbsolute - framePosition;
 
             double sampleAge = (atDateTime - _targetSampleTime).TotalSeconds;
@@ -471,7 +476,8 @@ namespace Pulsar4X.Movement
                 return;
             }
 
-            double mass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassTotal;
+            if (!_entityCommanding.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            double mass = massVolumeDB.MassTotal;
             double thrust = _newtonAbilityDB.ThrustInNewtons > 0
                 ? _newtonAbilityDB.ThrustInNewtons
                 : _newtonAbilityDB.ExhaustVelocity * _newtonAbilityDB.FuelBurnRate;
@@ -525,11 +531,11 @@ namespace Pulsar4X.Movement
             _entityCommanding.Manager.ManagerSubpulses.AddEntityInterupt(_nextUpdate, nameof(ActionQueueProcessor), _entityCommanding);
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
-            _isFinished = IsRunning
-                && (_passedTarget || _targetEntity == null || !_targetEntity.IsValid || _newtonAbilityDB.DeltaV <= MinDeltaV_ms);
-            return _isFinished;
+            if (IsRunning
+                && (_passedTarget || _targetEntity == null || !_targetEntity.IsValid || _newtonAbilityDB.DeltaV <= MinDeltaV_ms))
+                Succeed();
         }
 
         internal override bool IsValidCommand(Game game)
@@ -631,20 +637,24 @@ namespace Pulsar4X.Movement
                 return;
             if (!IsRunning)
             {
-                IsRunning = true;
-                _newtonAbilityDB = _entityCommanding.GetDataBlob<NewtonThrustAbilityDB>();
+                MarkRunning();
+                if (!_entityCommanding.TryGetDataBlob<NewtonThrustAbilityDB>(out var newtonThrustAbilityDB)) throw new KeyNotFoundException(nameof(NewtonThrustAbilityDB));
+                _newtonAbilityDB = newtonThrustAbilityDB;
                 _startDV = _newtonAbilityDB.DeltaV;
                 _fuelBurnRate = _newtonAbilityDB.FuelBurnRate;
                 _totalFuel = _newtonAbilityDB.TotalFuel_kg;
                 var soiParentEntity = _entityCommanding.GetSOIParentEntity();
-                _soiParentMass = soiParentEntity.GetDataBlob<MassVolumeDB>().MassDry;
+                if (!soiParentEntity.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                _soiParentMass = massVolumeDB.MassDry;
                 var currentVel = MoveMath.GetRelativeFutureVelocity(_entityCommanding, atDateTime);
                 if(_entityCommanding.HasDataBlob<OrbitDB>())
                 _entityCommanding.RemoveDataBlob<OrbitDB>();
                 if(_entityCommanding.HasDataBlob<OrbitUpdateOftenDB>())
                 _entityCommanding.RemoveDataBlob<OrbitUpdateOftenDB>();
-                if (_entityCommanding.HasDataBlob<NewtonMoveDB>())
-                    _newtonMovedb = _entityCommanding.GetDataBlob<NewtonMoveDB>();
+                if (_entityCommanding.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB))
+                {
+                    _newtonMovedb = newtonMoveDB;
+                }
                 else
                 {
                     _newtonMovedb = new NewtonMoveDB(soiParentEntity, currentVel);
@@ -662,7 +672,8 @@ namespace Pulsar4X.Movement
                 var dvRemaining = _newtonAbilityDB.DeltaV;
 
 
-                var myMass = _entityCommanding.GetDataBlob<MassVolumeDB>().MassTotal;
+                if (!_entityCommanding.TryGetDataBlob<MassVolumeDB>(out var entityCommandingMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+                var myMass = entityCommandingMassVolumeDB.MassTotal;
                 var sgp = GeneralMath.StandardGravitationalParameter(myMass + _soiParentMass);
 
                 var vectorToTgtFromPrograde = OrbitMath.StateToProgradeVector(
@@ -759,13 +770,10 @@ namespace Pulsar4X.Movement
             return timeToTarget;
         }
 
-        internal override bool IsFinished()
+        protected override void CheckProgress()
         {
             if (IsRunning && _newtonMovedb.ManuverDeltaV.Length() <= 0)
-                _isFinished = true;
-            else
-                _isFinished = false;
-            return _isFinished;
+                Succeed();
         }
 
         internal override bool IsValidCommand(Game game)

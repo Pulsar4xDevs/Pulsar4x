@@ -46,7 +46,7 @@ public class ResearchedComponentQueueTests
     public void QuietSystems()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
     }
 
     [Test]
@@ -68,7 +68,8 @@ public class ResearchedComponentQueueTests
             colony.Id, LineId, listed.DesignId, 1, false, false));
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
 
-        var job = colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs.Single();
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+        var job = industryAbilityDB.ProductionLines[LineId].Jobs.Single();
         Assert.That(job.ItemGuid, Is.EqualTo(design.UniqueID));
         Assert.That(job.Name, Is.EqualTo(design.Name));
         Assert.That(job.NumberOrdered, Is.EqualTo(1));
@@ -92,8 +93,9 @@ public class ResearchedComponentQueueTests
         Assert.That(queued.Accepted, Is.True, queued.RejectionReason);
         Assert.That(world.Info.IndustryDesigns.ContainsKey(design.UniqueID), Is.True);
         Assert.That(world.Info.IndustryDesigns.ContainsKey(design.TechID), Is.False);
+        if (!colony.TryGetDataBlob<IndustryAbilityDB>(out var colonyIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
         Assert.That(
-            colony.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs.Single().ItemGuid,
+            colonyIndustryAbilityDB.ProductionLines[LineId].Jobs.Single().ItemGuid,
             Is.EqualTo(design.UniqueID));
     }
 
@@ -104,12 +106,13 @@ public class ResearchedComponentQueueTests
         try
         {
             var faction = FactionFactory.CreateFaction(Game, "Queue-" + Guid.NewGuid().ToString("N"));
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             foreach (var id in new[] { "geo-surveyor", "stainless-steel", "plastic", "aluminium", "copper" })
                 info.Data.Unlock(id);
 
             var template = info.Data.ComponentTemplates["geo-surveyor"];
-            var design = new ComponentDesigner(template, info.Data, faction.GetDataBlob<FactionTechDB>(), DesignId)
+            if (!faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var design = new ComponentDesigner(template, info.Data, factionTechDB, DesignId)
             {
                 Name = "Custom Geo Surveyor",
             }.CreateDesign(faction);
@@ -129,7 +132,7 @@ public class ResearchedComponentQueueTests
 
             var system = new StarSystem();
             system.Initialize(Game, "Queue-" + Guid.NewGuid().ToString("N"), -1);
-            system.SetActivityState(SystemActivityState.Stasis);
+            system.SetActivityStateInternal(SystemActivityState.Stasis);
             var lab = Entity.Create(faction.Id);
             system.AddEntity(lab, new List<BaseDataBlob> { researcher });
 

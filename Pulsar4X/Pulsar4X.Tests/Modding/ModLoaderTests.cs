@@ -10,8 +10,8 @@ namespace Pulsar4X.Tests
     [Description("Tests the ModLoader class")]
     internal class ModLoaderTests
     {
-        ModLoader _modLoader;
-        ModDataStore _modDataStore;
+        ModLoader _modLoader = null!;
+        ModDataStore _modDataStore = null!;
 
         [SetUp]
         public void Setup()

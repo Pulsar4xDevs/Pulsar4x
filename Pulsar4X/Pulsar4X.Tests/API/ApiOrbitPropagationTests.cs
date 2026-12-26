@@ -56,7 +56,7 @@ namespace Pulsar4X.Tests
             int verified = 0;
             foreach (var entity in system.GetAllEntitiesWithDataBlob<OrbitDB>())
             {
-                var orbitDB = entity.GetDataBlob<OrbitDB>();
+                if (!entity.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
                 if (orbitDB.Parent == null || !orbitDB.Parent.IsValid)
                     continue;
 

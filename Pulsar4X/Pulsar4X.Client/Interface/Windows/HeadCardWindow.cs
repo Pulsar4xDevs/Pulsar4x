@@ -21,9 +21,9 @@ public sealed class HeadCardWindow : UniquePulsarGuiWindow<HeadCardWindow>
 
     internal static HeadCardWindow GetInstance()
     {
-        if (_uiState.TryGetUniqueWindow<HeadCardWindow>(out var window))
+        if (_uiState.WindowManager.TryGetUniqueWindow<HeadCardWindow>(out var window))
             return window;
-        return _uiState.AddUniqueWindow(new HeadCardWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new HeadCardWindow());
     }
 
     /// <summary>

@@ -27,12 +27,12 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
 
     public static ComponentsWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<ComponentsWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<ComponentsWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new ComponentsWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new ComponentsWindow());
     }
 
     private void DisplayComponentCategory(string label, List<string> templateIds, List<string> designIds, FactionInfoDB factionInfoDB)
@@ -436,7 +436,9 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             foreach(var kvp in designer.ResourceCostValues.OrderBy(kvp => kvp.Key))
             {
                 var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
-                DisplayKeyValue(resourceName, $"{kvp.Value:F0}");
+                GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
+                ImGui.SameLine();
+                ImGui.Text($"{kvp.Value:F0}");
             }
             ImGui.Spacing();
         }
@@ -647,7 +649,9 @@ public class ComponentsWindow : UniquePulsarGuiWindow<ComponentsWindow>
             {
                 var resourceName = DesignerWidgetHelper.GoodName(factionInfoDB, kvp.Key);
 
-                ImGui.Text($"• {resourceName}");
+                ImGui.Text("•");
+                ImGui.SameLine();
+                GoodInspectorWindow.Link(kvp.Key, resourceName, px: ImGui.GetFontSize());
                 ImGui.SameLine();
                 ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 10);
                 ImGui.PushStyleColor(ImGuiCol.Text, new Vector4(0.9f, 0.7f, 0.3f, 1.0f));

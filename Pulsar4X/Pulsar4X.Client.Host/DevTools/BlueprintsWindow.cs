@@ -22,12 +22,12 @@ public class BlueprintsWindow : UniquePulsarGuiWindow<BlueprintsWindow>
 
     public static BlueprintsWindow GetInstance()
     {
-        if(_uiState.TryGetUniqueWindow<BlueprintsWindow>(out var window))
+        if(_uiState.WindowManager.TryGetUniqueWindow<BlueprintsWindow>(out var window))
         {
             return window;
         }
 
-        return _uiState.AddUniqueWindow(new BlueprintsWindow());
+        return _uiState.WindowManager.AddUniqueWindow(new BlueprintsWindow());
     }
 
     private void DisplayBlueprintCategory(string label, List<string> items)

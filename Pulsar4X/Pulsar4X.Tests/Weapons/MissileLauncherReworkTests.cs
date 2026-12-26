@@ -91,7 +91,8 @@ public class MissileLauncherReworkTests
 
         public ComponentDesigner Designer(LauncherDriveTypes drive, double calibre, double length, double? velocity = null)
         {
-            var designer = new ComponentDesigner(Data.ComponentTemplates["missile-launcher"], Data, _kit.Faction.GetDataBlob<FactionTechDB>());
+            if (!_kit.Faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
+            var designer = new ComponentDesigner(Data.ComponentTemplates["missile-launcher"], Data, factionTechDB);
             designer.ComponentDesignProperties["Drive Type"].SetValueFromInput((int)drive, clampToTrack: false);
             designer.ComponentDesignProperties["Max Calibre"].SetValueFromInput(calibre);
             designer.ComponentDesignProperties["Max Length"].SetValueFromInput(length);
@@ -202,7 +203,7 @@ public class MissileLauncherReworkTests
     static (OrdnanceTestKit kit, OrdnanceDesign missile) KitMissile(OrdnanceTestKit? kit = null, double fuel = 2)
     {
         kit ??= OrdnanceTestKit.Bare();
-        var missile = kit.Missile("fit-" + Guid.NewGuid().ToString("N"), fuel, (kit.Srb(), 2), (kit.Explosive(), 1));
+        var missile = kit.Missile("fit-" + Guid.NewGuid().ToString("N"), fuel, (kit.Srb(), 1), (kit.Explosive(), 1));
         return (kit, missile);
     }
 
@@ -263,7 +264,7 @@ public class MissileLauncherReworkTests
         var shooter = ShipFactory.CreateShip(design, kit.Faction, kit.Planet, "Shooter");
         var target = kit.Ship(kit.Enemy(), "Target");
         CargoTransferProcessor.AddStartingCount(shooter, missile, 3);
-        var cargo = shooter.GetDataBlob<CargoStorageDB>();
+        if (!shooter.TryGetDataBlob<CargoStorageDB>(out var cargo)) throw new KeyNotFoundException(nameof(CargoStorageDB));
         Assume.That(cargo.GetUnitsStored(missile, false), Is.EqualTo(3));
 
         var atb = launcherDesign.GetAttribute<MissileLauncherAtb>();
@@ -272,12 +273,12 @@ public class MissileLauncherReworkTests
         double expected = atb.LaunchSpeedFor(missile.WetMass);
         Assert.That(expected, Is.EqualTo(20), "a light missile gets the set velocity");
 
-        var at = shooter.Manager.StarSysDateTime;
+        var at = shooter.Manager!.StarSysDateTime;
         var parentVelocity = MoveMath.GetRelativeFutureVelocity(shooter, at);
         MissileProcessor.LaunchMissile(shooter, target, atb, missile, 1);
 
         var guidance = shooter.Manager.GetAllDataBlobsOfType<MissileGuidanceDB>().Single(g => g.LaunchedById == shooter.Id);
-        var move = guidance.OwningEntity!.GetDataBlob<NewtonMoveDB>();
+        if (!guidance.OwningEntity!.TryGetDataBlob<NewtonMoveDB>(out var move)) throw new KeyNotFoundException(nameof(NewtonMoveDB));
         Assert.That((move.CurrentVector_ms - parentVelocity).Length(), Is.EqualTo(expected).Within(1e-6));
         Assert.That(cargo.GetUnitsStored(missile, false), Is.EqualTo(2));
 
@@ -298,8 +299,10 @@ public class MissileLauncherReworkTests
         Assert.That(owners, Is.Not.Empty);
         foreach (var id in owners)
         {
-            var data = game.Factions[id].GetDataBlob<FactionInfoDB>().Data;
-            string name = game.Factions[id].GetDataBlob<NameDB>().DefaultName;
+            if (!game.Factions[id].TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
+            if (!game.Factions[id].TryGetDataBlob<NameDB>(out var nameDB)) throw new KeyNotFoundException(nameof(NameDB));
+            string name = nameDB.DefaultName;
             Assert.That(data.Techs.TryGetValue("tech-compressed-air", out var tech), Is.True, name);
             Assert.That(tech!.Level, Is.EqualTo(1), name);
         }
@@ -335,11 +338,13 @@ public class MissileLauncherReworkTests
         foreach (var side in ExpanseFlashpointStart.Sides)
         {
             var faction = game.Factions.Values.Single(f => f.TryGetDataBlob<NameDB>(out var n) && n.DefaultName == side.Name && f.HasDataBlob<FactionInfoDB>());
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             Assert.That(info.Data.Techs["tech-compressed-air"].Level, Is.GreaterThanOrEqualTo(1), side.Name);
 
             foreach (var ship in created.System.GetAllEntitiesWithDataBlob<ShipInfoDB>().Where(s => s.FactionOwnerID == faction.Id))
-            foreach (var part in ship.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Where(c => c.Design.HasAttribute<MissileLauncherAtb>()))
+            {
+                if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+                foreach (var part in componentInstancesDB.AllComponents.Values.Where(c => c.Design.HasAttribute<MissileLauncherAtb>()))
             {
                 var atb = part.Design.GetAttribute<MissileLauncherAtb>();
                 string at = $"{side.Name} {part.Design.Name}";
@@ -350,6 +355,7 @@ public class MissileLauncherReworkTests
                 Assert.That(atb.CanLoadOrdnance(missile), Is.True, at + " takes its " + missile.Name);
                 Assert.That(part.GetAbilityState<WeaponState>().TryGetOrdnance(out var loaded) && loaded == missile, Is.True, at + " is loaded");
                 launchers++;
+            }
             }
         }
         Assert.That(launchers, Is.GreaterThan(0));

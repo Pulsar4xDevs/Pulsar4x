@@ -37,10 +37,10 @@ namespace Pulsar4X.Client
             _state.ActivateGameUI(activation);
             MainMenuItems.GetInstance().SetActive(false);
             yield return 60;
-            _state.LoadedWindows.Remove(typeof(OfficerCommsWindow));
+            _state.WindowManager.UniqueWindows.Remove(typeof(OfficerCommsWindow));
             var system = game.Systems.Single(s => s.ID == activation.SystemId);
             var comets = system.GetAllEntitiesWithDataBlob<SystemBodyInfoDB>()
-                .Where(e => e.GetDataBlob<SystemBodyInfoDB>().BodyType == BodyType.Comet).ToList();
+                .Where(e => (e.TryGetDataBlob<SystemBodyInfoDB>(out var systemBodyInfoDB) ? systemBodyInfoDB : throw new KeyNotFoundException(nameof(SystemBodyInfoDB))).BodyType == BodyType.Comet).ToList();
             Log($"Comets in {activation.SystemId}: {string.Join(", ", comets.Select(NameOf))}");
             var comet = comets.FirstOrDefault(c => NameOf(c).Contains("Halley", StringComparison.OrdinalIgnoreCase)) ?? comets.FirstOrDefault();
             if (comet == null)
@@ -52,11 +52,11 @@ namespace Pulsar4X.Client
             var faction = lifecycle.Faction ?? throw new InvalidOperationException("no player faction");
             system.ShowNeutralEntityToFaction(faction.Id, comet.Id);
             yield return 20;
-            var orbit = comet.GetDataBlob<OrbitDB>();
+            if (!comet.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
             var sun = orbit.Parent!;
-            Log(FormattableString.Invariant($"{NameOf(comet)}: radius {comet.GetDataBlob<MassVolumeDB>().RadiusInM:0} m, a {Distance.MToAU(orbit.SemiMajorAxis):0.00} AU, e {orbit.Eccentricity:0.0000}, i {Angle.ToDegrees(orbit.Inclination):0.0} deg"));
+            Log(FormattableString.Invariant($"{NameOf(comet)}: radius {(comet.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM:0} m, a {Distance.MToAU(orbit.SemiMajorAxis):0.00} AU, e {orbit.Eccentricity:0.0000}, i {Angle.ToDegrees(orbit.Inclination):0.0} deg"));
 
-            double SunAu() => Distance.MToAU((comet.GetDataBlob<PositionDB>().AbsolutePosition - sun.GetDataBlob<PositionDB>().AbsolutePosition).Length());
+            double SunAu() => Distance.MToAU(((comet.TryGetDataBlob<PositionDB>(out var positionDB) ? positionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition - (sun.TryGetDataBlob<PositionDB>(out var sunPositionDB) ? sunPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition).Length());
 
             IEnumerable<int> ShootAt(string tag, float zoom, int entityId)
             {
@@ -108,7 +108,7 @@ namespace Pulsar4X.Client
         /// by a new mean anomaly at today's date, then steps an hour so the orbit processor moves it. For the shots only.</summary>
         static void PlaceComet(Game game, Entity comet, double au)
         {
-            var o = comet.GetDataBlob<OrbitDB>();
+            if (!comet.TryGetDataBlob<OrbitDB>(out var o)) throw new KeyNotFoundException(nameof(OrbitDB));
             double a = o.SemiMajorAxis, e = o.Eccentricity;
             double meanAnomaly = 0;
             if (au > 0)
@@ -118,7 +118,9 @@ namespace Pulsar4X.Client
             }
             var now = game.TimePulse.GameGlobalDateTime;
             var parent = o.Parent!;
-            comet.SetDataBlob(OrbitDB.FromAsteroidFormat_r(parent, parent.GetDataBlob<MassVolumeDB>().MassDry, comet.GetDataBlob<MassVolumeDB>().MassDry,
+            if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            if (!comet.TryGetDataBlob<MassVolumeDB>(out var cometMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+            comet.SetDataBlob(OrbitDB.FromAsteroidFormat_r(parent, parentMassVolumeDB.MassDry, cometMassVolumeDB.MassDry,
                 a, e, o.Inclination, o.LongitudeOfAscendingNode, o.ArgumentOfPeriapsis, meanAnomaly, now));
             StepTo(game, now + TimeSpan.FromHours(1));
         }

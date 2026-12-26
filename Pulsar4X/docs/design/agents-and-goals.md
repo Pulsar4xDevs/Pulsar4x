@@ -13,6 +13,8 @@ Commander Command/Nav/Survey XP is quality on relay, recheck, and plan/action *r
 
 Colony growth through a seated administrator is [colony-administrator.md](colony-administrator.md). Those are notes, not an implementation plan.
 
+Decaying memory, urgency × convenience scoring, and showing the player why a unit chose something are described in [goals-memory-and-convenience.md](goals-memory-and-convenience.md). Built, not playtested.
+
 The Ceres faction jobs (chart consignment, standing jobs, buy fuel, sell ore, direct offer) are built. The one left is [ceres-consignment.md](../plans/ceres-consignment.md). They are not logistics plan 13.
 
 Remote buy and sell at a friendly office is built as sealed shipments; the rules are in [colony-bootstrap-and-shipments.md](colony-bootstrap-and-shipments.md). Not logistics plan 13. The buyer is any logistics office that can trade, player or not. The buyer pays the goods at seal time and posts one `IntelKind.Haul` row with the freight fee. `DeliverShipment` is the goal half: a free ship claims that row, does not call `MarketExchange`, and is paid the fee on delivery. Do not interrupt a ship that already has an order. Do not give the colony a second `ActiveGoal`. Do not re-decide the package or who pays.
@@ -137,7 +139,7 @@ Quality is `1 + skill / 100`. Grants stop at `ExperienceCap`, or at 100 when the
 
 Skill does not decide **how wide** an order is. Ships and fleets follow the bridge levels in [bridge-levels-review.md](../plans/bridge-levels-review.md) (finalized 18 Dec 2026), read by one gate, `CommandGate` (`GameEngine/Engine/Orders/CommandGate.cs`), which the UI snapshot (`CommandView`), the `CommandTranslator` and the planners and NPC AI all ask:
 
-- Levels: **Automated** (no Ship Bridge: fire control and Flag Bridge hand-downs only), **Helm** (empty chair or disabled Ship Bridge: plotted actions only), **Ship** (a captain: ship goals), **Well**, **System**, **Sector** (a working Flag Bridge / CIC with a Flag Officer, on the flagship or a same-system HQ: fleet goals).
+- Levels: **Automated** (no Ship Bridge: fire control and Flag Bridge hand-downs only), **Helm** (empty chair or disabled Ship Bridge: plotted actions only), **Ship** (a captain: ship goals), **Well**, **System**, **Sector** (a working Flag Bridge with a Flag Officer, on the flagship or a same-system HQ: fleet goals).
 - The Flag Bridge's rating is capped by the Flag Officer's rank: any rank Well, rank 6 System, rank 8 Sector. A fleet above caps reach, never below Ship.
 - Survey reach: Ship Body, Well Well, System System, Sector one known jump. Trade reach is one step wider (`CommandGate.Wider`), up to two known jumps at Sector.
 - Every refusal is a `GateResult` with a cause and a fix. Thrumbrood creatures have mind levels (larva Ship, stage 8+ Well, queen System) and take no player orders.
@@ -154,7 +156,7 @@ Skill does not decide **how wide** an order is. Ships and fleets follow the brid
 
 An empty captain chair cannot take a goal. The fleet window plots actions instead: `GoToBodyCommand` queues `MovePlanner.TryBuildMoveActions` once (no `GoalsDB`, no replan). Named verbs `WarpToBodyCommand`, `CirculariseCommand`, `ChangeAltitudeCommand`, `MatchOrbitCommand`, and ship `JumpCommand` enqueue the same `EntityAction` types the planner uses. `GeoSurveyCommand` / `GravSurveyCommand` on an empty chair enqueue `GeoSurveyOrder` / `JPSurveyOrder` only when the ship is already at that unfinished site (parent for geo, parent or under 100 km for grav). A captain or fleet still gets the survey goal. Warp/Nav plotter windows remain as expert tools (`WarpMoveCommand` / `NewtonThrustCommand`).
 
-Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Bridge" / `-well` / `-system`; the last carries a System Flag Deck). The `flag-bridge` template ("Flag Bridge / CIC", stock Flag Bridge, Fleet CIC, Sector CIC) installs `FlagBridgeAtb` → `FlagBridgeDB` (rating, Flag Officer, autofill checkbox).
+Scenario hulls mount `ship-command` ("Command Room") designs (`default-design-Cockpit` "Ship Bridge" / `-well` / `-system`; the last carries a System Flag Deck). The stock Flag Bridge, Fleet CIC and Sector CIC are Command Rooms with a Flag Deck and no officer seats. A rated Flag Deck installs `FlagBridgeAtb` → `FlagBridgeDB` (rating, Flag Officer, autofill checkbox).
 
 ## Decisions (load-bearing)
 
@@ -194,8 +196,8 @@ Scenario hulls mount `ship-command` designs (`default-design-Cockpit` "Ship Brid
 2. **Translator feedback** — after sync `AssignGoal`, `Reject` if goal already Failed; else `Ok(goal.Id)`
 3. **UI** — project `ActiveGoal` / `GivenGoal` + `Message` + action `Details` on snapshots
 4. ~~**Autonomous Decide**~~ — done: `PickAutonomousTask` is wired (old logistics plan 9)
-5. **Interrupt resume** — if `ShouldInterruptForRefuel`, set Active=RefuelAt, keep Given; on Refuel Done restore Given as Active
-6. **`GoalsDB.Clone`** — copy `GivenGoal` as well as `ActiveGoal`
+5. ~~**Interrupt resume**~~ — replaced: a refuel stop is part of the order's own plan (`MoveRefuelStop`), so nothing is interrupted
+6. ~~**`GoalsDB.Clone`**~~ — done: copies `GivenGoal` and the memory book
 
 **Pipeline**
 - [ ] `CanPerform` on planner; retire `PruneImpossibleGoals` switch

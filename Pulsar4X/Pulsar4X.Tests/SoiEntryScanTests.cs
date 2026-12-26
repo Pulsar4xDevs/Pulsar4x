@@ -26,9 +26,9 @@ public class SoiEntryScanTests
     const double Year = 365.25 * 24 * 3600;
 
     static readonly Game Game = InitializeGame();
-    StarSystem _sys;
+    StarSystem _sys = null!;
     DateTime _epoch;
-    Entity _sol;
+    Entity _sol = null!;
 
     static Game InitializeGame()
     {
@@ -45,7 +45,7 @@ public class SoiEntryScanTests
     public void SetUp()
     {
         foreach (var sys in Game.Systems)
-            sys.SetActivityState(SystemActivityState.Stasis);
+            sys.SetActivityStateInternal(SystemActivityState.Stasis);
         _sys = new StarSystem();
         _sys.Initialize(Game, "SoiEntry", -1);
         _sys.IncrementExternalObserver(priority: true);
@@ -56,7 +56,8 @@ public class SoiEntryScanTests
     [Test]
     public void FastFlyby_ThatTheEqualStepScanMisses_IsScheduled()
     {
-        double sunMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sunMass = massVolumeDB.MassDry;
         // A 50,000 km sphere. Two days at several km/s is millions of km, so the
         // old 180-sample year walks straight past it.
         double mass = sunMass * Math.Pow(5e7 / Au, 2.5);
@@ -71,7 +72,7 @@ public class SoiEntryScanTests
         double mu = OrbitMath.SGP(_sol, ship);
         double speed = Math.Sqrt(mu * (2.0 / rp - 1.0 / a));
         Place(ship, _sol, new Vector3(rp, 0, 0), new Vector3(0, speed, 0));
-        var shipOrbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
 
         // Meet the ship halfway between two of the old year-long samples. The sphere
         // is crossed in a couple of hours, so a two-day step walks past it.
@@ -87,7 +88,8 @@ public class SoiEntryScanTests
         double n = Math.Sqrt(muPlanet / (meetR * meetR * meetR));
         SetOrbit(planet, meetR, 0, angle - n * midSeconds);
         Place(ship, _sol, new Vector3(rp, 0, 0), new Vector3(0, speed, 0));
-        shipOrbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        shipOrbit = orbitDB;
 
         Assert.That(TryOldEqualStep(shipOrbit, planet, Year, out _), Is.False, "old 180-sample scan still hits; the fixture is not a miss");
         DateTime refined = BruteEntry(shipOrbit, planet, mid.AddDays(-3), mid.AddDays(3), TimeSpan.FromMinutes(1));
@@ -98,7 +100,8 @@ public class SoiEntryScanTests
     [Test]
     public void EllipseOutToJupiter_IsScheduledPastOneYear()
     {
-        double sunMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_sol.TryGetDataBlob<MassVolumeDB>(out var solMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sunMass = solMassVolumeDB.MassDry;
         double jupR = 5.2 * Au;
         double jupMass = 1.898e27;
         var jupiter = AddBody(_sol, "Jupiter", jupMass, 7e7, jupR, 0);
@@ -116,10 +119,13 @@ public class SoiEntryScanTests
         SetOrbit(jupiter, jupR, 0, Math.PI - n * half);
         Place(ship, _sol, new Vector3(rp, 0, 0), new Vector3(0, speed, 0));
 
-        var due = ship.GetDataBlob<OrbitDB>().EntryDueAt;
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        var due = shipOrbitDB.EntryDueAt;
         Assert.That(due, Is.GreaterThan(_epoch.AddDays(365)));
-        DateTime brute = BruteEntry(ship.GetDataBlob<OrbitDB>(), jupiter, due.AddDays(-20), due.AddDays(5), TimeSpan.FromHours(6));
-        brute = BruteEntry(ship.GetDataBlob<OrbitDB>(), jupiter, brute.AddHours(-12), brute.AddHours(12), TimeSpan.FromMinutes(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        DateTime brute = BruteEntry(orbitDB, jupiter, due.AddDays(-20), due.AddDays(5), TimeSpan.FromHours(6));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        brute = BruteEntry(orbitDB2, jupiter, brute.AddHours(-12), brute.AddHours(12), TimeSpan.FromMinutes(1));
         Assert.That(due, Is.EqualTo(brute).Within(TimeSpan.FromMinutes(1)));
     }
 
@@ -141,7 +147,8 @@ public class SoiEntryScanTests
     [Test]
     public void RadialOverlapOnTheWrongSide_IsNotAnEntry()
     {
-        double sunMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sunMass = massVolumeDB.MassDry;
         double mass = sunMass * Math.Pow(5e7 / Au, 2.5);
         var planet = AddBody(_sol, "Other", mass, 1e6, Au, Math.PI);
         var ship = AddShip();
@@ -150,7 +157,8 @@ public class SoiEntryScanTests
         Place(ship, _sol, new Vector3(Au, 0, 0), new Vector3(0, speed, 0));
 
         Assert.That(OrbitDB.SoiEntryPositionChecks, Is.GreaterThan(0));
-        Assert.That(ship.GetDataBlob<OrbitDB>().EntryDueAt, Is.EqualTo(default(DateTime)));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.EntryDueAt, Is.EqualTo(default(DateTime)));
         Assert.That(Queued(ship, nameof(EnterSOIProcessor)), Is.Empty);
         // Same period: the horizon is the ten-year cap, and the miss asks to look again.
         Assert.That(Queued(ship, nameof(SoiEntryRescanProcessor)), Is.Not.Empty);
@@ -159,7 +167,8 @@ public class SoiEntryScanTests
     [Test]
     public void SiblingThatCrossesTheEllipseLater_MatchesAMinuteScan()
     {
-        double sunMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sunMass = massVolumeDB.MassDry;
         // The body's sphere only reaches the ship's radius near apoapsis, half an orbit later.
         double shipR = 1.5 * Au;
         double bodyPeri = 0.5 * Au;
@@ -182,16 +191,20 @@ public class SoiEntryScanTests
         Place(ship, _sol, new Vector3(shipR, 0, 0), new Vector3(0, Math.Sqrt(mu / shipR), 0));
 
         DateTime around = _epoch.AddSeconds(half);
-        DateTime brute = BruteEntry(ship.GetDataBlob<OrbitDB>(), body, around.AddDays(-20), around.AddDays(5), TimeSpan.FromHours(1));
-        brute = BruteEntry(ship.GetDataBlob<OrbitDB>(), body, brute.AddHours(-2), brute.AddHours(2), TimeSpan.FromMinutes(1));
-        Assert.That(ship.GetDataBlob<OrbitDB>().EntryDueAt, Is.EqualTo(brute).Within(TimeSpan.FromMinutes(1)));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        DateTime brute = BruteEntry(orbitDB, body, around.AddDays(-20), around.AddDays(5), TimeSpan.FromHours(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        brute = BruteEntry(orbitDB2, body, brute.AddHours(-2), brute.AddHours(2), TimeSpan.FromMinutes(1));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB3)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB3.EntryDueAt, Is.EqualTo(brute).Within(TimeSpan.FromMinutes(1)));
         Assert.That((brute - _epoch).TotalDays, Is.GreaterThan(150));
     }
 
     [Test]
     public void EmptyScan_Rescans_AndTheSecondPassFindsTheLaterCrossing()
     {
-        double sunMass = _sol.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!_sol.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double sunMass = massVolumeDB.MassDry;
         // Half a 22-year ellipse is about 11 years, past the ten-year horizon.
         double a = Math.Pow(22.0, 2.0 / 3.0) * Au;
         double rp = Au;
@@ -208,7 +221,7 @@ public class SoiEntryScanTests
         SetOrbit(planet, ra, 0, Math.PI - n * half);
         Place(ship, _sol, new Vector3(rp, 0, 0), new Vector3(0, speed, 0));
 
-        var first = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var first)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(first.EntryDueAt, Is.EqualTo(default(DateTime)));
         Assert.That(first.EntryRescanAt, Is.GreaterThan(_epoch.AddDays(365 * 9)));
         var horizon = Queued(ship, nameof(SoiEntryRescanProcessor));
@@ -216,7 +229,7 @@ public class SoiEntryScanTests
 
         Game.ProcessorManager.GetInstanceProcessor(nameof(SoiEntryRescanProcessor))
             .ProcessEntity(ship, first.EntryRescanAt);
-        var second = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var second)) throw new KeyNotFoundException(nameof(OrbitDB));
         Assert.That(second.EntryDueAt, Is.GreaterThan(first.EntryRescanAt));
         Assert.That((second.EntryDueAt - _epoch).TotalDays / 365.25, Is.EqualTo(half / Year).Within(0.5));
     }
@@ -235,11 +248,12 @@ public class SoiEntryScanTests
 
         // Luna at the apoapsis point when the ship arrives, plus Luna's own motion.
         double half = Math.PI * Math.Sqrt(a * a * a / mu);
-        double n = luna.GetDataBlob<OrbitDB>().MeanMotion;
+        if (!luna.TryGetDataBlob<OrbitDB>(out var lunaOrbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        double n = lunaOrbitDB.MeanMotion;
         SetOrbit(luna, lunaR, 0, Math.PI - n * half);
         Place(ship, earth, new Vector3(rp, 0, 0), new Vector3(0, speed, 0));
 
-        var orbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double scan = Math.Min(orbit.OrbitalPeriod.TotalSeconds, Year);
         Assert.That(TryOldEqualStep(orbit, luna, scan, out DateTime oldHit), Is.True);
         DateTime brute = BruteEntry(orbit, luna, oldHit.AddDays(-2), oldHit.AddDays(1), TimeSpan.FromMinutes(1));
@@ -276,7 +290,7 @@ public class SoiEntryScanTests
         Assert.That(phobos.HasExteriorSoi(), Is.False);
         Assert.That(mars.HasExteriorSoi(), Is.True);
 
-        var phobosOrbit = phobos.GetDataBlob<OrbitDB>();
+        if (!phobos.TryGetDataBlob<OrbitDB>(out var phobosOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         var phobosPos = phobosOrbit.GetPosition(_epoch);
         var phobosVel = OrbitMath.InstantaneousOrbitalVelocityVector_m(phobosOrbit, _epoch);
         var outDir = Vector3.Normalise(new Vector3(-phobosPos.Y, phobosPos.X, 0));
@@ -289,7 +303,7 @@ public class SoiEntryScanTests
         var ship = AddShip();
         Place(ship, mars, phobosPos + outDir * startGap, phobosVel - outDir * closeSpeed);
 
-        var shipOrbit = ship.GetDataBlob<OrbitDB>();
+        if (!ship.TryGetDataBlob<OrbitDB>(out var shipOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double startDist = (shipOrbit.GetPosition(_epoch) - phobosPos).Length();
         Assert.That(startDist, Is.GreaterThan(radius));
         Assert.That(shipOrbit.EntryDueAt, Is.EqualTo(default(DateTime)));
@@ -310,16 +324,20 @@ public class SoiEntryScanTests
         Assert.That(min, Is.LessThan(soi),
             "the coast does pass through the geometric sphere; the scan must be what refused it");
         Assert.That(min, Is.LessThan(radius), "that pass is inside the body");
-        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(mars));
+        if (!ship.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB.Parent, Is.SameAs(mars));
         Assert.That(shipOrbit.Parent, Is.SameAs(mars));
 
         shipOrbit.EntryDueAt = insideAt;
         Game.ProcessorManager.GetInstanceProcessor(nameof(EnterSOIProcessor))
             .ProcessEntity(ship, insideAt);
-        Assert.That(ship.GetDataBlob<PositionDB>().Parent, Is.SameAs(mars),
+        if (!ship.TryGetDataBlob<PositionDB>(out var shipPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(shipPositionDB.Parent, Is.SameAs(mars),
             "an entry interrupt while inside the buried sphere must not reparent");
-        Assert.That(ship.GetDataBlob<OrbitDB>().Parent, Is.SameAs(mars));
-        Assert.That(ship.GetDataBlob<OrbitDB>().GravitationalParameter_m3S2,
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB.Parent, Is.SameAs(mars));
+        if (!ship.TryGetDataBlob<OrbitDB>(out var orbitDB2)) throw new KeyNotFoundException(nameof(OrbitDB));
+        Assert.That(orbitDB2.GravitationalParameter_m3S2,
             Is.EqualTo(OrbitMath.SGP(mars, ship)).Within(1e-6));
 
         // Same geometry under thrust integration: already inside the sphere, coast one second.
@@ -327,7 +345,8 @@ public class SoiEntryScanTests
         newton.FactionOwnerID = FactionFactory.CreateFaction(Game, "phobos-soi").Id;
         var insidePos = phobosPos + outDir * (soi * 0.5);
         Place(newton, mars, insidePos, phobosVel);
-        Assert.That((newton.GetDataBlob<PositionDB>().RelativePosition - phobosPos).Length(), Is.LessThan(soi));
+        if (!newton.TryGetDataBlob<PositionDB>(out var newtonPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That((newtonPositionDB.RelativePosition - phobosPos).Length(), Is.LessThan(soi));
         var thrust = new NewtonThrustAbilityDB("methalox");
         thrust.ExhaustVelocity = 3000;
         thrust.FuelBurnRate = 0;
@@ -336,10 +355,11 @@ public class SoiEntryScanTests
         var move = new NewtonMoveDB(mars, phobosVel);
         newton.SetDataBlob(move);
         NewtonionMovementProcessor.NewtonMove(move, _epoch.AddSeconds(1));
-        Assert.That(newton.GetDataBlob<PositionDB>().Parent, Is.SameAs(mars));
+        if (!newton.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+        Assert.That(positionDB2.Parent, Is.SameAs(mars));
         Assert.That(newton.HasDataBlob<OrbitDB>()
-            ? newton.GetDataBlob<OrbitDB>().Parent
-            : newton.GetDataBlob<NewtonMoveDB>().SOIParent, Is.SameAs(mars));
+            ? (newton.TryGetDataBlob<OrbitDB>(out var newtonOrbitDB) ? newtonOrbitDB : throw new KeyNotFoundException(nameof(OrbitDB))).Parent
+            : (newton.TryGetDataBlob<NewtonMoveDB>(out var newtonMoveDB) ? newtonMoveDB : throw new KeyNotFoundException(nameof(NewtonMoveDB))).SOIParent, Is.SameAs(mars));
     }
 
     struct PhobosNumbers
@@ -366,16 +386,17 @@ public class SoiEntryScanTests
         var phobos = sol.GetAllEntitiesWithDataBlob<OrbitDB>()
             .Single(body => body.GetDefaultName() == "Phobos");
         var mars = phobos.GetSOIParentEntity();
-        var phobosOrbit = phobos.GetDataBlob<OrbitDB>();
-        var marsOrbit = mars.GetDataBlob<OrbitDB>();
+        if (!phobos.TryGetDataBlob<OrbitDB>(out var phobosOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!mars!.TryGetDataBlob<OrbitDB>(out var marsOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
+        if (!phobos.TryGetDataBlob<MassVolumeDB>(out var phobosMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         return new PhobosNumbers
         {
-            RadiusInM = phobos.GetDataBlob<MassVolumeDB>().RadiusInM,
+            RadiusInM = phobosMassVolumeDB.RadiusInM,
             SoiM = phobos.GetSOI_m(),
             SmaM = phobosOrbit.SemiMajorAxis,
-            MassKg = phobos.GetDataBlob<MassVolumeDB>().MassDry,
-            MarsMassKg = mars.GetDataBlob<MassVolumeDB>().MassDry,
-            MarsRadiusInM = mars.GetDataBlob<MassVolumeDB>().RadiusInM,
+            MassKg = (phobos.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB) ? massVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry,
+            MarsMassKg = (mars.TryGetDataBlob<MassVolumeDB>(out var marsMassVolumeDB) ? marsMassVolumeDB : throw new KeyNotFoundException(nameof(MassVolumeDB))).MassDry,
+            MarsRadiusInM = (mars.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB2) ? massVolumeDB2 : throw new KeyNotFoundException(nameof(MassVolumeDB))).RadiusInM,
             MarsSmaM = marsOrbit.SemiMajorAxis,
             HasExterior = phobos.HasExteriorSoi(),
         };
@@ -385,7 +406,7 @@ public class SoiEntryScanTests
     static bool TryOldEqualStep(OrbitDB ship, Entity child, double scanSeconds, out DateTime inside)
     {
         inside = default;
-        var childOrbit = child.GetDataBlob<OrbitDB>();
+        if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double soi = child.GetSOI_m();
         int samples = 180;
         double step = scanSeconds / samples;
@@ -425,7 +446,7 @@ public class SoiEntryScanTests
 
     static DateTime BruteEntry(OrbitDB ship, Entity child, DateTime from, DateTime to, TimeSpan step)
     {
-        var childOrbit = child.GetDataBlob<OrbitDB>();
+        if (!child.TryGetDataBlob<OrbitDB>(out var childOrbit)) throw new KeyNotFoundException(nameof(OrbitDB));
         double soi = child.GetSOI_m();
         bool outside = (ship.GetPosition(from) - childOrbit.GetPosition(from)).Length() >= soi;
         for (var t = from + step; t <= to; t += step)
@@ -476,13 +497,17 @@ public class SoiEntryScanTests
 
     void SetElements(Entity body, Entity parent, double sma, double eccentricity, double argumentOfPeriapsis, double meanAnomaly)
     {
-        double parentMass = parent.GetDataBlob<MassVolumeDB>().MassDry;
+        if (!parent.TryGetDataBlob<MassVolumeDB>(out var parentMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
+        double parentMass = parentMassVolumeDB.MassDry;
+        if (!body.TryGetDataBlob<MassVolumeDB>(out var bodyMassVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
         var orbit = OrbitDB.FromAsteroidFormat_r(
-            parent, parentMass, body.GetDataBlob<MassVolumeDB>().MassDry,
+            parent, parentMass, bodyMassVolumeDB.MassDry,
             sma, eccentricity, 0, 0, argumentOfPeriapsis, meanAnomaly, _epoch);
         body.SetDataBlob(orbit);
-        body.GetDataBlob<PositionDB>().SetParent(parent);
-        body.GetDataBlob<PositionDB>().RelativePosition = orbit.GetPosition(_epoch);
+        if (!body.TryGetDataBlob<PositionDB>(out var bodyPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        bodyPositionDB.SetParent(parent);
+        if (!body.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        positionDB.RelativePosition = orbit.GetPosition(_epoch);
     }
 
     Entity ParentOf(Entity body)
@@ -491,7 +516,7 @@ public class SoiEntryScanTests
             return orbit.Parent;
         if (body.TryGetDataBlob<PositionDB>(out var pos) && pos.Parent != null)
             return pos.Parent;
-        return null;
+        return null!;
     }
 
     Entity AddShip()
@@ -508,12 +533,12 @@ public class SoiEntryScanTests
 
     void Place(Entity ship, Entity parent, Vector3 relative, Vector3 velocity)
     {
-        var pos = ship.GetDataBlob<PositionDB>();
+        if (!ship.TryGetDataBlob<PositionDB>(out var pos)) throw new KeyNotFoundException(nameof(PositionDB));
         pos.SetParent(parent);
         pos.RelativePosition = relative;
         var parentAbs = parent.TryGetDataBlob<OrbitDB>(out _)
             ? (Vector3)Pulsar4X.Movement.MoveMath.GetAbsoluteFuturePosition(parent, _epoch)
-            : parent.GetDataBlob<PositionDB>().AbsolutePosition;
+            : (parent.TryGetDataBlob<PositionDB>(out var parentPositionDB) ? parentPositionDB : throw new KeyNotFoundException(nameof(PositionDB))).AbsolutePosition;
         pos.AbsolutePosition = parentAbs + relative;
         ship.SetDataBlob(OrbitDB.FromVelocity(parent, ship, velocity, _epoch));
     }
@@ -521,7 +546,7 @@ public class SoiEntryScanTests
     static List<DateTime> Queued(Entity ship, string processor)
     {
         var times = new List<DateTime>();
-        foreach (var item in ship.Manager.ManagerSubpulses.InstanceProcessorsQueue)
+        foreach (var item in ship.Manager!.ManagerSubpulses.InstanceProcessorsQueue)
         {
             if (item.Item.Item1 == processor && item.Item.Item2 == ship)
                 times.Add(item.Time);

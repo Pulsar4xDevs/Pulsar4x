@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Newtonsoft.Json;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -43,7 +44,10 @@ public class BeamInfoDB : BaseDataBlob
         get
         {
             if (_posDB == null)
-                _posDB = OwningEntity.GetDataBlob<PositionDB>();
+            {
+                if (!OwningEntity.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+                _posDB = positionDB;
+            }
             return _posDB;
         }}
 

@@ -252,6 +252,7 @@ public static class ShipmentBook
                 Price = prices != null ? prices[i] : 0m,
                 Open = item,
                 Held = held,
+                Blend = Blends.IsBlended(item) ? new Dictionary<string, double>(Blends.Of(db, item)) : null,
             });
         }
 
@@ -355,6 +356,17 @@ public static class ShipmentBook
                 take = Math.Min(units, Math.Min(listing.BuyQuantity, stock));
                 price = listing.Bid;
             }
+
+            // A managed market values a scrap or residue lot by its assay (industry progression plan §6 question 5): the
+            // lot is the seller's pile either way.
+            var holder = fillBid ? buyer : seller;
+            if (Pulsar4X.Industry.ScrapRecycling.IsAssayed(item) && MarketSeat.ManagesMarket(holder)
+                && seller.TryGetDataBlob<CargoStorageDB>(out var lotStore))
+                price = Pulsar4X.Industry.ScrapRecycling.AssayedPrice(game, fillBid ? buyerInfo : sellerInfo, item,
+                    Blends.Of(lotStore, item), price, marketSells: !fillBid);
+            // An NPC buying from someone else's asks has no market of its own to price the lot: it assays it and passes a dear one by.
+            if (!fillBid && !sameFaction && Pulsar4X.Industry.ScrapRecycling.OverAssay(game, buyerInfo, buyer.FactionOwnerID, item, Blends.Of(sellerDb, item), price))
+                continue;
 
             if (take > 0 && !sameFaction && price > 0)
             {
@@ -632,8 +644,11 @@ public static class ShipmentBook
         if (!db.TypeStores.TryGetValue(line.Held.CargoTypeID, out var store) || !db.TypeStores.ContainsKey(line.Open.CargoTypeID))
             return;
         var openStore = db.TypeStores[line.Open.CargoTypeID];
+        long before = db.GetUnitsStored(line.Open, false);
         Take(store, line.Held.ID, units);
         Put(openStore, line.Open, units);
+        // A blended good lands with the seller's shares.
+        Blends.Received(db, line.Open, before, units, line.Blend);
         // The sealed and open volume are equal by construction. Correct for any library change.
         openStore.FreeVolume -= (line.Open.VolumePerUnit - line.Held.VolumePerUnit) * units;
         db.TotalStoredMass += (line.Open.MassPerUnit - line.Held.MassPerUnit) * units;

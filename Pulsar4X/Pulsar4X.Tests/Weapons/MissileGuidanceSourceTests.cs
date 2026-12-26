@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
@@ -79,8 +80,10 @@ namespace Pulsar4X.Tests.Weapons
         {
             var design = kit.Missile("m" + suite.Name, 5, (kit.Srb(), 1), (kit.Explosive(), 1), (suite, 1));
             var missile = kit.MissileInFlight(design, target, offset_m * 2);
-            missile.GetDataBlob<PositionDB>().AbsolutePosition = target.GetDataBlob<PositionDB>().AbsolutePosition + offset_m;
-            var db = missile.GetDataBlob<MissileGuidanceDB>();
+            if (!missile.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!target.TryGetDataBlob<PositionDB>(out var targetPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition = targetPositionDB.AbsolutePosition + offset_m;
+            if (!missile.TryGetDataBlob<MissileGuidanceDB>(out var db)) throw new KeyNotFoundException(nameof(MissileGuidanceDB));
             var s = suite.GetAttribute<ElectronicsSuite>();
             db.SteersOnEstimate = true;
             db.ParentLink = s.ParentLink;
@@ -101,7 +104,8 @@ namespace Pulsar4X.Tests.Weapons
             DateTime now = target.StarSysDateTime;
             Vector3 launchEstimate = db.Estimate.AbsolutePositionAt(missile.Manager!, now);
 
-            target.GetDataBlob<PositionDB>().AbsolutePosition += new Vector3(0, 50_000, 0);
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition += new Vector3(0, 50_000, 0);
             Assert.That(MissileGuidanceSources.Update(missile, db, target, now), Is.EqualTo(MissileGuidanceSource.None));
             Assert.That((db.AimPosition(missile, target, now) - launchEstimate).Length(), Is.LessThan(1), "it flies at the launch estimate, not the target");
         }
@@ -114,10 +118,12 @@ namespace Pulsar4X.Tests.Weapons
             var (missile, db) = Missile(kit, Suite(kit, active: 1), target, new Vector3(10_000, 0, 0));
             DateTime now = target.StarSysDateTime + TimeSpan.FromSeconds(1);
 
-            target.GetDataBlob<PositionDB>().AbsolutePosition += new Vector3(0, 2_000, 0);
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition += new Vector3(0, 2_000, 0);
             Assert.That(MissileGuidanceSources.Update(missile, db, target, now), Is.EqualTo(MissileGuidanceSource.Active));
             Assert.That(SensorTools.TorchIsOn(missile, MissileGuidanceSources.SeekerTorchKey), Is.True, "the target can hear the seeker's torch");
-            Vector3 truth = target.GetDataBlob<PositionDB>().AbsolutePosition;
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB2)) throw new KeyNotFoundException(nameof(PositionDB));
+            Vector3 truth = positionDB2.AbsolutePosition;
             Assert.That((db.Estimate.AbsolutePositionAt(missile.Manager!, now) - truth).Length(), Is.LessThan(10), "the seeker's fix follows the target");
         }
 
@@ -130,9 +136,12 @@ namespace Pulsar4X.Tests.Weapons
             kit.Info.Data.Unlock("beam-fire-control");
             var fcDesign = kit.Part("beam-fire-control", _ => { });
             shooter.AddComponent(fcDesign);
-            var fc = shooter.GetDataBlob<ComponentInstancesDB>().AllComponents.Values.Single(c => c.Design == fcDesign).GetAbilityState<FireControlAbilityState>();
+            if (!shooter.TryGetDataBlob<ComponentInstancesDB>(out var componentInstancesDB)) throw new KeyNotFoundException(nameof(ComponentInstancesDB));
+            var fc = componentInstancesDB.AllComponents.Values.Single(c => c.Design == fcDesign).GetAbilityState<FireControlAbilityState>();
             fc.SetTarget(target);
-            target.GetDataBlob<PositionDB>().AbsolutePosition = shooter.GetDataBlob<PositionDB>().AbsolutePosition + new Vector3(1e6, 0, 0);
+            if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            if (!shooter.TryGetDataBlob<PositionDB>(out var shooterPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+            positionDB.AbsolutePosition = shooterPositionDB.AbsolutePosition + new Vector3(1e6, 0, 0);
 
             var (missile, db) = Missile(kit, Suite(kit, parent: 1, linkRange_km: 10_000), target, new Vector3(-100_000, 0, 0));
             db.LaunchedById = shooter.Id;

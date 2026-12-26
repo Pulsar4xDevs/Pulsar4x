@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
 using NUnit.Framework;
@@ -56,15 +57,18 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         Assert.That(MarketSeat.Seat(_earth, mara, _earth.StarSysDateTime), Is.Null, "the player's market stays empty with a head too");
         Offer();
         Assert.That(Policy.Rows.Values.Where(r => r.AutoPriced), Is.Empty, "no pile rows on the player's market");
-        Assert.That(_earth.GetDataBlob<LogiBaseDB>().Listings.Values.Where(l => !l.Relocation), Is.Empty, "the player's market starts empty");
+        if (!_earth.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
+        Assert.That(logiBaseDB.Listings.Values.Where(l => !l.Relocation), Is.Empty, "the player's market starts empty");
 
         var npcs = _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>())
             .Where(c => c.FactionOwnerID != _player.Id && c.TryGetDataBlob<ColonyStockRulesDB>(out var db) && db.Rules.Count > 0).ToList();
         Assert.That(npcs, Is.Not.Empty, "NPC colonies got starter rules");
         foreach (var npc in npcs)
         {
-            var rules = npc.GetDataBlob<ColonyStockRulesDB>().Rules.Values;
-            var rows = npc.GetDataBlob<ColonyMarketPolicyDB>().Rows;
+            if (!npc.TryGetDataBlob<ColonyStockRulesDB>(out var colonyStockRulesDB)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
+            var rules = colonyStockRulesDB.Rules.Values;
+            if (!npc.TryGetDataBlob<ColonyMarketPolicyDB>(out var colonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
+            var rows = colonyMarketPolicyDB.Rows;
             foreach (var rule in rules)
             {
                 Assert.That(rule.AdminSet, Is.True, rule.CargoId);
@@ -79,8 +83,9 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
     [Test]
     public void Q4_ARuleThatWouldOverfillItsStoreIsRefused_LoweringIsAlwaysAllowed_AndTheCapIsShown()
     {
-        var store = _earth.GetDataBlob<CargoStorageDB>();
-        var iron = _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny("iron")!;
+        if (!_earth.TryGetDataBlob<CargoStorageDB>(out var store)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        if (!_player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+        var iron = factionInfoDB.Data.CargoGoods.GetAny("iron")!;
         long cap = StockRules.MaxAllowedMin(_earth, "iron")!.Value;
         long stock = store.GetUnitsStoredByDesign(iron, false);
         Assert.That(cap, Is.GreaterThanOrEqualTo(stock));
@@ -93,7 +98,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         Assert.That(Send(new SetStockRangeCommand(_earth.Id, "iron", cap, null, null, null)).Accepted, Is.True, "exactly full is fine");
 
         // The store is now spoken for: another good of the same store type cannot ask for more than it holds.
-        var other = new[] { "titanium", "aluminium", "copper" }.Select(id => _player.GetDataBlob<FactionInfoDB>().Data.CargoGoods.GetAny(id)!)
+        var other = new[] { "titanium", "aluminium", "copper" }.Select(id => (_player.TryGetDataBlob<FactionInfoDB>(out var playerFactionInfoDB) ? playerFactionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB))).Data.CargoGoods.GetAny(id)!)
             .First(g => g.CargoTypeID == iron.CargoTypeID);
         long otherStock = store.GetUnitsStoredByDesign(other, false);
         Assert.That(StockRules.MaxAllowedMin(_earth, other.UniqueID), Is.EqualTo(otherStock));
@@ -155,7 +160,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
             .First(c => c.FactionOwnerID != _player.Id && c.HasDataBlob<LogiBaseDB>() && c.HasDataBlob<IndustryAbilityDB>());
         var plan = new OfferStockPlan().Plan(npc, new Goal(GoalType.OfferStock), npc.StarSysDateTime);
         Assert.That(plan.Actions.OfType<IndustryOrder2>(), Is.Empty, "no thinnest-pile refining batch while the admin manages");
-        var db = npc.GetDataBlob<ColonyStockRulesDB>();
+        if (!npc.TryGetDataBlob<ColonyStockRulesDB>(out var db)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
         Assert.That(db.LastAdminPass, Is.EqualTo(npc.StarSysDateTime), "the admin ran from Offer stock");
 
         Assert.That(StockRules.SetAdminManagesWarehouse(_earth, true), Is.Null);
@@ -164,7 +169,7 @@ public class WarehousePhase2Tests : WarehouseRangeFixture
         string json = Game.Save(_game);
         var loaded = Game.Load(json);
         var earth = loaded.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).Single(c => c.Id == _earth.Id);
-        var rules = earth.GetDataBlob<ColonyStockRulesDB>();
+        if (!earth.TryGetDataBlob<ColonyStockRulesDB>(out var rules)) throw new KeyNotFoundException(nameof(ColonyStockRulesDB));
         Assert.That((rules.AdminManages, rules.LastAdminPass), Is.EqualTo(((bool?)true, (DateTime?)_earth.StarSysDateTime)));
         Assert.That(rules.Rules["iron"].AdminSet, Is.False);
         Assert.That(rules.Rules.Values.Any(r => r.AdminSet), Is.True);

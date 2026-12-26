@@ -71,8 +71,10 @@ public class CargoTransferDataDB : BaseDataBlob
     {
         PrimaryEntity = primary;
         SecondaryEntity = secondary;
-        PrimaryStorageDB = primary.GetDataBlob<CargoStorageDB>();
-        SecondaryStorageDB = secondary.GetDataBlob<CargoStorageDB>();
+        if (!primary.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        PrimaryStorageDB = cargoStorageDB;
+        if (!secondary.TryGetDataBlob<CargoStorageDB>(out var secondaryCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        SecondaryStorageDB = secondaryCargoStorageDB;
         OrderedToTransfer = itemsToTransfer;
         
         PrimaryStorageDB.EscroItems.Add(this);
@@ -197,14 +199,17 @@ public class CargoTransferDataDB : BaseDataBlob
         }
 
         // Cargo drop pods 1219: packing as it leaves: the source holds the open goods, a pack's worth to each unit held.
+        // Drop pod parts 1224: and the parts for the pods, taken now and put back with the goods if the packs do not go.
         var sourceItem = cargoItem;
         long perUnit = 1;
+        long partsPerUnit = 0;
         if (cargoItem is PackedCargo packed && sourceStore != null
             && !(sourceStore.TypeStores.TryGetValue(packed.CargoTypeID, out var packedStore) && packedStore.CurrentStoreInUnits.ContainsKey(packed.ID)))
         {
             PackingIds.Add(packed.ID);
             sourceItem = packed.Contents;
             perUnit = packed.UnitsPerPack;
+            partsPerUnit = packed.ShellKg;
         }
 
         if (sourceStore == null
@@ -215,6 +220,8 @@ public class CargoTransferDataDB : BaseDataBlob
             return;
         }
         amountInStore /= perUnit;
+        if (partsPerUnit > 0)
+            amountInStore = Math.Min(amountInStore, DropPods.PartsIn(sourceStore) / partsPerUnit);
 
         long room = long.MaxValue;
         // Prefab drop pods 1219: a drop-pod facility landing on a colony with no room in its warehouse sets itself up there.
@@ -230,6 +237,7 @@ public class CargoTransferDataDB : BaseDataBlob
 
         long amountToRemove = Math.Min(unitAmount, Math.Min(amountInStore, room));
         store.CurrentStoreInUnits[sourceItem.ID] -= amountToRemove * perUnit;
+        DropPods.TakeParts(sourceStore, amountToRemove * partsPerUnit);
         held.Add((cargoItem, amountToRemove, cargoItem.MassPerUnit * amountToRemove));
     }
 
@@ -317,9 +325,12 @@ public class CargoTransferDataDB : BaseDataBlob
             if (heldItem == null || heldCount <= 0)
                 continue;
             // Cargo drop pods 1219: packs not yet gone go back unpacked, as the goods they were taken from.
-            var (item, count) = heldItem is PackedCargo packed && packing.Contains(packed.ID)
-                ? (packed.Contents, heldCount * packed.UnitsPerPack)
-                : (heldItem, heldCount);
+            var (item, count) = (heldItem, heldCount);
+            if (heldItem is PackedCargo packed && packing.Contains(packed.ID))
+            {
+                (item, count) = (packed.Contents, heldCount * packed.UnitsPerPack);
+                DropPods.ReturnParts(store, heldCount * packed.ShellKg);
+            }
             if (!store.TypeStores.TryGetValue(item.CargoTypeID, out var type))
                 continue;
             if (type.CurrentStoreInUnits.ContainsKey(item.ID))

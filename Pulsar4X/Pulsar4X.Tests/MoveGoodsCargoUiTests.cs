@@ -181,9 +181,17 @@ public class MoveGoodsCargoUiTests
         Assert.That(totals.GoodsKg, Is.EqualTo(100).Within(1e-9));
         Assert.That(totals.ShellKg, Is.EqualTo(DropPodPacking.ShellKg(100, 1)));
         Assert.That(totals.ShellKg, Is.GreaterThan(0));
-        // 10 packs of 10 kg: the goods' 0.01 m³ each with a quarter for padding, plus 1 kg of shell at 1500 kg/m³.
-        Assert.That(totals.VolumeM3, Is.EqualTo(10 * (0.01 * 1.25 + 1 / 1500.0)).Within(1e-9));
+        // 2 packs of 50 kg: the goods' 0.05 m³ each with a quarter for padding, plus 5 kg of shell at 1500 kg/m³.
+        Assert.That(totals.VolumeM3, Is.EqualTo(2 * (0.05 * 1.25 + 5 / 1500.0)).Within(1e-9));
         Assert.That(totals.ByStore.Keys, Is.EqualTo(new[] { CoreIds.GeneralStorage }));
+
+        double luna = DropPodPacking.RetroShare(1850);
+        Assert.That(MoveGoodsCargoUi.Totals(Rows(), amounts, pack: true, luna).ShellKg, Is.EqualTo(DropPodPacking.ShellKg(100, 1, luna)).And.GreaterThan(100),
+            "packed for an airless world, the preview counts its heavier pods");
+
+        var parts = new[] { Item(9, "Drop Pod Parts", "Material", 60) with { CargoId = DropPodPacking.PartsId } };
+        Assert.That(MoveGoodsCargoUi.PartsLine(parts, 50, "Earth"), Is.EqualTo(("Takes 50 Drop Pod Parts; Earth has 60.", false)));
+        Assert.That(MoveGoodsCargoUi.PartsLine(parts, 61, "Earth").Short, Is.True);
     }
 
     [Test]

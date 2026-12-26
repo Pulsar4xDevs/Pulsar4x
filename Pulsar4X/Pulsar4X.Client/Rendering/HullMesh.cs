@@ -522,6 +522,11 @@ namespace Pulsar4X.Client.Rendering
             Pulsar4X.Api.ExternalPartKind.Radiator => (104, 70, 52),    // dark copper
             Pulsar4X.Api.ExternalPartKind.Solar => (52, 64, 92),        // dark blue cells
             Pulsar4X.Api.ExternalPartKind.Antenna => (112, 114, 118),
+            Pulsar4X.Api.ExternalPartKind.Tank => (206, 208, 204),      // off-white, under the livery
+            Pulsar4X.Api.ExternalPartKind.Cargo => (206, 208, 204),
+            Pulsar4X.Api.ExternalPartKind.Habitat => (196, 194, 186),   // white blankets
+            Pulsar4X.Api.ExternalPartKind.Reactor => (124, 116, 104),   // warm steel
+            Pulsar4X.Api.ExternalPartKind.Truss => (128, 134, 144),     // pale blue-grey paint
             _ => (96, 98, 104),
         };
 

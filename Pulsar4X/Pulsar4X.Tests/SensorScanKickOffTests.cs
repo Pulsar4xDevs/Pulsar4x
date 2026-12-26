@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Pulsar4X.Colonies;
 using Pulsar4X.Engine;
@@ -31,7 +32,7 @@ public class SensorScanKickOffTests
         _player = created.Faction;
     }
 
-    FactionInfoDB Info => _player.GetDataBlob<FactionInfoDB>();
+    FactionInfoDB Info => _player.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB) ? factionInfoDB : throw new KeyNotFoundException(nameof(FactionInfoDB));
 
     Entity HomeColony => Info.Colonies.First(c => c.IsValid);
 
@@ -41,7 +42,8 @@ public class SensorScanKickOffTests
     Entity NewSensorShip()
     {
         var design = Info.ShipDesigns.Values.First(d => d.Components.Any(c => c.design.HasAttribute<SensorReceiverAtb>()));
-        return ShipFactory.CreateShip(design, _player, HomeColony.GetDataBlob<ColonyInfoDB>().PlanetEntity, "Late Ship");
+        if (!HomeColony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfoDB)) throw new KeyNotFoundException(nameof(ColonyInfoDB));
+        return ShipFactory.CreateShip(design, _player, colonyInfoDB.PlanetEntity, "Late Ship");
     }
 
     Entity StartSensorShip() => _game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ShipInfoDB>())
@@ -58,7 +60,8 @@ public class SensorScanKickOffTests
 
         Step(_game, 3);
         Assert.That(_game.TimePulse.LastFault, Is.Null, () => _game.TimePulse.LastFault!.ExceptionText);
-        Assert.That(ship.GetDataBlob<SensorAbilityDB>().CurrentContacts, Is.Not.Empty, "it has scanned");
+        if (!ship.TryGetDataBlob<SensorAbilityDB>(out var sensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+        Assert.That(sensorAbilityDB.CurrentContacts, Is.Not.Empty, "it has scanned");
         Assert.That(QueuedScans(ship), Is.EqualTo(1));
     }
 
@@ -86,7 +89,8 @@ public class SensorScanKickOffTests
 
         Step(_game, 3);
         Assert.That(_game.TimePulse.LastFault, Is.Null, () => _game.TimePulse.LastFault!.ExceptionText);
-        Assert.That(colony.GetDataBlob<SensorAbilityDB>().CurrentContacts, Is.Not.Empty, "it has scanned");
+        if (!colony.TryGetDataBlob<SensorAbilityDB>(out var colonySensorAbilityDB)) throw new KeyNotFoundException(nameof(SensorAbilityDB));
+        Assert.That(colonySensorAbilityDB.CurrentContacts, Is.Not.Empty, "it has scanned");
         Assert.That(QueuedScans(colony), Is.EqualTo(1));
     }
 

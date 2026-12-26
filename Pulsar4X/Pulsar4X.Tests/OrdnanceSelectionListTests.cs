@@ -55,8 +55,9 @@ public class OrdnanceSelectionListTests
     {
         var kit = OrdnanceTestKit.Bare();
         var child = kit.Missile("Bomblet", 5, (kit.Srb(), 1), (kit.Explosive(), 1));
+        if (!kit.Faction.TryGetDataBlob<FactionTechDB>(out var factionTechDB)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var designer = new ComponentDesigner(kit.Info.Data.ComponentTemplates["missile-warhead-submunitions"], kit.Info.Data,
-            kit.Faction.GetDataBlob<FactionTechDB>());
+            factionTechDB);
         var type = designer.ComponentDesignProperties["Submunition Type"];
         Assert.That(type.GuiHint, Is.EqualTo(GuiHint.GuiOrdnanceSelectionList));
 

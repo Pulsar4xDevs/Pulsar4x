@@ -153,6 +153,9 @@ public static class FacilityUpgrade
 
         if (!LocalConstructionJob.IsSiteOnly(design) || crate != null)
             return NotInstallation;
+        if (colony.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfo)
+            && LocalConstructionJob.ResearchRefusal(factionInfo, design) is { } unresearched)
+            return unresearched;
         return null;
     }
 

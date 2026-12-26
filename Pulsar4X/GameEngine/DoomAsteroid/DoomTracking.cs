@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -134,7 +135,7 @@ public static class DoomTracking
     /// </summary>
     public static DoomChance ChanceOf(Entity body, DateTime now)
     {
-        var doom = body.GetDataBlob<DoomsdayAsteroidDB>();
+        if (!body.TryGetDataBlob<DoomsdayAsteroidDB>(out var doom)) throw new KeyNotFoundException(nameof(DoomsdayAsteroidDB));
         var s = AsteroidInteriorGenerator.Settings(body.Manager?.Game);
         double capture = CaptureRadiusM(DoomAsteroidDamage.TargetRadiusM(doom));
         double miss = DoomAsteroidDamage.PredictedMissDistanceM(doom, now);

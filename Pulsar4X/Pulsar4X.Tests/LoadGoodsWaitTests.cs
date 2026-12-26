@@ -40,7 +40,8 @@ public class LoadGoodsWaitTests
         Assert.That(load.FailureMessage, Does.Contain("not in stock"));
         Assert.That(load.FailureMessage, Does.Contain("not in production"));
         Assert.That(load.FailureMessage, Does.Contain("Colony"));
-        Assert.That(scene.Source.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
         Assert.That(Scene.Log(scene.Ship).Count(l => l.Contains("Waiting for stock")), Is.EqualTo(0));
         Assert.That(Scene.Log(scene.Ship).Exists(l => l.Contains("not in stock") && l.Contains("not in production")), Is.True);
     }
@@ -55,7 +56,7 @@ public class LoadGoodsWaitTests
         load.Execute(scene.Now);
 
         Assert.That(load.Status, Is.EqualTo(ActionStatus.Running), load.FailureMessage);
-        Assert.That(load.IsFinished(), Is.False);
+        Assert.That(load.PollFinished(), Is.False);
         Assert.That(load.IsWaiting, Is.True);
         Assert.That(load.StatusText, Is.EqualTo("Waiting for stock: Stainless Steel in production"));
         Assert.That(load.TryGetProgress(), Is.Null);
@@ -71,9 +72,10 @@ public class LoadGoodsWaitTests
         Assert.That(load.IsWaiting, Is.False);
         Assert.That(load.Status, Is.EqualTo(ActionStatus.Running), load.FailureMessage);
         Scene.Drain(scene.Source, scene.Ship);
-        Assert.That(load.IsFinished(), Is.True);
+        Assert.That(load.PollFinished(), Is.True);
         Assert.That(load.Status, Is.Not.EqualTo(ActionStatus.Failed), load.FailureMessage);
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(scene.Steel, false), Is.EqualTo(10));
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var shipCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(shipCargoStorageDB.GetUnitsStored(scene.Steel, false), Is.EqualTo(10));
     }
 
     [Test]
@@ -92,8 +94,10 @@ public class LoadGoodsWaitTests
         Assert.That(load.IsWaiting, Is.False);
         Assert.That(load.FailureMessage, Does.Contain("not in stock"));
         Assert.That(load.FailureMessage, Does.Contain("not in production"));
-        Assert.That(scene.Source.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var sourceCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(sourceCargoStorageDB.EscroItems, Is.Empty);
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
     }
 
     [Test]
@@ -107,9 +111,12 @@ public class LoadGoodsWaitTests
 
         GoalCancel.CancelLine(scene.Ship, load, scene.Now);
 
-        Assert.That(scene.Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<LoadGoodsAction>(), Is.Empty);
-        Assert.That(scene.Source.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().EscroItems, Is.Empty);
+        if (!scene.Ship.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        Assert.That(actionQueueDB.ActionList.OfType<LoadGoodsAction>(), Is.Empty);
+        if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.EscroItems, Is.Empty);
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.EscroItems, Is.Empty);
     }
 
     [Test]
@@ -122,19 +129,21 @@ public class LoadGoodsWaitTests
         load.Execute(scene.Now);
         Assert.That(load.IsWaiting, Is.False, "a transfer of the 3 on hand should have started");
         Scene.Drain(scene.Source, scene.Ship);
-        Assert.That(load.IsFinished(), Is.False);
+        Assert.That(load.PollFinished(), Is.False);
         // IsFinished itself should have entered the wait for the remaining 7.
 
         Assert.That(load.IsWaiting, Is.True, load.StatusText);
         Assert.That(load.StatusText, Is.EqualTo("Waiting for stock: Stainless Steel in production"));
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(scene.Steel, false), Is.EqualTo(3));
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(scene.Steel, false), Is.EqualTo(3));
         Assert.That(Scene.Log(scene.Ship).Count(l => l.Contains("Waiting for stock")), Is.EqualTo(1));
 
         scene.AddStock(7);
         load.Execute(scene.Now);
         Scene.Drain(scene.Source, scene.Ship);
-        Assert.That(load.IsFinished(), Is.True);
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(scene.Steel, false), Is.EqualTo(10));
+        Assert.That(load.PollFinished(), Is.True);
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB2.GetUnitsStored(scene.Steel, false), Is.EqualTo(10));
     }
 
     [Test]
@@ -145,10 +154,11 @@ public class LoadGoodsWaitTests
 
         load.Execute(scene.Now);
         Scene.Drain(scene.Source, scene.Ship);
-        Assert.That(load.IsFinished(), Is.True);
+        Assert.That(load.PollFinished(), Is.True);
         Assert.That(load.Status, Is.Not.EqualTo(ActionStatus.Failed), load.FailureMessage);
         Assert.That(load.IsWaiting, Is.False);
-        Assert.That(scene.Ship.GetDataBlob<CargoStorageDB>().GetUnitsStored(scene.Steel, false), Is.EqualTo(3));
+        if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+        Assert.That(cargoStorageDB.GetUnitsStored(scene.Steel, false), Is.EqualTo(3));
     }
 
     [Test]
@@ -167,21 +177,22 @@ public class LoadGoodsWaitTests
         Game.SaveToFile(scene.Game, path);
         var loaded = Game.LoadFromFile(path);
 
-        Entity ship = null;
+        Entity? ship = null;
         foreach (var sys in loaded.Systems)
         {
             if (sys.TryGetEntityById(shipId, out ship))
                 break;
         }
         Assert.That(ship, Is.Not.Null);
-        var again = ship!.GetDataBlob<ActionQueueDB>().ActionList.OfType<LoadGoodsAction>().Single();
+        if (!ship!.TryGetDataBlob<ActionQueueDB>(out var actionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+        var again = actionQueueDB.ActionList.OfType<LoadGoodsAction>().Single();
         Assert.That(again.IsValidCommand(loaded), Is.True);
         again.Rehydrate(loaded);
         Assert.That(again.IsWaiting, Is.True);
         Assert.That(again.StatusText, Is.EqualTo("Waiting for stock: Stainless Steel in production"));
         Assert.That(again.TryGetProgress(), Is.Null);
         Assert.That(again.Status, Is.EqualTo(ActionStatus.Running));
-        Assert.That(again.IsFinished(), Is.False);
+        Assert.That(again.PollFinished(), Is.False);
     }
 
     sealed class Scene
@@ -205,7 +216,7 @@ public class LoadGoodsWaitTests
             var game = new Game(new NewGameSettings { MaxSystems = 1, CreatePlayerFaction = false }, store);
 
             var faction = FactionFactory.CreateFaction(game, "Haulers");
-            var info = faction.GetDataBlob<FactionInfoDB>();
+            if (!faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             info.Data.Unlock("stainless-steel");
             info.Data.Unlock("iron");
             var steel = info.Data.CargoGoods.GetAny("stainless-steel");
@@ -232,8 +243,10 @@ public class LoadGoodsWaitTests
             var at = new Vector3(1.496e11, 0, 0);
             scene.Source = scene.Colony(at, stock);
             scene.Ship = scene.ShipAt(at, hold);
-            scene.Source.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
-            scene.Ship.GetDataBlob<CargoStorageDB>().TransferRangeDv_mps = 1e12;
+            if (!scene.Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB.TransferRangeDv_mps = 1e12;
+            if (!scene.Ship.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB2)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            cargoStorageDB2.TransferRangeDv_mps = 1e12;
             return scene;
         }
 
@@ -242,28 +255,32 @@ public class LoadGoodsWaitTests
             var result = new CommandTranslator(Game).Translate(
                 Faction, Ship, new LoadGoodsCommand(Ship.Id, Source.Id, new[] { new CargoTransferItem(Steel.ID, units) }));
             Assert.That(result.Accepted, Is.True, result.RejectionReason);
-            var load = Ship.GetDataBlob<ActionQueueDB>().ActionList.OfType<LoadGoodsAction>().Single();
+            if (!Ship.TryGetDataBlob<ActionQueueDB>(out var shipActionQueueDB)) throw new KeyNotFoundException(nameof(ActionQueueDB));
+            var load = shipActionQueueDB.ActionList.OfType<LoadGoodsAction>().Single();
             Assert.That(load.IsValidCommand(Game), Is.True);
             return load;
         }
 
         public void QueueProduction(ushort units)
         {
-            var info = Faction.GetDataBlob<FactionInfoDB>();
+            if (!Faction.TryGetDataBlob<FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(FactionInfoDB));
             if (!info.IndustryDesigns.ContainsKey("stainless-steel"))
                 info.IndustryDesigns["stainless-steel"] = (IConstructableDesign)Steel;
             var job = new IndustryJob(info, "stainless-steel") { NumberOrdered = units };
-            Source.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs.Add(job);
+            if (!Source.TryGetDataBlob<IndustryAbilityDB>(out var industryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            industryAbilityDB.ProductionLines[LineId].Jobs.Add(job);
         }
 
         public void ClearProduction()
         {
-            Source.GetDataBlob<IndustryAbilityDB>().ProductionLines[LineId].Jobs.Clear();
+            if (!Source.TryGetDataBlob<IndustryAbilityDB>(out var sourceIndustryAbilityDB)) throw new KeyNotFoundException(nameof(IndustryAbilityDB));
+            sourceIndustryAbilityDB.ProductionLines[LineId].Jobs.Clear();
         }
 
         public void AddStock(long units)
         {
-            Assert.That(Source.GetDataBlob<CargoStorageDB>().AddCargoByUnit(Steel, units), Is.EqualTo(units));
+            if (!Source.TryGetDataBlob<CargoStorageDB>(out var cargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+            Assert.That(cargoStorageDB.AddCargoByUnit(Steel, units), Is.EqualTo(units));
         }
 
         Entity ShipAt(Vector3 at, int holdUnits)
@@ -313,14 +330,15 @@ public class LoadGoodsWaitTests
         }
 
         public static List<string> Log(Entity entity)
-            => entity.GetDataBlob<ShipLogDB>().Entries.Select(entry => entry.Text).ToList();
+            => (entity.TryGetDataBlob<ShipLogDB>(out var shipLogDB) ? shipLogDB : throw new KeyNotFoundException(nameof(ShipLogDB))).Entries.Select(entry => entry.Text).ToList();
 
         public static void Drain(params Entity[] holders)
         {
-            CargoTransferDB blob = null;
+            CargoTransferDB? blob = null;
             foreach (var holder in holders)
             {
-                holder.GetDataBlob<CargoStorageDB>().TransferRate = 1_000_000;
+                if (!holder.TryGetDataBlob<CargoStorageDB>(out var holderCargoStorageDB)) throw new KeyNotFoundException(nameof(CargoStorageDB));
+                holderCargoStorageDB.TransferRate = 1_000_000;
                 if (blob == null && holder.TryGetDataBlob<CargoTransferDB>(out var found))
                     blob = found;
             }
@@ -328,16 +346,16 @@ public class LoadGoodsWaitTests
             var processor = new CargoTransferProcessor();
             for (int i = 0; i < 8; i++)
             {
-                processor.ProcessEntity(blob, 10);
-                if (Empty(blob))
+                processor.ProcessEntity(blob!, 10);
+                if (Empty(blob!))
                     return;
             }
-            Assert.That(Empty(blob), Is.True, "transfer escrow did not clear");
+            Assert.That(Empty(blob!), Is.True, "transfer escrow did not clear");
         }
 
         static bool Empty(CargoTransferDB blob)
         {
-            foreach (var tup in blob.TransferData.EscroHeldInPrimary)
+            foreach (var tup in blob.TransferData!.EscroHeldInPrimary)
             {
                 if (tup.count > 0)
                     return false;

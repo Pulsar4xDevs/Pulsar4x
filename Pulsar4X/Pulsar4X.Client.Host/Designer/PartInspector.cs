@@ -10,8 +10,8 @@ using Pulsar4X.Ships;
 
 namespace Pulsar4X.Client
 {
-    /// <summary>One line of the part inspector: a section heading (no value) or a label and its value.</summary>
-    public readonly record struct InspectRow(string Section, string Label, string Value);
+    /// <summary>One line of the part inspector: a section heading (no value) or a label and its value. A resource has its good's id.</summary>
+    public readonly record struct InspectRow(string Section, string Label, string Value, string GoodId = "");
 
     /// <summary>
     /// ADA-339: the ship designer's Inspect tab. Every stat of one component design: what it is, its size and crew, its cost,
@@ -58,7 +58,8 @@ namespace Pulsar4X.Client
             if (design.CreditCost != 0)
                 Add(Cost, "Credits", Stringify.Money((decimal)design.CreditCost, 0));
             foreach (var cost in (design.ResourceCosts ?? new Dictionary<string, long>()).OrderBy(c => c.Key, System.StringComparer.Ordinal))
-                Add(Cost, info != null ? DesignerWidgetHelper.GoodName(info, cost.Key) : cost.Key, cost.Value.ToString("N0", CultureInfo.InvariantCulture));
+                rows.Add(new InspectRow(Cost, info != null ? DesignerWidgetHelper.GoodName(info, cost.Key) : cost.Key,
+                    cost.Value.ToString("N0", CultureInfo.InvariantCulture), cost.Key));
 
             foreach (var prop in (design.TemplatePropertyValues ?? new()).OrderBy(p => p.propName, System.StringComparer.Ordinal))
                 Add(Parameters, prop.propName, prop.propValue switch
@@ -118,7 +119,10 @@ namespace Pulsar4X.Client
                 if (table)
                 {
                     ImGui.TableNextColumn();
-                    ImGui.TextWrapped(row.Label.Replace("%", "%%"));
+                    if (row.GoodId.Length > 0)
+                        GoodInspectorWindow.Link(row.GoodId, row.Label, px: ImGui.GetFontSize(), width: ImGui.GetContentRegionAvail().X);
+                    else
+                        ImGui.TextWrapped(row.Label.Replace("%", "%%"));
                     ImGui.TableNextColumn();
                     ImGui.TextWrapped(row.Value.Length == 0 ? "-" : row.Value.Replace("%", "%%"));
                 }

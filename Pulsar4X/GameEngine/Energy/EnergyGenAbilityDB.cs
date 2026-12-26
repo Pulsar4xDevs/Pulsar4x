@@ -295,7 +295,8 @@ namespace Pulsar4X.Energy
         /// </summary>
         internal static ICargoable? FindEnergyType(Entity parentEntity, string energyTypeID)
         {
-            var data = parentEntity.GetFactionOwner.GetDataBlob<FactionInfoDB>().Data;
+            if (!parentEntity.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
+            var data = factionInfoDB.Data;
             return data.CargoGoods.GetAny(energyTypeID) ?? data.LockedCargoGoods.GetAny(energyTypeID);
         }
 

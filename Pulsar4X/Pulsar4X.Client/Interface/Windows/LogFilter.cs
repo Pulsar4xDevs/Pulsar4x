@@ -100,6 +100,8 @@ namespace Pulsar4X.Client
             switch (e.EventType)
             {
                 case "ContactGained":
+                case "TrackedContactAlert":
+                case "ContactTrackLost":
                 case "DoomAsteroidDetected":
                 case "BeingPainted":
                 case "SensorScanCompleted":

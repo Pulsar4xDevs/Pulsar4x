@@ -42,10 +42,10 @@ public class MoveToPlan : IGoalPlanner
         if (!unit.TryGetDataBlob<ActionQueueDB>(out var queue))
             return;
 
-        // The bubble is one transit. Keep the warp and the circularise behind it.
+        // The bubble is one transit. Keep the warp and the circularise (or aerobraking) behind it.
         foreach (var action in queue.ActionsFor(goal))
         {
-            if (action is WarpMoveAction or CirculariseAction)
+            if (action is WarpMoveAction or CirculariseAction or AerobrakeCampaignAction)
                 continue;
             action.Stop(at);
             queue.ActionList.Remove(action);
@@ -95,17 +95,25 @@ public class MoveToPlan : IGoalPlanner
             }
         }
 
-        // Short of reaction mass with a source in reach: refuel first. Each finished step of the
-        // stop re-plans this goal, so once the tank is full this falls through to the trip.
-        if (MoveRefuelStop.TryPlan(ship, requested, goal,
-                MovePlanner.OrderFrom(goal, null, 0, 0), atDateTime, out var refuel))
+        // On its way past the target already: brake there, short of fuel or not.
+        if (MovePlanner.TryAerobrakeHere(ship, requested, MovePlanner.OrderFrom(goal, null, 0, 0), atDateTime, out var brake))
+            return PlanResult.Continue(new List<EntityAction> { brake }, brake.Details);
+
+        // Fuel for the trip comes first. Each finished step of the stop re-plans this goal, so once
+        // there is enough aboard this falls through to the trip.
+        if (MoveRefuelStop.TryPlan(ship, requested, goal, atDateTime, out var refuel))
             return refuel;
 
         if (!MovePlanner.TryBuildMoveActions(ship, requested, out var actions, out string reason, atDateTime, goal))
-            return PlanResult.Fail(reason);
+            return PlanResult.Fail(reason, FailCause.Unreachable);
 
         if (actions.Count == 0)
+        {
+            // We flew here and the next leg is not known: fill up beside our own fuel.
+            if (goal.Status == GoalStatus.Active && MoveRefuelStop.TryFillOnArrival(ship, out var fill))
+                return fill;
             return PlanResult.Done(reason);
+        }
 
         return PlanResult.Continue(actions, reason);
     }
@@ -219,6 +227,13 @@ public static class MoveTargeting
                 return false;
             }
 
+            // A hull in tow is wherever its tug is.
+            if (Pulsar4X.Towing.Tow.TugOf(resolved) is { } tug)
+            {
+                resolved = tug;
+                continue;
+            }
+
             // Anything that isn't warping is a point we can at least attempt to predict.
             // (Newtonian movers get as far as here and are then rejected per-mode below,
             // because it's the *prediction* that's missing, not the identity.)
@@ -263,7 +278,7 @@ public struct PreviewFacts
     public bool AltFeasible;
     public string AltNote;
     public bool CanPick;
-    public TripLeg[] Legs;
+    public TripLeg[]? Legs;
 }
 
 /// <summary>
@@ -306,7 +321,7 @@ public readonly struct MoveOption
     public readonly PreviewFacts Facts;
 
     MoveOption(MoveMode mode, bool feasible, string reason, double eta, double deltaV, double energy,
-        (Vector3 deltaV, double timeInSeconds)[] manuvers, bool soiTransfer = false, TransferWindow? window = null,
+        (Vector3 deltaV, double timeInSeconds)[]? manuvers, bool soiTransfer = false, TransferWindow? window = null,
         bool interplanetary = false, double departSeconds = 0, PreviewFacts facts = default)
     {
         Mode = mode;
@@ -327,7 +342,7 @@ public readonly struct MoveOption
         => new MoveOption(mode, false, reason, double.PositiveInfinity, 0, 0, null, facts: facts);
 
     public static MoveOption Yes(MoveMode mode, double etaSeconds, double deltaV = 0, double energyCost = 0,
-        (Vector3 deltaV, double timeInSeconds)[] manuvers = null, string message = "", bool soiTransfer = false,
+        (Vector3 deltaV, double timeInSeconds)[]? manuvers = null, string message = "", bool soiTransfer = false,
         TransferWindow? window = null, bool interplanetary = false, double departSeconds = 0, PreviewFacts facts = default)
         => new MoveOption(mode, true, message, etaSeconds, deltaV, energyCost, manuvers, soiTransfer, window, interplanetary, departSeconds, facts);
 }
@@ -385,6 +400,12 @@ public static class MovePlanner
     /// </summary>
     public static bool CanMove(Entity ship, out string reason)
     {
+        if (Pulsar4X.Towing.Tow.TugOf(ship) is { } tug)
+        {
+            reason = "in tow behind " + NameOf(tug, ship);
+            return false;
+        }
+
         bool warp = ship.HasDataBlob<WarpAbilityDB>();
         bool newt = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) && thrust.ThrustInNewtons > 0;
 
@@ -394,7 +415,7 @@ public static class MovePlanner
 
     /// <summary>Evaluate every mode we know about. Infeasible ones are returned too, for the reason.</summary>
     public static List<MoveOption> Evaluate(Entity ship, Entity target, DateTime now,
-        double arrivalPeriapsis = 0, double arrivalApoapsis = 0, MoveOrderOptions order = null)
+        double arrivalPeriapsis = 0, double arrivalApoapsis = 0, MoveOrderOptions? order = null)
     {
         order ??= new MoveOrderOptions(Periapsis: arrivalPeriapsis, Apoapsis: arrivalApoapsis);
         return new List<MoveOption>
@@ -409,7 +430,7 @@ public static class MovePlanner
     /// The plan the Orders panel shows for one clicked target. Does not start a burn.
     /// A short tank for a one-level transfer also gets up to three arrival orbits that fit.
     /// </summary>
-    public static TripPreview Preview(Entity ship, Entity target, DateTime now, MoveOrderOptions order = null)
+    public static TripPreview Preview(Entity ship, Entity target, DateTime now, MoveOrderOptions? order = null)
     {
         if (ship == null || target == null)
             return TripPreview.None("target not found");
@@ -439,12 +460,12 @@ public static class MovePlanner
         double wait = showTiming ? chosen.Facts.WaitSeconds : 0;
         DepartureTiming timing = showTiming ? chosen.Facts.Timing : order.Timing;
         bool canPick = chosen.Mode == MoveMode.NewtonianTransfer && chosen.Facts.CanPick;
-        TripLeg[] legs = LegsOf(chosen);
+        TripLeg[]? legs = LegsOf(chosen);
         return new TripPreview(
             chosen.Feasible,
             reason ?? "",
             ModeName(chosen.Mode),
-            chosen.Feasible ? chosen.DeltaV : DeltaVFrom(reason),
+            chosen.Feasible ? chosen.DeltaV : DeltaVFrom(reason ?? ""),
             have,
             chosen.Feasible ? chosen.EtaSeconds : 0,
             dvRefuse,
@@ -507,7 +528,7 @@ public static class MovePlanner
         return double.IsFinite(fuel) && fuel >= 0 ? fuel : double.NaN;
     }
 
-    static TripLeg[] LegsOf(MoveOption chosen)
+    static TripLeg[]? LegsOf(MoveOption chosen)
     {
         if (chosen.Facts.Legs is { Length: > 0 })
             return chosen.Facts.Legs;
@@ -566,7 +587,7 @@ public static class MovePlanner
         void Consider(double peri, double apo, string label)
         {
             var plan = SoiTransferMath.Evaluate(
-                ship, target, parent, shipOrbit, targetOrbit, now, double.PositiveInfinity, peri, apo);
+                ship, target, parent!, shipOrbit!, targetOrbit!, now, double.PositiveInfinity, peri, apo);
             if (plan.Kind != SoiTransferMath.Kind.Ready || !(plan.DeltaV <= have) || !(plan.DeltaV > 0))
                 return;
             foreach (var prior in found)
@@ -588,7 +609,7 @@ public static class MovePlanner
         return found.ToArray();
     }
 
-    static bool OneLevel(Entity ship, Entity target, out Entity parent, out OrbitDB shipOrbit, out OrbitDB targetOrbit)
+    static bool OneLevel(Entity ship, Entity target, out Entity? parent, out OrbitDB? shipOrbit, out OrbitDB? targetOrbit)
     {
         parent = ship.GetSOIParentEntity();
         shipOrbit = null;
@@ -627,10 +648,10 @@ public static class MovePlanner
         // Inside one sphere, Newtonian stays first. A Phobos phasing burn is hours and
         // warp is seconds; losing that comparison is how MoveTo Phobos kept warping.
         // Between planets, warp stays the default when the ship has both.
-        if (newtOk && warpOk && newt.Value.Interplanetary)
-            return warp.Value;
-        if (newtOk) return newt.Value;
-        if (warpOk) return warp.Value;
+        if (newtOk && warpOk && newt.GetValueOrDefault().Interplanetary)
+            return warp.GetValueOrDefault();
+        if (newtOk) return newt.GetValueOrDefault();
+        if (warpOk) return warp.GetValueOrDefault();
 
         // Nothing works. Hand back the collected reasons so the goal can say why.
         var why = new List<string>();
@@ -679,7 +700,7 @@ public static class MovePlanner
     // Candidates
     // ---------------------------------------------------------------------
 
-    static MoveOption EvaluateAlreadyThere(Entity ship, Entity target, DateTime now)
+    internal static MoveOption EvaluateAlreadyThere(Entity ship, Entity target, DateTime now)
     {
         if (!ship.TryGetDataBlob<PositionDB>(out var shipPos) || !target.TryGetDataBlob<PositionDB>(out var tgtPos))
             return MoveOption.No(MoveMode.AlreadyThere, "no position");
@@ -1098,7 +1119,7 @@ public static class MovePlanner
         double depart = ForwardSeconds(plan.DepartAt, now);
         double exit = ForwardSeconds(plan.ExitAt, now);
         double arrive = ForwardSeconds(plan.ArriveAt, now);
-        TripLeg[] legs = plan.Feasible
+        TripLeg[]? legs = plan.Feasible
             ? new[]
             {
                 new TripLeg("escape", plan.EscapeDeltaV, depart, exit),
@@ -1150,7 +1171,8 @@ public static class MovePlanner
             return MoveOption.No(mode, "already in destination gravity well");
 
         // WarpMath.GetInterceptPosition only solves against a fixed point or a keplerian orbit.
-        var moveType = target.GetDataBlob<PositionDB>().MoveType;
+        if (!target.TryGetDataBlob<PositionDB>(out var positionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        var moveType = positionDB.MoveType;
         if (moveType != PositionDB.MoveTypes.None && moveType != PositionDB.MoveTypes.Orbit)
         {
             // MISSING MATHS: intercepting a target under thrust. Its future path depends on burns
@@ -1196,13 +1218,13 @@ public static class MovePlanner
     /// AlreadyThere yields an empty list and true.
     /// </summary>
     public static bool TryBuildMoveActions(Entity ship, Entity targetEntity,
-                                           out List<EntityAction> actions, out string reason, Goal goal = null)
+                                           out List<EntityAction> actions, out string reason, Goal? goal = null)
         => TryBuildMoveActions(ship, targetEntity, out actions, out reason, ship.StarSysDateTime, goal);
 
     public static bool TryBuildMoveActions(Entity ship, Entity targetEntity,
-                                           out List<EntityAction> actions, out string reason, DateTime now, Goal goal = null,
+                                           out List<EntityAction> actions, out string reason, DateTime now, Goal? goal = null,
                                            double arrivalPeriapsis = 0, double arrivalApoapsis = 0,
-                                           MoveOrderOptions options = null)
+                                           MoveOrderOptions? options = null)
     {
         actions = new List<EntityAction>();
         reason = string.Empty;
@@ -1217,6 +1239,13 @@ public static class MovePlanner
         {
             reason = "not built";
             return false;
+        }
+
+        if (TryAerobrakeHere(ship, target, order, now, out var aerobrake))
+        {
+            actions.Add(aerobrake);
+            reason = aerobrake.Details;
+            return true;
         }
 
         double peri = order.Periapsis;
@@ -1312,12 +1341,76 @@ public static class MovePlanner
         else
             departureState = MoveMath.GetAbsoluteState(orderEntity, now);
 
+        if (TryWarpAerobrake(orderEntity, targetEntity, now, out var aimedExit, out var arrival))
+        {
+            actions.Add(WarpMoveAction.CreateWarpOnly(orderEntity, targetEntity, now, aimedExit));
+            actions.Add(AerobrakeCampaignAction.CreateCommand(orderEntity, targetEntity, arrival));
+            return actions;
+        }
+
         var endWarpPos = PlannedWarpExitOffset(orderEntity, targetEntity, departureState.vel);
 
         actions.Add(WarpMoveAction.CreateWarpOnly(orderEntity, targetEntity, now, endWarpPos));
-        if (targetEntity.GetDataBlob<PositionDB>().MoveType == PositionDB.MoveTypes.Orbit)
+        if (!targetEntity.TryGetDataBlob<PositionDB>(out var targetEntityPositionDB)) throw new KeyNotFoundException(nameof(PositionDB));
+        if (targetEntityPositionDB.MoveType == PositionDB.MoveTypes.Orbit)
             actions.Add(CirculariseAction.CreateCommand(orderEntity));
         return actions;
+    }
+
+    /// <summary>
+    /// Brakes in the air of <paramref name="requested"/> when the ship is in its sphere on a path that is not parked yet (a warp's
+    /// drop-in, the end of a transfer, a long ellipse) and its captain would rather do that than burn (<see cref="ArrivalPlanner"/>).
+    /// An arrival ellipse the order asks for is left to the engines.
+    /// </summary>
+    internal static bool TryAerobrakeHere(Entity ship, Entity requested, MoveOrderOptions order, DateTime now, out AerobrakeCampaignAction action)
+    {
+        action = null!;
+        if (order.Apoapsis > 0
+            || !MoveTargeting.TryResolve(requested, out var target, out _)
+            || !ship.TryGetDataBlob<OrbitDB>(out var orbit) || orbit.Parent != target
+            || orbit.Eccentricity <= ArrivedMaxEccentricity)
+            return false;
+        var state = OrbitMath.GetStateVectors(orbit, now);
+        if (ArrivalCase.Of(ship, target, state.pos, state.Velocity, order.Periapsis) is not { } arrival)
+            return false;
+        var chosen = ArrivalPlanner.Choose(arrival, ArrivalWeights.Of(ship));
+        if (!chosen.Feasible || chosen.Strategy == ArrivalStrategy.EnginesOnly)
+            return false;
+        action = AerobrakeCampaignAction.CreateCommand(ship, target, chosen, order.Periapsis);
+        return true;
+    }
+
+    /// <summary>
+    /// A warp that comes out of its bubble on the way down into the air of <paramref name="target"/>. A bubble leaves the ship its
+    /// speed and its heading, so where round the low orbit it opens sets how steeply it falls: the exit is turned from the usual one,
+    /// square to the heading, until the periapsis is in the corridor the captain's plan wants. That aim costs nothing.
+    /// </summary>
+    static bool TryWarpAerobrake(Entity ship, Entity target, DateTime now, out Vector3 exit, out ArrivalOption plan)
+    {
+        exit = default;
+        plan = null!;
+        double r = PlannedWarpExitOffsetLength(target);
+        if (!ship.Manager.Game.Settings.StrictNewtonion || PredictDropInParent(target, r) != target)
+            return false;
+        // What the bubble keeps (WarpMovingDB.SavedNewtonionVector).
+        var velocity = MoveMath.GetRelativeFutureState(ship, now).Velocity;
+        double speed = velocity.Length();
+        var square = new Vector3(-velocity.Y, velocity.X, 0);
+        if (!(speed > 1) || !(square.Length() > 1e-3 * speed))
+            return false;
+        square = Vector3.Normalise(square);
+        if (ArrivalCase.Of(ship, target, square * r, velocity, freeAim: true) is not { } arrival)
+            return false;
+        // The low orbit of Mars is just inside the thinnest air: the bubble opens over it.
+        r = arrival.ParkM;
+        arrival = arrival with { RadiusM = r };
+        plan = ArrivalPlanner.Choose(arrival, ArrivalWeights.Of(ship));
+        if (!plan.Feasible || plan.Strategy == ArrivalStrategy.EnginesOnly)
+            return false;
+        double along = plan.PeriapsisM * Math.Sqrt(2 * (arrival.EnergyJkg + arrival.Air.Mu / plan.PeriapsisM)) / r;
+        double down = Math.Sqrt(Math.Max(0, speed * speed - along * along));
+        exit = (square * along - velocity * (down / speed)) * (r / speed);
+        return true;
     }
 
     /// <summary>
@@ -1626,6 +1719,8 @@ public static class MovePlanner
             return true;
         double budget = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) ? thrust.DeltaV : 0;
         if (TryArrivalBurn(ship, dropIn, pos, vel, budget, now, out _, out _, out _, out _))
+            return true;
+        if (TryWarpAerobrake(ship, target, now, out _, out _))
             return true;
 
         double need = CaptureNeed(ship, dropIn, radius, speed);
@@ -1944,7 +2039,7 @@ public static class MovePlanner
         };
     }
 
-    static TransferWindow? ToWindow(WindowChoice pick)
+    static TransferWindow? ToWindow(WindowChoice? pick)
     {
         if (pick == null)
             return null;
@@ -1957,7 +2052,7 @@ public static class MovePlanner
     static double NonNeg(double seconds)
         => double.IsFinite(seconds) && seconds > 0 ? seconds : 0;
 
-    internal static MoveOrderOptions OrderFrom(Goal goal, MoveOrderOptions options, double periArg, double apoArg)
+    internal static MoveOrderOptions OrderFrom(Goal? goal, MoveOrderOptions? options, double periArg, double apoArg)
     {
         var order = options ?? new MoveOrderOptions();
         if (periArg > 0)
@@ -1966,7 +2061,7 @@ public static class MovePlanner
             order = order with { Apoapsis = apoArg };
         if (goal == null)
             return order;
-        WindowChoice pick = null;
+        WindowChoice? pick = null;
         if (goal.HasPickedWindow)
         {
             pick = new WindowChoice(
@@ -1984,14 +2079,14 @@ public static class MovePlanner
     /// Build the two burns for a chosen window. The window is a hint: the burns are solved
     /// again from the propagated state at its departure and arrival.
     /// </summary>
-    public static bool PlanFromWindow(Entity ship, Entity target, TransferWindow window,
+    public static bool PlanFromWindow(Entity? ship, Entity? target, TransferWindow window,
         out List<EntityAction> actions, out string reason)
     {
         DateTime now = ship != null ? ship.StarSysDateTime : default;
         return PlanFromWindow(ship, target, window, now, out actions, out reason);
     }
 
-    public static bool PlanFromWindow(Entity ship, Entity target, TransferWindow window, DateTime now,
+    public static bool PlanFromWindow(Entity? ship, Entity? target, TransferWindow window, DateTime now,
         out List<EntityAction> actions, out string reason)
     {
         actions = new List<EntityAction>();

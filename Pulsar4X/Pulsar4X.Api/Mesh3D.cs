@@ -10,6 +10,10 @@ namespace Pulsar4X.Api;
 public sealed record Mesh3D(float[] Points, int[] Triangles, float[] Normals, byte[] Parts)
 {
     public int TriangleCount => Triangles.Length / 3;
+
+    /// <summary>Where each triangle's three corners are in its texture (six numbers a triangle, u and v), when the model has its own
+    /// texture coordinates; null when it has none. NaN for a triangle without.</summary>
+    public float[]? Uvs { get; init; }
 }
 
 /// <summary>
