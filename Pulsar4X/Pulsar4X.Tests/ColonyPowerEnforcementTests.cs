@@ -217,8 +217,11 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Fission_BurnsGramsADay_AndTheMarketHoldsTheRunway()
     {
-        // Earth's stock start: one 15 MW fission plant and 730 days of fuel at full load (power balance, 5 Dec 2026).
-        Assert.That(ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels"), Is.EqualTo(72));
+        // Earth's stock start: one 15 MW fission plant. The market runway is 90 days of the fuel actually burnt
+        // (at least 14 days of the burn at the current demand), not 730 days at full load.
+        ColonyPowerProcessor.RunDay(_earth);
+        long runway = ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels");
+        Assert.That(runway, Is.GreaterThan(0).And.LessThan(72));
         double before = Stock("fissile-fuels");
         ColonyPowerProcessor.RunDay(_earth);
         double kg = Power.Demand_kW / 0.92 * 86400 / (0.33 * 40e6 * 1000);
@@ -269,12 +272,16 @@ public class ColonyPowerEnforcementTests
     [Test]
     public void Market_HoldsThePlantRunway_AndBidsForTheShortfall()
     {
-        // The whole stock is the runway: nothing to sell or buy, so no listing takes a slot.
-        Assert.That(PlannedListing("fissile-fuels"), Is.Null, "nothing to trade: not listed");
+        // The stock is above the runway: the surplus is listed for sale, nothing is bought.
+        ColonyPowerProcessor.RunDay(_earth);
+        long runway = ColonyPowerProcessor.FuelReserveUnits(_earth, "fissile-fuels");
+        Assert.That(runway, Is.GreaterThan(1));
+        var high = PlannedListing("fissile-fuels");
+        Assert.That(high == null || high.BuyQuantity == 0, Is.True, "above the runway: no bid");
 
-        SetStock("fissile-fuels", 40);
+        SetStock("fissile-fuels", runway - 1);
         var low = PlannedListing("fissile-fuels");
-        Assert.That(low!.BuyQuantity, Is.EqualTo(72 - 40));
+        Assert.That(low!.BuyQuantity, Is.EqualTo(1));
         Assert.That(low.SellQuantity, Is.EqualTo(0));
     }
 

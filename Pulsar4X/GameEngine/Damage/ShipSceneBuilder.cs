@@ -2116,6 +2116,7 @@ public static class DamageMaterials
             HugoniotC0Ms = m.HugoniotC0,
             HugoniotS = m.HugoniotS,
             Emissivity = m.Emissivity,
+            ServiceTemperatureK = m.ServiceTemperature,
             MolarMassKgMol = m.MolarMass,
             LiquidDensityKgM3 = m.LiquidDensity,
             LiquidHeatCapacityJKgK = m.LiquidHeatCapacity,

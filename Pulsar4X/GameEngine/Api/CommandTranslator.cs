@@ -1463,6 +1463,9 @@ namespace Pulsar4X.Engine.Api
             {
                 row.CargoId = cargoId;
                 row.Min = reserve;
+                // A price the player typed is theirs: the Market Head stops repricing the row by itself.
+                if (row.Ask != ask || row.Bid != bid)
+                    row.AutoPriced = false;
                 row.Ask = ask;
                 row.Bid = bid;
                 if (row.Max < reserve)

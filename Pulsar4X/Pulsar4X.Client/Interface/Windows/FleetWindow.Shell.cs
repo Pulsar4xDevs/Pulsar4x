@@ -43,39 +43,54 @@ namespace Pulsar4X.Client
         {
             var ships = AllShips(galaxy).ToList();
             float avail = ImGui.GetContentRegionAvail().X;
-            int columns = avail >= 700 ? 4 : 2;
-            float width = (avail - (columns - 1) * 10) / columns;
+            // Always one row. In the narrow panel the tiles are slim and their notes go to the hovers: the room goes to the tab below.
+            bool compact = avail < 700;
+            float width = (avail - 3 * 10) / 4;
+            void Head(string id, string label, string value, string note, Vector4 colour, Kit.Glyph glyph, string tip, int? open)
+            {
+                bool clicked;
+                if (compact)
+                {
+                    var size = new Vector2(width, 48);
+                    clicked = Kit.BeginTile(id, size, out var min, out _, fill: open != null ? null : Kit.Surface);
+                    Kit.TextFit(min + new Vector2(10, 6), label.ToUpperInvariant(), width - 14, Kit.Faint, Kit.SmallPx);
+                    Kit.TextFit(min + new Vector2(10, 23), value, width - 14, open != null ? colour : Kit.Text, Kit.BodyPx + 1);
+                    Kit.EndTile(min, size);
+                }
+                else
+                    clicked = Kit.StatTile(id, label, value, note, colour, glyph, width, clickable: open != null);
+                if (clicked && open is { } shipId)
+                    OrderShip(shipId);
+                Kit.Tip(compact && note.Length > 0 ? tip.Length > 0 ? note + "\n" + tip : note : tip);
+            }
 
             int fleets = galaxy.Fleets.Count;
-            Kit.StatTile("kpi-ships", "Ships", ships.Count == 1 ? "1 ship" : $"{ships.Count} ships",
+            Head("kpi-ships", "Ships", compact ? $"{ships.Count}" : ships.Count == 1 ? "1 ship" : $"{ships.Count} ships",
                 fleets == 0 ? "no fleets yet" : $"in {fleets} {(fleets == 1 ? "fleet" : "fleets")}" + (galaxy.UnattachedShips.Count > 0 ? $", {galaxy.UnattachedShips.Count} unassigned" : ""),
-                Kit.Faint, Kit.Glyph.Rocket, width);
+                Kit.Faint, Kit.Glyph.Rocket, "", null);
             ImGui.SameLine(0, 10);
 
             var idle = ships.Where(s => !s.Automated && Idle(s)).ToList();
-            if (Kit.StatTile("kpi-idle", "Idle", idle.Count == 0 ? "none" : $"{idle.Count} of {ships.Count}",
+            Head("kpi-idle", "Idle", idle.Count == 0 ? "none" : $"{idle.Count} of {ships.Count}",
                     idle.Count == 0 ? (ships.Count == 0 ? "no ships yet" : "every ship has work") : $"{idle[0].Name}" + (idle.Count > 1 ? $" and {idle.Count - 1} more" : "") + ": give orders",
-                    idle.Count > 0 ? Kit.Accent : Kit.Success, Kit.Glyph.Pause, width, clickable: idle.Count > 0))
-                OrderShip(idle[0].Id);
-            Kit.Tip("Ships with no goal and nothing queued. Click to open the first.");
-            if (columns == 4) ImGui.SameLine(0, 10);
+                    idle.Count > 0 ? Kit.Accent : Kit.Success, Kit.Glyph.Pause,
+                "Ships with no goal and nothing queued. Click to open the first.", idle.Count > 0 ? idle[0].Id : null);
+            ImGui.SameLine(0, 10);
 
             var noCaptain = ships.Where(s => !s.Automated && s.NoCaptain).ToList();
-            if (Kit.StatTile("kpi-captain", "No captain", noCaptain.Count == 0 ? "none" : $"{noCaptain.Count} of {ships.Count}",
+            Head("kpi-captain", "No captain", noCaptain.Count == 0 ? "none" : $"{noCaptain.Count} of {ships.Count}",
                     noCaptain.Count == 0 ? "every bridge is manned" : $"{noCaptain[0].Name}: you plot its moves",
-                    noCaptain.Count > 0 ? Kit.Warning : Kit.Success, Kit.Glyph.Person, width, clickable: noCaptain.Count > 0))
-                OrderShip(noCaptain[0].Id);
-            Kit.Tip("A ship without a captain takes only plotted moves, and does not replan when they fail. Seat an officer to give it goals.");
+                    noCaptain.Count > 0 ? Kit.Warning : Kit.Success, Kit.Glyph.Person,
+                "A ship without a captain takes only plotted moves, and does not replan when they fail. Seat an officer to give it goals.",
+                noCaptain.Count > 0 ? noCaptain[0].Id : null);
             ImGui.SameLine(0, 10);
 
             var shortCrew = ships.Where(s => CrewRules.FleetCrewWarning(LiveShipView(s), s)).ToList();
-            if (Kit.StatTile("kpi-crew", "Under-crewed", shortCrew.Count == 0 ? "none" : $"{shortCrew.Count} of {ships.Count}",
+            Head("kpi-crew", compact ? "Short crew" : "Under-crewed", shortCrew.Count == 0 ? "none" : $"{shortCrew.Count} of {ships.Count}",
                     shortCrew.Count == 0 ? "every ship has its crew" : $"{shortCrew[0].Name}: top up at a colony",
-                    shortCrew.Count > 0 ? Kit.Warning : Kit.Success, Kit.Glyph.Layers, width, clickable: shortCrew.Count > 0))
-            {
-                OrderShip(shortCrew[0].Id);
-            }
-            Kit.Tip("Ships with fewer crew aboard than they need. They run slower; top up from a colony's crew pool on the Crew tab.");
+                    shortCrew.Count > 0 ? Kit.Warning : Kit.Success, Kit.Glyph.Layers,
+                "Ships with fewer crew aboard than they need. They run slower; top up from a colony's crew pool on the Crew tab.",
+                shortCrew.Count > 0 ? shortCrew[0].Id : null);
         }
 
         // ---- The selection's hero -----------------------------------------------------------------------------------
@@ -100,7 +115,8 @@ namespace Pulsar4X.Client
                 var owner = OwningFleet(galaxy.Fleets, ship.Id);
                 string fleet = owner != null ? $" · {owner.Name}" : " · unassigned";
                 string where = ShipWhere(ship);
-                Kit.Small((string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName) + fleet + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
+                float room = RoomBeside(ship.Automated ? 0 : CaptainWidth(CaptainLabel(ship)));
+                Kit.SmallFit((string.IsNullOrEmpty(ship.DesignName) ? "Ship" : ship.DesignName) + fleet + (where.Length > 0 ? $" · at {where}" : ""), room);
                 bool station = live?.IsStation == true;
                 if (station)
                 {
@@ -127,7 +143,7 @@ namespace Pulsar4X.Client
                         ImGui.SameLine(0, 6);
                     Kit.Pill(TowUi.Status(tow)!, Kit.Accent);
                     Kit.Tip(tow.TowingEntityId != null
-                        ? "Every burn and warp carries both. Release tow is under Plotted moves."
+                        ? "Every burn and warp carries both. Release tow is on the Orders tab."
                         : "It goes where its tug goes and takes no move orders until it is let go.");
                 }
                 if (!station || HasGoal(ship.Goal) || ship.Orders.Any(o => !o.IsFinished))
@@ -162,15 +178,18 @@ namespace Pulsar4X.Client
                 ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
                 int count = f.Ships.Count + f.SubFleets.Sum(s => s.Ships.Count);
                 string where = f.OrbitingName ?? f.SystemName ?? "";
-                Kit.Small($"Fleet · {count} {(count == 1 ? "ship" : "ships")}" + (f.FlagshipName != null ? $" · flagship {f.FlagshipName}" : " · no flagship")
-                    + (where.Length > 0 ? $" · at {where}" : ""), Kit.Muted);
+                float room = RoomBeside(FlagSeatWidth(galaxy, f.Command));
+                Kit.SmallFit($"Fleet · {count} {(count == 1 ? "ship" : "ships")}" + (f.FlagshipName != null ? $" · flagship {f.FlagshipName}" : " · no flagship")
+                    + (where.Length > 0 ? $" · at {where}" : ""), room);
                 NowLine(f.Goal, f.Orders, false);
                 ImGui.EndGroup();
                 DisplayFlagOfficerSeat(galaxy, f.Command, start);
             }
-            QuickOrders(galaxy);
             Kit.EndCard();
         }
+
+        /// <summary>What a line beside a seat <paramref name="seat"/> wide can take, so it never pushes the seat out of the card.</summary>
+        static float RoomBeside(float seat) => MathF.Max(80, ImGui.GetContentRegionAvail().X - seat - 14);
 
         /// <summary>The width <see cref="DisplayCaptainButton"/> takes: the portrait, the gap and the button.</summary>
         static float CaptainWidth(string label)
@@ -202,7 +221,7 @@ namespace Pulsar4X.Client
             if (HasGoal(goal))
             {
                 var colour = goal!.Status is "Failing" ? Kit.Danger : goal.Status is "Holding" ? Kit.Warning : Kit.Accent;
-                Kit.Label("Now: " + goal.Name, Kit.Text, Kit.SmallPx + 1);
+                Kit.Label("Now: " + OrderCatalogue.GoalTitle(goal.Name), Kit.Text, Kit.SmallPx + 1);
                 ImGui.SameLine(0, 8);
                 Kit.Small(goal.Status.ToLowerInvariant(), colour);
                 if (GoalTip(goal) is { Length: > 0 } tip)
@@ -220,7 +239,7 @@ namespace Pulsar4X.Client
             }
             else
             {
-                Kit.Small("Idle: nothing queued. Give it an order below.", Kit.Faint);
+                Kit.Small("Idle: nothing queued", Kit.Faint);
                 if (goal is { Why.Length: > 0 })
                     Kit.Tip(goal.Why);
             }

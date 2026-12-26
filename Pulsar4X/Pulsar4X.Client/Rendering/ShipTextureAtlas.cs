@@ -138,6 +138,18 @@ namespace Pulsar4X.Client.Rendering
                 return _painting ??= Task.Run(() => BuildLevels(ShipTexturePainter.Paint()));
         }
 
+        /// <summary>
+        /// Starts painting the atlas on its background task now, without waiting for it, so it is ready before the first 3D ship
+        /// is drawn instead of starting only when one is. Safe to call any number of times and from any thread: the painting
+        /// starts once, and <see cref="Ready"/> works as before.
+        /// </summary>
+        public void WarmUp()
+        {
+            if (_failed)
+                return;
+            _ = Painting();
+        }
+
         /// <summary>Whether ships can be drawn textured now. The first call starts the painting.</summary>
         public bool Ready
         {

@@ -42,10 +42,10 @@ public class MoveToPlan : IGoalPlanner
         if (!unit.TryGetDataBlob<ActionQueueDB>(out var queue))
             return;
 
-        // The bubble is one transit. Keep the warp and the circularise behind it.
+        // The bubble is one transit. Keep the warp and the circularise (or aerobraking) behind it.
         foreach (var action in queue.ActionsFor(goal))
         {
-            if (action is WarpMoveAction or CirculariseAction)
+            if (action is WarpMoveAction or CirculariseAction or AerobrakeCampaignAction)
                 continue;
             action.Stop(at);
             queue.ActionList.Remove(action);
@@ -94,6 +94,10 @@ public class MoveToPlan : IGoalPlanner
                 return PlanResult.Continue(new List<EntityAction>());
             }
         }
+
+        // On its way past the target already: brake there, short of fuel or not.
+        if (MovePlanner.TryAerobrakeHere(ship, requested, MovePlanner.OrderFrom(goal, null, 0, 0), atDateTime, out var brake))
+            return PlanResult.Continue(new List<EntityAction> { brake }, brake.Details);
 
         // Fuel for the trip comes first. Each finished step of the stop re-plans this goal, so once
         // there is enough aboard this falls through to the trip.
@@ -1237,6 +1241,13 @@ public static class MovePlanner
             return false;
         }
 
+        if (TryAerobrakeHere(ship, target, order, now, out var aerobrake))
+        {
+            actions.Add(aerobrake);
+            reason = aerobrake.Details;
+            return true;
+        }
+
         double peri = order.Periapsis;
         double apo = order.Apoapsis;
         var moveOptions = Evaluate(ship, target, now, peri, apo, order);
@@ -1330,6 +1341,13 @@ public static class MovePlanner
         else
             departureState = MoveMath.GetAbsoluteState(orderEntity, now);
 
+        if (TryWarpAerobrake(orderEntity, targetEntity, now, out var aimedExit, out var arrival))
+        {
+            actions.Add(WarpMoveAction.CreateWarpOnly(orderEntity, targetEntity, now, aimedExit));
+            actions.Add(AerobrakeCampaignAction.CreateCommand(orderEntity, targetEntity, arrival));
+            return actions;
+        }
+
         var endWarpPos = PlannedWarpExitOffset(orderEntity, targetEntity, departureState.vel);
 
         actions.Add(WarpMoveAction.CreateWarpOnly(orderEntity, targetEntity, now, endWarpPos));
@@ -1337,6 +1355,62 @@ public static class MovePlanner
         if (targetEntityPositionDB.MoveType == PositionDB.MoveTypes.Orbit)
             actions.Add(CirculariseAction.CreateCommand(orderEntity));
         return actions;
+    }
+
+    /// <summary>
+    /// Brakes in the air of <paramref name="requested"/> when the ship is in its sphere on a path that is not parked yet (a warp's
+    /// drop-in, the end of a transfer, a long ellipse) and its captain would rather do that than burn (<see cref="ArrivalPlanner"/>).
+    /// An arrival ellipse the order asks for is left to the engines.
+    /// </summary>
+    internal static bool TryAerobrakeHere(Entity ship, Entity requested, MoveOrderOptions order, DateTime now, out AerobrakeCampaignAction action)
+    {
+        action = null!;
+        if (order.Apoapsis > 0
+            || !MoveTargeting.TryResolve(requested, out var target, out _)
+            || !ship.TryGetDataBlob<OrbitDB>(out var orbit) || orbit.Parent != target
+            || orbit.Eccentricity <= ArrivedMaxEccentricity)
+            return false;
+        var state = OrbitMath.GetStateVectors(orbit, now);
+        if (ArrivalCase.Of(ship, target, state.pos, state.Velocity, order.Periapsis) is not { } arrival)
+            return false;
+        var chosen = ArrivalPlanner.Choose(arrival, ArrivalWeights.Of(ship));
+        if (!chosen.Feasible || chosen.Strategy == ArrivalStrategy.EnginesOnly)
+            return false;
+        action = AerobrakeCampaignAction.CreateCommand(ship, target, chosen, order.Periapsis);
+        return true;
+    }
+
+    /// <summary>
+    /// A warp that comes out of its bubble on the way down into the air of <paramref name="target"/>. A bubble leaves the ship its
+    /// speed and its heading, so where round the low orbit it opens sets how steeply it falls: the exit is turned from the usual one,
+    /// square to the heading, until the periapsis is in the corridor the captain's plan wants. That aim costs nothing.
+    /// </summary>
+    static bool TryWarpAerobrake(Entity ship, Entity target, DateTime now, out Vector3 exit, out ArrivalOption plan)
+    {
+        exit = default;
+        plan = null!;
+        double r = PlannedWarpExitOffsetLength(target);
+        if (!ship.Manager.Game.Settings.StrictNewtonion || PredictDropInParent(target, r) != target)
+            return false;
+        // What the bubble keeps (WarpMovingDB.SavedNewtonionVector).
+        var velocity = MoveMath.GetRelativeFutureState(ship, now).Velocity;
+        double speed = velocity.Length();
+        var square = new Vector3(-velocity.Y, velocity.X, 0);
+        if (!(speed > 1) || !(square.Length() > 1e-3 * speed))
+            return false;
+        square = Vector3.Normalise(square);
+        if (ArrivalCase.Of(ship, target, square * r, velocity, freeAim: true) is not { } arrival)
+            return false;
+        // The low orbit of Mars is just inside the thinnest air: the bubble opens over it.
+        r = arrival.ParkM;
+        arrival = arrival with { RadiusM = r };
+        plan = ArrivalPlanner.Choose(arrival, ArrivalWeights.Of(ship));
+        if (!plan.Feasible || plan.Strategy == ArrivalStrategy.EnginesOnly)
+            return false;
+        double along = plan.PeriapsisM * Math.Sqrt(2 * (arrival.EnergyJkg + arrival.Air.Mu / plan.PeriapsisM)) / r;
+        double down = Math.Sqrt(Math.Max(0, speed * speed - along * along));
+        exit = (square * along - velocity * (down / speed)) * (r / speed);
+        return true;
     }
 
     /// <summary>
@@ -1645,6 +1719,8 @@ public static class MovePlanner
             return true;
         double budget = ship.TryGetDataBlob<NewtonThrustAbilityDB>(out var thrust) ? thrust.DeltaV : 0;
         if (TryArrivalBurn(ship, dropIn, pos, vel, budget, now, out _, out _, out _, out _))
+            return true;
+        if (TryWarpAerobrake(ship, target, now, out _, out _))
             return true;
 
         double need = CaptureNeed(ship, dropIn, radius, speed);

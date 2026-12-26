@@ -102,8 +102,9 @@ namespace Pulsar4X.Factions
 
         static void ConsiderSpawn(Game game, StarSystem system, DateTime now)
         {
-            if (!CanSpawnIn(game, system, now, out _))
-                return;
+            // Keep tracking unmet goods while the system is in cooldown (or at a cap), so a shortage that starts
+            // during the wait has served its UnmetDays by the time a charter is allowed again.
+            bool canSpawn = CanSpawnIn(game, system, now, out _);
 
             var unmet = UnmetPremiumGoods(game, system, now);
             var book = game.NpcCompanies;
@@ -131,7 +132,7 @@ namespace Pulsar4X.Factions
                     chosen = cargoId;
                 }
             }
-            if (chosen == null)
+            if (chosen == null || !canSpawn)
                 return;
             var sponsor = unmet[chosen].Sponsor;
             if (sponsor == null)
@@ -183,6 +184,7 @@ namespace Pulsar4X.Factions
             var buys = new Dictionary<string, DemandState>(StringComparer.Ordinal);
             var premium = new HashSet<string>(StringComparer.Ordinal);
             var playerDemand = new HashSet<string>(StringComparer.Ordinal);
+            var npcDemand = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var colony in Colonies(system))
             {
@@ -217,6 +219,24 @@ namespace Pulsar4X.Factions
                             premium.Add(row.CargoId);
                     }
                 }
+                // An NPC colony whose warehouse buy has stayed unfilled long enough to bid above the seed ask
+                // (StockRules.SustainedNpcBid) is a shortage the market has not covered, like a bloc at full premium.
+                if (!StockRules.IsPlayerColony(colony) && colony.TryGetDataBlob<LogiBaseDB>(out var npcBook)
+                    && game.Factions.TryGetValue(colony.FactionOwnerID, out var npcFaction)
+                    && npcFaction.TryGetDataBlob<FactionInfoDB>(out var npcInfo))
+                {
+                    foreach (var listing in npcBook.Listings.Values)
+                    {
+                        if (listing.Relocation || listing.BuyQuantity <= 0 || string.IsNullOrEmpty(listing.CargoId))
+                            continue;
+                        decimal seedAsk = EnergyPricing.SeedAsk(game, npcInfo, listing.CargoId);
+                        if (seedAsk > 0 && listing.Bid > seedAsk)
+                        {
+                            premium.Add(listing.CargoId);
+                            npcDemand.Add(listing.CargoId);
+                        }
+                    }
+                }
                 // The player's demand counts like a bloc's: a buy listing that is still unfilled at the full seed ask or
                 // better is the player's "this market cannot cover me" (the same flag as a bloc's full premium). The
                 // UnmetDays wait then applies as it does for a bloc.
@@ -244,7 +264,7 @@ namespace Pulsar4X.Factions
             {
                 // A player-only shortage has no bloc buying the good to sponsor the charter: the system's richest bloc
                 // colony (lowest id on a tie) stands in, as the sponsor of a charter it pays for.
-                if (state.Sponsor == null && playerDemand.Contains(id))
+                if (state.Sponsor == null && (playerDemand.Contains(id) || npcDemand.Contains(id)))
                     state.Sponsor = fallbackSponsor ??= PlayerDemandSponsor(game, system);
                 // A seller no longer blocks the charter: the trigger is a price that has stayed at
                 // the full shortage premium, not the absence of a listing.
@@ -988,6 +1008,27 @@ namespace Pulsar4X.Factions
             return role;
         }
 
+        /// <summary>A kit installation that generates or stores grid power (a fuel plant, a solar farm, a battery).</summary>
+        static bool IsKitPowerGear(Game game, string? designId)
+        {
+            var data = game.StartingGameData;
+            if (data == null || string.IsNullOrEmpty(designId) || !data.ComponentDesigns.TryGetValue(designId, out var design))
+                return false;
+            string templateId = design.TemplateId ?? "";
+            if (!data.ComponentTemplates.TryGetValue(templateId, out var template) || template?.Properties == null)
+                return false;
+            foreach (var property in template.Properties)
+            {
+                string type = property.AttributeType ?? "";
+                if (type == typeof(PowerPlantAtb).FullName
+                    || type == typeof(EnergyStoreAtb).FullName
+                    || type == typeof(Pulsar4X.Energy.EnergyGenerationAtb).FullName
+                    || type == typeof(Pulsar4X.Energy.EnergySolarGenerationAtb).FullName)
+                    return true;
+            }
+            return false;
+        }
+
         /// <summary>The industry type that plays <paramref name="role"/> (refining, manufacturing, agriculture) in the game's data.</summary>
         static string IndustryRole(Game game, string role) => CoreRoles.Id(game, CoreIdKind.IndustryType, role);
 
@@ -1055,7 +1096,9 @@ namespace Pulsar4X.Factions
             foreach (var item in kit.Installations ?? Enumerable.Empty<ColonyBlueprint.StartingItemBlueprint>())
             {
                 uint amount = item.Amount;
-                if (scale > 1 && !RoleOf(game, item.Id).HasFlag(KitInstallationRole.ColonyOffice))
+                // Power plants and grid batteries stay at the kit's count: one kit plant (75 MW) already covers a
+                // MaxKitScale company (about 15 MW of demand), so scaling them with the mines only hoarded fuel.
+                if (scale > 1 && !RoleOf(game, item.Id).HasFlag(KitInstallationRole.ColonyOffice) && !IsKitPowerGear(game, item.Id))
                     amount = (uint)Math.Min(uint.MaxValue, (long)item.Amount * scale);
                 list.Add(new ColonyBlueprint.StartingItemBlueprint { Id = item.Id, Amount = amount, Type = item.Type });
             }

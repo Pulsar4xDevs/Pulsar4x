@@ -51,7 +51,7 @@ public class CameraTransitionTests
         var state = NewState();
         var system = SystemOf(state);
         MapZoomTo.ZoomAndPin(state, NoSite, Sol);
-        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)MapLod.RenderZoom(system.GetEntity(Earth)!)));
+        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)(MapZoomTo.BodyFull3DFactor * MapLod.RenderZoom(system.GetEntity(Earth)!))));
         Assert.That(state.Camera.PinnedOnSurface, Is.False);
         Assert.That(MapZoomTo.ColonyGroundZoom(system.GetEntity(NoSite)!, system, 720), Is.Null);
         Assert.That(MapZoomTo.ColonyGroundZoom(system.GetEntity(Foreign)!, system, 720),
@@ -867,7 +867,7 @@ public class CameraTransitionTests
         state.SetActiveSystem(Sol);
         Assert.That(state.Camera.PinnedEntityGuid, Is.EqualTo(Earth));
         Assert.That(state.Camera.CameraWorldPosition, Is.EqualTo(EarthAt));
-        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)MapLod.RenderZoom(SystemOf(state).GetEntity(Earth)!)));
+        Assert.That(state.Camera.ZoomLevel, Is.EqualTo((float)(MapZoomTo.BodyFull3DFactor * MapLod.RenderZoom(SystemOf(state).GetEntity(Earth)!))));
     }
 
     // ---- the fakes ----

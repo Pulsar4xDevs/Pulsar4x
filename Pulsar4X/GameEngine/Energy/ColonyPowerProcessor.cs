@@ -63,10 +63,24 @@ namespace Pulsar4X.Energy
         public const string OutOfFuelNote = "Out of fuel";
 
         /// <summary>
-        /// Days of full-load fuel a colony keeps for its plants: the market holds it back from
-        /// sale and bids for the shortfall. Scenario colonies are seeded with this runway.
+        /// Days of full-load fuel scenario colonies are seeded with. The market no longer holds this much back:
+        /// see <see cref="FuelReserveBurnDays"/>.
         /// </summary>
         public const double FuelReserveDays = 730;
+
+        /// <summary>
+        /// Days of the fuel the plants actually burnt in the last daily pass that a colony keeps for them: the
+        /// market holds it back from sale and bids for the shortfall. Sized on real burn, not nameplate, so a
+        /// colony whose plants are far bigger than its load sells its surplus instead of hoarding years of fuel.
+        /// </summary>
+        public const double FuelReserveBurnDays = 90;
+
+        /// <summary>
+        /// Floor under the fuel reserve, in days of the burn the plants would have at the colony's current demand
+        /// (never more than their full-load burn). Keeps a starter buffer for new or idle plants, and a bid for
+        /// fuel when the plants ran dry and burnt nothing.
+        /// </summary>
+        public const double FuelReserveFloorDays = 14;
 
         /// <summary>
         /// Share of its installed load a production line (factory, refinery, shipyard) draws with nothing to
@@ -788,23 +802,48 @@ namespace Pulsar4X.Energy
         internal static string TierName(PowerTier tier) => tier == PowerTier.LifeSupport ? "Life support" : tier.ToString();
 
         /// <summary>
-        /// Units of this cargo the colony keeps for its plants: FuelReserveDays at full
-        /// nameplate load (a plant that is out of fuel still counts). 0 for anything else.
+        /// Units of this cargo the colony keeps for its plants: <see cref="FuelReserveBurnDays"/> of the fuel they
+        /// burnt in the last daily pass, but at least <see cref="FuelReserveFloorDays"/> of the burn they would have
+        /// at the colony's current demand (capped at full nameplate load; a plant that is out of fuel still counts).
+        /// Before the first daily pass the recent burn is taken as that demand burn. 0 for anything else.
         /// </summary>
         public static long FuelReserveUnits(Entity colonyEntity, string cargoId)
         {
             if (colonyEntity == null || !colonyEntity.TryGetDataBlob<ColonyPowerDB>(out var power))
                 return 0;
             // Plain loop: the market pass asks this for every policy row (twice), and the LINQ form allocated per call.
-            double kgPerDay = 0;
+            double kgPerDay = 0, allFuelNameplate_kW = 0, fuelNameplate_kW = 0, kgPerKJ = 0;
             foreach (var p in power.Plants)
-                if (p.Kind == ColonyPowerPlantKind.Fuel && p.FuelId == cargoId && p.FuelKgPerKJ > 0)
-                    kgPerDay += p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay;
+            {
+                if (p.Kind != ColonyPowerPlantKind.Fuel || !(p.FuelKgPerKJ > 0))
+                    continue;
+                allFuelNameplate_kW += p.Nameplate_kW;
+                if (p.FuelId != cargoId)
+                    continue;
+                kgPerDay += p.Nameplate_kW * p.FuelKgPerKJ * SecondsPerDay;
+                fuelNameplate_kW += p.Nameplate_kW;
+                kgPerKJ = p.FuelKgPerKJ;
+            }
             if (kgPerDay <= 0)
                 return 0;
+            // Burn at the current demand: the generation the demand needs, less what the solar farms give on
+            // average, split over the fuel plants by nameplate.
+            double solarAvg_kW = 0;
+            foreach (var p in power.Plants)
+                if (p.Kind == ColonyPowerPlantKind.Solar)
+                    solarAvg_kW += p.Output_kW;
+            double needGen_kW = power.GridEfficiency > 0 ? power.Demand_kW / power.GridEfficiency : power.Demand_kW;
+            double fuelNeed_kW = Math.Max(0, needGen_kW - solarAvg_kW);
+            double demandKgPerDay = allFuelNameplate_kW > 0
+                ? Math.Min(fuelNameplate_kW, fuelNeed_kW * fuelNameplate_kW / allFuelNameplate_kW) * kgPerKJ * SecondsPerDay
+                : 0;
+            double recentKgPerDay = power.LastDispatch != default
+                ? (power.FuelBurnt_kgLastDay.TryGetValue(cargoId, out var burnt) ? burnt : 0)
+                : demandKgPerDay;
+            double reserveKg = Math.Max(recentKgPerDay * FuelReserveBurnDays, demandKgPerDay * FuelReserveFloorDays);
             var cargo = FuelCargo(colonyEntity, cargoId);
             double massPerUnit = cargo != null && cargo.MassPerUnit > 0 ? cargo.MassPerUnit : 1;
-            return (long)Math.Ceiling(kgPerDay * FuelReserveDays / massPerUnit - 1e-9);
+            return (long)Math.Ceiling(reserveKg / massPerUnit - 1e-9);
         }
 
         static ICargoable? FuelCargo(Entity colonyEntity, string fuelId)
