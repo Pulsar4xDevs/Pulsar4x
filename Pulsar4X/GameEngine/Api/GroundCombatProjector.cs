@@ -301,7 +301,7 @@ internal sealed class GroundCombatProjector
             ClashLog.Lines(report, data).Select(l => new GroundLogLine(l.Beat, l.GroupId < 0 ? -1 : places[l.GroupId], events[l.Event] switch { GroupFired f => places[f.TargetId], GroupShelled s => places[s.TargetId], _ => -1 }, l.Text, l.Hits.Select(Hit).ToList())).ToList(), "")
         {
             Homes = homes,
-            Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels)).ToList(),
+            Smoke = events.OfType<SmokeOnField>().Select(s => new GroundSmokeView(s.Beat, s.Cells, s.Levels) { BlocksThermal = s.BlocksThermal }).ToList(),
             Shelling = events.OfType<GroupShelled>().Select(s => new GroundShellingView(s.Beat, places[s.GroupId], places[s.TargetId], s.Rounds, s.Hits, s.ObserverId is { } by ? places[by] : -1,
                 s.LandedM.Select(p => (p.X, p.Y)).ToList(), s.LethalRadiusM, s.SuppressionRadiusM)).ToList(),
         };

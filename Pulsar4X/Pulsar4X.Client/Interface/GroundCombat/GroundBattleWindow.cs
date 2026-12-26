@@ -363,7 +363,7 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
         ScaleBar(dl, origin + new Vector2(12, size.Y - 14), scale);
         Kit.TextAt(origin + new Vector2(10, 8), player.Clock, Kit.Text, 20);
         if (smoke != null)
-            Kit.TextAt(origin + new Vector2(10, 32), $"Smoke on the field, up to {smoke.Levels.Max()} %", Kit.Text, Kit.SmallPx);
+            Kit.TextAt(origin + new Vector2(10, 32), $"Smoke on the field, up to {smoke.Levels.Max()} %{(smoke.BlocksThermal is { } thermal ? $", of which up to {thermal.Max()} % hides from thermal sights" : "")}", Kit.Text, Kit.SmallPx);
         dl.PopClipRect();
         dl.AddRect(origin, origin + size, Kit.U32(Kit.Line));
 
@@ -380,7 +380,8 @@ public class GroundBattleWindow : UniquePulsarGuiWindow<GroundBattleWindow>
                 int cell = row * map.Columns + column;
                 PlainText.Tooltip($"{at.X:0} m east, {at.Y:0} m north\n{map.Ground[cell]}, height {map.HeightM[cell]:0} m, cover {map.Cover[cell]:P0}"
                     + (map.Wrecks[cell] > 0 ? $"\nwrecks: {map.Wrecks[cell]}" : "") + (map.Craters[cell] > 0 ? $"\ncraters: {map.Craters[cell]}" : "")
-                    + (smoke != null && smoke.Cells.ToList().IndexOf(cell) is >= 0 and var there ? $"\nsmoke {smoke.Levels[there]} %: lasers lose power in it" : ""));
+                    + (smoke != null && smoke.Cells.ToList().IndexOf(cell) is >= 0 and var there ? $"\nsmoke {smoke.Levels[there]} %: it hides who is in it or behind it, and lasers lose power in it"
+                        + (smoke.BlocksThermal is { } heat && heat[there] > 0 ? $"\n{heat[there]} % hides from thermal sights too" : "") : ""));
             }
         }
         // A click, not the end of a drag.

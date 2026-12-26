@@ -108,6 +108,9 @@ public static class ClashLog
                     case GroupSpotted { Seen: true } x:
                         Tell($"{names[x.GroupId]} is spotted.");
                         break;
+                    case GroupSpotted { BySmoke: true } x:
+                        Tell($"{names[x.GroupId]} is lost from sight in the smoke.");
+                        break;
                     case GroupFired x:
                         string side = x.Aspect switch { GroundAspect.Front => "from the front", GroundAspect.Side => "from the side", GroundAspect.Roof => "from above", _ => "from behind" };
                         if (x.Exposure == GroundExposure.HullDown)

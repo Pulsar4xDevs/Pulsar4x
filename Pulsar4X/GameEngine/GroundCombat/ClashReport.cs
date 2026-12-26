@@ -18,7 +18,11 @@ public sealed record GroupEntered(int Beat, int GroupId, Vec2d AtM) : GroupEvent
 public sealed record GroupActed(int Beat, int GroupId, GroupAction Action) : GroupEvent(Beat, GroupId);
 
 /// <summary>The enemy finds the group, or loses sight of it.</summary>
-public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent(Beat, GroupId);
+public sealed record GroupSpotted(int Beat, int GroupId, bool Seen) : GroupEvent(Beat, GroupId)
+{
+    /// <summary>The enemy has lost sight of it only because of the smoke between them.</summary>
+    [JsonProperty(DefaultValueHandling = DefaultValueHandling.Ignore)] public bool BySmoke { get; init; }
+}
 
 /// <summary>A move, or a turn on the spot.</summary>
 public sealed record GroupMoved(int Beat, int GroupId, Vec2d FromM, Vec2d ToM, double FacingDeg) : GroupEvent(Beat, GroupId);
@@ -97,7 +101,11 @@ public sealed record ObjectiveTaken(int Beat, int Side, int ByGroupId) : ClashEv
 public sealed record StrikeLanded(int Beat, StrikeLanding Landing) : ClashEvent(Beat);
 
 /// <summary>The smoke on the field at the end of the beat, by cell of the terrain, in whole points. None is told when there is none.</summary>
-public sealed record SmokeOnField(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels) : ClashEvent(Beat);
+public sealed record SmokeOnField(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels) : ClashEvent(Beat)
+{
+    /// <summary>By the same cells, how much of it hides heat as well; null when none does.</summary>
+    [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public IReadOnlyList<int>? BlocksThermal { get; init; }
+}
 
 /// <param name="ObjectiveBeat">When an attacker first had the objective, or null.</param>
 /// <param name="WithdrewBeat">When the army gave up, or null.</param>

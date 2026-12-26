@@ -11,9 +11,11 @@ namespace Pulsar4X.GroundCombat;
 internal static class GroundBeams
 {
     /// <summary>The share of a laser's energy that gets through smoke of 0 to 100.</summary>
-    public static double Through(double smoke, GroundSmokeRulesBlueprint rules)
+    public static double Through(double smoke, GroundSmokeRulesBlueprint rules) => Share(rules.BeamShare, smoke);
+
+    /// <summary>What a curve of the smoke rules gives for smoke of 0 to 100; 1 without a curve.</summary>
+    public static double Share(List<GroundSmokeRulesBlueprint.PointBlueprint> curve, double smoke)
     {
-        var curve = rules.BeamShare;
         if (curve.Count == 0)
             return 1;
         for (int i = 0; i < curve.Count; i++)

@@ -44,6 +44,8 @@ public sealed class ClashRunner
     {
         /// <summary>Its main gun lobs its shells.</summary>
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
+        /// <summary>The share of ordinary smoke that it sees through, 0 to 1.</summary>
+        public double SmokeSeeThrough { get; init; }
     }
 
     /// <summary>One duel table by view (front, front hull-down, side, rear, roof) and speed band.</summary>
@@ -158,6 +160,9 @@ public sealed class ClashRunner
     /// <summary>How far a unit of these components spots, against plain eyes.</summary>
     internal static double SightOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(p => p.SpotsShare).Append(1).Max();
 
+    /// <summary>The share of ordinary smoke that a unit of these components sees through, 0 to 1.</summary>
+    internal static double SeeThroughOf(IEnumerable<GroundComponentBlueprint> parts) => Math.Clamp(parts.Select(p => p.SmokeSeeThrough).Append(0).Max(), 0, 1);
+
     /// <summary>The supply points that a component holds for others.</summary>
     internal static double SuppliesOf(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.Ammunition && c.Rounds == 0 ? c.MassKg : c.SupplyPoints;
 
@@ -179,7 +184,10 @@ public sealed class ClashRunner
             var (tall, front, side, top) = SizeOf(target);
             double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
             return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
-                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats));
+                parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
+            {
+                SmokeSeeThrough = SeeThroughOf(parts),
+            };
         }
     }
 

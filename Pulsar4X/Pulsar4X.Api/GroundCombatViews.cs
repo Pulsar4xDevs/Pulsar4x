@@ -329,7 +329,11 @@ public sealed record GroundFireView(int Beat, int From, int To, int Rounds, int 
 }
 
 /// <summary>Smoke by cell of the ground, 1 to 100.</summary>
-public sealed record GroundSmokeView(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels);
+public sealed record GroundSmokeView(int Beat, IReadOnlyList<int> Cells, IReadOnlyList<int> Levels)
+{
+    /// <summary>By the same cells, how much of it hides heat from thermal sights as well; null when none does.</summary>
+    public IReadOnlyList<int>? BlocksThermal { get; init; }
+}
 
 /// <summary>Shells that artillery lobbed at a group in one beat.</summary>
 /// <param name="Observer">The group of forward observers that directed it, by its place in <see cref="GroundClashView.Groups"/>, or -1.</param>

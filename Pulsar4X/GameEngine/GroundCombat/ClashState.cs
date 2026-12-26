@@ -39,6 +39,8 @@ internal sealed class ClashState
         public double SuppressionShare = 1;
         /// <summary>From how far it is spotted, by the member that shows most, and how far it spots, by the one that sees best.</summary>
         public double Visibility, Sight = 1;
+        /// <summary>The share of ordinary smoke that it sees through, by the member with the best sights for it.</summary>
+        public double SmokeSeeThrough;
         /// <summary>One of its members that are not out has the gear of a forward observer.</summary>
         public bool Observes;
         public int EntersAt;
@@ -58,6 +60,8 @@ internal sealed class ClashState
         public SortedDictionary<string, int> Ammo = new(StringComparer.Ordinal);
         public GroupAction Action;
         public bool OnMap, Withdrawn, Moved, Fired, Spotted, SpottedChanged;
+        /// <summary>Enemies would see it, but for the smoke between them.</summary>
+        public bool BehindSmoke;
         /// <summary>In its last beat it stopped before an enemy who is close.</summary>
         public bool Blocked;
         /// <summary>The transport it sits in, or null. It is not <see cref="OnMap"/> then: it goes where that goes, and only what that has decides.</summary>
@@ -116,7 +120,15 @@ internal sealed class ClashState
     readonly ClashRunner.Shell? _topAttack;
     /// <summary>Smoke by cell, 0 to 100, and the vehicles that burn: where, and for how many beats yet. It changes only between the steps in which groups act.</summary>
     readonly double[] _smoke;
+    /// <summary>The same for smoke that hides heat as well. It lies in the same cells as the other kind, and both together count as 100 at most.</summary>
+    readonly double[] _thermalSmoke;
     readonly bool _smokeHangs;
+    /// <summary>There is smoke somewhere on the field.</summary>
+    bool _smoky;
+    /// <summary>[i, j] with i before j: the smoke between two groups, and the <see cref="_smokeState"/> that it was worked out in.</summary>
+    readonly (int State, double Ordinary, double Thermal)[,] _between;
+    /// <summary>Another number after every change of the smoke or of anybody's place.</summary>
+    int _smokeState = 1;
     readonly List<(int Cell, int Beats)> _burning = new();
     /// <summary>What a gun can fire at in this beat, a design in a group each, with the sum of what they are worth up to there.</summary>
     readonly List<(Group Target, int Kind, double UpTo)> _chances = new();
@@ -172,6 +184,8 @@ internal sealed class ClashState
         _struckSuppression = new double[_groups.Length];
         _struckLost = new double[_groups.Length];
         _smoke = new double[_terrain.Columns * _terrain.Rows];
+        _thermalSmoke = new double[_smoke.Length];
+        _between = new (int, double, double)[_groups.Length, _groups.Length];
         _smokeHangs = setup.AirDensityKgM3 >= _rules.Smoke.LeastAirKgM3;
         _topAttack = setup.Strikes == null ? null : runner.TopAttackShell();
         _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Max(p => p.Index) + 1];
@@ -215,6 +229,7 @@ internal sealed class ClashState
         g.SpeedMs = g.Kinds.Min(k => k.Piece.SpeedMs);
         g.Visibility = g.Kinds.Max(k => k.Piece.Visibility);
         g.Sight = g.Kinds.Max(k => k.Piece.Sight);
+        g.SmokeSeeThrough = g.Kinds.Max(k => k.Piece.SmokeSeeThrough);
         g.SuppressionShare = _rules.VehicleSuppressionShare + (1 - _rules.VehicleSuppressionShare) * g.Alive.Count(m => g.Pieces[m].IsPerson) / g.Alive.Count;
     }
 
@@ -578,7 +593,7 @@ internal sealed class ClashState
         Group? found = null;
         double nearest = double.PositiveInfinity;
         foreach (var g in _groups)
-            if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && _shown[g.Index, target.Index] > 0 && (g.At - target.At).Length is var distance && distance < nearest)
+            if (g.Side == side && g.Observes && g.Holds && !Pinned(g) && Sees(g, target) && (g.At - target.At).Length is var distance && distance < nearest)
                 (nearest, found) = (distance, g);
         return found;
     }
@@ -641,8 +656,22 @@ internal sealed class ClashState
     /// <summary>What hangs over the field from the beat before gets thinner, and burning vehicles add to it.</summary>
     void Drift()
     {
-        for (int cell = 0; cell < _smoke.Length; cell++)
-            _smoke[cell] *= _rules.Smoke.KeptPerBeat;
+        // With less than this in a cell, it is gone from there.
+        const double Least = 1e-3;
+        bool any = _burning.Count > 0;
+        foreach (var kind in new[] { _smoke, _thermalSmoke })
+            for (int cell = 0; _smoky && cell < kind.Length; cell++)
+            {
+                if (kind[cell] <= 0)
+                    continue;
+                kind[cell] *= _rules.Smoke.KeptPerBeat;
+                if (kind[cell] < Least)
+                    kind[cell] = 0;
+                else
+                    any = true;
+            }
+        _smoky = any;
+        _smokeState++;
         for (int i = _burning.Count - 1; i >= 0; i--)
         {
             var (cell, beats) = _burning[i];
@@ -658,35 +687,72 @@ internal sealed class ClashState
     void Smoke(Vec2d at, double size) => Smoke(at, _rules.Smoke.PerCubeRootKg * size, _rules.Smoke.RadiusMPerCubeRootKg * size);
 
     /// <summary>In the cell it is in, and in every one whose middle it reaches.</summary>
-    void Smoke(Vec2d at, double amount, double radiusM)
+    /// <param name="blocksThermal">It hides heat as well.</param>
+    void Smoke(Vec2d at, double amount, double radiusM, bool blocksThermal = false)
     {
         if (!_smokeHangs || amount <= 0 || _terrain.OnMap(at) != at)
             return;
+        var kind = blocksThermal ? _thermalSmoke : _smoke;
+        _smoky = true;
+        _smokeState++;
         int own = _terrain.CellAt(at), reach = (int)(radiusM / _terrain.CellM) + 1, column = own % _terrain.Columns, row = own / _terrain.Columns;
         for (int r = Math.Max(0, row - reach); r <= Math.Min(_terrain.Rows - 1, row + reach); r++)
             for (int c = Math.Max(0, column - reach); c <= Math.Min(_terrain.Columns - 1, column + reach); c++)
             {
                 int cell = r * _terrain.Columns + c;
                 if (cell == own || (new Vec2d((c + 0.5) * _terrain.CellM, (r + 0.5) * _terrain.CellM) - at).Length <= radiusM)
-                    _smoke[cell] = Math.Min(100, _smoke[cell] + amount);
+                    kind[cell] = Math.Min(100, kind[cell] + amount);
             }
     }
 
-    /// <summary>All the smoke on the way from one place to another, as smoke of 0 to 100 in one room.</summary>
-    double SmokeBetween(Vec2d a, Vec2d b)
+    /// <summary>All the smoke in a cell, of both kinds, 0 to 100.</summary>
+    double SmokeIn(int cell) => Math.Min(100, _smoke[cell] + _thermalSmoke[cell]);
+
+    /// <summary>
+    /// All the smoke on the way between two groups, by its metres: 200 m through smoke of 50 are 10000. The kind that hides heat as well is
+    /// counted apart. It is worked out once for each pair, until the smoke or somebody's place changes.
+    /// </summary>
+    (double Ordinary, double Thermal) SmokeBetween(Group one, Group other)
     {
-        double distance = (b - a).Length, sum = 0;
-        int steps = (int)(distance / _terrain.CellM) + 1;
-        for (int i = 0; i < steps; i++)
-            sum += _smoke[_terrain.CellAt(a + (b - a) * ((i + 0.5) / steps))];
-        return Math.Min(100, sum * distance / steps / _rules.Smoke.DepthM);
+        if (!_smoky)
+            return (0, 0);
+        // The same way along the line whoever asks, so that both find the same.
+        var (from, to) = one.Index < other.Index ? (one, other) : (other, one);
+        ref var known = ref _between[from.Index, to.Index];
+        if (known.State != _smokeState)
+        {
+            var way = to.At - from.At;
+            double distance = way.Length, ordinary = 0, thermal = 0;
+            int steps = (int)(distance / _terrain.CellM) + 1;
+            for (int i = 0; i < steps; i++)
+            {
+                int cell = _terrain.CellAt(from.At + way * ((i + 0.5) / steps));
+                thermal += _thermalSmoke[cell];
+                ordinary += Math.Min(_smoke[cell], 100 - _thermalSmoke[cell]);
+            }
+            known = (_smokeState, ordinary * distance / steps, thermal * distance / steps);
+        }
+        return (known.Ordinary, known.Thermal);
     }
+
+    /// <summary>The smoke that a group has in its eyes when it looks at another, 0 to 100. Thermal sights see through some of the ordinary kind.</summary>
+    double Haze(Group by, Group of)
+    {
+        var (ordinary, thermal) = SmokeBetween(by, of);
+        return Math.Min(100, (ordinary * (1 - by.SmokeSeeThrough) + thermal) / _rules.Smoke.SightDepthM);
+    }
+
+    /// <summary>Whether a group can see where another stands: neither the ground nor thick smoke is in the way.</summary>
+    bool Sees(Group by, Group of) => _shown[by.Index, of.Index] > 0 && (_rules.Smoke.BlocksSightAt <= 0 || Haze(by, of) < _rules.Smoke.BlocksSightAt);
 
     void TellSmoke()
     {
-        var cells = Enumerable.Range(0, _smoke.Length).Where(c => _smoke[c] >= 1).ToList();
+        if (!_smoky)
+            return;
+        var cells = Enumerable.Range(0, _smoke.Length).Where(c => SmokeIn(c) >= 1).ToList();
         if (cells.Count > 0)
-            _events.Add(new SmokeOnField(_beat, cells, cells.Select(c => (int)_smoke[c]).ToList()));
+            _events.Add(new SmokeOnField(_beat, cells, cells.Select(c => (int)SmokeIn(c)).ToList())
+                { BlocksThermal = cells.Any(c => _thermalSmoke[c] >= 1) ? cells.Select(c => (int)_thermalSmoke[c]).ToList() : null });
     }
 
     /// <summary>The share of a circle of radius <paramref name="footprint"/> that one of radius <paramref name="r"/>, so far from its middle, covers.</summary>
@@ -772,7 +838,7 @@ internal sealed class ClashState
                 continue;
             var way = e.At - g.At;
             double distance = way.Length;
-            if (_shown[g.Index, e.Index] > 0)
+            if (Sees(g, e))
                 inSight = Math.Min(inSight, distance);
             if (Dot(way, g.Facing) >= _cosDugIn * distance)
                 nearestAhead = Math.Min(nearestAhead, distance);
@@ -803,7 +869,7 @@ internal sealed class ClashState
         else if (!Suppressed(g) && FlankThreat(g) is { } flanker)
         {
             // It goes to meet them, as far as where it can see them and no further from its post than the reserve may.
-            bool seen = _shown[g.Index, flanker.Index] > 0;
+            bool seen = Sees(g, flanker);
             g.FaceTo = seen ? flanker.At : null;
             bool near = (g.At + Towards(g.At, flanker.At) * _terrain.CellM - g.Start.PositionM).Length <= _rules.ReserveM;
             Act(g, seen || !near ? GroupAction.DigIn : GroupAction.Advance, seen || !near ? null : flanker.At);
@@ -918,11 +984,19 @@ internal sealed class ClashState
                 * (g.Fired ? _rules.FiringSpotShare : 1) * (1 - _terrain.Cover[_terrain.CellAt(g.At)]);
             bool inSight = false;
             double chance = 0;
+            g.BehindSmoke = false;
             foreach (var e in _groups)
                 if (e.Side != g.Side && e.OnMap && _shown[e.Index, g.Index] > 0)
                 {
+                    if (!Sees(e, g))
+                    {
+                        g.BehindSmoke = true;
+                        continue;
+                    }
                     inSight = true;
-                    chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * e.Sight));
+                    double clear = GroundBeams.Share(_rules.Smoke.SightShare, Haze(e, g));
+                    if (clear > 0)
+                        chance = Math.Max(chance, 1 - (e.At - g.At).Length / (range * e.Sight * clear));
                 }
             bool seen = inSight && (g.Spotted || roll < chance);
             g.SpottedChanged = seen != g.Spotted;
@@ -931,7 +1005,7 @@ internal sealed class ClashState
         foreach (var g in _groups)
         {
             if (g.SpottedChanged)
-                _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted));
+                _events.Add(new GroupSpotted(_beat, g.Start.Id, g.Spotted) { BySmoke = !g.Spotted && g.BehindSmoke });
             g.SpottedChanged = false;
         }
     }
@@ -1053,6 +1127,7 @@ internal sealed class ClashState
     /// <summary>Who can see whom now. Two groups that both stayed where they were see what they saw.</summary>
     void Look(bool everyone)
     {
+        _smokeState++;
         foreach (var a in _groups)
             foreach (var b in _groups)
             {
@@ -1093,7 +1168,7 @@ internal sealed class ClashState
         double sum = 0;
         _chances.Clear();
         foreach (var e in _groups)
-            if (e.Side != g.Side && e.OnMap && e.Alive.Count > 0 && e.Spotted && _shown[g.Index, e.Index] > 0)
+            if (e.Side != g.Side && e.OnMap && e.Alive.Count > 0 && e.Spotted && Sees(g, e))
             {
                 var way = e.At - g.At;
                 double distance = way.Length;
@@ -1176,7 +1251,7 @@ internal sealed class ClashState
         double pick = g.Random.NextDouble() * targets.Sum(t => t.Group.Alive.Count);
         var (target, by, scatterM, aimM) = targets.First(t => (pick -= t.Group.Alive.Count) < 0);
         // Those with lasers are blinded first.
-        if (weapon.Shells.FirstOrDefault(s => s.Round.Smoke > 0 && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is { } smoke && _smokeHangs && _smoke[_terrain.CellAt(target.At)] <= _rules.Smoke.EnoughSmoke
+        if (weapon.Shells.FirstOrDefault(s => s.Round.Smoke > 0 && g.Ammo.GetValueOrDefault(s.Round.UniqueID) > 0) is { } smoke && _smokeHangs && SmokeIn(_terrain.CellAt(target.At)) <= _rules.Smoke.EnoughSmoke
             && target.Guns.Any(p => p.Weapons.Any(w => w.Shells.Any(s => s.Round.Beam != null))))
             round = smoke.Round;
 
@@ -1246,10 +1321,16 @@ internal sealed class ClashState
         double spread = gun.SpreadMrad / 1000 * range, place = piece.IsPerson ? _rules.PersonPlaceErrorM : _rules.VehiclePlaceErrorM;
         double hit = 1 - Math.Exp(-area / (2 * Math.PI * (spread * spread + place * place)));
 
+        // As in a room, whoever aims through smoke hits less.
+        double aim = 1 - (1 - _rules.Smoke.HitShare) * Haze(g, e) / 100;
+        hit *= aim;
+        fragments *= aim;
+
         double calibre = round.CalibreMm / 1000, slowing;
         if (round.Beam is { } beam)
         {
-            slowing = beam.ExtinctionPerKm * _setup.AirDensityKgM3 / EarthAirKgM3 * range / 1000 - Math.Log(GroundBeams.Through(SmokeBetween(g.At, e.At), _rules.Smoke));
+            var (ordinary, thermal) = SmokeBetween(g, e);
+            slowing = beam.ExtinctionPerKm * _setup.AirDensityKgM3 / EarthAirKgM3 * range / 1000 - Math.Log(GroundBeams.Through(Math.Min(100, (ordinary + thermal) / _rules.Smoke.DepthM), _rules.Smoke));
             hit *= GroundBeams.HitShare(Math.Exp(-slowing), _runner.Rules.SpeedBands);
         }
         else
@@ -1308,14 +1389,14 @@ internal sealed class ClashState
                 // On friend and enemy alike.
                 int told = _events.Count;
                 _events.Add(fire);
-                double smoke = _runner.Data.GroundRounds[fire.RoundId].Smoke;
+                var round = _runner.Data.GroundRounds[fire.RoundId];
                 foreach (var at in fire.LandedM)
                 {
                     foreach (var e in _groups)
                         if (e.OnMap && e.Alive.Count > 0)
                             Struck(e, at, fire.LethalRadiusM, fire.SuppressionRadiusM, suppression, g.Start.Id, fire.RoundId, g.Random);
                     Smoke(at, fire.LethalRadiusM / _rules.Strike.LethalMPerCubeRootKg);
-                    Smoke(at, smoke, _rules.Smoke.ShellRadiusM);
+                    Smoke(at, round.Smoke, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
                 }
                 _events[told] = fire with { Hits = _events.Count - told - 1 };
                 _shelled[1 - g.Side] = true;

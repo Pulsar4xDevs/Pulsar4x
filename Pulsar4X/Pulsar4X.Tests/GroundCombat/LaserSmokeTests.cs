@@ -71,6 +71,10 @@ public class LaserSmokeTests
     {
         var field = new ClashTestField();
         field.Rules.Beats = 12;
+        // Only what smoke does to the light: here it neither hides anybody nor spoils the aim (SmokeSpottingTests).
+        field.Rules.Smoke.BlocksSightAt = 0;
+        field.Rules.Smoke.SightShare.Clear();
+        field.Rules.Smoke.HitShare = 1;
         List<ClashReport> Runs(bool smoky, string shooters = "laser-section", double air = 1.2) => Enumerable.Range(1, 60).Select(s => field.Runner.Run(Range(field, s, smoky, shooters, air))).ToList();
         var (clear, smoky, rifles, riflesInSmoke, vacuum) = (Runs(false), Runs(true), Runs(false, "rifle-section"), Runs(true, "rifle-section"), Runs(true, air: 0));
         double Share(List<ClashReport> runs) => Fire(runs).Average(f => f.BeamShare!.Value);
@@ -130,6 +134,8 @@ public class LaserSmokeTests
     public void Artillery_WithSmokeShells_LaysThemOnLasers_AndOnNobodyElse()
     {
         var field = new ClashTestField(coarse: true);
+        // The lasers stay in sight in their smoke, so that the battery goes on firing at them.
+        field.Rules.Smoke.BlocksSightAt = 0;
         ClashReport Run(int seed, string enemy)
         {
             GroupState Group(int id, string design, double x) => GroupState.Fresh(id, field.Data.GroundGroups[design], 1, new Vec2d(x, 2000), id < 100 ? 0 : 180, 0, field.Runner);

@@ -136,6 +136,15 @@
             { "Smoke": 100, "Share": 0.02 }
           ],
           "DepthM": 200,
+          "SightDepthM": 100,
+          "SightShare": [
+            { "Smoke": 0, "Share": 1 },
+            { "Smoke": 20, "Share": 0.7 },
+            { "Smoke": 40, "Share": 0.4 },
+            { "Smoke": 60, "Share": 0.15 }
+          ],
+          "BlocksSightAt": 60,
+          "HitShare": 0.3,
           "KeptPerBeat": 0.7,
           "LeastAirKgM3": 0.01,
           "PerCubeRootKg": 12,

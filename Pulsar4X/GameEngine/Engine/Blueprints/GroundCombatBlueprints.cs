@@ -149,6 +149,11 @@ namespace Pulsar4X.Blueprints
         /// with lasers, and never straight at anybody.
         /// </summary>
         public double Smoke { get; set; }
+        /// <summary>
+        /// Its smoke hides heat as well (multispectral smoke): thermal sights see no more through it than plain eyes do. Ordinary smoke they see
+        /// through in part (<see cref="GroundComponentBlueprint.SmokeSeeThrough"/>). Both weaken lasers.
+        /// </summary>
+        public bool BlocksThermal { get; set; }
     }
 
     /// <summary>One pulse of a laser that soldiers or vehicles carry.</summary>
@@ -299,6 +304,11 @@ namespace Pulsar4X.Blueprints
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
         public double SpotsShare { get; set; }
+        /// <summary>
+        /// Thermal sights and their like: the share of ordinary smoke that its unit sees through, 0 to 1. 0 for optics that only magnify. The best
+        /// component counts. Smoke that <see cref="GroundRoundBlueprint.BlocksThermal"/> hides things from it as from anybody.
+        /// </summary>
+        public double SmokeSeeThrough { get; set; }
         /// <summary>Its unit is a forward observer: what it sees, guns in the rear and ships in orbit hit far better.</summary>
         public bool Observer { get; set; }
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
@@ -574,7 +584,8 @@ namespace Pulsar4X.Blueprints
 
     /// <summary>
     /// Smoke over a battlefield, 0 to 100 in each cell of the ground. Bursts, burning vehicles and smoke shells make it, and it drifts away from
-    /// beat to beat. It weakens lasers and nothing else.
+    /// beat to beat. It weakens lasers, and hides who is in it or behind it: thin smoke shortens the range of sight and spoils the aim, thick smoke
+    /// cuts the line of sight. Smoke that hides heat as well (<see cref="GroundRoundBlueprint.BlocksThermal"/>) is counted apart in each cell.
     /// </summary>
     public class GroundSmokeRulesBlueprint
     {
@@ -589,6 +600,18 @@ namespace Pulsar4X.Blueprints
         public List<PointBlueprint> BeamShare { get; set; } = new();
         /// <summary>So many metres through smoke of 100 count as smoke of 100 on the curve; half as many, as smoke of 50.</summary>
         public double DepthM { get; set; } = 1;
+
+        // ----- sight; without these numbers smoke hides nobody -----
+        /// <summary>As <see cref="DepthM"/>, for eyes: smoke hides sooner than it stops a laser.</summary>
+        public double SightDepthM { get; set; } = 1;
+        /// <summary>By the smoke on the way, what is left of the range from which a group is spotted. In order of smoke, with straight lines between the points.</summary>
+        public List<PointBlueprint> SightShare { get; set; } = new();
+        /// <summary>With so much smoke or more on the way nobody sees through: the target is no longer spotted, and no gun is aimed straight at it. 0: smoke never does that.</summary>
+        public double BlocksSightAt { get; set; }
+        /// <summary>What smoke of 100 on the way would leave of the chance to hit with a gun aimed straight, as <see cref="GroundInteriorRulesBlueprint.SmokeHitShare"/> does in a room; less smoke leaves more.</summary>
+        public double HitShare { get; set; } = 1;
+
+        // ----- where it comes from, and how long it stays -----
         /// <summary>What is left of it after a beat.</summary>
         public double KeptPerBeat { get; set; }
         /// <summary>No smoke hangs in air thinner than this.</summary>
