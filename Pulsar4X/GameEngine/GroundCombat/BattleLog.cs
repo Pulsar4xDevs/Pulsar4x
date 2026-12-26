@@ -39,6 +39,7 @@ public static class BattleLog
             var ids = side.Start.Select(g => g.Id).ToHashSet();
             var shelled = report.Events.OfType<GroupShelled>().Where(f => ids.Contains(f.GroupId)).ToList();
             var rounds = report.Events.OfType<GroupFired>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds)).Concat(shelled.Select(f => (f.RoundId, f.Rounds)))
+                .Concat(report.Events.OfType<GroupSmoked>().Where(f => ids.Contains(f.GroupId)).Select(f => (f.RoundId, f.Rounds)))
                 .GroupBy(f => f.RoundId).OrderBy(r => r.Key, StringComparer.Ordinal)
                 .Select(r => $"{r.Sum(f => f.Rounds)} x {data.GroundRounds[r.Key].Name}").ToList();
             text.Append(culture, $"\n    {side.Name}: {side.Start.Count} groups, lost {Out(side.End, true) - Out(side.Start, true)} people and {Out(side.End, false) - Out(side.Start, false)} vehicles and guns, ")

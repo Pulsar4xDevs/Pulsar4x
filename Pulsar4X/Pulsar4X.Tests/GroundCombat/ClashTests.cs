@@ -205,6 +205,7 @@ public class ClashTests
                     case GroupPressed x: groups[x.GroupId] = groups[x.GroupId] with { Suppression = x.Suppression, Morale = x.Morale, DugIn = x.DugIn, Mood = x.Mood }; break;
                     case GroupWithdrew x: groups[x.GroupId] = groups[x.GroupId] with { Withdrawn = true }; break;
                     case GroupFired x: ammo[x.GroupId][x.RoundId] -= x.Rounds; break;
+                    case GroupSmoked x: ammo[x.GroupId][x.RoundId] -= x.Rounds; break;
                     case GroupResupplied x: ammo[x.GroupId][x.RoundId] += x.Rounds; break;
                     case MemberHit x:
                         Assert.That(members[x.GroupId].Remove((x.DesignId, x.Before)), Is.True, "someone was in the condition it says");

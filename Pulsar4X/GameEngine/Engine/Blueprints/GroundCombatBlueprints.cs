@@ -309,6 +309,16 @@ namespace Pulsar4X.Blueprints
         /// component counts. Smoke that <see cref="GroundRoundBlueprint.BlocksThermal"/> hides things from it as from anybody.
         /// </summary>
         public double SmokeSeeThrough { get; set; }
+        /// <summary>
+        /// Equipment only: smoke with which a unit hides itself, such as the grenades of a soldier or the dischargers of a tank. It is a round with
+        /// <see cref="GroundRoundBlueprint.Smoke"/>, and one that <see cref="GroundRoundBlueprint.BlocksThermal"/> hides from thermal sights too. When
+        /// it is used, <see cref="GroundSmokeRulesBlueprint"/> says.
+        /// </summary>
+        public string SelfSmokeRound { get; set; } = "";
+        /// <summary>How many of them it holds. They are filled up between the clashes of a battle, not in one.</summary>
+        public int SelfSmokeCharges { get; set; }
+        /// <summary>For a vehicle: it is fixed to the outside. It takes no room in the hull, and shots at the vehicle do not meet it.</summary>
+        public bool Outside { get; set; }
         /// <summary>Its unit is a forward observer: what it sees, guns in the rear and ships in orbit hit far better.</summary>
         public bool Observer { get; set; }
         /// <summary>Equipment only: what it holds for others. A point is a kilogram of ammunition, fuel or spare parts.</summary>
@@ -619,10 +629,16 @@ namespace Pulsar4X.Blueprints
         /// <summary>The smoke and dust of a burst, and how far they reach, times the cube root of its blast in kilograms of TNT.</summary>
         public double PerCubeRootKg { get; set; }
         public double RadiusMPerCubeRootKg { get; set; }
-        /// <summary>How far the smoke of one smoke shell reaches.</summary>
+        /// <summary>How far the smoke of one smoke shell, or of what a unit hides itself with, reaches.</summary>
         public double ShellRadiusM { get; set; }
-        /// <summary>Artillery fires no more smoke at a group with more than this over it.</summary>
+        /// <summary>Artillery fires no more smoke at a group with more than this over it, and no group hides itself in more.</summary>
         public double EnoughSmoke { get; set; }
+        /// <summary>
+        /// Ground with less cover than this is open. A group that is spotted and under fire uses its own smoke
+        /// (<see cref="GroundComponentBlueprint.SelfSmokeRound"/>) when it pulls back, when it is pinned or shaken in the open with nothing dug, and,
+        /// as a transport, when soldiers get out of it.
+        /// </summary>
+        public double OpenCover { get; set; }
         /// <summary>What a burning vehicle adds in a beat, and for how many beats.</summary>
         public double WreckPerBeat { get; set; }
         public int WreckBeats { get; set; }

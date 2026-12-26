@@ -151,6 +151,7 @@
           "RadiusMPerCubeRootKg": 10,
           "ShellRadiusM": 75,
           "EnoughSmoke": 60,
+          "OpenCover": 0.3,
           "WreckPerBeat": 25,
           "WreckBeats": 12
         },
@@ -630,6 +631,30 @@
       "DragCoefficient": 0.3,
       "Material": "steel",
       "Smoke": 40
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-smoke-discharger",
+      "Name": "smoke discharger salvo",
+      "CalibreMm": 80,
+      "MassKg": 8,
+      "CartridgeKg": 10,
+      "Material": "steel",
+      "Smoke": 50
+    }
+  },
+  {
+    "Type": "GroundRound",
+    "Payload": {
+      "UniqueID": "round-smoke-grenade",
+      "Name": "smoke grenade",
+      "CalibreMm": 60,
+      "MassKg": 0.5,
+      "CartridgeKg": 0.6,
+      "Material": "steel",
+      "Smoke": 20
     }
   },
   {
@@ -1277,6 +1302,32 @@
   {
     "Type": "GroundComponent",
     "Payload": {
+      "UniqueID": "smoke-grenades",
+      "Name": "Smoke grenades",
+      "Kind": "Equipment",
+      "MassKg": 1.2,
+      "SelfSmokeRound": "round-smoke-grenade",
+      "SelfSmokeCharges": 2
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
+      "UniqueID": "smoke-dischargers",
+      "Name": "Smoke dischargers",
+      "Kind": "Equipment",
+      "MassKg": 40,
+      "HitPoints": 5,
+      "SizeM": [0.4, 0.3, 0.3],
+      "Material": "steel",
+      "Outside": true,
+      "SelfSmokeRound": "round-smoke-discharger",
+      "SelfSmokeCharges": 2
+    }
+  },
+  {
+    "Type": "GroundComponent",
+    "Payload": {
       "UniqueID": "sealed-suit",
       "Name": "Sealed suit",
       "Kind": "WornArmour",
@@ -1662,7 +1713,7 @@
       "UniqueID": "rifle-soldier",
       "Name": "Rifle soldier",
       "Species": "species-human",
-      "Components": [ "uniform", "rifle", "rifle-magazines" ]
+      "Components": [ "uniform", "rifle", "rifle-magazines", "smoke-grenades" ]
     }
   },
   {
@@ -1671,7 +1722,7 @@
       "UniqueID": "rifle-soldier-armoured",
       "Name": "Rifle soldier in body armour",
       "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "rifle", "rifle-magazines" ]
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "rifle", "rifle-magazines", "smoke-grenades" ]
     }
   },
   {
@@ -1680,7 +1731,7 @@
       "UniqueID": "machine-gunner",
       "Name": "Machine gunner",
       "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "light-machine-gun", "light-machine-gun-belts", "field-glasses" ]
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "uniform", "light-machine-gun", "light-machine-gun-belts", "field-glasses", "smoke-grenades" ]
     }
   },
   {
@@ -1690,7 +1741,7 @@
       "Name": "Tank",
       "Components": [
         "tank-hull", "tank-gun-75mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-rack-75mm-sabot", "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts"
+        "shell-rack-75mm-sabot", "shell-rack-75mm-sabot", "shell-rack-75mm-he", "shell-rack-75mm-frag", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
       ]
     }
   },
@@ -1701,7 +1752,7 @@
       "Name": "Light scout tank",
       "Components": [
         "light-tank-hull", "autocannon-30mm", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics"
+        "shell-box-30mm-ap", "shell-box-30mm-he", "coaxial-machine-gun", "machine-gun-belts", "scout-optics", "smoke-dischargers"
       ]
     }
   },
@@ -1712,7 +1763,7 @@
       "Name": "Heavy tank",
       "Components": [
         "heavy-tank-hull", "tank-gun-105mm", "crewman", "crewman", "crewman", "crewman", "tank-engine", "tank-track", "tank-track",
-        "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot", "coaxial-machine-gun", "machine-gun-belts"
+        "shell-rack-105mm-sabot", "shell-rack-105mm-he", "shell-rack-105mm-sabot", "coaxial-machine-gun", "machine-gun-belts", "smoke-dischargers"
       ]
     }
   },
@@ -1752,7 +1803,7 @@
       "UniqueID": "assault-trooper",
       "Name": "Assault trooper",
       "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "rifle", "rifle-magazines", "breaching-kit" ]
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "rifle", "rifle-magazines", "breaching-kit", "smoke-grenades" ]
     }
   },
   {
@@ -1783,7 +1834,7 @@
       "UniqueID": "laser-trooper",
       "Name": "Laser trooper",
       "Species": "species-human",
-      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "laser-rifle", "laser-power-pack" ]
+      "Components": [ "helmet", "rifle-plates", "fragment-vest", "sealed-suit", "laser-rifle", "laser-power-pack", "smoke-grenades" ]
     }
   },
   {
@@ -1810,7 +1861,7 @@
       "Name": "Armoured troop carrier",
       "Components": [
         "troop-carrier-hull", "autocannon-30mm", "crewman", "crewman", "carrier-engine", "light-track", "light-track",
-        "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench", "troop-bench"
+        "shell-box-30mm-ap", "shell-box-30mm-he", "troop-bench", "troop-bench", "smoke-dischargers"
       ]
     }
   },

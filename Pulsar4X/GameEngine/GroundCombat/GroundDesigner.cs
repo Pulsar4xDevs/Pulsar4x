@@ -66,7 +66,7 @@ public static class GroundDesigner
             return true;
         try
         {
-            GroundPlacer.Place(hull, parts.Where(p => p.Kind != GroundComponentKind.Hull).ToList());
+            GroundPlacer.Place(hull, parts.Where(p => p.Kind != GroundComponentKind.Hull && !p.Outside).ToList());
             return true;
         }
         catch (ArgumentException)
@@ -117,6 +117,8 @@ public static class GroundDesigner
                 return "It needs a gun, or supplies or soldiers to carry.";
             if (guns.Count(g => !g.Secondary) > 1 || guns.Count(g => g.Secondary) > 1)
                 return "It has room for one main gun and one machine gun.";
+            if (parts.Where(p => p.Outside).GroupBy(p => p.UniqueID).FirstOrDefault(p => p.Count() > 1) is { } twice)
+                return $"There is place on the outside for one set of {twice.First().Name.ToLowerInvariant()}.";
         }
         var fires = guns.SelectMany(g => g.AlsoFires.Prepend(g.Round)).ToHashSet();
         var rounds = parts.Where(p => p.Kind == GroundComponentKind.Ammunition && p.Rounds > 0).Select(p => (Part: p, Round: p.Round != "" ? p.Round : guns.FirstOrDefault()?.Round ?? "")).ToList();
@@ -254,11 +256,15 @@ public static class GroundDesigner
             Add("Equipment", "A soldier can carry", $"{raising.MostItemsOnPerson} items and {raising.MostItemKgOnPerson:0.#} kg; {Math.Max(0, raising.MostItemsOnPerson - items.Count)} and {Math.Max(0, raising.MostItemKgOnPerson - items.Sum(i => i.MassKg)):0.#} kg left");
         else if (!person && parts.Any(p => p.Kind == GroundComponentKind.Hull))
         {
-            var room = data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Equipment && !ForSoldiers(c) && Fits("", design.Components.Append(c.UniqueID), data)).Select(c => c.Name).ToList();
+            var room = data.GroundComponents.Values.Where(c => c.Kind == GroundComponentKind.Equipment && !ForSoldiers(c) && !c.Outside && Fits("", design.Components.Append(c.UniqueID), data)).Select(c => c.Name).ToList();
             Add("Equipment", "Room left for", room.Count == 0 ? "nothing more without giving up ammunition" : string.Join(", ", room.Take(room.Count - 1).Append((room.Count > 1 ? "or " : "") + room[^1])));
         }
         Add("Equipment", "Forward observer", parts.Any(p => p.Observer)
             ? $"yes: artillery and ships in orbit hit what it sees with {100 * clash.IndirectFire.ObservedScatterShare:0} % of their usual scatter, and hit that first" : "no");
+
+        var smoke = parts.Where(p => p.SelfSmokeCharges > 0 && data.GroundRounds.ContainsKey(p.SelfSmokeRound)).ToList();
+        Add("Equipment", "Smoke of its own", smoke.Count == 0 ? "none" : string.Join(", ", smoke.Select(p => $"{p.SelfSmokeCharges} x {data.GroundRounds[p.SelfSmokeRound].Name}")) + "; "
+            + SelfSmoke(smoke.Any(p => data.GroundRounds[p.SelfSmokeRound].BlocksThermal)));
 
         double supplies = parts.Sum(ClashRunner.SuppliesOf);
         if (supplies > 0)
@@ -321,6 +327,10 @@ public static class GroundDesigner
         return areas.Count > 2 ? "Whole body" : string.Join(" and ", areas.Select((a, i) => i == 0 ? a.Name : a.Name.ToLowerInvariant()));
     }
 
+    /// <summary>What the smoke that a unit carries for itself is for.</summary>
+    static string SelfSmoke(bool blocksThermal) => "a group that is spotted and under fire hides itself in smoke when it pulls back, is pinned or shaken in the open, or lets soldiers out"
+        + (blocksThermal ? "; thermal sights do not see through it" : "");
+
     /// <summary>What a component is, in a line.</summary>
     internal static string Describe(GroundComponentBlueprint c, ModDataStore data)
     {
@@ -333,6 +343,7 @@ public static class GroundDesigner
             _ when IsEquipment(c) => string.Join("; ", new[]
             {
                 c.Observer ? "directs artillery and strikes from orbit" : "", c.SpotsShare > 1 ? $"spots {100 * (c.SpotsShare - 1):0} % further than plain eyes" : "",
+                c.SelfSmokeCharges > 0 && data.GroundRounds.TryGetValue(c.SelfSmokeRound, out var smoke) ? $"{c.SelfSmokeCharges} x {smoke.Name}: {SelfSmoke(smoke.BlocksThermal)}" : "",
                 c.SmokeSeeThrough > 0 ? $"sees through {100 * c.SmokeSeeThrough:0} % of ordinary smoke" : "",
                 ClashRunner.SuppliesOf(c) > 0 ? $"{ClashRunner.SuppliesOf(c):0} supply points for others" : "",
                 c.Charge is { Count: > 0 } charge ? $"{charge.Count} breaching charges of {charge.TntKg:0.#} kg for doors and walls" : "",

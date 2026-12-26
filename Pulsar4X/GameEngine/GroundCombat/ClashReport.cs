@@ -48,6 +48,10 @@ public sealed record GroupFired(int Beat, int GroupId, int TargetId, string Roun
 public sealed record GroupShelled(int Beat, int GroupId, int TargetId, string RoundId, int Rounds, int Hits, double RangeM, int? ObserverId, IReadOnlyList<Vec2d> LandedM,
     double LethalRadiusM, double SuppressionRadiusM) : GroupEvent(Beat, GroupId);
 
+/// <summary>A group hides itself with smoke of its own, where it stands at the start of the beat.</summary>
+/// <param name="Reason">Such as "it is pinned in the open".</param>
+public sealed record GroupSmoked(int Beat, int GroupId, string RoundId, int Rounds, string Reason) : GroupEvent(Beat, GroupId);
+
 /// <summary>The shot of a duel table that a hit was drawn as. With the table's data it can be fired again (<see cref="DuelTableSampler.Replay"/>).</summary>
 /// <param name="RoundId">What hit: the round that was fired, or, from a shell that burst, its fragment.</param>
 /// <param name="SpeedBand">Index in the rules' speed bands.</param>

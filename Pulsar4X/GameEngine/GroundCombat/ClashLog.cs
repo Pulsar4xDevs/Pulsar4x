@@ -134,6 +134,9 @@ public static class ClashLog
                         Tell(string.Create(culture, $"{names[x.GroupId]} shells {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)} from {x.RangeM:0} m, ")
                             + (x.ObserverId is { } observer ? $"directed by {names[observer]}: " : "without an observer: ") + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
                         break;
+                    case GroupSmoked x:
+                        Tell($"{names[x.GroupId]} hides itself in smoke with {x.Rounds} x {Round(x.RoundId)}: {x.Reason}.");
+                        break;
                     case GroupPressed x:
                         var (suppression, level, mood) = minds[x.GroupId];
                         if (State(suppression) != State(x.Suppression))

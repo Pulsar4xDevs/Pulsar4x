@@ -346,6 +346,7 @@ internal sealed class ClashState
                 Decide(InTurn(i));
             foreach (var g in _groups)
                 g.Harmed = false;
+            Hide();
             Spot();
             Move();
             Ride();
@@ -744,6 +745,37 @@ internal sealed class ClashState
 
     /// <summary>Whether a group can see where another stands: neither the ground nor thick smoke is in the way.</summary>
     bool Sees(Group by, Group of) => _shown[by.Index, of.Index] > 0 && (_rules.Smoke.BlocksSightAt <= 0 || Haze(by, of) < _rules.Smoke.BlocksSightAt);
+
+    /// <summary>
+    /// Groups that are spotted and under fire hide themselves in smoke of their own where they stand, when they have to (<see cref="WhyHide"/>),
+    /// with as much as it takes and no more. All decide by the smoke there was before any of them did.
+    /// </summary>
+    void Hide()
+    {
+        if (!_smokeHangs)
+            return;
+        var smoked = new List<(Group Group, GroundRoundBlueprint Round, int Rounds, string Reason)>();
+        foreach (var g in _groups)
+        {
+            if (!g.OnMap || !g.Spotted || g.QuietBeats > 0 || SmokeIn(_terrain.CellAt(g.At)) is var now && now > _rules.Smoke.EnoughSmoke || WhyHide(g) is not { } reason
+                || g.Kinds.SelectMany(k => k.Piece.SmokeCharges.Keys).FirstOrDefault(r => g.Ammo.GetValueOrDefault(r) > 0 && _runner.Data.GroundRounds[r].Smoke > 0) is not { } id)
+                continue;
+            var round = _runner.Data.GroundRounds[id];
+            smoked.Add((g, round, Math.Min(g.Ammo[id], (int)Math.Ceiling((100 - now) / round.Smoke)), reason));
+        }
+        foreach (var (g, round, rounds, reason) in smoked)
+        {
+            g.Ammo[round.UniqueID] -= rounds;
+            _events.Add(new GroupSmoked(_beat, g.Start.Id, round.UniqueID, rounds, reason));
+            Smoke(g.At, rounds * round.Smoke, _rules.Smoke.ShellRadiusM, round.BlocksThermal);
+        }
+    }
+
+    /// <summary>What a group under fire needs smoke of its own for, or null.</summary>
+    string? WhyHide(Group g)
+        => g.Action is GroupAction.Withdraw or GroupAction.Rout ? "it is pulling back"
+            : g.Brought.Any(b => b.Transport == g && b.GetsOut != "") ? "soldiers get out of it"
+            : g.DugInLevel == 0 && _terrain.Cover[_terrain.CellAt(g.At)] < _rules.Smoke.OpenCover && (Pinned(g) || g.Mood == GroupMood.Shaken) ? $"it is {(Pinned(g) ? "pinned" : "shaken")} in the open" : null;
 
     void TellSmoke()
     {

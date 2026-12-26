@@ -46,6 +46,8 @@ public sealed class ClashRunner
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
         /// <summary>The share of ordinary smoke that it sees through, 0 to 1.</summary>
         public double SmokeSeeThrough { get; init; }
+        /// <summary>The smoke it hides itself with: charges by round id. They are among its ammunition, but no gun fires them.</summary>
+        public required IReadOnlyDictionary<string, int> SmokeCharges { get; init; }
     }
 
     /// <summary>One duel table by view (front, front hull-down, side, rear, roof) and speed band.</summary>
@@ -121,7 +123,7 @@ public sealed class ClashRunner
         foreach (var (design, count) in members)
         {
             var piece = PieceOf(design);
-            foreach (var (round, rounds) in piece.Magazine)
+            foreach (var (round, rounds) in piece.Magazine.Concat(piece.SmokeCharges))
                 ammo[round] = ammo.GetValueOrDefault(round) + count * rounds;
             if (piece.SuppliesKg > 0)
                 ammo[Supplies] = ammo.GetValueOrDefault(Supplies) + (int)(count * piece.SuppliesKg);
@@ -187,6 +189,7 @@ public sealed class ClashRunner
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
                 SmokeSeeThrough = SeeThroughOf(parts),
+                SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };
         }
     }

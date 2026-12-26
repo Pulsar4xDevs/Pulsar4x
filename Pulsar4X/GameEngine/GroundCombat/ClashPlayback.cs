@@ -74,6 +74,9 @@ public static class ClashPlayback
                     case GroupShelled x:
                         Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.RoundId, -x.Rounds) });
                         break;
+                    case GroupSmoked x:
+                        Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.RoundId, -x.Rounds) });
+                        break;
                     case GroupResupplied x:
                         Change(x.GroupId, g => g with { Ammo = Add(g.Ammo, x.RoundId, x.Rounds) });
                         Change(x.FromGroupId, g => g with { Ammo = Add(g.Ammo, ClashRunner.Supplies, -x.SuppliesKg) });

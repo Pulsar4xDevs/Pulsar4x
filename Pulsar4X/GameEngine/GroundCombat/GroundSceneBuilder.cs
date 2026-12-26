@@ -131,7 +131,7 @@ public static class GroundSceneBuilder
         if (hulls.Count != 1 || hulls[0].Hull is not { } hull)
             throw new ArgumentException($"a vehicle needs one hull and has {hulls.Count}");
 
-        var parts = GroundPlacer.Place(hull, components.Where(c => c.Kind != GroundComponentKind.Hull).ToList()).Select(p =>
+        var parts = GroundPlacer.Place(hull, components.Where(c => c.Kind != GroundComponentKind.Hull && !c.Outside).ToList()).Select(p =>
         {
             var c = p.Component;
             var (role, module, contents) = c.Kind switch
