@@ -236,12 +236,10 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Storage Volume') / 1000000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.60",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.25",
         "electric-motor": "[Mass] * 0.05",
-        "power-harness": "[Mass] * 0.05",
-        "control-unit": "[Mass] * 0.05"
+        "power-harness": "[Mass] * 0.05"
       },
       "Shape": {
         "Envelope": {
@@ -269,10 +267,8 @@
             "Thickness": 0.04,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0,
               "structural-steel": 1.0,
-              "electric-motor": 1.0,
-              "control-unit": 1.0
+              "electric-motor": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 1 }
           },
@@ -295,9 +291,9 @@
             "W": 0.14,
             "H": 0.6,
             "Resources": {
-              "iron": 0.3,
               "space-crete": 0.3,
-              "power-harness": 0.3
+              "power-harness": 0.3,
+              "structural-steel": 0.3
             },
             "Rise": { "Form": "Block", "Top": 0.2 }
           }
@@ -705,9 +701,8 @@
         "BuildPointCost": "8000 * Pow(PropertyValue('Size') / 100000, 1.15)"
       },
       "ResourceCost": {
-        "iron": "[Mass] * 0.30",
+        "structural-steel": "[Mass] * 0.50",
         "space-crete": "[Mass] * 0.30",
-        "structural-steel": "[Mass] * 0.20",
         "fluid-system": "[Mass] * 0.05",
         "power-harness": "[Mass] * 0.05",
         "control-unit": "[Mass] * 0.10"
@@ -738,7 +733,7 @@
             "H": 0.55,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.04 }
           },
@@ -751,7 +746,7 @@
             "H": 0.55,
             "Resources": {
               "space-crete": 1.0,
-              "iron": 1.0
+              "structural-steel": 1.0
             },
             "Rise": { "Form": "Block", "Top": 0.04 }
           },
@@ -775,7 +770,6 @@
             "W": 0.3,
             "H": 0.42,
             "Resources": {
-              "iron": 1.0,
               "structural-steel": 1.0,
               "power-harness": 1.0,
               "fluid-system": 1.0,
@@ -792,7 +786,6 @@
             "H": 0.5,
             "Thickness": 0.03,
             "Resources": {
-              "iron": 1.0,
               "structural-steel": 1.0
             },
             "Rise": { "Form": "Hall", "Top": 0.8 }

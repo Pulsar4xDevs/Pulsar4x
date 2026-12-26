@@ -36,7 +36,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 60000 },
         { "Id": "precision-assembly", "Amount": 40000 },
-        { "Id": "structural-steel", "Amount": 60000 },
+        { "Id": "structural-steel", "Amount": 310000 },
         { "Id": "light-structure", "Amount": 20000 },
         { "Id": "fluid-system", "Amount": 20000 },
         { "Id": "electric-motor", "Amount": 25000 },
@@ -50,7 +50,7 @@
         { "Id": "medical-supplies", "Amount": 500 },
         { "Id": "luxury-goods", "Amount": 250 },
         { "Id": "fissile-fuels", "Amount": 72 },
-        { "Id": "iron", "Amount": 500000 },
+        { "Id": "iron", "Amount": 250000 },
         { "Id": "hydrocarbons", "Amount": 50000 },
         { "Id": "stainless-steel", "Amount": 100000 },
         { "Id": "chromium", "Amount": 50000 },
@@ -67,7 +67,11 @@
         { "Id": "default-design-ship-construction", "Amount": 1, "Type": "byCount" },
         { "Id": "rp-1", "Amount": 50000000, "Type": "byCount" },
         { "Id": "methalox", "Amount": 9000000, "Type": "byCount" },
-        { "Id": "hydrolox", "Amount": 9000000, "Type": "byCount" }
+        { "Id": "hydrolox", "Amount": 9000000, "Type": "byCount" },
+        { "Id": "electronics", "Amount": 10000 },
+        { "Id": "magnet-coil", "Amount": 10000 },
+        { "Id": "advanced-control-unit", "Amount": 10000 },
+        { "Id": "superalloy", "Amount": 10000 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -219,7 +223,11 @@
         "tech-conventional-engine-max-power",
         "tech-conventional-engine-max-power",
         "tech-battery-capacity",
-        "tech-battery-capacity"
+        "tech-battery-capacity",
+        "electronics",
+        "magnet-coil",
+        "advanced-control-unit",
+        "superalloy"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -489,7 +497,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 3000 },
         { "Id": "precision-assembly", "Amount": 1500 },
-        { "Id": "structural-steel", "Amount": 15000 },
+        { "Id": "structural-steel", "Amount": 55000 },
         { "Id": "light-structure", "Amount": 5000 },
         { "Id": "fluid-system", "Amount": 8000 },
         { "Id": "electric-motor", "Amount": 8000 },
@@ -502,10 +510,11 @@
         { "Id": "food", "Amount": 1080000 },
         { "Id": "water", "Amount": 48000000 },
         { "Id": "fissile-fuels", "Amount": 956 },
-        { "Id": "iron", "Amount": 80000 },
+        { "Id": "iron", "Amount": 40000 },
         { "Id": "titanium", "Amount": 20000 },
         { "Id": "silicon", "Amount": 10000 },
-        { "Id": "methalox", "Amount": 2000, "Type": "byCount" }
+        { "Id": "methalox", "Amount": 2000, "Type": "byCount" },
+        { "Id": "electronics", "Amount": 2000 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -558,7 +567,8 @@
         "fuel-storage",
         "passive-sensor",
         "fission-plant",
-        "fissile-fuels"
+        "fissile-fuels",
+        "electronics"
       ],
       "ComponentDesigns": [
         "default-design-ice-harvester",
@@ -679,7 +689,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 2000 },
         { "Id": "precision-assembly", "Amount": 1000 },
-        { "Id": "structural-steel", "Amount": 8000 },
+        { "Id": "structural-steel", "Amount": 18000 },
         { "Id": "light-structure", "Amount": 4000 },
         { "Id": "fluid-system", "Amount": 4000 },
         { "Id": "electric-motor", "Amount": 4000 },
@@ -691,9 +701,10 @@
         { "Id": "luxury-goods", "Amount": 36 },
         { "Id": "food", "Amount": 90000 },
         { "Id": "fissile-fuels", "Amount": 20 },
-        { "Id": "iron", "Amount": 20000 },
+        { "Id": "iron", "Amount": 10000 },
         { "Id": "water", "Amount": 1800000 },
-        { "Id": "methalox", "Amount": 500, "Type": "byCount" }
+        { "Id": "methalox", "Amount": 500, "Type": "byCount" },
+        { "Id": "electronics", "Amount": 2000 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -726,7 +737,8 @@
         "water-works",
         "ice-harvester",
         "waste-water-treatment",
-        "tech-infra-gravity-min-extension"
+        "tech-infra-gravity-min-extension",
+        "electronics"
       ],
       "ComponentDesigns": [
         "default-design-waste-water-treatment-small",
@@ -773,7 +785,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 2000 },
         { "Id": "precision-assembly", "Amount": 1000 },
-        { "Id": "structural-steel", "Amount": 5000 },
+        { "Id": "structural-steel", "Amount": 6000 },
         { "Id": "light-structure", "Amount": 5000 },
         { "Id": "fluid-system", "Amount": 3000 },
         { "Id": "electric-motor", "Amount": 3000 },
@@ -786,8 +798,9 @@
         { "Id": "food", "Amount": 72000 },
         { "Id": "fissile-fuels", "Amount": 25 },
         { "Id": "methalox", "Amount": 4000, "Type": "byVolume" },
-        { "Id": "iron", "Amount": 2000 },
-        { "Id": "water", "Amount": 1450000 }
+        { "Id": "iron", "Amount": 1000 },
+        { "Id": "water", "Amount": 1450000 },
+        { "Id": "electronics", "Amount": 500 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -832,7 +845,8 @@
         "admin-complex",
         "spaceport",
         "fission-plant",
-        "fissile-fuels"
+        "fissile-fuels",
+        "electronics"
       ],
       "ComponentDesigns": [
         "default-design-ice-harvester",
@@ -898,7 +912,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 15000 },
         { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "structural-steel", "Amount": 140000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
         { "Id": "electric-motor", "Amount": 15000 },
@@ -911,12 +925,21 @@
         { "Id": "luxury-goods", "Amount": 15000 },
         { "Id": "food", "Amount": 15000000 },
         { "Id": "fissile-fuels", "Amount": 1500 },
-        { "Id": "iron", "Amount": 200000 },
+        { "Id": "iron", "Amount": 100000 },
         { "Id": "stainless-steel", "Amount": 50000 },
         { "Id": "copper", "Amount": 20000 },
         { "Id": "aluminium", "Amount": 20000 },
         { "Id": "hydrocarbons", "Amount": 100000 },
-        { "Id": "water", "Amount": 20000000 }
+        { "Id": "water", "Amount": 20000000 },
+        { "Id": "nickel", "Amount": 18000 },
+        { "Id": "chromium", "Amount": 67500 },
+        { "Id": "titanium", "Amount": 27000 },
+        { "Id": "lithium", "Amount": 6750 },
+        { "Id": "cobalt", "Amount": 6750 },
+        { "Id": "electronics", "Amount": 6000 },
+        { "Id": "magnet-coil", "Amount": 4000 },
+        { "Id": "advanced-control-unit", "Amount": 4000 },
+        { "Id": "superalloy", "Amount": 4000 }
       ],
       "Market": [
         { "CargoId": "consumer-goods", "Role": "Buy", "HoldDays": 60, "BidFactor": 0.75, "GapPerDay": 66.7 },
@@ -927,7 +950,13 @@
         { "CargoId": "methalox", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 2500 },
         { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
         { "CargoId": "water", "Role": "Sell" },
-        { "CargoId": "hydrocarbons", "Role": "Sell" }
+        { "CargoId": "hydrocarbons", "Role": "Sell" },
+        { "CargoId": "nickel", "Role": "Sell", "OutputPerDayPerMillion": 400 },
+        { "CargoId": "chromium", "Role": "Sell", "OutputPerDayPerMillion": 1500 },
+        { "CargoId": "titanium", "Role": "Sell", "OutputPerDayPerMillion": 600 },
+        { "CargoId": "lithium", "Role": "Sell", "OutputPerDayPerMillion": 150 },
+        { "CargoId": "cobalt", "Role": "Sell", "OutputPerDayPerMillion": 150 },
+        { "CargoId": "structural-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 500 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -1081,7 +1110,11 @@
         "tech-conventional-engine-max-power",
         "tech-conventional-engine-max-power",
         "tech-battery-capacity",
-        "tech-battery-capacity"
+        "tech-battery-capacity",
+        "electronics",
+        "magnet-coil",
+        "advanced-control-unit",
+        "superalloy"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -1192,7 +1225,7 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 15000 },
         { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "structural-steel", "Amount": 140000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
         { "Id": "electric-motor", "Amount": 15000 },
@@ -1210,7 +1243,14 @@
         { "Id": "stainless-steel", "Amount": 50000 },
         { "Id": "copper", "Amount": 20000 },
         { "Id": "aluminium", "Amount": 20000 },
-        { "Id": "plastic", "Amount": 5000 }
+        { "Id": "plastic", "Amount": 5000 },
+        { "Id": "silicon", "Amount": 27000 },
+        { "Id": "graphite", "Amount": 13500 },
+        { "Id": "nickel", "Amount": 3000 },
+        { "Id": "electronics", "Amount": 6000 },
+        { "Id": "magnet-coil", "Amount": 4000 },
+        { "Id": "advanced-control-unit", "Amount": 4000 },
+        { "Id": "superalloy", "Amount": 4000 }
       ],
       "Market": [
         { "CargoId": "consumer-goods", "Role": "Sell", "HoldDays": 60, "GapPerDay": 66.7 },
@@ -1224,7 +1264,12 @@
         { "CargoId": "lithium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 83 },
         { "CargoId": "methalox", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1667 },
         { "CargoId": "stainless-steel", "Role": "Sell", "OutputPerDayPerMillion": 2500 },
-        { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 }
+        { "CargoId": "plastic", "Role": "Sell", "OutputPerDayPerMillion": 150 },
+        { "CargoId": "structural-steel", "Role": "Sell", "OutputPerDayPerMillion": 1500 },
+        { "CargoId": "silicon", "Role": "Sell", "OutputPerDayPerMillion": 600 },
+        { "CargoId": "graphite", "Role": "Sell", "OutputPerDayPerMillion": 300 },
+        { "CargoId": "nickel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 100 },
+        { "CargoId": "aluminium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -1380,7 +1425,11 @@
         "tech-conventional-engine-max-power",
         "tech-conventional-engine-max-power",
         "tech-battery-capacity",
-        "tech-battery-capacity"
+        "tech-battery-capacity",
+        "electronics",
+        "magnet-coil",
+        "advanced-control-unit",
+        "superalloy"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",
@@ -1488,27 +1537,32 @@
       "Cargo": [
         { "Id": "pressure-vessel", "Amount": 15000 },
         { "Id": "precision-assembly", "Amount": 8000 },
-        { "Id": "structural-steel", "Amount": 40000 },
+        { "Id": "structural-steel", "Amount": 140000 },
         { "Id": "light-structure", "Amount": 15000 },
         { "Id": "fluid-system", "Amount": 15000 },
         { "Id": "electric-motor", "Amount": 15000 },
         { "Id": "drop-pod-parts", "Amount": 10000 },
         { "Id": "power-harness", "Amount": 15000 },
-        { "Id": "control-unit", "Amount": 10000 },
+        { "Id": "control-unit", "Amount": 2700 },
         { "Id": "water", "Amount": 20000000 },
         { "Id": "plastic", "Amount": 20000 },
         { "Id": "hydrocarbons", "Amount": 20000 },
         { "Id": "titanium", "Amount": 4000 },
-        { "Id": "rare-earth-elements", "Amount": 400 },
+        { "Id": "rare-earth-elements", "Amount": 9000 },
         { "Id": "consumer-goods", "Amount": 60000 },
         { "Id": "medical-supplies", "Amount": 60000 },
         { "Id": "luxury-goods", "Amount": 30000 },
         { "Id": "food", "Amount": 15000000 },
         { "Id": "fissile-fuels", "Amount": 1500 },
-        { "Id": "iron", "Amount": 200000 },
+        { "Id": "iron", "Amount": 100000 },
         { "Id": "stainless-steel", "Amount": 50000 },
         { "Id": "copper", "Amount": 20000 },
-        { "Id": "aluminium", "Amount": 20000 }
+        { "Id": "aluminium", "Amount": 20000 },
+        { "Id": "tungsten", "Amount": 4500 },
+        { "Id": "electronics", "Amount": 6750 },
+        { "Id": "magnet-coil", "Amount": 4000 },
+        { "Id": "advanced-control-unit", "Amount": 4000 },
+        { "Id": "superalloy", "Amount": 4000 }
       ],
       "Market": [
         { "CargoId": "plastic", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 50 },
@@ -1517,11 +1571,16 @@
         { "CargoId": "medical-supplies", "Role": "Sell", "HoldDays": 60, "GapPerDay": 33.3 },
         { "CargoId": "luxury-goods", "Role": "Sell", "HoldDays": 60, "GapPerDay": 16.7 },
         { "CargoId": "food", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 3000 },
-        { "CargoId": "rare-earth-elements", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 67 },
         { "CargoId": "titanium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 333 },
         { "CargoId": "fissile-fuels", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 0.5 },
         { "CargoId": "fissionables", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 50 },
-        { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 }
+        { "CargoId": "stainless-steel", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
+        { "CargoId": "rare-earth-elements", "Role": "Sell", "OutputPerDayPerMillion": 200 },
+        { "CargoId": "tungsten", "Role": "Sell", "OutputPerDayPerMillion": 100 },
+        { "CargoId": "electronics", "Role": "Sell", "OutputPerDayPerMillion": 150 },
+        { "CargoId": "control-unit", "Role": "Sell", "OutputPerDayPerMillion": 60 },
+        { "CargoId": "aluminium", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 1000 },
+        { "CargoId": "copper", "Role": "Buy", "HoldDays": 30, "BidFactor": 0.75, "UsePerDayPerMillion": 250 }
       ],
       "StartingItems": [
         "pressure-vessel",
@@ -1685,7 +1744,11 @@
         "tech-alcubierre-gravitational-coupling",
         "tech-conventional-engine-max-power",
         "tech-conventional-engine-max-power",
-        "tech-battery-capacity"
+        "tech-battery-capacity",
+        "electronics",
+        "magnet-coil",
+        "advanced-control-unit",
+        "superalloy"
       ],
       "StartingResearchable": [
         "tech-alcubierre-miniaturization",

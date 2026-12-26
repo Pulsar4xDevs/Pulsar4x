@@ -547,6 +547,9 @@ namespace Pulsar4X.Ships
             var data = ShipDesignLayout.DataFor(faction);
             var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
+            if (Armor.type != null && armorMass > 0 && faction.Data.CargoGoods.GetAny(Armor.type.ResourceID) is { MassPerUnit: > 0 } armorResource)
+                MaterialCosts[Armor.type.ResourceID] = MaterialCosts.GetValueOrDefault(Armor.type.ResourceID)
+                                                       + (long)Math.Ceiling(armorMass / armorResource.MassPerUnit);
             LayoutFaction = faction;
             RefreshLayout(data);
             // The structural supports follow the layout: their mass, and their material as a resource cost.

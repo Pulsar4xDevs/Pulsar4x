@@ -197,6 +197,7 @@ public class IndustryPolishTests
         Assert.That(kg / design.MassPerUnit, Is.InRange(5, 30), "kg of launch fuel a kg to orbit from Earth");
         Assert.That(OrbitalAtb.LiftFuel(Design(_player, "default-design-warehouse"), earth).Kg, Is.EqualTo(0), "nothing for a ground facility");
 
+        _player.Blob<FactionInfoDB>().Data.Unlock("carbon-fibre");
         foreach (var (id, units) in design.ResourceCosts)
             Set(earth, id, units * 2);
         var site = earth.Blob<LocalConstructionDB>();
@@ -325,6 +326,7 @@ public class IndustryPolishTests
         Set(station, "copper", 500);
         Set(station, "aluminium", 500);
         Set(station, "power-harness", 500);
+        Set(station, "electronics", 500);
         var (at, lineId, recipe, batches) = SpecialistPlan.StationWork(ctx).Single();
         Assert.That((at, recipe.UniqueID, batches), Is.EqualTo((station, "zero-g-crystal", 3)), "what only it can make first, as far as the rare earths go");
 
@@ -342,6 +344,7 @@ public class IndustryPolishTests
         // Stations, slice 3: what its surface link can bring up counts too, half of the colony's stock.
         Set(station, "silicon", 0);
         Set(station, "power-harness", 0);
+        Set(station, "electronics", 0);
         Set(station, "copper", 0);
         Set(station, "aluminium", 0);
         Set(colony, "silicon", 5000);

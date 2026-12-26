@@ -45,6 +45,8 @@ public static class CoreIds
     public const string Iron = "iron";
     /// <summary>Concrete (the id is the old Space-Crete's).</summary>
     public const string Concrete = "space-crete";
+    /// <summary>The bulk metal of site-built facilities and station frames.</summary>
+    public const string StructuralSteel = "structural-steel";
     public const string Spice = "spice";
 
     // Cargo types
@@ -140,6 +142,7 @@ public static class CoreIds
         (CoreIdKind.CargoGood, nameof(Rp1), Rp1),
         (CoreIdKind.CargoGood, nameof(Methalox), Methalox),
         (CoreIdKind.CargoGood, nameof(Hydrolox), Hydrolox),
+        (CoreIdKind.CargoGood, nameof(StructuralSteel), StructuralSteel),
         (CoreIdKind.CargoGood, nameof(Spice), Spice),
 
         (CoreIdKind.CargoType, nameof(FuelStorage), FuelStorage),

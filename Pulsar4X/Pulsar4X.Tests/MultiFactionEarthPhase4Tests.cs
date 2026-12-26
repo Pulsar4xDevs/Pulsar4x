@@ -98,6 +98,13 @@ public class MultiFactionEarthPhase4Tests
         }
     }
 
+    /// <summary>SPC starts short of these and the other blocs sell them: with them filled, iron is all it buys.</summary>
+    static void FillTheOtherGoods(Entity spc)
+    {
+        foreach (var id in new[] { "aluminium", "lithium", "tungsten" })
+            SetStock(spc, id, Row(spc, id).Min);
+    }
+
     /// <summary>Runs the colony's OfferStock market pass now and applies its listings (the agent path).</summary>
     static void Plan(Entity colony, DateTime at)
     {
@@ -114,7 +121,7 @@ public class MultiFactionEarthPhase4Tests
         foreach (var bloc in new[] { amc, spc, ecn })
         {
             if (!bloc.TryGetDataBlob<LogiBaseDB>(out var logiBaseDB)) throw new KeyNotFoundException(nameof(LogiBaseDB));
-            Assert.That(logiBaseDB.Capacity, Is.EqualTo(15), "the Bloc City Hall's logistics");
+            Assert.That(logiBaseDB.Capacity, Is.EqualTo(20), "the Bloc City Hall's logistics");
         }
 
         var iron = Row(spc, "iron");
@@ -128,7 +135,7 @@ public class MultiFactionEarthPhase4Tests
 
         Assert.That(Row(amc, "methalox").UsePerDay, Is.EqualTo(2500));
         if (!amc.TryGetDataBlob<ColonyMarketPolicyDB>(out var amcColonyMarketPolicyDB)) throw new KeyNotFoundException(nameof(ColonyMarketPolicyDB));
-        Assert.That(amcColonyMarketPolicyDB.Rows.ContainsKey("electronics"), Is.False, "not unlocked at start");
+        Assert.That(amcColonyMarketPolicyDB.Rows.ContainsKey("electronics"), Is.False, "ECN's trade, not AMC's");
         Assert.That(Row(ecn, "titanium").UsePerDay, Is.EqualTo(333));
         Assert.That(Units(amc, "water"), Is.EqualTo(20_000_000), "20 kg a person, on top of its City Water Works");
         Assert.That(Units(spc, "plastic"), Is.EqualTo(5_000));
@@ -214,6 +221,7 @@ public class MultiFactionEarthPhase4Tests
         Plan(_company, t0);
         Assert.That(MarketBook.SetListing(_company, new MarketListing { CargoId = "iron", SellQuantity = 5_000, Ask = 1m }), Is.True);
         SetStock(spc, "iron", 0);
+        FillTheOtherGoods(spc);
         var row = Row(spc, "iron");
         row.LastConsumption(spc, t0);
         OnlySeller("iron", _company);
@@ -263,6 +271,7 @@ public class MultiFactionEarthPhase4Tests
         decimal reserve = BlocDemand.ReserveFor(spc);
         Assert.That(reserve, Is.EqualTo(3 * FactionSpending.MonthlyRunningCosts(_game, spc.FactionOwnerID)).And.GreaterThan(0));
         SetStock(spc, "iron", 0);
+        FillTheOtherGoods(spc);
         Row(spc, "iron").LastConsumption(spc, t0);
         SetFunds(spc, reserve + 1_000m);
         // No seller: the spare 1,000 cr stays in the bid (a short bid is the seed ask, so a bloc pile would fill it).

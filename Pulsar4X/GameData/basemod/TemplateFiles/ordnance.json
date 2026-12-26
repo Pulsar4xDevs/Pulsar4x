@@ -15,8 +15,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 1",
-        "explosives": "[Mass] * 1"
+        "stainless-steel": "[Mass] * 0.50",
+        "explosives": "[Mass] * 0.50"
       },
       "Shape": {
         "Envelope": {
@@ -202,8 +202,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 1",
-        "explosives": "[Mass] * 1"
+        "stainless-steel": "[Mass] * 0.50",
+        "explosives": "[Mass] * 0.50"
       },
       "Shape": {
         "Envelope": {
@@ -407,8 +407,9 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "precision-assembly": "[Mass] * 1.2",
-        "explosives": "[Mass] * 0.8"
+        "precision-assembly": "[Mass] * 0.45",
+        "zero-g-optics": "[Mass] * 0.15",
+        "explosives": "[Mass] * 0.40"
       },
       "Shape": {
         "Envelope": {
@@ -430,7 +431,8 @@
             "H": 1.0,
             "Thickness": 0.05,
             "Resources": {
-              "precision-assembly": 0.3
+              "precision-assembly": 0.3,
+              "zero-g-optics": 0.3
             }
           },
           {
@@ -469,7 +471,8 @@
               "Ceiling": 0.95
             },
             "Resources": {
-              "precision-assembly": 0.7
+              "precision-assembly": 0.7,
+              "zero-g-optics": 0.7
             },
             "ArmorLineX": 0.6,
             "Bond": "Bolted"
@@ -631,9 +634,9 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "structural-steel": "[Mass] * 1",
-        "precision-assembly": "[Mass] * 0.5",
-        "explosives": "[Mass] * 0.5"
+        "structural-steel": "[Mass] * 0.50",
+        "precision-assembly": "[Mass] * 0.25",
+        "explosives": "[Mass] * 0.25"
       },
       "Shape": {
         "Envelope": {
@@ -822,8 +825,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 1.5",
-        "explosives": "[Mass] * 0.5"
+        "stainless-steel": "[Mass] * 0.75",
+        "explosives": "[Mass] * 0.25"
       },
       "Shape": {
         "Envelope": {
@@ -1030,8 +1033,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "stainless-steel": "[Mass] * 0.6",
-        "explosives": "[Mass] * 1.4"
+        "stainless-steel": "[Mass] * 0.30",
+        "explosives": "[Mass] * 0.70"
       },
       "Shape": {
         "Envelope": {
@@ -1185,8 +1188,9 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "pressure-vessel": "[Mass] * 1.6",
-        "explosives": "[Mass] * 0.4"
+        "pressure-vessel": "[Mass] * 0.50",
+        "carbon-fibre": "[Mass] * 0.30",
+        "explosives": "[Mass] * 0.20"
       },
       "Shape": {
         "Envelope": {
@@ -1208,7 +1212,8 @@
             "H": 1.0,
             "Thickness": 0.08,
             "Resources": {
-              "pressure-vessel": 0.6
+              "pressure-vessel": 0.6,
+              "carbon-fibre": 0.6
             }
           },
           {
@@ -1231,7 +1236,8 @@
             "W": 0.08,
             "H": 0.3,
             "Resources": {
-              "pressure-vessel": 0.15
+              "pressure-vessel": 0.15,
+              "carbon-fibre": 0.15
             }
           },
           {
@@ -1242,7 +1248,8 @@
             "W": 0.2,
             "H": 0.6,
             "Resources": {
-              "pressure-vessel": 0.25
+              "pressure-vessel": 0.25,
+              "carbon-fibre": 0.25
             },
             "ArmorLineX": 0.1,
             "Bond": "Bolted"
@@ -1348,9 +1355,9 @@
         "BuildPointCost": "[Mass] * 1.5"
       },
       "ResourceCost": {
-        "precision-assembly": "[Mass] * 1.2",
-        "pressure-vessel": "[Mass] * 0.5",
-        "tungsten": "[Mass] * 0.3"
+        "precision-assembly": "[Mass] * 0.60",
+        "pressure-vessel": "[Mass] * 0.25",
+        "superalloy": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -1371,7 +1378,7 @@
             "W": 0.35,
             "H": 0.85,
             "Resources": {
-              "tungsten": 1.0
+              "superalloy": 1.0
             },
             "ArmorLineX": 0.15,
             "Bond": "Bolted"
@@ -1518,7 +1525,7 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "control-unit": "[Mass] * 2"
+        "control-unit": "[Mass] * 1.00"
       },
       "Shape": {
         "Envelope": {
@@ -1932,8 +1939,8 @@
         "BuildPointCost": "[Mass]"
       },
       "ResourceCost": {
-        "structural-steel": "60",
-        "light-structure": "60"
+        "structural-steel": "[Mass] * 0.50",
+        "light-structure": "[Mass] * 0.50"
       },
       "Shape": {
         "Envelope": {

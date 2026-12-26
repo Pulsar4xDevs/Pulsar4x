@@ -583,3 +583,7 @@ A threaded step (`EnableMultiThreading`) runs each system on its own thread, but
 ### NoseRuleTests: the Skiff's rounded nose is shorter than its blunt one
 
 2026-12-26, job ada-command-room-1225. `NoseRuleTests.ADesignsOwnNose_ChangesTheHull_...` fails: at fineness 0.5 the Skiff-class Gunboat's rounded nose tip is at 32.99 m, behind the blunt one at 38.88 m. It fails the same way with the bridge at its old 800 kg (35.67 m and 39.36 m), so the lighter Command Room did not cause it. Not run on a clean 8c0b98900. Cause not found.
+
+### Two UI tests only pass if an earlier test made a game on their thread
+
+2026-12-26, job ada-industry-tiers-1226. `OrdnanceSelectionListTests.EveryMissileDesign_GetsItsOwnRow_InOrder_WithNoNulls` and `ObsoleteDesignUiTests.ShipDesignerWarning_ReadsTheComponentDesignFlag_AsTheDesignerPassesIt` make a design with no game current, so `Game.RequireCurrent` throws. Run alone they always fail; in a full run they pass or fail by test order. They need a game made in their setup.

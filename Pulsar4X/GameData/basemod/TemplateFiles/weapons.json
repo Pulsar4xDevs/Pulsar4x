@@ -17,8 +17,8 @@
       "ResourceCost": {
         "light-structure": "[Mass] * 0.20",
         "precision-assembly": "[Mass] * 0.30",
-        "power-harness": "[Mass] * 0.30",
-        "control-unit": "[Mass] * 0.10",
+        "power-harness": "[Mass] * 0.25",
+        "advanced-control-unit": "[Mass] * 0.15",
         "graphite": "[Mass] * 0.10"
       },
       "Shape": {
@@ -86,7 +86,7 @@
             "Resources": {
               "precision-assembly": 0.6,
               "light-structure": 1.0,
-              "control-unit": 1.0
+              "advanced-control-unit": 1.0
             },
             "Form": "Sphere",
             "Round": true,

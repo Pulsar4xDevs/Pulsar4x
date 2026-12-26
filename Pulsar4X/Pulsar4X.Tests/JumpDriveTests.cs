@@ -112,7 +112,7 @@ public class JumpDriveTests
         var store = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", store);
         Assert.That(store.Techs["tech-early-warp-drive"].Unlocks[1], Does.Contain("tech-jump-drive"));
-        Assert.That(store.Techs["tech-jump-drive"].Unlocks[1], Is.EqualTo(new[] { JumpDriveMigration.TemplateId }));
+        Assert.That(store.Techs["tech-jump-drive"].Unlocks[1], Is.EqualTo(new[] { JumpDriveMigration.TemplateId, "magnet-coil", "advanced-control-unit" }));
         Assert.That(store.ComponentTemplates, Does.ContainKey(JumpDriveMigration.TemplateId));
     }
 

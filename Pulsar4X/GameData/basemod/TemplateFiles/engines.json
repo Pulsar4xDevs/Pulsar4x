@@ -172,11 +172,11 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "pressure-vessel": "[Mass] * 0.25",
+        "pressure-vessel": "[Mass] * 0.20",
+        "superalloy": "[Mass] * 0.25",
         "precision-assembly": "[Mass] * 0.20",
         "fluid-system": "[Mass] * 0.10",
-        "graphite": "[Mass] * 0.25",
-        "tungsten": "[Mass] * 0.20"
+        "graphite": "[Mass] * 0.25"
       },
       "Shape": {
         "Envelope": {
@@ -211,8 +211,8 @@
             "H": 0.7,
             "Resources": {
               "graphite": 1.0,
-              "tungsten": 1.0,
-              "pressure-vessel": 0.4
+              "pressure-vessel": 0.4,
+              "superalloy": 1.0
             }
           },
           {
@@ -223,8 +223,8 @@
             "W": 0.1,
             "H": 0.9,
             "Resources": {
-              "tungsten": 0.5,
-              "pressure-vessel": 0.2
+              "pressure-vessel": 0.2,
+              "superalloy": 0.5
             }
           },
           {
@@ -341,8 +341,9 @@
       "ResourceCost": {
         "structural-steel": "[Mass] * 0.25",
         "precision-assembly": "[Mass] * 0.20",
-        "power-harness": "[Mass] * 0.35",
-        "control-unit": "[Mass] * 0.20"
+        "magnet-coil": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.15",
+        "advanced-control-unit": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -364,7 +365,8 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "power-harness": 1.0
+              "power-harness": 1.0,
+              "magnet-coil": 1.0
             }
           },
           {
@@ -376,7 +378,8 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "power-harness": 1.0
+              "power-harness": 1.0,
+              "magnet-coil": 1.0
             }
           },
           {
@@ -388,8 +391,9 @@
             "H": 0.4,
             "Resources": {
               "structural-steel": 1.0,
-              "control-unit": 1.0,
-              "power-harness": 0.4
+              "power-harness": 0.4,
+              "magnet-coil": 0.4,
+              "advanced-control-unit": 1.0
             }
           },
           {
@@ -516,9 +520,10 @@
       "ResourceCost": {
         "casimir-lattice": "[Mass] * 0.30",
         "zero-g-alloy": "[Mass] * 0.20",
+        "carbon-fibre": "[Mass] * 0.10",
         "precision-assembly": "[Mass] * 0.15",
-        "power-harness": "[Mass] * 0.25",
-        "control-unit": "[Mass] * 0.10"
+        "magnet-coil": "[Mass] * 0.15",
+        "advanced-control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -540,7 +545,7 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "power-harness": 1.0
+              "magnet-coil": 1.0
             }
           },
           {
@@ -552,7 +557,7 @@
             "H": 0.22,
             "DriveH": { "Property": "Efficiency vs Power", "Ref": 1, "Exponent": 0.4, "Min": 0.6, "Max": 1.36, "Ceiling": 0.3 },
             "Resources": {
-              "power-harness": 1.0
+              "magnet-coil": 1.0
             }
           },
           {
@@ -564,8 +569,9 @@
             "H": 0.4,
             "Resources": {
               "zero-g-alloy": 1.0,
-              "control-unit": 1.0,
-              "power-harness": 0.4
+              "carbon-fibre": 1.0,
+              "magnet-coil": 0.4,
+              "advanced-control-unit": 1.0
             }
           },
           {
@@ -578,7 +584,8 @@
             "Resources": {
               "casimir-lattice": 1.0,
               "precision-assembly": 1.0,
-              "zero-g-alloy": 0.4
+              "zero-g-alloy": 0.4,
+              "carbon-fibre": 0.4
             },
             "Form": "Sphere"
           }
@@ -693,9 +700,9 @@
       "ResourceCost": {
         "structural-steel": "[Mass] * 0.30",
         "precision-assembly": "[Mass] * 0.15",
-        "power-harness": "[Mass] * 0.30",
-        "control-unit": "[Mass] * 0.10",
-        "tungsten": "[Mass] * 0.15"
+        "magnet-coil": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.15",
+        "advanced-control-unit": "[Mass] * 0.15"
       },
       "Shape": {
         "Envelope": {
@@ -718,7 +725,8 @@
             "H": 1.0,
             "Resources": {
               "power-harness": 0.6,
-              "control-unit": 1.0
+              "magnet-coil": 0.6,
+              "advanced-control-unit": 1.0
             }
           },
           {
@@ -730,8 +738,7 @@
             "H": 1.0,
             "Thickness": 0.08,
             "Resources": {
-              "structural-steel": 1.0,
-              "tungsten": 0.2
+              "structural-steel": 1.0
             },
             "Form": "Sphere"
           },
@@ -743,9 +750,9 @@
             "W": 0.4,
             "H": 0.7,
             "Resources": {
-              "tungsten": 1.0,
               "precision-assembly": 1.0,
-              "power-harness": 0.6
+              "power-harness": 0.6,
+              "magnet-coil": 0.6
             },
             "Form": "Sphere"
           }
@@ -818,9 +825,9 @@
         "light-structure": "[Mass] * 0.15",
         "precision-assembly": "[Mass] * 0.30",
         "fluid-system": "[Mass] * 0.10",
-        "power-harness": "[Mass] * 0.25",
-        "control-unit": "[Mass] * 0.10",
-        "rare-earth-elements": "[Mass] * 0.10"
+        "magnet-coil": "[Mass] * 0.20",
+        "power-harness": "[Mass] * 0.15",
+        "control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -854,9 +861,9 @@
             "W": 0.35,
             "H": 0.8,
             "Resources": {
-              "rare-earth-elements": 1.0,
               "light-structure": 0.6,
-              "precision-assembly": 0.5
+              "precision-assembly": 0.5,
+              "magnet-coil": 1.0
             }
           },
           {
@@ -999,12 +1006,12 @@
         "BuildPointCost": "[Mass] * Pow(PropertyValue('Mass') / 2000, 0.15)"
       },
       "ResourceCost": {
-        "pressure-vessel": "[Mass] * 0.15",
-        "precision-assembly": "[Mass] * 0.30",
-        "fluid-system": "[Mass] * 0.05",
-        "power-harness": "[Mass] * 0.25",
-        "control-unit": "[Mass] * 0.10",
-        "rare-earth-elements": "[Mass] * 0.15"
+        "pressure-vessel": "[Mass] * 0.10",
+        "superalloy": "[Mass] * 0.15",
+        "precision-assembly": "[Mass] * 0.25",
+        "magnet-coil": "[Mass] * 0.30",
+        "power-harness": "[Mass] * 0.10",
+        "advanced-control-unit": "[Mass] * 0.10"
       },
       "Shape": {
         "Envelope": {
@@ -1026,7 +1033,7 @@
             "H": 0.9,
             "Resources": {
               "precision-assembly": 0.6,
-              "rare-earth-elements": 0.5
+              "magnet-coil": 0.5
             },
             "ArmorLineX": 0.2,
             "Bond": "Bolted"
@@ -1040,8 +1047,8 @@
             "H": 0.9,
             "Thickness": 0.1,
             "Resources": {
-              "rare-earth-elements": 1.0,
-              "power-harness": 0.4
+              "power-harness": 0.4,
+              "magnet-coil": 1.0
             }
           },
           {
@@ -1054,7 +1061,7 @@
             "Resources": {
               "pressure-vessel": 1.0,
               "precision-assembly": 0.5,
-              "fluid-system": 1.0
+              "superalloy": 1.0
             }
           },
           {
@@ -1066,7 +1073,7 @@
             "H": 1.0,
             "Resources": {
               "power-harness": 1.0,
-              "control-unit": 1.0
+              "advanced-control-unit": 1.0
             }
           }
         ],

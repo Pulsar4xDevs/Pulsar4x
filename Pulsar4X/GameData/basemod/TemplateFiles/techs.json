@@ -708,7 +708,8 @@
         "1": [
           "ion-engine",
           "xenon-propellant",
-          "tech-plasma-engine"
+          "tech-plasma-engine",
+          "magnet-coil"
         ]
       }
     }
@@ -727,7 +728,10 @@
         "1": [
           "plasma-engine",
           "argon-propellant",
-          "tech-fusion-power"
+          "tech-fusion-power",
+          "magnet-coil",
+          "advanced-control-unit",
+          "superalloy"
         ]
       }
     }
@@ -1053,7 +1057,8 @@
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "active-sensor"
+          "active-sensor",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1153,7 +1158,8 @@
           "crust-surveyor",
           "crust-survey-station",
           "tech-mantle-survey",
-          "tech-seabed-survey"
+          "tech-seabed-survey",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1244,7 +1250,9 @@
       "Unlocks": {
         "1": [
           "gravitational-surveyor",
-          "tech-jumppoint-stabilization"
+          "tech-jumppoint-stabilization",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1305,7 +1313,8 @@
           "tech-early-directed-energy",
           "tech-fission-power-plant",
           "tech-reactor-power-density",
-          "tech-power-conversion"
+          "tech-power-conversion",
+          "superalloy"
         ]
       }
     }
@@ -1324,7 +1333,8 @@
         "1": [
           "laser-weapon",
           "beam-fire-control",
-          "tech-laser-warheads"
+          "tech-laser-warheads",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1344,7 +1354,9 @@
           "alcubierre-warp-drive",
           "tech-alcubierre-bubble-creation-cost",
           "tech-alcubierre-sustain-cost",
-          "tech-jump-drive"
+          "tech-jump-drive",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1361,7 +1373,9 @@
       "CostFormula": "(1 + [Level]) * 6000",
       "Unlocks": {
         "1": [
-          "jump-drive"
+          "jump-drive",
+          "magnet-coil",
+          "advanced-control-unit"
         ]
       }
     }
@@ -1379,7 +1393,10 @@
       "Unlocks": {
         "1": [
           "fusion-reactor",
-          "fusion-fuel"
+          "fusion-fuel",
+          "magnet-coil",
+          "advanced-control-unit",
+          "superalloy"
         ]
       }
     }
@@ -1432,7 +1449,10 @@
         "1": [
           "ftl-warp-drive",
           "tech-ftl-field-efficiency",
-          "tech-ftl-exotic-wall-density"
+          "tech-ftl-exotic-wall-density",
+          "magnet-coil",
+          "advanced-control-unit",
+          "carbon-fibre"
         ]
       }
     }
@@ -1748,7 +1768,8 @@
           "zero-g-alloy",
           "tech-orbital-drydock",
           "tech-zero-g-armor",
-          "tech-zero-g-crystals"
+          "tech-zero-g-crystals",
+          "carbon-fibre"
         ]
       }
     }
@@ -1765,7 +1786,9 @@
       "CostFormula": "(1 + [Level]) * 5000",
       "Unlocks": {
         "1": [
-          "orbital-drydock"
+          "orbital-drydock",
+          "carbon-fibre",
+          "zero-g-alloy"
         ]
       }
     }
