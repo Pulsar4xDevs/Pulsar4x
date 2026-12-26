@@ -80,6 +80,8 @@ public class PatchedConicActionTests
     public void EarthToMars_CapturesWithin450Days_AcrossThreeSaves()
     {
         var mars = Body("Mars");
+        // The engines' own capture is what is measured: no air to brake in.
+        mars.RemoveDataBlob<AtmosphereDB>();
         var earth = _starship.GetSOIParentEntity();
         int earthId = earth!.Id;
         int marsId = mars.Id;

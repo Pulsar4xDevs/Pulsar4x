@@ -192,7 +192,7 @@ public static class Stations
     public static bool IsMovement(EntityAction action)
         => action is NewtonThrustAction or NewtonSimpleAction or ThrustToTargetCmd or Thrust90ToTargetCmd
             or LowThrustTransferAction or SoiTransferAction or CirculariseAction or ChangeOrbitalAltitudeAction or MatchOrbitAction
-            or ShedSpeedAction or WarpMoveAction or WarpFleetTowardsTargetOrder or MoveToNearestAction or JumpOrder or ShipJumpAction
+            or ShedSpeedAction or AerobrakeCampaignAction or WarpMoveAction or WarpFleetTowardsTargetOrder or MoveToNearestAction or JumpOrder or ShipJumpAction
             or Pulsar4X.Towing.TowShipAction;
 
     /// <summary>

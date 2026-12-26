@@ -34,6 +34,7 @@ public static class EntityActionProgress
             NewtonSimpleAction simple => simple.TryGetProgress(),
             NewtonThrustAction thrust => BurnTimeProgress(thrust, now),
             CirculariseAction circularise => circularise.TryGetProgress(),
+            AerobrakeCampaignAction aerobrake => aerobrake.TryGetProgress(),
             MatchOrbitAction match => match.TryGetProgress(),
             ChangeOrbitalAltitudeAction altitude => altitude.TryGetProgress(),
             TowShipAction { Leg: { } leg } => TryGet(leg, now),

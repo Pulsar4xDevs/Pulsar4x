@@ -247,6 +247,8 @@ public class SoiCaptureTests
     {
         var ship = ShipInLowLunaOrbit("Return");
         EmptyOurDepots(ship);
+        // The engines' own capture is what is measured: no air to brake in.
+        _earth.RemoveDataBlob<AtmosphereDB>();
         double planned = PlannedDeltaV(ship, _earth);
         double fuelBefore = Fuel(ship);
         if (!ship.TryGetDataBlob<MassVolumeDB>(out var massVolumeDB)) throw new KeyNotFoundException(nameof(MassVolumeDB));
@@ -272,6 +274,8 @@ public class SoiCaptureTests
     {
         var ship = ShipInLowLunaOrbit("ReturnFromUndershoot");
         EmptyOurDepots(ship);
+        // The engines' own capture is what is measured: no air to brake in.
+        _earth.RemoveDataBlob<AtmosphereDB>();
         double surface = _luna.Blob<MassVolumeDB>().RadiusInM;
         var moon = MoonState(_luna, ship.StarSysDateTime);
         Vector3 normal = Vector3.Normalise(Vector3.Cross(moon.pos, moon.vel));
