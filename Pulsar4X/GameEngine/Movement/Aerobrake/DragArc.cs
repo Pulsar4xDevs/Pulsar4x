@@ -197,12 +197,13 @@ public static class DragArc
         double low = air.RadiusM + air.ScaleHeightM, high = air.TopRadiusM - 0.01 * air.ScaleHeightM;
         if (!(high > low) || !(craft.HeatFluxCapWm2 > 0) || !(craft.BallisticKgM2 > 0) || !(energy + air.Mu / high > 0))
             return false;
-        double nearLow = near - 2 * air.ScaleHeightM, nearHigh = near + 2 * air.ScaleHeightM;
+        double nearLow = near - 0.3 * air.ScaleHeightM, nearHigh = near + 0.3 * air.ScaleHeightM;
         if (near > 0 && nearHigh < high && nearLow > low && Safe(nearHigh) && !Safe(nearLow))
             (low, high) = (nearLow, nearHigh);
         else if (!Safe(high))
             return false;
-        while (high - low > 1e-3 * air.ScaleHeightM)
+        // Half a percent of the air's density.
+        while (high - low > 5e-3 * air.ScaleHeightM)
         {
             double mid = (low + high) / 2;
             if (Safe(mid))

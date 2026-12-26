@@ -209,7 +209,7 @@ public static class ArrivalPlanner
             // The burn has to be over while the ship is still low: half the pass at most.
             if (!(c.AccelerationMs2 > 0) || low / c.AccelerationMs2 > dragOnly.Pass.End.TimeS / 2)
                 continue;
-            var option = Campaign(c, w, strategy, low, 1);
+            var option = Campaign(c, w, strategy, low, 1, best?.Score ?? double.PositiveInfinity);
             if (option.Feasible && (best == null || option.Score < best.Score))
                 best = option;
         }
@@ -329,9 +329,9 @@ public static class ArrivalPlanner
     /// <summary>
     /// A first pass (with a burn of <paramref name="burn"/> at its lowest point) and as many more as pay: after each the orbit is
     /// priced as if the engines finished it there, and the cheapest place to stop is the answer. Between passes a burn at the apoapsis
-    /// keeps the next one in its corridor.
+    /// keeps the next one in its corridor. It gives up once the passes alone cost more than <paramref name="beat"/>.
     /// </summary>
-    static ArrivalOption Campaign(ArrivalCase c, ArrivalWeights w, ArrivalStrategy strategy, double burn, int leastPasses)
+    static ArrivalOption Campaign(ArrivalCase c, ArrivalWeights w, ArrivalStrategy strategy, double burn, int leastPasses, double beat = double.PositiveInfinity)
     {
         if (!TryFirstPass(c, w.HeatShare, burn, out var state))
             return No(strategy, "no safe way through the air");
@@ -350,6 +350,9 @@ public static class ArrivalPlanner
                     best = option;
             }
             if (state.Apo <= c.ParkM * (1 + ParkTolerance) || n >= MaxPasses || state.TimeS > MaxDays * 86400)
+                break;
+            // Δv and time only grow from here, so more passes cannot win any more.
+            if (state.DeltaVMs * w.PerMs + state.TimeS / 86400 * w.PerDay > Math.Min(beat, best is { Feasible: true } ? best.Score : double.PositiveInfinity))
                 break;
             double energy = -mu / (state.Apo + state.ExitPeri);
             if (!DragArc.TryCorridor(c.Air, craft, energy, c.ParkM, 0, out double peri, out var pass, state.Peri))
