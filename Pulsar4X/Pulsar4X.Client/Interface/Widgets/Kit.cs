@@ -888,7 +888,8 @@ public static class Kit
 
     // ---- Cards --------------------------------------------------------------------------------------------------------
 
-    static readonly System.Collections.Generic.Stack<Vector4?> CardAccents = new();
+    /// <summary>The open cards' edge colours, each with the clip of what the card sits in: a scrolled panel cuts the edge with the card.</summary>
+    static readonly System.Collections.Generic.Stack<(Vector4? Accent, Vector2 ClipMin, Vector2 ClipMax)> CardEdges = new();
 
     /// <summary>
     /// A card: a rounded surface that grows to fit what is drawn in it, with an optional coloured edge on its left.
@@ -896,6 +897,8 @@ public static class Kit
     /// </summary>
     public static bool BeginCard(string id, Vector4? accent = null, float width = 0, float padding = 16f, Vector4? fill = null)
     {
+        var outer = ImGui.GetWindowDrawList();
+        CardEdges.Push((accent, outer.GetClipRectMin(), outer.GetClipRectMax()));
         ImGui.PushStyleColor(ImGuiCol.ChildBg, fill ?? Surface);
         ImGui.PushStyleColor(ImGuiCol.Border, accent is { } a ? Alpha(a, 0.35f) : Line);
         ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 12f);
@@ -906,21 +909,27 @@ public static class Kit
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleVar(3);
         ImGui.PopStyleColor(2);
-        CardAccents.Push(accent);
         return open;
     }
 
     public static void EndCard()
     {
-        var accent = CardAccents.Pop();
+        var (accent, clipMin, clipMax) = CardEdges.Pop();
         if (accent is { } a)
         {
             var pos = ImGui.GetWindowPos();
             var size = ImGui.GetWindowSize();
-            var dl = ImGui.GetWindowDrawList();
-            dl.PushClipRect(pos, pos + size, false);
-            dl.AddRectFilled(pos + new Vector2(0, 10), pos + new Vector2(3, size.Y - 10), U32(a), 2f);
-            dl.PopClipRect();
+            // The card's own clip leaves out its border, where the edge is. So the edge takes the whole card, but no more of it
+            // than what the card sits in shows.
+            clipMin = Vector2.Max(clipMin, pos);
+            clipMax = Vector2.Min(clipMax, pos + size);
+            if (clipMin.X < clipMax.X && clipMin.Y < clipMax.Y)
+            {
+                var dl = ImGui.GetWindowDrawList();
+                dl.PushClipRect(clipMin, clipMax, false);
+                dl.AddRectFilled(pos + new Vector2(0, 10), pos + new Vector2(3, size.Y - 10), U32(a), 2f);
+                dl.PopClipRect();
+            }
         }
         ImGui.EndChild();
         TutorialHighlight.ApplyPendingScroll();
