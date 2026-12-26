@@ -193,6 +193,7 @@ Min clicks from MAP. "+E" = needs the entity on screen (or found in Selector).
 | ScenarioCreatorWindow | Interface/Menus/ScenarioCreatorWindow.cs | Main menu "New Game..." (1) → "Scenario creator..." (1) = 2 (NewGameMenu.cs:419-420); New Game → scenario row "Edit" (1) = 2 (NewGameMenu.cs:318-321) | 2 + Esc | – |
 | FeedbackWindow | Feedback/FeedbackWindow.cs | K:F8 (PulsarMainWindow.cs:160-166; works in and out of game unless typing); main menu "Send Feedback... (F8)" (1); on quit (TryHoldQuit) | F8 | F8 |
 | Quickstart | MainMenuItems.cs:57-65 | main menu (1) | 1 + Esc | – |
+| GroundUnitDesignWindow, GroundKitDesignWindow (added 2026-12-27) | Interface/GroundCombat/ | Design (K:0) → tab Ground Units or Ground Kit; Ground Forces → "Open Ground Unit Designer" | 2 | – |
 | ComponentDesignWindow (host) | Host/Designer/ComponentDesignWindow.cs | Toolbar #1 (1); K:1; MissileDesign "Open Component Designer" (Host/Designer/MissileDesignWindow.cs:200-201) | 1 | K:1 |
 | ShipDesignWindow (host) | Host/Designer/ShipDesignWindow.cs | Toolbar #2 (1); K:2 | 1 | K:2 |
 | MissileDesignWindow (host) | Host/Designer/MissileDesignWindow.cs | Toolbar #3 (1) | 1 | – |

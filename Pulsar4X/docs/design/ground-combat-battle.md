@@ -123,13 +123,14 @@ the enemy never saw; the window leaves that out. The colonies of a body are know
 
 Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not yet played.
 
-- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has four views:
+- **Ground Forces**, the last button of the function bar (key =), in the panel beside the map. It has three views:
   - *Overview*: battles, colonies and ships fought over, troops aboard ships, and armies. An army is sent to a colony on its body and given a posture, a fleet told to support a battle, and a clash
     that has been fought opens in the playback window.
   - *Raise*: an army's formations and other groups (60 groups at most), where it goes, and what it costs against what the colony has.
-  - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations).
-  - *Designer*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
-    This and *Formations* take the whole map area, as the ship designer does.
+  - *Formations*: the player's own [groups and formations](ground-combat-tables.md#groups-and-formations). It takes the whole map area, as the
+    designers do.
+- **Design**, *Ground Units*: see [designing a unit](ground-combat-tables.md#designing-a-unit), with [the design in 3D](ground-combat-tables.md#the-3d-view).
+  *Open Ground Unit Designer* in Ground Forces leads there. *Ground Kit* next to it makes [weapons](ground-kit-templates.md).
 - **Ground Battle Playback.** The map with the groups' symbols, the time controls, the log and the group picked. The playhead stops on whole
   beats, where the map shows a saved state; between beats the groups glide. The fire shown is that of the beat which begins at the playhead.
   A hit in the log is fired again and opens in the Hit Replay Viewer's 3D X-ray.

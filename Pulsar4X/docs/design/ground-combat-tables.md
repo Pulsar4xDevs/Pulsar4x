@@ -45,7 +45,8 @@ The designs of the game data are `rifle-soldier`, `rifle-soldier-armoured`, `mac
 
 ## Designing a unit
 
-The player makes designs of their own from the same components (`GroundDesigner`; the *Designer* in the Ground Forces panel). A saved design
+The player makes designs of their own from the same components (`GroundDesigner`; *Ground Units* on the
+Design screen), and [weapons of their own](ground-kit-templates.md) for them. A saved design
 goes into [groups and formations](#groups-and-formations), and those into an army.
 
 - It goes into the game's own copy of the mod data, which is saved with the game, under `design-<faction>-<number>`. `OwnerFactionId` keeps
