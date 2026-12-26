@@ -663,6 +663,7 @@ namespace Pulsar4X.Client
                     CargoShuttle.VisitorLaneShare * length, _envelope, length)
                 {
                     GravityMps2 = ground.GravityMps2, ShipVelocityMps = velocity, Style = ground.Style, Strip = strip, StripAlong = stripAlong,
+                    Atmosphere = ground.Atmosphere,
                 };
                 var pose = SpaceportFerryFlight.Pose(phase, route);
                 var hold = _ferryHolds[i % _ferryHolds.Count];

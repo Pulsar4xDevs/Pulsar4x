@@ -35,6 +35,10 @@ namespace Pulsar4X.Client.Rendering
     {
         /// <summary>The first stage under the ferry, or falling away from it; null with none (a single stage, or burnt up).</summary>
         public FerryBooster? Booster { get; init; }
+
+        /// <summary>How hot its reentry plasma burns (<see cref="SpaceportFerryFlight.ReentryHeat"/>), 0..1: 0 except on the way down
+        /// through air.</summary>
+        public double Heat { get; init; }
     }
 
     /// <summary>
@@ -73,6 +77,10 @@ namespace Pulsar4X.Client.Rendering
 
         /// <inheritdoc cref="Strip"/>
         public (double X, double Y, double Z) StripAlong { get; init; }
+
+        /// <summary>Whether the planet has air (<see cref="FerryGround.Atmosphere"/>): with it the ferry comes home on a shallow reentry
+        /// arc, belly first, glowing; without it, on the ballistic retro-burn descent.</summary>
+        public bool Atmosphere { get; init; }
     }
 
     /// <summary>
@@ -106,6 +114,9 @@ namespace Pulsar4X.Client.Rendering
 
         /// <inheritdoc cref="StripM"/>
         public Vector3 StripAlong { get; init; }
+
+        /// <summary>Whether the body has air: its ferries then reenter on a shallow arc with a plasma sheath.</summary>
+        public bool Atmosphere { get; init; }
 
         /// <summary>The pad <paramref name="pad"/> of a site whose world ground frame is <paramref name="frame"/> on a body centred at
         /// <paramref name="bodyCentreM"/>.</summary>
@@ -299,6 +310,13 @@ namespace Pulsar4X.Client.Rendering
         /// </summary>
         public static FerryPose Pose(double phase, double now, in FerryRoute route)
         {
+            var pose = Flight(phase, now, route);
+            double heat = ReentryHeat(phase, route);
+            return heat > 0 ? pose with { Heat = heat } : pose;
+        }
+
+        static FerryPose Flight(double phase, double now, in FerryRoute route)
+        {
             phase = double.IsFinite(phase) ? phase - Math.Floor(phase) : 0;
             now = double.IsFinite(now) ? now - Math.Floor(now) : 0;
             var gate = Gate(route);
@@ -360,12 +378,17 @@ namespace Pulsar4X.Client.Rendering
             {
                 double s = Down(phase), q = 1 - s;
                 var at = down.At(s);
+                if (route.Atmosphere)
+                    at = down.ReentryAt(s);
                 if (glides)
                 {
                     var (nose, top) = down.Glide(s);
                     return Make(at, nose, FerryStage.Descent, 0, 1, CargoShuttle.Smooth(s), route) with { Up = top };
                 }
                 var travel = Toward(Neg(down.Along(s)), Neg(Out(at, route)), Coasting(s));
+                if (route.Atmosphere)
+                    return Make(at, BellyNose(down, s, at, travel, route), FerryStage.Descent, BellyThrust(q), 1, CargoShuttle.Smooth(s), route)
+                        with { Up = BellyTop(down, s, at, BellyNose(down, s, at, travel, route), route) };
                 var heading = travel;
                 if (q >= FlipEndShare)
                     heading = Neg(travel);
@@ -587,8 +610,94 @@ namespace Pulsar4X.Client.Rendering
             public (double X, double Y, double Z) Along(double s)
             {
                 const double step = 1e-5;
-                var along = CargoShuttle.Unit(CargoShuttle.Sub(At(s + step), At(s - step)), Out(At(s), Route));
+                var along = CargoShuttle.Unit(CargoShuttle.Sub(Path(s + step), Path(s - step)), Out(Path(s), Route));
                 return _glides ? along : Toward(Route.PadUp, along, CargoShuttle.Smooth(s / VerticalShare(Route)));
+            }
+
+            /// <summary>Where the ferry is at s: the climb's curve, or on the way down through air the reentry arc.</summary>
+            (double X, double Y, double Z) Path(double s) => Route.Atmosphere && _seconds < 0 ? ReentryAt(s) : At(s);
+
+            public (double X, double Y, double Z) PathAt(double s) => Path(Math.Clamp(s, 0, 1));
+
+            /// <summary>Share of the way down (s) below which the reentry arc has joined the old final approach or catch.</summary>
+            public const double ReentryJoinShare = 0.2;
+
+            /// <summary>How far round the planet, radians, the shallow reentry corridor reaches uprange of the site when the ship is
+            /// nearer overhead than that.</summary>
+            public const double ReentrySweepRad = 1.45;
+
+            /// <summary>
+            /// The way down through air at s (1 at the gate, 0 at the site): from the gate it swings uprange round the planet, staying
+            /// high, then comes back along a long shallow corridor, losing height slowly, and joins the old path below
+            /// <see cref="ReentryJoinShare"/> so the runway approach or the catch is unchanged.
+            /// </summary>
+            public (double X, double Y, double Z) ReentryAt(double s)
+            {
+                s = Math.Clamp(s, 0, 1);
+                var baseAt = At(s);
+                // A winged ferry joins the old path only once that path is the shallow final approach (up to VerticalShare);
+                // higher up the old path is still a steep drop, and joining it there dives and pulls up.
+                double join = _glides ? Math.Min(ReentryJoinShare, VerticalShare(Route)) : ReentryJoinShare;
+                if (s <= join)
+                    return baseAt;
+                var gate = At(1);
+                var foot = At(join);
+                var c = Route.Centre;
+                var g = CargoShuttle.Sub(gate, c);
+                var f = CargoShuttle.Sub(foot, c);
+                double rg = CargoShuttle.Length(g), rf = CargoShuttle.Length(f);
+                if (!(rg > 0) || !(rf > 0))
+                    return baseAt;
+                var eg = CargoShuttle.Scale(g, 1 / rg);
+                var ef = CargoShuttle.Scale(f, 1 / rf);
+                double cos = Math.Clamp(Dot(ef, eg), -1, 1);
+                var side = CargoShuttle.Sub(eg, CargoShuttle.Scale(ef, cos));
+                if (CargoShuttle.Length(side) < 1e-6)
+                {
+                    // The gate is overhead the site: sweep out along the runway's approach, else the pad's north.
+                    // Out along the runway's approach, so the corridor comes back from the side the final approach is on.
+                    var hint = _glides ? _back : Route.PadNorth;
+                    side = CargoShuttle.Sub(hint, CargoShuttle.Scale(ef, Dot(hint, ef)));
+                    if (CargoShuttle.Length(side) < 1e-6)
+                        side = Square(ef);
+                }
+                var across = CargoShuttle.Unit(side, Square(ef));
+                double gateAngle = Math.Atan2(Dot(eg, across), Dot(ef, eg));
+                if (gateAngle < 0)
+                    gateAngle = -gateAngle;
+                double t = (s - join) / (1 - join); // 0 at the join, 1 at the gate
+                // Uprange of both ends in the middle of the way down, so even a ship overhead gives a long corridor.
+                double extra = Math.Max(0, ReentrySweepRad - gateAngle);
+                // Sweep out on the side the final approach is flown from, so the corridor comes back that way
+                // instead of crossing the site and diving past it. Zero at both ends, so the gate and the join stay put.
+                double sweepSign = 1;
+                if (_glides)
+                {
+                    var approach = CargoShuttle.Sub(_back, CargoShuttle.Scale(ef, Dot(_back, ef)));
+                    if (CargoShuttle.Length(approach) > 1e-6)
+                        sweepSign = Dot(across, CargoShuttle.Unit(approach, across));
+                }
+                double angle = gateAngle * Smoother(t) + sweepSign * extra * Math.Pow(Math.Max(0, Math.Sin(Math.PI * t)), 1.15);
+                // High while it swings out and along the corridor, then down to the join.
+                double radius = rg + (rf - rg) * Math.Pow(Math.Max(0, 1 - Smoother(t)), 1.6);
+                // Never under the old path, which is already above the ground and coming down: no dip and climb back at the join.
+                radius = Math.Max(radius, CargoShuttle.Length(CargoShuttle.Sub(baseAt, c)));
+                radius = Math.Max(radius, Route.RadiusM + 0.002 * Route.RadiusM);
+                var dir = CargoShuttle.Add3(CargoShuttle.Scale(ef, Math.Cos(angle)), CargoShuttle.Scale(across, Math.Sin(angle)));
+                var arc = CargoShuttle.Add3(c, CargoShuttle.Scale(dir, radius));
+                // Where the corridor reaches past the gate and comes back, the ferry turns round: bulge the arc out of its plane
+                // there, so it flies a rounded hook rather than stopping and reversing on the spot.
+                if (extra > 0)
+                {
+                    var normal = CargoShuttle.Unit(Cross(ef, across), Square(ef));
+                    double hook = Math.Sin(Math.PI * t);
+                    var bent = CargoShuttle.Add3(arc, CargoShuttle.Scale(normal, 0.45 * extra * rg * hook * hook));
+                    // Same height as before the hook: only its direction round the planet moves.
+                    arc = CargoShuttle.Add3(c, CargoShuttle.Scale(Unit(CargoShuttle.Sub(bent, c)), radius));
+                }
+                // Ease off the old path just above the join so the direction does not kink.
+                double w = Smoother((s - join) / 0.06);
+                return CargoShuttle.Lerp(baseAt, arc, w);
             }
 
             // ---- landing on a runway ----
@@ -619,19 +728,57 @@ namespace Pulsar4X.Client.Rendering
             // up for its belly to take the air, and a little for the touchdown.
             (double X, double Y, double Z) GlideNose(double s)
             {
-                var out_ = Out(At(s), Route);
+                // Local up where the ferry actually is: on the reentry arc through air, not the old steep path.
+                var out_ = Out(Path(s), Route);
                 var nose = Toward(Neg(Along(s)), Neg(out_), Coasting(s));
-                double up = 0.6 * CargoShuttle.Smooth((s - 0.2) / 0.15) * CargoShuttle.Smooth((0.68 - s) / 0.1) + FlareUp * (1 - CargoShuttle.Smooth(s / 0.02));
+                bool air = Route.Atmosphere && _seconds < 0;
+                double up = (air ? ReentryGlideAoA : 0.6) * CargoShuttle.Smooth((s - 0.2) / 0.15) * CargoShuttle.Smooth(((air ? 0.9 : 0.68) - s) / (air ? 0.12 : 0.1)) + FlareUp * (1 - CargoShuttle.Smooth(s / 0.02));
                 return CargoShuttle.Unit(CargoShuttle.Add3(CargoShuttle.Scale(nose, Math.Cos(up)), CargoShuttle.Scale(Across(out_, nose), Math.Sin(up))), nose);
             }
 
             const double FlareUp = 0.1;
 
+            // Through air, a winged ferry holds its nose about 40 degrees up off its way, belly to the airflow, from early on the way
+            // down until it is on the final approach.
+            (double X, double Y, double Z) ReentryGlideNose(double s)
+            {
+                var out_ = Out(Path(s), Route);
+                var nose = Toward(Neg(Along(s)), Neg(out_), Coasting(s));
+                double up = ReentryGlideAoA * CargoShuttle.Smooth((s - 0.2) / 0.12) * CargoShuttle.Smooth((0.985 - s) / 0.06)
+                    + FlareUp * (1 - CargoShuttle.Smooth(s / 0.02));
+                return CargoShuttle.Unit(CargoShuttle.Add3(CargoShuttle.Scale(nose, Math.Cos(up)), CargoShuttle.Scale(Across(out_, nose), Math.Sin(up))), nose);
+            }
+
+            /// <summary>A winged ferry's nose and top on the way down through air, wings level.</summary>
+            public ((double X, double Y, double Z) Nose, (double X, double Y, double Z) Top) ReentryGlide(double s)
+            {
+                var nose = ReentryGlideNose(s);
+                return (nose, Across(Out(Path(s), Route), nose));
+            }
+
+            // Wings level over the ground: local up square to the nose, or where the nose is near vertical (a hook's turn), the
+            // runway's direction laid square to the nose, blended, so the roll never flips.
+            (double X, double Y, double Z) LevelTop(double s, (double X, double Y, double Z) nose)
+            {
+                var radial = Out(Path(s), Route);
+                var level = CargoShuttle.Sub(radial, CargoShuttle.Scale(nose, Dot(radial, nose)));
+                double len = CargoShuttle.Length(level);
+                var hint = _glides ? _back : Route.PadNorth;
+                var flat = CargoShuttle.Sub(hint, CargoShuttle.Scale(nose, Dot(hint, nose)));
+                if (len < 1e-9 || CargoShuttle.Length(flat) < 1e-9)
+                    return Across(radial, nose);
+                level = CargoShuttle.Scale(level, 1 / len);
+                flat = CargoShuttle.Unit(flat, level);
+                if (Dot(flat, level) < 0)
+                    flat = Neg(flat);
+                return CargoShuttle.Unit(CargoShuttle.Lerp(flat, level, CargoShuttle.Smooth(len / 0.35)), level);
+            }
+
             // How far a ferry with its nose there must roll from the map's top (UpFor) to have its wings level over the ground.
             double RollToLevel(double s, (double X, double Y, double Z) nose)
             {
                 var plain = UpFor(nose, Route.PadNorth);
-                var level = Across(Out(At(s), Route), nose);
+                var level = Across(Out(Path(s), Route), nose);
                 return Math.Atan2(Dot(Cross(plain, level), nose), Dot(plain, level));
             }
 
@@ -642,7 +789,7 @@ namespace Pulsar4X.Client.Rendering
                 const double from = 0.7, to = 0.6;
                 var nose = GlideNose(s);
                 if (s <= to)
-                    return (nose, Across(Out(At(s), Route), nose));
+                    return (nose, Route.Atmosphere && _seconds < 0 ? LevelTop(s, nose) : Across(Out(At(s), Route), nose));
                 var plain = UpFor(nose, Route.PadNorth);
                 if (s >= from)
                     return (nose, plain);
@@ -662,6 +809,90 @@ namespace Pulsar4X.Client.Rendering
                 var nose = CargoShuttle.Add3(CargoShuttle.Scale(ahead, Math.Cos(up)), CargoShuttle.Scale(out_, Math.Sin(up)));
                 return (at, nose, Across(out_, nose));
             }
+        }
+
+        /// <summary>A winged ferry's angle of attack through reentry, radians (about 40 degrees nose up).</summary>
+        public const double ReentryGlideAoA = 40 * Math.PI / 180;
+
+        /// <summary>A tower ferry's angle of attack in its belly flop, radians (about 65 degrees).</summary>
+        public const double BellyFlopAoA = 65 * Math.PI / 180;
+
+        // Nose of a ferry that does not glide (a tower's, or a winged one with no runway) on the way down through air: nose first as it
+        // leaves the ship, then belly first at BellyFlopAoA through the reentry, then the flip to tail first for the landing burn.
+        // The way the ferry is flying at s of the way down (unit, toward the ground end), from its path.
+        static (double X, double Y, double Z) Motion(in Track down, double s)
+            => CargoShuttle.Unit(CargoShuttle.Sub(down.PathAt(s - 1e-4), down.PathAt(s + 1e-4)), Neg(Out(down.PathAt(s), down.Route)));
+
+        // Local up, square to `along`: the radial out, or where that is along `along`, the way to the site laid flat (a stable
+        // choice, so it never flips as the ferry's way passes through the radial).
+        static (double X, double Y, double Z) Lift((double X, double Y, double Z) at, (double X, double Y, double Z) along, in FerryRoute route)
+        {
+            var radial = Out(at, route);
+            var lift = CargoShuttle.Sub(radial, CargoShuttle.Scale(along, Dot(radial, along)));
+            double len = CargoShuttle.Length(lift);
+            // A fixed horizontal direction at the site, to choose which way is "up" when the flight is radial.
+            var hint = route.StripAlong != (0, 0, 0) ? route.StripAlong : route.PadNorth;
+            var flat = CargoShuttle.Sub(hint, CargoShuttle.Scale(route.PadUp, Dot(hint, route.PadUp)));
+            if (CargoShuttle.Length(flat) < 1e-6)
+                flat = Square(route.PadUp);
+            flat = CargoShuttle.Unit(flat, route.PadNorth);
+            if (len < 1e-9)
+                return flat;
+            lift = CargoShuttle.Scale(lift, 1 / len);
+            if (Dot(flat, lift) < 0)
+                flat = Neg(flat);
+            return CargoShuttle.Unit(CargoShuttle.Lerp(flat, lift, CargoShuttle.Smooth(len / 0.3)), lift);
+        }
+
+        static (double X, double Y, double Z) BellyNose(in Track down, double s, (double X, double Y, double Z) at,
+            (double X, double Y, double Z) travel, in FerryRoute route)
+        {
+            double q = 1 - s;
+            var motion = Motion(down, s);
+            var up = Lift(at, motion, route);
+            // Belly first only once it has turned from the ship to its way (coasting ends at s = 0.88).
+            double flop = BellyFlopAoA * CargoShuttle.Smooth((q - 0.12) / 0.10) * (1 - CargoShuttle.Smooth((q - 0.62) / 0.1));
+            var nose = CargoShuttle.Add3(CargoShuttle.Scale(motion, Math.Cos(flop)), CargoShuttle.Scale(up, Math.Sin(flop)));
+            // The flip carries on from the belly flop, through nose up, to tail first.
+            if (q > 0.72)
+            {
+                double a = Math.PI * CargoShuttle.Smooth((q - 0.72) / (FlipEndShare + 0.22 - 0.72));
+                nose = CargoShuttle.Add3(CargoShuttle.Scale(motion, Math.Cos(a)), CargoShuttle.Scale(up, Math.Sin(a)));
+            }
+            nose = CargoShuttle.Unit(nose, motion);
+            // Leaving the ship it still points straight down at the planet, as the departure left it.
+            return Toward(nose, Neg(Out(at, route)), Coasting(s));
+        }
+
+        static double BellyThrust(double q) => CargoShuttle.Smooth((q - (FlipEndShare + 0.22)) / 0.05);
+
+        // Top of a belly-first ferry: local up, square to the nose, so its tiled belly faces the airflow and the planet.
+        static (double X, double Y, double Z) BellyTop(in Track down, double s, (double X, double Y, double Z) at,
+            (double X, double Y, double Z) nose, in FerryRoute route)
+        {
+            // The map's own top, as the rest of the flight uses, so the roll never jumps.
+            return UpFor(nose, route.PadNorth);
+        }
+
+        /// <summary>
+        /// How hot a ferry's reentry plasma burns at <paramref name="phase"/> of its round trip, 0..1: only on the way down
+        /// (<see cref="FerryStage.Descent"/>) through air (<see cref="FerryRoute.Atmosphere"/>), rising after it leaves the gate,
+        /// peaking about half way down the shallow corridor and gone before the final approach or the landing burn. 0 on the climb,
+        /// at the ship, on the pad and on airless worlds.
+        /// </summary>
+        public static double ReentryHeat(double phase, in FerryRoute route)
+        {
+            if (!route.Atmosphere)
+                return 0;
+            phase = double.IsFinite(phase) ? phase - Math.Floor(phase) : 0;
+            if (phase < Leave || StageAt(phase) != FerryStage.Descent)
+                return 0;
+            double d = (phase - Leave) / (1 - Leave);
+            double s = 1 - (d - ApproachShare) / HopShare;
+            const double start = 0.92, end = 0.24;
+            if (s >= start || s <= end)
+                return 0;
+            return DropPodDescent.HeatAt((start - s) / (start - end));
         }
 
         // A routed leg's heading: tipped up or down with its climb or drop (tangent, as CargoShuttle.Pose does), the tip easing in over

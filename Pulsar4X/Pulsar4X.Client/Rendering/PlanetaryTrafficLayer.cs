@@ -555,9 +555,58 @@ namespace Pulsar4X.Client.Rendering
                                 break;
                         }
                 }
+                if (f.Pose.Heat > 0.02 && f.Pose.Stage == FerryStage.Descent)
+                {
+                    DrawReentryWake(camera, frame, ship, f, centre, radiusM, shipAt, shipScreen, shipPpm, px / ppm, own * fade, followed);
+                    // The sheath: its own 3D glow round the belly once the ferry is drawn as its model, and a glow on the windward side
+                    // of the planet zoom's rocket while it is small.
+                    if (model > 0)
+                        AddModel(camera, ShuttleReentryPlasma.CachedSheath(f.Route.Style, f.Pose.Heat), f.AtM, f.Heading, f.Up, f.Route.LengthM, at, ppm,
+                            (float)(own * model), light);
+                    if (model < 1)
+                    {
+                        double g = f.Pose.Heat * (0.85 + 0.15 * Math.Sin(burning * 41) * Math.Sin(burning * 23 + 1.3));
+                        var belly = ScreenDir(frame, v, InFrame(camera, Neg3(f.Up), 1));
+                        double fx = at.X + belly.X * 0.35 * px, fy = at.Y + belly.Y * 0.35 * px;
+                        _light.Glow(fx, fy, px * (0.9 + 1.2 * g), px * (0.6 + 0.6 * g), h,
+                            TrafficGeometry.Colour(1, 0.45, 0.12, 0.5 * g * own * fade * (1 - model)), TrafficGeometry.Colour(1, 0.25, 0.05, 0));
+                        _light.Glow(fx, fy, px * (0.4 + 0.3 * g), px * (0.35 + 0.2 * g), h,
+                            TrafficGeometry.Colour(1, 0.95, 0.75, 0.85 * g * own * fade * (1 - model)), TrafficGeometry.Colour(1, 0.7, 0.35, 0));
+                    }
+                }
                 LastDrawn++;
             }
         }
+
+        static Vector3 Neg3(Vector3 v) => new(-v.X, -v.Y, -v.Z);
+
+        // The fiery wake behind a ferry coming down through air: hot white-yellow at the ferry, orange, dying to dark red, laid along
+        // where it has flown (as the drop pods' reentry trail).
+        void DrawReentryWake(Camera camera, PlanetFrame frame, ShipIcon ship, in SpaceportFerry f, Vector3 centre, double radiusM,
+            Vector3 shipAt, Vector2 shipScreen, double shipPpm, double drawnM, double vis, bool followed)
+        {
+            double span = 0.07 * (1 - CargoShuttle.VisitorLeaveShare) * SpaceportFerryFlight.HopShare;
+            double earliest = CargoShuttle.VisitorLeaveShare + (1 - CargoShuttle.VisitorLeaveShare) * SpaceportFerryFlight.ApproachShare;
+            bool any = false;
+            for (int k = 0; k <= TrailSteps; k++)
+            {
+                double age = (double)k / TrailSteps;
+                var s = SpaceportFerryFlight.Pose(Math.Max(earliest, f.Phase - span * (followed ? age * age * age : age)), f.Phase, f.Route);
+                var trailAt = ship.FerryToWorld(s.At);
+                var (p, ppm, v) = FerryOnScreen(camera, frame, centre, radiusM, trailAt, shipAt, shipScreen, shipPpm);
+                double px = drawnM * ppm;
+                double seen = followed ? 1 : PlanetaryTraffic.Seen(v);
+                _trailPoints[k] = p;
+                _trailSkip[k] = seen <= 0;
+                double heat = (s.Stage == FerryStage.Descent ? s.Heat : 0) * (1 - age);
+                any |= heat > 0.02;
+                _trailWidths[k] = px * (0.7 - 0.45 * age) * (0.6 + 0.6 * f.Pose.Heat);
+                _trailColours[k] = TrafficGeometry.Colour(1, 0.85 - 0.5 * age, 0.55 - 0.45 * age, 0.8 * heat * seen * vis);
+            }
+            if (any)
+                _light.Ribbon(_trailPoints, _trailWidths, _trailColours, _trailSkip);
+        }
+
 
         // How thick the air is for a plume or a contrail at a height, 0..1.
         static double AirAt(double altitudeM, bool atmosphere, double radiusM)

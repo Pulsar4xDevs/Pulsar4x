@@ -326,7 +326,7 @@ namespace Pulsar4X.Client.Rendering
                     velocity = (orbit.RelativePositionM(now.AddSeconds(1)) - orbit.RelativePositionM(now.AddSeconds(-1))) * 0.5;
                 }
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
-                var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style };
+                var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
                 // Its colony's runway, where the patch lays it.
                 if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
                     ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
