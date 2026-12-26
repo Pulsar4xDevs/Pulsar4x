@@ -94,6 +94,12 @@ public static class DevToolWindows
             DevToolPlacement.SettingsList));
 
         state.RegisterDevTool(new DevToolRegistration(
+            "industry-map", "Show Industry Map",
+            () => IndustryMapWindow.GetInstance().ToggleActive(),
+            () => IndustryMapWindow.GetInstance().GetActive(),
+            DevToolPlacement.SettingsList));
+
+        state.RegisterDevTool(new DevToolRegistration(
             "performance-window", "Show Pulsar Performance Window",
             () => PerformanceWindow.GetInstance().ToggleActive(),
             () => PerformanceWindow.GetInstance().GetActive(),

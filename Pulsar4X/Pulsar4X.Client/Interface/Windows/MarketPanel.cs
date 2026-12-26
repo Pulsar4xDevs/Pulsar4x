@@ -106,7 +106,7 @@ namespace Pulsar4X.Client
             if (offices.Count == 0)
             {
                 Kit.Empty("market-none", Kit.Glyph.Coins, "No market office in sight",
-                    "A colony with a logistics office has a market: build one in Production. Other factions' offices show here when you can see them.",
+                    "A colony with logistics has a market: build a Colony Admin with Logistic Capacity in Production. Other factions' offices show here when you can see them.",
                     null, 150);
                 return;
             }
@@ -181,7 +181,7 @@ namespace Pulsar4X.Client
 
             // Listings: slots used at your offices.
             if (own.Count == 0)
-                Kit.StatTile("kpi-listings", "Your listings", "no office", "build a logistics office in Production", Kit.Faint, Kit.Glyph.Coins, width);
+                Kit.StatTile("kpi-listings", "Your listings", "no office", "build a Colony Admin with Logistic Capacity", Kit.Faint, Kit.Glyph.Coins, width);
             else
             {
                 int used = own.Sum(o => o.Slots), cap = own.Sum(o => o.Market.Capacity);

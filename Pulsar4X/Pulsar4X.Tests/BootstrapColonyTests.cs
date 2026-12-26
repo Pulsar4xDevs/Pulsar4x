@@ -1471,7 +1471,7 @@ public class BootstrapColonyTests
         Assert.That(CommandSpan.Of(scene.Ship), Is.EqualTo(CommandSpanKind.Body), "no Flag Bridge");
         if (!ShipCrew.HasCaptain(scene.Ship))
             Assert.That(CommandGate.LevelOf(scene.Ship), Is.EqualTo(CommandLevel.Helm));
-        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Flag Bridge / CIC"));
+        Assert.That(CommandSpan.Fix(scene.Ship, CommandSpanKind.System), Does.Contain("Command Room with a Flag Deck"));
     }
 
     /// <summary>

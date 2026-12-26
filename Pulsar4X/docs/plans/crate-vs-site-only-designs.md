@@ -15,7 +15,7 @@ Status: open. Carried over from the out-of-repo `colony-bootstrap-goal-plan.md` 
 ## Not done
 - **Design-time checkbox.** Each facility design gets a checkbox in the design UI that switches it between crate-able and site-only, stored on the design, not hard-coded per template. Site-only designs always queue construction ("queue construct on completion" checked and locked). Not found in the code (only `LocalConstructionJob.IsSiteOnly` reads the mount type).
 - **Other gaps that can put site-only items into storage:** colony warehouses, factory jobs built without "install on completion" (`ComponentDesign.cs`), and direct uninstall commands in `CommandTranslator`. Only the ship-hold check is in. "Move to Storage" is only a UI guard.
-- **Open question:** should City Hall / Administrative Complex (`admin-complex`), Launch Complex (`launch-complex`) and Naval Academy (`naval-academy`) also become crate-able?
+- **Open question:** City Hall is answered: the Prefab Colony Admin (`admin-complex-prefab`) is the crate twin of the site-built Colony Admin, and both hold what the Logistics Offices did. Should Launch Complex (`launch-complex`) and Naval Academy (`naval-academy`) also become crate-able?
 
 ## Open questions from the single-ship goal
 - **Factory production at the source** when crates are not in stock (single-ship goal: no).

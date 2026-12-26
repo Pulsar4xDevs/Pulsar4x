@@ -143,11 +143,14 @@ namespace Pulsar4X.Client
             Kit.Title(seated ? industry.IndustryHeadName! : "Nobody", Kit.HeroPx);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 6);
             Kit.Small(seated ? "Industry head · click the portrait for their card" : "The industry head's seat is empty");
-            bool canSeat = IndustrySeatDisplay.AnyCandidate(galaxy);
+            string? seatRefusal = place.Entity.GetView<ColonyView>()?.IndustrySeatRefusal;
+            if (seatRefusal != null)
+                Kit.Small(seatRefusal, Kit.Warning);
+            string? cannotSeat = IndustrySeatUi.CannotSeat(seatRefusal, IndustrySeatDisplay.AnyCandidate(galaxy));
             bool appoint = Kit.Button((seated ? "Replace" : "Appoint a head") + $"##seat-{colonyId}", seated ? Kit.Tone.Secondary : Kit.Tone.Primary,
-                Kit.Glyph.Person, enabled: canSeat);
+                Kit.Glyph.Person, enabled: cannotSeat == null);
             TutorialHighlight.Item("industry-seat", colonyId);
-            Kit.Tip(canSeat ? "Choose a free civilian for the seat." : "No unassigned civilians. Hire an administrator first. A city-hall chair holder cannot take this seat.");
+            Kit.Tip(cannotSeat ?? "Choose a free civilian for the seat.");
             if (appoint)
                 IndustrySeatDisplay.OpenChooser(colonyId);
             if (seated)

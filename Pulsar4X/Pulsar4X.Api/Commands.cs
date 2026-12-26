@@ -196,6 +196,13 @@ public sealed record ListCrewCommand(int TargetEntityId, bool Listed, long Reser
 /// </summary>
 public sealed record BuyCrewCommand(int TargetEntityId, int SellerColonyId, int SpeciesId, long Count) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Discharges <paramref name="Count"/> idle trained crew from this colony's crew pool back into its civilian
+/// population (each to their own species). -1 discharges the whole pool; a count above the pool discharges
+/// the whole pool. Discharged crew leave the faction's payroll.
+/// </summary>
+public sealed record DischargeCrewCommand(int TargetEntityId, long Count) : GameCommand(TargetEntityId);
+
 /// <summary>Multi-faction phase 5: the colony's wanted headcount; null resets it to Required. Lay-offs (contract staff first) apply at once, hiring ramps daily.</summary>
 public sealed record SetStaffTargetCommand(int TargetEntityId, long? Target) : GameCommand(TargetEntityId);
 
@@ -430,7 +437,7 @@ public sealed record SetFlagshipCommand(int TargetEntityId, int ShipId) : GameCo
 public sealed record AssignCaptainCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 
 /// <summary>
-/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge / CIC, or clear the flag seat when
+/// Seat a navy officer as Flag Officer on this ship's or station's Flag Bridge, or clear the flag seat when
 /// <see cref="CommanderId"/> is negative. Targets the ship or station that carries the Flag Bridge. An officer of any rank may sit;
 /// a rank below the bridge's rating caps the fleet's reach (docs/plans/bridge-levels-review.md).
 /// </summary>
@@ -467,7 +474,8 @@ public sealed record AssignAdministratorCommand(int TargetEntityId, int Commande
 
 /// <summary>
 /// Seats a hired civilian (unassigned administrator) as the industry head of the colony <c>TargetEntityId</c>.
-/// Rejected when the person holds a city-hall chair, is not a civilian of this faction, or is unknown.
+/// Rejected when the colony has no working Industry seat in a Colony Admin (<see cref="ColonyView.IndustrySeatRefusal"/>), or
+/// when the person holds a city-hall chair, is not a civilian of this faction, or is unknown.
 /// A person already heading another colony's industry moves; whoever sat this seat leaves it.
 /// </summary>
 public sealed record SeatIndustryHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
@@ -477,8 +485,9 @@ public sealed record UnseatIndustryHeadCommand(int TargetEntityId) : GameCommand
 
 /// <summary>
 /// Seats a hired civilian as the market head of the colony <c>TargetEntityId</c>. With a market head the colony's market
-/// prices its own listings and sells stock above the warehouse Max. Rejected when the person holds a city-hall chair or
-/// the industry seat, is not a civilian of this faction, or is unknown. A head of another colony's market moves.
+/// prices its own listings and sells stock above the warehouse Max. Rejected when the colony has no working Market seat in a
+/// Colony Admin (<see cref="ColonyView.MarketSeatRefusal"/>), or when the person holds a city-hall chair or the industry seat,
+/// is not a civilian of this faction, or is unknown. A head of another colony's market moves.
 /// </summary>
 public sealed record SeatMarketHeadCommand(int TargetEntityId, int CommanderId) : GameCommand(TargetEntityId);
 

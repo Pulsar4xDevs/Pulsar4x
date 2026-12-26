@@ -43,7 +43,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -151,7 +151,7 @@
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
         "default-design-spaceport",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",
@@ -278,7 +278,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -385,7 +385,7 @@
         "default-design-infrastructure-mars",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",
@@ -512,7 +512,7 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office",
+          "Id": "default-design-colony-admin-prefab",
           "Amount": 1
         },
         {
@@ -619,7 +619,7 @@
         "default-design-infrastructure-ceres",
         "default-design-warehouse-prefab",
         "default-design-planetary-spaceport-crate",
-        "default-design-logistics-office",
+        "default-design-colony-admin-prefab",
         "default-design-passive-sensor",
         "default-design-fission-plant-15",
         "default-design-grid-battery-50t",

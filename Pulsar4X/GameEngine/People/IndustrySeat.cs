@@ -11,7 +11,9 @@ namespace GameEngine.People;
 
 /// <summary>
 /// Seating rules for a colony's industry head. The head is a hired civilian who is not also in a city-hall
-/// chair. All writes go through here (the orders, the API command), so the rule is applied one way.
+/// chair, and sits an Industry seat (<see cref="OfficerSeatRole.Industry"/>) in a Colony Admin: while none works the head does
+/// nothing, a backup takes over when a facility is lost, and with no seat left the head is unseated
+/// (<see cref="OfficerSeatsDB"/>). All writes go through here (the orders, the API command), so the rule is applied one way.
 /// </summary>
 public static class IndustrySeat
 {
@@ -46,9 +48,14 @@ public static class IndustrySeat
 
     /// <summary>
     /// The seated head, when there is one. The seat only counts as filled while the stored id resolves to a
-    /// living commander owned by the colony's faction; a dead or foreign id is an empty seat.
+    /// living commander owned by the colony's faction; a dead or foreign id is an empty seat. The head works only
+    /// while a Colony Admin on the colony has a working Industry seat.
     /// </summary>
     public static bool TryGetHead(Entity colony, out Entity head)
+        => TryGetHolder(colony, out head) && OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Industry) != null;
+
+    // Who holds the post, whether or not their Colony Admin works at the moment.
+    static bool TryGetHolder(Entity colony, out Entity head)
     {
         head = default!;
         int id = StoredHeadId(colony);
@@ -96,11 +103,14 @@ public static class IndustrySeat
     /// <summary>Empties the seat when its stored id is not a live head. Returns true when it did.</summary>
     internal static bool ClearIfDangling(Entity colony)
     {
-        if (!colony.TryGetDataBlob<IndustrySeatDB>(out var seat) || seat.HeadId < 0 || TryGetHead(colony, out _))
+        if (!colony.TryGetDataBlob<IndustrySeatDB>(out var seat) || seat.HeadId < 0 || TryGetHolder(colony, out _))
             return false;
         seat.HeadId = IndustrySeatDB.Empty;
         return true;
     }
+
+    /// <summary>The colony's last Industry seat is gone, with no backup: the head is unseated.</summary>
+    internal static void SeatLost(Entity colony) => ClearSeat(colony, colony.StarSysDateTime);
 
     /// <summary>True when the person is the seated industry head of the colony they are assigned to.</summary>
     public static bool HoldsIndustrySeat(Entity person, out Entity colony)
@@ -110,7 +120,7 @@ public static class IndustrySeat
             return false;
         if (!person.Manager.TryGetGlobalEntityById(db.AssignedTo, out var post))
             return false;
-        if (HeadId(post) != person.Id)
+        if (!TryGetHolder(post, out var holder) || holder.Id != person.Id)
             return false;
         colony = post;
         return true;
@@ -157,6 +167,8 @@ public static class IndustrySeat
     {
         if (!colony.HasDataBlob<ColonyInfoDB>())
             return "An industry head sits a colony.";
+        if (OfficerSeatsDB.HeadSeatRefusal(colony, OfficerSeatRole.Industry) is { } noSeat)
+            return noSeat;
         if (person == null || !person.IsValid
             || person.FactionOwnerID != colony.FactionOwnerID
             || !person.TryGetDataBlob<CommanderDB>(out var db))

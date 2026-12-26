@@ -242,10 +242,10 @@ namespace Pulsar4X.Client
                         view.AdministratorId, PortraitIdentity.Administrator(view), null));
                 if (colony.GetView<IndustryView>() is { } industry)
                     posts.Add(new Post(PostKind.IndustryHead, place, systemId, id, industry.IndustryHeadId >= 0 ? industry.IndustryHeadName : null,
-                        industry.IndustryHeadId, PortraitIdentity.IndustryHead(industry), null));
+                        industry.IndustryHeadId, PortraitIdentity.IndustryHead(industry), view.IndustrySeatRefusal));
                 if (colony.GetView<MarketView>() != null)
                     posts.Add(new Post(PostKind.MarketHead, place, systemId, id, view.MarketHeadId >= 0 ? view.MarketHeadName : null,
-                        view.MarketHeadId, PortraitIdentity.MarketHead(view), null));
+                        view.MarketHeadId, PortraitIdentity.MarketHead(view), view.MarketSeatRefusal));
             }
             foreach (var fleet in galaxy.Fleets)
                 AddCaptains(posts, fleet);
@@ -465,7 +465,7 @@ namespace Pulsar4X.Client
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 8);
             Kit.Icon(KindGlyph(post.Kind), Kit.Muted, 12);
             ImGui.SameLine(0, 6);
-            Kit.Small(post.Empty ? $"{post.Place} · empty · {Undone(post.Kind)}" : PostName(post), Kit.Muted);
+            Kit.Small(post.Empty ? $"{post.Place} · empty · {(post.Kind is PostKind.IndustryHead or PostKind.MarketHead ? post.Refusal : null) ?? Undone(post.Kind)}" : PostName(post), Kit.Muted);
             ImGui.EndGroup();
 
             // Actions, right: Fill or Change, then go to where the post's work is.

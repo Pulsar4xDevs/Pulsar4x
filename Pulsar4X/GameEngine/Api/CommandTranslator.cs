@@ -84,6 +84,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetSpaceportStyleCommand)] = TranslateSpaceportStyle,
                 [typeof(ListCrewCommand)] = TranslateCrewMarket,
                 [typeof(BuyCrewCommand)] = TranslateCrewMarket,
+                [typeof(DischargeCrewCommand)] = TranslateDischargeCrew,
                 [typeof(BootstrapColonyCommand)] = TranslateBootstrapColony,
                 [typeof(FleetBootstrapCommand)] = TranslateFleetBootstrap,
                 [typeof(QueueMoveGoodsCommand)] = TranslateQueueMoveGoods,
@@ -1142,6 +1143,24 @@ namespace Pulsar4X.Engine.Api
                     return CommandResult.Reject("Unknown crew market command.");
             }
             return refusal == null ? CommandResult.Ok("") : CommandResult.Reject(refusal);
+        }
+
+        /// <summary>Discharges idle crew from the faction's own colony pool back into its population.</summary>
+        private CommandResult TranslateDischargeCrew(Entity faction, Entity commanded, GameCommand command)
+        {
+            var discharge = (DischargeCrewCommand)command;
+            if (!commanded.TryGetDataBlob<ColonyInfoDB>(out var info))
+                return CommandResult.Reject("Not a colony.");
+            if (commanded.FactionOwnerID != faction.Id)
+                return CommandResult.Reject("The colony is not yours.");
+            if (discharge.Count == 0 || discharge.Count < -1)
+                return CommandResult.Reject("Discharge at least one crew, or -1 for everyone.");
+            var pool = ColonyCrewPoolDB.Of(commanded);
+            if (pool.Total <= 0)
+                return CommandResult.Reject("The colony's crew pool is empty.");
+            pool.Discharge(info, discharge.Count < 0 ? pool.Total : discharge.Count);
+            PublishEntityChanged(commanded);
+            return CommandResult.Ok(Guid.NewGuid().ToString("N"));
         }
 
         static CommandResult? RejectWarehouse(Entity faction, Entity colony)
@@ -2514,7 +2533,7 @@ namespace Pulsar4X.Engine.Api
             var assign = (AssignFlagOfficerCommand)command;
             var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
             if (!commanded.HasDataBlob<ShipInfoDB>() || mounted == FlagReach.None)
-                return CommandResult.Reject("A Flag Officer sits a Flag Bridge / CIC. Fit one on this ship or station first.");
+                return CommandResult.Reject("A Flag Officer sits a Flag Bridge. Fit a Command Room with a rated Flag Deck on this ship or station first.");
             if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
             {
                 flag = new FlagBridgeDB { Rated = mounted };
@@ -2584,6 +2603,15 @@ namespace Pulsar4X.Engine.Api
             var assign = (AssignOfficerSeatCommand)command;
             if (!commanded.TryGetDataBlob<OfficerSeatsDB>(out var db) || db.Seats.Find(s => s.Id == assign.SeatId) is not { } seat)
                 return CommandResult.Reject("That officer seat is gone.");
+            // A colony's civilian heads have their own commands and rules (a ship refuses them there).
+            if (seat.Role == OfficerSeatRole.Market)
+                return assign.CommanderId < 0
+                    ? TranslateUnseatMarketHead(faction, commanded, new UnseatMarketHeadCommand(commanded.Id))
+                    : TranslateSeatMarketHead(faction, commanded, new SeatMarketHeadCommand(commanded.Id, assign.CommanderId));
+            if (seat.Role == OfficerSeatRole.Industry)
+                return assign.CommanderId < 0
+                    ? TranslateUnseatIndustryHead(faction, commanded, new UnseatIndustryHeadCommand(commanded.Id))
+                    : TranslateSeatIndustryHead(faction, commanded, new SeatIndustryHeadCommand(commanded.Id, assign.CommanderId));
             commanded.TryGetDataBlob<ShipInfoDB>(out var shipInfo);
             if (seat.Role == OfficerSeatRole.Captain)
             {
@@ -2651,7 +2679,7 @@ namespace Pulsar4X.Engine.Api
             var set = (SetFlagAutofillCommand)command;
             var (mounted, _) = CommandGate.FlagBridgeOf(commanded);
             if (mounted == FlagReach.None)
-                return CommandResult.Reject("Only a Flag Bridge / CIC has a Flag Officer to fill captains.");
+                return CommandResult.Reject("Only a Flag Bridge has a Flag Officer to fill captains. Fit a Command Room with a rated Flag Deck first.");
             if (!commanded.TryGetDataBlob<FlagBridgeDB>(out var flag))
             {
                 flag = new FlagBridgeDB { Rated = mounted };
@@ -2680,7 +2708,7 @@ namespace Pulsar4X.Engine.Api
             if (!TryResolve(set.HeadquartersId, out var hq) || hq.FactionOwnerID != faction.Id || !hq.HasDataBlob<ShipInfoDB>())
                 return CommandResult.Reject("The HQ must be one of your own ships or stations.");
             if (CommandGate.FlagBridgeOf(hq).mounted == FlagReach.None)
-                return CommandResult.Reject("The HQ needs a Flag Bridge / CIC. Fit one on that station first.");
+                return CommandResult.Reject("The HQ needs a Flag Bridge. Fit a Command Room with a rated Flag Deck on it first.");
             fleetDB.HeadquartersID = hq.Id;
             AutofillUnder(commanded);
             PublishOrdersChanged(commanded);

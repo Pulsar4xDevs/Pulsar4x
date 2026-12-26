@@ -329,7 +329,7 @@ public class OfficerSeatsTests : BridgeShipsBase
         var one = Room("One", Captain);
         var shared = Room("Shared", Captain, Sensors, Weapons, Engineering);
 
-        Assert.That(one.MassPerUnit, Is.EqualTo(500), "one seat costs what a bridge always did: 5 consoles, 100 kg each");
+        Assert.That(one.MassPerUnit, Is.EqualTo(500), "one seat costs what a bridge always did");
         Assert.That(shared.MassPerUnit, Is.EqualTo(500 * 2.05).Within(1));
         Assert.That(shared.VolumePerUnit, Is.LessThan(one.VolumePerUnit * 4));
         Assert.That(shared.CrewReq, Is.LessThan(one.CrewReq * 4));
@@ -338,25 +338,40 @@ public class OfficerSeatsTests : BridgeShipsBase
         Assert.That(ShipCrew.SlotsPer(Room("Six", Captain, Sensors, Weapons, Engineering, Sensors, Weapons)), Is.EqualTo(6), "a cabin a seat");
     }
 
-    /// <summary>One seat is the bridge as it was before seats: the template's formulas without the seat factor.</summary>
-    [TestCase(1)]
-    [TestCase(5)]
-    [TestCase(8)]
-    [TestCase(20)]
-    public void AOneSeatBridge_CostsWhatABridgeAlwaysDid(int console)
+    [Test]
+    public void TheCommandRoom_IsTheOnlyBridgeTemplate_AndHasNoConsoleSpace()
     {
-        var bridge = DesignFrom(_faction, "ship-command", "Bridge " + console,
-            designer => designer.ComponentDesignProperties["Console Space"].SetValueFromInput(console));
+        var templates = _game.StartingGameData.ComponentTemplates;
+        Assert.That(templates["ship-command"].Name, Is.EqualTo("Command Room"));
+        Assert.That(templates["ship-command"].Properties.Select(p => p.Name), Does.Not.Contain("Console Space"));
+        Assert.That(templates.Keys, Does.Not.Contain("flag-bridge"));
+    }
 
-        Assert.That(bridge.MassPerUnit, Is.EqualTo(console * 100));
-        Assert.That(bridge.CrewReq, Is.EqualTo((int)(console * 0.25 * System.Math.Pow(console / 5.0, -0.25))));
-        Assert.That(bridge.CreditCost, Is.EqualTo((int)(120 * System.Math.Pow(console / 5.0, 1.1))));
-        Assert.That(ShipCrew.SlotsPer(bridge), Is.EqualTo(System.Math.Max(2, console / 2)));
+    /// <summary>A Flag Deck makes the room a Flag Bridge, for a quarter more of a plain room a step, and one more cabin.</summary>
+    [TestCase(FlagReach.None, 500, 120, 4)]
+    [TestCase(FlagReach.Well, 625, 150, 5)]
+    [TestCase(FlagReach.System, 750, 180, 5)]
+    [TestCase(FlagReach.Sector, 875, 210, 5)]
+    public void AFlagDeck_MakesAFlagBridge_AndCostsMore(FlagReach reach, int mass, int credits, int slotsWithFourSeats)
+    {
+        ComponentDesign Rated(params OfficerSeatRole[] roles) => DesignFrom(_faction, "ship-command", "Rated " + reach + roles.Length, designer =>
+        {
+            SetSeats(designer, roles);
+            designer.ComponentDesignProperties["Flag Deck"].SetValueFromInput((int)reach);
+        });
+
+        var room = Rated(Captain);
+        Assert.That(CommandGate.IsFlagBridge(room), Is.EqualTo(reach != FlagReach.None));
+        Assert.That(room.GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(reach));
+        Assert.That(OfficerSeatsDB.HasCaptainSeat(room), Is.True, "a captain runs the ship from it as well");
+        Assert.That((room.MassPerUnit, room.CreditCost, room.IndustryPointCosts), Is.EqualTo((mass, credits, mass)));
+        Assert.That(ShipCrew.SlotsPer(room), Is.EqualTo(2));
+        Assert.That(ShipCrew.SlotsPer(Rated(Captain, Sensors, Weapons, Engineering)), Is.EqualTo(slotsWithFourSeats));
     }
 
     [TestCase("Pulsar4x.Scenario.EarlyTech")]
     [TestCase("Pulsar4x.Scenario.WarpTechStart")]
-    public void EveryStockBridge_HasACaptainSeat(string scenario)
+    public void EveryStockBridge_HasACaptainSeat_AndTheCicsOnlyAFlag(string scenario)
     {
         var paths = new List<string> { ModsState.AvailableMods.Single(m => m.Mod.ModName == "Pulsar4x").Path };
         var store = GameLifecycle.LoadModStore(paths, ModsState.AvailableMods.Select(m => m.Path), scenario);
@@ -364,9 +379,15 @@ public class OfficerSeatsTests : BridgeShipsBase
         if (!created!.Value.faction.TryGetDataBlob<Pulsar4X.Factions.FactionInfoDB>(out var info)) throw new KeyNotFoundException(nameof(Pulsar4X.Factions.FactionInfoDB));
 
         var bridges = info.ComponentDesigns.Values.Where(d => d.TemplateID == "ship-command").ToList();
-        Assert.That(bridges, Is.Not.Empty);
+        var cics = new[] { "default-design-flag-bridge-well", "default-design-cic-system", "default-design-cic-sector" };
+        Assert.That(bridges.Select(b => b.UniqueID), Is.SupersetOf(cics));
         foreach (var bridge in bridges)
-            Assert.That(bridge.GetAttribute<OfficerSeatsAtb>().Seats, Is.EqualTo(new[] { Captain }), bridge.Name);
+        {
+            bool cic = cics.Contains(bridge.UniqueID);
+            Assert.That(bridge.GetAttribute<OfficerSeatsAtb>().Seats, Is.EqualTo(cic ? new OfficerSeatRole[0] : new[] { Captain }), bridge.Name);
+            if (cic)
+                Assert.That(CommandGate.IsFlagBridge(bridge), Is.True, bridge.Name);
+        }
     }
 
     // ---------------- orders, views and skills ----------------

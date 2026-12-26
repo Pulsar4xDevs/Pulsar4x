@@ -68,6 +68,7 @@ public static class TutorialTargets
 public static class TutorialHighlight
 {
     static string? _stepId;
+    static string? _path;
     static List<string[]> _levels = new();
     static HashSet<string> _drawn = new();
     static HashSet<string> _drawnLast = new();
@@ -91,11 +92,14 @@ public static class TutorialHighlight
     public static void SetTargets(string? stepId, string? path)
     {
         NewFrame();
-        if (stepId == _stepId)
+        if (stepId == _stepId && path == _path)
             return;
+        // The same step with other targets (edited, or its line or ship changed) keeps a click already made.
+        if (stepId != _stepId)
+            FinalClicked = false;
         _stepId = stepId;
+        _path = path;
         _levels = TutorialTargets.Parse(path);
-        FinalClicked = false;
         _scrolledTo.Clear();
         _drawn.Clear();
         _drawnLast.Clear();

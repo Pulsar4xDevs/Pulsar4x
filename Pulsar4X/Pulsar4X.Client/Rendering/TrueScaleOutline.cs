@@ -148,23 +148,24 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Body-frame outline (flat x,y metres, +X nose, +Y port) to screen points. <paramref name="headingRad"/> is the
         /// nose direction in the world frame (counter-clockwise from +X, Y up), and the screen's Y runs down, so the
-        /// rotated Y is negated, and shortened by <paramref name="yScale"/> (the camera tilt's <c>Camera.TiltScaleY</c>). The result is closed (the first point is appended when the outline is not already closed).
+        /// rotated Y is negated, and shortened by <paramref name="yScale"/> (the camera tilt's <c>Camera.TiltScaleY</c>), then all is turned by <paramref name="roll"/> (<c>Camera.Roll</c>). The result is closed (the first point is appended when the outline is not already closed).
         /// </summary>
-        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
+        public static Vector2[] ToScreen(double[] flatOutline, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1, double roll = 0)
         {
             int n = flatOutline.Length / 2;
             if (n == 0)
                 return Array.Empty<Vector2>();
             bool closed = n > 1 && flatOutline[0] == flatOutline[2 * n - 2] && flatOutline[1] == flatOutline[2 * n - 1];
             var points = new Vector2[closed ? n : n + 1];
-            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad), cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < n; i++)
             {
                 double x = flatOutline[2 * i], y = flatOutline[2 * i + 1];
+                double vx = x * c - y * s, vy = (x * s + y * c) * yScale;
                 points[i] = new Vector2
                 {
-                    X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
+                    X = centerX + (vx * cr - vy * sr) * pixelsPerMetre,
+                    Y = centerY - (vx * sr + vy * cr) * pixelsPerMetre,
                 };
             }
             if (!closed)
@@ -175,18 +176,19 @@ namespace Pulsar4X.Client.Rendering
         /// <summary>
         /// Like <see cref="ToScreen"/> but for an open run of points (a stretch of trim): the points are only transformed, never closed.
         /// </summary>
-        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1)
+        public static Vector2[] ToScreenPolyline(double[] flatPoints, double headingRad, double pixelsPerMetre, double centerX, double centerY, double yScale = 1, double roll = 0)
         {
             int n = flatPoints.Length / 2;
             var points = new Vector2[n];
-            double c = Math.Cos(headingRad), s = Math.Sin(headingRad);
+            double c = Math.Cos(headingRad), s = Math.Sin(headingRad), cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < n; i++)
             {
                 double x = flatPoints[2 * i], y = flatPoints[2 * i + 1];
+                double vx = x * c - y * s, vy = (x * s + y * c) * yScale;
                 points[i] = new Vector2
                 {
-                    X = centerX + (x * c - y * s) * pixelsPerMetre,
-                    Y = centerY - (x * s + y * c) * pixelsPerMetre * yScale,
+                    X = centerX + (vx * cr - vy * sr) * pixelsPerMetre,
+                    Y = centerY - (vx * sr + vy * cr) * pixelsPerMetre,
                 };
             }
             return points;

@@ -164,7 +164,7 @@ public class NpcCompanyProductionTests
         Assert.That(waterRule?.MarketMin, Is.GreaterThanOrEqualTo(200_000), "starter water is held");
         Assert.That(waterRule?.Max, Is.GreaterThanOrEqualTo(200_000), "starter water is not offered");
 
-        // A huge unmet iron buy should scale mines and support, but not the city hall or trade office.
+        // A huge unmet iron buy should scale mines and support, but not the city hall.
         // The dedicated iron mine's real daily rate (from the design, ~tens of thousands at full
         // accessibility) already covers 1,000,000 over a 30-day runway, so the bid has to be
         // larger than that to force a scale above 1.
@@ -175,12 +175,10 @@ public class NpcCompanyProductionTests
         Assert.That(ironMine, Is.Not.Empty, "the iron mining kit names its mine design");
         Assert.That(ironMine, Is.Not.EqualTo("default-design-mine"), "iron uses the dedicated iron mine");
         long mines = InstanceCount(iron, ironMine);
-        long halls = InstanceCount(iron, "default-design-city-hall");
-        long offices = InstanceCount(iron, "default-design-logistics-office-trade");
+        long halls = InstanceCount(iron, "default-design-city-hall-company");
         Assert.That(mines, Is.GreaterThan(1), "the iron kit is scaled to the unmet quantity, including the dedicated mine");
         Assert.That(mines, Is.LessThanOrEqualTo(FactionSpawner.MaxKitScale));
-        Assert.That(halls, Is.EqualTo(1), "city hall stays at one");
-        Assert.That(offices, Is.EqualTo(1), "the trade office stays at one");
+        Assert.That(halls, Is.EqualTo(1), "the city hall, with its trade office, stays at one");
     }
 
     [Test]

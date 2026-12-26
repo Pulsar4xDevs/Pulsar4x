@@ -56,6 +56,7 @@ public class PortraitSpeciesTests : ApiTestBase
             colony.SetDataBlob(space);
         }
         space.CommanderSeats.Add(new AdminSpaceAbilityState(AdminLevel.Colony, "City Hall"));
+        ColonyAdminTestKit.AddHeadSeats(colony);
         return colony;
     }
 

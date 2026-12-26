@@ -326,7 +326,7 @@ namespace Pulsar4X.Client.Rendering
                     velocity = (orbit.RelativePositionM(now.AddSeconds(1)) - orbit.RelativePositionM(now.AddSeconds(-1))) * 0.5;
                 }
                 var frame = body.SurfaceInWorld(site.LatDeg, site.LonDeg);
-                var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style };
+                var ground = FerryGround.Of(body.WorldPosition_m, frame, pad) with { GravityMps2 = body.GravityMps2, Style = style, Atmosphere = body.PressureAtm > PlanetaryTraffic.AtmosphereMinAtm };
                 // Its colony's runway, where the patch lays it.
                 if (layout != null && ColonyGroundPatchCache.Shared.Get(colonyId, layout, style).Strip is { } strip)
                     ground = ground with { StripM = ground.CentreM + frame.OffsetM(strip), StripAlong = frame.East };
@@ -654,7 +654,7 @@ namespace Pulsar4X.Client.Rendering
             // Camera follow 1222: onto the followed pod, ferry or shuttle (where last frame's traffic put it) once the view has
             // tilted and turned for this frame, and before anything is placed on screen.
             StepFollow(now - _lastViewTime);
-            TrackPinnedColony(pinned);
+            PlacePinned(pinned, now - _lastViewTime);
             _lastViewTime = now;
             var matrix = _camera.GetZoomMatrix();
             foreach (var (_, item) in UIWidgets)
@@ -746,22 +746,28 @@ namespace Pulsar4X.Client.Rendering
         /// site is drawn this frame (<see cref="ColonyPin"/>), after the view's tilt has moved on and before anything is placed on
         /// screen, and makes the view orthographic (<see cref="Camera.PinnedOnSurface"/>). The site turns with the body at the map's
         /// drawn time (<see cref="MapDisplayClock"/>), the same time the body and the patch are drawn at, so it holds still on screen.
+        /// On the way to what is pinned, colony or not, moves the camera on (<see cref="Camera.StepTransition"/>).
         /// </summary>
-        void TrackPinnedColony(EntitySnapshot? pinned)
+        void PlacePinned(EntitySnapshot? pinned, double dtSeconds)
         {
-            if (ColonyPin.Site(pinned) is not { } site || !_bodyIcons.TryGetValue(site.BodyId, out var icon) || icon is not SysBodyIcon body)
-            {
-                _camera.PinnedOnSurface = false;
-                return;
-            }
-            _camera.PinnedOnSurface = true;
+            var site = SiteOf(pinned);
+            _camera.PinnedOnSurface = site != null;
             // Stitched shuttle flight 1223: while the camera follows a ferry (or eases back) the follow places it, not the pin.
             if (_state.TrafficFollow.Active)
                 return;
+            if (_camera.StepTransition(dtSeconds, id => SiteOf(_state.GameClient?.Galaxy.GetSystem(_systemId!)?.GetEntity(id))))
+                return;
+            if (site is not { } at)
+                return;
             _camera.ClearFocus();
-            var frame = body.SurfaceInView(_camera, site.LatDeg, site.LonDeg);
-            _camera.PlaceAt(ColonyPin.CameraPoint(_camera, body.WorldPosition_m, frame));
+            _camera.HoldSite(at);
         }
+
+        // The site of a colony on a body we draw, where it is this frame; null for anything else.
+        SurfaceSite? SiteOf(EntitySnapshot? colony)
+            => ColonyPin.Site(colony) is { } site && _bodyIcons.TryGetValue(site.BodyId, out var icon) && icon is SysBodyIcon body
+                ? new SurfaceSite(body.WorldPosition_m, body.SurfaceInWorld(site.LatDeg, site.LonDeg))
+                : null;
 
         // ---- camera follow 1222 ----
 
@@ -884,6 +890,7 @@ namespace Pulsar4X.Client.Rendering
 
         internal void FollowStart(TrafficVehicle vehicle)
         {
+            _camera.CancelTransition();
             _followGroundId = vehicle.PlanetId;
             _orbitAtStart = _orbitSteered = _camera.UserOrbit;
             _playerTurned = false;
@@ -1149,10 +1156,10 @@ namespace Pulsar4X.Client.Rendering
 
             // Lines in the plane behind the biggest sphere are above its centre when looking down (cos(tilt) > 0),
             // and below its centre when looking upward from below the orbital plane (cos(tilt) < 0); the other way round with the
-            // map tipped the other way (a negative tilt, Camera.SteerOverGround).
+            // map tipped the other way (a negative tilt, Camera.SteerOverGround), and again when rolled past sideways (Camera.Roll).
             double cosTilt = _camera.TiltScaleY;
             bool split = big != null && bigR >= MapLod.BodyDiscMinPx && Math.Abs(cosTilt) >= 1e-4;
-            bool behindIsUpper = cosTilt >= 0 == _camera.TiltRad >= 0;
+            bool behindIsUpper = cosTilt >= 0 == _camera.TiltRad >= 0 == Math.Cos(_camera.Roll) >= 0;
             var bigAt = split ? _camera.SphereOnScreen(big!.WorldPosition_m).Centre : default;
             double behindTop = behindIsUpper ? bigAt.Y - bigR : bigAt.Y;
             var behind = split ? ClipBox(bigAt.X - bigR, behindTop, 2 * bigR, bigR) : default;

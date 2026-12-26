@@ -31,7 +31,7 @@ A station is a ship design that does not need thrust and cannot move. A yard bui
 | Sector workshop on a station | yes | yes, 1.25x | yes |
 
 - **The factors multiply.** A workshop does its own sector's bonus work at 1.5 x 1.25 = 1.875x points and 0.8x energy, and another sector's at 0.5 x 1.25. Bonus work leaves half the process scrap. The mass saved becomes product at the recipe's own yield (`Sectors.ZeroGExtraUnits`): 2 kg more a batch of Control Units, none for fusion fuel, which keeps 1 kg of a tonne.
-- **Recipes.** `bonus`: Light Structure (smelting); Electronics, Control Units (electronics); Precision Assemblies, Laboratory Instruments (precision); Fusion Fuel (chemical); Medical Supplies (bio). `required`: Zero-G Alloy (smelting); Zero-G Crystal, Casimir Lattice (electronics); Zero-G Optics (precision).
+- **Recipes.** `bonus`: Light Structure (smelting); Electronics, Control Units, Advanced Control Units (electronics); Precision Assemblies, Laboratory Instruments (precision); Fusion Fuel (chemical); Medical Supplies (bio). `required`: Zero-G Alloy (smelting); Zero-G Crystal, Casimir Lattice (electronics); Zero-G Optics (precision).
 - **Zero-G Optics** is new: 85 kg of zero-g crystal and 20 kg of titanium make 100 kg. It takes the crystal's place in Laboratory Instruments, and the Laboratory Instruments tech opens both.
 - **NPCs** (`SpecialistPlan`). A faction's station lines count with its colonies'. It plans a Zero-G Module when a recipe it knows needs zero-G and no line of its runs it. An idle zero-G line on a station gets up to 30 days of work from what is in the hold, recipes that need zero-G first.
 - **Production panel.** Lines in orbit have a Zero-G or Orbital badge. Recipes show "Zero-G required", "+25% Zero-G" on a zero-G line or "+25% in Zero-G" on the ground, with the scrap in the note. The times shown now count the line's sector and zero-G factors.
@@ -46,7 +46,7 @@ Defaults we took, to change if we want:
 ### Building onto itself
 
 - **Who can.** A station with a Construction Bay (`ship-construction`), at the bay's points a day times its crew's work rate. The Construction Yard and the construction offices are still ground buildings and stay off a station.
-- **What.** Every part a station design takes: ship parts, orbital facilities, sector workshops, a Flag Bridge / CIC. Engines, jump and warp drives are refused, and so is anything that stands on a colony's ground (`Stations.InPlaceRefusal`).
+- **What.** Every part a station design takes: ship parts, orbital facilities, sector workshops, a Command Room. Engines, jump and warp drives are refused, and so is anything that stands on a colony's ground (`Stations.InPlaceRefusal`).
 - **Two jobs.** *Mount* a part from the hold, for the points a colony pays to mount a crate. *Build* a researched part from its materials in the hold, for its industry points. Each also takes structural steel for half the part's mass (`Stations.StructureUnits`), the share a designed station has. Inputs are drawn as the points are spent, and a job that is short waits.
 - **The design grows with it** (`Stations.Extend`). The station gets a copy of its design with the part added, named "… (extended)". It is that station's own and not in the design list. Mass, volume, layout, damage profile and the 3D model come from it as for any design, and it is saved with the station. A part that fills the place of one we lost keeps the design as it is.
 - **The new part works at once**: a workshop is a zero-G line, a hold is room, bunks are bunks. It brings no crew: top up on the Crew tab.
@@ -64,7 +64,7 @@ Defaults we took, to change if we want:
 
 ### The flag
 
-- A Flag Bridge / CIC goes on in the designer or is built on in place. A station with one seats a Flag Officer and can be the headquarters of a fleet in its system. The engine allowed this already; the fleet's Summary now has a Headquarters picker.
+- A Command Room with a rated Flag Deck goes on in the designer or is built on in place. A station with one seats a Flag Officer and can be the headquarters of a fleet in its system. The engine allowed this already; the fleet's Summary now has a Headquarters picker.
 
 Defaults we took, to change if we want:
 - The link burns fuel for a shuttle's trips too, not only for a Spaceport's, so no station trades for free. An ordered transfer by a ship's own shuttles still burns none.

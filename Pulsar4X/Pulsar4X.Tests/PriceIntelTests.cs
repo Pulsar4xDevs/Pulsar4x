@@ -193,6 +193,7 @@ public class PriceIntelTests
             if (seatHead)
             {
                 var head = CommanderFactory.Create(system, ourFaction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
+                ColonyAdminTestKit.AddHeadSeats(ours);
                 Assert.That(MarketSeat.Seat(ours, head, ours.StarSysDateTime), Is.Null);
                 if (!head.TryGetDataBlob<CommanderDB>(out var commanderDB)) throw new KeyNotFoundException(nameof(CommanderDB));
                 headDb = commanderDB;

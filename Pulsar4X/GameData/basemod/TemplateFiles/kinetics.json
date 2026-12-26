@@ -17,8 +17,8 @@
       "ResourceCost": {
         "structural-steel": "[Mass] * 0.25",
         "precision-assembly": "[Mass] * 0.25",
-        "power-harness": "[Mass] * 0.35",
-        "control-unit": "[Mass] * 0.05",
+        "magnet-coil": "[Mass] * 0.25",
+        "power-harness": "[Mass] * 0.15",
         "tungsten": "[Mass] * 0.10"
       },
       "Shape": {
@@ -43,7 +43,7 @@
             "DriveW": { "Property": "Energy Per Shot", "Ref": 2000000, "Exponent": 0.3, "Min": 0.5, "Max": 2.0, "Ceiling": 0.45 },
             "Resources": {
               "power-harness": 0.6,
-              "control-unit": 1.0
+              "magnet-coil": 0.6
             }
           },
           {
@@ -73,7 +73,8 @@
               "precision-assembly": 1.0,
               "power-harness": 0.4,
               "tungsten": 0.2,
-              "structural-steel": 0.4
+              "structural-steel": 0.4,
+              "magnet-coil": 0.4
             },
             "Form": "Cylinder",
             "ArmorLineX": 0.8,

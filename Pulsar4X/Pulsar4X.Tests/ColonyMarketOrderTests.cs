@@ -380,6 +380,7 @@ public class ColonyMarketOrderTests
         public void SeatMarketHead()
         {
             var head = CommanderFactory.Create(Colony.Manager!, Faction.Id, new CommanderDB("Mara", 1, CommanderTypes.Civilian));
+            ColonyAdminTestKit.AddHeadSeats(Colony);
             Assert.That(GameEngine.People.MarketSeat.Seat(Colony, head, Colony.StarSysDateTime), Is.Null);
         }
 

@@ -1408,7 +1408,7 @@ namespace Pulsar4X.Client
             if (command.FlagHolderId == null)
             {
                 text = "No Flag Bridge";
-                tip = "This fleet has no seat for a Flag Officer. Fit a Flag Bridge / CIC on its flagship or on its headquarters ship or station.";
+                tip = "This fleet has no seat for a Flag Officer. Fit a Command Room with a rated Flag Deck on its flagship or on its headquarters ship or station.";
             }
             else
             {
@@ -4194,7 +4194,7 @@ namespace Pulsar4X.Client
                 return;
             DisplayHelpers.PrintRow("Command", command.Line,
                 tooltipTwo: "Automated: no Ship Bridge. Helm: empty chair, plot actions. Ship: a captain takes ship goals. "
-                    + "Well, System, Sector: a Flag Officer on a Flag Bridge / CIC takes fleet goals.");
+                    + "Well, System, Sector: a Flag Officer on a Flag Bridge (a Command Room with a rated Flag Deck) takes fleet goals.");
             DisplayHelpers.PrintRow("Reach", "Survey: " + command.SurveyReach + "   Trade: " + command.TradeReach,
                 tooltipTwo: "Trade and haul reach one step further than survey: a trade joins two ends.");
             if (!string.IsNullOrEmpty(command.Limit))

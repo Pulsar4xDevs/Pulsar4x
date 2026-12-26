@@ -899,7 +899,7 @@ Civilians list plus a footer, "Or hire a candidate:". Each candidate shows a por
 - **Hit Replay Viewer** (`DevTools/DamageReplayWindow*.cs`, about 3,000 lines). This one is player-reachable from GameLog "Hit replays..." and ship-log "Replay".
   - About 40 controls: camera mode combo, step slider, "Changed only", grid and gas colour combos, x-ray hull combo, bulkheads/callouts/wire checkboxes, alpha sliders, Front/Side/Top/Reset, cinematic Restart/scrub/follow, "Export MP4..." with FPS input and "Start MP4 export"/"Export PNG frames", "Play all", "Keep last", Clear, Open folder, Copy path, Dismiss, and an event-kind combo.
   - Recommend a separate pass.
-- **Dev only**: Blueprints, Comms Preview, Component Shape Editor, Mod Data, Debug GUI, Debug Window, Entity Inspector, Orbit Lines, Performance, SM, Sensor Display, Tech Tree Visualiser, ModFileEditor ("Editor"), Designer3DAutotest.
+- **Dev only**: Blueprints, Comms Preview, Component Shape Editor, Mod Data, Debug GUI, Debug Window, Entity Inspector, Industry Map, Orbit Lines, Performance, SM, Sensor Display, Tech Tree Visualiser, ModFileEditor ("Editor"), Designer3DAutotest.
 - **Parked (not built)**: LogiShipWindow, OrdnanceDesignWindow.
 - `Pulsar4X.Client/Feedback/FeedbackWindow.cs`: report text, contact, Screenshot and Attach savegame checkboxes, screenshot thumbnail (click to expand; click or Esc closes it), Send/Skip/Cancel, "Don't ask again".
 

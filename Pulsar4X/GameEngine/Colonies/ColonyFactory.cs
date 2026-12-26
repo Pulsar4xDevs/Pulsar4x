@@ -490,8 +490,8 @@ namespace Pulsar4X.Colonies
 
         /// <summary>
         /// Fills every empty start post on a blueprint colony: city-hall chairs, and with <paramref name="seatHeads"/> the
-        /// industry seat and the market seat. One distinct generated civilian per post, same creation path as the old
-        /// starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
+        /// industry seat and the market seat where a Colony Admin has them. One distinct generated civilian per post, same
+        /// creation path as the old starting admin (portrait included). Without <paramref name="seatHeads"/> the two civilians are made but left
         /// unassigned, so the player has someone to appoint on day one (the recruit pool is empty until the first
         /// population pass). Already-filled posts are left alone. Not used by <see cref="CreateColony"/>.
         /// </summary>
@@ -518,9 +518,9 @@ namespace Pulsar4X.Colonies
                 return;
             }
             DateTime now = game.TimePulse.GameGlobalDateTime;
-            if (!IndustrySeat.HasHead(colony))
+            if (OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Industry) != null && !IndustrySeat.HasHead(colony))
                 IndustrySeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
-            if (!MarketSeat.HasHead(colony))
+            if (OfficerSeatsDB.ActiveSeat(colony, OfficerSeatRole.Market) != null && !MarketSeat.HasHead(colony))
                 MarketSeat.Seat(colony, CreateStartingCivilian(game, faction, system), now);
         }
 

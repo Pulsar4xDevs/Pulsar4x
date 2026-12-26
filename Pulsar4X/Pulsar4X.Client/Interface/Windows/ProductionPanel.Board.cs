@@ -21,9 +21,11 @@ namespace Pulsar4X.Client
             int entityId = place.Entity.Id;
             if (place.IsColony && place.Industry is { } industry && industry.IndustryHeadName is not { Length: > 0 })
             {
+                string? noSeat = place.Entity.GetView<ColonyView>()?.IndustrySeatRefusal;
                 if (Kit.Callout("head-callout", Kit.Glyph.Person, Kit.Warning, $"Nobody runs industry at {place.Name}",
                         "A job short of an input waits until you queue that input yourself, and the Make stock targets do nothing. "
-                        + "An industry head does both for you.", "Appoint a head", $"industry-seat:{entityId}"))
+                        + "An industry head does both for you." + (noSeat == null ? "" : " " + noSeat),
+                        noSeat == null ? "Appoint a head" : null, noSeat == null ? $"industry-seat:{entityId}" : null))
                     IndustrySeatDisplay.OpenChooser(entityId);
                 IndustrySeatDisplay.DrawRefusalLine(ref _seatRefusal);
             }

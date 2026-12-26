@@ -47,15 +47,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -82,7 +78,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -157,15 +153,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -192,7 +184,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -267,15 +259,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -302,7 +290,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -377,15 +365,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -412,7 +396,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -487,15 +471,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -522,7 +502,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -597,15 +577,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -632,7 +608,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -707,15 +683,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -742,7 +714,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -817,15 +789,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -852,7 +820,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -927,15 +895,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -962,7 +926,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1037,15 +1001,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1072,7 +1032,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1147,15 +1107,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1182,7 +1138,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1257,15 +1213,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1292,7 +1244,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1367,15 +1319,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1402,7 +1350,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1477,15 +1425,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1512,7 +1456,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1587,15 +1531,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1622,7 +1562,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1697,15 +1637,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1732,7 +1668,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1820,15 +1756,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1855,7 +1787,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -1930,15 +1862,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -1965,7 +1893,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",
@@ -2048,15 +1976,11 @@
           "Amount": 1
         },
         {
-          "Id": "default-design-logistics-office-trade",
-          "Amount": 1
-        },
-        {
           "Id": "default-design-infrastructure-site",
           "Amount": 25
         },
         {
-          "Id": "default-design-city-hall",
+          "Id": "default-design-city-hall-company",
           "Amount": 1
         },
         {
@@ -2083,7 +2007,7 @@
         },
         {
           "Id": "structural-steel",
-          "Amount": 15000
+          "Amount": 30000
         },
         {
           "Id": "light-structure",

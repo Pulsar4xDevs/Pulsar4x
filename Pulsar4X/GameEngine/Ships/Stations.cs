@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
+using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Damage;
@@ -36,7 +37,7 @@ public static class Stations
     public const double StructureShare = 0.5;
 
     /// <summary>What the structure is built of.</summary>
-    public const string StructureMaterialId = "structural-steel";
+    public const string StructureMaterialId = CoreIds.StructuralSteel;
 
     public const string CannotMove = "A station cannot move.";
 

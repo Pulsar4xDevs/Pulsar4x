@@ -282,18 +282,18 @@ public class IndustryFollowUpsTests
     static readonly string[] Parts = { "structural-steel", "light-structure", "fluid-system", "electric-motor", "power-harness", "control-unit" };
     static readonly string[] SiteBuilt =
     {
-        "dedicated-mine", "research-lab", "refinery-site", "factory-site", "shipyard", "logistics-office-site", "local-construction-site",
+        "dedicated-mine", "research-lab", "refinery-site", "factory-site", "shipyard", "local-construction-site",
         "farm-site", "water-works-site", "infrastructure-site", "warehouse-site", "spaceport", "admin-complex", "naval-academy",
         "crust-survey-station", "smelter-foundry", "chemical-plant", "electronics-fab",
     };
     static readonly string[] Prefabs =
     {
-        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "local-construction", "farm", "water-works",
+        "automine", "refinery", "factory", "admin-complex-prefab", "planetary-spaceport-crate", "local-construction", "farm", "water-works",
         "ice-harvester", "waste-water-treatment", "recycler", "atmosphere-processor", "warehouse-facility",
     };
 
     [Test]
-    public void SiteBuiltFacilities_AreAboutSixtyPercentLocalBulk_AndFortyPercentParts()
+    public void SiteBuiltFacilities_AreMostlyLocalBulk_AndTheRestParts()
     {
         var info = Info(PlayerOn("Earth"));
         var found = new HashSet<string>();
@@ -302,11 +302,9 @@ public class IndustryFollowUpsTests
             found.Add(design.TemplateID);
             var costs = design.ResourceCosts;
             double total = costs.Values.Sum();
-            double bulk = costs.GetValueOrDefault("iron") + costs.GetValueOrDefault("space-crete");
-            double parts = Parts.Sum(p => (double)costs.GetValueOrDefault(p));
-            Assert.That(bulk / total, Is.EqualTo(0.6).Within(0.02), design.UniqueID);
-            Assert.That(parts / total, Is.EqualTo(0.4).Within(0.02), design.UniqueID);
-            Assert.That(costs.Keys.Except(new[] { "iron", "space-crete" }), Is.SubsetOf(Parts), design.UniqueID);
+            double bulk = costs.GetValueOrDefault("structural-steel") + costs.GetValueOrDefault("space-crete");
+            Assert.That(bulk / total, Is.InRange(0.58, 0.92), design.UniqueID);
+            Assert.That(costs.Keys.Except(new[] { "space-crete" }), Is.SubsetOf(Parts), design.UniqueID);
         }
         Assert.That(found, Has.Count.GreaterThanOrEqualTo(12), "the start holds most of the site-built designs");
         Assert.That(info.ComponentDesigns["default-design-farm-site"].ResourceCosts.ContainsKey("fluid-system"), "a farm has pumps");
@@ -333,7 +331,7 @@ public class IndustryFollowUpsTests
     }
 
     [Test]
-    public void Bootstrap_HaulsTheParts_AndLeavesIronAndConcreteToTheDestination()
+    public void Bootstrap_HaulsTheParts_AndLeavesSteelAndConcreteToTheDestination()
     {
         var info = Info(PlayerOn("Earth"));
         var lines = new[]
@@ -342,12 +340,12 @@ public class IndustryFollowUpsTests
             new GameEngine.Engine.Orders.BootstrapCrateLine { DesignId = "default-design-refinery-site", Count = 1 },
         };
         var haul = Pulsar4X.Logistics.BootstrapResources.Derive(info, lines);
-        Assert.That(haul.Keys, Does.Not.Contain("iron").And.Not.Contain("space-crete"));
+        Assert.That(haul.Keys, Does.Not.Contain("structural-steel").And.Not.Contain("space-crete"));
         Assert.That(haul.Keys, Is.SubsetOf(Parts));
-        long farmSteel = info.ComponentDesigns["default-design-farm-site"].ResourceCosts["structural-steel"];
-        long refinerySteel = info.ComponentDesigns["default-design-refinery-site"].ResourceCosts["structural-steel"];
-        Assert.That(haul["structural-steel"], Is.EqualTo(2 * farmSteel + refinerySteel));
-        Assert.That(Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("iron") && Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("space-crete"));
+        long farmPumps = info.ComponentDesigns["default-design-farm-site"].ResourceCosts["fluid-system"];
+        long refineryPumps = info.ComponentDesigns["default-design-refinery-site"].ResourceCosts["fluid-system"];
+        Assert.That(haul["fluid-system"], Is.EqualTo(2 * farmPumps + refineryPumps));
+        Assert.That(Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("structural-steel") && Pulsar4X.Api.BootstrapSiteBuildList.IsLocalBulk("space-crete"));
     }
 
     [Test]

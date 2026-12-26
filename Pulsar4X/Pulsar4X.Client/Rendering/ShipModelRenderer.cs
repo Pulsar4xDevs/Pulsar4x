@@ -52,11 +52,12 @@ namespace Pulsar4X.Client.Rendering
         /// sorted in with it (the cargo shuttles out this frame), as if the two were one mesh, so the cached model is not copied.
         /// <paramref name="skin"/> is the skin of <paramref name="mesh"/>, or of the mesh it was made from by adding triangles at the end
         /// (its plumes); on it go <paramref name="livery"/> and <paramref name="damage"/>. With no skin the triangles are drawn whole.
+        /// <paramref name="roll"/> is the view's (<see cref="Camera.Roll"/>).
         /// </summary>
         public void Build(Mesh3D mesh, double heading, double ppm, double cx, double cy, double viewTilt, double lx, double ly,
             (byte r, byte g, byte b) hull, (byte r, byte g, byte b) tint, float alpha, float plumeGlow = 1f, bool doorsOpen = false,
             double plumeTimeSeconds = 0, EnginePlume.Propellant propellant = EnginePlume.Propellant.Default, Mesh3D? with = null,
-            ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null)
+            ShipSkin? skin = null, ShipLivery? livery = null, ShipDamage? damage = null, double roll = 0)
         {
             int ownCorners = mesh.Points.Length / 3, ownTris = mesh.TriangleCount;
             int corners = ownCorners + (with?.Points.Length ?? 0) / 3, tris = ownTris + (with?.TriangleCount ?? 0);
@@ -74,15 +75,17 @@ namespace Pulsar4X.Client.Rendering
 
             double ch = Math.Cos(heading), sh = Math.Sin(heading);
             double ct = Math.Cos(viewTilt), st = Math.Sin(viewTilt);
+            double cr = Math.Cos(roll), sr = Math.Sin(roll);
             for (int i = 0; i < corners; i++)
             {
                 var p = i < ownCorners ? mesh.Points : with!.Points;
                 int at = i < ownCorners ? i : i - ownCorners;
                 double x = p[3 * at], y = p[3 * at + 1], z = p[3 * at + 2];
                 double wx = x * ch - y * sh, wy = x * sh + y * ch;
-                // MapFrames.WorldToView, with the tilt's cos and sin worked out once.
-                _sx[i] = (float)(cx + wx * ppm);
-                _sy[i] = (float)(cy - (wy * ct + z * st) * ppm);
+                // MapFrames.WorldToView, with the tilt's and the roll's cos and sin worked out once.
+                double vy = wy * ct + z * st;
+                _sx[i] = (float)(cx + (wx * cr - vy * sr) * ppm);
+                _sy[i] = (float)(cy - (wx * sr + vy * cr) * ppm);
                 _sz[i] = (float)(-wy * st + z * ct);
             }
 

@@ -18,7 +18,7 @@ namespace GameEngine.Engine.Orders;
 /// <summary>
 /// The command level of a ship or fleet (docs/plans/bridge-levels-review.md, Jon's finalized rules of 18 Dec 2026).
 /// Automated: no Ship Bridge. Helm: a Ship Bridge with an empty chair, or every Ship Bridge disabled. Ship: a captain.
-/// Well, System, Sector: a working Flag Bridge / CIC with a Flag Officer.
+/// Well, System, Sector: a working Flag Bridge (a Command Room with a rated Flag Deck) with a Flag Officer.
 /// </summary>
 public enum CommandLevel
 {
@@ -513,7 +513,7 @@ public static class CommandGate
             if (!isFleet && mounted == FlagReach.None)
                 return "";
             if (mounted == FlagReach.None)
-                return who + "Ship, no Flag Bridge. Fit a Flag Bridge / CIC on the flagship (or name an HQ with one) and seat a Flag Officer for fleet goals.";
+                return who + "Ship, no Flag Bridge. Fit a Command Room with a rated Flag Deck on the flagship (or name an HQ with one) and seat a Flag Officer for fleet goals.";
             if (working == FlagReach.None)
                 return who + "Ship, the Flag Bridge is disabled. Repair it for fleet goals.";
             return who + "Ship, no Flag Officer. Seat a Flag Officer for fleet goals.";
@@ -619,7 +619,7 @@ public static class CommandGate
                     return level == CommandLevel.Automated
                         ? RefuseAutomated()
                         : GateResult.Refuse("Fleet goals need a fleet run by a Flag Bridge.",
-                            "Put this ship in a fleet whose flagship or HQ has a working Flag Bridge / CIC with a Flag Officer.");
+                            "Put this ship in a fleet whose flagship or HQ has a working Flag Bridge (a Command Room with a rated Flag Deck) with a Flag Officer.");
                 return RefuseNoFlag(unit);
         }
         return GateResult.Ok;
@@ -653,7 +653,7 @@ public static class CommandGate
                     "Seat a Flag Officer (Navy, any rank for Well, rank " + SystemFlagRank + " for System, rank " + SectorFlagRank + " for Sector).");
         }
         return GateResult.Refuse("No Flag Bridge: this fleet runs on its ships' own captains and takes no fleet goals.",
-            "Fit a Flag Bridge / CIC on the flagship, or name a station with one as the fleet's HQ, and seat a Flag Officer.");
+            "Fit a Command Room with a rated Flag Deck on the flagship, or name a station with one as the fleet's HQ, and seat a Flag Officer.");
     }
 
     /// <summary>The refusal for a target outside reach: the reach the unit has, and what would widen it.</summary>
@@ -664,7 +664,7 @@ public static class CommandGate
         string what = (trade ? "Trade reach is " : "Survey reach is ") + ReachWords(reach) + " (" + Word(level) + ")";
         string fix;
         if (level < CommandLevel.Well)
-            fix = "Fleet goals reach further: fit a Flag Bridge / CIC and seat a Flag Officer.";
+            fix = "Fleet goals reach further: fit a Command Room with a rated Flag Deck and seat a Flag Officer.";
         else
         {
             var state = StateOf(unit);

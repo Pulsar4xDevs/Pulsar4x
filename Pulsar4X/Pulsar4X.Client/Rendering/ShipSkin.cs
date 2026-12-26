@@ -391,7 +391,7 @@ namespace Pulsar4X.Client.Rendering
         // ---- Cutting ----
 
         /// <summary>The most corners a cut polygon can have: a triangle's three and one for each side cut along.</summary>
-        const int MaxCorners = 40;
+        internal const int MaxCorners = 40;
 
         /// <summary>The most a triangle is repeated across, tiles; a longer one is drawn at a coarser scale.</summary>
         const float MaxRepeats = 24;
@@ -546,7 +546,7 @@ namespace Pulsar4X.Client.Rendering
         /// The part of a polygon where its Uv (or its place on the hull) dotted with <paramref name="along"/> is at most
         /// <paramref name="limit"/>, into <paramref name="kept"/>; its corner count (0: nothing left).
         /// </summary>
-        static int Cut(ReadOnlySpan<SkinCorner> polygon, Span<SkinCorner> kept, Vector2 along, float limit, bool byUv)
+        internal static int Cut(ReadOnlySpan<SkinCorner> polygon, Span<SkinCorner> kept, Vector2 along, float limit, bool byUv)
         {
             int n = 0;
             for (int i = 0; i < polygon.Length; i++)

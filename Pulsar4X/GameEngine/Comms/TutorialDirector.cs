@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using GameEngine.People;
+using Newtonsoft.Json;
 using Pulsar4X.Api;
 using Pulsar4X.Colonies;
 using Pulsar4X.Components;
@@ -31,8 +32,24 @@ public enum TutorialFocus
     TutorialShip,
 }
 
+/// <summary>Where a faction is with one tutorial step (<see cref="TutorialDirector.StatusOf"/>).</summary>
+public enum TutorialStepStatus
+{
+    /// <summary>Still to come.</summary>
+    Pending,
+    /// <summary>Still to come, and its engine trigger is met already.</summary>
+    Met,
+    /// <summary>The running step.</summary>
+    Active,
+    Done,
+    /// <summary>Behind the running step, and never posted.</summary>
+    PassedOver,
+    /// <summary>The tutorial was skipped, or completed, before this step.</summary>
+    Skipped,
+}
+
 /// <summary>
-/// One step of the first-steps tutorial, as data. <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
+/// One step of the first-steps tutorial, as data (<see cref="TutorialStepFile"/>). <see cref="Body"/> may name <c>{colony}</c>, <c>{planet}</c> (the home
 /// colony's planet), <c>{moon}</c> (that planet's moon), <c>{item}</c> and <c>{line}</c> (<see cref="TutorialDirector.TutorialItemId"/>
 /// and the line that makes it), <c>{facility}</c> and <c>{facility-line}</c> (<see cref="TutorialDirector.TutorialFacilityId"/>
 /// and its line), <c>{prefab}</c> and <c>{prefab-line}</c> (<see cref="TutorialDirector.TutorialPrefabId"/> and its line),
@@ -46,12 +63,12 @@ public enum TutorialFocus
 /// captain (the Warp Tech Start's), so a body written for a captain ashore is not said of a ship with one aboard.</para>
 /// </summary>
 public sealed record TutorialStep(
-    string Id,
-    CommsSpeakerRole Speaker,
-    string Title,
-    string Body,
-    TutorialFocus Focus,
-    TutorialTrigger Trigger,
+    [property: JsonProperty(Required = Required.Always)] string Id,
+    [property: JsonProperty(Required = Required.Always)] CommsSpeakerRole Speaker,
+    [property: JsonProperty(Required = Required.Always)] string Title,
+    [property: JsonProperty(Required = Required.Always)] string Body,
+    [property: JsonProperty(Required = Required.Always)] TutorialFocus Focus,
+    [property: JsonProperty(Required = Required.Always)] TutorialTrigger Trigger,
     string? ActionHint = null,
     string? Targets = null,
     string? CaptainedBody = null);
@@ -61,6 +78,12 @@ public sealed record TutorialStep(
 /// (<see cref="Advance"/>) or on its trigger (the engine checks its own triggers in <see cref="Check"/>; the client reports
 /// the others). A step whose engine trigger is already met is passed over without a message, except the design step, which
 /// is passed over only when the build step after it is too; met already, it waits for Next. Skip stops it for good.
+/// <para>What some steps rest on. Early Tech 1219: Starship I starts with her captain ashore, so the Colony Head walks the
+/// player through the survey and seating the captain, who takes over from there; a start whose ship has a captain already
+/// (Warp Tech) gets the "ship" step's CaptainedBody. "colony-essentials" (playtest 1224) lists what an empty colony needs in the order it
+/// needs it: the two that set themselves up are DropPods.SelfDeploys, and the office builds nothing without colonists
+/// (LocalConstructionProcessor.ColonyRate). "migration" (1220) takes its facts from MigrationPlanner.Offers, MigrationBook and
+/// PassengerPlan.</para>
 /// </summary>
 public static class TutorialDirector
 {
@@ -95,245 +118,185 @@ public static class TutorialDirector
     /// <summary>The Make target the warehouse step asks for on <see cref="TutorialItemId"/>: enough Plastic for the sensor, with some to spare.</summary>
     public const long TutorialMakeTarget = 50;
 
-    public static readonly IReadOnlyList<TutorialStep> Steps = new[]
+    // Held while the steps or a faction's place in them change: the clock's thread checks triggers while a dev tool edits.
+    static readonly object _gate = new();
+    static volatile IReadOnlyList<TutorialStep>? _steps;
+
+    /// <summary>
+    /// The steps in play order, from <c>basemod/tutorial.json</c> (<see cref="TutorialStepFile.FindPath()"/>), read on first use.
+    /// The steps built into the engine stand in when there is no file or it is broken (<see cref="LoadProblem"/>).
+    /// </summary>
+    public static IReadOnlyList<TutorialStep> Steps
     {
-        new TutorialStep("welcome", CommsSpeakerRole.Administrator,
-            "Welcome, Director",
-            "Welcome aboard. I run {colony} for {faction}, and I will brief you as we go. "
-            + "Everything here waits on your word: our people, our yards and our ships. "
-            + "I will keep these notes short. You can skip them at any time.",
-            TutorialFocus.None, TutorialTrigger.Acknowledge,
-            "Press Next when you are ready."),
-        new TutorialStep("find-home", CommsSpeakerRole.Administrator,
-            "Find {planet}",
-            "First, find home. The Navigator on the right of the screen holds every star, planet, colony and ship you know of, "
-            + "with a search box at the top. Click {planet} under its star: the map centres on it and its details open beside the Navigator. "
-            + "You can also click a name on the map itself.",
-            TutorialFocus.HomeColony, TutorialTrigger.FocusSelected,
-            "Click {planet} in the Navigator.",
-            "selector-section:Celestial Bodies > selector-body:{planet}"),
-        new TutorialStep("pin-zoom", CommsSpeakerRole.Administrator,
-            "Pin and zoom",
-            "Planets move, so the map can follow one for you. At the top of {planet}'s details, "
-            + "Zoom to this frames {planet} and keeps the camera on it; Pin keeps the camera on it at the zoom you have. "
-            + "The mouse wheel zooms in and out, and dragging the map lets go of the pin.",
-            TutorialFocus.HomeColony, TutorialTrigger.CameraPinned,
-            "Press Zoom to this or Pin on {planet}'s details.",
-            "selector-body:{planet} > card-zoom:{planet} | card-pin:{planet}"),
-        new TutorialStep("colony", CommsSpeakerRole.Administrator,
-            "Our colony",
-            "{colony} is our base: population, stockpiles, mines and factories. Select it to see its figures, "
-            + "and the links to everything it runs.",
-            TutorialFocus.HomeColony, TutorialTrigger.ColonyWindowOpened,
-            "Click {colony} in the Navigator, or under Colonies in {planet}'s details.",
-            "selector-colony:{colony} | card-colony:{colony}"),
-        new TutorialStep("colony-tour", CommsSpeakerRole.Administrator,
-            "The function bar",
-            "The bar on the left is where the work is done, one button per job: Production, Mining, Stock, Market, People and the rest. "
-            + "Each opens a panel listing every colony and ship at once, so nothing hides inside one colony's window. "
-            + "The number keys open them too. Let us start with Production.",
-            TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
-            "Press Production on the left-hand bar.",
-            "function:Production"),
-        new TutorialStep("first-job", CommsSpeakerRole.Administrator,
-            "Our first job",
-            "Production lists each colony's lines, and each line works through its own queue. Let us build something small: "
-            + "a {facility}, a sensor we can mount on {planet}. Press Add job on {colony}'s {facility-line} line, pick the {facility} "
-            + "tile, and press Queue at the bottom. It needs some {item}, and we have none.",
-            TutorialFocus.HomeColony, TutorialTrigger.JobQueued,
-            "Queue a {facility} job on the {facility-line} line.",
-            "function:Production > production-new-job:{facility-line} > production-design:{facility} > production-queue:{facility}"),
-        new TutorialStep("industry-head", CommsSpeakerRole.Administrator,
-            "Appoint an industry head",
-            "Look at the {line} line: nothing was queued for the {item} the sensor needs. The {line} could make it, but "
-            + "nobody asked; the job just waits. I can mind one queue, not the whole of our industry. An industry head can: "
-            + "they queue the parts a job is short of and work the stock targets I will show you. "
-            + "Two of our civilians are free. In Production, press Appoint a head on the banner over {colony}'s lines, pick one, and Assign. "
-            + "People on the bar lists every post too.",
-            TutorialFocus.HomeColony, TutorialTrigger.IndustryHeadSeated,
-            "Seat an industry head.",
-            "function:Production > production-location:{colony} > industry-seat:{colony} > assign-person | assign-confirm"),
-        new TutorialStep("warehouse", CommsSpeakerRole.Administrator,
-            "Stock",
-            "Stock & Logistics lists what every colony and ship holds. Click {colony} there: beside the table, each good we hold "
-            + "or have a rule for gets one slider. The yellow mark on the slider is what we hold now. The slider's handles are "
-            + "orders to the heads, so a handle only shows while its head is seated.",
-            TutorialFocus.HomeColony, TutorialTrigger.TargetClicked,
-            "Open Stock & Logistics and click {colony}.",
-            "function:Stock > stock-location:{colony}"),
-        new TutorialStep("warehouse-industry", CommsSpeakerRole.Administrator,
-            "Keep some {item} in stock",
-            "Our industry head works two handles. Make is a production target: while stock and what is queued are below it, "
-            + "the head queues jobs to reach it. It never buys; that is the market's work. Recycle, on components and "
-            + "installations only, is a ceiling: the head breaks down anything above it into materials. "
-            + "Set {item}'s Make to {make}: drag the handle and let go, or double-click it and type {make}. "
-            + "The Rule column in the table takes the numbers too. "
-            + "The head will keep that much {item} on hand, for the sensor and whatever needs it next.",
-            TutorialFocus.HomeColony, TutorialTrigger.MakeTargetSet,
-            "Set {item}'s Make handle to {make}.",
-            "function:Stock > stock-location:{colony} > warehouse-slider:iron > warehouse-slider:{item}"),
-        new TutorialStep("market-head", CommsSpeakerRole.Administrator,
-            "Appoint a market head",
-            "Trade is the other half. A market head lists our goods on the market, bids for what we are short of and sells "
-            + "what we hold too much of. Seat our other free civilian: Market on the bar, click {colony}'s office, press Seat, "
-            + "pick them, and Assign.",
-            TutorialFocus.HomeColony, TutorialTrigger.MarketHeadSeated,
-            "Seat a market head.",
-            "function:Market > market-office:{colony} > market-seat:{colony} > assign-person | assign-confirm"),
-        new TutorialStep("warehouse-market", CommsSpeakerRole.Administrator,
-            "The market head's handles",
-            "Back in Stock & Logistics, each slider now has two more handles, for the market head. Buy: while stock is below it, "
-            + "the head bids for the good. Sell: the head offers whatever we hold above it; it is a threshold, not a cap on stock. "
-            + "Buy what we cannot make and let Make cover what we can. The market slots line shows how many goods the head "
-            + "can list at once. That is the colony; now for our ship.",
-            TutorialFocus.HomeColony, TutorialTrigger.Acknowledge,
-            "Look over the Buy and Sell handles, then press Next.",
-            "function:Stock > stock-location:{colony} > warehouse-slider:iron > warehouse-slider:{item}"),
-        // Early Tech 1219: Starship I starts with her captain ashore, so the Colony Head walks the player through the survey
-        // and seating the captain; the captain takes over from there. Playtest 1223: in a start whose ship has a captain already
-        // (Warp Tech), the Colony Head passes on the captain's word instead (CaptainedBody).
-        new TutorialStep("ship", CommsSpeakerRole.Administrator,
-            "Our ship",
-            "This is the {ship}: crewed and fuelled, but her captain is still ashore. With nobody in the chair, nobody aboard "
-            + "plans for her; you plot each move yourself and she flies it as given. "
-            + "Select her to see her status; Fleets & Orders gives her orders.",
-            TutorialFocus.TutorialShip, TutorialTrigger.FocusSelected,
-            "Click the {ship} in the Navigator on the right (she sits under the body she orbits), or on the map.",
-            "selector-section:Fleets > selector-ship:{ship}",
-            CaptainedBody: "This is the {ship}: crewed and fuelled, and her captain is already aboard and sends word: "
-            + "\"Give me an order and I will plan the trip, the fuel and the work.\" You can still plot each move yourself. "
-            + "Select her to see her status; Fleets & Orders gives her orders."),
-        new TutorialStep("survey", CommsSpeakerRole.Administrator,
-            "Survey {moon}",
-            "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: "
-            + "Fleet & Ship Management in her details, then the Orders tab, then Geo survey ... under Actions, then {moon}. "
-            + "{moon} sits under {planet} in the target list; open {planet} with its arrow if it is closed. "
-            + "That plots the trip to {moon} and the survey there, one after the other.",
-            TutorialFocus.TutorialShip, TutorialTrigger.SurveyOrdered,
-            "Plot a geo survey of {moon} for the {ship}.",
-            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-plot:GeoSurvey"
-            + " > geosurvey-button-node:{planet} > geosurvey-button:{moon}"),
-        new TutorialStep("time", CommsSpeakerRole.Administrator,
-            "Set the clock running",
-            "The plot is in, but nothing moves while the clock is stopped. Use the time controls at the top of the screen "
-            + "to start time or step it forward. The trip and the survey take some days; the game pauses itself when "
-            + "something needs you, and I will call when {moon}'s survey is in.",
-            TutorialFocus.TutorialShip, TutorialTrigger.SurveyFinished,
-            "Start the clock and let it run until the survey of {moon} is done."),
-        new TutorialStep("captain", CommsSpeakerRole.Administrator,
-            "Seat a captain",
-            "{moon} is surveyed. Plotting every move by hand will not do for what comes next. "
-            + "A captain plans the trips, the fuel and the work for you; you just give the order. "
-            + "Our captain is waiting ashore. In Fleets & Orders, press the Captain button beside the {ship}'s name, "
-            + "pick the officer, and Assign. The captain will take it from there.",
-            TutorialFocus.TutorialShip, TutorialTrigger.CaptainSeated,
-            "Seat a captain on the {ship}.",
-            "selector-ship:{ship} > card-fleet:{ship} > captain-seat:{ship} > assign-person | assign-confirm"),
-        new TutorialStep("design", CommsSpeakerRole.Captain,
-            "A ship that can carry",
-            "Captain here, and glad to be aboard. {moon} can take a colony, but a new colony gets everything from orbit: "
-            + "prefab facilities, colonists, supplies. The {ship} has no cargo hold and no shuttle bay, so she cannot carry "
-            + "any of it. Let us design a ship that can. Press Design on the bar, then New ship "
-            + "(or open our Starship's design from the list), add a Cargo Hold and a Shuttlebay, and save it under a new name.",
-            TutorialFocus.TutorialShip, TutorialTrigger.CargoDesignSaved,
-            "Save a ship design with a cargo hold or a shuttle bay.",
-            "function:Design > design-new:ship-design > shipdesign-save"),
-        new TutorialStep("build", CommsSpeakerRole.Captain,
-            "Build it, or refit us",
-            "The {yard-line} at {colony} can make that design real, two ways. Build a new ship: Add job on the "
-            + "{yard-line} line in Production and pick the design; that starts straight away. Or refit the {ship} to it: the yard only "
-            + "reaches ships near {planet}, and we are out at {moon}. Bring us home first (the Orders tab, Move to ..., "
-            + "{planet}), then Refit on the {yard-line} line, pick us and the new design, and Queue refit. "
-            + "Either works. Keep the clock running; I will report when she is ready.",
-            TutorialFocus.TutorialShip, TutorialTrigger.CargoShipReady,
-            "Build a ship of the new design, or refit the {ship} to it.",
-            "function:Production > production-new-job:{yard-line} | production-refit:{yard-line}"),
-        new TutorialStep("colonise", CommsSpeakerRole.Captain,
-            "Colonise {moon}",
-            "We have a hull that can carry. Now claim {moon}: select it and press Colonize in its details, in the survey tree. "
-            + "Our survey says it can take a colony. The colony starts as a claim on the ground: "
-            + "no people, no power, no stores. We will fix that next.",
-            TutorialFocus.TutorialShip, TutorialTrigger.ColonyFounded,
-            "Found a colony on {moon}: Colonize in its details.",
-            "selector-section:Celestial Bodies > selector-body:{moon} > card-colonize:{moon}"),
-        new TutorialStep("colony-design", CommsSpeakerRole.Captain,
-            "Design for {moon}",
-            "{moon} needs somewhere to put things before anything else. A Prefab Warehouse is built at {colony} as a crate, "
-            + "rides down in drop pods and unpacks on the ground. Let us design one for {moon}: press Design on the bar "
-            + "and New component to open the Component Designer, pick the Prefab Warehouse template, set its Storage Volume (bigger holds more, but is more "
-            + "crates to carry), name it for {moon}, and Save. A warehouse needs no research, so it can be built at once.",
-            TutorialFocus.TutorialShip, TutorialTrigger.ColonyDesignSaved,
-            "Save a Prefab Warehouse design of your own.",
-            "function:Design > design-new:component-design > componentdesign-template:" + TutorialPrefabTemplateId + " > componentdesign-save"),
-        new TutorialStep("prefabs", CommsSpeakerRole.Captain,
-            "Prefabs for {moon}",
-            "Now build it. Queue the {prefab}: in Production press Add job on the {prefab-line} line, pick the {prefab} tile, and press Queue at the bottom. "
-            + "The rest of what {moon} needs is built the same way; I have a list.",
-            TutorialFocus.TutorialShip, TutorialTrigger.PrefabQueued,
-            "Queue a {prefab} job on the {prefab-line} line.",
-            "function:Production > production-new-job:{prefab-line} > production-design:{prefab} > production-queue:{prefab}"),
-        // Playtest 1224: what a colony with nobody and nothing on it needs, in the order it needs it. The two that set themselves
-        // up are DropPods.SelfDeploys; the office builds nothing without colonists (LocalConstructionProcessor.ColonyRate).
-        new TutorialStep("colony-essentials", CommsSpeakerRole.Captain,
-            "What {moon} cannot do without",
-            "A warehouse keeps nobody alive. Bring these too, about in this order:\n"
-            + "1. Prefab Infrastructure: homes and life support for 200 people each, a little power and some storage. It only works inside "
-            + "the gravity, pressure and temperature ranges it was designed for, so design one whose ranges cover {moon}.\n"
-            + "2. Prefab Construction Office: it puts the other prefabs together. These first two set themselves up where their pods land; "
-            + "everything else lands packed and waits for the office.\n"
-            + "3. Colonists: the office, the farm and the rest do nothing without people to work them.\n"
-            + "4. Prefab Power Generator: for the water, the farm and whatever you build after. Panels give nothing at night, so add a Grid Battery.\n"
-            + "5. Water: a Prefab Ice Harvester where there is ice in the ground (a Prefab Water Works needs open water), "
-            + "and a Waste Water Treatment Plant to use most of it again.\n"
-            + "6. Food: a Prefab Farm, which turns water and power into food. Send food and water with the first colonists to last until both run.\n"
-            + "A Prefab Spaceport comes next, to send cargo up again, and a Prefab Refinery and Factory when {moon} should make its own goods.",
-            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
-            "Press Next. Queue them on the {prefab-line} line as you did the {prefab}."),
-        new TutorialStep("refuel", CommsSpeakerRole.Captain,
-            "Refuel at {planet}",
-            "One more thing before the crates are ready: the trip out and the survey cost us fuel, and we will be flying "
-            + "back and forth to {moon}. Order a refuel at {colony}: the Orders tab, Refuel at ..., then {colony}. "
-            + "I plot the flight and take on fuel when we arrive.",
-            TutorialFocus.TutorialShip, TutorialTrigger.RefuelOrdered,
-            "Order the {ship} to refuel at {colony}.",
-            "selector-ship:{ship} > card-fleet:{ship} > fleet-tab:Orders > fleet-order:RefuelAt-Ship"
-            + " > refuelAt-button-node:{planet} > refuelAt-button:{colony}"),
-        // Cargo drop pods 1219: how cargo reaches a new colony with no Spaceport. Outlines the box when Create Transfer is open.
-        new TutorialStep("cargo-drop-pods", CommsSpeakerRole.Captain,
-            "Cargo for a colony without a Spaceport",
-            "When the crates are ready, load them aboard at {colony} and take them to {moon}. A new colony has no Spaceport. "
-            + "Prefab facilities and colonists come down in drop pods anyway. For anything else, food, fuel, minerals "
-            + "or parts, tick Pack in drop pods in Create Transfer when you load it aboard at {colony}. That uses up Drop Pod Parts, which a Factory makes. From low orbit we drop "
-            + "the pods one way down, and they unpack into the new colony's stores. Or drop a Prefab Spaceport there first.",
-            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
-            "Press Next. Pack in drop pods is in Create Transfer, when loading from a colony onto a ship.",
-            "transfer-pack"),
-        // Migration labels 1220, passengers and migration goal 1220: colonists reach a new colony through migration, not as
-        // freight. Facts from MigrationPlanner.Offers / MigrationBook (no Logistics Office at either end, same system,
-        // room = support - people, voluntary movers follow higher wages to open jobs) and PassengerPlan (any passenger store,
-        // cross-faction with mutual Trade grants, fare on delivery).
-        new TutorialStep("migration", CommsSpeakerRole.Captain,
-            "Colonists for {moon}",
-            "{moon} will need people, and colonists are not freight to load by hand: they move through migration. "
-            + "When a colony's people outgrow what its infrastructure supports, or are unhappy or starving, they sign up to leave, "
-            + "and a colony in the same system that pays higher wages and has open jobs and room draws volunteers too. "
-            + "{moon} needs no Logistics Office for this, only infrastructure and life support to give it room, and jobs; "
-            + "raise its wage level under People, Workforce & welfare, to draw settlers. "
-            + "Who is waiting is in Stock & Logistics, under Relocations and hauls, marked [Colonists]. Any ship with Passenger Quarters carries them "
-            + "on the Passengers goal, ours or a trading partner's, and the carrier is paid a fare when they land.",
-            TutorialFocus.TutorialShip, TutorialTrigger.Acknowledge,
-            "Press Next. Migration is under Relocations and hauls in Stock & Logistics.",
-            "function:Stock > stock-section:hauls"),
-        new TutorialStep("done", CommsSpeakerRole.Administrator,
-            "You have the helm",
-            "That is the basics. {moon} is ours to build up. Your officers will call in when something needs you: "
-            + "a survey find, a threat, a finished project. Old messages stay in the comms inbox.",
-            TutorialFocus.None, TutorialTrigger.Acknowledge),
-    };
+        get
+        {
+            if (_steps is { } steps)
+                return steps;
+            lock (_gate)
+            {
+                if (_steps == null && ReloadSteps() is { } problem)
+                {
+                    LoadProblem = problem;
+                    Console.WriteLine("Tutorial: using the built-in steps. " + problem);
+                    _steps = TutorialStepFile.BuiltIn();
+                }
+                return _steps!;
+            }
+        }
+    }
+
+    /// <summary>Why <see cref="Steps"/> fell back to the built-in ones, or null when they came from a file.</summary>
+    public static string? LoadProblem { get; private set; }
+
+    /// <summary>
+    /// Read the steps again from <paramref name="path"/> (the file this run uses when null) and run them, in
+    /// <paramref name="game"/> too when it is given. Null when done, else the reason, and the steps stay as they were.
+    /// </summary>
+    public static string? ReloadSteps(string? path = null, Game? game = null)
+    {
+        path ??= TutorialStepFile.FindPath();
+        if (path == null)
+            return $"No {TutorialStepFile.FileName} was found.";
+        if (TutorialStepFile.Load(path, out var problem) is not { } steps)
+            return $"{path}: {problem}";
+        if (ApplySteps(steps, game) is { } refusal)
+            return refusal;
+        LoadProblem = null;
+        return null;
+    }
+
+    /// <summary>Write <paramref name="steps"/> to <paramref name="path"/>. Null when written, else the reason. What runs does not change.</summary>
+    public static string? SaveSteps(string path, IReadOnlyList<TutorialStep> steps) => TutorialStepFile.Save(path, steps);
+
+    /// <summary>
+    /// Run <paramref name="steps"/> from now on. Each faction of <paramref name="game"/> in the middle of the tutorial stays on
+    /// the step it is on, wherever that went, and its message shows the new text; when that step is gone, the one now in its
+    /// place is posted. Null when done, else what is wrong with the list, and nothing changes.
+    /// </summary>
+    public static string? ApplySteps(IReadOnlyList<TutorialStep> steps, Game? game = null)
+    {
+        var problems = TutorialStepFile.Validate(steps);
+        if (problems.Count > 0)
+            return string.Join("\n", problems);
+        lock (_gate)
+        {
+            var before = _steps;
+            _steps = steps.ToArray();
+            if (game == null || before == null)
+                return null;
+            foreach (var faction in game.Factions.Values.ToList())
+            {
+                if (faction.TryGetDataBlob<FactionCommsDB>(out var db) && db.TutorialState == TutorialState.Running
+                    && db.TutorialStepIndex < before.Count)
+                    MoveToNewSteps(faction, db, before, game.TimePulse.GameGlobalDateTime);
+            }
+        }
+        return null;
+    }
+
+    static void MoveToNewSteps(Entity faction, FactionCommsDB db, IReadOnlyList<TutorialStep> before, DateTime now)
+    {
+        var was = before[db.TutorialStepIndex];
+        int index = IndexOf(was.Id);
+        if (index >= 0 && Steps[index] == was)
+        {
+            db.TutorialStepIndex = index;
+            return;
+        }
+
+        var shown = db.Messages.FirstOrDefault(m => m.TutorialStepId == was.Id);
+        // Its place holds a step that was not there before: the same step under a new id.
+        if (index < 0 && db.TutorialStepIndex < Steps.Count && before.All(s => s.Id != Steps[db.TutorialStepIndex].Id))
+            index = db.TutorialStepIndex;
+        if (index >= 0 && shown != null)
+        {
+            // The message keeps its id, so the client shows the new text without opening it as a new message.
+            db.TutorialStepIndex = index;
+            db.Messages = db.Messages.Where(m => m != shown).ToList();
+            var message = PostStep(faction, db, shown.PostedOn);
+            message.Id = shown.Id;
+            message.Read = shown.Read;
+            db.Messages = db.Messages.OrderBy(m => m.Id).ToList();
+            return;
+        }
+
+        PutAwayMessages(db);
+        if (index >= 0)
+            db.TutorialStepIndex = index;
+        if (db.TutorialStepIndex >= Steps.Count)
+            db.TutorialState = TutorialState.Completed;
+        else
+            PostStep(faction, db, now);
+    }
+
+    /// <summary>
+    /// Dev tools: run the tutorial from step <paramref name="stepId"/>, whatever state it is in (the first step restarts it).
+    /// The step is posted even when its trigger is met already. Null when done, else the reason.
+    /// </summary>
+    public static string? JumpTo(Entity faction, string stepId, DateTime now)
+    {
+        lock (_gate)
+        {
+            int index = IndexOf(stepId);
+            if (index < 0)
+                return $"There is no tutorial step '{stepId}'.";
+            var db = FactionComms.Of(faction);
+            // From here on it has not happened yet.
+            var ahead = Steps.Skip(index).Select(s => s.Id).ToHashSet();
+            db.Messages = db.Messages.Where(m => m.TutorialStepId == null || !ahead.Contains(m.TutorialStepId)).ToList();
+            PutAwayMessages(db);
+            db.TutorialState = TutorialState.Running;
+            db.TutorialStepIndex = index;
+            PostStep(faction, db, now);
+            return null;
+        }
+    }
+
+    static int IndexOf(string stepId)
+    {
+        for (int i = 0; i < Steps.Count; i++)
+        {
+            if (Steps[i].Id == stepId)
+                return i;
+        }
+        return -1;
+    }
+
+    static void PutAwayMessages(FactionCommsDB db)
+    {
+        foreach (var message in db.Messages)
+        {
+            if (message.Category == CommsCategory.Tutorial)
+            {
+                message.Read = true;
+                message.Dismissed = true;
+            }
+        }
+    }
+
+    /// <summary>Dev tools: where the faction is with step <paramref name="index"/> of <see cref="Steps"/>.</summary>
+    public static TutorialStepStatus StatusOf(Entity faction, int index)
+    {
+        var step = Steps[index];
+        faction.TryGetDataBlob<FactionCommsDB>(out var db);
+        var state = db?.TutorialState ?? TutorialState.NotStarted;
+        if (state != TutorialState.NotStarted && index < db!.TutorialStepIndex)
+            return db.Messages.Any(m => m.TutorialStepId == step.Id) ? TutorialStepStatus.Done : TutorialStepStatus.PassedOver;
+        if (state is TutorialState.Skipped or TutorialState.Completed)
+            return TutorialStepStatus.Skipped;
+        if (state == TutorialState.Running && index == db!.TutorialStepIndex)
+            return TutorialStepStatus.Active;
+        return AlreadyDone(faction, step) ? TutorialStepStatus.Met : TutorialStepStatus.Pending;
+    }
 
     /// <summary>The running step, or null when the tutorial is not running.</summary>
     public static TutorialStep? Current(FactionCommsDB db)
-        => db.TutorialState == TutorialState.Running && db.TutorialStepIndex < Steps.Count ? Steps[db.TutorialStepIndex] : null;
+    {
+        // Read once: a dev tool may swap the list meanwhile.
+        var steps = Steps;
+        int index = db.TutorialStepIndex;
+        return db.TutorialState == TutorialState.Running && index < steps.Count ? steps[index] : null;
+    }
 
     /// <summary>Start the tutorial and post the first step. Null when started, else the reason.</summary>
     public static string? Start(Entity faction, DateTime now)
@@ -353,6 +316,12 @@ public static class TutorialDirector
     /// </summary>
     public static string? Advance(Entity faction, string stepId, DateTime now)
     {
+        lock (_gate)
+            return AdvanceStep(faction, stepId, now);
+    }
+
+    static string? AdvanceStep(Entity faction, string stepId, DateTime now)
+    {
         var db = FactionComms.Of(faction);
         var step = Current(db);
         if (step == null)
@@ -370,12 +339,7 @@ public static class TutorialDirector
         }
 
         db.TutorialStepIndex++;
-        // The design step is passed over only with the build step after it (a ship that carries already exists): the build
-        // step speaks of "that design", so it must not be the captain's first word. A cargo design saved early does not pass it.
-        while (db.TutorialStepIndex < Steps.Count
-               && (Steps[db.TutorialStepIndex].Trigger == TutorialTrigger.CargoDesignSaved
-                   ? OwnShips(faction).Any(ShipCarriesCargo)
-                   : AlreadyDone(faction, Steps[db.TutorialStepIndex])))
+        while (db.TutorialStepIndex < Steps.Count && IsPassedOver(faction, Steps[db.TutorialStepIndex]))
             db.TutorialStepIndex++;
         if (db.TutorialStepIndex >= Steps.Count)
         {
@@ -393,14 +357,7 @@ public static class TutorialDirector
         if (db.TutorialState is TutorialState.Completed or TutorialState.Skipped)
             return $"The tutorial is already {db.TutorialState}.";
         db.TutorialState = TutorialState.Skipped;
-        foreach (var message in db.Messages)
-        {
-            if (message.Category == CommsCategory.Tutorial)
-            {
-                message.Read = true;
-                message.Dismissed = true;
-            }
-        }
+        PutAwayMessages(db);
         return null;
     }
 
@@ -410,18 +367,30 @@ public static class TutorialDirector
     /// </summary>
     public static bool Check(Entity faction, DateTime now)
     {
-        if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step || db.TutorialStepMetWhenPosted)
-            return false;
-        bool done = step.Trigger == TutorialTrigger.TimeAdvanced ? now > db.TutorialStepPostedOn : AlreadyDone(faction, step);
-        return done && Advance(faction, step.Id, now) == null;
+        lock (_gate)
+        {
+            if (!faction.TryGetDataBlob<FactionCommsDB>(out var db) || Current(db) is not { } step || db.TutorialStepMetWhenPosted)
+                return false;
+            bool done = step.Trigger == TutorialTrigger.TimeAdvanced ? now > db.TutorialStepPostedOn : AlreadyDone(faction, step);
+            return done && AdvanceStep(faction, step.Id, now) == null;
+        }
     }
+
+    /// <summary>
+    /// True when <see cref="Advance"/> would pass over the step now, without a message: its engine trigger is met. A
+    /// <see cref="TutorialTrigger.CargoDesignSaved"/> step (the design step) is passed over only with the build step after it
+    /// (a ship that carries already exists): the build step speaks of "that design", so it must not be the captain's first
+    /// word. A cargo design saved early does not pass it.
+    /// </summary>
+    public static bool IsPassedOver(Entity faction, TutorialStep step)
+        => step.Trigger == TutorialTrigger.CargoDesignSaved ? OwnShips(faction).Any(ShipCarriesCargo) : AlreadyDone(faction, step);
 
     /// <summary>
     /// True when the step's engine-checked trigger is met. Advance passes over a step that is met before it is posted (in
     /// a start where the ship already has a captain and a hold), so its message never flashes past. False for the triggers
     /// the client reports, for Next, and for <see cref="TutorialTrigger.TimeAdvanced"/>.
     /// </summary>
-    static bool AlreadyDone(Entity faction, TutorialStep step)
+    public static bool AlreadyDone(Entity faction, TutorialStep step)
         => step.Trigger switch
         {
             TutorialTrigger.SurveyOrdered => TutorialShip(faction) is { } ship && HomeMoon(faction) is { } moon
@@ -599,9 +568,12 @@ public static class TutorialDirector
         return null;
     }
 
-    static void PostStep(Entity faction, FactionCommsDB db, DateTime now)
+    static CommsMessage PostStep(Entity faction, FactionCommsDB db, DateTime now)
     {
         var step = Steps[db.TutorialStepIndex];
+        // Posted before (a dev tool jumped back or moved the step): the old message must not stand in for this one.
+        if (db.Messages.Any(m => m.TutorialStepId == step.Id))
+            db.Messages = db.Messages.Where(m => m.TutorialStepId != step.Id).ToList();
         db.TutorialStepPostedOn = now;
         // Met already (a cargo design saved before the design step): the step waits for Next instead of finishing at once.
         db.TutorialStepMetWhenPosted = AlreadyDone(faction, step);
@@ -619,7 +591,7 @@ public static class TutorialDirector
         Entity? about = step.Speaker == CommsSpeakerRole.Captain ? ship : colony;
 
         string body = step.CaptainedBody != null && ship != null && HasCaptain(ship) ? step.CaptainedBody : step.Body;
-        FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
+        return FactionComms.Post(faction, step.Speaker, CommsCategory.Tutorial, Fill(step.Title, faction),
             Fill(body, faction), now, about, focus,
             dedupeKey: "tutorial:" + step.Id, tutorialStepId: step.Id,
             actionHint: actionHint == null ? null : Fill(actionHint, faction));
@@ -663,7 +635,8 @@ public static class TutorialDirector
         return null;
     }
 
-    static string Fill(string text, Entity faction)
+    /// <summary>A step's title, body or hint with its placeholders filled in for the faction.</summary>
+    public static string Fill(string text, Entity faction)
     {
         Entity? colony = HomeColony(faction);
         Entity? planet = colony != null && colony.TryGetDataBlob<ColonyInfoDB>(out var colonyInfo) ? colonyInfo.PlanetEntity : null;

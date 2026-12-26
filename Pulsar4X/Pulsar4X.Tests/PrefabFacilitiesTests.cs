@@ -34,7 +34,7 @@ public class PrefabFacilitiesTests
         AssertSiteOnly(store, "factory-site");
         AssertSiteOnly(store, "refinery-site");
         AssertSiteOnly(store, "local-construction-site");
-        AssertSiteOnly(store, "logistics-office-site");
+        AssertSiteOnly(store, "admin-complex");
         AssertSiteOnly(store, "warehouse-site");
         AssertSiteOnly(store, "infrastructure-site");
         AssertSiteOnly(store, "spaceport");
@@ -42,6 +42,7 @@ public class PrefabFacilitiesTests
         AssertCrate(store, "factory");
         AssertCrate(store, "refinery");
         AssertCrate(store, "local-construction");
+        AssertCrate(store, "admin-complex-prefab");
         AssertCrate(store, "warehouse-facility");
         AssertCrate(store, "planetary-spaceport-crate");
         AssertCrate(store, "infrastructure");
@@ -141,7 +142,7 @@ public class PrefabFacilitiesTests
         // construction site (both site-built). City hall remains unique to these two outposts.
         var lunaAndCeresSites = new[]
         {
-            "default-design-city-hall",
+            "default-design-city-hall-outpost",
             "default-design-local-construction-site",
             "default-design-research-lab",
         };
@@ -221,8 +222,8 @@ public class PrefabFacilitiesTests
             ("Min Pressure", 0.0),
             ("Max Pressure", 0.2));
 
-        double earthFactor = earth.ResourceCosts["iron"] / (earth.MassPerUnit * 0.30);
-        double lunaFactor = luna.ResourceCosts["iron"] / (luna.MassPerUnit * 0.30);
+        double earthFactor = earth.ResourceCosts["structural-steel"] / (earth.MassPerUnit * 0.55);
+        double lunaFactor = luna.ResourceCosts["structural-steel"] / (luna.MassPerUnit * 0.55);
         Assert.That(earthFactor, Is.EqualTo(1).Within(0.05));
         Assert.That(lunaFactor, Is.GreaterThan(earthFactor));
     }

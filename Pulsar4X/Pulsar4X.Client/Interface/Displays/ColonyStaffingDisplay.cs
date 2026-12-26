@@ -16,6 +16,7 @@ namespace Pulsar4X.Client
         private readonly Dictionary<int, int> _academyRecruits = new();
         private readonly Dictionary<int, int> _academyCrewCount = new();
         private readonly Dictionary<int, int> _academyOfficer = new();
+        private readonly Dictionary<int, int> _dischargeCounts = new();
 
         public ColonyStaffingDisplay(GlobalUIState uiState)
         {
@@ -25,7 +26,7 @@ namespace Pulsar4X.Client
         public void Display(EntitySnapshot colony)
         {
             if (colony.GetView<ColonyView>() is { } colonyView && ImGui.CollapsingHeader("Crew pool", ImGuiTreeNodeFlags.DefaultOpen))
-                DisplayCrewPool(colonyView);
+                DisplayCrewPool(colony.Id, colonyView);
 
             if (ImGui.CollapsingHeader("Recruitment", ImGuiTreeNodeFlags.DefaultOpen))
             {
@@ -85,7 +86,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Trained crew waiting at this colony: a stacked bar by species, then one row per species.</summary>
-        private static void DisplayCrewPool(ColonyView colonyView)
+        private void DisplayCrewPool(int colonyId, ColonyView colonyView)
         {
             ImGui.TextUnformatted(colonyView.CrewPool.ToString("N0") + " trained crew");
             if (ImGui.IsItemHovered())
@@ -97,6 +98,32 @@ namespace Pulsar4X.Client
             }
             PowerBars.StackedBar("##crewPoolBar", CrewBars.PoolSegments(colonyView.CrewPoolBySpecies), colonyView.CrewPool, 12f);
             CrewBars.CompactRows("##crewPoolRows", CrewBars.PoolRows(colonyView.CrewPoolBySpecies));
+
+            const string tip = "Discharged crew return to this colony's population and stop costing daily crew wages.";
+            if (!_dischargeCounts.TryGetValue(colonyId, out int count))
+                count = 1;
+            ImGui.AlignTextToFramePadding();
+            ImGui.TextColored(Styles.DescriptiveColor, "Discharge idle crew");
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(120f);
+            ImGui.InputInt("##crewPoolDischargeCount", ref count);
+            if (count < 1)
+                count = 1;
+            if (count > colonyView.CrewPool)
+                count = (int)Math.Min(colonyView.CrewPool, int.MaxValue);
+            _dischargeCounts[colonyId] = count;
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
+            ImGui.SameLine();
+            if (ImGui.Button("Discharge##crewPoolDischarge"))
+                _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, count));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(tip);
+            ImGui.SameLine();
+            if (ImGui.Button("Discharge all##crewPoolDischargeAll"))
+                _uiState.GameClient?.SubmitCommandAsync(new DischargeCrewCommand(colonyId, -1));
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Discharge every idle crew in this colony's pool. " + tip);
         }
 
         private void DisplayNavalAcademy(int colonyId, NavalAcademyView academy)

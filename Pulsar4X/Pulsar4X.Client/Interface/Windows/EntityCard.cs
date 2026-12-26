@@ -909,8 +909,14 @@ namespace Pulsar4X.Client
                 OfficerSeatsDisplay.Rooms(officerSeats, e.Id, SystemId, isColony: true);
                 Kit.PushInherited();
                 if (_uiState.GameClient?.Galaxy is { } seatGalaxy)
+                {
                     OfficerSeatsDisplay.DrawChooser(seatGalaxy, _uiState);
+                    IndustrySeatDisplay.DrawChooser(seatGalaxy, _uiState, ref _headSeatRefusal);
+                    MarketSeatDisplay.DrawChooser(seatGalaxy, _uiState, ref _headSeatRefusal);
+                }
                 Kit.PopInherited();
+                if (_headSeatRefusal is { Length: > 0 })
+                    Kit.Small(_headSeatRefusal, Kit.Danger);
             }
             if (own)
             {
@@ -920,6 +926,9 @@ namespace Pulsar4X.Client
                 Kit.PopInherited();
             }
         }
+
+        /// <summary>Why the last market or industry head could not be seated from the officer seats here.</summary>
+        private string? _headSeatRefusal;
 
         /// <summary>The colony's functions with a problem, in a few words each.</summary>
         private static List<string> Problems(EntitySnapshot colony)
@@ -947,8 +956,8 @@ namespace Pulsar4X.Client
             if (colony.GetView<ColonyView>() is not { } view) return 0;
             int empty = 0;
             if (view.HasAdministrativePost && view.AdministratorId < 0) empty++;
-            if (colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
-            if (colony.GetView<MarketView>() != null && view.MarketHeadId < 0) empty++;
+            if (view.IndustrySeatRefusal == null && colony.GetView<IndustryView>() is { IndustryHeadId: < 0 }) empty++;
+            if (view.MarketSeatRefusal == null && colony.GetView<MarketView>() != null && view.MarketHeadId < 0) empty++;
             return empty;
         }
 

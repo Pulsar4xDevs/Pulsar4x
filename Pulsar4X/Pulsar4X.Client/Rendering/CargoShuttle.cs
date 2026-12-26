@@ -331,10 +331,10 @@ namespace Pulsar4X.Client.Rendering
         /// Shuttle travel 1220: the map view a ship's shuttles are drawn in, as <see cref="ShipModelRenderer.Build"/> draws its model: the
         /// ship's middle on screen (<paramref name="CentreX"/>, <paramref name="CentreY"/>, px), its nose's turn on screen
         /// (<paramref name="Heading"/>, radians: the ship's heading plus the camera's azimuth), pixels per metre, the camera's tilt
-        /// (radians) and the window's size (px).
+        /// (radians), the window's size (px) and the camera's roll (radians).
         /// </summary>
         public readonly record struct ScreenFrame(double CentreX, double CentreY, double Heading, double Ppm, double Tilt,
-            double WidthPx, double HeightPx)
+            double WidthPx, double HeightPx, double Roll = 0)
         {
             /// <summary>
             /// How far (m) from <paramref name="from"/> (ship frame) along the ship-frame direction (<paramref name="ux"/>,
@@ -344,9 +344,11 @@ namespace Pulsar4X.Client.Rendering
             public double ReachM((double X, double Y, double Z) from, double ux, double uy, double lengthM)
             {
                 double ch = Math.Cos(Heading), sh = Math.Sin(Heading), ct = Math.Cos(Tilt), st = Math.Sin(Tilt);
-                double wx = from.X * ch - from.Y * sh, wy = from.X * sh + from.Y * ch;
-                double sx = CentreX + wx * Ppm, sy = CentreY - (wy * ct + from.Z * st) * Ppm;
-                double dx = (ux * ch - uy * sh) * Ppm, dy = -(ux * sh + uy * ch) * ct * Ppm;
+                double cr = Math.Cos(Roll), sr = Math.Sin(Roll);
+                double x = from.X * ch - from.Y * sh, y = (from.X * sh + from.Y * ch) * ct + from.Z * st;
+                double sx = CentreX + (x * cr - y * sr) * Ppm, sy = CentreY - (x * sr + y * cr) * Ppm;
+                double vx = ux * ch - uy * sh, vy = (ux * sh + uy * ch) * ct;
+                double dx = (vx * cr - vy * sr) * Ppm, dy = -(vx * sr + vy * cr) * Ppm;
                 return MetresToLeave(sx, sy, dx, dy, WidthPx, HeightPx, lengthM * Ppm);
             }
         }

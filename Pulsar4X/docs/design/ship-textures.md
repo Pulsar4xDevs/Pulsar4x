@@ -8,7 +8,7 @@ How the 3D ships on the system map get their surface (job ship-textures-claude-1
 
 ## The atlas
 
-`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels across and 3584 down, 60 texels to the metre on the repeating tiles:
+`ShipTextureAtlas` (layout, sizes, SDL textures) and `ShipTexturePainter` (the pixels). 2048 texels across and 3072 down, 60 texels to the metre on the repeating tiles:
 
 | Tile | Metres | Used for |
 | --- | --- | --- |
@@ -18,9 +18,7 @@ How the 3D ships on the system map get their surface (job ship-textures-claude-1
 | Shell, Cargo, Habitat, Frame | 8 | The bare tanks, cargo bays, crew parts and frame of a ship with no armour (below) |
 | White | | Everything self-lit |
 | ScorchA, ScorchB, Pits, Streak, Scar | | Damage marks, see-through round the mark |
-| Thermal, Skin | 8 | A Spaceport shuttle's heat shield and its hull; Skin also a colony's tanks and silos |
-| Concrete, Wall, Roof, Truss, Dome | 8 | Colony buildings by what they are (`ColonyPatchSkin.TilesOf`), laid 2 to 4 times bigger |
-| PadTop | one pad | A round landing pad: blast marks, rings, a striped rim |
+| Thermal, Skin | 8 | A Spaceport shuttle's heat shield and its hull |
 
 Every tile has a gutter that carries its pattern on (clear for a mark). SDL has no mipmaps, so we keep five sizes (2048 to 128 across) and take the one whose texels are nearest a pixel. Far off the lines average away instead of shimmering. Each tile has a `Gain` that makes up for its average darkness, so a textured ship is as light as a plain one; a test holds it within 10 %.
 
@@ -32,7 +30,16 @@ The painting runs on a background task the first time a ship is near enough to b
 
 ## Colonies and Spaceport shuttles
 
-`ColonyPatchSkin` covers a colony's ground patch the same way: each solid gets a tile for its walls and one for its top, laid out in metres and cut where it repeats, and `ColonyPatchRenderer` draws the lot in one call (plain below half a pixel a metre). A building's paint is pale with a hint of its kind's colour on the layout plan. `SpaceportShuttle`'s models are built anew into a ship's mesh each frame, so they carry their coordinates with them (`Mesh3D.Uvs`).
+A colony has an atlas of its own, `ColonyTextureAtlas` (pixels: `ColonyTexturePainter`), and `ColonyPatchRenderer` draws the lot in one call (plain below half a pixel a metre, and until the atlas is painted). A ship's tiles repeat every 8 or 16 m, which on a roof 100 m across is wallpaper. So `ColonyPatchSkin` does not lay tiles out in metres. It gives each solid a look by what its zone is called (`LookOf`: hall, office, tank, dome, greenhouse, field, concrete and so on) and fits that to every face:
+
+- A tile holds a whole number of modules (2 by 2 roof bays, 8 bays of cladding, 8 by 4 office windows, 8 by 8 slabs), and a face gets a whole number of them, sized to suit it. Nothing is cut off at an edge.
+- Trims (parapet, cornice, plinth, a field's margin) run along the face's own edges, mitred at the corners. Roof units, fans and glazed ridges lie over a hall's bays. They are see-through pictures in the same triangle's place in the draw order, and are left out when under a pixel.
+- A round top is one picture. Tanks, domes and basins keep a quarter of it and mirror the rest. A dome's lower rings are spread outward (`OnDome`), so its steep foot is not squeezed.
+- Where the bays start, how they are turned, the shade and the roof units come from a seed: the design's id, the copy's number and the zone. A building keeps its look as the colony grows.
+
+Slabs of 2 m and roofs of 300 m are in one draw call, so no one size of the atlas suits them all. The six sizes lie side by side in the one texture (3072 by 4096), and each piece takes its own by its texels a metre (`ColonyPiece.Detail`). The pixels are let go once the texture is made.
+
+A building's paint is pale with a hint of its kind's colour on the layout plan. `SpaceportShuttle`'s models are built anew into a ship's mesh each frame, so they carry their coordinates with them (`Mesh3D.Uvs`).
 
 A colony's `SpaceportStyle` (Production tab, looks only) picks the winged ferry with a runway, or the steel one with a launch and catch tower: the models, the patch and the way home (`SpaceportFerryFlight`) all go by it. A save without one has the runway.
 
@@ -61,4 +68,4 @@ A design with its armour thickness at 0 (`ShipDesign.IsUnarmoured`) is drawn wit
 - Lost outside parts are still drawn, only sooted.
 - The breach notch lies in the plan, so under a steep tilt it sits a little off the hull's side. Moving it onto the skin would be a new kind of `DamageDecal`.
 
-Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`, `ColonyGroundPatchTests`, `SpaceportShuttleTests`, `UnarmouredShipTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.
+Tests: `ShipTextureTests`, `ShipLiveryTests`, `ShipDamageDecalTests`, `ColonyTextureTests`, `ColonyGroundPatchTests`, `SpaceportShuttleTests`, `UnarmouredShipTests`. `ShipTexturePreviews` (explicit; `SHIP_PREVIEW_OUT` names the folder) writes picture sheets with no window.

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using GameEngine.Engine.Orders;
 using Newtonsoft.Json;
+using Pulsar4X.Colonies;
 using Pulsar4X.Components;
 using Pulsar4X.Datablobs;
 using Pulsar4X.Engine;
@@ -63,6 +64,13 @@ public class OfficerSeatsDB : BaseDataBlob
     {
         var lost = Seats.Where(s => s.RoomId == room.UniqueID).ToList();
         Seats.RemoveAll(s => s.RoomId == room.UniqueID);
+        if (holder.HasDataBlob<ColonyInfoDB>())
+        {
+            if (Seats.All(s => s.Role != OfficerSeatRole.Market))
+                MarketSeat.SeatLost(holder);
+            if (Seats.All(s => s.Role != OfficerSeatRole.Industry))
+                IndustrySeat.SeatLost(holder);
+        }
         holder.TryGetDataBlob<ShipInfoDB>(out var ship);
         int captain = ship?.CommanderID ?? -1;
         foreach (var seat in lost)
@@ -117,6 +125,20 @@ public class OfficerSeatsDB : BaseDataBlob
             ? db.Seats.FirstOrDefault(s => s.Role == role && RoomWorks(holder, s))
             : null;
 
+    /// <summary>
+    /// Why no one can run a colony's <see cref="OfficerSeatRole.Market"/> or <see cref="OfficerSeatRole.Industry"/> now, or null when
+    /// it has a working seat for that head. The head is held in <see cref="MarketSeatDB"/> or <see cref="IndustrySeatDB"/>, not in
+    /// <see cref="OfficerSeat.OfficerID"/>, so they go on from a backup seat by themselves.
+    /// </summary>
+    public static string? HeadSeatRefusal(Entity colony, OfficerSeatRole role)
+    {
+        if (ActiveSeat(colony, role) != null)
+            return null;
+        return colony.TryGetDataBlob<OfficerSeatsDB>(out var db) && db.Seats.Any(s => s.Role == role)
+            ? $"The Colony Admin with this colony's {role} seat is too damaged to work."
+            : $"This colony has no {role} seat. Build a Colony Admin with {(role == OfficerSeatRole.Industry ? "an" : "a")} {role} seat.";
+    }
+
     /// <summary>The officer running the role now, or null: no working seat, or no one in the active one. A backup's officer does not count.</summary>
     public static Entity? GetActiveOfficer(Entity holder, OfficerSeatRole role)
     {
@@ -132,6 +154,8 @@ public class OfficerSeatsDB : BaseDataBlob
         OfficerSeatRole.Sensors => SkillDomain.Sensors,
         OfficerSeatRole.Weapons => SkillDomain.Weapons,
         OfficerSeatRole.Engineering => SkillDomain.Engineering,
+        OfficerSeatRole.Market => SkillDomain.Trade,
+        OfficerSeatRole.Industry => SkillDomain.Industry,
         _ => null,
     };
 

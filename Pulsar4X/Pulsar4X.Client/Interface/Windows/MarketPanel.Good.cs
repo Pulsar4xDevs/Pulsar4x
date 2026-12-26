@@ -281,7 +281,7 @@ namespace Pulsar4X.Client
                 ?? new List<EntitySnapshot>();
             if (buyers.Count == 0)
             {
-                Kit.Small($"None of your colonies in {office.SystemName} has a market office to receive it. Build a logistics office at one.", Kit.Warning);
+                Kit.Small($"None of your colonies in {office.SystemName} has a market office to receive it. Build a Colony Admin with Logistic Capacity at one.", Kit.Warning);
                 Kit.EndCard();
                 return;
             }

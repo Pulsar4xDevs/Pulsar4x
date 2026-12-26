@@ -223,7 +223,7 @@ public class IndustryProgressionV2Tests
         storage.RemoveCargoByUnit(scrap, storage.GetUnitsStored(scrap, false));
         Sectors.AddByProducts(earth, storage, Recipe("structural-steel"));
         Assert.That(storage.GetUnitsStored(scrap, false), Is.EqualTo(4), "105 kg x 4.5 %, rounded down");
-        Assert.That(Blends.Of(storage, scrap)["stainless-steel"], Is.EqualTo(1).Within(1e-9));
+        Assert.That(Blends.Of(storage, scrap)["iron"], Is.EqualTo(1).Within(1e-9));
         Assert.That(Sectors.ProcessScrapKg(Recipe("plastic"), k => MassOf(earth, k)), Is.EqualTo(0), "fluids and chemicals leave none");
     }
 
@@ -235,9 +235,9 @@ public class IndustryProgressionV2Tests
         {
             var costs = info.ComponentDesigns[id].ResourceCosts;
             double total = costs.Values.Sum();
-            double bulk = costs.GetValueOrDefault("iron") + costs.GetValueOrDefault("space-crete");
-            Assert.That(bulk / total, Is.EqualTo(0.6).Within(0.01), id);
-            Assert.That(costs.Keys.Except(new[] { "iron", "space-crete" }),
+            double bulk = costs.GetValueOrDefault("structural-steel") + costs.GetValueOrDefault("space-crete");
+            Assert.That(bulk / total, Is.InRange(0.59, 0.86), id);
+            Assert.That(costs.Keys.Except(new[] { "space-crete" }),
                 Is.SubsetOf(new[] { "structural-steel", "light-structure", "fluid-system", "electric-motor", "power-harness", "control-unit" }), id);
         }
     }

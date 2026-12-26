@@ -415,19 +415,13 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office",
-      "Name": "Prefab Logistics Office",
-      "TemplateId": "logistics-office"
-    }
-  },
-  {
-    "Type": "ComponentDesign",
-    "Payload": {
-      "UniqueId": "default-design-logistics-office-trade",
-      "Name": "Prefab Trade Logistics Office",
-      "TemplateId": "logistics-office",
+      "UniqueId": "default-design-colony-admin-prefab",
+      "Name": "Prefab Colony Admin",
+      "TemplateId": "admin-complex-prefab",
       "Properties": [
-        { "Key": "Logistic Capacity", "Value": 5 }
+        { "Key": "Logistic Capacity", "Value": 2 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },
@@ -864,19 +858,52 @@
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-logistics-office-site",
-      "Name": "Logistics Office",
-      "TemplateId": "logistics-office-site"
+      "UniqueId": "default-design-city-hall",
+      "Name": "City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 20 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
     }
   },
   {
     "Type": "ComponentDesign",
     "Payload": {
-      "UniqueId": "default-design-city-hall",
-      "Name": "City Hall",
+      "UniqueId": "default-design-city-hall-bloc",
+      "Name": "Bloc City Hall",
       "TemplateId": "admin-complex",
       "Properties": [
-        { "Key": "Office Space", "Value": 1000 }
+        { "Key": "Logistic Capacity", "Value": 20 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-outpost",
+      "Name": "Outpost City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 10 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentDesign",
+    "Payload": {
+      "UniqueId": "default-design-city-hall-company",
+      "Name": "Company City Hall",
+      "TemplateId": "admin-complex",
+      "Properties": [
+        { "Key": "Logistic Capacity", "Value": 5 },
+        { "Key": "Seat 1", "Value": 5 },
+        { "Key": "Seat 2", "Value": 6 }
       ]
     }
   },
@@ -989,8 +1016,7 @@
       "Name": "Ship Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -1001,8 +1027,7 @@
       "Name": "Ship Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 0 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 0 }
       ]
     }
   },
@@ -1013,8 +1038,7 @@
       "Name": "Fleet Command Bridge",
       "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Deck", "Value": 2 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 2 }
       ]
     }
   },
@@ -1023,10 +1047,10 @@
     "Payload": {
       "UniqueId": "default-design-flag-bridge-well",
       "Name": "Flag Bridge",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 1 },
-        { "Key": "Console Space", "Value": 5 }
+        { "Key": "Flag Deck", "Value": 1 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -1035,10 +1059,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-system",
       "Name": "Fleet CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 2 },
-        { "Key": "Console Space", "Value": 8 }
+        { "Key": "Flag Deck", "Value": 2 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },
@@ -1047,10 +1071,10 @@
     "Payload": {
       "UniqueId": "default-design-cic-sector",
       "Name": "Sector CIC",
-      "TemplateId": "flag-bridge",
+      "TemplateId": "ship-command",
       "Properties": [
-        { "Key": "Flag Reach", "Value": 3 },
-        { "Key": "Console Space", "Value": 12 }
+        { "Key": "Flag Deck", "Value": 3 },
+        { "Key": "Seat 1", "Value": 0 }
       ]
     }
   },

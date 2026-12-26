@@ -325,7 +325,7 @@ public class OfficersAndSpanTests
         var mars = Haul(ship, world.EarthOffice, world.MarsOffice);
         Assert.That(mars.Accepted, Is.False);
         Assert.That(mars.RejectionReason, Does.StartWith("The target is outside this ship's reach. Trade reach is this well (Ship)."));
-        Assert.That(mars.RejectionReason, Does.Contain("Flag Bridge"), "the fix names what would widen it");
+        Assert.That(mars.RejectionReason, Does.Contain("Command Room with a rated Flag Deck"), "the fix names what would widen it");
 
         BridgeTestKit.AttachFlagBridge(ship, FlagReach.System, officerRank: 1);
         Assert.That(CommandSpan.Effective(ship), Is.EqualTo(CommandSpanKind.Well), "an under-ranked Flag Officer caps it at Well");
@@ -407,14 +407,18 @@ public class OfficersAndSpanTests
         Assert.That(navalAcademyDB.Academies.Count, Is.EqualTo(1));
 
         // Bridge levels (docs/plans/bridge-levels-review.md): every Ship Bridge seats a captain at Ship; the Fleet Command Bridge
-        // carries a System Flag Deck, and the CIC modules are pure Flag Bridges.
+        // carries a System Flag Deck, and the CICs are Command Rooms with a Flag Deck and no Captain seat.
         foreach (var id in new[] { "default-design-Cockpit", "default-design-bridge-well", "default-design-bridge-system" })
             Assert.That(info.ComponentDesigns[id].GetAttribute<AdminSpaceAtb>().AdminLevel, Is.EqualTo(AdminLevel.Ship), id);
         Assert.That(info.ComponentDesigns["default-design-bridge-well"].TryGetAttribute<FlagBridgeAtb>(out var wellFlag) ? wellFlag.Reach : FlagReach.None,
             Is.EqualTo(FlagReach.None));
         Assert.That(info.ComponentDesigns["default-design-bridge-system"].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(FlagReach.System));
-        Assert.That(info.ComponentDesigns["default-design-cic-sector"].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(FlagReach.Sector));
-        Assert.That(info.ComponentDesigns["default-design-cic-sector"].HasAttribute<AdminSpaceAtb>(), Is.False);
+        foreach (var (id, reach) in new[] { ("default-design-flag-bridge-well", FlagReach.Well), ("default-design-cic-system", FlagReach.System),
+                     ("default-design-cic-sector", FlagReach.Sector) })
+        {
+            Assert.That(info.ComponentDesigns[id].GetAttribute<FlagBridgeAtb>().Reach, Is.EqualTo(reach), id);
+            Assert.That(OfficerSeatsDB.HasCaptainSeat(info.ComponentDesigns[id]), Is.False, id);
+        }
 
         if (!player.TryGetDataBlob<FactionTechDB>(out var techs)) throw new KeyNotFoundException(nameof(FactionTechDB));
         var bridge = new ComponentDesigner(info.Data.ComponentTemplates["ship-command"], info.Data, techs);

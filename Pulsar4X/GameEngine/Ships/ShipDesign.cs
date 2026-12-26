@@ -554,6 +554,9 @@ namespace Pulsar4X.Ships
             var data = ShipDesignLayout.DataFor(faction);
             var armorMass = GetArmorMass(DamageProfileDB, faction.Data.CargoGoods, data);
             MassPerUnit += (long)Math.Round(armorMass);
+            if (Armor.type != null && armorMass > 0 && faction.Data.CargoGoods.GetAny(Armor.type.ResourceID) is { MassPerUnit: > 0 } armorResource)
+                MaterialCosts[Armor.type.ResourceID] = MaterialCosts.GetValueOrDefault(Armor.type.ResourceID)
+                                                       + (long)Math.Ceiling(armorMass / armorResource.MassPerUnit);
             LayoutFaction = faction;
             // A parts list changed on its own (a station built onto) takes its hull with it.
             if (Hull != null && data != null && Pulsar4X.Ships.Hulls.HullAssembly.Of(this, data) == null)

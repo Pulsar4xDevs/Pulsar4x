@@ -17,7 +17,7 @@ Rules the plan follows:
 2. **The generalist never loses a recipe.** Specialists are faster and cheaper to run (about 1.5× points, 0.8× energy) and carry a `Sector` tag; the Refinery, Factory, Farm and mines keep every recipe they have today.
 3. **Mass is conserved per batch.** Input mass is at least output mass. Losses in solid manufacturing become blended `scrap`; losses in chemical and thermal work are vented (lost), so fuel refining does not fill warehouses with scrap.
 4. **No by-product can flood.** Waste water, scrap, residue and regolith each have a cap; above it the extra is dumped, sold or sent to a dump, never stored without limit in general storage.
-5. **Bulk stays local, parts travel.** About 60% of a site-built facility is local bulk (Concrete and iron); prefabs are built at the origin and travel as one crate each.
+5. **Bulk stays local, parts travel.** About 60% of a site-built facility is local bulk (Concrete and Structural Steel, which is iron and nothing else); prefabs are built at the origin and travel as one crate each.
 6. **Trade is a first-class route.** Bottleneck text lists buying next to building.
 7. **No waste deadlocks.** A by-product can never block production.
 8. **No save compatibility** is needed until a major release.
@@ -88,14 +88,14 @@ Six part families, facilities first:
 
 | Family | Good(s) | Inputs (starting point) | Building |
 |---|---|---|---|
-| Structural | structural-steel | stainless 105 → 100 | Smelter |
+| Structural | structural-steel | iron 105 → 100 (26 Dec; was stainless 105) | Smelter |
 | Structural | light-structure | aluminium 80, titanium 20, carbon fibre 5 | Smelter |
 | Fluid | fluid-system | stainless 70, copper 20, plastic 15 | Factory |
 | Power | power-harness | copper 70, plastic 25, aluminium 10 | Factory → Electronics Fab |
 | Motion | electric-motor | stainless 58, copper 40, rare earths 7 | Factory |
-| Control | control-unit | electronics 50, power-harness 20, aluminium 35 | Factory → Electronics Fab |
+| Control | control-unit | electronics 40, power-harness 25, aluminium 40 (26 Dec) | Factory → Electronics Fab |
 
-- Site-built facilities: iron ~30% and Concrete ~30% local bulk + ~40% parts. Prefab facilities: parts only (light-structure, power-harness, control-unit, motor, plus fluid-system for refinery, farm and water).
+- Site-built facilities: Structural Steel and Concrete as local bulk, the rest parts (section 8). Prefab facilities: parts only (light-structure, power-harness, control-unit, motor, plus fluid-system for refinery, farm and water).
 - Bootstrap derives parts instead of raw materials for the site-built list, so a new colony's haul stays small.
 - Ship components stay on raw materials until v3.
 
@@ -170,7 +170,7 @@ v1 is commits `27d8d7e23` (recipe mass fixes) and `71bf79ce4` (tanks, buffer, sc
 - Hard constituents: the exotics plus titanium.
 - Recycler: 1,500 kWh per tonne of scrap (about 2.8 kWh per kg recovered, against about 1 for a mine) and about 12× a mine's crew per kg a day, so fresh mining stays cheaper.
 - Oxygen 0.48 kWh/kg (0.1 kWh per kg of Earth air); argon 50 and xenon 2,000 kWh/kg, the values of their old recipes.
-- Light structure is aluminium 85 + titanium 20 (no carbon fibre, which is tech-gated). Control unit is silicon 40 + copper 10 + power harness 20 + aluminium 35 (no electronics, which the player's start cannot make).
+- Light structure is aluminium 85 + titanium 20 (no carbon fibre, which is tech-gated). Control units had no electronics until 26 Dec; every start can now make both (section 8).
 - Only the three new specialist buildings cost parts at first. The 23 Dec follow-ups moved the other facilities over, with starting stockpiles of parts so no colony stalls (below).
 - The Advanced Recycler is tech-gated and not in the starting design lists.
 
@@ -300,3 +300,47 @@ Left for later:
 - No start or tech unlocks the missile templates (the weapon techs wait on the damage model), so for now a Munitions Plant only has explosives and ordinary factory work to do.
 - NPCs do not plan the Advanced Recycler: they queue no residue work for it.
 - The refit panel's "Queue the missing parts" button still picks the plain fastest line.
+
+## 8. Part tiers (26 Dec 2026)
+
+Each tier is made from the one before it, and each product needs parts of about its own tier. This section wins over the recipes listed above.
+
+| Tier | Parts | Made from |
+|---|---|---|
+| 1 Basic | Structural Steel, Stainless Steel, Plastic, Concrete, Power Harness, Light Structure | ores |
+| 2 Mechanical | Electric Motor, Fluid System, Pressure Vessel, Heat-Resistant Alloy (`superalloy`) | tier 1 and alloy metals |
+| 3 Electronic | Electronics, Control Unit, Magnet Coil (`magnet-coil`) | tier 1, silicon, rare earths, cobalt |
+| 4 Precision | Precision Assembly, Advanced Control Unit (`advanced-control-unit`), Carbon Fibre | tiers 2 and 3 |
+| 5 Orbital | Zero-G Alloy, Crystal and Optics, Casimir Lattice | a zero-g workshop |
+
+Recipes for 100 kg, in kg:
+
+- Structural Steel: iron 105. No carbon, so a new colony with one iron mine can always make it.
+- Electronics: copper 35, plastic 30, silicon 30, aluminium 10. 400 points and 1,500 kWh. It was 5 kg for 100 points and 1,000 kWh, which would have made a Control Unit about ten times dearer.
+- Control Unit: electronics 40, power harness 25, aluminium 40.
+- Magnet Coil: rare earths 20, cobalt 25, power harness 60.
+- Heat-Resistant Alloy: nickel 55, chromium 20, cobalt 15, tungsten 15.
+- Advanced Control Unit: electronics 60, control unit 40, rare earths 5.
+
+What uses them:
+
+- Site-built mines, factories, refineries, warehouses, farms, smelters, chemical plants and burning power plants take no Control Units, and no site-built facility takes raw iron. `BootstrapOrderList.IsLocalBulk` leaves Structural Steel out of the haul.
+- The Mantle Mine, Seabed Mine, Spice Harvester and the surveyors each have a recipe of their own.
+- Magnet Coils: ion and plasma engines, warp, jump and FTL drives, railgun, fusion reactor, gravitational surveyor.
+- Advanced Control Units: lasers, beam fire control, active sensors, surveyors, plasma engine, warp, jump and FTL drives, fusion reactor.
+- Heat-Resistant Alloy: nuclear thermal and plasma engines, liquid missile engines, both kinds of reactor.
+- Every tech that unlocks a product also unlocks the advanced parts it needs.
+
+Costs put right: ship armour is charged in its material; missile parts cost their mass, not twice it; Ordnance Storage scales with its size; the Prefab Power Generator and Prefab Construction Office no longer cost more than they weigh.
+
+### The blocs
+
+Between them the blocs sell every ore the player has a small stock of and no mine for. Each has a trade of its own, on top of the goods they traded before:
+
+| Bloc | Trade | Makes for sale | New buys |
+|---|---|---|---|
+| Americas Compact | farms and mines | food, nickel, chromium, titanium, lithium, cobalt | Structural Steel |
+| Sino-Pacific Coalition | heavy industry | stainless and Structural Steel, plastic, silicon, graphite | nickel, aluminium |
+| Euro Consortium | high technology | rare earths, tungsten, electronics, Control Units | aluminium, copper |
+
+The player's own mines give iron, aluminium and copper, and all three have a buyer, as does Structural Steel. Rates are `OutputPerDayPerMillion` in both `colonies.json` files; keep the two in step.

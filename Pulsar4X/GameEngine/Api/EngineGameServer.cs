@@ -687,7 +687,8 @@ namespace Pulsar4X.Engine.Api
         private GameEventEnvelope CommsEnvelope(int factionId)
             => new(GameEventType.CommsChanged, Comms: _projector.ProjectComms(factionId));
 
-        private void PushComms(int factionId)
+        /// <summary>Send the faction's comms to its clients. Public for the host's dev tools, which change the tutorial without a command.</summary>
+        public void PushComms(int factionId)
         {
             var evt = CommsEnvelope(factionId);
             foreach (var sub in SnapshotSubscriptions())

@@ -40,7 +40,7 @@ public class PrefabDropPodTests
 
     static readonly string[] PrefabTemplates =
     {
-        "automine", "refinery", "factory", "logistics-office", "planetary-spaceport-crate", "infrastructure", "local-construction", "warehouse-facility",
+        "automine", "refinery", "factory", "admin-complex-prefab", "planetary-spaceport-crate", "infrastructure", "local-construction", "warehouse-facility",
     };
 
     static readonly string[] NotPrefabs = { "asteroid-miner", "fuel-tank", "ship-construction", "refinery-site", "factory-site", "farm-site", "cargo-Shuttlebay" };

@@ -525,8 +525,8 @@ namespace Pulsar4X.Client
                     if (e.Kind == BodyKind.Colony && e.GetView<ColonyView>() is { } colony)
                     {
                         if (colony.HasAdministrativePost && colony.AdministratorId < 0) emptyPosts++;
-                        if (e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
-                        if (e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
+                        if (colony.IndustrySeatRefusal == null && e.GetView<IndustryView>() is { IndustryHeadId: < 0 }) emptyPosts++;
+                        if (colony.MarketSeatRefusal == null && e.GetView<MarketView>() != null && colony.MarketHeadId < 0) emptyPosts++;
                         if (e.GetView<ColonyNeedsView>() is { FoodShort: true } or { WaterShort: true }) hungry++;
                     }
                     if (e.GetView<ColonyPowerView>() is { } cp && cp.Generation_kW < cp.Demand_kW

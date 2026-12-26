@@ -138,6 +138,11 @@ namespace Pulsar4X.Client
             {
                 if (w.Visible)
                 {
+                    var tutorialEditor = TutorialEditorWindow.GetInstance();
+                    bool showTutorialEditor = tutorialEditor.GetActive();
+                    if (ImGui.Checkbox("Tutorial Steps / Editor", ref showTutorialEditor))
+                        tutorialEditor.SetActive(showTutorialEditor);
+
                     if(ImGui.BeginTabBar("DebugTabs"))
                     {
                         DisplayInfoTab();

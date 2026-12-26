@@ -110,7 +110,7 @@ public class CrewAboardTests
             Assert.That(ShipCrew.EngineFactor(ship), Is.EqualTo(1), design.Name);
             Assert.That(ShipCrew.Note(ship), Is.Empty, design.Name);
         }
-        Assert.That(Pool.Total, Is.EqualTo(100), "scenario ships draw nobody");
+        Assert.That(Pool.Total, Is.EqualTo(10), "scenario ships draw nobody");
     }
 
     [Test]
@@ -152,7 +152,7 @@ public class CrewAboardTests
         var courier = Design("default-ship-design-courier");
         var ship = Launch(courier, "Crewtest Full");
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(courier.CrewReq));
-        Assert.That(Pool.Total, Is.EqualTo(100 - courier.CrewReq));
+        Assert.That(Pool.Total, Is.EqualTo(10 - courier.CrewReq));
         var view = new GameProjector(_game).ProjectEntity(ship, _player.Id).GetView<ShipView>()!;
         Assert.That(view.CrewTracked, Is.True);
         Assert.That(view.CrewAboard, Is.EqualTo(courier.CrewReq));
@@ -220,9 +220,9 @@ public class CrewAboardTests
     {
         var courier = Design("default-ship-design-courier");
         var ship = Launch(courier, "Crewtest Scrap");
-        Assert.That(Pool.Total, Is.EqualTo(100 - courier.CrewReq));
+        Assert.That(Pool.Total, Is.EqualTo(10 - courier.CrewReq));
         Assert.That(ShipCrew.Scrap(ship, _earth), Is.EqualTo(courier.CrewReq));
-        Assert.That(Pool.Total, Is.EqualTo(100));
+        Assert.That(Pool.Total, Is.EqualTo(10));
         Assert.That(ship.IsValid, Is.False);
     }
 
@@ -416,7 +416,7 @@ public class CrewAboardTests
         int excess = ShipCrew.AfterRefit(ship, _earth);
         Assert.That(excess, Is.EqualTo(courier.CrewReq - split.Capacity));
         Assert.That(ShipCrew.Aboard(ship), Is.EqualTo(split.Capacity));
-        Assert.That(Pool.Total, Is.EqualTo(100 + excess));
+        Assert.That(Pool.Total, Is.EqualTo(10 + excess));
         Assert.That(ShipCrew.AfterRefit(ship, _earth), Is.EqualTo(0));
     }
 

@@ -15,7 +15,7 @@ using Pulsar4X.Tests.Salvage;
 namespace Pulsar4X.Tests;
 
 /// <summary>
-/// Test ships with no parts get their command hardware as datablobs (docs/plans/bridge-levels-review.md): a Flag Bridge / CIC is a
+/// Test ships with no parts get their command hardware as datablobs (docs/plans/bridge-levels-review.md): a Flag Bridge is a
 /// <see cref="FlagBridgeDB"/> with its rating, a Flag Officer is a navy officer in its flag seat.
 /// </summary>
 static class BridgeTestKit
@@ -73,25 +73,25 @@ static class BridgeTestKit
 }
 
 /// <summary>
-/// Real Early Tech ships for the bridge-level tests: the Starship (one Ship Bridge), the Starship with a Flag Bridge / CIC part, the
-/// automated drone, and a bridgeless hull with a Flag Bridge (a station HQ stand-in).
+/// Real Early Tech ships for the bridge-level tests: the Starship (one Ship Bridge), the Starship with a second Command Room that is
+/// only a Flag Bridge, the automated drone, and a hull with only that Flag Bridge (a station HQ stand-in).
 /// </summary>
 public abstract class BridgeShipsBase : SalvageTestBase
 {
     int _designs;
 
-    /// <summary>A Flag Bridge / CIC part rated <paramref name="reach"/> (1 Well, 2 System, 3 Sector).</summary>
+    /// <summary>A Command Room with a Flag Deck rated <paramref name="reach"/> (1 Well, 2 System, 3 Sector) and no officer seats, as the stock CICs.</summary>
     protected ComponentDesign FlagPart(FlagReach reach)
     {
         var blueprint = new ComponentDesignBlueprint
         {
             UniqueID = "test-flag-bridge-" + (++_designs),
             Name = "Test CIC " + reach,
-            TemplateId = "flag-bridge",
+            TemplateId = "ship-command",
             Properties = new()
             {
-                new ComponentDesignBlueprint.Property { Key = "Flag Reach", Value = new JValue((int)reach) },
-                new ComponentDesignBlueprint.Property { Key = "Console Space", Value = new JValue(8) },
+                new ComponentDesignBlueprint.Property { Key = "Flag Deck", Value = new JValue((int)reach) },
+                new ComponentDesignBlueprint.Property { Key = "Seat 1", Value = new JValue(0) },
             },
         };
         ComponentDesigner.StartResearched = true;
@@ -99,7 +99,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
         finally { ComponentDesigner.StartResearched = false; }
     }
 
-    /// <summary>The Starship with a Flag Bridge / CIC part added: a flagship with a Ship Bridge and a Flag Bridge.</summary>
+    /// <summary>The Starship with a <see cref="FlagPart"/> added: a flagship with a Ship Bridge and a Flag Bridge.</summary>
     protected Entity Flagship(string name, FlagReach reach = FlagReach.System)
     {
         var parts = _design.Components.ToList();
@@ -107,7 +107,7 @@ public abstract class BridgeShipsBase : SalvageTestBase
         return NewShip(_faction, name, design: new ShipDesign(_info, name + " design", parts, _design.Armor));
     }
 
-    /// <summary>A hull with no Ship Bridge and a Flag Bridge: an automated station that can be a fleet's HQ.</summary>
+    /// <summary>A hull with no Captain seat and a Flag Bridge: a station that can be a fleet's HQ.</summary>
     protected Entity Station(string name, FlagReach reach = FlagReach.System)
     {
         var parts = DroneDesign().Components.ToList();
