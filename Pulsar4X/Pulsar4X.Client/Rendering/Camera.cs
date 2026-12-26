@@ -1051,41 +1051,32 @@ namespace Pulsar4X.Client
             return (new Orbital.Vector2(c.X + x * ppm, c.Y - y * ppm), scale);
         }
 
-        /// <summary>How far inside the window's edge a star out of the view is held, pixels (<see cref="InSky"/>).</summary>
-        public const double SkyMarginPx = 28;
+        /// <summary>
+        /// Whether a star in the sky (<see cref="InSky"/>) is in front of the viewer: in front of the plane through what the camera
+        /// looks at, square to the view. One at or behind that plane is behind the viewer and is not drawn.
+        /// </summary>
+        public bool InSkyInFront(Orbital.Vector3 centreM) => FromFocus(Flat(centreM)).z < 0;
 
         /// <summary>
         /// Where a star far past everything else drawn stands in the sky behind it, whatever the view's own scale (a colony's and a
         /// followed ferry's are orthographic, which puts a star billions of pixels off): its centre on screen in its true direction from
         /// what the camera looks at, through a view <see cref="EyeFovDegrees"/> high, and the scale of its radius over the zoom's (its
-        /// true angular size). A star outside that view, or behind the viewer, is held at the window's edge on its side.
+        /// true angular size). In front of the viewer it is at its true perspective place, even when that is outside the window, so a
+        /// star outside the view falls off screen. One behind the viewer (<see cref="InSkyInFront"/>) has no place in the view: it is
+        /// put far off the window, and <see cref="StarIcon"/> does not draw it (it used to be held at the window's edge, so the Sun
+        /// showed pinned to the bottom or a side when the camera was turned away from it).
         /// </summary>
         public (Orbital.Vector2 Centre, double Scale) InSky(Orbital.Vector3 centreM)
         {
             var (x, y, z) = FromFocus(Flat(centreM));
             double distance = Math.Sqrt(x * x + y * y + z * z), eye = EyeDistance_m();
+            double scale = distance > 0 ? eye / distance : 1;
+            if (z >= 0)
+                return (new Orbital.Vector2(-1e9, -1e9), scale);
             double eyePx = eye * ZoomLevel / UniversalConstants.Units.MetersPerAu;
+            double k = eyePx / -z;
             var c = ViewPortCenter;
-            // Right behind the viewer: no side is nearer than another.
-            if (z >= 0 && Math.Abs(x) + Math.Abs(y) < 1e-9 * distance)
-                y = distance;
-            // Over a planet, one that is up but behind the viewer goes to the side the sky is on, not in front of the ground.
-            if (z >= 0 && _focus_m != null && _groundRadius > 0)
-            {
-                var up = FocusM - _groundCentre;
-                double r = up.Length();
-                var (ux, uy, uz) = Rendering.MapFrames.WorldToView(up.X / r, up.Y / r, up.Z / r, TiltRad, Azimuth, Roll);
-                double rises = (x * ux + y * uy + z * uz) / distance, dip = Math.Sqrt(Math.Max(0, 1 - _groundRadius * _groundRadius / (r * r)));
-                double below = x * ux + y * uy, across2 = ux * ux + uy * uy;
-                if (rises > -dip && below < 0 && across2 > 1e-6)
-                {
-                    x -= 2 * below / across2 * ux;
-                    y -= 2 * below / across2 * uy;
-                }
-            }
-            double toEdge = Math.Min(Math.Max(1, c.X - SkyMarginPx) / Math.Abs(x), Math.Max(1, c.Y - SkyMarginPx) / Math.Abs(y));
-            double k = z < 0 ? Math.Min(eyePx / -z, toEdge) : toEdge;
-            return (new Orbital.Vector2(c.X + x * k, c.Y - y * k), distance > 0 ? eye / distance : 1);
+            return (new Orbital.Vector2(c.X + x * k, c.Y - y * k), scale);
         }
 
         (double x, double y, double z) FromFocus(Orbital.Vector3 worldM)

@@ -321,6 +321,12 @@ public sealed record MaterialProfile(
     public double? OxidiserFraction { get; init; }
 
     /// <summary>
+    /// Added after contract 1.8.0 (init-only, not in the scene hash). The hottest the surface may run for minutes without lasting
+    /// harm, K (temper, strength or shape lost). Pulsar uses it for aerobraking; no engine reads it yet.
+    /// </summary>
+    public double? ServiceTemperatureK { get; init; }
+
+    /// <summary>
     /// Contract 1.4.0. The key of what burning this material makes (a metal's oxide: alumina, titania, ...), a material of the
     /// scene or of <see cref="ShipScene.MaterialLibrary"/>: all 1 + <see cref="StoichO2PerKg"/> kg per kg burned goes to it.
     /// Null: the engine's own rule (a hydrocarbon's water and carbon dioxide).

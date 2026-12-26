@@ -565,13 +565,9 @@ namespace Pulsar4X.Client.Rendering
                             (float)(own * model), light);
                     if (model < 1)
                     {
-                        double g = f.Pose.Heat * (0.85 + 0.15 * Math.Sin(burning * 41) * Math.Sin(burning * 23 + 1.3));
                         var belly = ScreenDir(frame, v, InFrame(camera, Neg3(f.Up), 1));
-                        double fx = at.X + belly.X * 0.35 * px, fy = at.Y + belly.Y * 0.35 * px;
-                        _light.Glow(fx, fy, px * (0.9 + 1.2 * g), px * (0.6 + 0.6 * g), h,
-                            TrafficGeometry.Colour(1, 0.45, 0.12, 0.5 * g * own * fade * (1 - model)), TrafficGeometry.Colour(1, 0.25, 0.05, 0));
-                        _light.Glow(fx, fy, px * (0.4 + 0.3 * g), px * (0.35 + 0.2 * g), h,
-                            TrafficGeometry.Colour(1, 0.95, 0.75, 0.85 * g * own * fade * (1 - model)), TrafficGeometry.Colour(1, 0.7, 0.35, 0));
+                        ShuttleReentryPlasma.Glow(_light, at.X + belly.X * 0.35 * px, at.Y + belly.Y * 0.35 * px, px,
+                            ShuttleReentryPlasma.Flicker(f.Pose.Heat, burning), h, own * fade * (1 - model));
                     }
                 }
                 LastDrawn++;
@@ -600,8 +596,7 @@ namespace Pulsar4X.Client.Rendering
                 _trailSkip[k] = seen <= 0;
                 double heat = (s.Stage == FerryStage.Descent ? s.Heat : 0) * (1 - age);
                 any |= heat > 0.02;
-                _trailWidths[k] = px * (0.7 - 0.45 * age) * (0.6 + 0.6 * f.Pose.Heat);
-                _trailColours[k] = TrafficGeometry.Colour(1, 0.85 - 0.5 * age, 0.55 - 0.45 * age, 0.8 * heat * seen * vis);
+                (_trailWidths[k], _trailColours[k]) = ShuttleReentryPlasma.Wake(age, px, f.Pose.Heat, heat * seen * vis);
             }
             if (any)
                 _light.Ribbon(_trailPoints, _trailWidths, _trailColours, _trailSkip);

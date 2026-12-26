@@ -158,7 +158,7 @@
       "UniqueID": "battery-bank",
       "Name": "Battery Bank",
       "Formulas": {
-        "Description": "Stores power for a ship",
+        "Description": "Stores power for a ship, or for a small colony outpost it is carried to and installed on",
         "Mass": "PropertyValue('Mass')",
         "Volume": "[Mass] / 2896.6",
         "HTK": "0.5",
@@ -248,7 +248,7 @@
         ]
       },
       "ComponentType": "Energy Storage",
-      "MountType": "ShipComponent, ShipCargo, Fighter",
+      "MountType": "ShipComponent, ShipCargo, Fighter, PlanetInstallation",
       "CargoTypeID": "general-storage",
       "IndustryTypeID": "component-construction",
       "Properties": [

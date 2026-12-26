@@ -1150,5 +1150,52 @@
       "OutputAmount": 100,
       "ScrapShare": 0.045
     }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "armour-steel",
+      "Name": "Armour Steel",
+      "Description": "Rolled homogeneous armour plate, quenched and tempered: 85 kg iron, 8 kg chromium, 5 kg nickel and 2 kg hydrocarbons give 100 kg. Twice the strength of stainless steel. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "armour-steel",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000127389,
+      "ResourceCosts": {
+        "iron": 85,
+        "chromium": 8,
+        "nickel": 5,
+        "hydrocarbons": 2
+      },
+      "IndustryPointCosts": 30,
+      "EnergyCost": 150,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "WealthCost": 0,
+      "OutputAmount": 100
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "ceramic",
+      "Name": "Alumina Ceramic",
+      "Description": "Sintered alumina tiles for armour: 55 kg aluminium burned with 50 kg of oxygen gives 100 kg. Light, very hard and good to 1,600 K, but brittle. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "ceramic",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000253165,
+      "ResourceCosts": {
+        "aluminium": 55,
+        "oxygen": 50
+      },
+      "IndustryPointCosts": 60,
+      "EnergyCost": 500,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
   }
 ]

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using Pulsar4X.Api;
 using Pulsar4X.Orbital;
@@ -79,6 +80,11 @@ namespace Pulsar4X.Client
             if (snapshot == null || system == null)
                 return;
 
+            // Ship model prewarm 1227: start fetching the ship's 3D model now, so it is built while the camera moves there
+            // instead of only once the ship is close enough to be drawn in 3D.
+            if (snapshot.GetView<ShipView>() is { HullOutlineM: { } outline })
+                Rendering.ShipModelCache.Shared.Prefetch(state.GameClient, snapshot.Id, outline as double[] ?? outline.ToArray());
+
             float zoom = TargetZoom(snapshot, system, state.Camera) ?? state.Camera.ZoomLevel;
             bool onSurface = SiteBody(snapshot, system) != null;
             if (systemId == state.SelectedStarSystemId && state.TrafficFollow is not { Active: true } && state.Camera.CanTransition
@@ -95,13 +101,45 @@ namespace Pulsar4X.Client
 
         /// <summary>
         /// The zoom "Zoom to this" ends at. A colony with a site is zoomed to its ground patch. Map-zoom item 2: an object with a 3D look
-        /// is zoomed to its render distance (where it turns 3D and the view tilts), a colony with no site to its body's. Anything else
+        /// is zoomed inside its render distance (where it turns 3D and the view tilts): a body, star or jump point to <see cref="BodyFull3DFactor"/> times it, a ship further in, where its 3D model is fully
+        /// drawn (<see cref="ZoomToLookFor"/>), a colony with no site to its body's. Anything else
         /// is framed by its fit radius.
         /// </summary>
         public static float? TargetZoom(EntitySnapshot snapshot, IClientSystem system, Camera camera)
             => ColonyGroundZoom(snapshot, system, ShortSide(camera))
-                ?? (float?)RenderZoomFor(snapshot, system)
+                ?? (float?)ZoomToLookFor(snapshot, system)
                 ?? ZoomLevelForWorldRadiusM(FitRadiusMetres(snapshot, system.Entities), ShortSide(camera));
+
+        /// <summary>
+        /// How far inside its render distance a ship is zoomed to: its 3D model starts to fade in at
+        /// <see cref="Rendering.MapLod.ShipModelMinPx"/> of hull length and is fully in at 1.25 times that, so 1.5 times puts the
+        /// hull at 96 px, clearly 3D, with room before a small zoom out drops it back to the flat hull.
+        /// </summary>
+        public const double ShipFull3DFactor = 1.5;
+
+        /// <summary>
+        /// How far inside its render distance a body, star or jump point is zoomed to: at the render distance itself its radius is
+        /// <see cref="Rendering.MapLod.BodySphereMinPx"/>, and rounding (the zoom is a float) or the perspective could leave it just
+        /// under, drawn as a flat disc. 1.5 times puts a body's radius at 72 px, clearly a textured sphere, with room before a small
+        /// zoom out drops it back to the disc. Only "Zoom to this" uses it: the zoom the view tilts from stays the render distance.
+        /// </summary>
+        public const double BodyFull3DFactor = 1.5;
+
+        /// <summary>
+        /// The zoom "Zoom to this" ends at for an object with a 3D look: its render distance, or for a ship far enough inside it
+        /// that the 3D model is fully drawn (<see cref="ShipFull3DFactor"/>). At the render distance itself a ship's model has only
+        /// just begun to fade in, so the ship still looked flat in a tilted view. Null when it has no 3D look.
+        /// </summary>
+        public static double? ZoomToLookFor(EntitySnapshot snapshot, IClientSystem system)
+        {
+            if (RenderZoomFor(snapshot, system) is not { } zoom)
+                return null;
+            if (snapshot.HasView<ShipView>())
+                zoom = Math.Min(zoom * ShipFull3DFactor, Camera.MaxZoomLevel);
+            else
+                zoom = Math.Min(zoom * BodyFull3DFactor, Camera.MaxZoomLevel);
+            return zoom;
+        }
 
         /// <summary>The side of the ground framed for a colony whose layout we are not sent (another faction's), metres.</summary>
         public const double UnknownColonySpanM = 1000;

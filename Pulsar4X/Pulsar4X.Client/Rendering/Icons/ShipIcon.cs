@@ -151,6 +151,15 @@ namespace Pulsar4X.Client
         IReadOnlyList<IPosition>? _dropPodPlanets;
         ShipModelRenderer? _pods3D;
         bool _podsShown;
+        // Aerobraking 1227: how hot the air burns round the hull (ShipView.ReentryHeat). The wake and the glow lie under the ship, the
+        // sheath over its 3D model (ShuttleReentryPlasma).
+        double _reentryHeat;
+        TrafficGeometry? _wake;
+        Api.Mesh3D? _sheath;
+        ShipModelRenderer? _sheath3D;
+        const int WakeSteps = 16, WakeLayers = 5;
+        /// <summary>A ship drawn smaller than this glows as if it were this long, pixels.</summary>
+        const double MinGlowPx = 14;
         // Burn orientation 1220: the drawn nose turns toward the heading source's heading at a limited rate (ShipAttitude, kept
         // per ship across rebuilds), and while it turns the RCS jets puff near the nose and the tail (RcsPuffs).
         ShipAttitude? _attitude;
@@ -165,7 +174,8 @@ namespace Pulsar4X.Client
         /// (<paramref name="engineThrottle"/>, share of full thrust; 0 idle: no plume), and the cargo transfer its shuttles fly for
         /// (<paramref name="shuttles"/>, to <paramref name="shuttlePartner"/>; the game time from <paramref name="clock"/>), and the
         /// ship's drawn attitude (<paramref name="attitude"/>: the nose turns smoothly to the heading source and holds while that gives none; null snaps to it), and
-        /// the 3D model's faction livery (<paramref name="livery"/>) and damage marks (<paramref name="damage"/>).
+        /// the 3D model's faction livery (<paramref name="livery"/>) and damage marks (<paramref name="damage"/>), and how hot the air
+        /// burns round it on an aerobraking pass (<paramref name="reentryHeat"/>, 0..1).
         /// </summary>
         public ShipIcon(IPosition position, double[]? hullOutlineM, (byte r, byte g, byte b) tint, Func<double?>? headingSource,
             IReadOnlyList<ExternalPartShape>? externalParts = null, IReadOnlyList<ArmorBreachSegment>? armorBreaches = null,
@@ -174,8 +184,9 @@ namespace Pulsar4X.Client
             Func<(ShipMapModel? Model, double? Heading)>? partnerDock = null,
             DropPodExitView? dropPods = null, IReadOnlyList<IPosition>? dropPodPlanets = null,
             ShipAttitude? attitude = null, string? propellant = null, Func<FerryGround?>? ferryGround = null,
-            ShipLivery? livery = null, ShipDamage? damage = null) : this(position)
+            ShipLivery? livery = null, ShipDamage? damage = null, double reentryHeat = 0) : this(position)
         {
+            _reentryHeat = reentryHeat;
             _livery = livery;
             _wear = damage;
             _attitude = attitude;
@@ -1002,6 +1013,52 @@ namespace Pulsar4X.Client
             }
             UpdateOutline(camera);
             UpdateDropPods(camera);
+            if (_reentryHeat > 0)
+                UpdateReentry(camera);
+        }
+
+        // The plasma of an aerobraking pass: a wake straight astern and a glow at any zoom, the sheath once the 3D model shows.
+        void UpdateReentry(Camera camera)
+        {
+            var centre = camera.ViewCoordinateV2_m(WorldPosition_m);
+            double length = _hullLengthM > 0 ? _hullLengthM : 50, width = _hull != null ? TrueScaleOutline.Extent(_hull).widthM : length / 4;
+            double ppm = TrueScaleOutline.PixelsPerMetre(camera.ZoomLevel) * camera.PerspectiveScale(WorldPosition_m);
+            double drawn = Math.Max(ppm, MinGlowPx / length), heat = ShuttleReentryPlasma.Flicker(_reentryHeat, WallSeconds());
+
+            // From under the bow back, ship frame.
+            var line = new double[2 * (WakeSteps + 1)];
+            for (int k = 0; k <= WakeSteps; k++)
+            {
+                // Bunched up toward the bow, where the wake opens.
+                double age = (double)k / WakeSteps;
+                line[2 * k] = length * (0.45 - (2 + 6 * _reentryHeat) * age * age);
+            }
+            var points = TrueScaleOutline.ToScreenPolyline(line, _lastHeading + camera.Azimuth, drawn, centre.X, centre.Y, camera.TiltScaleY, camera.Roll);
+            var widths = new double[points.Length];
+            var colours = new SDL.FColor[points.Length];
+            _wake ??= new TrafficGeometry();
+            _wake.Clear();
+            // One over the other, each narrower: hot in the middle and soft at the edges.
+            for (int layer = 1; layer <= WakeLayers; layer++)
+            {
+                for (int k = 0; k < points.Length; k++)
+                {
+                    double age = (double)k / WakeSteps, open = Math.Min(1, 3 * age);
+                    (widths[k], colours[k]) = ShuttleReentryPlasma.Wake(age, 2.6 * width * drawn * open * layer / WakeLayers, _reentryHeat,
+                        1.6 * heat * (1 - age) * open / WakeLayers);
+                }
+                _wake.Ribbon(points, widths, colours, new bool[points.Length]);
+            }
+            var ahead = points[0] - points[^1];
+            if (ahead.Length() > 1e-6)
+                ShuttleReentryPlasma.Glow(_wake, centre.X, centre.Y, length * drawn, heat, Vector2.Normalise(ahead), 1 - 0.5 * _blend3D);
+
+            if (_blend3D <= 0)
+                return;
+            _sheath ??= ShuttleReentryPlasma.HullSheath(length, width, _reentryHeat);
+            _sheath3D ??= new ShipModelRenderer();
+            _sheath3D.Build(_sheath, _lastHeading + camera.Azimuth, ppm, centre.X, centre.Y, camera.TiltRad, 0, 0, (200, 200, 200), _tint,
+                (float)_blend3D, roll: camera.Roll);
         }
 
         // Prefab drop pods exit 1219: the drop pods in the air now, built in the world's frame round the ship's centre (out of the
@@ -1048,6 +1105,7 @@ namespace Pulsar4X.Client
 
         public override void Draw(IntPtr rendererPtr, Camera camera)
         {
+            _wake?.Draw(rendererPtr, SDL.BlendMode.Add);
             DrawIcon(rendererPtr, camera);
             if (_outlineShapes != null)
             {
@@ -1056,6 +1114,13 @@ namespace Pulsar4X.Client
                 DrawShapes = _outlineShapes;
                 base.Draw(rendererPtr, camera);
                 DrawShapes = iconShapes;
+            }
+            if (_sheath3D != null && _blend3D > 0)
+            {
+                SDL.GetRenderDrawBlendMode(rendererPtr, out var oldMode);
+                SDL.SetRenderDrawBlendMode(rendererPtr, SDL.BlendMode.Blend);
+                _sheath3D.Draw(rendererPtr);
+                SDL.SetRenderDrawBlendMode(rendererPtr, oldMode);
             }
             if (_podsShown)
             {

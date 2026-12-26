@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, cryogenic steel alloys, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -42,6 +42,7 @@
           "tech-construction-automation",
           "tech-industrial-energy-efficiency",
           "tech-composite-materials",
+          "tech-armour-steel",
           "tech-cryogenic-steel-alloys",
           "tech-academy-larger-classes",
           "tech-academy-better-instruction",
@@ -1585,14 +1586,69 @@
     "Payload": {
       "UniqueID": "tech-composite-materials",
       "Name": "Composite Materials",
-      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells. Heat shields and shells of drop pods packed for a world with air weigh a fifth less. Needs Industrial Base.",
+      "Description": "High-strength fibre composites for light structures. Unlocks Carbon Fibre, which is refined from hydrocarbons and used for fuel tank shells, and opens Composite Armour. Heat shields and shells of drop pods packed for a world with air weigh a fifth less. Needs Industrial Base.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
       "CostFormula": "(1 + [Level]) * 1000",
       "Unlocks": {
         "1": [
-          "carbon-fibre"
+          "carbon-fibre",
+          "tech-composite-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-armour-steel",
+      "Name": "Armour Steel",
+      "Description": "Quenched and tempered armour plate: opens Armour Steel and the armour rolled from it, twice as strong as stainless steel for its thickness. Needs Industrial Base.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 1000",
+      "Unlocks": {
+        "1": [
+          "armour-steel",
+          "armour-steel-armor"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-composite-armour",
+      "Name": "Composite Armour",
+      "Description": "Hull plate laid up from carbon fibre: opens Composite armour, the strongest for its mass, but its resin softens early in heat. Needs Composite Materials.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 2000",
+      "Unlocks": {
+        "1": [
+          "carbon-fibre-armor",
+          "tech-ceramic-armour"
+        ]
+      }
+    }
+  },
+  {
+    "Type": "Tech",
+    "Payload": {
+      "UniqueID": "tech-ceramic-armour",
+      "Name": "Ceramic Armour",
+      "Description": "Sintered alumina tiles: opens Alumina Ceramic and the armour made of it, the best against lasers and for braking in an atmosphere. Needs Composite Armour.",
+      "Category": "tech-category-defensive-systems",
+      "MaxLevel": 1,
+      "DataFormula": "1",
+      "CostFormula": "(1 + [Level]) * 4000",
+      "Unlocks": {
+        "1": [
+          "ceramic",
+          "ceramic-armor"
         ]
       }
     }

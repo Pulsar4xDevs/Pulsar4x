@@ -597,12 +597,8 @@ namespace Pulsar4X.Ships
         /// </summary>
         public static double ArmorDensity(ArmorBlueprint armor, CargoDefinitionsLibrary cargoLibrary, ModDataStore? data)
         {
-            if (data != null)
-            {
-                string? partMatId = !string.IsNullOrEmpty(armor.PartMatUniqueID) ? armor.PartMatUniqueID : MaterialTable.PartMatIdOf(data, armor.ResourceID);
-                if (partMatId != null && data.ParticleMaterials.TryGetValue(partMatId, out var partMat) && partMat.Density > 0)
-                    return partMat.Density;
-            }
+            if (data != null && MaterialTable.PartMatOf(data, armor) is { Density: > 0 } partMat)
+                return partMat.Density;
             var resource = cargoLibrary.GetAny(armor.ResourceID);
             return resource.MassPerUnit / resource.VolumePerUnit;
         }

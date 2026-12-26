@@ -299,6 +299,8 @@ public class LocalConstructionProcessor : IHotloopProcessor
             return false;
         }
 
+        var engineFuelsBefore = EngineFuelTypes(ship);
+
         var taken = new List<ComponentInstance>();
         foreach (var part in job.Mount)
         {
@@ -343,6 +345,9 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // What is done is done: the job now only holds the removals still waiting on their hold.
         job.Mount = new List<ComponentInstance>();
         job.Remove = job.Remove.Where(part => held.Contains(part)).ToList();
+        // Engines swapped for ones burning another propellant (or taken off): the old propellant left in the tanks is
+        // unloaded, so the ship can take on the new one.
+        UnloadIncompatibleFuel(yard, storage, ship, engineFuelsBefore);
         if (held.Count > 0)
         {
             waitReason = string.Join("; ", heldReasons);
@@ -354,6 +359,69 @@ public class LocalConstructionProcessor : IHotloopProcessor
         // Crew plan phase 3: crew the refitted ship cannot berth (or no longer needs) go to the yard's pool.
         Pulsar4X.Ships.ShipCrew.AfterRefit(ship, yard);
         return true;
+    }
+
+    /// <summary>The propellants the ship's installed newton engines burn (usually one).</summary>
+    static HashSet<string> EngineFuelTypes(Entity ship)
+    {
+        var fuels = new HashSet<string>();
+        if (!ship.TryGetDataBlob<ComponentInstancesDB>(out var components))
+            return fuels;
+        foreach (var (design, count) in components.DesignsAndComponentCount)
+            if (count > 0 && design.TryGetAttribute<Pulsar4X.Movement.NewtonionThrustAtb>(out var engine) && !string.IsNullOrEmpty(engine.FuelType))
+                fuels.Add(engine.FuelType);
+        return fuels;
+    }
+
+    /// <summary>
+    /// After a refit that changed which propellants the ship's engines burn: each propellant an engine burned before and
+    /// none burns now, still in the ship's fuel tanks, is moved to the yard's store as far as it has room, and any rest is
+    /// drained from the tanks, so the tanks have room for the new engines' propellant. A propellant no engine burned
+    /// before (fuel carried as cargo) stays. Logs what moved.
+    /// </summary>
+    static void UnloadIncompatibleFuel(Entity yard, CargoStorageDB colonyStore, Entity ship, HashSet<string> engineFuelsBefore)
+    {
+        if (engineFuelsBefore.Count == 0 || !ship.TryGetDataBlob<CargoStorageDB>(out var cargo))
+            return;
+        var engineFuelsNow = EngineFuelTypes(ship);
+        if (engineFuelsBefore.SetEquals(engineFuelsNow))
+            return;
+        var cargoLib = ship.GetFactionCargoDefinitions();
+        bool changed = false;
+        foreach (var fuelId in engineFuelsBefore)
+        {
+            if (engineFuelsNow.Contains(fuelId) || cargoLib.GetAny(fuelId) is not { } fuel)
+                continue;
+            long aboard = cargo.GetUnitsStored(fuel, false);
+            if (aboard <= 0)
+                continue;
+            long moved = Math.Max(0, colonyStore.AddCargoByUnit(fuel, aboard));
+            long drained = aboard - moved;
+            if (moved + drained > 0)
+                cargo.RemoveCargoByUnit(fuel, moved + drained);
+            changed = true;
+            PublishFuelUnloaded(yard, ship, fuel, moved, drained);
+        }
+        if (changed)
+            CargoTransferProcessor.UpdateMassFuelAndDeltaV(ship);
+    }
+
+    static void PublishFuelUnloaded(Entity yard, Entity ship, ICargoable fuel, long moved, long drained)
+    {
+        string shipName = ship.GetName(yard.FactionOwnerID);
+        string what = drained > 0
+            ? $"unloaded {moved} {fuel.Name} to {yard.GetName(yard.FactionOwnerID)} and drained {drained} that did not fit"
+            : $"unloaded {moved} {fuel.Name} to {yard.GetName(yard.FactionOwnerID)}";
+        if (moved == 0)
+            what = $"drained {drained} {fuel.Name}, which the yard had no room for";
+        yard.Manager.Game.Events.Publish(
+            Event.Create(
+                EventType.ShipRefitUnloaded,
+                yard.StarSysDateTime,
+                $"Refit of {shipName} changed its engine fuel: {what}",
+                yard.FactionOwnerID,
+                yard.Manager.ManagerID,
+                ship.Id));
     }
 
     /// <summary>

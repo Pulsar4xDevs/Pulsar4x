@@ -237,7 +237,7 @@ namespace Pulsar4X.Client.Rendering
             return null;
         }
 
-        /// <summary>The heading the entity's drive needs now: along a burn that is lit or about to be, or along its warp. Null while it
+        /// <summary>The heading the entity's drive needs now: along a burn that is lit or about to be, along its warp, or along its way through the air. Null while it
         /// coasts (in orbit, or between burns): nothing turns it, so its nose stays where it points.</summary>
         internal static double? CommandedOf(EntitySnapshot e, DateTime now)
         {
@@ -250,6 +250,13 @@ namespace Pulsar4X.Client.Rendering
                 double x = warp.ExitPointAbsolute.X - warp.EntryPointAbsolute.X, y = warp.ExitPointAbsolute.Y - warp.EntryPointAbsolute.Y;
                 if (x * x + y * y > 0)
                     return Math.Atan2(y, x);
+            }
+            // Through the air it flies nose first.
+            if (e.GetView<ShipView>() is { ReentryHeat: > 0 })
+            {
+                var (_, vel) = MissileInterceptOverlay.RelativeStateOf(e, now);
+                if (vel.X * vel.X + vel.Y * vel.Y > 0)
+                    return Math.Atan2(vel.Y, vel.X);
             }
             return null;
         }

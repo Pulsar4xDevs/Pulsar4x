@@ -52,6 +52,8 @@ namespace Pulsar4X.Ships.Shapes
         public double? HugoniotS { get; init; }
         /// <summary>0..1.</summary>
         public double? Emissivity { get; init; }
+        /// <summary>The hottest it may run for minutes without lasting harm, K. From a blueprint: its own value, else 0.6 of the melting point.</summary>
+        public double? ServiceTemperature { get; init; }
         /// <summary>Of the vapour, kg/mol.</summary>
         public double? MolarMass { get; init; }
         /// <summary>kg/m^3.</summary>
@@ -102,6 +104,7 @@ namespace Pulsar4X.Ships.Shapes
                 HugoniotC0 = Given(blueprint.HugoniotC0),
                 HugoniotS = Given(blueprint.HugoniotS),
                 Emissivity = Given(blueprint.Emissivity),
+                ServiceTemperature = Given(blueprint.ServiceTemperatureOrDefault()),
                 MolarMass = Given(blueprint.MolarMass),
                 LiquidDensity = Given(blueprint.LiquidDensity),
                 LiquidHeatCapacity = Given(blueprint.LiquidHeatCapacity),
@@ -133,7 +136,7 @@ namespace Pulsar4X.Ships.Shapes
     /// The optional fields (null when any part lacks them, unless said otherwise):
     /// hardness, Young's modulus, fracture strain, compressive strength, sound speeds, Hugoniot C0 and s, emissivity and liquid
     /// conductivity = sum(v x value), like strength (a stand-in: the parts of a machine are side by side, not a true composite);
-    /// boiling point = the lowest (the first part to boil starts the vapour);
+    /// boiling point = the lowest (the first part to boil starts the vapour); service temperature = the lowest;
     /// latent heats, liquid specific heat and vapour cv = sum(w x value) (per kg);
     /// liquid density = 1 / sum(w / liquid density); molar mass = 1 / sum(w / M) (moles add up);
     /// heat of combustion = sum(w x H), a part that does not burn counting 0, null when no part burns;
@@ -259,6 +262,7 @@ namespace Pulsar4X.Ships.Shapes
                 HugoniotC0 = ByVolume(p => p.HugoniotC0),
                 HugoniotS = ByVolume(p => p.HugoniotS),
                 Emissivity = ByVolume(p => p.Emissivity),
+                ServiceTemperature = Lowest(p => p.ServiceTemperature),
                 MolarMass = Harmonic(p => p.MolarMass),
                 LiquidDensity = Harmonic(p => p.LiquidDensity),
                 LiquidHeatCapacity = ByMass(p => p.LiquidHeatCapacity),
