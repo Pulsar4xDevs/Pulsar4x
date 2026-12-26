@@ -63,7 +63,7 @@ public class GroundKitDesignTests
     GroundKitDesigner.Kit Make(string template, string preset, params (string Id, double Value)[] changes)
     {
         var kit = GroundKitDesigner.Make(_data.GroundKitTemplates[template], Preset(template, preset, preset, changes), "test", 1);
-        TestContext.Out.WriteLine($"{preset}: {kit.Gun.MassKg} kg, {kit.Gun.HitPoints} HP, {string.Join(" x ", kit.Gun.SizeM)} m, {kit.Gun.RoundsPerBeat} a beat, load {string.Join(", ", kit.Gun.StandardLoad)} {kit.Problem}");
+        TestContext.Out.WriteLine($"{preset}: {kit.Part.MassKg} kg, {kit.Part.HitPoints} HP, {string.Join(" x ", kit.Part.SizeM)} m, {kit.Part.RoundsPerBeat} a beat, load {string.Join(", ", kit.Part.StandardLoad)} {kit.Problem}");
         foreach (var s in kit.Stats)
             TestContext.Out.WriteLine($"   {s.Section}: {s.Name}: {s.Value}");
         foreach (var a in kit.Ammunition)
@@ -78,7 +78,7 @@ public class GroundKitDesignTests
     {
         var data = new ModDataStore();
         new ModLoader().LoadModManifest("Data/basemod/modInfo.json", data);
-        return data.GroundKitTemplates.Values.SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
+        return data.GroundKitTemplates.Values.Where(t => t.Kind == "Weapon").SelectMany(t => t.Presets.Select(p => new TestCaseData(t.UniqueID, p.Name)));
     }
 
     [TestCaseSource(nameof(Presets))]
@@ -86,14 +86,14 @@ public class GroundKitDesignTests
     {
         var kit = Make(template, preset);
         Assert.That(kit.Problem, Is.Empty);
-        bool carried = GroundDesigner.ForSoldiers(kit.Gun);
-        Assert.That(kit.Gun.Kind, Is.EqualTo(GroundComponentKind.Gun));
-        Assert.That(new[] { kit.Gun.MassKg, kit.Gun.RangeM, kit.Gun.RoundsPerBeat, kit.Gun.SpreadMrad, kit.Gun.SuppressionPerRound }, Has.All.GreaterThan(0));
-        Assert.That(kit.Gun.HitPoints > 0, Is.EqualTo(!carried));
-        Assert.That(kit.Rounds.Select(r => r.UniqueID), Is.EqualTo(kit.Gun.AlsoFires.Prepend(kit.Gun.Round)).And.Not.Empty);
+        bool carried = GroundDesigner.ForSoldiers(kit.Part);
+        Assert.That(kit.Part.Kind, Is.EqualTo(GroundComponentKind.Gun));
+        Assert.That(new[] { kit.Part.MassKg, kit.Part.RangeM, kit.Part.RoundsPerBeat, kit.Part.SpreadMrad, kit.Part.SuppressionPerRound }, Has.All.GreaterThan(0));
+        Assert.That(kit.Part.HitPoints > 0, Is.EqualTo(!carried));
+        Assert.That(kit.Rounds.Select(r => r.UniqueID), Is.EqualTo(kit.Part.AlsoFires.Prepend(kit.Part.Round)).And.Not.Empty);
         Assert.That(kit.Ammunition.Select(a => a.Round), Is.EqualTo(kit.Rounds.Select(r => r.UniqueID)));
         Assert.That(kit.Ammunition, Has.All.Matches<GroundComponentBlueprint>(a => a.Rounds > 0 && a.MassKg > 0 && GroundDesigner.ForSoldiers(a) == carried));
-        Assert.That(kit.Gun.StandardLoad.Distinct(), Is.EquivalentTo(kit.Ammunition.Select(a => a.UniqueID)));
+        Assert.That(kit.Part.StandardLoad.Distinct(), Is.EquivalentTo(kit.Ammunition.Select(a => a.UniqueID)));
         foreach (var round in kit.Rounds)
         {
             Assert.That(round.CartridgeKg, Is.GreaterThan(round.MassKg));
@@ -110,18 +110,18 @@ public class GroundKitDesignTests
     {
         // Each near the weapon of its size in the game data.
         var rifle = Make(Slugthrower, "Infantry rifle");
-        Assert.That(GroundDesigner.ForSoldiers(rifle.Gun), Is.True);
-        Assert.That(rifle.Gun.MassKg, Is.EqualTo(3.6).Within(0.6));
-        Assert.That(rifle.Gun.RangeM, Is.EqualTo(800).Within(100));
+        Assert.That(GroundDesigner.ForSoldiers(rifle.Part), Is.True);
+        Assert.That(rifle.Part.MassKg, Is.EqualTo(3.6).Within(0.6));
+        Assert.That(rifle.Part.RangeM, Is.EqualTo(800).Within(100));
         Assert.That(Round(rifle, "ball").MuzzleSpeedMs, Is.EqualTo(940).Within(60));
         Assert.That(Round(rifle, "ball").MassKg, Is.EqualTo(0.004).Within(0.0005));
         Assert.That(rifle.Ammunition.Single().Rounds, Is.InRange(150, 300));
 
         var tank = Make(Slugthrower, "Tank cannon");
-        Assert.That(GroundDesigner.ForSoldiers(tank.Gun), Is.False);
-        Assert.That(tank.Gun.MassKg, Is.EqualTo(2400).Within(400));
-        Assert.That(tank.Gun.RangeM, Is.EqualTo(2500).Within(400));
-        Assert.That(tank.Gun.Round, Is.EqualTo("test-sabot"));
+        Assert.That(GroundDesigner.ForSoldiers(tank.Part), Is.False);
+        Assert.That(tank.Part.MassKg, Is.EqualTo(2400).Within(400));
+        Assert.That(tank.Part.RangeM, Is.EqualTo(2500).Within(400));
+        Assert.That(tank.Part.Round, Is.EqualTo("test-sabot"));
         Assert.That(Round(tank, "sabot").MassKg, Is.EqualTo(5.8).Within(0.6));
         Assert.That(Round(tank, "sabot").MuzzleSpeedMs, Is.EqualTo(1300).Within(80));
         Assert.That(Round(tank, "sabot").Material, Is.EqualTo("tungsten"));
@@ -129,12 +129,12 @@ public class GroundKitDesignTests
         Assert.That(Round(tank, "he").Burst!.BlastKg, Is.Zero, "fired straight");
 
         var howitzer = Make(Slugthrower, "Howitzer");
-        Assert.That((howitzer.Gun.Indirect, tank.Gun.Indirect), Is.EqualTo((true, false)));
-        Assert.That(howitzer.Gun.MassKg, Is.EqualTo(1100).Within(200));
-        Assert.That(howitzer.Gun.RangeM, Is.EqualTo(8000).Within(1000));
-        Assert.That(howitzer.Gun.MinRangeM, Is.EqualTo(600).Within(100));
-        Assert.That(howitzer.Gun.DirectRangeM, Is.InRange(500, 1200));
-        Assert.That(howitzer.Gun.ScatterM, Is.EqualTo(100).Within(15));
+        Assert.That((howitzer.Part.Indirect, tank.Part.Indirect), Is.EqualTo((true, false)));
+        Assert.That(howitzer.Part.MassKg, Is.EqualTo(1100).Within(200));
+        Assert.That(howitzer.Part.RangeM, Is.EqualTo(8000).Within(1000));
+        Assert.That(howitzer.Part.MinRangeM, Is.EqualTo(600).Within(100));
+        Assert.That(howitzer.Part.DirectRangeM, Is.InRange(500, 1200));
+        Assert.That(howitzer.Part.ScatterM, Is.EqualTo(100).Within(15));
         Assert.That(Round(howitzer, "he").Burst!.BlastKg, Is.EqualTo(2.2).Within(0.1));
         Assert.That(Round(howitzer, "smoke").Smoke, Is.EqualTo(40).Within(1));
     }
@@ -147,21 +147,21 @@ public class GroundKitDesignTests
         foreach (double calibre in new[] { 5, 7, 9, 12, 16, 25, 40, 75, 120, 155 })
         {
             var kit = Make(Slugthrower, "Anti-tank gun", ("CalibreMm", calibre), ("RoundsPerMinute", 0.2), ("He", 0));
-            Assert.That(kit.Gun.MassKg, Is.GreaterThan(kg));
-            Assert.That(!carried && GroundDesigner.ForSoldiers(kit.Gun), Is.False, "once it is too heavy it stays so");
-            (kg, carried) = (kit.Gun.MassKg, GroundDesigner.ForSoldiers(kit.Gun));
+            Assert.That(kit.Part.MassKg, Is.GreaterThan(kg));
+            Assert.That(!carried && GroundDesigner.ForSoldiers(kit.Part), Is.False, "once it is too heavy it stays so");
+            (kg, carried) = (kit.Part.MassKg, GroundDesigner.ForSoldiers(kit.Part));
         }
         Assert.That(carried, Is.False);
         // More powder and a longer barrel are faster, and heavier.
         var (weak, strong) = (Make(Slugthrower, "Tank cannon", ("ChargeRatio", 0.2)), Make(Slugthrower, "Tank cannon", ("ChargeRatio", 0.7)));
         Assert.That(Round(strong, "sabot").MuzzleSpeedMs, Is.GreaterThan(1.3 * Round(weak, "sabot").MuzzleSpeedMs));
-        Assert.That(strong.Gun.MassKg, Is.GreaterThan(weak.Gun.MassKg));
+        Assert.That(strong.Part.MassKg, Is.GreaterThan(weak.Part.MassKg));
         Assert.That(Round(Make(Slugthrower, "Tank cannon", ("BarrelCalibres", 30)), "sabot").MuzzleSpeedMs, Is.LessThan(Round(Make(Slugthrower, "Tank cannon"), "sabot").MuzzleSpeedMs));
         // A loader lets it fire faster, and weighs something.
         Assert.That(Make(Slugthrower, "Tank cannon", ("RoundsPerMinute", 2)).Problem, Does.Contain("by hand"));
         var loader = Make(Slugthrower, "Tank cannon", ("RoundsPerMinute", 2), ("Loading", 1));
-        Assert.That((loader.Problem, loader.Gun.RoundsPerBeat), Is.EqualTo(("", 10.0)));
-        Assert.That(loader.Gun.MassKg, Is.GreaterThan(Make(Slugthrower, "Tank cannon").Gun.MassKg + 300));
+        Assert.That((loader.Problem, loader.Part.RoundsPerBeat), Is.EqualTo(("", 10.0)));
+        Assert.That(loader.Part.MassKg, Is.GreaterThan(Make(Slugthrower, "Tank cannon").Part.MassKg + 300));
     }
 
     [Test]
@@ -177,59 +177,59 @@ public class GroundKitDesignTests
         Assert.That(Make(Railgun, "Tank railgun", ("MuzzleMs", 4000)).Problem, Does.Contain("burst"));
 
         var wild = Make(Slugthrower, "Infantry rifle", ("CalibreMm", -7), ("BarrelCalibres", double.NaN), ("Loading", 99), ("RoundsPerMinute", 1e9));
-        Assert.That(wild.Gun.TemplateValues["CalibreMm"], Is.EqualTo(4.5));
-        Assert.That(wild.Gun.TemplateValues["BarrelCalibres"], Is.EqualTo(85));
-        Assert.That(wild.Gun.TemplateValues["Loading"], Is.EqualTo(2));
-        Assert.That(wild.Gun.TemplateValues["RoundsPerMinute"], Is.EqualTo(16));
+        Assert.That(wild.Part.TemplateValues["CalibreMm"], Is.EqualTo(4.5));
+        Assert.That(wild.Part.TemplateValues["BarrelCalibres"], Is.EqualTo(85));
+        Assert.That(wild.Part.TemplateValues["Loading"], Is.EqualTo(2));
+        Assert.That(wild.Part.TemplateValues["RoundsPerMinute"], Is.EqualTo(16));
     }
 
     [Test]
     public void AnEnergyWeapon_IsALaserRifle_AndAVehiclesCannon()
     {
         var rifle = Make(Laser, "Laser rifle");
-        Assert.That(GroundDesigner.ForSoldiers(rifle.Gun), Is.True);
-        Assert.That(rifle.Gun.MassKg, Is.EqualTo(5).Within(1));
+        Assert.That(GroundDesigner.ForSoldiers(rifle.Part), Is.True);
+        Assert.That(rifle.Part.MassKg, Is.EqualTo(5).Within(1));
         var beam = Round(rifle, "pulse").Beam!;
         Assert.That((beam.EnergyJ, beam.DurationS, beam.WavelengthNm), Is.EqualTo((100_000.0, 0.01, 1060.0)));
         Assert.That(beam.SpotRadiusM, Is.InRange(0.003, 0.012));
         Assert.That(beam.ExtinctionPerKm, Is.EqualTo(0.1).Within(0.005));
 
         var cannon = Make(Laser, "Laser cannon");
-        Assert.That(GroundDesigner.ForSoldiers(cannon.Gun), Is.False);
-        Assert.That(cannon.Gun.MassKg, Is.InRange(300, 3000));
+        Assert.That(GroundDesigner.ForSoldiers(cannon.Part), Is.False);
+        Assert.That(cannon.Part.MassKg, Is.InRange(300, 3000));
         Assert.That(Round(cannon, "pulse").Beam!.EnergyJ, Is.EqualTo(12e6));
-        Assert.That(cannon.Gun.RangeM, Is.GreaterThan(2 * rifle.Gun.RangeM));
-        Assert.That(cannon.Gun.RoundsPerBeat, Is.EqualTo(6), "a pulse a minute, and one in reserve");
+        Assert.That(cannon.Part.RangeM, Is.GreaterThan(2 * rifle.Part.RangeM));
+        Assert.That(cannon.Part.RoundsPerBeat, Is.EqualTo(6), "a pulse a minute, and one in reserve");
 
         // Shorter light and a wider mirror make a smaller spot; air takes more out of shorter light.
         var green = Round(Make(Laser, "Laser rifle", ("WavelengthNm", 530)), "pulse").Beam!;
         Assert.That(green.SpotRadiusM, Is.EqualTo(beam.SpotRadiusM / 2).Within(0.1 * beam.SpotRadiusM));
         Assert.That(green.ExtinctionPerKm, Is.GreaterThan(2 * beam.ExtinctionPerKm));
         Assert.That(Round(Make(Laser, "Laser rifle", ("ApertureMm", 120)), "pulse").Beam!.SpotRadiusM, Is.LessThan(beam.SpotRadiusM));
-        Assert.That(Make(Laser, "Laser rifle", ("PulsesPerMinute", 12)).Gun.MassKg, Is.GreaterThan(rifle.Gun.MassKg), "cooling");
+        Assert.That(Make(Laser, "Laser rifle", ("PulsesPerMinute", 12)).Part.MassKg, Is.GreaterThan(rifle.Part.MassKg), "cooling");
     }
 
     [Test]
     public void ARailgun_IsFasterThanPowder_AndItsRailsHaveToHold()
     {
         var infantry = Make(Railgun, "Heavy-weapons railgun");
-        Assert.That(GroundDesigner.ForSoldiers(infantry.Gun), Is.True);
-        Assert.That(infantry.Gun.MassKg, Is.InRange(4, 20));
+        Assert.That(GroundDesigner.ForSoldiers(infantry.Part), Is.True);
+        Assert.That(infantry.Part.MassKg, Is.InRange(4, 20));
         var light = Make(Railgun, "Light vehicle railgun");
         var tank = Make(Railgun, "Tank railgun");
-        Assert.That((GroundDesigner.ForSoldiers(light.Gun), GroundDesigner.ForSoldiers(tank.Gun)), Is.EqualTo((false, false)));
-        Assert.That(light.Gun.MassKg, Is.InRange(150, 700));
-        Assert.That(tank.Gun.MassKg, Is.InRange(1500, 4000));
+        Assert.That((GroundDesigner.ForSoldiers(light.Part), GroundDesigner.ForSoldiers(tank.Part)), Is.EqualTo((false, false)));
+        Assert.That(light.Part.MassKg, Is.InRange(150, 700));
+        Assert.That(tank.Part.MassKg, Is.InRange(1500, 4000));
         var dart = Round(tank, "tungsten");
         Assert.That(dart.MassKg, Is.InRange(2, 6));
         Assert.That(MuzzleJ(dart), Is.GreaterThan(MuzzleJ(Round(Make(Slugthrower, "Tank cannon"), "sabot"))));
         Assert.That(dart.MuzzleSpeedMs, Is.EqualTo(2200));
-        Assert.That(tank.Gun.RangeM, Is.GreaterThan(3000));
+        Assert.That(tank.Part.RangeM, Is.GreaterThan(3000));
 
         var steel = Make(Railgun, "Tank railgun", ("Dart", 1));
         Assert.That(steel.Rounds.Single().Material, Is.EqualTo("hard-steel"));
         Assert.That(steel.Rounds.Single().MassKg, Is.LessThan(dart.MassKg / 2));
-        Assert.That(steel.Gun.MassKg, Is.LessThan(tank.Gun.MassKg));
+        Assert.That(steel.Part.MassKg, Is.LessThan(tank.Part.MassKg));
     }
 
     [Test]
@@ -244,7 +244,7 @@ public class GroundKitDesignTests
         };
         var spec = new GroundKitSpec("Shepherd", "sling", new Dictionary<string, double> { ["StoneKg"] = 0.5 });
         var kit = GroundKitDesigner.Make(sling, spec, "x", null);
-        Assert.That((kit.Gun.MassKg, kit.Rounds[0].Name, kit.Ammunition[0].Name, kit.Ammunition[0].Rounds), Is.EqualTo((1.0, "stone of 0.5 kg", "Shepherd: stones", 10)));
+        Assert.That((kit.Part.MassKg, kit.Rounds[0].Name, kit.Ammunition[0].Name, kit.Ammunition[0].Rounds), Is.EqualTo((1.0, "stone of 0.5 kg", "Shepherd: stones", 10)));
         sling.Component["MassKg"] = "=Nothing + 1";
         Assert.That(() => GroundKitDesigner.Make(sling, spec, "x", null), Throws.ArgumentException.With.Message.Contains("sling").And.Message.Contains("'Nothing'"));
         sling.Component["MassKg"] = "=Around";
@@ -273,7 +273,7 @@ public class GroundKitDesignTests
         }
 
         var before = server.GetGroundForces(red);
-        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun" }));
+        Assert.That(before.KitTemplates.Select(t => t.Name), Is.EqualTo(new[] { "Chemical Slugthrower", "Energy Weapon", "Railgun", "Combustion Engine", "Gas Turbine", "Electric Drive" }));
         Assert.That(before.Components, Has.None.Matches<GroundComponentView>(c => c.Yours));
         var rifle = Preset(Slugthrower, "Infantry rifle", "Longshot", ("CalibreMm", 7));
         var look = server.PreviewGroundKit(red, rifle);
@@ -386,7 +386,7 @@ public class GroundKitDesignTests
         var kit = Make(Slugthrower, "Howitzer");
         foreach (var round in kit.Rounds)
             data.GroundRounds[round.UniqueID] = round;
-        foreach (var part in kit.Ammunition.Prepend(kit.Gun))
+        foreach (var part in kit.Ammunition.Prepend(kit.Part))
             data.GroundComponents[part.UniqueID] = part;
         data.GroundDesigns["battery"] = GroundDesigner.Draft(With(data, "field-howitzer", "test", "Battery", 2), data, "battery", 1);
         Assert.That(GroundDesigner.Problem(data.GroundDesigns["battery"], 2, data), Is.Null);

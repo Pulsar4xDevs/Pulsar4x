@@ -255,7 +255,7 @@ internal sealed class GroundCombatProjector
         var most = runner.PieceOf(members.GroupBy(m => m.DesignId).OrderByDescending(m => m.Sum(x => x.Count)).ThenBy(m => m.Key, StringComparer.Ordinal).First().Key);
         return ClashState.IsArtillery(members.Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? GroundUnitKind.Artillery : most.IsPerson ? GroundUnitKind.Infantry
             : most.Seats > 0 ? most.Weapons.Count == 0 ? GroundUnitKind.TroopTruck : GroundUnitKind.Carrier : most.Weapons.Count == 0 ? GroundUnitKind.Supply
-            : most.SpeedMs >= runner.Clash.VehicleSpeedMs ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
+            : most.Driven ? GroundUnitKind.Armour : GroundUnitKind.AntiTank;
     }
 
     public GroundClashView Clash(int factionId, int battleId, int clash)

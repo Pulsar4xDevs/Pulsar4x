@@ -70,6 +70,8 @@ public sealed class GroundBattle
 {
     public ulong Seed { get; init; }
     public double AirDensityKgM3 { get; init; }
+    /// <summary>As <see cref="ClashSetup.OxygenKPa"/>.</summary>
+    public double? OxygenKPa { get; init; }
     public BattleTerrain Terrain { get; init; } = new();
     public Vec2d ObjectiveM { get; init; }
     public IReadOnlyList<string> SideNames { get; init; } = Array.Empty<string>();
@@ -154,7 +156,7 @@ public sealed class GroundBattle
         // Nobody stands further back than where the army leaves the map: the way home would lead towards the enemy.
         double room = (Terrain.Edge(ObjectiveM, towardsHome) - ObjectiveM).Length - Terrain.CellM - ahead;
 
-        int Row(GroupState g) => !Armed(g, runner) ? 2 : ClashState.IsArtillery(Living(g).Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? 3 : g.Members.Any(m => runner.PieceOf(m.DesignId).SpeedMs >= runner.Clash.VehicleSpeedMs) ? 1 : 0;
+        int Row(GroupState g) => !Armed(g, runner) ? 2 : ClashState.IsArtillery(Living(g).Select(m => (runner.PieceOf(m.DesignId), m.Count))) ? 3 : g.Members.Any(m => runner.PieceOf(m.DesignId).Driven) ? 1 : 0;
         const int most = 9;
         foreach (var row in army.Groups.Where(g => which.Contains(g.Id)).GroupBy(Row))
             foreach (var (g, i) in row.Select((g, i) => (g, i)).ToList())
@@ -266,7 +268,7 @@ public sealed class GroundBattle
             }
         }
 
-        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings });
+        var report = runner.Run(new ClashSetup(Seed, ClashIndex, Terrain, AirDensityKgM3, objective, sides) { Strikes = strikes.Count == 0 ? null : Landings, OxygenKPa = OxygenKPa });
         Reports.Add(report);
         foreach (var end in report.Sides.SelectMany(s => s.End))
         {
@@ -406,8 +408,8 @@ public sealed class GroundBattle
         double carried = trucks.Sum(g => g.Ammo[ClashRunner.Supplies]);
         var carriers = trucks.SelectMany(Living).Where(m => (m.Condition & GroundCondition.MobilityOut) == 0).Select(m => (Piece: runner.PieceOf(m.DesignId), m.Count)).ToList();
         double load = carriers.Sum(m => m.Count * m.Piece.SuppliesKg);
-        // Nobody walks to the depot with a pack.
-        double trucked = carriers.Where(m => m.Piece.SpeedMs >= runner.Clash.VehicleSpeedMs).Sum(m => m.Count * m.Piece.SuppliesKg);
+        // Nobody walks to the depot with a pack, or gets there with an engine that has no air.
+        double trucked = carriers.Where(m => m.Piece.Driven && m.Piece.HasAir(OxygenKPa)).Sum(m => m.Count * m.Piece.SuppliesKg);
         double fetched = !army.RouteOpen ? 0 : trucked * rules.TruckKmPerDay / Math.Max(1, 2 * army.RouteKm);
         double KgOf(string what) => what == ClashRunner.Fuel ? 1 : runner.Data.GroundRounds[what].CartridgeKg;
         var full = groups.Select(g => runner.FullAmmo(Living(g).GroupBy(m => m.DesignId).ToDictionary(m => m.Key, m => m.Sum(x => x.Count)))).ToList();

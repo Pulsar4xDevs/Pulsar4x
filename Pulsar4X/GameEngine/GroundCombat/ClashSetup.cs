@@ -113,4 +113,6 @@ public delegate IEnumerable<StrikeLanding> StrikeSource(int beat, IReadOnlyList<
 public sealed record ClashSetup(ulong BattleSeed, int ClashIndex, BattleTerrain Terrain, double AirDensityKgM3, Vec2d ObjectiveM, IReadOnlyList<ClashSide> Sides)
 {
     public StrikeSource? Strikes { get; init; }
+    /// <summary>Partial pressure of oxygen in the air, for engines that need some. Null, as in battles from before it was kept: enough for all.</summary>
+    public double? OxygenKPa { get; init; }
 }

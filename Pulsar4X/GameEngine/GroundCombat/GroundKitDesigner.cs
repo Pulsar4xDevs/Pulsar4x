@@ -14,14 +14,15 @@ using Pulsar4X.Technology;
 namespace Pulsar4X.GroundCombat;
 
 /// <summary>
-/// The designer of ground weapons: a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make a gun, its rounds and their
-/// ammunition of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
+/// The designer of ground weapons and vehicle engines: a <see cref="GroundKitTemplateBlueprint"/> and what a player has set make an engine, or a
+/// gun with its rounds and their ammunition, of a faction's own. They go into the game's own copy of the mod data, as the designs of <see cref="GroundDesigner"/> do, and like
 /// those are never changed again.
 /// </summary>
 public static class GroundKitDesigner
 {
+    /// <param name="Part">The weapon or engine.</param>
     /// <param name="Problem">Empty when it can be built.</param>
-    internal sealed record Kit(GroundComponentBlueprint Gun, List<GroundRoundBlueprint> Rounds, List<GroundComponentBlueprint> Ammunition, List<GroundStatView> Stats, string Problem);
+    internal sealed record Kit(GroundComponentBlueprint Part, List<GroundRoundBlueprint> Rounds, List<GroundComponentBlueprint> Ammunition, List<GroundStatView> Stats, string Problem);
 
     /// <summary>What a template makes of these values. Throws <see cref="ArgumentException"/> when a formula of the template is wrong.</summary>
     internal static Kit Make(GroundKitTemplateBlueprint template, GroundKitSpec spec, string id, int? factionId)
@@ -30,8 +31,10 @@ public static class GroundKitDesigner
         var values = template.Properties.ToDictionary(p => p.Id, p => ValueOf(p, spec.Values));
         var formulas = new Formulas(template, values, name.Length > 0 ? name : template.Name);
 
-        var gun = formulas.Fill<GroundComponentBlueprint>(template.Component);
-        (gun.UniqueID, gun.Name, gun.Kind, gun.OwnerFactionId, gun.Template, gun.TemplateValues) = (id, name, GroundComponentKind.Gun, factionId, template.UniqueID, values);
+        var part = formulas.Fill<GroundComponentBlueprint>(template.Component);
+        (part.UniqueID, part.Name, part.OwnerFactionId, part.Template, part.TemplateValues) = (id, name, factionId, template.UniqueID, values);
+        if (!template.Component.ContainsKey(nameof(part.Kind)))
+            part.Kind = GroundComponentKind.Gun;
         var rounds = new List<GroundRoundBlueprint>();
         var ammunition = new List<GroundComponentBlueprint>();
         var loads = new List<(string Id, int Count)>();
@@ -45,19 +48,19 @@ public static class GroundKitDesigner
             ammunition.Add(load);
             loads.Add((load.UniqueID, (int)formulas.Evaluate(kind.Loads)));
         }
-        gun.Round = rounds.FirstOrDefault()?.UniqueID ?? "";
-        gun.AlsoFires = rounds.Skip(1).Select(r => r.UniqueID).ToList();
+        part.Round = rounds.FirstOrDefault()?.UniqueID ?? "";
+        part.AlsoFires = rounds.Skip(1).Select(r => r.UniqueID).ToList();
         // One of each before a second of any, since they may not all find room.
         for (int i = 0; i < loads.Select(l => l.Count).DefaultIfEmpty(0).Max(); i++)
-            gun.StandardLoad.AddRange(loads.Where(l => l.Count > i).Select(l => l.Id));
+            part.StandardLoad.AddRange(loads.Where(l => l.Count > i).Select(l => l.Id));
 
-        string problem = rounds.Count == 0 ? "It needs at least one kind of round." : template.Checks.Where(c => formulas.Holds(c.When)).Select(c => formulas.Text(c.Text)).FirstOrDefault() ?? "";
-        var stats = template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Weapon", s.Name, formulas.Text(s.Text))).ToList();
+        string problem = part.Kind == GroundComponentKind.Gun && rounds.Count == 0 ? "It needs at least one kind of round." : template.Checks.Where(c => formulas.Holds(c.When)).Select(c => formulas.Text(c.Text)).FirstOrDefault() ?? "";
+        var stats = template.Stats.Where(s => formulas.Holds(s.When)).Select(s => new GroundStatView("Kit", s.Name, formulas.Text(s.Text))).ToList();
         foreach (var (round, load) in rounds.Zip(ammunition))
             stats.Add(new GroundStatView("Rounds", round.Name, (round.Beam is { } beam ? $"{Energy(beam.EnergyJ)} a pulse, {beam.SpotRadiusM * 2000:0.#} mm spot"
                 : $"{Weight(round.MassKg)} at {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}")
                 + (round.Burst is { BlastKg: > 0 } burst ? $", bursts like {burst.BlastKg:0.#} kg of TNT" : round.Burst != null ? ", bursts" : round.Smoke > 0 ? ", smoke" : "") + $"; {load.Rounds} weigh {Weight(load.MassKg)}"));
-        return new Kit(gun, rounds, ammunition, stats, problem);
+        return new Kit(part, rounds, ammunition, stats, problem);
 
         static string Weight(double kg) => kg < 1 ? $"{kg * 1000:0.#} g" : kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.0} t";
         static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
@@ -73,7 +76,28 @@ public static class GroundKitDesigner
             : Math.Clamp(value, property.Min, property.Max);
     }
 
-    /// <summary>What the player is told about a weapon.</summary>
+    /// <summary>Whether an engine finds room in each chassis that takes one.</summary>
+    static IEnumerable<GroundStatView> Chassis(GroundComponentBlueprint engine, ModDataStore data, int factionId)
+    {
+        foreach (var hull in data.GroundComponents.Values.Where(c => c.Hull != null && (c.OwnerFactionId ?? factionId) == factionId))
+        {
+            var bays = hull.Hull!.Bays.Where(b => b.Accepts.Contains(engine.Kind)).ToList();
+            if (bays.Count == 0)
+                continue;
+            string fits;
+            try
+            {
+                fits = "fits in the " + GroundPlacer.Place(hull.Hull, new[] { engine })[0].BayId.Replace('-', ' ');
+            }
+            catch (ArgumentException)
+            {
+                fits = "too big for the " + string.Join(" or ", bays.Select(b => FormattableString.Invariant($"{b.Id.Replace('-', ' ')} of {b.SizeM[0]:0.##} x {b.SizeM[1]:0.##} x {b.SizeM[2]:0.##} m")));
+            }
+            yield return new GroundStatView("Chassis", hull.Name, fits);
+        }
+    }
+
+    /// <summary>What the player is told about a weapon or engine.</summary>
     internal static GroundKitStats Stats(Game game, int factionId, GroundKitSpec spec)
     {
         var data = game.StartingGameData;
@@ -83,10 +107,12 @@ public static class GroundKitDesigner
         {
             var kit = Make(template, spec, "draft", factionId);
             var goods = new Dictionary<string, double>();
-            if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } raising && raising.GoodsPerKg.TryGetValue(GroundComponentKind.Gun, out var perKg))
+            if (data.GroundCombatRules[CoreIds.GroundCombatRules].Raising is { } raising && raising.GoodsPerKg.TryGetValue(kit.Part.Kind, out var perKg))
                 foreach (var (good, share) in perKg)
-                    goods[good] = share * kit.Gun.MassKg;
-            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Gun), kit.Gun.MassKg, kit.Stats, goods);
+                    goods[good] = share * kit.Part.MassKg;
+            if (kit.Part.Kind == GroundComponentKind.Engine)
+                kit.Stats.AddRange(Chassis(kit.Part, data, factionId));
+            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods);
         }
         catch (ArgumentException e)
         {
@@ -94,7 +120,7 @@ public static class GroundKitDesigner
         }
     }
 
-    /// <summary>Saves a weapon for a faction, with its rounds and ammunition. Its id; null, with what is wrong, when it cannot be.</summary>
+    /// <summary>Saves a weapon with its rounds and ammunition, or an engine, for a faction. Its id; null, with what is wrong, when it cannot be.</summary>
     internal static string? Save(Game game, int factionId, GroundKitSpec spec, out string problem)
     {
         var data = game.StartingGameData;
@@ -116,8 +142,8 @@ public static class GroundKitDesigner
             problem = e.Message;
             return null;
         }
-        string name = kit.Gun.Name;
-        problem = name.Length is 0 or > 60 ? "The weapon needs a name of up to 60 letters."
+        string name = kit.Part.Name;
+        problem = name.Length is 0 or > 60 ? "It needs a name of up to 60 letters."
             : data.GroundComponents.Values.Any(c => (c.OwnerFactionId ?? factionId) == factionId && string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
                 ? $"There is ground kit named {name} already. Give this one another name."
                 : kit.Problem;
@@ -128,25 +154,26 @@ public static class GroundKitDesigner
         foreach (var round in kit.Rounds)
             rounds[round.UniqueID] = round;
         var components = new Dictionary<string, GroundComponentBlueprint>(data.GroundComponents);
-        foreach (var component in kit.Ammunition.Prepend(kit.Gun))
+        foreach (var component in kit.Ammunition.Prepend(kit.Part))
             components[component.UniqueID] = component;
         data.GroundRounds = rounds;
         data.GroundComponents = components;
-        return kit.Gun.UniqueID;
+        return kit.Part.UniqueID;
     }
 
     internal static GroundKitTemplateView ViewOf(GroundKitTemplateBlueprint t) => new(t.UniqueID, t.Name, t.Kind, t.Description,
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
         t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList());
 
-    /// <summary>A save from before there were templates gets those that its mods have now. Nothing else of it changes.</summary>
-    internal static void AfterLoad(Game game)
+    /// <summary>A save gets the templates that its mods have now and it does not. Those it has stay as they are, and nothing else of it changes.</summary>
+    /// <param name="current">Null when no mod of it could be read.</param>
+    internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
     {
         var data = game.StartingGameData;
-        if (data == null || data.GroundKitTemplates.Count > 0 || data.GroundCombatRules.Count == 0)
+        if (data == null || current == null || data.GroundCombatRules.Count == 0)
             return;
-        foreach (var (id, template) in TechUnlockRecheck.LoadCurrentTechs(game)?.Data.GroundKitTemplates ?? new())
-            data.GroundKitTemplates[id] = template;
+        foreach (var (id, template) in current.Data.GroundKitTemplates)
+            data.GroundKitTemplates.TryAdd(id, template);
     }
 
     /// <summary>The formulas of a template with what a player has set.</summary>

@@ -353,5 +353,210 @@
         { "Name": "Tank railgun", "Values": { "BoreMm": 60, "DartBores": 5, "RailM": 6, "MuzzleMs": 2200, "ShotsPerMinute": 1, "Reserve": 2, "Dart": 0 } }
       ]
     }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "combustion-engine",
+      "Name": "Combustion Engine",
+      "Kind": "Engine",
+      "Description": "A piston engine for vehicles, from a light truck to a heavy tank: compact, cheap and easy to feed. It needs air, unless it carries oxygen of its own.",
+      "Properties": [
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "Fuel", "Name": "Fuel", "Description": "Diesel goes further. A petrol engine is lighter for the same power, and burns 30 % more.", "Default": 0, "Options": [ "Diesel", "Petrol" ] },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "FuelKg",
+        "KgPerKWh": "if(Fuel = 0, 0.23, 0.3)",
+        "FuelKgPerM3": "if(Fuel = 0, 840, 750)",
+        "WorksKg": "200 + if(Fuel = 0, 1.6, 1.2) * PowerKw",
+        "WorksM3": "0.05 + if(Fuel = 0, 0.002, 0.0018) * PowerKw",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
+        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "PowerKw": 100, "Fuel": 0, "FuelKg": 150 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "Fuel": 0, "FuelKg": 300 } },
+        { "Name": "Tank", "Values": { "PowerKw": 400, "Fuel": 0, "FuelKg": 500 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 600, "Fuel": 0, "FuelKg": 600 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "gas-turbine",
+      "Name": "Gas Turbine",
+      "Kind": "Engine",
+      "Description": "A turbine for vehicles: far lighter and smaller than a piston engine of the same power, and far thirstier, small ones most of all. It needs air, unless it carries oxygen of its own.",
+      "Properties": [
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 60, "Max": 3000, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "ExchangerPercent", "Name": "Heat exchanger", "Unit": "%", "Description": "Warms the air it takes in with its exhaust. A full one saves 30 % of the fuel, and is heavy and bulky.", "Min": 0, "Max": 100, "Step": 5, "Default": 0 },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks hold when full. It counts in the weight and size of the engine.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "It runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "FuelKg",
+        "Exchanger": "ExchangerPercent / 100",
+        "KgPerKWh": "(0.34 + 8 / PowerKw) * (1 - 0.3 * Exchanger)",
+        "FuelKgPerM3": "840",
+        "WorksKg": "150 + (0.9 + 0.5 * Exchanger) * PowerKw",
+        "WorksM3": "0.05 + (0.0012 + 0.0006 * Exchanger) * PowerKw",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(OwnOxygen != 0, 0, 8)",
+        "HitPoints": "Round(Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck", "Values": { "PowerKw": 100, "ExchangerPercent": 0, "FuelKg": 150 } },
+        { "Name": "Troop carrier", "Values": { "PowerKw": 170, "ExchangerPercent": 0, "FuelKg": 300 } },
+        { "Name": "Heavy tank", "Values": { "PowerKw": 700, "ExchangerPercent": 50, "FuelKg": 900 } }
+      ]
+    }
+  },
+  {
+    "Type": "GroundKitTemplate",
+    "Payload": {
+      "UniqueID": "electric-drive",
+      "Name": "Electric Drive",
+      "Kind": "Engine",
+      "Description": "Electric motors with a fuel cell, which goes further on the same fuel than anything that burns it, or with a micro-reactor, which needs neither fuel nor air and fills the engine room of a tank.",
+      "Properties": [
+        { "Id": "Source", "Name": "Power source", "Description": "A fuel cell uses the same fuel as other engines, half as much of it, needs only thin air, and is easily damaged. A micro-reactor never runs dry, but its shielding weighs tonnes.", "Default": 0, "Options": [ "Fuel cell", "Micro-reactor" ] },
+        { "Id": "PowerKw", "Name": "Power", "Unit": "kW", "Description": "A vehicle needs 10 kW for each tonne it weighs, engine and load included, to keep full speed in a fight. With less it is slower; more does nothing for it, and weighs and burns more.", "Min": 30, "Max": 1500, "Step": 5, "Default": 100, "Log": true },
+        { "Id": "FuelKg", "Name": "Fuel tanks", "Unit": "kg", "Description": "What the tanks of a fuel cell hold when full. It counts in the weight and size of the engine. A micro-reactor has none.", "Min": 20, "Max": 2000, "Step": 10, "Default": 150, "Log": true },
+        { "Id": "OwnOxygen", "Name": "Carries its own oxygen", "Description": "For a fuel cell: it runs anywhere, on airless worlds too. The oxygen shares the tanks with the fuel and weighs 3.4 times as much, so the same tanks go less than a quarter as far.", "Default": 0, "Toggle": true },
+        { "Id": "Casing", "Name": "Casing", "Unit": "times", "Description": "A thicker casing takes more hits before the engine fails: more than twice as many at 2, for 40 % more weight without fuel.", "Min": 1, "Max": 2, "Step": 0.1, "Default": 1 }
+      ],
+      "Formulas": {
+        "TankKg": "if(Source = 1, 0, FuelKg)",
+        "KgPerKWh": "if(Source = 1, 0, 0.13)",
+        "FuelKgPerM3": "840",
+        "WorksKg": "if(Source = 1, 3500 + 5 * PowerKw, 100 + 2.8 * PowerKw)",
+        "WorksM3": "if(Source = 1, 0.9 + 0.0018 * PowerKw, 0.05 + 0.0025 * PowerKw)",
+        "CasedKg": "WorksKg * (1 + 0.4 * (Casing - 1))",
+        "MassKg": "CasedKg + TankKg * if(OwnOxygen != 0, 1.15, 1.05)",
+        "FuelM3": "1.1 * TankKg / if(OwnOxygen != 0, 1000, FuelKgPerM3)",
+        "VolumeM3": "WorksM3 + FuelM3",
+        "HeightM": "Min(0.95, 0.8 * Pow(VolumeM3 / 0.8, 0.3333))",
+        "WidthM": "Sqrt(VolumeM3 / HeightM / 1.1)",
+        "LengthM": "1.1 * WidthM",
+        "KwPerTonne": "10",
+        "HaulsKg": "1000 * PowerKw / KwPerTonne",
+        "HaulsT": "HaulsKg / 1000",
+        "MeanLoad": "0.4",
+        "CrossCountryKmh": "14",
+        "FuelKgPerKm": "PowerKw * MeanLoad * KgPerKWh * if(OwnOxygen != 0, 4.4, 1) / CrossCountryKmh",
+        "RangeKm": "TankKg / FuelKgPerKm",
+        "NeedsOxygenKPa": "if(Source = 1 || OwnOxygen != 0, 0, 4)",
+        "HitPoints": "Round(if(Source = 1, 1, 0.7) * Min(110, 10 + 0.045 * MassKg) * Casing, 0)"
+      },
+      "Stats": [
+        { "Name": "Power", "Text": "{PowerKw:#,0} kW, full speed up to {HaulsT:0.#} t of vehicle" },
+        { "Name": "Weight", "Text": "{MassKg:#,0} kg, {CasedKg:#,0} kg of it without fuel and tanks" },
+        { "Name": "Size", "Text": "{LengthM:0.00} x {WidthM:0.00} x {HeightM:0.00} m" },
+        { "Name": "Hit points", "Text": "{HitPoints:0}" },
+        { "Name": "Fuel", "When": "OwnOxygen = 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Fuel and oxygen", "When": "OwnOxygen != 0 && Source = 0", "Text": "{TankKg:#,0} kg" },
+        { "Name": "Burns", "When": "Source = 0", "Text": "{FuelKgPerKm:0.##} kg a km across country" },
+        { "Name": "Range on full tanks", "When": "Source = 0", "Text": "{RangeKm:#,0} km" },
+        { "Name": "Fuel", "When": "Source = 1", "Text": "none, and none to bring up" },
+        { "Name": "Air", "When": "NeedsOxygenKPa > 0", "Text": "needs {NeedsOxygenKPa:0.#} kPa of oxygen: where there is less it stands still in a fight" },
+        { "Name": "Air", "When": "NeedsOxygenKPa = 0", "Text": "needs none, and runs in a vacuum" }
+      ],
+      "Component": {
+        "Kind": "Engine",
+        "MassKg": "=Round(MassKg, 1)",
+        "HitPoints": "=HitPoints",
+        "SizeM": [ "=Round(LengthM, 2)", "=Round(WidthM, 2)", "=Round(HeightM, 2)" ],
+        "Material": "steel",
+        "FuelKg": "=TankKg",
+        "FuelKgPerKm": "=Round(FuelKgPerKm, 3)",
+        "HaulsKg": "=HaulsKg",
+        "NeedsOxygenKPa": "=NeedsOxygenKPa"
+      },
+      "Presets": [
+        { "Name": "Light truck, fuel cell", "Values": { "Source": 0, "PowerKw": 100, "FuelKg": 150 } },
+        { "Name": "Troop carrier, fuel cell", "Values": { "Source": 0, "PowerKw": 170, "FuelKg": 220 } },
+        { "Name": "Heavy tank, fuel cell", "Values": { "Source": 0, "PowerKw": 600, "FuelKg": 600 } },
+        { "Name": "Heavy tank, micro-reactor", "Values": { "Source": 1, "PowerKw": 600 } }
+      ]
+    }
   }
 ]

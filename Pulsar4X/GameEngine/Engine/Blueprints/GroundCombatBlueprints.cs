@@ -302,6 +302,13 @@ namespace Pulsar4X.Blueprints
         /// <summary>Engine only: the fuel that goes with it, and what it burns across country.</summary>
         public double FuelKg { get; set; }
         public double FuelKgPerKm { get; set; }
+        /// <summary>
+        /// Engine only: the weight of a vehicle, itself included, that it drives at full speed. A heavier one is slower by as much
+        /// (<see cref="Pulsar4X.GroundCombat.ClashRunner.SpeedOf"/>). 0: whatever it weighs.
+        /// </summary>
+        public double HaulsKg { get; set; }
+        /// <summary>Engine only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
+        public double NeedsOxygenKPa { get; set; }
         /// <summary>From how far its unit is spotted, on top of its size: less than 1 for a low, quiet chassis. That of every component counts.</summary>
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
@@ -331,9 +338,9 @@ namespace Pulsar4X.Blueprints
         public GroundChargeBlueprint? Charge { get; set; }
         /// <summary>Cargo only: soldiers it has room for besides the crew. A group on foot rides in a group of vehicles with seats for all of it (<see cref="Pulsar4X.GroundCombat.GroundTransports"/>).</summary>
         public int Seats { get; set; }
-        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon and its ammunition that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
+        /// <summary>As <see cref="GroundDesignBlueprint.OwnerFactionId"/>, for a weapon with its ammunition, or an engine, that a faction designed (<see cref="Pulsar4X.GroundCombat.GroundKitDesigner"/>).</summary>
         public int? OwnerFactionId { get; set; }
-        /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon was made from; empty for all else.</summary>
+        /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else.</summary>
         public string Template { get; set; } = "";
         /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
         public Dictionary<string, double> TemplateValues { get; set; } = new();

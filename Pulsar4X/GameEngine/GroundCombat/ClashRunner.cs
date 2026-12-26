@@ -44,6 +44,12 @@ public sealed class ClashRunner
     {
         /// <summary>Its main gun lobs its shells.</summary>
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
+        /// <summary>A vehicle with an engine, however slow.</summary>
+        public bool Driven { get; init; }
+        /// <summary>The oxygen that its engines need.</summary>
+        public double NeedsOxygenKPa { get; init; }
+        /// <param name="oxygenKPa">Of the air there; null: enough.</param>
+        public bool HasAir(double? oxygenKPa) => !(oxygenKPa < NeedsOxygenKPa);
         /// <summary>The share of ordinary smoke that it sees through, 0 to 1.</summary>
         public double SmokeSeeThrough { get; init; }
         /// <summary>The smoke it hides itself with: charges by round id. They are among its ammunition, but no gun fires them.</summary>
@@ -168,6 +174,22 @@ public sealed class ClashRunner
     /// <summary>The supply points that a component holds for others.</summary>
     internal static double SuppliesOf(GroundComponentBlueprint c) => c.Kind == GroundComponentKind.Ammunition && c.Rounds == 0 ? c.MassKg : c.SupplyPoints;
 
+    /// <summary>
+    /// How fast a unit of these components goes. An engine that is too weak for the weight of its vehicle makes it slower, but never slower
+    /// than its crew could push it. Several engines drive it together.
+    /// </summary>
+    internal static double SpeedOf(IReadOnlyCollection<GroundComponentBlueprint> parts, bool person, GroundClashRulesBlueprint rules)
+    {
+        var engines = parts.Where(c => c.Kind == GroundComponentKind.Engine).ToList();
+        if (person || engines.Count == 0)
+            return person ? rules.PersonSpeedMs : rules.PushedSpeedMs;
+        double hauls = engines.Any(e => e.HaulsKg <= 0) ? double.PositiveInfinity : engines.Sum(e => e.HaulsKg);
+        return Math.Max(rules.PushedSpeedMs, rules.VehicleSpeedMs * Math.Min(1, hauls / parts.Sum(c => c.MassKg)));
+    }
+
+    /// <summary>The oxygen in the air that a unit of these components needs to drive: that of its engine that needs most.</summary>
+    internal static double NeedsOxygenOf(IEnumerable<GroundComponentBlueprint> parts) => parts.Select(c => c.NeedsOxygenKPa).Append(0).Max();
+
     internal Piece PieceOf(string designId)
     {
         lock (_pieces)
@@ -184,10 +206,10 @@ public sealed class ClashRunner
                 .Select(g => new Weapon(g, g.AlsoFires.Prepend(g.Round).Where(magazine.ContainsKey).Select(r => ShellOf(r, g.UniqueID)).ToList())).ToList();
 
             var (tall, front, side, top) = SizeOf(target);
-            double speed = target.IsPerson ? Clash.PersonSpeedMs : parts.Any(c => c.Kind == GroundComponentKind.Engine) ? Clash.VehicleSpeedMs : Clash.PushedSpeedMs;
-            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), speed, weapons, magazine,
+            return _pieces[designId] = new Piece(_pieces.Count, designId, target.IsPerson, tall, front, side, top, VisibilityOf(target, parts, Clash), SightOf(parts), parts.Any(c => c.Observer), SpeedOf(parts, target.IsPerson, Clash), weapons, magazine,
                 parts.Sum(SuppliesOf), parts.Sum(c => c.FuelKg), parts.Sum(c => c.FuelKgPerKm), parts.Sum(c => c.Seats))
             {
+                Driven = !target.IsPerson && parts.Any(c => c.Kind == GroundComponentKind.Engine), NeedsOxygenKPa = NeedsOxygenOf(parts),
                 SmokeSeeThrough = SeeThroughOf(parts),
                 SmokeCharges = parts.Where(c => c.SelfSmokeCharges > 0).GroupBy(c => GroundSceneBuilder.Round(c.SelfSmokeRound, c.UniqueID, _data).UniqueID).ToDictionary(c => c.Key, c => c.Sum(p => p.SelfSmokeCharges)),
             };

@@ -578,10 +578,10 @@ namespace Pulsar4X.Engine
 
             // A tech level researched before the data moved an unlock down to it never fired that unlock: re-apply the
             // current data's unlocks of every researched level (only adds; already unlocked or researched is left alone).
-            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame);
+            Pulsar4X.Technology.TechUnlockRecheck.AfterLoad(loadedGame, out var currentMods);
 
-            // A save from before ground weapons could be designed gets the templates for them.
-            Pulsar4X.GroundCombat.GroundKitDesigner.AfterLoad(loadedGame);
+            // A save from before ground weapons or vehicle engines could be designed gets the templates for them.
+            Pulsar4X.GroundCombat.GroundKitDesigner.AfterLoad(loadedGame, currentMods);
 
             // A design the data no longer ships (the Regolith Mine) is marked obsolete: built copies keep working, none are built anew.
             Pulsar4X.Industry.ObsoleteDesigns.AfterLoad(loadedGame);

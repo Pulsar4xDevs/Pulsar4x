@@ -114,7 +114,7 @@ public sealed record GroundComponentView(string Id, string Name, GroundPartKind 
     public IReadOnlyDictionary<string, double> TemplateValues { get; init; } = new Dictionary<string, double>();
 }
 
-/// <summary>What a kind of ground weapon can be made of (<see cref="GroundKitSpec"/>).</summary>
+/// <summary>What a kind of ground weapon or vehicle engine can be made of (<see cref="GroundKitSpec"/>).</summary>
 /// <param name="Presets">Sets of values to start from.</param>
 public sealed record GroundKitTemplateView(string Id, string Name, string Kind, string Description, IReadOnlyList<GroundKitPropertyView> Properties, IReadOnlyList<GroundKitPresetView> Presets);
 
@@ -125,15 +125,16 @@ public sealed record GroundKitPropertyView(string Id, string Name, string Descri
 
 public sealed record GroundKitPresetView(string Name, IReadOnlyDictionary<string, double> Values);
 
-/// <summary>A weapon as a player has set it up.</summary>
+/// <summary>A weapon or engine as a player has set it up.</summary>
 /// <param name="Values">By <see cref="GroundKitPropertyView.Id"/>; one that is not here has its default.</param>
 public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictionary<string, double> Values);
 
-/// <summary>What a weapon would be like.</summary>
+/// <summary>What a weapon or engine would be like.</summary>
 /// <param name="Problem">Empty when it can be saved.</param>
 /// <param name="ForSoldiers">A soldier can carry it; otherwise it goes in a vehicle or on a gun carriage.</param>
-/// <param name="MassKg">Of the weapon alone.</param>
-/// <param name="Goods">What the weapon takes, kilograms by cargo id.</param>
+/// <param name="MassKg">Of a weapon alone, and of an engine with its fuel.</param>
+/// <param name="Stats">In the sections Kit, for a weapon Rounds, and for an engine Chassis: which it fits in.</param>
+/// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
 public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
 {
     public static GroundKitStats None(string problem) => new(problem, false, 0, Array.Empty<GroundStatView>(), new Dictionary<string, double>());

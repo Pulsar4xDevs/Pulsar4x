@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 
-// The templates of ground weapons (basemod groundKitTemplates.json), read by GameEngine/GroundCombat/GroundKitDesigner. See docs/design/ground-kit-templates.md.
+// The templates of ground weapons and vehicle engines (basemod groundKitTemplates.json), read by GameEngine/GroundCombat/GroundKitDesigner. See docs/design/ground-kit-templates.md.
 namespace Pulsar4X.Blueprints
 {
     /// <summary>
-    /// A kind of weapon that players design for their soldiers and vehicles: what they can set, and formulas that make a
+    /// A kind of weapon or engine that players design for their soldiers and vehicles: what they can set, and formulas that make a
     /// <see cref="GroundComponentBlueprint"/>, its <see cref="GroundRoundBlueprint"/>s and their ammunition of it. A formula is NCalc's, and names
     /// the <see cref="Properties"/> and the other <see cref="Formulas"/>. A text can have them in braces, with a number format: {CalibreMm:0.##}.
     /// </summary>
@@ -20,9 +20,9 @@ namespace Pulsar4X.Blueprints
         public Dictionary<string, string> Formulas { get; set; } = new();
         public List<GroundKitCheckBlueprint> Checks { get; set; } = new();
         public List<GroundKitStatBlueprint> Stats { get; set; } = new();
-        /// <summary>The weapon, as in the data of any <see cref="GroundComponentBlueprint"/>, where a text that begins with = is a formula. Its rounds are filled in. All of its SizeM 0: a soldier's.</summary>
+        /// <summary>What it makes, as in the data of any <see cref="GroundComponentBlueprint"/>, where a text that begins with = is a formula. Without a Kind it is a gun, whose rounds are filled in. All of its SizeM 0: a soldier's.</summary>
         public JObject Component { get; set; } = new();
-        /// <summary>The first that is there is the one it is made for.</summary>
+        /// <summary>For a gun: the first that is there is the one it is made for.</summary>
         public List<GroundKitRoundBlueprint> Rounds { get; set; } = new();
         public List<GroundKitPresetBlueprint> Presets { get; set; } = new();
     }
@@ -47,7 +47,7 @@ namespace Pulsar4X.Blueprints
         public List<string> Options { get; set; } = new();
     }
 
-    /// <summary>Something that keeps a weapon from being built.</summary>
+    /// <summary>Something that keeps it from being built.</summary>
     public class GroundKitCheckBlueprint
     {
         /// <summary>A formula that is true, or not 0, when it is wrong.</summary>

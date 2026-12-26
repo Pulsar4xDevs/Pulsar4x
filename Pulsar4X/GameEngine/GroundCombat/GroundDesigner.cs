@@ -184,9 +184,15 @@ public static class GroundDesigner
                 Add("Unit", "Passengers", $"{seats} soldiers");
             bool driven = parts.Any(p => p.Kind == GroundComponentKind.Engine);
             double fuel = parts.Sum(p => p.FuelKg), burns = parts.Sum(p => p.FuelKgPerKm);
-            Add("Unit", "Speed in a fight", $"{(driven ? clash.VehicleSpeedMs : clash.PushedSpeedMs) * 3.6:0.0} km/h" + (driven ? "" : ", pushed by its crew"));
+            double speed = ClashRunner.SpeedOf(parts, false, clash);
+            Add("Unit", "Speed in a fight", $"{speed * 3.6:0.0} km/h" + (!driven ? ", pushed by its crew"
+                : speed < clash.VehicleSpeedMs ? $", too heavy for its engine: at up to {Weight(parts.Sum(p => p.HaulsKg))} it would do {clash.VehicleSpeedMs * 3.6:0.0} km/h" : ""));
             if (burns > 0)
                 Add("Unit", "Fuel", $"{fuel:0} kg, {fuel / burns:0} km");
+            else if (driven)
+                Add("Unit", "Fuel", "it needs none");
+            if (ClashRunner.NeedsOxygenOf(parts) is > 0 and var oxygen)
+                Add("Unit", "Air", $"its engine needs {oxygen:0.#} kPa of oxygen: where the air has less it cannot move in a fight");
         }
         else
             Add("Unit", "Speed in a fight", $"{clash.PersonSpeedMs * 3.6:0.0} km/h");
@@ -354,7 +360,8 @@ public static class GroundDesigner
             GroundComponentKind.Gun => (c.Indirect ? $"artillery, {c.MinRangeM:0} to {c.RangeM:0} m; fires " : $"to {c.RangeM:0} m; fires ") + string.Join(", ", c.AlsoFires.Prepend(c.Round).Select(Round)),
             GroundComponentKind.Ammunition => $"{c.Rounds} x {(c.Round != "" ? Round(c.Round) : "the first gun's round")}",
             GroundComponentKind.Cargo when c.Seats > 0 => $"seats for {c.Seats} soldiers",
-            GroundComponentKind.Engine => $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km",
+            GroundComponentKind.Engine => (c.FuelKgPerKm > 0 ? $"{c.FuelKg:0} kg of fuel, {c.FuelKgPerKm:0.#} kg a km" : "needs no fuel")
+                + (c.HaulsKg > 0 ? $"; full speed up to {c.HaulsKg / 1000:0.#} t" : "") + (c.NeedsOxygenKPa > 0 ? "; needs oxygen in the air" : ""),
             _ => "",
         };
     }

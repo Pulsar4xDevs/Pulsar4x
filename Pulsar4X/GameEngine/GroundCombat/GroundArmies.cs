@@ -291,7 +291,7 @@ public static class GroundArmies
             Site = site, Factions = new[] { first.FactionOwnerID, second.FactionOwnerID },
             Battle = new GroundBattle
             {
-                Seed = seed, AirDensityKgM3 = EntryAir.Of(body)?.SurfaceDensityKgM3 ?? 0, Terrain = terrain, ObjectiveM = terrain.CrestM,
+                Seed = seed, AirDensityKgM3 = EntryAir.Of(body)?.SurfaceDensityKgM3 ?? 0, OxygenKPa = InteriorAtmosphere.Of(body, game.StartingGameData).OxygenKPa, Terrain = terrain, ObjectiveM = terrain.CrestM,
                 SideNames = new[] { FactionName(first), FactionName(second) }, WindowOpens = at,
             },
         };

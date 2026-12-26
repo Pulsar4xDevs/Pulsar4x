@@ -228,7 +228,7 @@ internal sealed class ClashState
             return;
         g.Kinds = g.Alive.GroupBy(m => g.Pieces[m]).OrderByDescending(p => p.Count()).Select(p => (p.Key, p.ToList())).ToList();
         g.Looks = g.Kinds[0].Piece;
-        g.SpeedMs = g.Kinds.Min(k => k.Piece.SpeedMs);
+        g.SpeedMs = g.Kinds.Min(k => k.Piece.HasAir(_setup.OxygenKPa) ? k.Piece.SpeedMs : 0);
         g.Visibility = g.Kinds.Max(k => k.Piece.Visibility);
         g.Sight = g.Kinds.Max(k => k.Piece.Sight);
         g.SmokeSeeThrough = g.Kinds.Max(k => k.Piece.SmokeSeeThrough);
@@ -1080,8 +1080,8 @@ internal sealed class ClashState
             g.MovedBy = g.At - before[g.Index];
     }
 
-    /// <summary>It cannot move: nobody in it can, or it is out of fuel.</summary>
-    static bool Stuck(Group g) => g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
+    /// <summary>It cannot move: nobody in it can, an engine in it has no air, or it is out of fuel.</summary>
+    static bool Stuck(Group g) => g.SpeedMs <= 0 || g.Alive.All(m => (g.Conditions[m] & GroundCondition.MobilityOut) != 0) || (g.Ammo.TryGetValue(ClashRunner.Fuel, out int fuel) && fuel <= 0);
 
     double SpeedOf(Group g, Vec2d goal)
     {
