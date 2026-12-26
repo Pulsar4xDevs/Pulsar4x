@@ -208,23 +208,24 @@
     "Payload": {
       "UniqueID": "electronics",
       "Name": "Electronics",
-      "Description": "Electrical components",
+      "Description": "Circuit boards, chips and wiring looms: 35 kg copper, 30 kg plastic, 30 kg silicon and 10 kg aluminium give 100 kg. Goes into control units. Electronics Fab recipe.",
       "CargoTypeID": "general-storage",
       "MassPerUnit": 1.0,
       "VolumePerUnit": 0.002,
       "ResourceCosts": {
-        "copper" : 2,
-        "plastic": 2,
-        "aluminium": 1,
-        "silicon": 1
+        "copper": 35,
+        "plastic": 30,
+        "silicon": 30,
+        "aluminium": 10
       },
-      "IndustryPointCosts": 100,
-      "EnergyCost": 1000,
+      "IndustryPointCosts": 400,
+      "EnergyCost": 1500,
       "IndustryTypeID": "manufacturing",
       "Sector": "electronics",
       "ZeroG": "bonus",
       "WealthCost": 2,
-      "OutputAmount": 5
+      "ScrapShare": 0.045,
+      "OutputAmount": 100
     }
   },
   {
@@ -620,16 +621,16 @@
     "Payload": {
       "UniqueID": "structural-steel",
       "Name": "Structural Steel",
-      "Description": "Rolled beams, plate and rebar for facilities: 105 kg of stainless steel give 100 kg; the offcuts come back as process scrap. Smelter & Foundry recipe.",
+      "Description": "Rolled beams, plate and rebar of plain steel: 105 kg of iron give 100 kg; the offcuts come back as process scrap. The bulk metal of anything built on site. Smelter & Foundry recipe.",
       "CargoTypeID": "general-storage",
       "PartMatUniqueID": "steel",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
-        "stainless-steel": 105
+        "iron": 105
       },
       "IndustryPointCosts": 20,
-      "EnergyCost": 100,
+      "EnergyCost": 60,
       "IndustryTypeID": "refining",
       "Sector": "smelting",
       "WealthCost": 0,
@@ -759,19 +760,18 @@
     "Payload": {
       "UniqueID": "control-unit",
       "Name": "Control Unit",
-      "Description": "Controllers and instrument racks: 40 kg silicon, 10 kg copper, 20 kg power harness and 35 kg aluminium give 100 kg. Electronics Fab recipe.",
+      "Description": "Computers, drives and instruments in a housing: 40 kg electronics, 25 kg power harness and 40 kg aluminium give 100 kg. Electronics Fab recipe.",
       "CargoTypeID": "general-storage",
       "PartMatUniqueID": "silicon",
       "MassPerUnit": 1,
       "VolumePerUnit": 0.0005,
       "ResourceCosts": {
-        "silicon": 40,
-        "copper": 10,
-        "power-harness": 20,
-        "aluminium": 35
+        "electronics": 40,
+        "power-harness": 25,
+        "aluminium": 40
       },
-      "IndustryPointCosts": 300,
-      "EnergyCost": 500,
+      "IndustryPointCosts": 200,
+      "EnergyCost": 300,
       "IndustryTypeID": "manufacturing",
       "Sector": "electronics",
       "ZeroG": "bonus",
@@ -1072,6 +1072,80 @@
       "IndustryTypeID": "manufacturing",
       "Sector": "electronics",
       "ZeroG": "required",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "magnet-coil",
+      "Name": "Magnet Coil",
+      "Description": "Rare-earth and cobalt magnets wound with heavy conductor, for drives, railguns and fusion plants: 20 kg rare earths, 25 kg cobalt and 60 kg power harness give 100 kg. Electronics Fab recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "copper",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.0003,
+      "ResourceCosts": {
+        "rare-earth-elements": 20,
+        "cobalt": 25,
+        "power-harness": 60
+      },
+      "IndustryPointCosts": 150,
+      "EnergyCost": 400,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "advanced-control-unit",
+      "Name": "Advanced Control Unit",
+      "Description": "A control unit rebuilt round fast processors, for fire control, active sensors and warp and jump drives: 60 kg electronics, 40 kg control unit and 5 kg rare earths give 100 kg. Electronics Fab recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "silicon",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.001,
+      "ResourceCosts": {
+        "electronics": 60,
+        "control-unit": 40,
+        "rare-earth-elements": 5
+      },
+      "IndustryPointCosts": 300,
+      "EnergyCost": 500,
+      "IndustryTypeID": "manufacturing",
+      "Sector": "electronics",
+      "ZeroG": "bonus",
+      "WealthCost": 0,
+      "OutputAmount": 100,
+      "ScrapShare": 0.045
+    }
+  },
+  {
+    "Type": "ProcessedMaterial",
+    "Payload": {
+      "UniqueID": "superalloy",
+      "Name": "Heat-Resistant Alloy",
+      "Description": "A nickel superalloy that keeps its strength white-hot, for reactor and engine hot parts: 55 kg nickel, 20 kg chromium, 15 kg cobalt and 15 kg tungsten give 100 kg. Smelter & Foundry recipe.",
+      "CargoTypeID": "general-storage",
+      "PartMatUniqueID": "stainless-steel",
+      "MassPerUnit": 1,
+      "VolumePerUnit": 0.000122,
+      "ResourceCosts": {
+        "nickel": 55,
+        "chromium": 20,
+        "cobalt": 15,
+        "tungsten": 15
+      },
+      "IndustryPointCosts": 60,
+      "EnergyCost": 600,
+      "IndustryTypeID": "refining",
+      "Sector": "smelting",
       "WealthCost": 0,
       "OutputAmount": 100,
       "ScrapShare": 0.045

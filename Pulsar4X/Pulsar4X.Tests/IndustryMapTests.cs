@@ -91,7 +91,7 @@ public class IndustryMapTests
     [Test]
     public void AnEdit_MovesWhatNeedsIt_AndNeverTheGamesData()
     {
-        const string part = "control-unit", input = "silicon";
+        const string part = "control-unit", input = "aluminium";
         long inGame = _store.ProcessedMaterials[part].ResourceCosts[input];
         var before = _graph.Products.ToDictionary(p => p.Id, p => _graph.Cost(p.Id).RawKg);
 
@@ -195,7 +195,7 @@ public class IndustryMapTests
                         map.Compare(style, goods, raw);
                         Frame();
                     }
-            _graph.SetInput("control-unit", "silicon", 80);
+            _graph.SetInput("control-unit", "aluminium", 80);
             map.Select("control-unit");
             map.Open(IndustryMapWindow.View.Costs);
             Frame();

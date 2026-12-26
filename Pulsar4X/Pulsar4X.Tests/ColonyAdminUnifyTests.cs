@@ -260,7 +260,7 @@ public class ColonyAdminUnifyTests : BridgeShipsBase
         var expected = new Dictionary<string, int>
         {
             ["Earth HQ"] = 20, ["Mars HQ"] = 2, ["Luna Concord"] = 10, ["Ceres Depot"] = 10,
-            ["Americas Compact"] = 15, ["Sino-Pacific Coalition"] = 15, ["Euro Consortium"] = 15,
+            ["Americas Compact"] = 20, ["Sino-Pacific Coalition"] = 20, ["Euro Consortium"] = 20,
         };
         var colonies = game.Systems.SelectMany(s => s.GetAllEntitiesWithDataBlob<ColonyInfoDB>()).ToList();
         Assert.That(colonies, Is.Not.Empty);

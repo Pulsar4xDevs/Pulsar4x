@@ -133,7 +133,7 @@ public static class IndustryMapData
             new("Farms", new[] { Fertiliser.Id }, "Raises a farm's yield while it lasts."),
             new("Research labs", new[] { LabInstruments.Id }, "Speeds a lab up while it lasts."),
             new("Cargo drops", new[] { DropPodPacking.PartsId }, "Packs cargo to land where there is no spaceport."),
-            new("Ship armour", plates, "Hull plate, picked in the ship designer. Its mass counts toward the ship and its assembly points, but the material itself is not charged yet.", true, true),
+            new("Ship armour", plates, "Hull plate, picked in the ship designer. Charged by mass in the material picked.", true, true),
             new("Ship supports", plates, $"The struts between a ship's parts, picked in the ship designer. The game sizes them to hold {ShipSupports.DesignLoadG:0.#} g with a safety factor of {ShipSupports.SafetyFactor:0.#}, and their mass is charged in the material picked.", true, true),
             new("Missile skin", plates, "Optional armour on a missile, charged by mass in the material picked.", true, true),
             new("Station frame", new[] { Stations.StructureMaterialId }, "A station's structure, charged by mass.", true),
@@ -170,7 +170,8 @@ public static class IndustryMapData
         ["regolith"] = IndustryMapFamily.Rock, ["water"] = IndustryMapFamily.Rock, ["oxygen"] = IndustryMapFamily.Rock, ["space-crete"] = IndustryMapFamily.Rock,
         ["structural-steel"] = IndustryMapFamily.Structure, ["light-structure"] = IndustryMapFamily.Structure, ["pressure-vessel"] = IndustryMapFamily.Structure,
         ["silicon"] = IndustryMapFamily.Electrical, ["rare-earth-elements"] = IndustryMapFamily.Electrical, ["electronics"] = IndustryMapFamily.Electrical,
-        ["power-harness"] = IndustryMapFamily.Electrical, ["control-unit"] = IndustryMapFamily.Electrical, ["zero-g-crystal"] = IndustryMapFamily.Electrical,
+        ["power-harness"] = IndustryMapFamily.Electrical, ["control-unit"] = IndustryMapFamily.Electrical, ["advanced-control-unit"] = IndustryMapFamily.Electrical,
+        ["magnet-coil"] = IndustryMapFamily.Electrical, ["superalloy"] = IndustryMapFamily.Metals, ["zero-g-crystal"] = IndustryMapFamily.Electrical,
         ["zero-g-optics"] = IndustryMapFamily.Electrical, ["casimir-lattice"] = IndustryMapFamily.Electrical,
     };
 

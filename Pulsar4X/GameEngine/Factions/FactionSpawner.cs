@@ -1144,8 +1144,10 @@ namespace Pulsar4X.Factions
                 return;
             var existing = StockRules.Get(colony, inputId);
             long marketMin = Math.Max(existing?.MarketMin ?? 0, hold);
+            // A kit's reserve sets Max to what the kit held; a hold above it would be refused, so the Max goes up with it.
+            long? marketMax = existing?.Max is long max ? Math.Max(max, marketMin) : null;
             Issue(game, colony, new SetStockRangeCommand(
-                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, existing?.Max));
+                colony.Id, inputId, marketMin, existing?.Min, existing?.IndustryMax, marketMax));
 
             // The warehouse command is the range; the market policy command is the bid, same as the player's market UI.
             // OpeningBid is the player's rule (the best available ask, the seed ask if no one sells). An existing higher bid is left alone.

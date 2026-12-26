@@ -63,6 +63,10 @@ public class MissileComponentShapeTests
     {
         var template = _store.ComponentTemplates[id];
         var designer = new ComponentDesigner(_data.ComponentTemplates[id], _data, _techs);
+        // Big enough that the smallest zone's share is a whole kilogram.
+        foreach (var slider in new[] { "Explosive Mass", "Engine Mass" })
+            if (designer.ComponentDesignProperties.TryGetValue(slider, out var mass))
+                mass.SetValueFromInput(50);
 
         var spec = ComponentDetailPreviewMath.ShapeFor(template, designer, out bool ownShape);
         Assert.That(ownShape, Is.True);

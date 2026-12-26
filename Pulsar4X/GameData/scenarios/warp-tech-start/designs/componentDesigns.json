@@ -809,7 +809,7 @@
       "Name": "Bloc City Hall",
       "TemplateId": "admin-complex",
       "Properties": [
-        { "Key": "Logistic Capacity", "Value": 15 },
+        { "Key": "Logistic Capacity", "Value": 20 },
         { "Key": "Seat 1", "Value": 5 },
         { "Key": "Seat 2", "Value": 6 }
       ]

@@ -183,7 +183,7 @@ public class BuildEnergyTests
         Assert.That(((IConstructableDesign)steel).EnergyCost, Is.EqualTo(70), "0.7 kWh/kg x 100 kg");
         var expected = new Dictionary<string, double>
         {
-            ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1000, ["methalox"] = 1748, ["rp-1"] = 567,
+            ["stainless-steel"] = 70, ["plastic"] = 600, ["electronics"] = 1500, ["methalox"] = 1748, ["rp-1"] = 567,
             ["hydrolox"] = 18771, ["ntp"] = 2700, ["fissile-fuels"] = 400, ["space-crete"] = 50,
         };
         foreach (var (id, kWh) in expected)

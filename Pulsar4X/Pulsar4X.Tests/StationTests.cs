@@ -389,14 +389,14 @@ public partial class StationTests
     [Test]
     public void AStationsFab_MakesOrdinaryBonusAndZeroGGoods()
     {
-        Know("power-harness", "control-unit", "zero-g-crystal", "zero-g-optics", "casimir-lattice");
+        Know("power-harness", "electronics", "control-unit", "zero-g-crystal", "zero-g-optics", "casimir-lattice");
         var fab = Design("electronics-fab", ("Size", 1000));
         var station = Deployed(Saved("Fab", Workshop(fab)));
         _earth.AddComponent(fab);
         Assert.That(Queue(_earth, fab, "zero-g-crystal").RejectionReason, Does.Contain("Only a zero-G line"));
 
         var storage = station.Blob<CargoStorageDB>();
-        foreach (var id in new[] { "copper", "plastic", "aluminium", "silicon", "rare-earth-elements", "titanium", "tungsten" })
+        foreach (var id in new[] { "copper", "plastic", "aluminium", "silicon", "rare-earth-elements", "titanium", "tungsten", "electronics" })
             storage.AddCargoByUnit(Good(id), 2000);
         long Made(string recipe)
         {
@@ -409,7 +409,7 @@ public partial class StationTests
             return storage.GetUnitsStored(Good(recipe), false) - had;
         }
         Assert.That(Made("power-harness"), Is.EqualTo(100), "ordinary work");
-        Assert.That(Made("control-unit"), Is.EqualTo(102), "bonus: half the 4 kg of scrap is more product");
+        Assert.That(Made("control-unit"), Is.EqualTo(102), "bonus: half the 5 kg of scrap is more product");
         Assert.That(Made("zero-g-crystal"), Is.EqualTo(100));
         Assert.That(Made("casimir-lattice"), Is.EqualTo(100), "from the crystal it has just made");
         Assert.That(Made("zero-g-crystal"), Is.EqualTo(100));

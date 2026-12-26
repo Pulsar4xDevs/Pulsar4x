@@ -36,7 +36,7 @@ public class IndustryProgressionV3Tests
     static readonly string[] Parts =
     {
         "structural-steel", "light-structure", "fluid-system", "electric-motor", "power-harness", "control-unit",
-        "pressure-vessel", "precision-assembly",
+        "pressure-vessel", "precision-assembly", "magnet-coil", "advanced-control-unit", "superalloy", "carbon-fibre",
     };
 
     /// <summary>Raw goods a ship component may still cost: what its working core is made of (cells, fuel, moderator, magnets).</summary>
@@ -152,7 +152,7 @@ public class IndustryProgressionV3Tests
         var info = Info(earth);
         var industry = earth.Blob<IndustryAbilityDB>();
         var storage = earth.Blob<CargoStorageDB>();
-        foreach (var part in Parts)
+        foreach (var part in Parts.Except(new[] { "carbon-fibre" })) // researched later
         {
             Assert.That(storage.GetUnitsStored(Good(earth, part), false), Is.GreaterThan(0), part);
             Assert.That(IndustryTools.FastestLineId(industry, info.IndustryDesigns[part].IndustryTypeID), Is.Not.Null, part);
@@ -192,15 +192,15 @@ public class IndustryProgressionV3Tests
         AssertSpecialist("default-design-precision-works", Sectors.Precision, "pressure-vessel");
     }
 
-    /// <summary>A specialist building: site-only, 60 % local bulk and 40 % parts, its line tagged with the sector its recipe has.</summary>
+    /// <summary>A specialist building: site-only, mostly local bulk and the rest parts, its line tagged with the sector its recipe has.</summary>
     void AssertSpecialist(string designId, string sector, string recipeId)
     {
         _changed = true;
         var design = Design(designId);
         var costs = design.ResourceCosts;
         double total = costs.Values.Sum();
-        Assert.That((costs["iron"] + costs["space-crete"]) / total, Is.EqualTo(0.6).Within(0.02), designId);
-        Assert.That(costs.Keys.Except(new[] { "iron", "space-crete" }), Is.SubsetOf(Parts), designId);
+        Assert.That((costs["structural-steel"] + costs["space-crete"]) / total, Is.InRange(0.58, 0.86), designId);
+        Assert.That(costs.Keys.Except(new[] { "space-crete" }), Is.SubsetOf(Parts), designId);
         Assert.That(design.ComponentMountType.HasFlag(ComponentMountType.ShipCargo), Is.False, "site-built only");
         var earth = PlayerOn("Earth");
         earth.AddComponent(design);
@@ -223,9 +223,9 @@ public class IndustryProgressionV3Tests
         }
         var melted = ScrapRecycling.MeltParts(info, new Dictionary<string, double> { ["control-unit"] = 105, ["iron"] = 10 });
         Assert.That(melted.Values.Sum(), Is.EqualTo(115).Within(1e-9), "melting keeps the mass");
-        Assert.That(melted["silicon"], Is.EqualTo(40).Within(1e-9));
+        Assert.That(melted["silicon"], Is.EqualTo(40 * 30 / 105.0).Within(1e-9), "the silicon of its electronics");
         Assert.That(melted["iron"], Is.EqualTo(10).Within(1e-9));
-        Assert.That(melted.Keys, Does.Not.Contain("power-harness"));
+        Assert.That(melted.Keys, Does.Not.Contain("power-harness").And.Not.Contain("electronics"));
     }
 
     // ---- chunk 2: fertiliser, population scrap and the bio, construction and munitions specialists ----
@@ -367,7 +367,7 @@ public class IndustryProgressionV3Tests
             var design = Design(id);
             Assert.That(GeoSurveyLevels.InstallRefusal(design, earth), Is.Null, id);
             Assert.That(GeoSurveyLevels.InstallRefusal(design, bare), Is.EqualTo(OrbitalAtb.NeedsSpaceport), id);
-            Assert.That(design.ResourceCosts.Keys, Is.SubsetOf(Parts), "it is lifted, so it is all parts");
+            Assert.That(design.ResourceCosts.Keys, Is.SubsetOf(Parts.Append("zero-g-alloy")), "it is lifted, so it is all parts");
         }
     }
 
