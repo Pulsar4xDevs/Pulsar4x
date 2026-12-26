@@ -9,7 +9,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// Orders in two clicks (docs/design/ui-fleet-window.md): the selection's card carries the common verbs. A verb opens a
+    /// Orders in two clicks (docs/design/ui-fleet-window.md): the top of the Summary tab carries the common verbs. A verb opens a
     /// target list under it (search, planets with their moons indented, a hint beside each); a click on a target is the
     /// order, with the default trip. The Orders tab keeps the full editors (trip options, goods, trade, bootstrap, plots).
     /// </summary>
@@ -32,6 +32,17 @@ namespace Pulsar4X.Client
             int? commanded = orderShip?.Id ?? selectedFleet?.Id;
             if (commanded == null)
                 return;
+            if (!Kit.BeginCard("fleet-verbs", padding: 12))
+            {
+                Kit.EndCard();
+                return;
+            }
+            QuickVerbs(galaxy, commanded.Value);
+            Kit.EndCard();
+        }
+
+        private void QuickVerbs(IClientGalaxy galaxy, int commanded)
+        {
             if (orderShip is { Automated: true })
             {
                 Kit.Small(CrewText.AutomatedNoOrders, Kit.Faint);
@@ -47,7 +58,6 @@ namespace Pulsar4X.Client
                 : selectedFleet != null ? JumpDriveGate.Refusal(selectedFleet) : null;
             string? goalRefusal = CrewRules.OrderRefusal(orderShip);
 
-            Kit.Rule(2);
             Kit.Small(helm ? "Give an order · no captain, so moves are plotted" : "Give an order", Kit.Faint);
             ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 4);
 
@@ -56,23 +66,27 @@ namespace Pulsar4X.Client
                 OpenTargets(QuickVerb.MoveTo);
             if (geo || grav)
             {
-                ImGui.SameLine(0, 6);
+                NextVerb("Survey");
                 if (helm)
                 {
                     if (VerbButton("Survey", Kit.Glyph.Scan, null, "Without a captain a survey is plotted where the ship is: opens the plotted survey."))
+                    {
+                        // Where it is now when there is something to survey there, else the list of bodies.
+                        geoPlotList = CurrentGeoSurveySite(galaxy) == null;
                         OpenEditor(geo ? IssueOrderType.GeoSurvey : IssueOrderType.GravSurvey, plot: true);
+                    }
                 }
                 else if (VerbButton("Survey", Kit.Glyph.Scan, goalRefusal, "Choose a body or a place to survey; the ship goes there and surveys it."))
                     OpenTargets(QuickVerb.Survey);
                 if (selectedFleet != null && orderShip == null)
                 {
-                    ImGui.SameLine(0, 6);
+                    NextVerb("Survey system");
                     if (VerbButton("Survey system", Kit.Glyph.Galaxy, goalRefusal, "Survey every planet, moon and anomaly here. The Flag Officer assigns the surveyors, "
                             + "their escorts and who holds at the jump point. Needs a Flag Bridge with System reach."))
                         SubmitFleetCommand(new SurveySystemCommand(selectedFleet.Id));
                 }
             }
-            ImGui.SameLine(0, 6);
+            NextVerb("Refuel at");
             if (helm)
             {
                 if (VerbButton("Refuel", Kit.Glyph.Bolt, null, "Without a captain refuelling is plotted at a colony in range: opens the plotted refuel."))
@@ -82,17 +96,17 @@ namespace Pulsar4X.Client
                 OpenTargets(QuickVerb.Refuel);
             if (orderShip?.CanJump == true || selectedFleet?.AnyShipCanJump == true)
             {
-                ImGui.SameLine(0, 6);
+                NextVerb("Jump");
                 if (VerbButton("Jump", Kit.Glyph.Galaxy, jumpRefusal ?? goalRefusal, "Choose a jump point; the ship goes there and jumps."))
                     OpenTargets(QuickVerb.Jump);
             }
             if (mine && !helm)
             {
-                ImGui.SameLine(0, 6);
+                NextVerb("Mine");
                 if (VerbButton("Mine", Kit.Glyph.Pick, goalRefusal, "Mine surveyed asteroids in this system and haul the ore to the nearest colony that takes it."))
-                    SubmitFleetCommand(new MineAsteroidsCommand(commanded.Value));
+                    SubmitFleetCommand(new MineAsteroidsCommand(commanded));
             }
-            ImGui.SameLine(0, 6);
+            NextVerb("More orders");
             if (Kit.Button("More orders", Kit.Tone.Ghost, Kit.Glyph.Menu, height: 28, px: Kit.SmallPx + 1))
             {
                 ordersLayout.Reset();
@@ -106,8 +120,11 @@ namespace Pulsar4X.Client
                 _quickAnchor = new Vector2(ImGui.GetItemRectMin().X, ImGui.GetItemRectMax().Y + 4);
                 OpenTargets(pending);
             }
-            TargetPopup(galaxy, commanded.Value, helm);
+            TargetPopup(galaxy, commanded, helm);
         }
+
+        /// <summary>The next verb goes on this line when it fits, else on a new one: a narrow panel cuts none of them.</summary>
+        static void NextVerb(string label) => Kit.SameLineIfFits(Kit.Measure(label, Kit.SmallPx + 1).X + Kit.SmallPx + 1 + 6 + 26);
 
         bool VerbButton(string label, Kit.Glyph glyph, string? refusal, string tip)
         {

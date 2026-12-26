@@ -143,6 +143,16 @@ public static class Kit
         TextAt(pos, text, colour, px);
     }
 
+    /// <summary>A small line of at most <paramref name="width"/>: longer text is cut with "...", and whole on hover.</summary>
+    public static void SmallFit(string text, float width, Vector4? colour = null)
+    {
+        var size = Measure(text, SmallPx);
+        TextFit(ImGui.GetCursorScreenPos(), text, width, colour ?? Muted, SmallPx);
+        ImGui.Dummy(new Vector2(MathF.Min(size.X, width), size.Y));
+        if (size.X > width)
+            Tip(text);
+    }
+
     public static void Tip(string text)
     {
         if (text.Length > 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayShort))
@@ -775,8 +785,11 @@ public static class Kit
         return clicked;
     }
 
-    /// <summary>A row of joined buttons, one of them chosen. Returns true when the choice changed.</summary>
-    public static bool Segmented(string id, ref int index, string[] labels, Glyph[]? glyphs = null)
+    /// <summary>
+    /// A row of joined buttons, one of them chosen. Returns true when the choice changed. A button with a line in
+    /// <paramref name="refusals"/> is greyed and says that line on hover.
+    /// </summary>
+    public static bool Segmented(string id, ref int index, string[] labels, Glyph[]? glyphs = null, string?[]? refusals = null)
     {
         var p = ImGui.GetCursorScreenPos();
         var dl = ImGui.GetWindowDrawList();
@@ -795,18 +808,20 @@ public static class Kit
         for (int i = 0; i < labels.Length; i++)
         {
             ImGui.SetCursorScreenPos(new Vector2(x, p.Y + 3));
-            if (ImGui.InvisibleButton($"{id}-{i}", new Vector2(widths[i], h - 6)) && index != i)
+            string? refusal = refusals?[i];
+            if (ImGui.InvisibleButton($"{id}-{i}", new Vector2(widths[i], h - 6)) && index != i && refusal == null)
             {
                 index = i;
                 changed = true;
             }
             if (TutorialHighlight.On)
                 TutorialHighlight.Item($"{id}:{labels[i]}");
-            bool hover = ImGui.IsItemHovered();
+            Tip(refusal ?? "");
+            bool hover = ImGui.IsItemHovered() && refusal == null;
             bool on = index == i;
             if (on)
                 dl.AddRectFilled(new Vector2(x, p.Y + 3), new Vector2(x + widths[i], p.Y + h - 3), U32(SurfaceHover), 7f);
-            var ink = on ? Text : hover ? Text : Muted;
+            var ink = on ? Text : hover ? Text : refusal != null ? Alpha(Faint, 0.6f) : Muted;
             float tx = x + 14;
             if (glyphs != null)
             {

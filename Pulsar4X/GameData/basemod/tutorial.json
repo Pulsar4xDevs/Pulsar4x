@@ -124,7 +124,7 @@
       "Id": "survey",
       "Speaker": "Administrator",
       "Title": "Survey {moon}",
-      "Body": "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: Fleet & Ship Management in her details, then the Orders tab, then Geo survey ... under Actions, then {moon}. {moon} sits under {planet} in the target list; open {planet} with its arrow if it is closed. That plots the trip to {moon} and the survey there, one after the other.",
+      "Body": "Nobody has surveyed {moon} properly yet, and the {ship}'s geo surveyor can. Plot it: Fleet & Ship Management in her details, then the Orders tab, then Geo survey in the list of orders, then {moon}. {moon} sits under {planet} in the target list; open {planet} with its arrow if it is closed. That plots the trip to {moon} and the survey there, one after the other.",
       "Focus": "TutorialShip",
       "Trigger": "SurveyOrdered",
       "ActionHint": "Plot a geo survey of {moon} for the {ship}.",
