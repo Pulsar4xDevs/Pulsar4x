@@ -10,7 +10,7 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The unit designer in the Ground Forces panel: components on the left, and on the right what they make, what it costs, and a test fire
+/// The designer of ground units (<see cref="GroundUnitDesignWindow"/>): components on the left, and on the right what they make, what it costs, and a test fire
 /// against another design. The engine works it all out (<see cref="IGameClient.PreviewGroundDesign"/>); this only holds the list.
 /// </summary>
 internal sealed class GroundUnitDesigner
@@ -43,6 +43,8 @@ internal sealed class GroundUnitDesigner
     /// <summary>A soldier's; empty for a vehicle. Null until the first design is put on the table.</summary>
     string? _species;
     string _name = "";
+    /// <summary>The design that was put on the table last, whose changes stay when it is opened again.</summary>
+    string _from = "";
     List<string> _parts = new();
 
     /// <summary>What the stats are of, and the stats.</summary>
@@ -89,6 +91,13 @@ internal sealed class GroundUnitDesigner
         ImGui.PopStyleColor();
     }
 
+    /// <summary>Puts a copy of a design on the table. One that is there already stays, with its changes.</summary>
+    public void Open(string design, GroundForcesView forces)
+    {
+        if (design != _from && forces.Designs.FirstOrDefault(d => d.Id == design) is { } found)
+            StartFrom(found, forces);
+    }
+
     static bool Same(GroundDesignSpec a, GroundDesignSpec b) => a.Species == b.Species && a.Components.SequenceEqual(b.Components);
 
     /// <summary>All but the rounds: those come with the guns.</summary>
@@ -98,6 +107,7 @@ internal sealed class GroundUnitDesigner
         _parts = design.Components.Where(c => !forces.Components.Any(k => k.Id == c && k.ComesWithGun)).ToList();
         _name = "";
         _saved = "";
+        _from = design.Id;
     }
 
     // ----- the components -----
@@ -109,7 +119,7 @@ internal sealed class GroundUnitDesigner
             StartFrom(first, forces);
         Kit.SameLineIfFits(220, 12);
         ImGui.SetNextItemWidth(220);
-        if (ImGui.BeginCombo("##designer-from", "Start from a design..."))
+        if (ImGui.BeginCombo("##designer-from", forces.Designs.FirstOrDefault(d => d.Id == _from) is { } from ? "From: " + from.Name : "Start from a design..."))
         {
             foreach (var design in forces.Designs.Where(d => d.Species != "" == Soldier))
                 if (ImGui.Selectable($"{design.Name}{(design.Yours ? " (yours)" : "")}##{design.Id}"))

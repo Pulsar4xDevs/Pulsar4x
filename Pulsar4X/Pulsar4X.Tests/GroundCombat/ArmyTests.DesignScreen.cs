@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using Pulsar4X.Api;
+using Pulsar4X.Client;
+using Pulsar4X.Client.Host;
+
+namespace Pulsar4X.Tests.GroundCombat;
+
+public partial class ArmyTests
+{
+    static T Field<T>(object of, string name) => (T)of.GetType().GetField(name, HeadlessClient.Any)!.GetValue(of)!;
+
+    /// <summary>A rifle of one's own from its template to a unit with it, through the windows and tiles of the Design screen.</summary>
+    [Test]
+    public void TheDesignScreen_MakesGroundKit_AndAUnitWithIt()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        FunctionBar.GetInstance().SetActive();
+        GroundForcesView Forces()
+        {
+            GroundForcesSource.Refresh();
+            return GroundForcesSource.Get(screen.Client);
+        }
+        var panel = DesignPanel.GetInstance();
+        var kit = GroundKitDesignWindow.GetInstance();
+        panel.OpenDesigner(DesignTabs.GroundKit, null);
+        screen.Frame(3);
+        Assert.That(panel.DesignerShown, Is.True);
+        Assert.That(kit.StatsForTest, Is.Null, "nothing on the sliders yet");
+
+        foreach (var template in Forces().KitTemplates)
+        {
+            kit.SelectTemplate(template.Id);
+            screen.Frame(3);
+            Assert.That(kit.StatsForTest!.Problem, Is.Empty, template.Id);
+            Assert.That(kit.StatsForTest.Stats, Is.Not.Empty, template.Id);
+        }
+
+        // Something of the game data, and back to the sliders.
+        kit.Open("tank-gun-75mm");
+        Assert.That(kit.InspectedForTest, Is.EqualTo("tank-gun-75mm"));
+        screen.Frame(3);
+        kit.SelectTemplate("chemical-slugthrower");
+        Assert.That(kit.InspectedForTest, Is.Empty);
+        kit.Set("CalibreMm", 6.5);
+        screen.Frame(3);
+        Assert.That(kit.StatsForTest!.ForSoldiers, Is.True);
+        kit.Open(null);
+        Assert.That(kit.SpecForTest.Values["CalibreMm"], Is.EqualTo(6.5), "its tab leaves it as it was");
+
+        // A name that is taken: refused, and nothing is lost.
+        kit.Rename(Forces().Components.First(c => c.Kind == GroundPartKind.Gun).Name);
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        Assert.That(Field<string>(kit, "_saveError"), Does.Contain("already"));
+        Assert.That(kit.SpecForTest.Values["CalibreMm"], Is.EqualTo(6.5));
+        kit.Rename("Long rifle");
+        kit.Save(screen.Client);
+        screen.Frame(3);
+        Assert.That(kit.SpecForTest.Template, Is.Empty, "saved, so the sliders are empty");
+        var rifle = Forces().Components.Single(c => c.Name == "Long rifle");
+        Assert.That((rifle.Yours, rifle.ForSoldiers, rifle.TemplateValues["CalibreMm"]), Is.EqualTo((true, true, 6.5)));
+
+        // Open: it is on the sliders, and changes stay when it is opened again.
+        panel.OpenDesigner(DesignTabs.GroundKit, rifle.Id);
+        screen.Frame(3);
+        Assert.That(kit.SpecForTest.Values["CalibreMm"], Is.EqualTo(6.5));
+        kit.Set("CalibreMm", 8);
+        panel.OpenDesigner(DesignTabs.GroundKit, rifle.Id);
+        Assert.That(kit.SpecForTest.Values["CalibreMm"], Is.EqualTo(8));
+
+        // A unit with it, saved by a click on the button.
+        panel.OpenDesigner(DesignTabs.GroundUnit, "rifle-soldier");
+        var units = GroundUnitDesignWindow.GetInstance().DesignerForTest;
+        var parts = Field<List<string>>(units, "_parts");
+        parts.RemoveAll(p => Forces().Components.First(c => c.Id == p).Kind == GroundPartKind.Gun);
+        parts.Insert(0, rifle.Id);
+        typeof(GroundUnitDesigner).GetField("_name", HeadlessClient.Any)!.SetValue(units, "Marksman");
+        screen.Frame(3);
+        Assert.That(Field<GroundDesignStats>(units, "_stats").Problem, Is.Empty);
+        for (float y = 200; y < 500 && Field<string>(units, "_saved").Length == 0; y += 10)
+            screen.Click(800, y);
+        var marksman = Forces().Designs.Single(d => d.Yours);
+        Assert.That((marksman.Name, marksman.Components.Contains(rifle.Id)), Is.EqualTo(("Marksman", true)));
+
+        // Every kind of tile, in the narrowest panel and the widest.
+        panel.CloseDesigner();
+        var panelWidth = typeof(DockLayout).GetField("_panelWidth", BindingFlags.Static | BindingFlags.NonPublic)!;
+        object widthBefore = panelWidth.GetValue(null)!;
+        foreach (float width in new[] { 420f, 1200f })
+        {
+            panelWidth.SetValue(null, width);
+            for (int i = 0; i < 6; i++)
+            {
+                panel.SetKindForTest(i);
+                screen.Frame(3);
+            }
+        }
+
+        // And from the tile into the designer: its own is the only one there.
+        string Clicked(int kindOfDesign)
+        {
+            panel.CloseDesigner();
+            panel.SetKindForTest(kindOfDesign);
+            screen.Frame(3);
+            for (float y = 180; y < 420 && !panel.DesignerShown; y += 20)
+                screen.Click(300, y);
+            return Field<string>(panel, "_designerKey");
+        }
+        Assert.That(Clicked(3), Is.EqualTo(DesignTabs.GroundUnit));
+        Assert.That(Field<string>(units, "_from"), Is.EqualTo(marksman.Id));
+        Assert.That(Clicked(4), Is.EqualTo(DesignTabs.GroundKit));
+        panelWidth.SetValue(null, widthBefore);
+
+        // On into a group, in the Ground Forces panel, whose own button leads back here.
+        GroundForcesWindow.GetInstance().OpenGroupOf(marksman.Id);
+        screen.Frame(3);
+        Assert.That(GroundForcesWindow.GetInstance().DesignerShown, Is.True);
+        Assert.That(panel.GetActive(), Is.False, "one panel at a time");
+        panel.OpenDesigner(DesignTabs.GroundUnit, null);
+        screen.Frame(3);
+        Assert.That((panel.DesignerShown, GroundForcesWindow.GetInstance().GetActive()), Is.EqualTo((true, false)));
+        panel.SetActive(false);
+        screen.Frame();
+    }
+
+    /// <summary>A tab without a designer would show the list of designs.</summary>
+    [Test]
+    public void EveryTabOfTheDesignScreen_HasItsDesigner()
+    {
+        var world = new World(_start);
+        using var screen = new HeadlessClient(world.Game, world.Colony("Red home").FactionOwnerID);
+        var before = (GroundUnitDesigner.Picture, GroundBattleWindow.OpenHit3D, ShipLogDisplay.OpenHitReplay);
+        try
+        {
+            var tools = UpdateWindowState._uiState.DevTools;
+            tools.Clear();
+            DevToolWindows.Register(UpdateWindowState._uiState);
+            foreach (int tab in Enumerable.Range(1, DesignTabs.Labels.Length - 1))
+            {
+                var tool = tools.Single(t => t.Key == DesignTabs.KeyAt(tab));
+                Assert.That((tool.OpenDesign != null, tool.DrawDesigner != null), Is.EqualTo((true, true)), DesignTabs.Labels[tab]);
+            }
+        }
+        finally
+        {
+            (GroundUnitDesigner.Picture, GroundBattleWindow.OpenHit3D, ShipLogDisplay.OpenHitReplay) = before;
+        }
+    }
+}

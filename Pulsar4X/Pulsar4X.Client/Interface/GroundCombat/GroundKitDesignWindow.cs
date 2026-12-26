@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Threading.Tasks;
+using ImGuiNET;
+using Pulsar4X.Api;
+using Pulsar4X.Client.Interface.Widgets;
+
+namespace Pulsar4X.Client;
+
+/// <summary>
+/// The Design panel's Ground Kit tab, laid out as the ship kit and facility designer is: templates on the left, then the sliders, and on the
+/// right what they make, its rounds and the save button. Under the templates is all the ground kit there is, of the game data and one's own;
+/// a click shows what it is, or puts a weapon of one's own on the sliders. The engine works it all out
+/// (<see cref="IGameClient.PreviewGroundKit"/>).
+/// </summary>
+public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow>
+{
+    static readonly Dictionary<GroundPartKind, string> _kindNames = new()
+    {
+        [GroundPartKind.Hull] = "Chassis and armour", [GroundPartKind.WornArmour] = "Armour and clothing", [GroundPartKind.Engine] = "Engine",
+        [GroundPartKind.RunningGear] = "Tracks and wheels", [GroundPartKind.Gun] = "Weapon", [GroundPartKind.Ammunition] = "Ammunition",
+        [GroundPartKind.Crew] = "Crew", [GroundPartKind.Cargo] = "Cargo and seats", [GroundPartKind.Sensor] = "Sensor", [GroundPartKind.Equipment] = "Equipment",
+    };
+
+    readonly DesignFilterWidget _templateFilter = new(), _kitFilter = new();
+    /// <summary>The game that the draft is of.</summary>
+    IGameClient? _client;
+    /// <summary>The template on the sliders; empty for none.</summary>
+    string _template = "";
+    Dictionary<string, double> _values = new();
+    /// <summary>The saved weapon that the sliders began with.</summary>
+    string _from = "";
+    string _name = "";
+    /// <summary>The kit that is shown in place of the sliders; empty for none.</summary>
+    string _inspected = "";
+    /// <summary>What the sliders make; null when one has moved since.</summary>
+    GroundKitStats? _stats;
+    Task<CommandResult>? _saving;
+    string _saveError = "";
+    bool _created;
+
+    GroundKitDesignWindow() { }
+
+    internal static GroundKitDesignWindow GetInstance()
+    {
+        if (_uiState.TryGetUniqueWindow<GroundKitDesignWindow>(out var window))
+            return window;
+        return _uiState.AddUniqueWindow(new GroundKitDesignWindow());
+    }
+
+    /// <summary>Test hooks: what is on the sliders, and what is shown in their place.</summary>
+    internal GroundKitSpec SpecForTest => new(_name, _template, _values);
+    internal string InspectedForTest => _inspected;
+    internal GroundKitStats? StatsForTest => _stats;
+
+    /// <summary>Puts a saved weapon on the sliders, or leaves them as they were when the id is null. One that is open already keeps its changes.</summary>
+    internal void Open(string? id)
+    {
+        if (Client() is not { } client)
+            return;
+        if (id == null || id == _from)
+            _inspected = "";
+        else
+            Show(id, GroundForcesSource.Get(client));
+    }
+
+    IGameClient? Client()
+    {
+        if (_uiState.GameClient != _client)
+        {
+            _client = _uiState.GameClient;
+            Clear();
+            _created = false;
+        }
+        return _client;
+    }
+
+    void Clear()
+    {
+        _template = _from = _name = _inspected = _saveError = "";
+        _values = new();
+        _stats = null;
+        _saving = null;
+    }
+
+    /// <summary>One's own weapon on the sliders, and anything else as it is.</summary>
+    void Show(string id, GroundForcesView forces)
+    {
+        if (forces.Components.FirstOrDefault(c => c.Id == id) is not { } kit)
+            return;
+        if (!kit.Yours || forces.KitTemplates.All(t => t.Id != kit.Template))
+        {
+            _inspected = id;
+            return;
+        }
+        Clear();
+        (_template, _from, _values) = (kit.Template, id, new(kit.TemplateValues));
+    }
+
+    internal void SelectTemplate(string id)
+    {
+        // The picked template again brings back its sliders from a look at some kit.
+        if (id != _template || _from.Length > 0)
+        {
+            Clear();
+            _template = id;
+        }
+        _inspected = "";
+    }
+
+    internal void Set(string property, double value)
+    {
+        _values[property] = value;
+        _stats = null;
+    }
+
+    internal void Rename(string name) => _name = name;
+
+    internal override void Display()
+    {
+        if (!IsActive)
+            return;
+        ImGui.SetNextWindowSize(new Vector2(1200, 780), ImGuiCond.FirstUseEver);
+        using var w = Window.Scope("Ground Kit Designer", ref IsActive, _flags);
+        if (w.Visible)
+            DrawEmbedded();
+    }
+
+    /// <summary>The designer inside another window (the Design panel).</summary>
+    internal void DrawEmbedded()
+    {
+        if (Client() is not { } client)
+            return;
+        var forces = GroundForcesSource.Get(client);
+        if (forces.Reason.Length > 0)
+        {
+            Kit.Empty("ground-kit-none", Kit.Glyph.Shield, "No ground kit", forces.Reason);
+            return;
+        }
+        FinishSaving();
+        var room = ImGui.GetContentRegionAvail();
+        float left = MathF.Max(180, room.X * 0.15f), gap = ImGui.GetStyle().ItemSpacing.Y;
+        ImGui.BeginGroup();
+        if (ImGui.BeginChild("GroundKitTemplates", new Vector2(left, room.Y * 0.3f), ImGuiChildFlags.Borders))
+            Templates(forces);
+        ImGui.EndChild();
+        if (ImGui.BeginChild("GroundKitList", new Vector2(left, room.Y * 0.7f - gap), ImGuiChildFlags.Borders))
+            List(forces);
+        ImGui.EndChild();
+        ImGui.EndGroup();
+        ImGui.SameLine();
+        if (ImGui.BeginChild("GroundKitDesign", new Vector2(0, room.Y), ImGuiChildFlags.None))
+        {
+            if (forces.Components.FirstOrDefault(c => c.Id == _inspected) is { } kit)
+                Inspect(kit);
+            else if (forces.KitTemplates.FirstOrDefault(t => t.Id == _template) is { } template)
+                Design(client, forces, template);
+            else
+                Message(_created ? "The design has been saved. You can put it in a unit under Ground Units." : "Please select a template on the left.");
+        }
+        ImGui.EndChild();
+    }
+
+    // ----- on the left -----
+
+    void Templates(GroundForcesView forces)
+    {
+        DisplayHelpers.Header("Select a Template",
+            "Ground kit templates act as a framework for designing weapons.\n\n" +
+            "Select a template and then design the attributes of the weapon to your specification.\n" +
+            "Once the design is saved it can be put in your ground units.");
+        _templateFilter.Draw("##ground-template-filter", forces.KitTemplates, t => new DesignFilterEntry(t.Name, "", t.Kind, t.Description), out var filtered);
+        foreach (var template in filtered)
+        {
+            if (ImGui.Selectable(template.Name + "###ground-template-" + template.Id, _inspected.Length == 0 && template.Id == _template))
+                SelectTemplate(template.Id);
+            DisplayHelpers.DescriptiveTooltip(template.Name, template.Kind, template.Description);
+        }
+        if (forces.KitTemplates.Count == 0)
+            PlainText.Wrapped("The game data have no templates for ground kit.");
+    }
+
+    void List(GroundForcesView forces)
+    {
+        DisplayHelpers.Header("All Ground Kit",
+            "What ground units are made of. Click on something to see what it is.\n" +
+            "A click on a weapon of your own puts it on the sliders, to make another from it.");
+        _kitFilter.Draw("##ground-kit-filter", forces.Components,
+            c => new DesignFilterEntry(c.Name, new[] { c.ForSoldiers ? "Soldier" : "Vehicle or gun" }.Concat(c.Yours ? new[] { "Your own" } : Array.Empty<string>()).ToList(), _kindNames[c.Kind], c.Text), out var filtered);
+        foreach (var kit in filtered.OrderByDescending(c => c.Yours).ThenBy(c => _kindNames[c.Kind], StringComparer.CurrentCulture).ThenBy(c => c.Name, StringComparer.CurrentCulture))
+        {
+            if (kit.Yours)
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.GoodColor);
+            if (ImGui.Selectable(kit.Name + "###ground-kit-" + kit.Id, kit.Id == (_inspected.Length > 0 ? _inspected : _from)))
+                Show(kit.Id, forces);
+            if (kit.Yours)
+                ImGui.PopStyleColor();
+            DisplayHelpers.DescriptiveTooltip(kit.Name, _kindNames[kit.Kind], kit.Text);
+        }
+    }
+
+    // ----- something as it is -----
+
+    static void Inspect(GroundComponentView kit)
+    {
+        if (ImGui.BeginChild("GroundKitInspect", Vector2.Zero, ImGuiChildFlags.Borders))
+        {
+            DisplayHelpers.Header(kit.Name);
+            PlainText.Wrapped(kit.Text);
+            ImGui.NewLine();
+            Table("GroundKitInspectTable", "Attribute", "Value", new (string, string)[]
+            {
+                ("Type", _kindNames[kit.Kind]), ("For", kit.ForSoldiers ? "a soldier" : "a vehicle or gun carriage"), ("Mass", Stringify.Mass(kit.MassKg)),
+                ("Worn on", kit.WornOn), ("Size", kit.SizeM.Count == 3 && kit.SizeM.Any(s => s > 0) ? $"{kit.SizeM[0]:0.##} x {kit.SizeM[1]:0.##} x {kit.SizeM[2]:0.##} m" : ""),
+                ("Made of", kit.Material.Replace('-', ' ')), ("Hit points", kit.HitPoints > 0 ? $"{kit.HitPoints:0.#}" : ""), ("Supplies for others", kit.SupplyPoints > 0 ? $"{kit.SupplyPoints:0.#}" : ""),
+                ("Forward observer", kit.Observer ? "yes" : ""), ("Origin", kit.Yours ? "your own design" : "the game data"),
+            }.Where(row => row.Item2.Length > 0));
+            ImGui.NewLine();
+            if (kit.ComesWithGun)
+                PlainText.Wrapped("It comes with its weapon, as much as there is room for.");
+            if (ImGui.Button("Open Ground Unit Designer"))
+                DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
+        }
+        ImGui.EndChild();
+    }
+
+    // ----- a weapon being designed -----
+
+    void Design(IGameClient client, GroundForcesView forces, GroundKitTemplateView template)
+    {
+        _stats ??= client.PreviewGroundKit(new GroundKitSpec("", _template, _values));
+        var stats = _stats;
+        var room = ImGui.GetContentRegionAvail();
+        if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y), ImGuiChildFlags.Borders))
+        {
+            DisplayHelpers.Header("Specifications",
+                "Configure the specifications for the weapon below.\n\n" +
+                "Different settings will determine the statistics and capabilities\n" +
+                "of the weapon, and whether a soldier can carry it.");
+            Presets(template);
+            foreach (var property in template.Properties)
+            {
+                ImGui.PushID(property.Id);
+                Property(property);
+                ImGui.PopID();
+            }
+        }
+        ImGui.EndChild();
+        ImGui.SameLine();
+
+        // Right column: statistics and costs on top, the rounds in the middle, finalize at the bottom.
+        var position = ImGui.GetCursorPos();
+        if (ImGui.BeginChild("GroundKitStatistics", new Vector2(room.X * 0.49f, room.Y * 0.36f), ImGuiChildFlags.Borders))
+        {
+            DisplayHelpers.Header("Statistics");
+            Table("GroundKitStatsTable", "Attribute", "Value", stats.Stats.Where(s => s.Section != "Rounds").Select(s => (s.Name, s.Value)));
+            ImGui.NewLine();
+            DisplayHelpers.Header("Resources Required");
+            Table("GroundKitCostsTable", "Resource", "Quantity Needed", stats.Goods.Where(g => g.Value > 0).Select(g => (forces.GoodNames.GetValueOrDefault(g.Key, g.Key), Stringify.Mass(g.Value, "0.##"))));
+        }
+        ImGui.EndChild();
+
+        ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.368f));
+        if (ImGui.BeginChild("GroundKitRounds", new Vector2(room.X * 0.49f, room.Y * 0.37f), ImGuiChildFlags.Borders))
+        {
+            DisplayHelpers.Header("Rounds", "The weapon comes with them: a unit takes along as many as it has room for.");
+            foreach (var round in stats.Stats.Where(s => s.Section == "Rounds"))
+            {
+                ImGui.TextUnformatted(round.Name);
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
+                PlainText.Wrapped(round.Value);
+                ImGui.PopStyleColor();
+            }
+        }
+        ImGui.EndChild();
+
+        ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.746f));
+        if (ImGui.BeginChild("GroundKitFinalize", new Vector2(room.X * 0.49f, room.Y * 0.254f), ImGuiChildFlags.Borders))
+        {
+            var size = ImGui.GetContentRegionAvail();
+            float bottom = ImGui.GetCursorPosY() + size.Y;
+            DisplayHelpers.Header("Finalize the Design");
+            ImGui.Text("Name");
+            ImGui.SetNextItemWidth(size.X);
+            ImGui.InputTextWithHint("###ground-kit-name", _name.Length == 0 && forces.Components.FirstOrDefault(c => c.Id == _from) is { } from ? $"A new design, from {from.Name}" : "Name of the new design", ref _name, 60);
+            string problem = stats.Problem.Length > 0 ? stats.Problem : _saveError;
+            if (problem.Length > 0)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Styles.BadColor);
+                PlainText.Wrapped(problem);
+                ImGui.PopStyleColor();
+            }
+            ImGui.SetCursorPosY(MathF.Max(ImGui.GetCursorPosY(), bottom - ImGui.GetFrameHeight()));
+            ImGui.BeginDisabled(stats.Problem.Length > 0 || _name.Trim().Length == 0 || _saving != null);
+            if (ImGui.Button("Save", new Vector2(size.X, 0)))
+                Save(client);
+            ImGui.EndDisabled();
+        }
+        ImGui.EndChild();
+    }
+
+    internal void Save(IGameClient client)
+    {
+        _saveError = "";
+        _saving = client.SubmitCommandAsync(new SaveGroundKitCommand(client.Session.FactionId, new GroundKitSpec(_name, _template, new Dictionary<string, double>(_values))));
+    }
+
+    /// <summary>Once it is saved, the sliders go, so that nobody ends up trying to change the design. Refused, they stay.</summary>
+    void FinishSaving()
+    {
+        if (_saving is not { IsCompleted: true } saving)
+            return;
+        _saving = null;
+        GroundForcesSource.Refresh();
+        if (saving.IsCompletedSuccessfully && saving.Result.Accepted)
+        {
+            Clear();
+            _created = true;
+        }
+        else
+            _saveError = saving.IsCompletedSuccessfully ? CommandRefusalNotice.MessageFor(saving.Result) ?? "" : "The design could not be saved.";
+    }
+
+    void Presets(GroundKitTemplateView template)
+    {
+        if (template.Presets.Count == 0)
+            return;
+        ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X);
+        if (ImGui.BeginCombo("##ground-kit-preset", "Start from..."))
+        {
+            foreach (var preset in template.Presets)
+                if (ImGui.Selectable(preset.Name))
+                {
+                    _values = new(preset.Values);
+                    _stats = null;
+                }
+            ImGui.EndCombo();
+        }
+        ImGui.NewLine();
+    }
+
+    void Property(GroundKitPropertyView property)
+    {
+        double value = _values.GetValueOrDefault(property.Id, property.Default);
+        if (property.Toggle)
+        {
+            bool on = value != 0;
+            if (ImGui.Checkbox(property.Name, ref on))
+                Set(property.Id, on ? 1 : 0);
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(property.Description);
+            return;
+        }
+
+        ImGui.TextUnformatted(property.Unit.Length > 0 ? $"{property.Name} ({property.Unit})" : property.Name);
+        ImGui.SameLine();
+        ImGui.Text("[?]");
+        if (ImGui.IsItemHovered())
+            PlainText.Tooltip(property.Description);
+        float width = ImGui.GetContentRegionAvail().X;
+        ImGui.SetNextItemWidth(width);
+        if (property.Options.Count > 0)
+        {
+            int selection = (int)value;
+            if (ImGui.Combo("###Select", ref selection, property.Options.ToArray(), property.Options.Count))
+                Set(property.Id, selection);
+        }
+        else
+        {
+            bool slid = property.Log
+                ? DotSlider.SliderDoubleLog("##scaler", ref value, property.Min, property.Max, property.Step)
+                : DotSlider.SliderDouble("##scaler", ref value, property.Min, property.Max);
+            if (slid)
+                // To a step; Round takes away the dust of the multiplication.
+                Set(property.Id, Math.Clamp(Math.Round(Math.Round(value / property.Step) * property.Step, 6), property.Min, property.Max));
+            var io = ImGui.GetIO();
+            ImGui.SetNextItemWidth(width);
+            if (ImGui.InputDouble("##input", ref value, DesignerModifierStep.Amount(property.Step, io.KeyShift, io.KeyCtrl), DesignerModifierStep.Amount(property.Step, false, true),
+                    property.Step % 1 == 0 ? "%.0f" : "%.2f"))
+                Set(property.Id, Math.Clamp(value, property.Min, property.Max));
+            if (ImGui.IsItemHovered())
+                PlainText.Tooltip(DesignerModifierStep.Tooltip);
+        }
+        ImGui.NewLine();
+    }
+
+    static void Table(string id, string left, string right, IEnumerable<(string Name, string Value)> rows)
+    {
+        if (!ImGui.BeginTable(id, 2, Styles.TableFlags | ImGuiTableFlags.SizingStretchProp))
+            return;
+        ImGui.TableSetupColumn(left, ImGuiTableColumnFlags.WidthStretch, 0.4f);
+        ImGui.TableSetupColumn(right, ImGuiTableColumnFlags.WidthStretch, 0.6f);
+        ImGui.TableHeadersRow();
+        foreach (var (name, value) in rows)
+        {
+            ImGui.TableNextColumn();
+            ImGui.TextUnformatted(name);
+            ImGui.TableNextColumn();
+            PlainText.Wrapped(value);
+        }
+        ImGui.EndTable();
+    }
+
+    static void Message(string message)
+    {
+        var size = ImGui.GetContentRegionAvail();
+        var text = ImGui.CalcTextSize(message);
+        ImGui.SetCursorPos(new Vector2(size.X / 2 - text.X / 2, size.Y / 2 - text.Y / 2));
+        ImGui.TextUnformatted(message);
+    }
+}

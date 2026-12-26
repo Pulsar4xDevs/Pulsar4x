@@ -98,7 +98,7 @@ namespace Pulsar4X.Client
         internal Entity? AutotestPreviewBody { get => _previewBody; set => _previewBody = value; }
 
 
-        /// <summary>Each instance holds its own draft: the Design panel's Component and Facility tabs have one each.</summary>
+        /// <summary>Each instance holds its own draft: the Design panel's Ship Kit and Facilities tabs have one each.</summary>
         internal ComponentDesignDisplay() { }
 
         /// <summary>The saved design being edited, or null for a new one.</summary>

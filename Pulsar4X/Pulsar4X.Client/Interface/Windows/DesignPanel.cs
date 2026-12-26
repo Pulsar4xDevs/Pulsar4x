@@ -10,16 +10,16 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client
 {
     /// <summary>
-    /// The Design function, drawn with <see cref="Kit"/>: the faction's ship, part and missile designs as tiles, one kind at a
-    /// time. A tile says the design's state in words and opens its designer in one click; the New button opens a designer on a
+    /// The Design function, drawn with <see cref="Kit"/>: the faction's designs of ships, their kit, facilities, ground units and
+    /// their kit, and missiles, as tiles, one kind at a time. A tile says the design's state in words and opens its designer in one click; the New button opens a designer on a
     /// fresh one. With a designer open, the panel goes wide and shows the designer alone. The tabs on top (<see cref="DesignTabs"/>)
-    /// go between the designs and the ship, component and facility designers, each kept as it was left.
+    /// go between the designs and the designers, each kept as it was left.
     /// </summary>
     public class DesignPanel : UniquePulsarGuiWindow<DesignPanel>
     {
         internal const string Title = "Design";
 
-        enum Kind { Ships, Parts, Missiles }
+        enum Kind { Ships, Parts, Facilities, GroundUnits, GroundKit, Missiles }
         Kind _kind = Kind.Ships;
         string _filter = "";
         bool _hideObsolete;
@@ -74,16 +74,14 @@ namespace Pulsar4X.Client
 
         // ---- The tabs, over the designs and every designer --------------------------------------------------------------
 
-        static readonly Kit.Glyph[] TabGlyphs = { Kit.Glyph.Grid, Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory };
+        static readonly Kit.Glyph[] TabGlyphs = { Kit.Glyph.Grid, Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory, Kit.Glyph.Army, Kit.Glyph.Shield };
+        static readonly Kit.Glyph[] KindGlyphs = { Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Factory, Kit.Glyph.Army, Kit.Glyph.Shield, Kit.Glyph.Up };
 
         private void Tabs()
         {
-            // In the narrowest panel the four tabs fit only without their glyphs.
-            float width = 6 + DesignTabs.Labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
-            var glyphs = width <= ImGui.GetContentRegionAvail().X ? TabGlyphs : null;
             float rowY = ImGui.GetCursorPosY();
             int tab = DesignTabs.IndexOf(_designerKey);
-            if (Kit.Segmented("design-tab", ref tab, DesignTabs.Labels, glyphs))
+            if (Switch("design-tab", ref tab, DesignTabs.Labels, TabGlyphs))
                 ShowTab(DesignTabs.KeyAt(tab));
             float rowH = ImGui.GetItemRectSize().Y;
             Kit.Tip("Each designer keeps its unsaved changes until you open another design in it.");
@@ -102,6 +100,26 @@ namespace Pulsar4X.Client
             ImGui.SameLine(0, 8);
             ImGui.SetCursorPosY(rowY + (rowH - titleH) * 0.5f);
             Kit.Title(name, titlePx);
+        }
+
+        static float SwitchWidth(IEnumerable<string> labels, bool glyphs) => 6 + labels.Sum(l => Kit.Measure(l, Kit.BodyPx).X + 28 + (glyphs ? Kit.BodyPx + 6 : 0));
+
+        /// <summary>A row of joined buttons that in a narrow panel goes without its glyphs, and in a narrower one takes two rows.</summary>
+        static bool Switch(string id, ref int index, string[] labels, Kit.Glyph[] glyphs)
+        {
+            float room = ImGui.GetContentRegionAvail().X;
+            if (SwitchWidth(labels, true) <= room)
+                return Kit.Segmented(id, ref index, labels, glyphs);
+            if (SwitchWidth(labels, false) <= room)
+                return Kit.Segmented(id, ref index, labels);
+            int half = labels.Length / 2, second = index - half;
+            bool changed = Kit.Segmented(id, ref index, labels[..half]);
+            if (Kit.Segmented(id + "-more", ref second, labels[half..]))
+            {
+                index = second + half;
+                changed = true;
+            }
+            return changed;
         }
 
         /// <summary>Shows a designer as it was left, or the designs when <paramref name="key"/> is null.</summary>
@@ -141,27 +159,36 @@ namespace Pulsar4X.Client
         private void Library(IClientGalaxy galaxy, ComponentDesignsSnapshot designs)
         {
             var ships = designs.ShipDesigns;
-            var parts = designs.Designs;
+            var facilityTemplates = designs.Templates.Where(DesignTabs.IsFacility).Select(t => t.Id).ToHashSet();
+            var parts = designs.Designs.Where(d => !facilityTemplates.Contains(d.TemplateId)).ToList();
+            var facilities = designs.Designs.Where(d => facilityTemplates.Contains(d.TemplateId)).ToList();
             var missiles = designs.MissileDesigns;
+            var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
+            var units = forces.Designs.Where(d => d.Yours).ToList();
+            // Its rounds come with a weapon, and are not designed on their own.
+            var kit = forces.Components.Where(c => c.Yours && c.Template.Length > 0).ToList();
 
-            // The tutorial asking for a new ship or part design: show that kind, so its New button is on screen.
-            if (TutorialHighlight.Targets("design-new:component-design")) _kind = Kind.Parts;
+            // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
+            if (TutorialHighlight.Targets("design-new:component-design"))
+                _kind = facilityTemplates.Any(t => TutorialHighlight.Targets("componentdesign-template:" + t)) ? Kind.Facilities : Kind.Parts;
             else if (TutorialHighlight.Targets("design-new:ship-design")) _kind = Kind.Ships;
 
             Kit.Title(Title, Kit.HeroPx);
-            string[] kinds = { $"Ships  {ships.Count}", $"Parts  {parts.Count}", $"Missiles  {missiles.Count}" };
-            var glyphs = new[] { Kit.Glyph.Rocket, Kit.Glyph.Wrench, Kit.Glyph.Up };
-            float segW = 6 + kinds.Sum(k => Kit.Measure(k, Kit.BodyPx).X + 28 + Kit.BodyPx + 6);
-            ImGui.SameLine();
-            Kit.RightAlign(segW);
+            string[] kinds = { $"Ships  {ships.Count}", $"Ship Kit  {parts.Count}", $"Facilities  {facilities.Count}", $"Ground Units  {units.Count}", $"Ground Kit  {kit.Count}", $"Missiles  {missiles.Count}" };
+            float segW = SwitchWidth(kinds, true);
+            if (ImGui.GetItemRectSize().X + 20 + segW <= ImGui.GetContentRegionAvail().X)
+            {
+                ImGui.SameLine();
+                Kit.RightAlign(segW);
+            }
             int kind = (int)_kind;
-            if (Kit.Segmented("design-kind", ref kind, kinds, glyphs))
+            if (Switch("design-kind", ref kind, kinds, KindGlyphs))
             {
                 _kind = (Kind)kind;
                 _confirmDelete = null;
             }
 
-            Toolbar(designs);
+            Toolbar();
 
             // Ship designs that can't fly: said first, with the design to open.
             var grounded = ships.Where(s => !s.IsValid && !s.IsObsolete).ToList();
@@ -179,7 +206,10 @@ namespace Pulsar4X.Client
                 switch (_kind)
                 {
                     case Kind.Ships: ShipTiles(galaxy, ships); break;
-                    case Kind.Parts: PartTiles(designs); break;
+                    case Kind.Parts: PartTiles(designs, parts, "New ship kit", DesignTabs.Component); break;
+                    case Kind.Facilities: PartTiles(designs, facilities, "New facility", DesignTabs.Facility); break;
+                    case Kind.GroundUnits: GroundUnitTiles(forces, units); break;
+                    case Kind.GroundKit: GroundKitTiles(forces, kit); break;
                     case Kind.Missiles: MissileTiles(missiles); break;
                 }
                 ImGui.Dummy(new Vector2(0, 6));
@@ -189,7 +219,7 @@ namespace Pulsar4X.Client
         }
 
         /// <summary>Search, hiding obsolete designs, and the New button for the kind shown.</summary>
-        private void Toolbar(ComponentDesignsSnapshot designs)
+        private void Toolbar()
         {
             float searchW = MathF.Min(260, ImGui.GetContentRegionAvail().X * 0.4f);
             ImGui.SetNextItemWidth(searchW);
@@ -198,33 +228,47 @@ namespace Pulsar4X.Client
             ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 7));
             ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 9f);
             ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
-            ImGui.InputTextWithHint("##design-filter", _kind == Kind.Parts ? "Search parts by name or type" : "Search by name", ref _filter, 64);
+            ImGui.InputTextWithHint("##design-filter", _kind is Kind.Ships or Kind.Missiles ? "Search by name" : "Search by name or type", ref _filter, 64);
             ImGui.PopStyleVar(3);
             ImGui.PopStyleColor(2);
-            ImGui.SameLine(0, 14);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 5);
-            Kit.Toggle("##design-hide-obsolete", "Hide obsolete", ref _hideObsolete);
+            float rowY = ImGui.GetItemRectMin().Y;
+            // Ground units and their kit are never marked obsolete.
+            if (_kind is not (Kind.GroundUnits or Kind.GroundKit))
+            {
+                ImGui.SameLine(0, 14);
+                ImGui.SetCursorPosY(ImGui.GetCursorPosY() + 5);
+                Kit.Toggle("##design-hide-obsolete", "Hide obsolete", ref _hideObsolete);
+            }
 
             var (label, key, tutorial) = _kind switch
             {
                 Kind.Ships => ("New ship design", "ship-design", "design-new:ship-design"),
-                Kind.Parts => ("New part design", "component-design", "design-new:component-design"),
+                Kind.Parts => ("New ship kit", DesignTabs.Component, "design-new:component-design"),
+                Kind.Facilities => ("New facility", DesignTabs.Facility, "design-new:component-design"),
+                Kind.GroundUnits => ("New ground unit", DesignTabs.GroundUnit, null),
+                Kind.GroundKit => ("New ground kit", DesignTabs.GroundKit, null),
                 _ => ("New missile design", "missile-design", (string?)null),
             };
             float bw = Kit.Measure(label, Kit.BodyPx).X + Kit.BodyPx + 32;
-            ImGui.SameLine();
-            Kit.RightAlign(bw);
-            ImGui.SetCursorPosY(ImGui.GetCursorPosY() - 5);
-            if (Kit.Button(label + "##design-new", Kit.Tone.Primary, Kit.Glyph.Plus))
+            // On a line of its own in the narrowest panel.
+            if (ImGui.GetItemRectMax().X + 10 + bw <= ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X)
             {
-                // The tutorial asking for a facility: its template is under the Facility tab.
-                bool facility = _kind == Kind.Parts && designs.Templates.Any(t => DesignTabs.IsFacility(t) && TutorialHighlight.Targets("componentdesign-template:" + t.Id));
-                OpenDesigner(facility ? DesignTabs.Facility : key, null);
+                ImGui.SameLine();
+                Kit.RightAlign(bw);
+                ImGui.SetCursorScreenPos(new Vector2(ImGui.GetCursorScreenPos().X, rowY));
             }
+            if (Kit.Button(label + "##design-new", Kit.Tone.Primary, Kit.Glyph.Plus))
+                OpenDesigner(key, null);
             if (TutorialHighlight.On && tutorial != null)
                 TutorialHighlight.Item(tutorial);
-            if (_kind == Kind.Parts)
-                Kit.Tip("Pick a template in the component designer: an engine, a tank, a bridge. Colony facilities have their own tab.");
+            Kit.Tip(_kind switch
+            {
+                Kind.Parts => "Pick a template in the designer: an engine, a tank, a bridge.",
+                Kind.Facilities => "Pick a template in the designer: a mine, a warehouse, a power plant.",
+                Kind.GroundUnits => "Put a soldier's or a vehicle's kit together.",
+                Kind.GroundKit => "Pick a template in the designer: a slugthrower, an energy weapon, a railgun.",
+                _ => "",
+            });
         }
 
         private bool Shown(string name, string type, bool obsolete)
@@ -350,15 +394,15 @@ namespace Pulsar4X.Client
             return took;
         }
 
-        // ---- Parts ------------------------------------------------------------------------------------------------------
+        // ---- Ship kit and facilities ------------------------------------------------------------------------------------
 
-        private void PartTiles(ComponentDesignsSnapshot designs)
+        private void PartTiles(ComponentDesignsSnapshot designs, IReadOnlyList<ComponentDesignSummary> all, string add, string designer)
         {
             var templates = designs.Templates.ToDictionary(t => t.Id);
             string TypeOf(ComponentDesignSummary d)
                 => templates.TryGetValue(d.TemplateId, out var t) && !string.IsNullOrEmpty(t.ComponentType) ? t.ComponentType : "Other";
 
-            var matching = designs.Designs.Where(d => Shown(d.Name, TypeOf(d), d.IsObsolete)).ToList();
+            var matching = all.Where(d => Shown(d.Name, TypeOf(d), d.IsObsolete)).ToList();
             var types = matching.GroupBy(TypeOf).OrderBy(g => g.Key, StringComparer.CurrentCulture).ToList();
             if (_partType.Length > 0 && types.All(t => t.Key != _partType))
                 _partType = "";
@@ -377,7 +421,9 @@ namespace Pulsar4X.Client
                 .OrderBy(d => d.IsObsolete).ThenBy(d => TypeOf(d), StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
             if (parts.Count == 0)
             {
-                Kit.Empty("design-no-parts", Kit.Glyph.Wrench, "No part design matches", "Clear the search, pick another kind, or show obsolete designs.");
+                if (Kit.Empty("design-no-parts", Kit.Glyph.Wrench, all.Count == 0 ? "No designs yet" : "No design matches",
+                        all.Count == 0 ? "Start from a template and set it up as you like." : "Clear the search, pick another kind, or show obsolete designs.", all.Count == 0 ? add : null))
+                    OpenDesigner(designer, null);
                 return;
             }
             var (columns, w) = Grid(240);
@@ -399,7 +445,7 @@ namespace Pulsar4X.Client
                 else if (p.IsCrate) facts.Add("ships as a crate");
                 else if (p.IsSiteOnly) facts.Add("built on site");
                 Kit.TextFit(min + new Vector2(14, 56), string.Join("  ·  ", facts), w - 28, Kit.Muted, Kit.SmallPx);
-                Kit.Tip($"{p.Name}: {p.TemplateName}\nClick to open it in the part designer.");
+                Kit.Tip($"{p.Name}: {p.TemplateName}\nClick to open it in the designer.");
                 bool took = false;
                 if (hovered && _uiState.GameClient is { } client)
                 {
@@ -417,6 +463,59 @@ namespace Pulsar4X.Client
                 Kit.EndTile(min, size);
                 if (clicked && !took)
                     OpenDesigner("component-design", p.Id);
+            }
+        }
+
+        // ---- Ground units and their kit ---------------------------------------------------------------------------------
+
+        private void GroundUnitTiles(GroundForcesView forces, IReadOnlyList<GroundDesignView> all)
+        {
+            string TypeOf(GroundDesignView d) => d.Species.Length == 0 ? "Vehicle or gun" : "Soldier";
+            var units = all.Where(d => Shown(d.Name, TypeOf(d), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(d => d.Name, StringComparer.CurrentCulture).ToList();
+            if (units.Count == 0)
+            {
+                if (Kit.Empty("design-no-ground-units", Kit.Glyph.Army, all.Count == 0 ? "No ground units of your own yet" : "No ground unit matches",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "A ground unit is a soldier or a vehicle and what is on it: weapons, armour, equipment. Armies are raised from them.",
+                        all.Count == 0 && forces.Reason.Length == 0 ? "New ground unit" : null))
+                    OpenDesigner(DesignTabs.GroundUnit, null);
+                return;
+            }
+            var names = forces.Components.Where(c => !c.ComesWithGun).ToDictionary(c => c.Id, c => c.Name);
+            GroundTiles("ground-unit-", units, u => u.Id, u => u.Name, TypeOf,
+                u => string.Join(", ", u.Components.Distinct().Where(names.ContainsKey).Select(c => names[c])), DesignTabs.GroundUnit);
+        }
+
+        private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
+        {
+            var templates = forces.KitTemplates.ToDictionary(t => t.Id, t => t.Name);
+            string TypeOf(GroundComponentView c) => templates.GetValueOrDefault(c.Template, "Weapon");
+            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
+            if (kit.Count == 0)
+            {
+                if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground kit of your own yet" : "No ground kit matches",
+                        all.Count > 0 ? "Clear the search." : forces.Reason.Length > 0 ? forces.Reason : "Weapons for your ground units, from a rifle to a howitzer. The designer also shows all the kit there is.",
+                        all.Count == 0 && forces.Reason.Length == 0 ? "New ground kit" : null))
+                    OpenDesigner(DesignTabs.GroundKit, null);
+                return;
+            }
+            GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit);
+        }
+
+        private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer)
+        {
+            var (columns, w) = Grid(240);
+            var size = new Vector2(w, 84);
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (i % columns != 0) ImGui.SameLine(0, 10);
+                bool clicked = Kit.BeginTile(id + idOf(items[i]), size, out var min, out _);
+                Kit.TextFit(min + new Vector2(14, 12), nameOf(items[i]), w - 28, Kit.Text);
+                Kit.TextFit(min + new Vector2(14, 34), typeOf(items[i]), w - 28, Kit.Faint, Kit.SmallPx);
+                Kit.TextFit(min + new Vector2(14, 56), textOf(items[i]), w - 28, Kit.Muted, Kit.SmallPx);
+                Kit.Tip($"{nameOf(items[i])}: {textOf(items[i])}\nClick to open it in the designer.");
+                Kit.EndTile(min, size);
+                if (clicked)
+                    OpenDesigner(designer, idOf(items[i]));
             }
         }
 
@@ -488,14 +587,17 @@ namespace Pulsar4X.Client
 
         private static Kind KindOf(string key) => key switch
         {
-            DesignTabs.Component or DesignTabs.Facility => Kind.Parts,
+            DesignTabs.Component => Kind.Parts,
+            DesignTabs.Facility => Kind.Facilities,
+            DesignTabs.GroundUnit => Kind.GroundUnits,
+            DesignTabs.GroundKit => Kind.GroundKit,
             DesignTabs.Missile => Kind.Missiles,
             _ => Kind.Ships,
         };
 
         internal void CloseDesigner() => _designerKey = null;
 
-        /// <summary>Test hook: which kind of design shows (0 ships, 1 parts, 2 missiles).</summary>
+        /// <summary>Test hook: which kind of design shows (0 ships, 1 ship kit, 2 facilities, 3 ground units, 4 ground kit, 5 missiles).</summary>
         internal void SetKindForTest(int kind) => _kind = (Kind)kind;
 
         /// <summary>A designer is showing: the panel opens wide, over the map.</summary>

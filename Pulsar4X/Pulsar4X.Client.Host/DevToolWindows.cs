@@ -12,6 +12,30 @@ namespace Pulsar4X.Client.Host;
 /// </summary>
 public static class DevToolWindows
 {
+    /// <summary>The Design panel's Ground Units and Ground Kit tabs.</summary>
+    internal static void RegisterGroundDesigners(GlobalUIState state)
+    {
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundUnit, "Design a new ground unit",
+            () => GroundUnitDesignWindow.GetInstance().ToggleActive(),
+            () => GroundUnitDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundUnitDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => GroundUnitDesignWindow.GetInstance().DrawEmbedded(),
+        });
+
+        state.RegisterDevTool(new DevToolRegistration(
+            DesignTabs.GroundKit, "Design new ground kit",
+            () => GroundKitDesignWindow.GetInstance().ToggleActive(),
+            () => GroundKitDesignWindow.GetInstance().GetActive(),
+            DevToolPlacement.DesignPanel)
+        {
+            OpenDesign = id => GroundKitDesignWindow.GetInstance().Open(id),
+            DrawDesigner = () => GroundKitDesignWindow.GetInstance().DrawEmbedded(),
+        });
+    }
+
     public static void Register(GlobalUIState state)
     {
         state.RegisterDevTool(new DevToolRegistration(
@@ -127,7 +151,7 @@ public static class DevToolWindows
             DrawDesigner = () => ComponentDesignWindow.GetInstance().DrawEmbedded(false),
         });
 
-        // The same designer on the colony facilities' templates, with its own draft (the Design panel's Facility tab).
+        // The same designer on the colony facilities' templates, with its own draft (the Design panel's Facilities tab).
         state.RegisterDevTool(new DevToolRegistration(
             DesignTabs.Facility, "Design a new facility",
             () => ComponentDesignWindow.GetInstance().ToggleActive(),
@@ -162,6 +186,8 @@ public static class DevToolWindows
             OpenDesign = id => MissileDesignWindow.GetInstance().Open(id),
             DrawDesigner = () => MissileDesignWindow.GetInstance().DrawEmbedded(),
         });
+
+        RegisterGroundDesigners(state);
 
         state.RegisterDevTool(new DevToolRegistration(
             "components-window", "Show Components Window",

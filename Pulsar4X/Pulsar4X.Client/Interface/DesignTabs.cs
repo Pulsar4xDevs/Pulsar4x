@@ -5,8 +5,9 @@ using Pulsar4X.Api;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The Design window's tabs: All designs | Ship | Component | Facility. Each tab but the first is a designer with its own working
-/// draft, by dev tool key; the missile designer has no tab and is reached from All designs. No ImGui here, so it can be tested.
+/// The Design window's tabs: All designs | Ships | Ship Kit | Facilities | Ground Units | Ground Kit. Each tab but the first is a
+/// designer with its own working draft, by dev tool key; the missile designer has no tab and is reached from All designs. No ImGui
+/// here, so it can be tested.
 /// </summary>
 public static class DesignTabs
 {
@@ -14,11 +15,13 @@ public static class DesignTabs
     public const string Component = "component-design";
     public const string Facility = "facility-design";
     public const string Missile = "missile-design";
+    public const string GroundUnit = "ground-unit-design";
+    public const string GroundKit = "ground-kit-design";
 
-    public static readonly string[] Labels = { "All designs", "Ship", "Component", "Facility" };
+    public static readonly string[] Labels = { "All designs", "Ships", "Ship Kit", "Facilities", "Ground Units", "Ground Kit" };
 
     /// <summary>The designer behind each of <see cref="Labels"/>; null is the list of designs.</summary>
-    static readonly string?[] Keys = { null, Ship, Component, Facility };
+    static readonly string?[] Keys = { null, Ship, Component, Facility, GroundUnit, GroundKit };
 
     /// <summary>The tab lit while the designer <paramref name="key"/> shows (null: the list of designs), or -1 when it has no tab.</summary>
     public static int IndexOf(string? key) => Array.IndexOf(Keys, key);

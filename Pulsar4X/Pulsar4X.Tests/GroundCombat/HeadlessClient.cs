@@ -33,6 +33,7 @@ sealed class HeadlessClient : IDisposable
     {
         Client = ClientFactory.CreateLocalClient(new EngineGameServer(game));
         Assert.That(Client.ConnectAsync(new ConnectRequest { PlayerName = "Tester", FactionId = factionId }).Result.Success, Is.True);
+        Client.Update();
         SDL.SetHint("SDL_VIDEO_DRIVER", "dummy");
         SDL.SetHint("SDL_RENDER_DRIVER", "software");
         Assume.That(SDL.Init(SDL.InitFlags.Video), Is.True, "no dummy video: " + SDL.GetError());
@@ -57,6 +58,7 @@ sealed class HeadlessClient : IDisposable
         {
             new(GroundForcesWindow.FreeArmiesTool, "", () => game.Settings.FreeArmies = !game.Settings.FreeArmies, () => game.Settings.FreeArmies, DevToolPlacement.SMToolbar),
         });
+        DevToolWindows.RegisterGroundDesigners(_state);
         _state.SMenabled = true;
         ImGui.StyleColorsDark();
         ImGui.GetStyle().WindowRounding = 10;

@@ -25,10 +25,9 @@ public partial class ArmyTests
         try
         {
             FunctionBar.GetInstance().SetActive();
-            var window = GroundForcesWindow.GetInstance();
-            window.Open(GroundForcesWindow.View.Designer);
+            DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
             screen.Frame(3);
-            var designer = typeof(GroundForcesWindow).GetField("_designer", HeadlessClient.Any)!.GetValue(window)!;
+            var designer = GroundUnitDesignWindow.GetInstance().DesignerForTest;
             foreach (var (name, value) in new (string, object)[] { ("_species", ""), ("_parts", _heavyTank.ToList()), ("_against", "anti-tank-gun") })
                 typeof(GroundUnitDesigner).GetField(name, HeadlessClient.Any)!.SetValue(designer, value);
             screen.Frame(3);

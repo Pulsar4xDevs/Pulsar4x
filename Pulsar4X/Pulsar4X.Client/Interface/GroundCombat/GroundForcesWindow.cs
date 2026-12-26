@@ -10,8 +10,9 @@ using Pulsar4X.Client.Interface.Widgets;
 namespace Pulsar4X.Client;
 
 /// <summary>
-/// The Ground Forces function: a faction's battles, assaults on colonies and armies with their orders, the form that raises an army and says what it costs, the
-/// builder of its groups and formations, and the unit designer. A battle's playback and an assault open in windows of their own.
+/// The Ground Forces function: a faction's battles, assaults on colonies and armies with their orders, the form that raises an army and says what it costs, and
+/// the builder of its groups and formations. A battle's playback and an assault open in windows of their own, and the units themselves are
+/// designed in the Design panel (<see cref="GroundUnitDesignWindow"/>).
 /// </summary>
 public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
 {
@@ -19,17 +20,16 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
     /// <summary>The Space Master's tool that makes armies free, registered by the host.</summary>
     internal const string FreeArmiesTool = "ground-free-armies";
 
-    internal enum View { Overview, Raise, Formations, Designer }
+    internal enum View { Overview, Raise, Formations }
 
-    static readonly string[] _views = { "Overview", "Raise", "Formations", "Designer" };
-    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Person, Kit.Glyph.Wrench };
+    static readonly string[] _views = { "Overview", "Raise", "Formations" };
+    static readonly Kit.Glyph[] _viewGlyphs = { Kit.Glyph.Army, Kit.Glyph.Plus, Kit.Glyph.Person };
     static readonly string[] _postures = Enum.GetNames<GroundPosture>();
     const string PostureTip = "Attack: goes for the enemy, marches on after a victory, and storms a hostile colony that it reaches.\nDefend: digs in where it stands.\nWithdraw: breaks off a battle and goes home.";
     /// <summary>What a new army has to begin with, which a young colony can pay for; what the game data do not have is left out.</summary>
     static readonly Dictionary<string, int> _firstForce = new() { ["rifle-section"] = 4, ["tank-squad"] = 1, ["anti-tank-gun-team"] = 1, ["supply-column"] = 1 };
 
     readonly CommandRefusalNotice _refusal = new();
-    readonly GroundUnitDesigner _designer = new();
     readonly GroundFormationBuilder _builder = new();
     /// <summary>What the army of the form has, of groups and of formations.</summary>
     readonly Dictionary<string, int> _groups = new(), _formations = new();
@@ -67,8 +67,15 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         SetActive();
     }
 
-    /// <summary>The designer and the builder need the room of the whole map area.</summary>
-    internal bool DesignerShown => IsActive && _view is View.Designer or View.Formations;
+    /// <summary>Begins a group with a unit design in it.</summary>
+    internal void OpenGroupOf(string design)
+    {
+        _builder.NewGroup(design);
+        Open(View.Formations);
+    }
+
+    /// <summary>The builder needs the room of the whole map area.</summary>
+    internal bool DesignerShown => IsActive && _view == View.Formations;
 
     internal override void Display()
     {
@@ -119,14 +126,11 @@ public class GroundForcesWindow : UniquePulsarGuiWindow<GroundForcesWindow>
         if (_notice.Length > 0 && Kit.Callout("ground-notice", Kit.Glyph.Flag, Kit.Warning, "Space Master", _notice, "OK"))
             _notice = "";
 
-        if (_view == View.Designer)
+        if (_view != View.Raise)
         {
-            _designer.Draw(client, forces, Watch, design =>
-            {
-                _builder.NewGroup(design);
-                _view = View.Formations;
-            });
-            return;
+            if (Kit.Button("Open Ground Unit Designer", Kit.Tone.Secondary, Kit.Glyph.Ruler, height: 28, px: Kit.SmallPx))
+                DesignPanel.GetInstance().OpenDesigner(DesignTabs.GroundUnit, null);
+            Kit.Tip("Soldiers and vehicles are designed in the Design panel, under Ground Units, and their weapons under Ground Kit.");
         }
         if (_view == View.Formations)
         {

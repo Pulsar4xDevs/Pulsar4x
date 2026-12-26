@@ -26,9 +26,9 @@ public class DesignTabsTests
     [Test]
     public void EachTab_LeadsToItsDesigner_AndIsLitWhileItShows()
     {
-        Assert.That(DesignTabs.Labels, Is.EqualTo(new[] { "All designs", "Ship", "Component", "Facility" }));
-        Assert.That(Enumerable.Range(0, 4).Select(DesignTabs.KeyAt),
-            Is.EqualTo(new[] { null, "ship-design", "component-design", "facility-design" }));
+        Assert.That(DesignTabs.Labels, Is.EqualTo(new[] { "All designs", "Ships", "Ship Kit", "Facilities", "Ground Units", "Ground Kit" }));
+        Assert.That(Enumerable.Range(0, 6).Select(DesignTabs.KeyAt),
+            Is.EqualTo(new[] { null, "ship-design", "component-design", "facility-design", "ground-unit-design", "ground-kit-design" }));
         for (int i = 0; i < DesignTabs.Labels.Length; i++)
             Assert.That(DesignTabs.IndexOf(DesignTabs.KeyAt(i)), Is.EqualTo(i));
         Assert.That(DesignTabs.IndexOf(DesignTabs.Missile), Is.EqualTo(-1), "the missile designer lights no tab");

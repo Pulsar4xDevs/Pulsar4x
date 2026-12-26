@@ -25,9 +25,9 @@ namespace Pulsar4X.Client
             (Function.Defence, Kit.Glyph.Shield, "Defence", "Every fire control: its target, whether it is firing, its weapons", null),
             (Function.Fleets, Kit.Glyph.Rocket, "Fleets & Orders", "Fleets, ships and their orders; opens on the selected ship", "toolbar:fleet"),
             (Function.Research, Kit.Glyph.Flask, "Research", "Labs, scientists and the tech queue", null),
-            (Function.Design, Kit.Glyph.Ruler, "Design", "Every ship, component and missile design; a row opens its designer", null),
+            (Function.Design, Kit.Glyph.Ruler, "Design", "Every design of ships, their kit, facilities, ground units and their kit; a tile opens its designer", null),
             (Function.Finance, Kit.Glyph.Coins, "Finance", "Balance, transactions and assets valuation", null),
-            (Function.Ground, Kit.Glyph.Army, GroundForcesWindow.Title, "Armies and ground battles, raising an army, and the unit designer", null),
+            (Function.Ground, Kit.Glyph.Army, GroundForcesWindow.Title, "Armies and ground battles, raising an army, and its groups and formations", null),
         };
 
         // Row geometry. Slid in, a row is just its icon column; slid out it also holds the label and the key.
