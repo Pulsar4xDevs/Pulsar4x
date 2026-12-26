@@ -75,7 +75,7 @@ public class RunMarketPlan : IGoalPlanner
             string cargoId = string.IsNullOrEmpty(row.CargoId) ? key : row.CargoId;
             if (string.IsNullOrEmpty(cargoId) || row.Bid <= 0)
                 continue;
-            long wantHold = Math.Max(Math.Max(row.Min, Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed));
+            long wantHold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), Needed(managedEntity, cargoId)), StockRules.BuyHold(managedEntity, cargoId, managed));
             // A row with use reorders below its reorder point, back up to the hold in a minimum lot (BlocDemand).
             long short_ = BlocDemand.ReorderUnits(row, wantHold, StockOf(managedEntity, info, cargoId), row.Bid);
             if (short_ > 0)
@@ -102,7 +102,7 @@ public class RunMarketPlan : IGoalPlanner
             // Warehouse MarketMin: the managed market bids up to it. Policy Min is the row's own reserve
             // (player-priced rows and demand rows). Industry Make lives on the stock rule, not here, and
             // SellHold does not hold it back from sale.
-            long hold = Math.Max(Math.Max(row.Min, needed), StockRules.BuyHold(managedEntity, cargoId, managed));
+            long hold = Math.Max(Math.Max(PolicyReserve(managedEntity, row, cargoId), needed), StockRules.BuyHold(managedEntity, cargoId, managed));
             // Warehouse rules: Max is sold above when the market is managed. Min (Make) is the industry's and is not held back.
             long sellHold = StockRules.SellHold(managedEntity, cargoId, hold, managed);
             ranked.Add(new RowWork
@@ -293,6 +293,21 @@ public class RunMarketPlan : IGoalPlanner
             }
         }
         return false;
+    }
+
+    /// <summary>
+    /// The policy row's own reserve. A chartered company's hold bid copies its warehouse MarketMin into the row's Min
+    /// (<see cref="Pulsar4X.Factions.NpcGeoPlan"/>), so for plant fuel on an admin-managed NPC colony a Min above the
+    /// plants' current runway is that stale copy (saves from before the runway followed real burn) and is not held.
+    /// </summary>
+    static long PolicyReserve(Entity colony, MarketPolicyRow row, string cargoId)
+    {
+        if (row.Min <= 0 || StockRules.IsPlayerColony(colony) || !StockRules.AdminManagesWarehouse(colony))
+            return row.Min;
+        if (StockRules.Get(colony, cargoId) is not { AdminSet: true })
+            return row.Min;
+        long runway = Pulsar4X.Energy.ColonyPowerProcessor.FuelReserveUnits(colony, cargoId);
+        return runway > 0 && row.Min > runway ? runway : row.Min;
     }
 
     internal static long Needed(Entity colony, string cargoId)
