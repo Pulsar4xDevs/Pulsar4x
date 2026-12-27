@@ -166,6 +166,9 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
                 }
                 if (part is not { Kind: GroundComponentKind.Gun } gun || !data.GroundRounds.TryGetValue(gun.Round, out var round))
                     continue;
+                // Bombs and missiles hang under an aircraft: there is no barrel.
+                if ((gun.Indirect || gun.Profiles.Count > 0) && parts.Any(p => p.Kind == GroundComponentKind.Lift))
+                    continue;
                 // Forty calibres long, a gun that lobs its shells shorter, and always some way out of the hull.
                 double calibre = round.CalibreMm / 1000, breech = volume.CenterM.X + volume.HalfExtentsM.X;
                 double length = Math.Max((gun.Indirect ? 25 : 40) * calibre, target.Scene.Hull!.Stations[^1].XM + 15 * calibre - breech);

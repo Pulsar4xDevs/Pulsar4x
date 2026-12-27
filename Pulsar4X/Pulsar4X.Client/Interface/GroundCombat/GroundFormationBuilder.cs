@@ -138,7 +138,7 @@ internal sealed class GroundFormationBuilder
 
     /// <summary>Its speed in a fight and how fast it marches on the map, as "14.4 km/h, 300 km a day".</summary>
     internal static string SpeedsOf(GroundForcesView forces, GroundGroupDesignView group)
-        => Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
+        => group.Flies ? SpeedOf(forces, group) : Both(SpeedOf(forces, group), MapSpeed(forces, GroundMarch.Of(forces, new Dictionary<string, long> { [group.Id] = 1 })));
 
     internal static string SpeedsOf(GroundForcesView forces, GroundFormationView formation)
         => Both(SpeedOf(forces, formation), MapSpeed(forces, GroundMarch.Of(forces, formation.AllGroups)));
@@ -226,7 +226,9 @@ internal sealed class GroundFormationBuilder
                 Kit.Wrapped($"Speed in a fight: {Speed(slowest.SpeedMs)}{(alike ? "" : $", held back by its slowest: {slowest.Name}")}.", Kit.Text, Kit.SmallPx);
                 Kit.Tip("With nobody hurt. Where the air has less oxygen than an engine needs, it does not move at all.");
             }
-            if (people + vehicles > 0)
+            if (forces.Designs.Any(d => d.Flies && _parts.ContainsKey(d.Id)))
+                Kit.Wrapped("It flies: it is raised at an airfield, needs nothing but aircraft in it, and marches with no army.", Kit.Text, Kit.SmallPx);
+            else if (people + vehicles > 0)
                 Kit.Wrapped(MapTravel(forces, new[] { GroundMarch.Of(forces, _parts, 1) }), Kit.Text, Kit.SmallPx);
         }
         if (problem.Length == 0 && _name.Trim().Length == 0)
@@ -270,7 +272,7 @@ internal sealed class GroundFormationBuilder
             }
             Kit.Eyebrow("Groups in it");
             // A deleted one that is in it can still be taken out.
-            foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted || _parts.ContainsKey(g.Id)))
+            foreach (var group in forces.GroupDesigns.Where(g => !g.Deleted && !g.Flies || _parts.ContainsKey(g.Id)))
                 Part("group", group.Id, group.Name, WithSpeed(SpeedOf(forces, group), Contents(forces, group)), _parts, 60, true);
         }
         else

@@ -175,6 +175,7 @@ namespace Pulsar4X.Client
             ["spaceport"] = new(0.72f, 0.82f, 0.95f, 1f),
             ["shipyard"] = new(0.60f, 0.65f, 0.88f, 1f),
             ["academy"] = new(0.88f, 0.60f, 0.75f, 1f),
+            ["airfield"] = new(0.58f, 0.72f, 0.62f, 1f),
             ["survey"] = new(0.78f, 0.72f, 0.45f, 1f),
             ["farm"] = new(0.55f, 0.82f, 0.30f, 1f),
         };

@@ -58,6 +58,9 @@ public static class ColonyCapture
         SpeciesCargo.Register(toInfo.Data, toInfo.Species);
 
         ClearOrders(colony);
+        // Aircraft that cannot leave any more are wrecked by their crews.
+        if (colony.TryGetDataBlob<AirfieldDB>(out var airfield))
+            airfield.Groups.RemoveAll(g => g.FactionId != toId);
         // The new owner's people are at home there now.
         if (colony.TryGetDataBlob<ColonyWorkforceDB>(out var workforce))
             workforce.Commuters.Remove(toId);

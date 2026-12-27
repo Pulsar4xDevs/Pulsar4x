@@ -2672,6 +2672,144 @@
   {
     "Type": "ComponentTemplate",
     "Payload": {
+      "UniqueID": "airfield",
+      "Name": "Airfield",
+      "Formulas": {
+        "Description": "A runway, pads and hangars for air groups that support ground battles within their range. They are raised, rearmed and refuelled from the colony's stores.",
+        "Mass": "60000 + PropertyValue('Aircraft Stands') * 10000",
+        "Volume": "[Mass] / 300",
+        "HTK": "0.5",
+        "CrewReq": "10 + PropertyValue('Aircraft Stands') * 5",
+        "ResearchCost": "0",
+        "CreditCost": "120",
+        "BuildPointCost": "[Mass] * 0.4"
+      },
+      "ResourceCost": {
+        "space-crete": "[Mass] * 0.50",
+        "structural-steel": "[Mass] * 0.30",
+        "light-structure": "[Mass] * 0.08",
+        "power-harness": "[Mass] * 0.06",
+        "control-unit": "[Mass] * 0.06"
+      },
+      "Shape": {
+        "Envelope": {
+          "Aspect": 4
+        },
+        "Placement": {
+          "Exposure": "Internal",
+          "Faces": "None",
+          "ClearArcDeg": 0
+        },
+        "Site": {
+          "Kind": "airfield",
+          "Albedo": 0.3,
+          "Hardness": "Medium",
+          "HeightM": 12,
+          "AreaProperty": "Ground Area"
+        },
+        "Zones": [
+          {
+            "Id": "runway",
+            "Side": "Center",
+            "Op": "rect",
+            "X": 0.0,
+            "W": 1.0,
+            "H": 0.25,
+            "Resources": {
+              "space-crete": 4.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.03 }
+          },
+          {
+            "Id": "hangars",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.5,
+            "H": 0.25,
+            "Resources": {
+              "structural-steel": 3.0,
+              "light-structure": 1.0,
+              "power-harness": 1.0
+            },
+            "Rise": { "Form": "Hall", "Top": 1 }
+          },
+          {
+            "Id": "control-tower",
+            "Side": "Port",
+            "Op": "rect",
+            "X": 0.7,
+            "W": 0.06,
+            "H": 0.2,
+            "Resources": {
+              "structural-steel": 1.0,
+              "control-unit": 2.0
+            },
+            "Rise": { "Form": "Block", "Top": 1 }
+          },
+          {
+            "Id": "stands",
+            "Side": "Starboard",
+            "Op": "rect",
+            "X": 0.1,
+            "W": 0.7,
+            "H": 0.25,
+            "Resources": {
+              "space-crete": 1.0
+            },
+            "Rise": { "Form": "Block", "Top": 0.03 }
+          }
+        ],
+        "Hardpoints": []
+      },
+      "ComponentType": "Facility",
+      "MountType": "PlanetInstallation",
+      "CargoTypeID": "general-storage",
+      "IndustryTypeID": "installation-construction",
+      "Properties": [
+        {
+          "Name": "Power Draw",
+          "Better": "Lower",
+          "Units": "kW",
+          "DescriptionFormula": "'0.5 kW per crew.'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "0.5 * (10 + PropertyValue('Aircraft Stands') * 5)"
+        },
+        {
+          "Name": "DBargsPower",
+          "DescriptionFormula": "''",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Power Draw'), 2)",
+          "AttributeType": "Pulsar4X.Energy.PowerConsumerAtb"
+        },
+        {
+          "Name": "Aircraft Stands",
+          "DescriptionFormula": "'How many aircraft can be based here.'",
+          "GuiHint": "GuiSelectionMaxMinInt",
+          "MaxFormula": "48",
+          "MinFormula": "2",
+          "StepFormula": "1",
+          "PropertyFormula": "12"
+        },
+        {
+          "Name": "DBargs",
+          "GuiHint": "None",
+          "PropertyFormula": "AtbConstrArgs(PropertyValue('Aircraft Stands'))",
+          "AttributeType": "Pulsar4X.GroundCombat.AirfieldAtb"
+        },
+        {
+          "Name": "Ground Area",
+          "Units": "m²",
+          "DescriptionFormula": "'Ground the facility covers, m²: its lot on the colony layout (Colony window, Layout tab).'",
+          "GuiHint": "GuiTextDisplay",
+          "PropertyFormula": "120000 + PropertyValue('Aircraft Stands') * 2000"
+        }
+      ]
+    }
+  },
+  {
+    "Type": "ComponentTemplate",
+    "Payload": {
       "UniqueID": "planetary-spaceport-crate",
       "Name": "Prefab Spaceport",
       "Formulas": {

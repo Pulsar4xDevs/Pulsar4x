@@ -13,7 +13,7 @@ namespace Pulsar4X.GroundCombat;
 /// results, which are then applied together, in order of group id. So the order the groups are gone through cannot matter. Every group has
 /// its own random stream for each beat.
 /// </summary>
-internal sealed class ClashState
+internal sealed partial class ClashState
 {
     enum Task { Hold, Assault, Flank, Pin, Supply, Artillery }
 
@@ -196,7 +196,8 @@ internal sealed class ClashState
         _between = new (int, double, double)[_groups.Length, _groups.Length];
         _smokeHangs = setup.AirDensityKgM3 >= _rules.Smoke.LeastAirKgM3;
         _topAttack = setup.Strikes == null ? null : runner.TopAttackShell();
-        _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Max(p => p.Index) + 1];
+        _flights = setup.Air.OrderBy(a => a.Id).Select(FlightOf).ToArray();
+        _duels = new ClashRunner.Duel?[runner.Shells, _groups.SelectMany(g => g.Pieces).Concat(_flights.SelectMany(f => f.Pieces)).Max(p => p.Index) + 1];
         for (int side = 0; side < 2; side++)
             foreach (var (force, i) in setup.Sides[side].Forces.Append(whole[side]).Select((f, i) => (f, i)))
                 Plan(side, i, force);
@@ -253,7 +254,8 @@ internal sealed class ClashState
             g.Task = Task.Artillery;
             g.Route = new[] { plan == ClashPlan.Hold ? g.At : FirePlace(g) };
         }
-        var armed = groups.Where(g => g.Guns.Count > 0 && g.Task != Task.Artillery).ToList();
+        // Launchers that fire at nothing on the ground stay where they are and cover the rest.
+        var armed = groups.Where(g => g.Guns.Count > 0 && g.Task != Task.Artillery && g.Guns.Any(p => p.Weapons.Any(w => w.Gun.RangeM > 0))).ToList();
         if (plan is ClashPlan.Hold or ClashPlan.Withdraw || armed.Count == 0)
             return;
 
@@ -266,7 +268,7 @@ internal sealed class ClashState
         {
             double way = new Pcg32Random(SeedTree.Derive(ClashSeed, "flank", side + 2 * number)).Next(2) == 0 ? 1 : -1;
             // Those already nearest that side go. Guns without an engine never do.
-            var flankers = armed.Where(g => g.SpeedMs > _rules.PushedSpeedMs && !g.Looks.Observer).GroupBy(g => g.Looks.IsPerson)
+            var flankers = armed.Where(g => g.SpeedMs > _rules.PushedSpeedMs && !g.Looks.Observer && !g.Looks.IsAntiAir).GroupBy(g => g.Looks.IsPerson)
                 .SelectMany(kind => kind.OrderByDescending(g => way * Aside(g)).Take((int)Math.Ceiling(kind.Count() * _rules.FlankShare))).ToHashSet();
             var outside = left * (way * _rules.FlankOutM);
             int marching = 0;
@@ -290,6 +292,13 @@ internal sealed class ClashState
         }
         foreach (var g in armed)
         {
+            if (g.Looks.IsAntiAir)
+            {
+                // They cover the attack from behind it.
+                g.Task = Task.Pin;
+                g.Route = new[] { OnMap(objective - ahead * PinFrom(g) + left * Aside(g)) };
+                continue;
+            }
             // Observers watch, from the first place where they see something.
             g.Task = g.Looks.Observer ? Task.Pin : Task.Assault;
             g.Route = new[] { OnMap(objective + left * (g.Looks.Observer ? Aside(g) : 0.3 * Aside(g))) };
@@ -349,6 +358,7 @@ internal sealed class ClashState
                 Enter();
             Drift();
             Strike(beat);
+            Fly(beat);
             BailOut(_struckLost);
             for (int i = 0; i < _groups.Length; i++)
                 Decide(InTurn(i));
@@ -378,7 +388,7 @@ internal sealed class ClashState
 
         return new ClashReport(_setup.BattleSeed, _setup.ClashIndex, _rules.BeatMinutes, _setup.Sides.Select((s, i) => new ClashSideResult(s.Name,
             _groups.Where(g => g.Side == i).Select(g => g.Start).ToList(), _groups.Where(g => g.Side == i).Select(Closing).ToList(),
-            _objectiveBeat[i], _withdrewBeat[i])).ToList(), _events, _coarse) { ObjectiveM = _setup.ObjectiveM, OffMapAtStart = offMap };
+            _objectiveBeat[i], _withdrewBeat[i])).ToList(), _events, _coarse) { ObjectiveM = _setup.ObjectiveM, OffMapAtStart = offMap, Air = _flights.Select(ResultOf).ToList() };
     }
 
     static GroupState Closing(Group g) => g.Start with

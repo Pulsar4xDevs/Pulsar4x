@@ -29,7 +29,7 @@
     "Payload": {
       "UniqueID": "tech-industry-basics",
       "Name": "Industrial Base",
-      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs.",
+      "Description": "Mines, factories, shipyards and the people to run them. Opens the mining, factory, shipyard, construction automation, industrial energy, composite materials, armour steel, cryogenic steel alloys, academy and administration techs, and the Airfield.",
       "Category": "tech-category-construction-production",
       "MaxLevel": 1,
       "DataFormula": "1",
@@ -54,7 +54,8 @@
           "tech-munitions-production",
           "tech-orbital-industry",
           "tech-colony-automation",
-          "tech-construction-yards"
+          "tech-construction-yards",
+          "airfield"
         ]
       }
     }

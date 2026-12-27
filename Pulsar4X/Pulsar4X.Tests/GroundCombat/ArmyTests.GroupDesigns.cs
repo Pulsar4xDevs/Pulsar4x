@@ -31,8 +31,8 @@ public partial class ArmyTests
         Assert.That((Slowest(guns).Id, Slowest(guns).SpeedMs), Is.EqualTo(("anti-tank-gun", rules.PushedSpeedMs)));
         Assert.That(forces.Slowest(new string[0]), Is.Null);
 
-        // As the unit designer has it, for every design there is.
-        foreach (var design in forces.Designs)
+        // As the unit designer has it, for every design there is that goes over the ground.
+        foreach (var design in forces.Designs.Where(d => !d.Flies))
             Assert.That(server.PreviewGroundDesign(session, new GroundDesignSpec("", design.Species, design.Components, 0)).Stats.Single(s => s.Name == "Speed in a fight").Value,
                 Does.StartWith($"{design.SpeedMs * 3.6:0.0} km/h"), design.Id);
 

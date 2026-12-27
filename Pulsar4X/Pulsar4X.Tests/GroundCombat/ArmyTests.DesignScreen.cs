@@ -146,7 +146,7 @@ public partial class ArmyTests
         kit.SelectTemplate("electric-drive");
         kit.Set("PowerKw", 400);
         screen.Frame(3);
-        Assert.That(kit.StatsForTest!.Stats.Count(s => s.Section == "Chassis"), Is.EqualTo(5));
+        Assert.That(kit.StatsForTest!.Stats.Count(s => s.Section == "Chassis"), Is.EqualTo(9));
         kit.Rename("Quiet drive");
         kit.Save(screen.Client);
         screen.Frame(3);

@@ -153,6 +153,19 @@ public sealed record RaiseArmyCommand(int TargetEntityId, string Name, System.Co
 }
 
 /// <summary>
+/// Raise a group of aircraft at a colony with an airfield, which pays for it as for an army. Targets the colony. The command id of the result
+/// is its number there (<see cref="GroundAirGroupView.Number"/>).
+/// </summary>
+/// <param name="GroupDesignId">A group of nothing but aircraft (<see cref="GroundGroupDesignView.Flies"/>).</param>
+public sealed record RaiseAirGroupCommand(int TargetEntityId, string Name, string GroupDesignId) : GameCommand(TargetEntityId);
+
+/// <summary>Send an air group to stay at the airfield of another colony on the same body. Targets the colony it is at.</summary>
+public sealed record MoveAirGroupCommand(int TargetEntityId, int Number, int ToColonyId) : GameCommand(TargetEntityId);
+
+/// <summary>Whether an air group flies to the battles in its reach, or stays at its base. Targets the colony it is at.</summary>
+public sealed record SetAirGroupStandbyCommand(int TargetEntityId, int Number, bool StandsBy) : GameCommand(TargetEntityId);
+
+/// <summary>
 /// Save a design of a soldier or vehicle, and, when it names a number of members, a group of so many of it. Targets the faction. The command
 /// id of the result is that of the design (<see cref="GroundDesignView.Id"/>), and of the group (<see cref="GroundGroupDesignView.Id"/>).
 /// </summary>

@@ -44,6 +44,8 @@ namespace Pulsar4X.Blueprints
         /// gear of a medic (<see cref="GroundComponentBlueprint.MedicalCare"/>) or a mechanic (<see cref="GroundComponentBlueprint.RepairSkill"/>).
         /// </summary>
         Equipment,
+        /// <summary>Wings, rotors or thrusters: what an aircraft has in place of tracks or wheels (<see cref="GroundComponentBlueprint.Lift"/>).</summary>
+        Lift,
     }
 
     /// <summary>A section of a body or hull at <see cref="XM"/>, metres: from feet to head, or from a vehicle's rear to its front.</summary>
@@ -338,6 +340,22 @@ namespace Pulsar4X.Blueprints
         public double HaulsKg { get; set; }
         /// <summary>Engine only: the partial pressure of oxygen in the air that it needs to run. 0: it runs anywhere, in a vacuum too.</summary>
         public double NeedsOxygenKPa { get; set; }
+        /// <summary>Lift only: how it holds its aircraft up. A design with such a part is an aircraft (<see cref="Pulsar4X.GroundCombat.GroundFlight"/>).</summary>
+        public GroundLiftKind Lift { get; set; }
+        /// <summary>Lift only: the weight it holds up in the air and the gravity at the ground of Earth. All those of an aircraft add up.</summary>
+        public double LiftKg { get; set; }
+        /// <summary>Lift only: in thinner air than this it holds nothing up. Air at the ground of Earth has 1.225 kg/m³. 0: it needs none.</summary>
+        public double LeastAirKgM3 { get; set; }
+        /// <summary>Lift only: how fast the aircraft flies.</summary>
+        public double AirSpeedMs { get; set; }
+        /// <summary>Gun only: how far it reaches aircraft. 0: it does not fire at them. One with no <see cref="RangeM"/> fires at nothing else.</summary>
+        public double AirRangeM { get; set; }
+        /// <summary>Gun only: how many rounds it gets off at a sortie that comes within its reach.</summary>
+        public int AirRounds { get; set; }
+        /// <summary>Gun only: for a missile that homes on aircraft, the chance that it hits. 0: it is aimed, and its spread decides.</summary>
+        public double AirHitChance { get; set; }
+        /// <summary>Gun only: the chance that a sortie breaks off its attack because this gun fires at it.</summary>
+        public double AirDeterrence { get; set; }
         /// <summary>From how far its unit is spotted, on top of its size: less than 1 for a low, quiet chassis. That of every component counts.</summary>
         public double SpottedShare { get; set; } = 1;
         /// <summary>How far its unit spots, against plain eyes. The best component counts, and nothing is worse than eyes.</summary>
@@ -1316,5 +1334,8 @@ namespace Pulsar4X.Blueprints
 
         /// <summary>Armies aboard ships and down again; without it they stay where they are. Not part of a duel table's key.</summary>
         public GroundPlanetfallRulesBlueprint? Planetfall { get; set; }
+
+        /// <summary>Air groups; without it nothing flies. Not part of a duel table's key.</summary>
+        public GroundAirRulesBlueprint? Air { get; set; }
     }
 }

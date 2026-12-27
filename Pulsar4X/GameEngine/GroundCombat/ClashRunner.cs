@@ -44,6 +44,8 @@ public sealed class ClashRunner
     {
         /// <summary>Its main gun lobs its shells.</summary>
         public bool IsArtillery { get; } = Weapons.Any(w => w.Gun.Indirect && !w.Gun.Secondary);
+        /// <summary>It has a gun or missiles for aircraft.</summary>
+        public bool IsAntiAir { get; } = Weapons.Any(w => w.Gun.AirRangeM > 0);
         /// <summary>A vehicle with an engine, however slow.</summary>
         public bool Driven { get; init; }
         /// <summary>The oxygen that its engines need.</summary>
@@ -110,6 +112,7 @@ public sealed class ClashRunner
         if (hit.Shot is not { } shot)
         {
             problem = _data.GroundDesigns.TryGetValue(hit.DesignId, out var hurt) && hurt.Species != "" && hit.ByGroupId >= 0 && hit.RoundId == "" ? "It happened inside a transport that was knocked out: the shot was at the vehicle."
+                : ClashAir.IsAir(hit.ByGroupId) ? "The burst of a bomb or rocket was not a shot at one target."
                 : hit.ByGroupId < 0 ? "The blast of a strike from orbit was not a shot at one target."
                 : "It was the burst of a shell, not a shot at one target, or the battle began before battles kept their shots.";
             return null;

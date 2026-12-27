@@ -40,6 +40,8 @@ public static class ClashLog
             text.Append(culture, $"  {side.Name}: {side.End.Count(g => g.Withdrawn)} of {side.End.Count} groups withdrawn or lost.\n");
             foreach (var g in side.End)
                 text.Append(culture, $"    {names[g.Id]}: {Condition(g, data)}; {g.Mood.ToString().ToLowerInvariant()}, morale {g.Morale:0}, suppression {g.Suppression:0}, {string.Join(", ", g.Ammo.Select(a => a.Key == ClashRunner.Supplies ? $"{a.Value} supply points" : a.Key == ClashRunner.Fuel ? $"{a.Value} kg fuel" : $"{a.Value} x {Round(a.Key)}"))}{(g.Withdrawn ? "; withdrawn" : "")}\n");
+            foreach (var a in report.Air.Where(a => report.Sides[a.Side] == side))
+                text.Append(culture, $"    {side.Name} {a.Name}: {a.Sorties} sorties; {a.Lost} of {a.Start.Members.Sum(m => m.Count)} aircraft lost\n");
         }
         return text.ToString();
     }
@@ -53,7 +55,9 @@ public static class ClashLog
     {
         var culture = CultureInfo.InvariantCulture;
         var names = Names(report, data);
+        var flights = report.Air.ToDictionary(a => a.Id, a => $"{report.Sides[a.Side].Name} {a.Name}");
         string Round(string id) => data.GroundRounds[id].Name;
+        static string Ordinal(int n) => n switch { 1 => "first", 2 => "second", 3 => "third", _ => $"{n}th" };
         var actions = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => g.Action);
         var minds = report.Sides.SelectMany(s => s.Start).ToDictionary(g => g.Id, g => (g.Suppression, Level: (int)g.DugIn, g.Mood));
         var rules = data.GroundCombatRules[Api.CoreIds.GroundCombatRules].Clash!;
@@ -182,11 +186,31 @@ public static class ClashLog
                     case StrikeLanded x:
                         Tell(string.Create(culture, $"{x.Landing.What}{Aimed(x.Landing.Profile)} from {report.Sides[x.Landing.BySide].Name} lands at {x.Landing.AtM.X:0}, {x.Landing.AtM.Y:0}{(x.Landing.ObserverId is { } by ? ", directed by " + names[by] : "")}."));
                         break;
+                    case SortieArrived x:
+                        Tell($"{flights[x.AirId]} comes in from the {Api.GroundCompass.Name(Math.Cos(x.FromDeg * Math.PI / 180), Math.Sin(x.FromDeg * Math.PI / 180))} with {x.Aircraft} aircraft, on its {Ordinal(x.Sortie)} sortie.");
+                        break;
+                    case AirFired x:
+                        Tell(string.Create(culture, $"{names[x.GroupId]} fires {x.Rounds} x {Round(x.RoundId)} at {flights[x.AirId]}, {x.RangeM:0} m: {(x.Hits == 0 ? "no hits" : x.Hits == 1 ? "1 hit" : $"{x.Hits} hits")}."));
+                        break;
+                    case SortieShotDown x:
+                        Tell($"{names[x.ByGroupId]} SHOOTS DOWN one of {flights[x.AirId]}.");
+                        break;
+                    case SortieDrivenOff x:
+                        Tell($"{flights[x.AirId]} is driven off by the fire of {names[x.ByGroupId]} and attacks nobody.");
+                        break;
+                    case SortieAttacked x:
+                        its = Enumerable.Range(index + 1, x.Hits).ToList();
+                        Tell($"{flights[x.AirId]} attacks {names[x.TargetId]} with {x.Rounds} x {Round(x.RoundId)}{Aimed(x.Profile)}{(x.ObserverId is { } called ? ", called in by " + names[called] : "")}: "
+                            + (x.Hits == 0 ? "no hits." : $"{x.Hits} {(x.Hits == 1 ? "hit" : "hits")} ({Results(its)})."), its);
+                        break;
+                    case SortieWentHome { Attacked: false } x when !beat.Any(o => o.Event is SortieDrivenOff off && off.AirId == x.AirId):
+                        Tell($"{flights[x.AirId]} goes home without an attack.");
+                        break;
                 }
             }
-            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0, Shot: not null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
+            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0 and > -ClashAir.FirstId, Shot: not null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
                 lines.Add(new ClashLine(beat.Key, struck.First(), struck.Key, $"Missiles come down from above on the roofs of {names[struck.Key]}: {Results(struck)}.", struck.ToList()));
-            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0, Shot: null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
+            foreach (var struck in beat.Where(e => e.Event is MemberHit { ByGroupId: < 0 and > -ClashAir.FirstId, Shot: null }).GroupBy(e => ((MemberHit)e.Event).GroupId, e => e.Index))
                 lines.Add(new ClashLine(beat.Key, struck.First(), struck.Key, $"Strikes hit {names[struck.Key]}: {Results(struck)}.", struck.ToList()));
         }
         return lines;

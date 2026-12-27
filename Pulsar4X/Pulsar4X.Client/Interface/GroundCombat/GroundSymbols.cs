@@ -23,6 +23,7 @@ internal static class GroundSymbols
         GroundUnitKind.Artillery => "artillery",
         GroundUnitKind.Carrier => "armoured troop carriers",
         GroundUnitKind.TroopTruck => "troop trucks",
+        GroundUnitKind.AntiAir => "anti-aircraft",
         _ => "supply",
     };
 
@@ -62,7 +63,23 @@ internal static class GroundSymbols
             case GroundUnitKind.Supply:
                 dl.AddLine(new Vector2(min.X, c.Y + half.Y * 0.4f), new Vector2(max.X, c.Y + half.Y * 0.4f), line, 1.5f * scale);
                 break;
+            // A dome over what it guards.
+            case GroundUnitKind.AntiAir:
+                dl.AddBezierQuadratic(new Vector2(min.X, max.Y), new Vector2(c.X, min.Y - half.Y * 0.6f), max, line, 1.8f * scale, 20);
+                break;
         }
+    }
+
+    /// <summary>An aircraft that flies to a point on the screen: a dart in its side's colour.</summary>
+    /// <param name="way">Its direction on the screen, of length 1.</param>
+    public static void DrawAircraft(ImDrawListPtr dl, Vector2 c, Vector2 way, Vector4 colour)
+    {
+        var across = new Vector2(-way.Y, way.X);
+        Vector2 nose = c + way * 11, left = c - way * 8 + across * 9, right = c - way * 8 - across * 9, tail = c - way * 3;
+        dl.AddTriangleFilled(nose, left, tail, Kit.U32(colour));
+        dl.AddTriangleFilled(nose, tail, right, Kit.U32(colour));
+        dl.AddLine(nose, left, Kit.U32(new Vector4(0, 0, 0, 0.8f)), 1.2f);
+        dl.AddLine(nose, right, Kit.U32(new Vector4(0, 0, 0, 0.8f)), 1.2f);
     }
 
     /// <summary>The mark of a group that has a forward observer: an eye over its symbol.</summary>
