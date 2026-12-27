@@ -105,5 +105,19 @@ from when there were only weapons. Those it has stay as they were saved.
   that has a weapon's rounds lists the chassis that take engines, and whether this one fits. One that fits none can still be saved, as a gun can;
   the unit designer refuses it in a chassis that has no room.
 
-Tests: `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving),
+### What a round does
+
+The *Rounds* box has a table for each round (`GroundKitStats.Damage`): the share of hits that put a target out of the fight, and after a + the share
+that only wound somebody or break something. The targets are five designs of the game data, from a soldier to a heavy tank, hit from ahead and in the open. The numbers are
+those of the [duel tables](ground-combat-tables.md#tables), and there is no other measure of damage.
+
+- **Distance.** A column for each speed band that the round is in on its way, to its range, in air as dense as Earth's. A laser weakens evenly, so
+  it has one at 0 m and one at its range, mixed from the two nearest bands as a clash draws them.
+- **Shells** also have a column for one fragment, and in words how thick the fragments fly and, for a howitzer, what the blast does. Smoke does no damage.
+- **Speed.** `RoundDamage` makes new tables on another thread once the sliders have rested for 150 ms. A preview never waits: it says that a round is
+  not ready, the window asks again every 100 ms, and shows the numbers of before in grey.
+- A draft's rounds have other ids than those it is saved with, so the saved weapon has tables of its own, whose shares may differ by the luck of 200 shots.
+- What it can pierce is not shown: only a DamageSim3D that takes ground targets could say, and the one in `lib/DamageSim3D` (0.9.0) does not.
+
+Tests: `GroundKitRoundDamageTests` (what a round does), `GroundKitDesignTests` (weapon templates, saving, clashes, saved games), `GroundKitEngineTests` (the same for engines, and driving),
 `ArmyTests.DesignScreen.cs` (the windows, without a display) and `DesignTabsTests`.

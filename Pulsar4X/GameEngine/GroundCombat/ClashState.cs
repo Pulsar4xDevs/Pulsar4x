@@ -143,7 +143,7 @@ internal sealed class ClashState
 
     static readonly double CosFront = Math.Cos(Math.PI / 4);
     /// <summary>At sea level, for which lasers have their loss in air.</summary>
-    const double EarthAirKgM3 = 1.225;
+    internal const double EarthAirKgM3 = 1.225;
 
     public ClashState(ClashRunner runner, ClashSetup setup)
     {
@@ -1444,7 +1444,7 @@ internal sealed class ClashState
         hit *= aim;
         fragments *= aim;
 
-        double calibre = round.CalibreMm / 1000, slowing;
+        double slowing;
         if (round.Beam is { } beam)
         {
             var (ordinary, thermal) = SmokeBetween(g, e);
@@ -1452,11 +1452,18 @@ internal sealed class ClashState
             hit *= GroundBeams.HitShare(Math.Exp(-slowing), _runner.Rules.SpeedBands);
         }
         else
-            slowing = _setup.AirDensityKgM3 * round.DragCoefficient * Math.PI / 4 * calibre * calibre * range / (2 * round.MassKg);
+            slowing = SlowingOf(round, _setup.AirDensityKgM3, range);
         int band = 0;
         while (slowing > _bandSlowing[band])
             band++;
         return new Aim(hit, fragments, view, band, slowing, dugIn && !above ? _rules.DugInSuppression[level] : 1, profile);
+    }
+
+    /// <summary>What the air does to solid shot over a distance (<see cref="Aim.Slowing"/>).</summary>
+    internal static double SlowingOf(GroundRoundBlueprint round, double airKgM3, double range)
+    {
+        double calibre = round.CalibreMm / 1000;
+        return airKgM3 * round.DragCoefficient * Math.PI / 4 * calibre * calibre * range / (2 * round.MassKg);
     }
 
     /// <summary>How many of <paramref name="n"/> rounds hit, for one roll in [0, 1).</summary>

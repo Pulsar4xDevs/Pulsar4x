@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Pulsar4X.Api;
 using Pulsar4X.Blueprints;
 using Pulsar4X.Damage;
@@ -19,7 +20,10 @@ public sealed class GroundCombatService
     ClashRunner? _runner;
     (ModDataStore Data, string EngineId)? _madeFor;
 
-    public GroundCombatService(Game game) => _game = game;
+    public GroundCombatService(Game game) => (_game, RoundDamage) = (game, new RoundDamage(this));
+
+    /// <summary>For the kit designer.</summary>
+    internal RoundDamage RoundDamage { get; }
 
     internal GroundCombatRulesBlueprint Rules => Runner.Rules;
 
@@ -43,8 +47,8 @@ public sealed class GroundCombatService
     }
 
     /// <summary>The duel table of a round against a design that need not be in the data, for the unit designer. It takes a moment when it is new.</summary>
-    internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target)
-        => _tables.Get(round, target, _game.StartingGameData, Runner.Sampler);
+    internal DuelTable TestTable(GroundRoundBlueprint round, GroundDesignBlueprint target, CancellationToken cancel = default)
+        => _tables.Get(round, target, _game.StartingGameData, Runner.Sampler, cancel);
 
     /// <summary>The design that a player is putting together, as the unit designer tests it: its parts in the order they are placed.</summary>
     public GroundDesignBlueprint Draft(GroundDesignSpec spec) => GroundDesigner.Draft(spec, _game.StartingGameData, "draft", 0);

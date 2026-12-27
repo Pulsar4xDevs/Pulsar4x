@@ -37,6 +37,12 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
     string _inspected = "";
     /// <summary>What the sliders make; null when one has moved since.</summary>
     GroundKitStats? _stats;
+    /// <summary>When the engine was last asked, in milliseconds.</summary>
+    long _lookedAt;
+    /// <summary>What each round did when that was last known, by <see cref="GroundRoundDamageView.Id"/>.</summary>
+    readonly Dictionary<string, IReadOnlyList<GroundDamageRowView>> _damage = new();
+    /// <summary><see cref="GroundRoundDamageView.Rough"/>, when that was last known.</summary>
+    bool _rough;
     Task<CommandResult>? _saving;
     string _saveError = "";
     bool _created;
@@ -82,6 +88,7 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         _template = _from = _name = _inspected = _saveError = "";
         _values = new();
         _stats = null;
+        _damage.Clear();
         _saving = null;
     }
 
@@ -230,7 +237,12 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
 
     void Design(IGameClient client, GroundForcesView forces, GroundKitTemplateView template)
     {
-        _stats ??= client.PreviewGroundKit(new GroundKitSpec("", _template, _values));
+        // Again now and then while the engine works out what the rounds do.
+        if (_stats == null || (_stats.Damage.Any(d => !d.Ready) && Environment.TickCount64 - _lookedAt >= 100))
+        {
+            _stats = client.PreviewGroundKit(new GroundKitSpec("", _template, _values));
+            _lookedAt = Environment.TickCount64;
+        }
         var stats = _stats;
         var room = ImGui.GetContentRegionAvail();
         if (ImGui.BeginChild("GroundKitSpecifications", new Vector2(room.X * 0.5f, room.Y), ImGuiChildFlags.Borders))
@@ -264,25 +276,39 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
         ImGui.EndChild();
 
         ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.368f));
-        if (ImGui.BeginChild("GroundKitRounds", new Vector2(room.X * 0.49f, room.Y * 0.37f), ImGuiChildFlags.Borders))
+        if (ImGui.BeginChild("GroundKitRounds", new Vector2(room.X * 0.49f, room.Y * 0.424f), ImGuiChildFlags.Borders))
         {
             bool engine = stats.Stats.Any(s => s.Section == "Chassis");
             if (engine)
                 DisplayHelpers.Header("Chassis", "The chassis that take an engine, and whether this one finds room in them.");
             else
-                DisplayHelpers.Header("Rounds", "The weapon comes with them: a unit takes along as many as it has room for.");
+            {
+                DisplayHelpers.Header("Rounds",
+                    "The weapon comes with them: a unit takes along as many as it has room for.\n\n" +
+                    "The tables say what a hit from ahead does to a target in the open, by the same rules as in battles.\n" +
+                    "The first figure is the share of hits that put the target out of the fight, the one after the + that of\n" +
+                    "hits which only wound somebody, or break a weapon or what it drives on. A second wound puts a soldier out.\n" +
+                    "The distances are for air as dense as Earth's. How often it hits is not in this.");
+                if (stats.Damage.All(d => d.Ready))
+                    _rough = stats.Damage.Any(d => d.Rough);
+                if (stats.Damage.Any(d => !d.Ready || d.Rows.Count > 0))
+                    PlainText.Wrapped("Hits that put the target out of the fight, + those that only hurt it." + (_rough ? " Rough: by the simple damage engine, as battles are here." : ""));
+            }
+            int n = 0;
             foreach (var line in stats.Stats.Where(s => s.Section == (engine ? "Chassis" : "Rounds")))
             {
                 ImGui.TextUnformatted(line.Name);
                 ImGui.PushStyleColor(ImGuiCol.Text, Styles.DescriptiveColor);
                 PlainText.Wrapped(line.Value);
                 ImGui.PopStyleColor();
+                if (!engine && n < stats.Damage.Count)
+                    Damage(stats.Damage[n++], stats.DamageTargets);
             }
         }
         ImGui.EndChild();
 
-        ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.746f));
-        if (ImGui.BeginChild("GroundKitFinalize", new Vector2(room.X * 0.49f, room.Y * 0.254f), ImGuiChildFlags.Borders))
+        ImGui.SetCursorPos(new Vector2(position.X, position.Y + room.Y * 0.8f));
+        if (ImGui.BeginChild("GroundKitFinalize", new Vector2(room.X * 0.49f, room.Y * 0.2f), ImGuiChildFlags.Borders))
         {
             var size = ImGui.GetContentRegionAvail();
             float bottom = ImGui.GetCursorPosY() + size.Y;
@@ -304,6 +330,48 @@ public class GroundKitDesignWindow : UniquePulsarGuiWindow<GroundKitDesignWindow
             ImGui.EndDisabled();
         }
         ImGui.EndChild();
+    }
+
+    /// <summary>What a round does: a row for each target, a column for each stretch of its way. Until it is worked out, what the round did before the last change, in grey.</summary>
+    void Damage(GroundRoundDamageView damage, IReadOnlyList<GroundDamageTargetView> targets)
+    {
+        if (damage.Note.Length > 0)
+            PlainText.Wrapped(damage.Note);
+        if (damage.Ready)
+            _damage[damage.Id] = damage.Rows;
+        var ways = _damage.GetValueOrDefault(damage.Id);
+        if (ways == null)
+            PlainText.Colored(Styles.OkColor, "Working out what it does...");
+        else if (ways.Count > 0 && ImGui.BeginTable("GroundKitDamage-" + damage.Id, ways.Count + 1, Styles.TableFlags))
+        {
+            ImGui.TableSetupColumn(damage.Ready ? "Hit from ahead" : "Working...", ImGuiTableColumnFlags.WidthStretch, 1.3f);
+            foreach (var way in ways)
+                ImGui.TableSetupColumn(way.When, ImGuiTableColumnFlags.WidthStretch, 1);
+            ImGui.TableHeadersRow();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                ImGui.TableNextColumn();
+                ImGui.TextUnformatted(targets[i].Label);
+                foreach (var way in ways)
+                {
+                    ImGui.TableNextColumn();
+                    // Rounded so that the two add up to no more than all.
+                    double stops = Math.Round(100 * way.On[i].Out), hurts = Math.Round(100 * (way.On[i].Out + way.On[i].Hurt)) - stops;
+                    ImGui.BeginGroup();
+                    PlainText.Colored(!damage.Ready || stops + hurts == 0 ? Styles.DescriptiveColor : stops >= 50 ? Styles.GoodColor : stops >= 10 || hurts >= 50 ? Styles.OkColor : Styles.NeutralColor, $"{stops}%");
+                    if (hurts > 0)
+                    {
+                        ImGui.SameLine(0, 4);
+                        PlainText.Colored(damage.Ready ? Styles.NeutralColor : Styles.DescriptiveColor, $"+{hurts}%");
+                    }
+                    ImGui.EndGroup();
+                    if (ImGui.IsItemHovered())
+                        PlainText.Tooltip($"{targets[i].Name}: {stops}% of hits put it out of the fight, and {hurts}% only wound somebody or break something.");
+                }
+            }
+            ImGui.EndTable();
+        }
+        ImGui.Spacing();
     }
 
     internal void Save(IGameClient client)

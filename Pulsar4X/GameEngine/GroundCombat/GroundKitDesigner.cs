@@ -112,7 +112,11 @@ public static class GroundKitDesigner
                     goods[good] = share * kit.Part.MassKg;
             if (kit.Part.Kind == GroundComponentKind.Engine)
                 kit.Stats.AddRange(Chassis(kit.Part, data, factionId));
-            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods);
+            return new GroundKitStats(kit.Problem, GroundDesigner.ForSoldiers(kit.Part), kit.Part.MassKg, kit.Stats, goods)
+            {
+                DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
+                Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
+            };
         }
         catch (ArgumentException e)
         {

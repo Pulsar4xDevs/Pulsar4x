@@ -137,8 +137,31 @@ public sealed record GroundKitSpec(string Name, string Template, IReadOnlyDictio
 /// <param name="Goods">What it takes to build, kilograms by cargo id.</param>
 public sealed record GroundKitStats(string Problem, bool ForSoldiers, double MassKg, IReadOnlyList<GroundStatView> Stats, IReadOnlyDictionary<string, double> Goods)
 {
+    /// <summary>What each of its rounds does, in the order of the section Rounds: hits from ahead on <see cref="DamageTargets"/> in the open.</summary>
+    public IReadOnlyList<GroundRoundDamageView> Damage { get; init; } = Array.Empty<GroundRoundDamageView>();
+    public IReadOnlyList<GroundDamageTargetView> DamageTargets { get; init; } = Array.Empty<GroundDamageTargetView>();
+
     public static GroundKitStats None(string problem) => new(problem, false, 0, Array.Empty<GroundStatView>(), new Dictionary<string, double>());
 }
+
+/// <summary>What a round does to what it hits.</summary>
+/// <param name="Id">The same for one kind of round however the weapon is changed.</param>
+/// <param name="Ready">False while it is being worked out, which goes on by itself: ask for the preview again a little later.</param>
+/// <param name="Note">What the rows do not say, such as what its burst or its smoke does.</param>
+/// <param name="Rows">By distance, the nearest first, then for a shell that bursts its fragments. None when it does no damage.</param>
+/// <param name="Rough">Worked out by the Simple damage engine on flat plans, for want of one that takes ground targets, as battles then are too.</param>
+public sealed record GroundRoundDamageView(string Id, bool Ready, string Note, IReadOnlyList<GroundDamageRowView> Rows, bool Rough = false);
+
+/// <param name="When">The distance, in air as dense as Earth's, or "a fragment".</param>
+/// <param name="On">By target, as <see cref="GroundKitStats.DamageTargets"/>.</param>
+public sealed record GroundDamageRowView(string When, IReadOnlyList<GroundDamageShareView> On);
+
+/// <param name="Out">Of the hits, the share (0 to 1) that put the target out of the fight.</param>
+/// <param name="Hurt">The share that do less: wound somebody, or break a weapon or what the target drives on.</param>
+public sealed record GroundDamageShareView(double Out, double Hurt);
+
+/// <param name="Label">Short, for the head of a column.</param>
+public sealed record GroundDamageTargetView(string Label, string Name);
 
 /// <param name="Species">A soldier's; empty for a vehicle.</param>
 /// <param name="Members">How many of it are in the group that has nothing else; 1 when there is none.</param>
