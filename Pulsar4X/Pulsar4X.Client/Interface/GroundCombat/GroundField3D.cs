@@ -2,12 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using ImGuiNET;
 using Pulsar4X.Api;
 using Pulsar4X.Client.Interface.Widgets;
-using Pulsar4X.Client.Rendering;
-using SDL3;
 
 namespace Pulsar4X.Client;
 
@@ -18,8 +15,7 @@ internal sealed class GroundField3D : IDisposable
     const double RestingBeats = 0.4;
 
     readonly GroundScene3D _scene;
-    IntPtr _texture;
-    (int, int) _textureSize;
+    readonly GroundRasterTexture _texture = new("GroundField3D");
     bool _bars = true, _names;
     int _followed = -1;
     /// <summary>How far the mouse has gone since its button went down: a click is one that stayed.</summary>
@@ -100,12 +96,11 @@ internal sealed class GroundField3D : IDisposable
         // Between two beats the shots are where they are at that moment, also when it is paused there.
         float shots = (float)(player.Playing || into > 0 ? into : seconds * RestingBeats % 1);
         _scene.Paint(Math.Max(1, (int)size.X), Math.Max(1, (int)size.Y), shots, seconds, battle.YourSide, picked);
-        Upload();
+        _texture.Upload(_scene.Picture);
 
         var dl = ImGui.GetWindowDrawList();
         dl.PushClipRect(origin, origin + size, true);
-        if (_texture != IntPtr.Zero)
-            dl.AddImage(_texture.ToTextureRef(), origin, origin + new Vector2(_textureSize.Item1, _textureSize.Item2));
+        _texture.Draw(dl, origin);
         foreach (var (at, text) in _scene.Notes)
             if (camera.Project(at, out var p, out _))
                 Words(dl, origin + p, text, Kit.Text);
@@ -241,37 +236,5 @@ internal sealed class GroundField3D : IDisposable
         Kit.TextAt(c + north * 17 - Kit.Measure("N", 11) / 2, "N", Kit.Text, 11);
     }
 
-    void Upload()
-    {
-        var picture = _scene.Picture;
-        if (_textureSize != (picture.Width, picture.Height))
-        {
-            Free();
-            _texture = SDL.CreateTexture(SDL3Window.MainRenderer, SDL.PixelFormat.ABGR8888, SDL.TextureAccess.Streaming, picture.Width, picture.Height);
-            if (_texture == IntPtr.Zero)
-                return;
-            SdlTextureTracker.TrackCreate(_texture, "GroundField3D", picture.Width, picture.Height);
-            SDL.SetTextureBlendMode(_texture, SDL.BlendMode.None);
-            _textureSize = (picture.Width, picture.Height);
-        }
-        var pixels = GCHandle.Alloc(picture.Pixels, GCHandleType.Pinned);
-        try
-        {
-            Textures.UpdateTexture(_texture, pixels.AddrOfPinnedObject(), picture.Width * 4);
-        }
-        finally
-        {
-            pixels.Free();
-        }
-    }
-
-    void Free()
-    {
-        if (_texture != IntPtr.Zero)
-            Textures.DeleteTexture(_texture);
-        _texture = IntPtr.Zero;
-        _textureSize = default;
-    }
-
-    public void Dispose() => Free();
+    public void Dispose() => _texture.Dispose();
 }

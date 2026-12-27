@@ -12,7 +12,7 @@ internal enum GroundPaint : byte { Side, SideDark, Dark, Metal, Canvas, Skin, Gl
 /// A simple figure of a soldier, vehicle or gun, made of boxes: X is ahead, Y left and Z up, in metres, with its feet at 0. What is
 /// <see cref="Face.Turns"/> goes round <see cref="Pivot"/> with the gun.
 /// </summary>
-internal sealed class GroundModel3D
+internal sealed partial class GroundModel3D
 {
     public readonly record struct Face(Vector3 A, Vector3 B, Vector3 C, Vector3 Normal, GroundPaint Paint, bool Turns);
 
@@ -22,6 +22,8 @@ internal sealed class GroundModel3D
     /// <summary>Where the gun's muzzle is, or a point over the middle for what has none.</summary>
     public Vector3 Muzzle { get; private init; }
     public float HeightM { get; private init; }
+    /// <summary>Its boxes have an underside, which nobody sees of what stands on the ground of a battle.</summary>
+    bool SeenFromBelow { get; init; }
 
     public static readonly GroundModel3D Tank = MakeTank(GroundPaint.Side, GroundPaint.SideDark, 0), Wreck = MakeTank(GroundPaint.Burnt, GroundPaint.Burnt, 0.7f),
         Carrier = MakeCarrier(), Truck = MakeTruck(), AntiTankGun = MakeAntiTankGun(), Howitzer = MakeHowitzer(), Rifleman = MakeSoldier(null), Observer = MakeSoldier(GroundPaint.Glass),
@@ -43,6 +45,8 @@ internal sealed class GroundModel3D
         Quad(At(false, true, false), At(false, false, false), At(false, false, true), At(false, true, true), paint, turns);
         Quad(At(false, false, false), At(true, false, false), At(true, false, true), At(false, false, true), paint, turns);
         Quad(At(true, true, false), At(false, true, false), At(false, true, true), At(true, true, true), paint, turns);
+        if (SeenFromBelow)
+            Quad(At(false, true, false), At(true, true, false), At(true, false, false), At(false, false, false), paint, turns);
         return this;
     }
 

@@ -7,7 +7,7 @@ namespace Pulsar4X.Client;
 /// The camera over a battle's ground in 3D. It circles a point on the ground, which stays on the map, and never goes under the ground.
 /// X is east, Y north and Z up, in metres.
 /// </summary>
-public sealed class GroundCamera3D
+public sealed class GroundCamera3D : IGroundRasterCamera
 {
     public const float FovDeg = 40, NearestM = 150;
     /// <summary>Radians above the level: neither quite flat nor quite from above, where left and right would lose their meaning.</summary>

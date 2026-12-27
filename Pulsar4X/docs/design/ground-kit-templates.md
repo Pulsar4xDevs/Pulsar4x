@@ -25,6 +25,15 @@ preview with the template's id and the formula in the message.
 `GroundKitDesigner.Make` turns a template and values into the weapon, its rounds and their ammunition, or into the engine. All sizes 0 means that a
 soldier carries it, as for the weapons of the game data.
 
+## The picture of a weapon
+
+Under the sliders of a weapon is a 3D picture of it, of the same boxes and poles as the figures in the 3D battle. `GroundWeaponShape.Of` decides
+from the template's properties, the values and `ForSoldiers` what it looks like, `GroundModel3D.MakeWeapon` makes the model, and
+`GroundWeaponPicture` shows it. It goes by the names of the properties, not by the template's id: `CalibreMm` with `BarrelCalibres` is a gun,
+`ApertureMm` a laser, and `BoreMm` with `RailM` a railgun. A weapon template of a mod with none of these has no picture, and nor has an engine.
+Barrels and rails have their real length, up to 2 m in the hand and 9 m on a carriage. The figures in battles do not take the shape of the
+weapon they carry: `GroundGroupView` does not say which one that is.
+
 ## The weapon templates
 
 - **Chemical Slugthrower**, 4.5 to 155 mm: calibre, barrel length, propellant charge, loading, rate of fire, [optics and support](#small-arms),
