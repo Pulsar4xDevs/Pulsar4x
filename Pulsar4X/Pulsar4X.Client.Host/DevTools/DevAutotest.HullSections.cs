@@ -107,8 +107,16 @@ namespace Pulsar4X.Client
                 Shot(name);
                 yield return 2;
             }
+            // Symmetry by its key, with the mouse where it is.
+            IEnumerable<int> Symmetry(int wanted)
+            {
+                for (int k = 0; k < 8 && editor.Symmetry != wanted; k++)
+                    foreach (int w in Key(ImGuiKey.X))
+                        yield return w;
+                Check(editor.Symmetry == wanted, $"X gives symmetry {wanted}");
+            }
             // Drags a part from the list onto a place in the view, by way of its middle.
-            IEnumerable<int> DragPart(ComponentDesign part, Vector2? onto, string? shot = null, int symmetry = 1, ImGuiKey? turn = null)
+            IEnumerable<int> DragPart(ComponentDesign part, Vector2? onto, string? shot = null, int symmetry = HullEdits.Single, ImGuiKey? turn = null)
             {
                 foreach (int w in Search(part.Name))
                     yield return w;
@@ -121,8 +129,8 @@ namespace Pulsar4X.Client
                 if (onto is { } target)
                     foreach (int w in Move(middle, target))
                         yield return w;
-                for (int k = 1; k < symmetry; k++)
-                    foreach (int w in Key(ImGuiKey.X))
+                if (editor.Symmetry != symmetry)
+                    foreach (int w in Symmetry(symmetry))
                         yield return w;
                 if (turn is { } pressed)
                     foreach (int w in Key(pressed))
@@ -132,14 +140,9 @@ namespace Pulsar4X.Client
                         yield return w;
                 io.AddMouseButtonEvent(0, false);
                 yield return 5;
-                for (int k = 1; k < symmetry; k++)
-                {
-                    io.AddKeyEvent(ImGuiKey.ModShift, true);
-                    foreach (int w in Key(ImGuiKey.X))
+                if (symmetry != HullEdits.Single)
+                    foreach (int w in Symmetry(HullEdits.Single))
                         yield return w;
-                    io.AddKeyEvent(ImGuiKey.ModShift, false);
-                    yield return 2;
-                }
             }
             IEnumerable<int> Switch(bool onSections)
             {
@@ -206,7 +209,7 @@ namespace Pulsar4X.Client
                 yield return w;
             int booster = editor.Selected ?? -1;
             Check(Count(small) == 3, $"{Count(small)} boosters round the lower section: {Told()}");
-            foreach (int w in DragPart(raptor, End(booster, "aft"), "9-engines-on-boosters"))
+            foreach (int w in DragPart(raptor, End(booster, "aft"), "9-engines-on-boosters", 1))
                 yield return w;
             Check(Count(raptor) == 4, $"an engine on each: {Count(raptor)} engines: {Told()}");
             editor.Open();
@@ -234,6 +237,8 @@ namespace Pulsar4X.Client
             yield return 5;
             Check(ShipDesignEdit.SameHull(before, editor.Spec) && eye == editor.Camera.Eye, "Esc puts a dragged part back, and the view stays");
             DesignerUiHooks.TryGet("hull-canvas", out var ca, out var cb);
+            foreach (int w in Symmetry(1))
+                yield return w;
             foreach (int w in Press(at))
                 yield return w;
             foreach (int w in Move(at, new Vector2(ca.X - 60, (ca.Y + cb.Y) / 2)))
@@ -246,6 +251,19 @@ namespace Pulsar4X.Client
             foreach (int w in Click(Centre("hull-undo")))
                 yield return w;
             Check(ShipDesignEdit.SameHull(before, editor.Spec), "undo puts them back");
+            io.AddMousePosEvent(at.X, at.Y);
+            yield return 2;
+            foreach (int w in Symmetry(HullEdits.Single))
+                yield return w;
+            foreach (int w in Press(at))
+                yield return w;
+            foreach (int w in Move(at, new Vector2(ca.X - 60, (ca.Y + cb.Y) / 2)))
+                yield return w;
+            io.AddMouseButtonEvent(0, false);
+            yield return 5;
+            Check(Count(small) == 2 && Count(raptor) == 3, $"with symmetry off only the one is taken: {Count(small)} boosters left, {Count(raptor)} engines");
+            foreach (int w in Click(Centre("hull-undo")))
+                yield return w;
             foreach (int w in Click(at))
                 yield return w;
             Check(editor.Selected != null && editor.Assembly!.Find(editor.Selected.Value)!.Section != null, "a click chooses a section");
@@ -362,7 +380,7 @@ namespace Pulsar4X.Client
             int disk = editor.Selected ?? -1;
             Check(editor.Assembly!.Find(disk)?.Design == made["hull-disk"] && Told() == "", "a disk to begin with: " + Told());
             // A port on its rim, four times round, a hull on that, a bend on the hull.
-            while (editor.Symmetry != 1)
+            while (editor.Symmetry != HullEdits.Single)
                 foreach (int w in Click(Centre("hull-symmetry")))
                     yield return w;
             foreach (int w in DragPart(made["hull-port"], At(disk) + new Vector2(-68, 20), "21-ports-on-the-rim", 4))
@@ -371,13 +389,13 @@ namespace Pulsar4X.Client
             Check(Count(made["hull-port"]) == 4 && editor.Assembly!.Find(port)?.Node.ParentPoint == SectionShape.Side && Told() == "", $"{Count(made["hull-port"])} ports on the {editor.Assembly!.Find(port)?.Node.ParentPoint} of the disk: {Told()}");
             editor.Open();
             yield return 5;
-            foreach (int w in DragPart(made["hull-body"], End(port, "fore"), "22-a-hull-on-each"))
+            foreach (int w in DragPart(made["hull-body"], End(port, "fore"), "22-a-hull-on-each", 1))
                 yield return w;
             int armId = editor.Selected ?? -1;
             Check(Count(made["hull-body"]) == 4 && Told() == "", $"{Count(made["hull-body"])} hulls branching off: {Told()}");
             editor.Open();
             yield return 5;
-            foreach (int w in DragPart(made["hull-bend"], End(armId, "fore"), "23-a-bend-on-each"))
+            foreach (int w in DragPart(made["hull-bend"], End(armId, "fore"), "23-a-bend-on-each", 1))
                 yield return w;
             Check(Count(made["hull-bend"]) == 4 && Told() == "", $"{Count(made["hull-bend"])} bends: {Told()}");
             editor.Open();
@@ -401,6 +419,54 @@ namespace Pulsar4X.Client
             foreach (int w in Click(Centre("ship-3d-preview")))
                 yield return w;
 
+            // ---- symmetry off: every part by itself ----
+            designer.AutotestSelect(info.ShipDesigns.Values.First());
+            yield return 5;
+            designer.Open(null);
+            yield return 10;
+            if (designer.AutotestWorkingDesign!.Hull == null)
+                foreach (int w in Switch(true))
+                    yield return w;
+            foreach (int w in DragPart(made["hull-disk"], null))
+                yield return w;
+            int hub = editor.Selected ?? -1;
+            foreach (int w in DragPart(made["hull-port"], At(hub) + new Vector2(-68, 20), null, 4))
+                yield return w;
+            int changed = editor.Selected ?? -1;
+            editor.Open();
+            yield return 5;
+            foreach (int w in DragPart(made["hull-body"], End(changed, "fore"), "32-a-hull-on-one-port"))
+                yield return w;
+            Check(Count(made["hull-body"]) == 1 && Count(made["hull-port"]) == 4 && Told() == "", $"{Count(made["hull-body"])} hull on the one port of {Count(made["hull-port"])}: {Told()}");
+            var others = editor.Spec.Nodes.Where(n => n.ComponentDesignId == made["hull-port"].UniqueID && n.Id != changed).ToList();
+            editor.Open();
+            yield return 5;
+            int second = others.Select(n => n.Id).First(n => DesignerUiHooks.TryGet($"hull-end:{n}:fore", out _, out _));
+            foreach (int w in DragPart(made["hull-sphere"], End(second, "fore")))
+                yield return w;
+            Check(Count(made["hull-sphere"]) == 1, "a sphere on another: " + Told());
+            foreach (int w in Search(made["hull-body"].Name))
+                yield return w;
+            foreach (int w in Click(Centre("add:" + made["hull-body"].Name)))
+                yield return w;
+            Check(Count(made["hull-body"]) == 2, $"+ Add adds one: {Count(made["hull-body"])}");
+            int bare = others.Select(n => n.Id).First(n => editor.Spec.Nodes.All(c => c.ParentId != n));
+            editor.Selected = bare;
+            yield return 2;
+            foreach (int w in Click(Centre("hull-do:Remove")))
+                yield return w;
+            Check(Count(made["hull-port"]) == 3 && editor.Assembly!.Find(bare) == null, $"Remove takes the one: {Count(made["hull-port"])} ports left");
+            editor.Selected = changed;
+            yield return 2;
+            var rolls = editor.Spec.Nodes.ToDictionary(n => n.Id, n => n.RollDeg);
+            foreach (int w in Click(Centre("hull-do:Roll")))
+                yield return w;
+            Check(editor.Spec.Nodes.All(n => (n.RollDeg == rolls[n.Id]) == (n.Id != changed)), "Roll turns the one");
+            editor.Open();
+            yield return 5;
+            foreach (int w in Shoot("33-each-its-own"))
+                yield return w;
+
             // ---- a disk level, upright and on its side ----
             designer.AutotestSelect(info.ShipDesigns.Values.First());
             yield return 5;
@@ -412,7 +478,7 @@ namespace Pulsar4X.Client
             foreach (int w in DragPart(made["hull-body"], null))
                 yield return w;
             int stem = editor.Selected ?? -1;
-            foreach (int w in DragPart(made["hull-disk"], End(stem, "fore"), "27-a-disk-by-its-rim", 1, ImGuiKey.F))
+            foreach (int w in DragPart(made["hull-disk"], End(stem, "fore"), "27-a-disk-by-its-rim", HullEdits.Single, ImGuiKey.F))
                 yield return w;
             int saucer = editor.Selected ?? -1;
             Check(Math.Abs(editor.Assembly!.Find(saucer)?.Pose.Fore.Z ?? 0) > 0.99 && Told() == "", "F in hand holds the disk level, by its rim: " + Told());
