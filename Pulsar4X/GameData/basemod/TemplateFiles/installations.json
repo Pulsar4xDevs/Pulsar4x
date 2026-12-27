@@ -1570,7 +1570,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -7426,7 +7426,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8064,7 +8064,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8302,7 +8302,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8521,7 +8521,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
@@ -8740,7 +8740,7 @@
           "DescriptionFormula": "'Mass of the factory in kilograms. Larger factories produce more construction points'",
           "GuiHint": "GuiSelectionMaxMinInt",
           "MaxFormula": "TechData('tech-factory-max-size')",
-          "MinFormula": "1000",
+          "MinFormula": "500",
           "StepFormula": "50",
           "PropertyFormula": "1000"
         },
