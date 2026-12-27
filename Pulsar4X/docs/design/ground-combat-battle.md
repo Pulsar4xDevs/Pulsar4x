@@ -187,6 +187,7 @@ Drawn and clicked in a test without a display (`ArmyTests.Windows.cs`), but not 
   keep when in a beat a round was fired, so the shots of a beat are spread over it. While the playhead rests on a whole beat they are shown over and over.
   A missile at a roof from orbit is pink and noses over the target, a bunker buster is blue, falls straight and throws up a pillar of earth.
   `GroundScene3D` makes the picture, on the CPU with a depth for each pixel (`GroundRaster3D`), so it is the same without a display.
+  While the camera rests the ground is kept, and only the parts of the picture with something else in them are made again.
 - **Artillery** is an arc from the guns with shells going along it, and a burst where each one landed. A broken line goes from the forward
   observer to where the fire falls that it directs, also that of ships. An eye over a symbol is a group with an observer. The log says
   "directed by" and by whom, or "without an observer". Of an enemy who fires unseen only the bursts are shown.
