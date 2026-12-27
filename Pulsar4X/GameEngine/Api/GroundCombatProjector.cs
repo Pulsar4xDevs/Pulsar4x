@@ -146,7 +146,7 @@ internal sealed class GroundCombatProjector
                     { MostGroupsInArmy = _game.GroundCombat.Rules.Clash!.MostGroupsPerSide },
             Components = data.GroundComponents.Values.Where(c => Has(c.OwnerFactionId)).Select(c => new GroundComponentView(c.UniqueID, c.Name, GroundDesigner.IsEquipment(c) ? GroundPartKind.Equipment : (GroundPartKind)c.Kind, c.MassKg, GroundDesigner.ForSoldiers(c),
                 GroundDesigner.Describe(c, data), GroundDesigner.WornOn(c, data), c.Rounds > 0) { Observer = c.Observer, SupplyPoints = ClashRunner.SuppliesOf(c), SizeM = c.SizeM, HitPoints = c.HitPoints, Material = c.Material,
-                    Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted }).ToList(),
+                    Yours = c.OwnerFactionId != null, Template = c.Template, TemplateValues = c.TemplateValues, Deleted = c.Deleted, Facts = GroundKitDesigner.Facts(c, data) }).ToList(),
             KitTemplates = data.GroundKitTemplates.Values.Select(GroundKitDesigner.ViewOf).ToList(),
             Species = data.BodyPlans.Values.SelectMany(b => b.Species).Distinct().OrderBy(s => s, StringComparer.Ordinal).Where(data.Species.ContainsKey).Select(s => (s, data.Species[s].Name)).ToList(),
             Designs = InOrder(data.GroundDesigns.Values, d => d.OwnerFactionId).Select(d => new GroundDesignView(d.UniqueID, d.Name, d.Species, d.Components.ToList(),

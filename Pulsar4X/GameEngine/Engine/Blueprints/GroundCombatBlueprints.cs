@@ -342,7 +342,8 @@ namespace Pulsar4X.Blueprints
         public int? OwnerFactionId { get; set; }
         /// <summary>As <see cref="GroundDesignBlueprint.Deleted"/>, for a weapon with its ammunition, or an engine.</summary>
         public bool Deleted { get; set; }
-        /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else.</summary>
+        /// <summary>The <see cref="GroundKitTemplateBlueprint"/> a designed weapon or engine was made from; empty for all else. A stock weapon or engine of
+        /// the mod data may name one too, with the values that come nearest to it: its own figures count, and the values are what the designer starts from.</summary>
         public string Template { get; set; } = "";
         /// <summary>What its designer set, by <see cref="GroundKitPropertyBlueprint.Id"/>.</summary>
         public Dictionary<string, double> TemplateValues { get; set; } = new();

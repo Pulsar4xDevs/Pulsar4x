@@ -163,9 +163,10 @@ public partial class ArmyTests
             Assert.That((Asked(), panel.DesignerShown), Is.EqualTo((unit, false)));
             x += 6;
 
+            float answerX = x;
             void Answer(bool yes)
             {
-                screen.Click(x - (yes ? 20 : 113), y + 45);
+                screen.Click(answerX - (yes ? 20 : 113), y + 45);
                 Assert.That((Asked(), panel.DesignerShown), Is.EqualTo(((string?)null, false)));
             }
             Answer(false);
@@ -177,8 +178,12 @@ public partial class ArmyTests
 
             panel.SetKindForTest(4);
             screen.Frame(3);
-            screen.Click(x, y);
+            // The stock kit is listed beside one's own, so this list has a scrollbar, and its tiles end further left.
+            float kitX = x;
+            for (; kitX > 300 && Asked() == null; kitX -= 6)
+                screen.Click(kitX, y);
             Assert.That(Asked(), Is.EqualTo(kit));
+            answerX = kitX + 6;
             Answer(true);
             Assert.That(world.Game.StartingGameData.GroundComponents[kit].Deleted, Is.True);
 

@@ -167,7 +167,7 @@ namespace Pulsar4X.Client
             var forces = _uiState.GameClient is { } client ? GroundForcesSource.Get(client) : GroundForcesView.None("");
             var units = forces.Designs.Where(d => d.Yours && !d.Deleted).ToList();
             // Its rounds come with a weapon, and are not designed on their own.
-            var kit = forces.Components.Where(c => c.Yours && !c.Deleted && c.Template.Length > 0).ToList();
+            var kit = forces.Components.Where(c => c.Template.Length > 0 && !c.Deleted).ToList();
 
             // The tutorial asking for a new design: show its kind, so its New button is on screen. A facility is asked for by its template.
             if (TutorialHighlight.Targets("design-new:component-design"))
@@ -553,8 +553,9 @@ namespace Pulsar4X.Client
         private void GroundKitTiles(GroundForcesView forces, IReadOnlyList<GroundComponentView> all)
         {
             var templates = forces.KitTemplates.ToDictionary(t => t.Id, t => t.Name);
-            string TypeOf(GroundComponentView c) => templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
-            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
+            string TypeOf(GroundComponentView c) => (c.Stock ? "Stock  ·  " : "") + templates.GetValueOrDefault(c.Template, c.Kind == GroundPartKind.Engine ? "Engine" : "Weapon");
+            // One's own first, then those of the game data to compare them with.
+            var kit = all.Where(c => Shown(c.Name, TypeOf(c), false)).OrderBy(c => c.Stock).ThenBy(TypeOf, StringComparer.CurrentCulture).ThenBy(c => c.MassKg).ToList();
             if (kit.Count == 0)
             {
                 if (Kit.Empty("design-no-ground-kit", Kit.Glyph.Shield, all.Count == 0 ? "No ground kit of your own yet" : "No ground kit matches",
@@ -564,11 +565,11 @@ namespace Pulsar4X.Client
                 return;
             }
             GroundTiles("ground-kit-", kit, c => c.Id, c => c.Name, TypeOf, c => $"{Stringify.Mass(c.MassKg)}  ·  {(c.ForSoldiers ? "carried by a soldier" : c.Kind == GroundPartKind.Engine ? "in a vehicle" : "in a vehicle or on a carriage")}", DesignTabs.GroundKit,
-                "Unit designs that have it, and the units raised from them, keep it.", (faction, id) => new DeleteGroundKitDesignCommand(faction, id));
+                "Unit designs that have it, and the units raised from them, keep it.", (faction, id) => new DeleteGroundKitDesignCommand(faction, id), c => c.Yours);
         }
 
         private void GroundTiles<T>(string id, List<T> items, Func<T, string> idOf, Func<T, string> nameOf, Func<T, string> typeOf, Func<T, string> textOf, string designer,
-            string keeps, Func<int, string, GameCommand> delete)
+            string keeps, Func<int, string, GameCommand> delete, Func<T, bool>? canDelete = null)
         {
             var (columns, w) = Grid(240);
             var size = new Vector2(w, 84);
@@ -582,7 +583,7 @@ namespace Pulsar4X.Client
                 if (!asked)
                     Kit.TextFit(min + new Vector2(14, 56), textOf(items[i]), w - 28, Kit.Muted, Kit.SmallPx);
                 Kit.Tip($"{name}: {textOf(items[i])}\nClick to open it in the designer.");
-                bool took = (hovered || asked) && _uiState.GameClient is { } client && DeleteAction(client, its, name, keeps, delete(client.Session.FactionId, its), min, size);
+                bool took = (canDelete == null || canDelete(items[i])) && (hovered || asked) && _uiState.GameClient is { } client && DeleteAction(client, its, name, keeps, delete(client.Session.FactionId, its), min, size);
                 Kit.EndTile(min, size);
                 if (clicked && !took)
                     OpenDesigner(designer, its);

@@ -61,10 +61,53 @@ public static class GroundKitDesigner
                 : $"{Weight(round.MassKg)} at {round.MuzzleSpeedMs:0} m/s, {Energy(round.MassKg * round.MuzzleSpeedMs * round.MuzzleSpeedMs / 2)}")
                 + (round.Burst is { BlastKg: > 0 } burst ? $", bursts like {burst.BlastKg:0.#} kg of TNT" : round.Burst != null ? ", bursts" : round.Smoke > 0 ? ", smoke" : "") + $"; {load.Rounds} weigh {Weight(load.MassKg)}"));
         return new Kit(part, rounds, ammunition, stats, problem);
-
-        static string Weight(double kg) => kg < 1 ? $"{kg * 1000:0.#} g" : kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.0} t";
-        static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
     }
+
+    static string Weight(double kg) => kg < 1 ? $"{kg * 1000:0.#} g" : kg < 1000 ? $"{kg:0.#} kg" : $"{kg / 1000:0.0} t";
+    static string Energy(double joule) => joule < 1e5 ? $"{joule / 1000:0.0} kJ" : $"{joule / 1e6:0.0} MJ";
+
+    /// <summary>
+    /// What a weapon or engine is in the game, whatever its template would make of its values: a stock one has figures of its own. The same names for all, so
+    /// that two can be set side by side.
+    /// </summary>
+    static List<GroundStatView> Facts(GroundComponentBlueprint part, IReadOnlyDictionary<string, GroundRoundBlueprint> rounds, IReadOnlyDictionary<string, GroundComponentBlueprint> components, ModDataStore data)
+    {
+        var facts = new List<GroundStatView>();
+        void Add(string name, string value) => facts.Add(new GroundStatView("Facts", name, value));
+        Add("Carried by", GroundDesigner.ForSoldiers(part) ? "a soldier" : "a vehicle or gun carriage");
+        Add("Weight", $"{part.MassKg:#,0.##} kg");
+        if (part.Kind == GroundComponentKind.Engine)
+        {
+            Add("Full speed up to", part.HaulsKg > 0 ? $"{part.HaulsKg / 1000:0.#} t of vehicle" : "any weight");
+            Add("Fuel", part.FuelKg > 0 ? $"{part.FuelKg:#,0} kg" : "none");
+            if (part.FuelKgPerKm > 0)
+            {
+                Add("Burns", $"{part.FuelKgPerKm:0.##} kg a km");
+                Add("Range on full tanks", $"{part.FuelKg / part.FuelKgPerKm:#,0} km");
+            }
+            Add("Air", part.NeedsOxygenKPa > 0 ? $"needs {part.NeedsOxygenKPa:0.#} kPa of oxygen" : "needs none");
+        }
+        else
+        {
+            Add("Aimed rate of fire", $"{part.RoundsPerBeat / data.GroundCombatRules[CoreIds.GroundCombatRules].Clash!.BeatMinutes:0.##} a minute");
+            Add("Range", part.Indirect ? $"{part.MinRangeM:#,0} to {part.RangeM:#,0} m over hills, {part.DirectRangeM:#,0} m straight" : $"{part.RangeM:#,0} m");
+            Add("Spread", $"{part.SpreadMrad:0.0} mrad");
+            Add("Suppression", $"{part.SuppressionPerRound:0.##} a round");
+            Add("Rounds", string.Join("\n", part.AlsoFires.Prepend(part.Round).Where(rounds.ContainsKey).Select(id => rounds[id]).Select(r => r.Beam is { } beam
+                ? $"{r.Name}: {Energy(beam.EnergyJ)}, {beam.SpotRadiusM * 2000:0.#} mm spot" : $"{r.Name}: {Weight(r.MassKg)} at {r.MuzzleSpeedMs:0} m/s")));
+            var load = part.StandardLoad.Where(components.ContainsKey).Select(id => components[id]).ToList();
+            Add("Ammunition it comes with", $"{load.Sum(l => l.Rounds):#,0} rounds, {Weight(load.Sum(l => l.MassKg))}");
+        }
+        if (part.HitPoints > 0)
+            Add("Hit points", $"{part.HitPoints:0.#}");
+        if (part.SizeM.Any(m => m > 0))
+            Add("Size", string.Join(" x ", part.SizeM.Select(m => $"{m:0.##}")) + " m");
+        return facts;
+    }
+
+    /// <summary>The <see cref="Facts(GroundComponentBlueprint, IReadOnlyDictionary{string, GroundRoundBlueprint}, IReadOnlyDictionary{string, GroundComponentBlueprint}, ModDataStore)"/>
+    /// of a weapon or engine of the game; none for what has no template.</summary>
+    internal static List<GroundStatView> Facts(GroundComponentBlueprint part, ModDataStore data) => part.Template == "" ? new() : Facts(part, data.GroundRounds, data.GroundComponents, data);
 
     /// <summary>What was set for a property, brought to what it can be.</summary>
     static double ValueOf(GroundKitPropertyBlueprint property, IReadOnlyDictionary<string, double> values)
@@ -116,6 +159,7 @@ public static class GroundKitDesigner
             {
                 DamageTargets = RoundDamage.Targets(game.GroundCombat.Runner),
                 Damage = game.GroundCombat.RoundDamage.Of(factionId, kit.Part, kit.Rounds),
+                Facts = Facts(kit.Part, kit.Rounds.ToDictionary(r => r.UniqueID), kit.Ammunition.ToDictionary(a => a.UniqueID), data),
             };
         }
         catch (ArgumentException e)
@@ -185,7 +229,10 @@ public static class GroundKitDesigner
         t.Properties.Select(p => new GroundKitPropertyView(p.Id, p.Name, p.Description, p.Unit, p.Min, p.Max, p.Step, p.Default, p.Log, p.Toggle, p.Options)).ToList(),
         t.Presets.Select(p => new GroundKitPresetView(p.Name, p.Values)).ToList());
 
-    /// <summary>A save gets the templates that its mods have now and it does not. Those it has stay as they are, and nothing else of it changes.</summary>
+    /// <summary>
+    /// A save gets the templates that its mods have now and it does not, and its stock weapons and engines the template and values that they have now, so that
+    /// they open in the designer. Those it has stay as they are, and so do all figures of its stock kit.
+    /// </summary>
     /// <param name="current">Null when no mod of it could be read.</param>
     internal static void AfterLoad(Game game, TechUnlockRecheck.CurrentTechs? current)
     {
@@ -194,6 +241,10 @@ public static class GroundKitDesigner
             return;
         foreach (var (id, template) in current.Data.GroundKitTemplates)
             data.GroundKitTemplates.TryAdd(id, template);
+        foreach (var (id, now) in current.Data.GroundComponents)
+            if (now.Template != "" && data.GroundKitTemplates.ContainsKey(now.Template) && data.GroundComponents.TryGetValue(id, out var saved)
+                && saved is { OwnerFactionId: null, Template: "" } && saved.Kind == now.Kind)
+                (saved.Template, saved.TemplateValues) = (now.Template, new(now.TemplateValues));
     }
 
     /// <summary>The formulas of a template with what a player has set.</summary>

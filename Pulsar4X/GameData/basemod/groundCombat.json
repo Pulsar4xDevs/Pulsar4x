@@ -730,7 +730,9 @@
       "RoundsPerBeat": 15,
       "RangeM": 800,
       "SpreadMrad": 15,
-      "SuppressionPerRound": 0.18
+      "SuppressionPerRound": 0.18,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 5.56, "BarrelCalibres": 92, "ChargeRatio": 0.39, "Loading": 1, "RoundsPerMinute": 3, "Ball": 1 }
     }
   },
   {
@@ -842,7 +844,9 @@
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 18,
-      "SuppressionPerRound": 0.22
+      "SuppressionPerRound": 0.22,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 7.62, "BarrelCalibres": 66, "ChargeRatio": 0.31, "Loading": 2, "RoundsPerMinute": 8, "Ball": 1 }
     }
   },
   {
@@ -988,7 +992,9 @@
       "RoundsPerBeat": 40,
       "RangeM": 1800,
       "SpreadMrad": 3,
-      "SuppressionPerRound": 0.6
+      "SuppressionPerRound": 0.6,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 30, "BarrelCalibres": 90, "ChargeRatio": 0.5, "Loading": 2, "RoundsPerMinute": 8, "Ball": 0, "Ap": 1, "He": 1 }
     }
   },
   {
@@ -1007,7 +1013,9 @@
       "RoundsPerBeat": 4,
       "RangeM": 2500,
       "SpreadMrad": 2,
-      "SuppressionPerRound": 6
+      "SuppressionPerRound": 6,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 105, "BarrelCalibres": 62, "ChargeRatio": 0.45, "Loading": 0, "RoundsPerMinute": 0.8, "Ball": 0, "Sabot": 1, "He": 1 }
     }
   },
   {
@@ -1077,7 +1085,9 @@
       "MassKg": 1300,
       "HitPoints": 70,
       "SizeM": [1.5, 1.1, 0.9],
-      "Material": "steel"
+      "Material": "steel",
+      "Template": "combustion-engine",
+      "TemplateValues": { "PowerKw": 420, "Fuel": 0, "FuelKg": 500, "Casing": 1 }
     }
   },
   {
@@ -1107,7 +1117,9 @@
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
-      "SuppressionPerRound": 4
+      "SuppressionPerRound": 4,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 75, "BarrelCalibres": 68, "ChargeRatio": 0.27, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1 }
     }
   },
   {
@@ -1126,7 +1138,9 @@
       "RoundsPerBeat": 5,
       "RangeM": 2000,
       "SpreadMrad": 2,
-      "SuppressionPerRound": 4
+      "SuppressionPerRound": 4,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 75, "BarrelCalibres": 72, "ChargeRatio": 0.2, "Loading": 0, "RoundsPerMinute": 1, "Ball": 0, "Ap": 1, "Sabot": 1, "He": 1, "Frag": 1 }
     }
   },
   {
@@ -1145,7 +1159,9 @@
       "RoundsPerBeat": 40,
       "RangeM": 900,
       "SpreadMrad": 15,
-      "SuppressionPerRound": 0.25
+      "SuppressionPerRound": 0.25,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 7.62, "BarrelCalibres": 90, "ChargeRatio": 0.3, "Loading": 2, "RoundsPerMinute": 8, "Ball": 1 }
     }
   },
   {
@@ -1399,7 +1415,9 @@
       "ScatterM": 100,
       "FlightSpeedMs": 250,
       "SpreadMrad": 3,
-      "SuppressionPerRound": 7
+      "SuppressionPerRound": 7,
+      "Template": "chemical-slugthrower",
+      "TemplateValues": { "CalibreMm": 105, "BarrelCalibres": 26, "ChargeRatio": 0.12, "Loading": 0, "RoundsPerMinute": 1.2, "Indirect": 1, "Ball": 0, "He": 1, "Smoke": 1 }
     }
   },
   {
@@ -1586,7 +1604,9 @@
       "MassKg": 800,
       "HitPoints": 50,
       "SizeM": [1.0, 0.95, 0.8],
-      "Material": "steel"
+      "Material": "steel",
+      "Template": "combustion-engine",
+      "TemplateValues": { "PowerKw": 180, "Fuel": 0, "FuelKg": 300, "Casing": 1.1 }
     }
   },
   {
@@ -1625,7 +1645,9 @@
       "MassKg": 600,
       "HitPoints": 40,
       "SizeM": [1.0, 0.8, 0.8],
-      "Material": "steel"
+      "Material": "steel",
+      "Template": "combustion-engine",
+      "TemplateValues": { "PowerKw": 80, "Fuel": 0, "FuelKg": 150, "Casing": 1.2 }
     }
   },
   {
@@ -1665,7 +1687,9 @@
       "RoundsPerBeat": 12,
       "RangeM": 1000,
       "SpreadMrad": 10,
-      "SuppressionPerRound": 0.18
+      "SuppressionPerRound": 0.18,
+      "Template": "energy-weapon",
+      "TemplateValues": { "PulseKJ": 100, "PulseMs": 10, "WavelengthNm": 1060, "ApertureMm": 100, "FocusM": 1000, "PulsesPerMinute": 2.4, "Reserve": 1 }
     }
   },
   {
