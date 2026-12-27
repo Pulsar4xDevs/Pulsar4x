@@ -100,8 +100,9 @@ public class EarlyTechPowerSizingTests
             ColonyPowerProcessor.RunDay(colony);
 
         Assert.That(power.Demand_kW, Is.LessThan(power.Generation_kW * power.GridEfficiency));
-        Assert.That(power.BatteryDischarge_kW, Is.EqualTo(0).Within(1e-6), "normal demand never draws the bank");
-        Assert.That(power.Stored_kJ, Is.EqualTo(power.StoreMax_kJ).Within(1e-3));
+        // Since 28 Dec 2026 the bank covers the demand before the fuel plant runs and fuel never recharges it,
+        // so without solar the bank is drawn down; the fuel plant takes over once it is empty, with no brown-out.
+        Assert.That(power.Stored_kJ, Is.LessThan(power.StoreMax_kJ));
         Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1.0).Within(1e-9));
     }
 

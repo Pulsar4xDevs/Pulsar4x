@@ -659,13 +659,61 @@ namespace Pulsar4X.Industry
                     continue; // a raw resource: nothing here can build it
                 if (shortfall.QueueQuantity == 0)
                     continue; // jobs already queued on this colony cover the shortfall, so queuing twice adds nothing
+                // An open one-shot job for this input takes the extra batches, so repeated chaining (a warehouse
+                // minimum topped up a batch at a time, say) grows one feeder job instead of leaving many small ones.
+                ushort toQueue = AddToOpenFeeder(industryEntity, des, shortfall.QueueQuantity, forName);
+                if (toQueue == 0)
+                    continue;
                 IndustryJob newjob = new IndustryJob(des);
-                newjob.InitialiseJob(shortfall.QueueQuantity, false);
+                newjob.InitialiseJob(toQueue, false);
                 // A job no line here takes is not queued, so it gets no log line. Its inputs are still walked, as before.
                 if (SetJobToFastest(industryDB, newjob))
-                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), shortfall.QueueQuantity, newjob.Name, forName);
+                    ShipLogBook.NoteIndustryQueued(industryEntity, HeadName(industryEntity), toQueue, newjob.Name, forName);
                 AutoAddSubJobs(industryEntity, newjob); //recursivly add jobs.
             }
+        }
+
+        /// <summary>
+        /// Adds <paramref name="batches"/> to an open one-shot job on this colony that makes <paramref name="design"/>'s item,
+        /// then re-chains that job's own feeders for the larger order. Repeat jobs and jobs a warehouse rule queued (clearing
+        /// the rule could cancel them) are left alone. Returns the batches that did not fit, for a new job: all of them when
+        /// there is no such job, the overflow when the job is at what a job can hold (65535).
+        /// </summary>
+        static ushort AddToOpenFeeder(Entity colony, IConstructableDesign design, ushort batches, string forName)
+        {
+            if (batches == 0 || !colony.TryGetDataBlob<IndustryAbilityDB>(out var industry))
+                return batches;
+            IndustryJob? target = null;
+            IndustryJob? queued = null;
+            foreach (var line in industry.ProductionLines.Values)
+            {
+                foreach (var job in line.Jobs)
+                {
+                    if (job.Auto || job.Refit != null || job.Recycle != null || job.StockRuleCargoId != null
+                        || job.ItemGuid != design.UniqueID || job.NumberCompleted >= job.NumberOrdered)
+                        continue;
+                    if (job.Status == IndustryJobStatus.Processing || job.Status == IndustryJobStatus.MissingResources)
+                    {
+                        target = job;
+                        break;
+                    }
+                    queued ??= job;
+                }
+                if (target != null)
+                    break;
+            }
+            target ??= queued;
+            if (target == null)
+                return batches;
+            int next = Math.Min(target.NumberOrdered + batches, ushort.MaxValue);
+            int added = next - target.NumberOrdered;
+            if (added <= 0)
+                return batches;
+            target.NumberOrdered = (ushort)next;
+            ShipLogBook.NoteIndustryChange(colony,
+                $"{HeadName(colony)} added {added} {target.Name} to the existing job (inputs for {forName}); it is now {target.NumberOrdered}");
+            AutoAddSubJobs(colony, target);
+            return (ushort)(batches - added);
         }
 
         /// <summary>

@@ -34,8 +34,12 @@ public static class GoodSources
         var data = info.Data;
         info.IndustryDesigns.TryGetValue(goodId, out var design);
         var good = data.CargoGoods.GetAny(goodId) ?? data.LockedCargoGoods.GetAny(goodId) ?? design as ICargoable;
-        if (good == null && design == null)
+        // A container template with no design yet still has a page, for what it holds.
+        var template = good == null && design == null ? Template(data, goodId) : null;
+        if (good == null && design == null && template == null)
             return null;
+        if (template != null)
+            return TemplatePage(info, template);
 
         var sources = Recipes(game, info, place, goodId)
             .Concat(Mines(game, info, place, goodId))
@@ -63,6 +67,92 @@ public static class GoodSources
             UnlockedBy = locked ? UnlockedBy(data, goodId) : "",
             Sources = sources,
             UsedIn = Uses(game, info, goodId),
+            StoredIn = good != null ? StoredIn(info, good.CargoTypeID) : null,
+            Container = design is ComponentDesign part && part.TryGetAttribute<CargoStorageAtb>(out var store)
+                ? Container(info, store.StoreTypeID) : null,
+        };
+    }
+
+    // ---- Storage --------------------------------------------------------------------------------------------------------
+
+    /// <summary>The page of a container template: its name, description and what it holds.</summary>
+    static GoodInfoView TemplatePage(FactionInfoDB info, ComponentTemplateBlueprint template)
+    {
+        bool locked = info.Data.LockedComponentTemplates.ContainsKey(template.UniqueID);
+        string description = template.Formulas != null && template.Formulas.TryGetValue("Description", out var text) ? text.Trim('\'') : "";
+        return new GoodInfoView(template.UniqueID, template.Name, description)
+        {
+            Locked = locked,
+            UnlockedBy = locked ? UnlockedBy(info.Data, template.UniqueID) : "",
+            StoredIn = StoredIn(info, template.CargoTypeID),
+            Container = StoreTypeOf(template) is { } storeType ? Container(info, storeType) : null,
+        };
+    }
+
+    static ComponentTemplateBlueprint? Template(FactionDataStore data, string id)
+        => data.ComponentTemplates.TryGetValue(id, out var t) ? t
+            : data.LockedComponentTemplates.TryGetValue(id, out t) ? t : null;
+
+    /// <summary>
+    /// The cargo storage type a template's <see cref="CargoStorageAtb"/> gives, read from its formula's first quoted id
+    /// (<c>AtbConstrArgs('fluid-storage', ...)</c> or <c>UniqueID('general-storage')</c>); null when it stores nothing.
+    /// </summary>
+    static string? StoreTypeOf(ComponentTemplateBlueprint template)
+    {
+        if (Attribute(template, typeof(CargoStorageAtb))?.PropertyFormula is not { } formula)
+            return null;
+        int open = formula.IndexOf('\'');
+        int close = open < 0 ? -1 : formula.IndexOf('\'', open + 1);
+        return close > open ? formula.Substring(open + 1, close - open - 1) : null;
+    }
+
+    static string CargoTypeName(FactionDataStore data, string id)
+        => data.CargoTypes.TryGetValue(id, out var type) || data.LockedCargoTypes.TryGetValue(id, out type) ? type.Name : id;
+
+    static GoodStorageView? StoredIn(FactionInfoDB info, string? cargoTypeId)
+    {
+        if (string.IsNullOrEmpty(cargoTypeId))
+            return null;
+        var data = info.Data;
+        var containers = new List<GoodLinkView>();
+        foreach (var (template, locked) in data.ComponentTemplates.Values.Select(t => (t, false))
+                     .Concat(data.LockedComponentTemplates.Values.Select(t => (t, true))))
+            if (StoreTypeOf(template) == cargoTypeId)
+                containers.Add(new GoodLinkView(template.UniqueID, template.Name, 0)
+                {
+                    Locked = locked,
+                    UnlockedBy = locked ? UnlockedBy(data, template.UniqueID) : "",
+                });
+        // The faction's own designs of those containers, named as the player named them.
+        foreach (var design in info.ComponentDesigns.Values)
+            if (!design.IsDeleted && design.TryGetAttribute<CargoStorageAtb>(out var store) && store.StoreTypeID == cargoTypeId
+                && containers.All(c => c.GoodId != design.UniqueID))
+                containers.Add(new GoodLinkView(design.UniqueID, design.Name, 0));
+        return new GoodStorageView(cargoTypeId, CargoTypeName(data, cargoTypeId))
+        {
+            Containers = containers.OrderBy(c => c.Locked).ThenBy(c => c.Name, StringComparer.CurrentCulture).ToList(),
+        };
+    }
+
+    /// <summary>Every good the faction knows, locked ones too, whose cargo type is <paramref name="storeTypeId"/>.</summary>
+    static GoodContainerView Container(FactionInfoDB info, string storeTypeId)
+    {
+        var data = info.Data;
+        var holds = new Dictionary<string, GoodLinkView>(StringComparer.Ordinal);
+        foreach (var (library, locked) in new[] { (data.CargoGoods, false), (data.LockedCargoGoods, true) })
+            foreach (var item in library.GetAll().Values)
+            {
+                if (item.CargoTypeID != storeTypeId || item is ComponentDesign { IsDeleted: true } || holds.ContainsKey(item.UniqueID))
+                    continue;
+                holds[item.UniqueID] = new GoodLinkView(item.UniqueID, item.Name, 0)
+                {
+                    Locked = locked,
+                    UnlockedBy = locked ? UnlockedBy(data, item.UniqueID) : "",
+                };
+            }
+        return new GoodContainerView(storeTypeId, CargoTypeName(data, storeTypeId))
+        {
+            Holds = holds.Values.OrderBy(h => h.Name, StringComparer.CurrentCulture).ToList(),
         };
     }
 

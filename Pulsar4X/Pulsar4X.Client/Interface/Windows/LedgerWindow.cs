@@ -180,7 +180,7 @@ public partial class LedgerWindow : UniquePulsarGuiWindow<LedgerWindow>
     /// <summary>What a month costs, part by part, each with the window that changes it.</summary>
     static IEnumerable<(string Name, decimal Amount, string Verb, Action Act)> CostParts(FactionSnapshot f)
     {
-        yield return ("Crew wages", f.PayrollPerMonth, "Open fleets", () => FleetWindow.GetInstance().SetActive(true));
+        yield return ("Crew wages", f.PayrollPerMonth, "Open crew & training", () => PeoplePanel.GetInstance().OpenCrew());
         yield return ("Staff wages", f.StaffWagesPerMonth, "Open workforce", () => PeoplePanel.GetInstance().Open(workforce: true));
         yield return ("Research labs", f.LabCostsPerMonth, "Open research", () => ResearchWindow.GetInstance().SetActive(true));
     }

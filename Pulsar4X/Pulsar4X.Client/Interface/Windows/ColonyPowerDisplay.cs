@@ -249,7 +249,7 @@ namespace Pulsar4X.Client
             var segments = new List<PowerSegment>();
             foreach (var p in generators)
                 segments.Add(new PowerSegment(p.Name, p.Output_kW, 1, PowerBars.SourceColour(p.Kind),
-                    $"{p.Name}: {Stringify.Power(p.Output_kW)} of {Stringify.Power(p.Nameplate_kW)}"));
+                    $"{p.Name}: {PlantOutputText(p)}"));
             if (PowerBars.DischargeSegment(power.Battery_kW) is { } discharge)
                 segments.Add(discharge);
             if (nameplate > output)
@@ -271,7 +271,9 @@ namespace Pulsar4X.Client
                 var fuel = p.FuelName == null ? null : power.Fuel.FirstOrDefault(f => f.FuelName == p.FuelName);
                 if (fuel != null)
                     shownFuel.Add(fuel.FuelId);
-                string tip = $"{p.Name} ({p.Kind}): {Stringify.Power(p.Output_kW)} of {Stringify.Power(p.Nameplate_kW)}";
+                string tip = $"{p.Name} ({p.Kind}): {PlantOutputText(p)}";
+                if (p.Kind == "Fuel" && p.ActualOutput_kW is not null)
+                    tip += "\nAverage output over the last day; the plant runs only for what solar and the batteries leave short.";
                 if (p.FuelName != null)
                     tip += $"\n{p.FuelName}: {Stringify.Mass(p.FuelAtFull_kgPerDay)}/day at full output";
                 if (fuel != null)
@@ -285,7 +287,7 @@ namespace Pulsar4X.Client
                     Id = p.DesignId,
                     Chip = PowerBars.SourceColour(p.Kind),
                     Name = name,
-                    Value = Stringify.Power(p.Output_kW),
+                    Value = p.Kind == "Fuel" && p.ActualOutput_kW is double avg ? Stringify.Power(avg) + " avg" : Stringify.Power(p.Output_kW),
                     Percent = PowerBars.Percent(p.Output_kW, power.Generation_kW),
                     Fill = p.Nameplate_kW > 0 ? (float)Math.Clamp(p.Output_kW / p.Nameplate_kW, 0, 1) : 0f,
                     FillColour = PowerBars.SourceColour(p.Kind),
@@ -309,6 +311,15 @@ namespace Pulsar4X.Client
             }
             PowerBars.Rows("##colonyPlants", rows);
         }
+
+        /// <summary>
+        /// A plant's output for its row and tooltips: a fuel plant after a daily pass shows its average over the last
+        /// day against what it can give ("2.1 MW avg (7 MW max)"); otherwise what it gives now of its full output.
+        /// </summary>
+        private static string PlantOutputText(ColonyPowerPlantRow p)
+            => p.Kind == "Fuel" && p.ActualOutput_kW is double avg
+                ? $"{Stringify.Power(avg)} avg ({Stringify.Power(p.Output_kW)} max)"
+                : $"{Stringify.Power(p.Output_kW)} of {Stringify.Power(p.Nameplate_kW)}";
 
         /// <summary>"Fissile fuels, 359 kg, 730 d" for the row.</summary>
         private static string FuelShortText(ColonyPowerFuelRow f)

@@ -759,6 +759,13 @@ public sealed record RecycleShipCommand(int TargetEntityId, int ShipEntityId, st
 /// </summary>
 public sealed record RecycleComponentCommand(int TargetEntityId, string DesignId, int Quantity, string? ProductionLineId = null) : GameCommand(TargetEntityId);
 
+/// <summary>
+/// Sets what one built fluid tank on the colony or ship <c>TargetEntityId</c> stores: <paramref name="GoodId"/> null or empty
+/// for Any (any fluid-storage good), else the UniqueID of one fluid-storage good (Water, Waste Water, Oxygen, ...).
+/// <paramref name="InstanceId"/> is <see cref="FluidTankView.InstanceId"/>. Refused when a stored fluid would no longer fit.
+/// </summary>
+public sealed record SetFluidTankGoodCommand(int TargetEntityId, int InstanceId, string? GoodId) : GameCommand(TargetEntityId);
+
 /// <summary>Uninstall one installed component of the given design and move it into cargo storage.</summary>
 public sealed record UninstallComponentCommand(int TargetEntityId, string DesignId) : GameCommand(TargetEntityId);
 

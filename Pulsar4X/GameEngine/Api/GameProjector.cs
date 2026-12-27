@@ -1690,7 +1690,8 @@ namespace Pulsar4X.Engine.Api
             var plants = power.Plants
                 .Select(p => new ColonyPowerPlantRow(p.DesignId, p.Name, p.Kind.ToString(), p.Count, p.Output_kW, p.Nameplate_kW,
                     p.FuelId == null ? null : FuelName(p.FuelId), p.FuelAtFull_kgPerDay, p.Store_kJ, p.Note,
-                    p.Kind == Pulsar4X.Energy.ColonyPowerPlantKind.Solar ? SolarStatus(power, e.StarSysDateTime) : null))
+                    p.Kind == Pulsar4X.Energy.ColonyPowerPlantKind.Solar ? SolarStatus(power, e.StarSysDateTime) : null,
+                    p.ActualOutput_kW))
                 .ToList();
             var tiers = Enum.GetValues(typeof(Pulsar4X.Energy.PowerTier)).Cast<Pulsar4X.Energy.PowerTier>()
                 .Select(t => new ColonyPowerTierRow(TierName(t), (int)t,
@@ -2646,6 +2647,10 @@ namespace Pulsar4X.Engine.Api
                 long stock = listing.Relocation
                     ? PopulationOf(entity, listing.CargoId)
                     : StockOf(entity, owner, listing.CargoId);
+                bool buyerCantPay = !listing.Relocation && listing.BuyQuantity > 0 && listing.Bid > 0
+                    && (owner == null
+                        || owner.Money.GetCurrentFunds() < listing.Bid
+                        || (game != null && Pulsar4X.Factions.FactionSpending.IsBlocked(game, entity.FactionOwnerID)));
                 goods.Add(new MarketGoodView(
                     listing.CargoId,
                     CargoName(viewer, listing.CargoId),
@@ -2656,7 +2661,8 @@ namespace Pulsar4X.Engine.Api
                     listing.SellQuantity,
                     listing.Ask,
                     listing.Relocation,
-                    listing.Relocation ? RelocationNote(entity, listing) : ""));
+                    listing.Relocation ? RelocationNote(entity, listing) : "",
+                    buyerCantPay));
             }
 
             bool canEdit = owned;
@@ -2966,6 +2972,33 @@ namespace Pulsar4X.Engine.Api
             return MarketBook.Stock(entity, cargo);
         }
 
+        /// <summary>Each built fluid tank of the holder, with the fluid it is set to store.</summary>
+        private static List<FluidTankView> FluidTankViews(Entity holder, FactionDataStore factionData)
+        {
+            var list = new List<FluidTankView>();
+            if (!holder.TryGetDataBlob<ComponentInstancesDB>(out var instances)
+                || !instances.TryGetComponentsByAttribute<Pulsar4X.Storage.CargoStorageAtb>(out var holds))
+                return list;
+            var names = factionData.CargoGoods.GetAll().Values.GroupBy(g => g.UniqueID).ToDictionary(g => g.Key, g => g.First().Name);
+            var seen = new Dictionary<string, int>();
+            foreach (var tank in holds)
+            {
+                if (!Pulsar4X.Storage.FluidTanks.IsTank(tank))
+                    continue;
+                var atb = tank.Design.GetAttribute<Pulsar4X.Storage.CargoStorageAtb>();
+                seen[tank.Design.UniqueID] = seen.GetValueOrDefault(tank.Design.UniqueID) + 1;
+                string? good = Pulsar4X.Storage.FluidTanks.ReservationOf(tank);
+                list.Add(new FluidTankView(
+                    tank.ID,
+                    tank.Design.Name + " #" + seen[tank.Design.UniqueID],
+                    atb.MaxVolume,
+                    good,
+                    good == null ? "Any" : names.GetValueOrDefault(good, good),
+                    tank.IsWorking));
+            }
+            return list;
+        }
+
         private static CargoStorageView ToCargoStorageView(CargoStorageDB storage, Entity holder)
         {
             if (!holder.GetFactionOwner.TryGetDataBlob<FactionInfoDB>(out var factionInfoDB)) throw new KeyNotFoundException(nameof(FactionInfoDB));
@@ -3081,10 +3114,19 @@ namespace Pulsar4X.Engine.Api
                 }
 
                 string typeName = factionData.CargoTypes.TryGetValue(typeId, out var cargoType) ? cargoType.Name : typeId;
-                stores.Add(new CargoTypeStoreView(typeId, typeName, typeStore.MaxVolume, storage.GetFreeVolume(typeId))
+                var storeView = new CargoTypeStoreView(typeId, typeName, typeStore.MaxVolume, storage.GetFreeVolume(typeId))
                 {
                     Items = items.OrderBy(i => i.Name).ToList(),
-                });
+                };
+                if (Pulsar4X.Storage.FluidTanks.IsTankStore(typeId))
+                {
+                    storeView = storeView with
+                    {
+                        FluidTanks = FluidTankViews(holder, factionData),
+                        FluidChoices = Pulsar4X.Storage.FluidTanks.Fluids(factionData).Select(f => new FluidChoiceView(f.UniqueID, f.Name)).ToList(),
+                    };
+                }
+                stores.Add(storeView);
             }
 
             var dropPodColonies = isColony ? new List<Entity>() : DropPodColonies(holder);

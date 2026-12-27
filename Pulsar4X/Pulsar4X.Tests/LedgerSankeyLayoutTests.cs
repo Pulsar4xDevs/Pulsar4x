@@ -312,6 +312,92 @@ public class LedgerSankeyLayoutTests
         Assert.That(shortfall.Y, Is.EqualTo(trade.Y + trade.Height + LedgerSankeyLayout.NodeGap).Within(1e-3f));
     }
 
+    static void AssertColumnLabelsDoNotOverlap(LedgerSankeyDiagram d, LedgerSankeyLabelSide side, float top, float bottom, bool requireFullSeparation)
+    {
+        var column = d.Nodes.Where(n => n.LabelSide == side).OrderBy(n => n.Y).ToList();
+        for (int i = 0; i < column.Count; i++)
+        {
+            var n = column[i];
+            float labelH = n.LabelLineHeight * 2f;
+            Assert.That(n.LabelY, Is.GreaterThanOrEqualTo(top - 1e-3f), n.Label + " above the content");
+            Assert.That(n.LabelY + labelH, Is.LessThanOrEqualTo(bottom + 1e-3f), n.Label + " below the content");
+            if (i == 0)
+                continue;
+            var prev = column[i - 1];
+            float gap = n.LabelY - (prev.LabelY + prev.LabelLineHeight * 2f);
+            if (requireFullSeparation)
+                Assert.That(gap, Is.GreaterThanOrEqualTo(LedgerSankeyLayout.LabelSeparationGap - 1e-3f),
+                    prev.Label + " / " + n.Label + " labels overlap");
+            else
+                Assert.That(n.LabelY, Is.GreaterThanOrEqualTo(prev.LabelY - 1e-3f), "label order changed");
+        }
+    }
+
+    [Test]
+    public void ThinNeighbouringBars_KeepTheirTwoLineLabelsApart()
+    {
+        // One dominant slice plus several slices just over the 3% grouping threshold:
+        // the thin bars are far shorter than a two-line label.
+        var income = new[] { ("Trade", 700m), ("Charter", 60m), ("InitialInvestment", 60m), ("CrewTransfer", 60m), ("Mining", 60m), ("Salvage", 60m) };
+        var expense = new[]
+        {
+            (FactionSnapshot.WagesCategory, -650m), (FactionSnapshot.StaffWagesCategory, -50m), ("Research", -50m),
+            ("Maintenance", -50m), ("Fuel", -50m), ("Construction", -50m), ("Tax", -50m), ("Shipping", -50m),
+        };
+        var d = Diagram(income, expense);
+        Assert.That(d.Nodes.Count(n => n.LabelSide == LedgerSankeyLabelSide.Right), Is.GreaterThanOrEqualTo(7));
+
+        // Without separation the thin right-hand labels would overlap; confirm the bars really are thin.
+        var thin = d.Nodes.Where(n => n.LabelSide == LedgerSankeyLabelSide.Right).Min(n => n.Height);
+        Assert.That(thin, Is.LessThan(d.Nodes[0].LabelLineHeight * 2f), "test setup should produce bars thinner than a label");
+
+        AssertColumnLabelsDoNotOverlap(d, LedgerSankeyLabelSide.Left, Y, Y + H, requireFullSeparation: true);
+        AssertColumnLabelsDoNotOverlap(d, LedgerSankeyLabelSide.Right, Y, Y + H, requireFullSeparation: true);
+
+        // Bars themselves are untouched by the label pass.
+        var wages = Node(d, "Wages (monthly)");
+        var staff = Node(d, "Staff wages (monthly)");
+        Assert.That(staff.Y, Is.EqualTo(wages.Y + wages.Height + LedgerSankeyLayout.NodeGap).Within(1e-3f));
+    }
+
+    [Test]
+    public void WellSpacedBars_KeepTheirLabelsCentredOnTheBar()
+    {
+        var d = Diagram(
+            new[] { ("Trade", 100m), ("Charter", 50m) },
+            new[] { (FactionSnapshot.WagesCategory, -90m), (FactionSnapshot.StaffWagesCategory, -60m) });
+        foreach (var n in d.Nodes.Where(n => n.LabelSide != LedgerSankeyLabelSide.Above))
+        {
+            float centred = n.Y + (n.Height - n.LabelLineHeight * 2f) * 0.5f;
+            Assert.That(n.LabelY, Is.EqualTo(centred).Within(1e-3f), n.Label);
+        }
+    }
+
+    [Test]
+    public void PackedColumn_SpreadsLabelsEvenlyInsideTheContent()
+    {
+        // A short diagram with many slices: not enough height for full separation.
+        var expense = Enumerable.Range(0, 12).Select(i => ("Expense" + i, -100m)).ToArray();
+        var d = Diagram(new[] { ("Trade", 1200m) }, expense, 800f, 200f);
+        var right = d.Nodes.Where(n => n.LabelSide == LedgerSankeyLabelSide.Right).OrderBy(n => n.Y).ToList();
+        Assert.That(right.Count, Is.EqualTo(12));
+        AssertColumnLabelsDoNotOverlap(d, LedgerSankeyLabelSide.Right, Y, Y + 200f, requireFullSeparation: false);
+        float step = right[1].LabelY - right[0].LabelY;
+        for (int i = 2; i < right.Count; i++)
+            Assert.That(right[i].LabelY - right[i - 1].LabelY, Is.EqualTo(step).Within(1e-3f), "packed labels should be evenly spread");
+        Assert.That(step, Is.GreaterThan(0f));
+    }
+
+    [Test]
+    public void TinyDiagram_WithManyThinBars_DoesNotThrow_AndKeepsLabelOrder()
+    {
+        var expense = Enumerable.Range(0, 10).Select(i => ("Expense" + i, -100m)).ToArray();
+        LedgerSankeyDiagram? d = null;
+        Assert.That(() => d = Diagram(new[] { ("Trade", 1000m) }, expense, 60f, 30f), Throws.Nothing);
+        // A 30px diagram cannot fit even one two-line label, so only the order is checked here.
+        AssertColumnLabelsDoNotOverlap(d!, LedgerSankeyLabelSide.Right, float.NegativeInfinity, float.PositiveInfinity, requireFullSeparation: false);
+    }
+
     [Test]
     public void FitText_EllipsizesOnlyWhenTheWindowIsTooNarrow()
     {

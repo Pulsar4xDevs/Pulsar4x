@@ -394,7 +394,10 @@ public class ColonyPowerTests
         Assert.That(last.Demand_kW, Is.EqualTo(power.Demand_kW).Within(1e-6));
         Assert.That(last.Generation_kW, Is.EqualTo(power.Generation_kW).Within(1e-6));
         Assert.That(last.Delivered_kW, Is.EqualTo(power.Dispatched_kW * power.GridEfficiency).Within(1e-6));
-        Assert.That(last.Stored_kJ, Is.EqualTo(power.StoreMax_kJ).Within(1e-3).And.GreaterThan(0), "Earth's start bank starts full, and its surplus keeps it full");
+        // Since 28 Dec 2026 the bank covers the demand before the fuel plants run, and fuel never recharges it,
+        // so Earth's start bank (no solar farms) is drawn down over these days.
+        Assert.That(last.Stored_kJ, Is.LessThan(power.StoreMax_kJ), "Earth's start bank starts full, and covering the demand draws it down");
+        Assert.That(power.History.Any(h => h.Discharge_kW > 0), Is.True, "the bank gave power on the way down");
         Assert.That(last.Charge_kW, Is.EqualTo(0), "a full bank takes no charge");
 
         // The clock now stands on day 3: a pass adds that day, and a second pass the same day

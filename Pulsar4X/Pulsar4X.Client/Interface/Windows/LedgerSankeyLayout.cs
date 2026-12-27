@@ -184,6 +184,8 @@ public static class LedgerSankeyLayout
     public const float NodeWidthMax = 16f;
     public const float NodeGap = 5f;
     public const float LabelGap = 6f;
+    /// <summary>Smallest clear space kept between two neighbouring two-line labels in the same column.</summary>
+    public const float LabelSeparationGap = 4f;
     public const float EstimatedCharWidth = 8f;
     public const float EstimatedLineHeight = 16f;
     public const int BandSamples = 24;
@@ -569,7 +571,106 @@ public static class LedgerSankeyLayout
                 rightEdge, netNode.Y, netNode.Y + netNode.Height));
         }
 
+        // Labels are centred on their bars, so thin neighbouring bars would stack their
+        // two-line labels on top of each other. Push them apart within each side column.
+        float labelTop = plotY;
+        float labelBottom = y + height - Padding;
+        SeparateColumnLabels(nodes, LedgerSankeyLabelSide.Left, labelTop, labelBottom, innerY);
+        SeparateColumnLabels(nodes, LedgerSankeyLabelSide.Right, labelTop, labelBottom, innerY);
+
         return new LedgerSankeyDiagram(nodes, bands, null);
+    }
+
+    /// <summary>
+    /// Moves the labels of one side column so neighbouring two-line labels are at least
+    /// two line-heights plus <see cref="LabelSeparationGap"/> apart, keeping their order and
+    /// staying between <paramref name="top"/> and <paramref name="bottom"/>. Labels start
+    /// centred on their bars and move as little as needed. When the column is too crowded
+    /// for the plot, the labels may use the space above it down to <paramref name="expandedTop"/>
+    /// (beside the treasury label, which sits over the middle bar). If even that is not
+    /// enough, the labels are spread evenly over the expanded range, which is the most
+    /// separation the column can give.
+    /// </summary>
+    static void SeparateColumnLabels(
+        List<LedgerSankeyNode> nodes,
+        LedgerSankeyLabelSide side,
+        float top,
+        float bottom,
+        float expandedTop)
+    {
+        var idx = new List<int>();
+        for (int i = 0; i < nodes.Count; i++)
+            if (nodes[i].LabelSide == side)
+                idx.Add(i);
+        if (idx.Count == 0)
+            return;
+        idx.Sort((a, b) => nodes[a].Y.CompareTo(nodes[b].Y));
+
+        int n = idx.Count;
+        float lineH = Math.Max(1f, nodes[idx[0]].LabelLineHeight);
+        float labelH = lineH * 2f;
+        float sep = labelH + LabelSeparationGap;
+
+        if (expandedTop > top)
+            expandedTop = top;
+        if (bottom < top)
+            bottom = top;
+
+        float rangeTop = top;
+        float needed = (n - 1) * sep + labelH;
+        if (needed > bottom - rangeTop && expandedTop < rangeTop)
+            rangeTop = expandedTop;
+
+        var pos = new float[n];
+        for (int i = 0; i < n; i++)
+            pos[i] = nodes[idx[i]].LabelY;
+
+        float lo = rangeTop;
+        float hi = bottom - labelH;
+        if (hi < lo)
+        {
+            // Not even one label fits vertically; keep them all at the top of the range.
+            for (int i = 0; i < n; i++)
+                pos[i] = lo;
+        }
+        else if (n > 1 && (n - 1) * sep > hi - lo)
+        {
+            // Packed: spread evenly across the available range.
+            float step = (hi - lo) / (n - 1);
+            for (int i = 0; i < n; i++)
+                pos[i] = lo + i * step;
+        }
+        else
+        {
+            for (int i = 0; i < n; i++)
+                pos[i] = Math.Clamp(pos[i], lo, hi);
+
+            // Push down anything that sits too close to the label above it.
+            for (int i = 1; i < n; i++)
+                if (pos[i] < pos[i - 1] + sep)
+                    pos[i] = pos[i - 1] + sep;
+
+            // If that ran past the bottom, pull back up from the bottom.
+            if (pos[n - 1] > hi)
+            {
+                pos[n - 1] = hi;
+                for (int i = n - 2; i >= 0; i--)
+                    if (pos[i] > pos[i + 1] - sep)
+                        pos[i] = pos[i + 1] - sep;
+            }
+
+            // The upward pull can only reach the top if the labels fit, but guard anyway.
+            if (pos[0] < lo)
+            {
+                pos[0] = lo;
+                for (int i = 1; i < n; i++)
+                    if (pos[i] < pos[i - 1] + sep)
+                        pos[i] = pos[i - 1] + sep;
+            }
+        }
+
+        for (int i = 0; i < n; i++)
+            nodes[idx[i]] = nodes[idx[i]] with { LabelY = pos[i] };
     }
 
     static LedgerSankeyNode PlaceNode(

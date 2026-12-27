@@ -335,7 +335,11 @@ namespace Pulsar4X.Energy
         Battery,
     }
 
-    /// <summary>One generation line: a design and what it gives now.</summary>
+    /// <summary>
+    /// One generation line: a design and what it gives now. <see cref="ColonyPowerPlant.ActualOutput_kW"/> is a fuel
+    /// plant's average output over the last daily pass, kW (null before the first pass, and for solar farms and
+    /// batteries); <see cref="ColonyPowerPlant.Output_kW"/> stays what it can give.
+    /// </summary>
     public sealed record ColonyPowerPlant(
         string DesignId,
         string Name,
@@ -347,5 +351,6 @@ namespace Pulsar4X.Energy
         double FuelAtFull_kgPerDay,
         double Store_kJ,
         string? Note,
-        double FuelKgPerKJ = 0);
+        double FuelKgPerKJ = 0,
+        double? ActualOutput_kW = null);
 }

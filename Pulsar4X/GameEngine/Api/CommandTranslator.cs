@@ -187,6 +187,7 @@ namespace Pulsar4X.Engine.Api
                 [typeof(SetFireModeCommand)] = TranslateSetFireMode,
                 [typeof(SetPointDefenceSettingsCommand)] = TranslateSetPointDefenceSettings,
                 [typeof(UninstallComponentCommand)] = TranslateUninstallComponent,
+                [typeof(SetFluidTankGoodCommand)] = TranslateSetFluidTankGood,
                 [typeof(InstallComponentCommand)] = TranslateInstallComponent,
                 [typeof(QueueIndustryJobCommand)] = TranslateQueueIndustryJob,
                 [typeof(ChangeIndustryJobPriorityCommand)] = TranslateChangeIndustryJobPriority,
@@ -3822,6 +3823,13 @@ namespace Pulsar4X.Engine.Api
         }
 
         // ----- installations/components (commanded entity: the colony or ship holding them) -----
+
+        private CommandResult TranslateSetFluidTankGood(Entity faction, Entity commanded, GameCommand command)
+        {
+            var set = (SetFluidTankGoodCommand)command;
+            var refusal = Pulsar4X.Storage.FluidTanks.SetReservation(commanded, set.InstanceId, set.GoodId);
+            return refusal == null ? CommandResult.Ok(Guid.NewGuid().ToString("N")) : CommandResult.Reject(refusal);
+        }
 
         private CommandResult TranslateUninstallComponent(Entity faction, Entity commanded, GameCommand command)
         {

@@ -53,6 +53,13 @@ namespace Pulsar4X.Client
             SetActive(true);
         }
 
+        /// <summary>Open on Crew &amp; training, at the colony last shown there (or the first colony).</summary>
+        internal void OpenCrew()
+        {
+            _section = Section.Crew;
+            SetActive(true);
+        }
+
         /// <summary>Open on Crew &amp; training for a colony.</summary>
         internal void OpenCrew(int colonyId)
         {

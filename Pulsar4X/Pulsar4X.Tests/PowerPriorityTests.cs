@@ -236,8 +236,10 @@ public class PowerPriorityTests
         power.Stored_kJ = 0;
         ColonyPowerProcessor.RunDay(_earth);
         delivered = power.Dispatched_kW * power.GridEfficiency;
-        Assert.That(power.TierSatisfaction[PowerTier.Research], Is.EqualTo(0), "the batteries took research's power");
-        Assert.That(power.BatteryCharge_kW, Is.EqualTo(delivered - (power.Demand_kW - research)).Within(1e-6));
+        // Since 28 Dec 2026 the batteries charge from spare solar only, never from fuel plants, so on Earth
+        // (no solar farms) charging above research takes nothing from research.
+        Assert.That(power.TierSatisfaction[PowerTier.Research], Is.EqualTo(1), "charging does not take research's fuel power");
+        Assert.That(power.BatteryCharge_kW, Is.EqualTo(0).Within(1e-9), "no fuel is burnt to charge");
         foreach (var tier in new[] { PowerTier.LifeSupport, PowerTier.Control, PowerTier.Storage, PowerTier.Industry, PowerTier.Mining })
             Assert.That(power.TierSatisfaction[tier], Is.EqualTo(1), tier.ToString());
     }

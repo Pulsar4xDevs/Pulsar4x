@@ -81,12 +81,15 @@ public class ScenarioBatteryTests
             if (!colony.TryGetDataBlob<ColonyPowerDB>(out var power)) throw new KeyNotFoundException(nameof(ColonyPowerDB));
             ColonyPowerProcessor.RunDay(colony);
             string name = Name(colony);
-            // A full bank burns no extra fuel to fill itself; an empty one would (Earth +22 %).
+            // A full bank burns no extra fuel to fill itself.
             Assert.That(power.BatteryCharge_kW, Is.EqualTo(0), name);
-            // The plants follow the load, so delivered meets demand to rounding: Earth's dispatch
-            // leaves a ~1e-12 kW float residue that the bank covers. Anything real would be far larger.
-            Assert.That(power.BatteryDischarge_kW, Is.EqualTo(0).Within(1e-6), name + ": the plants cover the day");
-            Assert.That(power.Stored_kJ, Is.EqualTo(power.StoreMax_kJ).Within(1e-3), name);
+            // Since 28 Dec 2026 the bank covers the demand before fuel plants run, and fuel never recharges it.
+            // A colony without solar farms draws its full bank down on day 1; one with spare solar keeps it up.
+            if (power.SolarPeak_kW <= 0)
+                Assert.That(power.BatteryDischarge_kW, Is.GreaterThan(0), name + ": the bank covers the demand before the fuel plants");
+            else
+                Assert.That(power.Stored_kJ, Is.GreaterThan(0), name);
+            Assert.That(power.Stored_kJ, Is.LessThanOrEqualTo(power.StoreMax_kJ + 1e-3), name);
             Assert.That(power.TierSatisfaction.Values, Is.All.EqualTo(1.0).Within(1e-9), name);
         }
     }

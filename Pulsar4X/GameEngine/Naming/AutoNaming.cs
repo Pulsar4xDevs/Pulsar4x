@@ -20,12 +20,41 @@ namespace Pulsar4X.Naming
         public string ComponentRule { get; set; } = DefaultComponentRule;
         public string ShipRule { get; set; } = DefaultShipRule;
 
+        /// <summary>
+        /// Built-in rules for templates whose default name needs more than the sliders: the mines pick their mineral from a
+        /// dropdown, which {Attr1}/{Attr2} skip, so their default name puts the mineral after the template name.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> BuiltInTemplateRules = new Dictionary<string, string>
+        {
+            ["dedicated-mine"] = DefaultMineRule,
+            ["mantle-mine"] = DefaultMineRule,
+            ["seabed-mine"] = DefaultMineRule,
+        };
+
+        public const string DefaultMineRule = "{Template} {Mineral Type} {Attr1} {Roman}";
+
         /// <summary>Per-template rules by component template id; a template listed here ignores <see cref="ComponentRule"/>.</summary>
         public Dictionary<string, string> TemplateRules { get; set; } = new();
 
-        /// <summary>The rule a design of this template is named by: its own rule, else the faction default.</summary>
+        /// <summary>
+        /// The rule a design of this template is named by: its own rule, else the faction default. While the faction default is
+        /// still the built-in component rule, a template with a built-in rule of its own (<see cref="BuiltInTemplateRules"/>) uses
+        /// that; a faction that changed its default component rule names every template by it.
+        /// </summary>
         public string ComponentRuleFor(string? templateId)
-            => templateId != null && TemplateRules.TryGetValue(templateId, out var rule) ? rule : ComponentRule;
+        {
+            if (templateId != null && TemplateRules.TryGetValue(templateId, out var rule))
+                return rule;
+            if (templateId != null && ComponentRule == DefaultComponentRule
+                && BuiltInTemplateRules.TryGetValue(templateId, out var builtIn))
+                return builtIn;
+            return ComponentRule;
+        }
+
+        /// <summary>Whether this template is named by a built-in rule of its own rather than the faction default.</summary>
+        public bool UsesBuiltInTemplateRule(string? templateId)
+            => templateId != null && !TemplateRules.ContainsKey(templateId) && ComponentRule == DefaultComponentRule
+               && BuiltInTemplateRules.ContainsKey(templateId);
 
         public NamingRules Clone() => new()
         {
