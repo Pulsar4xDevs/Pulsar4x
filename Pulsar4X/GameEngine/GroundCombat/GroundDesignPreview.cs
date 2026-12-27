@@ -176,7 +176,13 @@ public sealed record GroundDesignPreview(GroundTarget Target, ReplayModel3D Mode
 
         var ahead = new Vec3d(0, 0, 1);
         double tall = target.Scene.Hull!.LengthM;
-        double Out(double x, Func<HullStation, double> half) => target.Scene.Hull.Stations.Where(s => Math.Abs(s.XM - x) < 0.15 * tall).Max(half);
+        // Heavy equipment stacked down the back can reach past the hull's stations: then take the nearest station, not none.
+        double Out(double x, Func<HullStation, double> half)
+        {
+            var stations = target.Scene.Hull.Stations;
+            var near = stations.Where(s => Math.Abs(s.XM - x) < 0.15 * tall).ToList();
+            return near.Count > 0 ? near.Max(half) : stations.MinBy(s => Math.Abs(s.XM - x)) is { } nearest ? half(nearest) : 0;
+        }
         if (parts.FirstOrDefault(p => p.Kind == GroundComponentKind.Gun) is { } weapon)
         {
             double length = 0.6 * Math.Cbrt(weapon.MassKg), thick = 0.045 * Math.Cbrt(weapon.MassKg);

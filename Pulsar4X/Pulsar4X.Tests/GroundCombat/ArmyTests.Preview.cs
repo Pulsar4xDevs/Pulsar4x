@@ -79,6 +79,19 @@ public partial class ArmyTests
     }
 
     [Test]
+    public void ThePreview_ShowsASoldierWhoseHeavyGearStacksDownPastHisFeet()
+    {
+        var world = new World(_start);
+        // Supplies add up: four 20 kg supply packs stack down the back until the lowest is below the hull's lowest station.
+        var packs = Enumerable.Repeat("supply-pack", 4);
+        GroundDesignPreview? preview = null;
+        Assert.DoesNotThrow(() => preview = Preview(world, "species-human", _guardedSoldier.Concat(packs), out _));
+        Assert.That(preview!.Gear.Count(g => g.SlotId.StartsWith("gear.equipment.")), Is.EqualTo(4));
+        // And with the supplies taken off again.
+        Assert.DoesNotThrow(() => Preview(world, "species-human", _guardedSoldier, out _));
+    }
+
+    [Test]
     public void ThePreview_ShowsWhatThereIs_OfAnUnfinishedDesign()
     {
         var world = new World(_start);
